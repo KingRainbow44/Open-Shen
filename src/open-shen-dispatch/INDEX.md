@@ -20,11 +20,12 @@ region answer with its signed gate ticket.
   - [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the
     version taken from it (v72 maps `ticket` as field 965); with a ticket altered in flight, the
     gate logs the signature failure and falls back to the cmd id.
-  - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (built-in 7.2 revisions only), log in; the
-    client does not start a resource download and enters the world. If it does, record which
-    fields it asked for.
-    Run 2026-11-18: it does. It fetched `/output_49291486/client_silence/General/AssetBundles/
-    data_versions` with no base URL and stopped on `-9000`; an all-zero entry entered the world.
+  - [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (every hotfix field empty), log in; the
+    client starts no resource download and enters the world. If it downloads, record which fields
+    it asked for.
+    Run 2026-11-18, with the since removed built-in 7.2 revisions: it downloaded. It fetched
+    `/output_49291486/client_silence/General/AssetBundles/data_versions` with no base URL and
+    stopped on `-9000`; an all-zero entry entered the world.
   - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
     log in; the client shows the maintenance dialog with the configured message and times. Add
     your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the
@@ -46,8 +47,8 @@ region answer with its signed gate ticket.
     in again until a login lands on it; the first packet decrypts there with no dispatch restart.
   - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
     (gate logs). Stop one gate and wait 20 s; a new login lands on the remaining one.
-- `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
-  `hotfix_for`.
+- `src/hotfix.rs`: `hotfix_for`, the `[[dispatch.hotfix]]` entry for the exact client version;
+  no built-in revisions.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
   `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`;
   `/query_cur_region` limited per client address (`cur_region_limit_per_minute`, 429 past it),

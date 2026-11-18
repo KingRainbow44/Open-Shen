@@ -30,8 +30,8 @@ Builds `src/open-shen-dispatch`, the global server that answers `/query_region_l
 - version checks, force update and stop-server (maintenance) answers, with maintenance windows an
   operator sets at runtime through sdk's settings table;
 - the signed gate ticket that carries the client version (`GateTicket`, shared with the gate
-  through `open-shen-transport`), the built-in hotfix revisions of the 7.2 client, and the known
-  gaps for 7.2.
+  through `open-shen-transport`), the per-version hotfix fields from config, and the known gaps
+  for 7.2.
 
 Human decisions this plan follows, in the ledger's words: dispatch is its own binary, not part of
 sdk; dispatch passes the client version in the gate ticket, the gate falls back to the first
@@ -103,7 +103,7 @@ src/open-shen-dispatch/src/
   config.rs       DispatchConfig, RegionConfig, HotfixConfig, KeyConfig
   maintenance.rs  Maintenance: runtime windows from sdk's settings over the config's
   version.rs      ClientVersion
-  hotfix.rs       BuiltinRevisions, BUILTIN_REVISIONS, hotfix_for
+  hotfix.rs       hotfix_for
   gates.rs        GateTable, GateEntry, GateAddress, Chosen
   gate_list.rs    one R.node.server.list poll per configured region
   region_list.rs  build_region_list
@@ -444,8 +444,8 @@ The stop window is `begin <= now < end` in Unix seconds.
 
 - `region_info.gateserver_ip` and `gateserver_port`, or `use_gateserver_domain_name = true` with
   `gateserver_domain_name`, from the chosen gate;
-- the hotfix fields when `[[dispatch.hotfix]]` has the exact `version` text, else the built-in
-  revisions for that version (below), else left empty (the 7.2 gap, below);
+- the hotfix fields when `[[dispatch.hotfix]]` has the exact `version` text, else every one left
+  at its default, 0 or empty with no `res_version_config` (the 7.2 gap, below);
 - `client_secret_key` = the region's `Ec2b::as_bytes` from `region_ec2b`;
 - `region_custom_config_encrypted` = `seal_region_config(region_custom_config)`;
 - `client_region_custom_config_encrypted` empty;
@@ -552,32 +552,23 @@ pub enum TicketError {
 
 - **Hotfix fields.** The official response carries the resource and data version fields the
   client compares with its local files. No 7.2 capture is in the references (AstaPS ships 7.0
-  for the global PC client and 7.1 for Android CN only). The three revision numbers the 7.2
-  client reads from its own install are known and built in; version suffixes, md5 lists and the
-  branch name are not known for 7.2 and stay empty unless a `[[dispatch.hotfix]]` entry sets them.
-  Whether the 7.2 client then starts without trying to download is an in-game check; if it does
-  not, an operator adds the missing values as a hotfix entry. Nothing is invented here.
+  for the global PC client and 7.1 for Android CN only). With no `[[dispatch.hotfix]]` entry for
+  the client's exact version, every hotfix field is left at its default (0 or empty, no
+  `res_version_config`). An all-zero entry, which sends the same fields, lets the 7.2 client skip
+  the resource download and enter the world. Sending the revisions its install holds without
+  base URLs is worse: the 7.2 client fetches `client_silence` data from an empty URL and stops on
+  `-9000` (in-game, 11-18-2026). An operator serving a CDN adds the URLs and revisions as a
+  hotfix entry. Nothing is invented here.
 
 ```rust
 // src/hotfix.rs
-/// Revisions read from the client's persistent revision files, per exact version text.
-pub struct BuiltinRevisions {
-    pub version: &'static str,
-    pub res: u32,
-    pub silence: u32,
-    pub data: u32,
-}
-
-pub const BUILTIN_REVISIONS: &[BuiltinRevisions] = &[BuiltinRevisions {
-    version: "OSRELWin7.2.0", res: 49411577, silence: 49291486, data: 49419538,
-}];
-
-/// A config entry with the same `version` replaces the built-in one whole.
+/// The exact version's entry or none; revisions without URLs stop the 7.2 client on `-9000`.
 pub fn hotfix_for(version: &str, config: &[HotfixConfig]) -> Option<HotfixConfig>;
 ```
 
-  In AstaPS's 7.0 hotfix file the three map to `ResVersionConfig.Version`,
-  `ClientSilenceDataVersion` and `ClientDataVersion`, which is the mapping `hotfix_for` uses.
+  In AstaPS's 7.0 hotfix file the revisions map to `ResVersionConfig.Version`,
+  `ClientSilenceDataVersion` and `ClientDataVersion`, the `res_version_config.version`,
+  `client_silence_data_version` and `client_data_version` keys of a hotfix entry.
 - **Version-dependent `RegionInfo` fields.** Starlight-Protocol's base `RegionInfo` stops at field
   36; its V70 dump has eleven more unnamed string fields (37 to 47). `RegionInfo` and
   `QueryCurrRegionHttpRsp` are Base messages with a per-version numbering (`008_PROTO_REPO`,
@@ -683,8 +674,8 @@ Unit tests:
   `the_region_secret_is_derived_from_the_name_not_the_title`,
   `a_client_version_without_a_built_codec_answers_not_found_version_config`,
   `a_matching_hotfix_entry_fills_the_resource_fields`,
-  `the_7_2_build_gets_the_built_in_revisions_without_a_hotfix_entry`,
-  `a_hotfix_entry_replaces_the_built_in_revisions_for_its_version`,
+  `without_a_hotfix_entry_every_resource_field_is_empty`,
+  `a_hotfix_entry_leaves_the_fields_it_omits_empty`,
   `the_response_ticket_names_the_request_version_and_region`.
 - `region_list.rs`: `the_region_list_offers_only_regions_accepting_the_client_version`,
   `the_dispatch_url_uses_public_url_then_forwarded_headers_then_host`,
@@ -730,9 +721,8 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [ ] **In-game:** log in with the signed ticket; the gate log shows the ticket verified and the
   version taken from it (v72 maps `ticket` as field 965); with a ticket altered in
   flight, the gate logs the signature failure and falls back to the cmd id.
-- [ ] **In-game:** with no `[[dispatch.hotfix]]` entry (built-in 7.2 revisions only), log in; the
-  client does not start a resource download and enters the world. If it does, record which fields
-  it asked for.
+- [ ] **In-game:** with no `[[dispatch.hotfix]]` entry, log in; the client starts no resource
+  download and enters the world. If it downloads, record which fields it asked for.
 - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
   log in; the client shows the maintenance dialog with the configured message and times. Add your
   IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the address
@@ -792,6 +782,7 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   catalogue constant.
 - [x] `version.rs` and `config.rs` with `load_config` validation, tests first.
 - [x] `hotfix.rs`: the built-in revision tests first, then `hotfix_for`.
+- [x] `hotfix.rs`: the built-in revisions removed after the 11-18 in-game run, tests first.
 - [x] `gates.rs`: table tests first, then `GateTable`.
 - [ ] `maintenance.rs`: tests first, then `Maintenance` and its reload task (after 023's settings
   subjects).
@@ -950,3 +941,12 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [11-18-2026] (16:50:27) In-game: the built-in 7.2 revisions make the client download
   `client_silence` data from an empty base URL and stop on `-9000`. A `[[dispatch.hotfix]]` entry
   with only `version = "OSRELWin7.2.0"` (every revision 0) skips the download and enters the world.
+- [11-18-2026] (16:55:29) Fix for the 16:50:27 run: `BUILTIN_REVISIONS` and `BuiltinRevisions` are
+  gone, so a client version with no `[[dispatch.hotfix]]` entry gets every hotfix field at its
+  default, the fields the all-zero entry sent when it entered the world. The override path is
+  unchanged. New
+  tests `a_version_without_an_entry_has_no_hotfix` and
+  `without_a_hotfix_entry_every_resource_field_is_empty` were seen failing first; the two entry
+  tests are renamed off "built-in". The hotfix in-game check is reworded and still unticked.
+- [11-18-2026] (17:02:42) From the 16:55:29 fix's review: the `hotfix_for` doc comment now states
+  its contract (the exact version's entry or none) here and in the code.
