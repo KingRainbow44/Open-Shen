@@ -192,17 +192,23 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    characters. Failure: response `Retcode::FAIL` (the official "invalid platform" and
    `isAccountValidLogin` failures), `Rejected`.
 2. `account_uid` must parse as a decimal non-zero `u32`, else `Retcode::FAIL` (official
-   `isAccountValidLogin`). `G.sdk.token.verify` with `VerifyTokenReq { account_id, combo_token:
-   account_token }`. Any sdk refusal is answered `Retcode::ACCOUNT_VEIRFY_ERROR`, as the official
-   `converToProtoRetcode` maps every sdk failure, and sdk's own retcode (`ACCOUNT_FREEZE` for a
-   banned account, `ACCOUNT_NOT_EXIST` for a deleted one) is logged at `info!`. The official gate
+   `isAccountValidLogin`). `handle.account.set(account_id)` with the claimed account before sdk
+   is asked, so a ban committed during the check reaches the session (Closing and kicks).
+   `G.sdk.token.verify` with `VerifyTokenReq { account_id, combo_token: account_token }`. Any sdk
+   refusal is answered `Retcode::ACCOUNT_VEIRFY_ERROR`, as the official `converToProtoRetcode`
+   maps every sdk failure but sdk's -108, which it answers 26 (`ANTI_ADDICT`); this sdk never
+   answers -108, so every refusal is 12. sdk's own retcode (`ACCOUNT_FREEZE` for a banned
+   account, `ACCOUNT_NOT_EXIST` for a deleted one) is logged at `info!`, throttled. A failure
+   reply from sdk itself (broker `Remote`, any `FailStatus`) proves sdk was reached and is
+   answered `ACCOUNT_VEIRFY_ERROR` too, like the official sdk `FAIL`. The official gate
    answers `Retcode::TOKEN_PARAM_ERROR` (35) only when a successful check's `is_guest` or
    `account_type` differs from the request (`onAsynCheckCallback`); on an sdk HTTP error the
    token request goes on either way, and when `is_retry_when_http_error` is set the check is also
    retried in the background, which holds nothing up. What the gate answers when the broker
-   cannot reach sdk is open question 4. Until sdk serves `G.sdk.token.verify` (023), a stub
-   refuses every token with `TOKEN_PARAM_ERROR`, a placeholder. On `SUCC`,
-   `handle.account.set(account_id)`.
+   cannot reach sdk (no responders, a timeout, a transport error) is open question 4; until it
+   is settled, the placeholder the gate answered before sdk existed stays: `TOKEN_PARAM_ERROR`.
+   A `SUCC` whose `AccountInfo.account_id` is the requested account goes on; a `SUCC` naming
+   another account or none is refused like any sdk refusal (agent).
 3. `R.dbgate.player.uid` with `GetPlayerUidReq { account_id: account.account_id }`. Dbgate's
    retcode is copied, as the official gate copies dbgate's (`BLACK_UID` for a region-banned uid,
    `ACCOUNT_NOT_EXIST` for a deleted player); a broker error is `Retcode::FAIL`, dbgate's own
@@ -258,10 +264,10 @@ node's arbitration needs the uid to pick one.
    `handle.peer()`. Waiting on their sources: `login_rand` (node's login state, 028) and
    `extra_bin_data` (sdk's account data, 023) pass as the client sent them, and `gm_uid`,
    `account_type`, `is_guest`, `tag`, `reg_platform` and `birthday` stay 0 or empty in the token
-   response until sdk supplies them (023). `is_transfer`, `target_home_owner_uid` and
-   `target_home_param` pass as the client sent them on a fresh login, as they do officially
-   (open question 2); only the transfer replay sets them (Transfer step 3). Cache it
-   (`CachedLogin`), for the transfer replay.
+   response until sdk supplies them: 023's `AccountInfo` carries none of them. `is_transfer`,
+   `target_home_owner_uid` and `target_home_param` pass as the client sent them on a fresh
+   login, as they do officially (open question 2); only the transfer replay sets them (Transfer
+   step 3). Cache it (`CachedLogin`), for the transfer replay.
 2. `R.node.login.begin` with `LoginBeginReq { uid, session_id, fresh: true }` and
    `Context::for_player(uid)`, so one trace covers gate, node, dbgate and game (011).
 3. Refusals answer `PlayerLoginRsp { retcode }` with the request's `ClientSeq` and stay in
@@ -377,11 +383,17 @@ pub(crate) enum TunnelInput {
   `Close`, unless a `close_after_flush` came first, whose reason then stands (026).
 - Game or tunnel dies (router `Lost`): KCP `Close(ServerShutdown)`.
 - Account ban or delete (`G.sdk.account.changed` with `BANNED` or `DELETED`, fan-out, every
-  gate): one subscriber task scans `SessionTable::snapshot()` and sends a ban kick to each
-  session whose `handle.account` matches. The session closes with `ServerKick` in every phase
-  before `Routed` (the token and login stages, `Opening` included, whose grant `on_closed` aborts
-  at node, and a transfer) and ignores the kick once `Routed`: a session already in a game is
-  kicked by that game (031), which closes it through the tunnel. Gate and node keep no ban state.
+  gate): one subscriber task scans `SessionTable::snapshot()` and sends
+  `SessionInput::AccountKick` to each session whose `handle.account` matches. When the inbox is
+  full, KCP closes the session with `ServerKick` only while `handle.game()` is none; one pointed
+  at a game is left open, since the handle cannot tell `Opening` from `Routed` (agent). The
+  session closes with `ServerKick` in every phase before `Routed` (the token and login stages,
+  `Verifying` included, `Opening` too, whose grant `on_closed` aborts at node, and a transfer)
+  and ignores the kick once `Routed`: a session already in a game is kicked by that game (031),
+  which closes it through the tunnel. `handle.account` holds the claimed account from before
+  sdk's token check, so a ban sdk commits while it checks still finds the session. Gate and node
+  keep no ban state; sdk publishes each instance's changes in commit order, `BANNED` and
+  `DELETED` only while the row still shows them, so the gate re-checks nothing.
 - Node declares G down (`R.node.server.changed`, DOWN for G naming incarnation I): I = 0 always
   counts. Else the gate compares I with the newest tunnel it holds to G or, holding none, the
   last one a `Lost` took. If that tunnel is open, a different I is a late DOWN for an old
@@ -477,7 +489,8 @@ cross-server" asks for.
   `FAIL`, node gets `LoginAbortNotify` and restores its previous entry.
 - Node down: logins fail with `FAIL` (no responders); routed sessions keep working, since
   forwarding never touches node.
-- sdk down: open question 4 (the stub's `TOKEN_PARAM_ERROR` until sdk exists); dbgate down:
+- sdk down: open question 4 (`TOKEN_PARAM_ERROR`, the old placeholder, until it is settled);
+  sdk up but failing its check: `ACCOUNT_VEIRFY_ERROR`; dbgate down:
   token requests fail with `FAIL`; routed
   sessions are unaffected.
 
@@ -540,8 +553,11 @@ Unit tests:
   `valid_token_gets_a_response_with_the_uid_and_switches_to_the_session_pad`,
   `token_response_carries_country_code_and_the_client_version_random_key`,
   `banned_account_is_refused_with_account_verify_error`,
-  `the_sdk_stub_refuses_every_token_with_token_param_error` (the placeholder until sdk exists),
-  an unreachable sdk's answer (waits on open question 4), `banned_uid_is_refused_with_black_uid`,
+  `a_verified_answer_for_another_account_is_refused`,
+  `unreachable_sdk_is_refused_with_token_param_error` (the placeholder until open question 4 is
+  settled), `an_sdk_failure_is_refused_with_account_verify_error`,
+  `an_account_ban_reaches_a_session_while_sdk_verifies_its_token`,
+  `banned_uid_is_refused_with_black_uid`,
   `deleted_player_is_refused_with_account_not_exist`, `unknown_key_id_falls_back_to_a_plain_seed`,
   `undecryptable_client_rand_key_is_refused_with_fail`,
   `second_token_request_with_the_same_token_gets_the_success_again`,
@@ -559,7 +575,9 @@ Unit tests:
   `second_login_request_in_flight_is_refused_with_repeat_login`,
   `session_open_carries_the_current_peer_address`,
   `failed_tunnel_aborts_the_login_at_node`,
-  `client_leaving_while_opening_sends_login_abort`, `login_deadline_closes_with_login_unfinished`
+  `client_leaving_while_opening_sends_login_abort`,
+  `an_account_ban_while_opening_aborts_the_grant_at_node`,
+  `login_deadline_closes_with_login_unfinished`
   (paused time, through the session task), `a_malformed_grant_is_refused_and_aborted_at_node`,
   `a_granted_login_points_the_session_at_its_game_while_opening`,
   `a_failed_open_batch_points_the_session_back_at_no_game`,
@@ -585,8 +603,11 @@ Unit tests:
   `transfer_to_the_own_uid_is_sent_as_a_fresh_login`,
   `a_transfer_without_a_target_tells_the_game_nothing`; the deadline test on paused time,
   through the session task.
-- `kick.rs`: `account_ban_closes_unrouted_sessions_of_that_account`,
+- `kick.rs`: `account_ban_kicks_every_session_of_that_account`,
+  `account_ban_closes_unrouted_sessions_of_that_account`,
   `account_ban_leaves_routed_sessions_to_their_game`,
+  `a_routed_session_task_stays_open_through_an_account_kick`,
+  `a_full_inbox_closes_a_banned_session_only_while_it_has_no_game`,
   `a_permissions_change_closes_nothing`, `node_down_for_a_game_closes_its_sessions`,
   `a_game_kick_closes_after_flush_with_a_five_second_deadline`,
   `a_down_for_another_incarnation_closes_nothing`,
@@ -623,6 +644,10 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   `ACCOUNT_VEIRFY_ERROR` from the gate; both stay on the title screen.
 - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
   black-uid prompt.
+- [ ] **In-game:** (needs 035's admin CLI) stop node and log in; within the 30 s login deadline
+  of the client's login `FAIL` prompt, ban the account through the admin CLI. The gate log shows
+  the session closing with `ServerKick`, not `LoginUnfinished`, and the client shows a
+  disconnect; if the client drops the connection at its `FAIL` prompt, record that instead.
 - [ ] **In-game:** restart the gate with `SIGTERM` while a client is logged in; the client shows
   the server shutdown prompt, dispatch stops handing out that gate, and logging in again works
   after it is back.
@@ -670,10 +695,10 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [x] `refuse.rs`: mapping tests, then the tables.
 - [x] `mod.rs`: `Routing` and `Phase` with `todo!()` handlers; the session task (026) compiles
   against them.
-- [ ] `token.rs`: tests on the in-process broker with stub services, then the flow.
+- [x] `token.rs`: tests on the in-process broker with stub services, then the flow.
 - [x] `login.rs`: tests with a stub node and the in-process tunnel, then the flow and parking.
 - [x] `router.rs`: routing and fan-out tests, then the task.
-- [ ] `kick.rs` and the close table: tests, then code.
+- [x] `kick.rs` and the close table: tests, then code.
 - [x] `transfer.rs`: retry and reuse tests on paused time, then the flow.
 - [x] `report.rs`: presence and drain, tests first; the encode drop reader
   and the metrics above.
@@ -700,8 +725,9 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
    that uid lands on the same game.
 4. What does the gate answer when the broker cannot reach sdk for `G.sdk.token.verify`? The
    official gate lets the token request go on after an HTTP error either way, retrying the check
-   in the background when `is_retry_when_http_error` is set. Recommended: retry until the token
-   request's own deadline, then refuse with `Retcode::FAIL`, never skipping the check
+   in the background when `is_retry_when_http_error` is set. Only an unreached sdk is open here:
+   a failure reply from sdk itself is answered `ACCOUNT_VEIRFY_ERROR`. Recommended: retry until
+   the token request's own deadline, then refuse with `Retcode::FAIL`, never skipping the check
    (own-infrastructure security). Alternative: refuse at once with `Retcode::FAIL`.
 
 ## Progress
@@ -799,3 +825,41 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   its game from the grant; the official sdk HTTP error lets the token request go on in both
   branches. Only the transfer replay sets the transfer fields; a fresh login still forwards the
   client's (open question 2); the subject of `cb2312e` overstates it.
+- [11-18-2026] (02:19:14) Design for wiring sdk (023 merged): `verify_token` sends
+  `G.sdk.token.verify` with `VerifyTokenReq { account_id, combo_token }`; `SUCC` whose
+  `AccountInfo.account_id` is the requested account sets `handle.account`, any other answer from
+  sdk maps through `refuse::sdk_refusal` to `ACCOUNT_VEIRFY_ERROR` with sdk's retcode at `info!`.
+  `AccountInfo` carries none of the fields login step 1 waits on (`gm_uid`, `account_type`,
+  `is_guest`, `tag`, `reg_platform`, `birthday`), so the token response is unchanged. A broker
+  error keeps the old answer, `TOKEN_PARAM_ERROR`, until open question 4 is settled. Kicks:
+  `kick::watch_account_changes` subscribes `G.sdk.account.changed` fan-out and sends
+  `SessionInput::AccountKick` to every session whose `handle.account` matches a `BANNED` or
+  `DELETED` change (a full inbox falls back to a KCP close with `ServerKick`); the session asks
+  `Routing::on_account_kick`, which closes with `ServerKick` before `Routed` and ignores it once
+  `Routed`, `Rejected` or `Closed`, so `on_closed` aborts an `Opening` grant at node. sdk
+  publishes per instance in commit order and only while the row still shows the change, so the
+  gate does not re-check standing. Unit tests: `sdk_refusals_map_to_account_verify_error`,
+  `banned_account_is_refused_with_account_verify_error`,
+  `a_verified_answer_for_another_account_is_refused`,
+  `unreachable_sdk_is_refused_with_token_param_error` (the stub test, renamed), the token tests
+  through a stub sdk, `account_ban_kicks_every_session_of_that_account`,
+  `a_permissions_change_closes_nothing`, `account_ban_closes_unrouted_sessions_of_that_account`,
+  `account_ban_leaves_routed_sessions_to_their_game` and
+  `an_account_ban_while_opening_aborts_the_grant_at_node`. In-game: an unrouted session closed by
+  a ban.
+- [11-18-2026] (02:39:03) Review fixes for the sdk wiring. `handle.account` now takes the claimed
+  account before `G.sdk.token.verify` is sent, so a ban sdk commits while it checks finds the
+  session in `Verifying`; a refused session keeps it, which nothing reads once `Rejected`. A
+  broker `Remote` from sdk (any `FailStatus`) is answered `ACCOUNT_VEIRFY_ERROR` like the official
+  sdk `FAIL`; only no responders, a timeout or a transport error keeps open question 4's
+  `TOKEN_PARAM_ERROR` (`refuse::sdk_failure`). The official mapping answers 26 for sdk's -108,
+  which this sdk never sends. sdk refusals log at `info!` through a throttle. A full inbox falls
+  back to a KCP close only for a session with no game, matching the routed rule; the phase table
+  test covers `AwaitToken` and `Verifying`, and a routed session task is driven through an
+  account kick. The ban-during-login in-game check names its dependencies. Not changed here,
+  recorded for their owners: the game should refuse a login whose `banned_until_ms` or
+  `deleted_at_ms` is set, since a ban between `Routed` and the game's session open reaches no
+  one (031); no game consumes `G.sdk.account.changed` yet (031); a ban during `LoggingIn` or
+  `Transferring` with node's rpc in flight closes the session but leaves a later grant to node's
+  expiry (open question 3); the account change feed is fan-out and drops what overflows the
+  subscription, and its end only warns, as node's `server.changed` feed does.
