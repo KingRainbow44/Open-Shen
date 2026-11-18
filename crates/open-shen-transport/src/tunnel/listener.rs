@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use metrics::counter;
 use open_shen_types::Retcode;
+use serde::{Deserialize, Deserializer};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, timeout};
@@ -33,10 +34,11 @@ const ACCEPTED_CAPACITY: usize = 16;
 pub const DEFAULT_MAX_HANDSHAKES: usize = 64;
 
 /// `[game.tunnel]`; `listen = "mem"` serves the all-in-one binary's in-process tunnels.
-#[derive(Clone, Debug, serde::Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct TunnelListenConfig {
     pub listen: String,
     /// Defaults to the bound listen address; required when that is a wildcard.
+    #[serde(default, deserialize_with = "advertise")]
     pub advertise: Option<String>,
     /// Dialers past this many are closed at once, so the gate retries instead of queueing.
     #[serde(
@@ -48,6 +50,18 @@ pub struct TunnelListenConfig {
 
 fn default_max_handshakes() -> usize {
     DEFAULT_MAX_HANDSHAKES
+}
+
+/// Port 0 would send every gate to a port nobody listens on.
+fn advertise<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    match text.parse::<TunnelEndpoint>() {
+        Ok(TunnelEndpoint::Tcp(address)) if address.port() == 0 => Err(serde::de::Error::custom(
+            "advertise needs a real port, not 0",
+        )),
+        Ok(_) => Ok(Some(text)),
+        Err(error) => Err(serde::de::Error::custom(error)),
+    }
 }
 
 pub struct TunnelListener {
@@ -454,6 +468,15 @@ mod tests {
         let gate = broker(&bus, ServiceKind::Gate, 2);
         let reply = open(&gate, PROTOCOL_VERSION).await;
         assert_eq!(reply.endpoint, listener.endpoint().to_string());
+    }
+
+    #[test]
+    fn an_advertise_on_port_zero_is_refused_at_load() {
+        let zero = "listen = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:10.0.0.5:0\"";
+        assert!(toml::from_str::<TunnelListenConfig>(zero).is_err());
+        let real = "listen = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:10.0.0.5:22301\"";
+        let config: TunnelListenConfig = toml::from_str(real).unwrap();
+        assert_eq!(config.advertise.as_deref(), Some("tcp:10.0.0.5:22301"));
     }
 
     async fn capped_listener(bus: &InProcessBus) -> TunnelListener {
