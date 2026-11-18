@@ -138,15 +138,31 @@ pub(crate) fn read_commands(input: impl BufRead) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
     use open_shen_proto::game::{EnterSceneDoneReq, PostEnterSceneReq};
     use open_shen_proto::{MessageKind, Packet};
-
-    use std::sync::Mutex;
 
     use super::*;
 
     /// Remaps are process-wide, so the tests that make them take turns.
     static REMAPS: Mutex<()> = Mutex::new(());
+
+    /// Clears v72's remaps on drop, so a failed test leaves no remap behind for the others.
+    struct RemapTurn {
+        _turn: MutexGuard<'static, ()>,
+    }
+
+    impl Drop for RemapTurn {
+        fn drop(&mut self) {
+            v72().clear_remaps();
+        }
+    }
+
+    fn remap_turn() -> RemapTurn {
+        let turn = REMAPS.lock().unwrap_or_else(PoisonError::into_inner);
+        RemapTurn { _turn: turn }
+    }
 
     fn v72() -> Version {
         Version::V72
@@ -172,7 +188,7 @@ mod tests {
 
     #[test]
     fn remap_moves_a_field_for_the_named_version() {
-        let _turn = REMAPS.lock().unwrap();
+        let _turn = remap_turn();
         let done = Packet::EnterSceneDoneReq(Box::new(EnterSceneDoneReq {
             enter_scene_token: 5,
             ..Default::default()
@@ -188,7 +204,7 @@ mod tests {
 
     #[test]
     fn clear_remaps_restores_the_compiled_numbers() {
-        let _turn = REMAPS.lock().unwrap();
+        let _turn = remap_turn();
         let post = Packet::PostEnterSceneReq(Box::new(PostEnterSceneReq {
             enter_scene_token: 5,
             ..Default::default()
@@ -204,12 +220,14 @@ mod tests {
 
     #[test]
     fn a_remap_of_an_unknown_field_is_refused() {
+        let _turn = remap_turn();
         let result = run_proto_command(&remap("EnterSceneDoneReq", "no_such_field", 15));
         assert!(matches!(result, Err(ProtoOpError::Remap(_))));
     }
 
     #[test]
     fn a_remap_to_a_number_protobuf_cannot_carry_is_refused() {
+        let _turn = remap_turn();
         for number in [0, 1 << 29] {
             let result =
                 run_proto_command(&remap("EnterSceneDoneReq", "enter_scene_token", number));
@@ -283,7 +301,14 @@ mod tests {
     }
 
     #[test]
-    fn reading_commands_stops_at_the_end_of_input() {
-        read_commands("proto load v72 /tmp\nnonsense\n".as_bytes());
+    fn read_commands_applies_each_line_until_the_end_of_input() {
+        let _turn = remap_turn();
+        let done = Packet::EnterSceneDoneReq(Box::new(EnterSceneDoneReq {
+            enter_scene_token: 5,
+            ..Default::default()
+        }));
+        let input = "nonsense\n\nproto remap v72 EnterSceneDoneReq.enter_scene_token=13\n";
+        read_commands(input.as_bytes());
+        assert_eq!(first_field_number(&done), 13);
     }
 }
