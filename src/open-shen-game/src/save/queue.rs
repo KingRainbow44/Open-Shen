@@ -1,0 +1,421 @@
+//! The saver: one task sealing and sending every aggregate's saves to dbgate, never dropping one.
+
+use std::collections::HashMap;
+use std::sync::atomic::AtomicU32;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use metrics::{counter, gauge};
+use open_shen_data::DataVersion;
+use open_shen_ecs::prelude::SaveEnvelope;
+use open_shen_transport::catalogue::dbgate;
+use open_shen_transport::proto::{SavePlayerReq, SaveResult};
+use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
+use open_shen_types::{Retcode, Uid};
+use tokio::sync::{Notify, mpsc};
+use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::{Instant, sleep_until};
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, error, warn};
+
+use super::envelope::seal_player;
+use super::state::{AggregateState, Backoff, Reply, Settled};
+use crate::runtime::throttle;
+
+/// Waiting aggregates above this are logged every minute; nothing is dropped.
+const PENDING_WARN: usize = 1000;
+const PENDING_WARN_EVERY: Duration = Duration::from_secs(60);
+const EVENT_CAPACITY: usize = 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AggregateKey {
+    Player(Uid),
+}
+
+/// The row's promoted columns; 054's profile fills them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProfileSummary {
+    pub nickname: String,
+    pub level: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct SaveJob {
+    pub key: AggregateKey,
+    pub version: DataVersion,
+    pub envelope: Arc<SaveEnvelope>,
+    pub summary: ProfileSummary,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveEvent {
+    Acked {
+        key: AggregateKey,
+        version: DataVersion,
+    },
+    /// dbgate holds a newer save than any this server sent.
+    Foreign {
+        key: AggregateKey,
+        sent: DataVersion,
+        stored: DataVersion,
+    },
+    /// Rejected or too large; not retried.
+    Failed {
+        key: AggregateKey,
+        version: DataVersion,
+    },
+}
+
+/// The per-aggregate state map itself: at most one job in flight and one queued per aggregate.
+#[derive(Clone)]
+pub struct SaveQueue {
+    shared: Arc<Shared>,
+}
+
+struct Shared {
+    /// Std lock, never held across an await.
+    states: Mutex<HashMap<AggregateKey, AggregateState>>,
+    wake: Notify,
+    drained: Notify,
+}
+
+impl SaveQueue {
+    /// The saver runs until `stop`; a job still unsent then is the caller's to report.
+    pub fn start(
+        broker: Broker,
+        backoff: Backoff,
+        stop: CancellationToken,
+    ) -> (Self, mpsc::Receiver<SaveEvent>, JoinHandle<()>) {
+        let (events, receiver) = mpsc::channel(EVENT_CAPACITY);
+        let shared = Arc::new(Shared {
+            states: Mutex::default(),
+            wake: Notify::new(),
+            drained: Notify::new(),
+        });
+        let saver = Saver {
+            shared: shared.clone(),
+            broker,
+            backoff,
+            events,
+            sending: JoinSet::new(),
+            last_warn: Instant::now(),
+        };
+        let task = tokio::spawn(saver.run(stop));
+        (Self { shared }, receiver, task)
+    }
+
+    /// Never blocks; a newer job for the same aggregate replaces the queued one.
+    pub fn submit(&self, job: SaveJob) {
+        self.shared.states().entry(job.key).or_default().submit(job);
+        self.shared.wake.notify_one();
+    }
+
+    /// Aggregates queued, in flight or backing off.
+    pub fn pending(&self) -> usize {
+        self.shared.states().len()
+    }
+
+    /// Resolves once nothing is left, or lists what is left at `deadline`.
+    pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>> {
+        loop {
+            let drained = self.shared.drained.notified();
+            let left: Vec<AggregateKey> = self.shared.states().keys().copied().collect();
+            if left.is_empty() {
+                return Ok(());
+            }
+            if tokio::time::timeout_at(deadline, drained).await.is_err() {
+                return Err(left);
+            }
+        }
+    }
+}
+
+impl Shared {
+    fn states(&self) -> MutexGuard<'_, HashMap<AggregateKey, AggregateState>> {
+        self.states.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+struct Saver {
+    shared: Arc<Shared>,
+    broker: Broker,
+    backoff: Backoff,
+    events: mpsc::Sender<SaveEvent>,
+    sending: JoinSet<(AggregateKey, Reply)>,
+    last_warn: Instant,
+}
+
+impl Saver {
+    async fn run(mut self, stop: CancellationToken) {
+        loop {
+            let next_retry = self.start_ready();
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => break,
+                Some(sent) = self.sending.join_next() => match sent {
+                    Ok((key, reply)) => self.settle(key, reply).await,
+                    Err(error) => error!("save task failed: {error}"),
+                },
+                () = self.shared.wake.notified() => {}
+                () = sleep_until(next_retry.unwrap_or_else(Instant::now)), if next_retry.is_some() => {}
+            }
+        }
+        self.sending.shutdown().await;
+    }
+
+    /// Spawns every send that may go now; returns the earliest backoff still running.
+    fn start_ready(&mut self) -> Option<Instant> {
+        let now = Instant::now();
+        let mut states = self.shared.states();
+        let mut next_retry: Option<Instant> = None;
+        for state in states.values_mut() {
+            if let Some(job) = state.start(now) {
+                self.sending.spawn(send(self.broker.clone(), job));
+                continue;
+            }
+            if let Some(at) = state.retry_at().filter(|&at| at > now) {
+                next_retry = Some(next_retry.map_or(at, |next| next.min(at)));
+            }
+        }
+        let pending = states.len();
+        drop(states);
+        gauge!("open_shen_game_saves_pending").set(pending as f64);
+        if pending > PENDING_WARN && self.last_warn.elapsed() >= PENDING_WARN_EVERY {
+            self.last_warn = Instant::now();
+            warn!("{pending} aggregates are waiting to be saved");
+        }
+        next_retry
+    }
+
+    async fn settle(&mut self, key: AggregateKey, reply: Reply) {
+        let settled = {
+            let mut states = self.shared.states();
+            let state = states
+                .get_mut(&key)
+                .expect("a sent aggregate stays until settled");
+            let settled = state.settle(reply, Instant::now(), self.backoff);
+            if state.is_idle() {
+                states.remove(&key);
+            }
+            if states.is_empty() {
+                self.shared.drained.notify_waiters();
+            }
+            settled
+        };
+        let (event, result) = match settled {
+            Settled::Acked(version) => (Some(SaveEvent::Acked { key, version }), "written"),
+            Settled::Foreign { sent, stored } => {
+                (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
+            }
+            Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
+            Settled::Retry { .. } => (None, "retry"),
+        };
+        counter!("open_shen_game_saves_total", "aggregate" => "player", "result" => result)
+            .increment(1);
+        if let Some(event) = event
+            && self.events.send(event).await.is_err()
+        {
+            debug!("save event for {key:?} dropped, nobody listens");
+        }
+    }
+}
+
+/// Seals off the async threads, then sends; anything but an answer from dbgate is `Transient`.
+async fn send(broker: Broker, job: SaveJob) -> (AggregateKey, Reply) {
+    static TRANSIENT: AtomicU32 = AtomicU32::new(0);
+    let AggregateKey::Player(uid) = job.key;
+    let envelope = job.envelope.clone();
+    let sealed = match tokio::task::spawn_blocking(move || seal_player(&envelope)).await {
+        Ok(Ok(blob)) => blob,
+        Ok(Err(error)) => {
+            error!(
+                "save of {} version {} cannot be sealed: {error}",
+                uid.0, job.version.0
+            );
+            return (job.key, Reply::Rejected);
+        }
+        Err(error) => {
+            error!("sealing the save of {} failed: {error}", uid.0);
+            return (job.key, Reply::Rejected);
+        }
+    };
+    let request = SavePlayerReq {
+        uid: uid.0,
+        data_version: job.version.0,
+        nickname: job.summary.nickname,
+        level: job.summary.level,
+        blob: sealed.as_bytes().to_vec(),
+        ..SavePlayerReq::default()
+    };
+    let route = broker.route(&dbgate::PLAYER_SAVE);
+    let reply = match broker
+        .request(&route, &request, &Context::for_player(uid))
+        .await
+    {
+        Ok(response) if response.retcode == Retcode::SUCC.0 => {
+            reply_of(response.result, response.stored_data_version)
+        }
+        Ok(response) => {
+            warn!("save of {} answered retcode {}", uid.0, response.retcode);
+            Reply::Transient
+        }
+        Err(error) if is_permanent(&error) => {
+            error!(
+                "save of {} version {} refused: {error}",
+                uid.0, job.version.0
+            );
+            Reply::Rejected
+        }
+        Err(error) => {
+            if let Some(count) = throttle(&TRANSIENT) {
+                warn!(
+                    "save of {} failed, retrying ({count} so far): {error}",
+                    uid.0
+                );
+            }
+            Reply::Transient
+        }
+    };
+    (job.key, reply)
+}
+
+fn reply_of(result: SaveResult, stored: u32) -> Reply {
+    match result {
+        SaveResult::WRITTEN => Reply::Written,
+        SaveResult::SUPERSEDED => Reply::Superseded,
+        SaveResult::STALE => Reply::Stale {
+            stored: DataVersion(stored),
+        },
+        SaveResult::REJECTED => Reply::Rejected,
+        _ => Reply::Transient,
+    }
+}
+
+/// Resending the same bytes cannot change these answers.
+fn is_permanent(error: &BrokerError) -> bool {
+    matches!(
+        error,
+        BrokerError::PayloadTooLarge { .. }
+            | BrokerError::Decode { .. }
+            | BrokerError::Remote {
+                status: FailStatus::BadRequest,
+                ..
+            }
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::Request;
+    use open_shen_transport::proto::SavePlayerRsp;
+
+    use super::*;
+    use crate::runtime::testing::{Dbgate, game_broker};
+    use crate::save::envelope::open_player;
+
+    const UID: Uid = Uid(10001);
+    const BACKOFF: Backoff = Backoff {
+        base: Duration::from_secs(1),
+        cap: Duration::from_secs(60),
+    };
+
+    fn job(version: u32) -> SaveJob {
+        SaveJob {
+            key: AggregateKey::Player(UID),
+            version: DataVersion(version),
+            envelope: Arc::default(),
+            summary: ProfileSummary {
+                nickname: "Traveler".to_owned(),
+                level: 7,
+            },
+        }
+    }
+
+    async fn answer(
+        request: Request<SavePlayerReq, SavePlayerRsp>,
+        result: SaveResult,
+        stored: u32,
+    ) {
+        let reply = SavePlayerRsp {
+            retcode: Retcode::SUCC.0,
+            result,
+            stored_data_version: stored,
+            ..SavePlayerRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_save_is_sealed_and_acknowledged() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        queue.submit(job(3));
+        let request = dbgate.next_save().await;
+        assert_eq!(
+            (request.message.uid, request.message.data_version),
+            (UID.0, 3)
+        );
+        assert_eq!(
+            (request.message.nickname.as_str(), request.message.level),
+            ("Traveler", 7)
+        );
+        let blob = open_shen_data::SealedBlob::from_stored(request.message.blob.clone());
+        assert!(open_player(UID, &blob).unwrap().components.is_empty());
+        answer(request, SaveResult::WRITTEN, 3).await;
+        let acked = SaveEvent::Acked {
+            key: AggregateKey::Player(UID),
+            version: DataVersion(3),
+        };
+        assert_eq!(events.recv().await, Some(acked));
+        queue.drained(Instant::now()).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_save_is_retried_with_the_same_version() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        queue.submit(job(3));
+        let first = dbgate.next_save().await;
+        first
+            .fail(FailStatus::Unavailable, "database down")
+            .await
+            .unwrap();
+        let second = dbgate.next_save().await;
+        assert_eq!(second.message.data_version, 3);
+        answer(second, SaveResult::WRITTEN, 3).await;
+        assert!(matches!(events.recv().await, Some(SaveEvent::Acked { .. })));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stale_reply_above_the_sent_version_is_foreign() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        let (_queue, mut events, _task) = {
+            let (queue, events, task) = SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+            queue.submit(job(3));
+            (queue, events, task)
+        };
+        answer(dbgate.next_save().await, SaveResult::STALE, 8).await;
+        let foreign = SaveEvent::Foreign {
+            key: AggregateKey::Player(UID),
+            sent: DataVersion(3),
+            stored: DataVersion(8),
+        };
+        assert_eq!(events.recv().await, Some(foreign));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn drained_lists_what_is_left_at_the_deadline() {
+        let (bus, broker) = game_broker();
+        let _dbgate = Dbgate::serve(&bus).await;
+        let (queue, _events, _task) = SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        queue.submit(job(3));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let left = queue.drained(deadline).await.unwrap_err();
+        assert_eq!(left, [AggregateKey::Player(UID)]);
+    }
+}

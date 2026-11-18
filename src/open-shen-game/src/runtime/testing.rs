@@ -5,14 +5,19 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::{Registrar, Registry, WorldKind, spawn_player};
 use open_shen_resources::ResourcePack;
-use open_shen_transport::proto::TunnelSessionOpen;
+use open_shen_transport::catalogue::{self, dbgate};
+use open_shen_transport::proto::{
+    CommitOutcome, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
+    PlayerStatus, PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
+};
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
     TunnelConnector, TunnelDialConfig, TunnelEvent, TunnelIdentity, TunnelListenConfig,
     TunnelListener, TunnelTx,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
+    Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Request, Scope,
+    ServerId, Service, ServiceKind, Subscription,
 };
 use open_shen_types::{Uid, UnixMillis};
 use tokio::sync::mpsc;
@@ -102,6 +107,89 @@ fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
     Broker::in_process(bus, identity, &config)
+}
+
+/// A game broker on a fresh in-process bus, for the fake services below.
+pub(crate) fn game_broker() -> (InProcessBus, Broker) {
+    let bus = InProcessBus::new();
+    let game = broker(&bus, ServiceKind::Game, GAME.get());
+    (bus, game)
+}
+
+/// Serves dbgate's player routes on `bus`; each request waits for the test to answer it.
+pub(crate) struct Dbgate {
+    saves: Service<SavePlayerReq, SavePlayerRsp>,
+    loads: Service<LoadPlayerReq, LoadPlayerRsp>,
+}
+
+impl Dbgate {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let dbgate = broker(bus, ServiceKind::Dbgate, 1);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
+        let saves = dbgate.route(&dbgate::PLAYER_SAVE);
+        let loads = dbgate.route(&dbgate::PLAYER_LOAD);
+        Self {
+            saves: dbgate.serve(&saves, group()).await.unwrap(),
+            loads: dbgate.serve(&loads, group()).await.unwrap(),
+        }
+    }
+
+    pub(crate) async fn next_save(&mut self) -> Request<SavePlayerReq, SavePlayerRsp> {
+        within(self.saves.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_load(&mut self) -> Request<LoadPlayerReq, LoadPlayerRsp> {
+        within(self.loads.next()).await.unwrap()
+    }
+}
+
+/// Serves node's login and status routes on `bus`.
+pub(crate) struct Node {
+    commits: Service<LoginCommitReq, LoginCommitRsp>,
+    aborts: Subscription<LoginAbortNotify>,
+    statuses: Subscription<PlayerStatusNotify>,
+}
+
+impl Node {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let node = broker(bus, ServiceKind::Node, 1);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let commits = node.route(&catalogue::node::LOGIN_COMMIT);
+        let aborts = node.topic(&catalogue::node::LOGIN_ABORT);
+        let statuses = node.topic(&catalogue::node::PLAYER_STATUS);
+        Self {
+            commits: node.serve(&commits, group()).await.unwrap(),
+            aborts: node.subscribe(&aborts, group()).await.unwrap(),
+            statuses: node.subscribe(&statuses, group()).await.unwrap(),
+        }
+    }
+
+    pub(crate) async fn next_commit(&mut self) -> Request<LoginCommitReq, LoginCommitRsp> {
+        within(self.commits.next()).await.unwrap()
+    }
+
+    /// Commits with `COMMITTED` and returns the request's uid.
+    pub(crate) async fn commit(&mut self) -> u32 {
+        let request = self.next_commit().await;
+        let uid = request.message.uid;
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: request.message.login_epoch,
+            ..LoginCommitRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        uid
+    }
+
+    pub(crate) async fn next_abort(&mut self) -> LoginAbortNotify {
+        within(self.aborts.next()).await.unwrap().message
+    }
+
+    pub(crate) async fn next_status(&mut self) -> PlayerStatus {
+        let notify = within(self.statuses.next()).await.unwrap().message;
+        let [status] = <[PlayerStatus; 1]>::try_from(notify.players).unwrap();
+        status
+    }
 }
 
 /// A game listener on an in-process bus that gates dial with `gate`.
