@@ -125,15 +125,15 @@ fn vision_level(name: VisionLevelName) -> VisionLevel {
     }
 }
 
-/// Gadget rows by their `visionLevel`; a name 040 lacks is `VISION_LEVEL_HALF_REMOTE`.
+/// Every gadget row, empty `visionLevel` as Normal: a missing id ends 046's group fill.
 pub fn member_levels<'a>(gadgets: impl IntoIterator<Item = &'a GadgetRow>) -> MemberLevels {
     let mut levels = MemberLevels::default();
     for row in gadgets {
-        if row.vision_level.is_empty() {
-            continue;
-        }
-        let level =
-            VisionLevel::from_name(&row.vision_level).map_or(RowLevel::HalfRemote, RowLevel::Level);
+        let level = if row.vision_level.is_empty() {
+            RowLevel::Level(VisionLevel::Normal)
+        } else {
+            VisionLevel::from_name(&row.vision_level).map_or(RowLevel::HalfRemote, RowLevel::Level)
+        };
         levels.gadgets.insert(row.id, level);
     }
     levels
@@ -407,7 +407,10 @@ mod tests {
             row(3, "VISION_LEVEL_HALF_REMOTE"),
         ];
         let levels = member_levels(&rows);
-        assert_eq!(levels.gadgets.get(&GadgetId(1)), None);
+        assert_eq!(
+            levels.gadgets.get(&GadgetId(1)),
+            Some(&RowLevel::Level(VisionLevel::Normal))
+        );
         assert_eq!(
             levels.gadgets.get(&GadgetId(2)),
             Some(&RowLevel::Level(VisionLevel::Super))
@@ -462,6 +465,46 @@ mod tests {
         preset.insert(&mut world);
         assert!(world.contains_resource::<ScriptInputs>());
         assert_eq!(world.resource::<SceneScripts>().0.len(), 1);
+    }
+
+    #[test]
+    fn a_normal_row_gadget_far_from_its_group_pos_loads_the_group_around_it() {
+        let block = "groups = { { id = 7, pos = { x = 0, y = 0, z = 0 } } }";
+        let group = "gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 500, y = 0, z = 500 }, \
+                     level = 1 } }\n\
+                     init_config = { suite = 1 }\n\
+                     suites = { { gadgets = { 1 }, rand_weight = 100 } }\n";
+        let scene = SCENE_3.replace("blocks = {}", "blocks = { 1 }").replace(
+            "block_rects = {}",
+            "block_rects = { { min = { x = -10, z = -10 }, max = { x = 600, z = 600 } } }",
+        );
+        let sources = [
+            ("Scene/3/scene3.lua", scene.as_str()),
+            ("Scene/3/scene3_block1.lua", block),
+            ("Scene/3/scene3_group7.lua", group),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        let row = GadgetRow {
+            id: GadgetId(1),
+            ..GadgetRow::default()
+        };
+        let levels = member_levels(&[row]);
+        let scripts = group_scripts(
+            sources,
+            &[SceneId(3)],
+            &levels,
+            &seed_table(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+        .unwrap();
+        let mesh = &scripts.scenes.0[&SceneId(3)].load_mesh;
+        assert!(
+            mesh.groups_at(Vec2::new(500.0, 500.0))
+                .contains(&GroupId(7))
+        );
     }
 
     #[test]
