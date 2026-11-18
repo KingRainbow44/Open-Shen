@@ -13,7 +13,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `[gate.limits]` (`LimitsConfig`), `max_message_bytes`, `kcp_endpoint` (the advertised `kcp`
   address, port 0 refused) and `load_config` with its checks.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, one session task per connect, the
-  5 s drain on shutdown over a live KCP, an error when the udp task dies) and `GateError`.
+  5 s drain on shutdown over a live KCP with routing's drain hook before the udp stop, an error
+  when the udp task dies, during the drain too) and `GateError`.
   - [ ] **In-game:** log in, then stop the gate with Ctrl+C; the client shows its server
     shutdown disconnect at once, not a timeout after the idle limit.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
@@ -56,15 +57,18 @@ detection, the per-version decode and encode, limits and the operator protocol c
     the session stays up.
 - `src/session/limits.rs`: `RateWindow`, the sliding per-session frame count.
 - `src/session/mod.rs`: `SessionInput`, `DriverCmd`, `Flush`, `GateShared`, `SessionCore` and
-  `SessionTask`, the per-session loop with the token deadline.
+  `SessionTask`, the per-session loop with the token deadline, a flush after every arm, the
+  first close kept, and the awaited `on_closed` hook.
 - `src/session/outbound.rs`: `Outbound` (`send`, `send_encoded`, `switch_to_session`,
-  `close_after_flush`): encode per version, head, frame, seal, queue on the session for
-  `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read.
-- `src/table.rs`: `SessionTable`, `SessionLease` (drop removes the entry) and `SessionHandle`
-  (session id from 1 skipping live ids, the current peer, version, uid, account, routed game).
+  `close_after_flush`, `version`, `handle`): encode per version, head, frame, seal, queue on the
+  session for `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot
+  read.
+- `src/table.rs`: `SessionTable` (with the `load` watch), `SessionLease` (drop removes the
+  entry) and `SessionHandle` (session id from 1 skipping live ids, the current peer, version,
+  uid, account, routed game).
 - `src/throttle.rs`: `Throttle`, the power-of-two gate for hot-path log lines.
 - `src/udp.rs`: `UdpDriver`: the socket and `KcpServer`, connects to session tasks, peer address
-  moves, full inbox closes, `DriverCmd`s, rejection counters, connects refused while draining;
-  loopback tests with a real KCP client.
+  moves, full inbox closes, `DriverCmd`s, rejection counters, connects refused while draining,
+  the drain run out on stop; loopback tests with a real KCP client.
   - [ ] **In-game:** with two clients logged in on the same gate, walk both at once for a minute;
     each sees the other move and neither disconnects.
