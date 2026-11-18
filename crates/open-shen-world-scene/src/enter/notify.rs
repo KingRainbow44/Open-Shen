@@ -3,13 +3,13 @@ use open_shen_proto::game::PlayerEnterSceneNotify;
 
 use crate::enter::transfer::{Entering, LastEnterToken, Origin};
 use crate::scene::{SceneStamp, scene_entity};
+use crate::tags::active_scene_tags;
 use crate::world::WorldState;
 
 /// Official `PlayerWorld::getWorldType` and `HomeWorld::getWorldType`.
 const BIG_WORLD_TYPE: u32 = 1;
 const HOME_WORLD_TYPE: u32 = 2;
 
-/// Scene tags stay empty until 039 resolves the active tags of a scene.
 pub(crate) fn player_enter_scene_notify(
     world: &mut World,
     player: Entity,
@@ -43,6 +43,10 @@ pub(crate) fn player_enter_scene_notify(
         // Official `!old_token`: no entry yet since the player was loaded.
         is_first_login_enter_scene: world.get::<LastEnterToken>(player).is_none(),
         dungeon_id: dest.dungeon.map_or(0, |dungeon| dungeon.0),
+        scene_tag_id_list: active_scene_tags(world, dest.scene_id)
+            .into_iter()
+            .map(|tag| tag.0)
+            .collect(),
         world_type,
         ..PlayerEnterSceneNotify::default()
     };

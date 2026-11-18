@@ -600,6 +600,24 @@ mod tests {
     }
 
     #[test]
+    fn the_enter_notify_names_the_active_tags_of_the_destination() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+
+        begin_transfer(
+            &mut harness.world,
+            owner,
+            waypoint(),
+            TransferReason::TransPoint,
+        )
+        .unwrap();
+
+        let notify = harness.sent::<PlayerEnterSceneNotify>().remove(0).1;
+        assert_eq!(notify.scene_tag_id_list, [testing::DEFAULT_TAG.0]);
+    }
+
+    #[test]
     fn scene_transaction_has_four_dash_separated_parts() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();

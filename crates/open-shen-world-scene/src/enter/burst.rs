@@ -5,11 +5,12 @@ use open_shen_proto::game::{
     SyncScenePlayTeamEntityNotify, WorldDataNotify, prop_value,
 };
 
-use crate::area::SceneUnlockFacts;
+use crate::area::{SceneUnlockFacts, world_scene_info_list};
 use crate::enter::ScenePresence;
 use crate::enter::transfer::SameScene;
 use crate::players::{host_player, scene_player_info, world_player_info};
 use crate::scene::players_in_scene;
+use crate::tags::active_scene_tags;
 use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
 use crate::time::{game_time_notify, scene_time_notify};
 use crate::world::{WorldMode, WorldState};
@@ -56,7 +57,7 @@ pub(crate) fn scene_init_burst(
     burst
 }
 
-/// Rows 1 to 10 to the entering player; rows 4 and 11 wait for 039's scene tags and weather.
+/// The world rows, up to `PlayerEnterSceneInfoNotify`, to the entering player.
 fn world_rows(
     world: &World,
     player: Entity,
@@ -95,14 +96,23 @@ fn world_rows(
         server_time: world.resource::<WallClock>().now().0,
         ..ServerTimeNotify::default()
     };
+    let scene_data = SceneDataNotify {
+        scene_tag_id_list: active_scene_tags(world, presence.scene_id)
+            .into_iter()
+            .map(|tag| tag.0)
+            .collect(),
+        ..SceneDataNotify::default()
+    };
     let mut rows: Vec<Packet> = vec![
         server_time.into(),
         world_player_info(world).into(),
         world_data.into(),
-        forces.into(),
-        host_player(world).into(),
-        SceneDataNotify::default().into(),
     ];
+    // A home world does not hold the visitor's big-world scenes, so it has no list to send.
+    if world.resource::<WorldOwner>().kind == WorldKind::Big {
+        rows.push(world_scene_info_list(world).into());
+    }
+    rows.extend([forces.into(), host_player(world).into(), scene_data.into()]);
     if let Some(scene_time) = scene_time_notify(world, presence.scene) {
         rows.push(scene_time.into());
     }
@@ -125,8 +135,9 @@ mod tests {
     use open_shen_proto::Command;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{
-        HostPlayerNotify, PlayerEnterSceneInfoNotify, PlayerGameTimeNotify, ScenePlayerInfoNotify,
-        SceneTeamUpdateNotify, SceneTimeNotify, SyncTeamEntityNotify, WorldPlayerInfoNotify,
+        HostPlayerNotify, PlayerEnterSceneInfoNotify, PlayerGameTimeNotify,
+        PlayerWorldSceneInfoListNotify, ScenePlayerInfoNotify, SceneTeamUpdateNotify,
+        SceneTimeNotify, SyncTeamEntityNotify, WorldPlayerInfoNotify,
     };
 
     use open_shen_types::Uid;
@@ -151,6 +162,7 @@ mod tests {
                 ServerTimeNotify::KIND,
                 WorldPlayerInfoNotify::KIND,
                 WorldDataNotify::KIND,
+                PlayerWorldSceneInfoListNotify::KIND,
                 SceneForceUnlockNotify::KIND,
                 HostPlayerNotify::KIND,
                 SceneDataNotify::KIND,
@@ -164,7 +176,24 @@ mod tests {
             ]
         );
         assert_eq!(burst[0].0, Recipient::Player(harness.owner));
-        assert_eq!(burst[10].0, Recipient::World { except: None });
+        assert_eq!(burst[11].0, Recipient::World { except: None });
+    }
+
+    #[test]
+    fn scene_data_carries_the_active_tags_of_the_scene() {
+        let mut harness = testing::harness();
+        let owner = harness.initialized_owner();
+
+        let burst = scene_init_burst(&harness.world, owner, SameScene::No);
+
+        let tags: Vec<Vec<u32>> = burst
+            .iter()
+            .filter_map(|(_, packet)| match packet {
+                Packet::SceneDataNotify(notify) => Some(notify.scene_tag_id_list.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(tags, [vec![testing::DEFAULT_TAG.0]]);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     EnterSceneDoneReq, EnterSceneDoneRsp, EnterScenePeerNotify, EnterSceneReadyReq,
     EnterSceneReadyRsp, GuestPostEnterSceneNotify, PostEnterSceneReq, PostEnterSceneRsp,
-    SceneInitFinishReq, SceneInitFinishRsp, VisionType,
+    SceneAreaWeatherNotify, SceneInitFinishReq, SceneInitFinishRsp, VisionType,
 };
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -147,6 +147,12 @@ pub(crate) fn on_enter_scene_done(
         avatar.map(|avatar| (avatar, entering.vision)),
     );
     set_state(world, ctx.player, EnterState::Done);
+    // Official `notifyCurrentWeather`; empty while no weather area is known for the player.
+    send(
+        world,
+        Recipient::Player(ctx.uid),
+        SceneAreaWeatherNotify::default(),
+    );
     if world.resource::<PlayerIndex>().len() > 1 {
         let locations = world_locations(world);
         send(world, Recipient::Player(ctx.uid), locations);
@@ -214,7 +220,8 @@ pub(crate) fn on_post_enter_scene(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        PlayerEnterSceneNotify, SceneEntityAppearNotify, SceneEntityDisappearNotify,
+        PlayerEnterSceneNotify, SceneAreaWeatherNotify, SceneEntityAppearNotify,
+        SceneEntityDisappearNotify,
     };
     use open_shen_types::{SceneId, Uid, Vec3};
 
@@ -381,6 +388,19 @@ mod tests {
             EnterState::Notified
         );
         assert!(harness.world.get::<ScenePresence>(owner).is_none());
+    }
+
+    #[test]
+    fn done_sends_the_player_its_weather() {
+        let mut harness = testing::harness();
+        harness.initialized_owner();
+        harness.clear_sent();
+
+        harness.done_and_post(harness.owner);
+
+        let weather = harness.sent::<SceneAreaWeatherNotify>();
+        assert_eq!(weather.len(), 1);
+        assert_eq!(weather[0].0, Recipient::Player(harness.owner));
     }
 
     #[test]
