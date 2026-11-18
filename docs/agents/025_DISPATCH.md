@@ -939,3 +939,5 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [11-17-2026] (22:21:47) Post-merge cleanup: the `010_INTERNAL_MESSAGES` dependency for
   `proto/dispatch.proto` is dropped (the file is deleted), and rule 1 names
   `catalogue::node::DEFAULT_SERVER_TTL_MS` for the 15 s in place of the removed test.
+- [11-17-2026] (23:54:50) Correction to the 22:04:32 entry: 027 names the heartbeat period again, as
+  its node presence period `[broker] heartbeat_interval_ms` (027's 22:21:47 entry).
