@@ -64,7 +64,7 @@ pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     leave(cx, uid, reason, OnAbort::Reenter);
 }
 
-/// `leave_world` for a stopping world: an aborted extract is retried once, then reported lost.
+/// `leave_world` while stopping: retries an aborted extract once, reports an unsaved player lost.
 pub(crate) fn leave_stopping_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
     leave(cx, uid, reason, OnAbort::RetryOnce);
 }
@@ -97,12 +97,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
             warn!("player {} could not leave, retrying once: {source}", uid.0);
-            let retried = cx.registry.extract_player(cx.world, uid);
-            if retried.is_err() {
-                let key = AggregateKey::Player(uid);
-                cx.env().saves.report_lost(key, versions.player);
-            }
-            retried
+            cx.registry.extract_player(cx.world, uid)
         }
         (extracted, _) => extracted,
     };
@@ -122,10 +117,16 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             envelope: Arc::new(envelope),
             summary: ProfileSummary::default(),
         }),
-        Err(error) => error!(
-            "player {} left unsaved, its progress since the last save is lost: {error}",
-            uid.0
-        ),
+        Err(error) => {
+            if on_abort == OnAbort::RetryOnce {
+                let key = AggregateKey::Player(uid);
+                cx.env().saves.report_lost(key, versions.player);
+            }
+            error!(
+                "player {} left unsaved, its progress since the last save is lost: {error}",
+                uid.0
+            );
+        }
     }
     info!("player {} left: {reason:?}", uid.0);
     if let Some(online) = online {
@@ -621,6 +622,23 @@ mod tests {
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
         assert!(harness.env.login.locator.is_empty());
         assert!(harness.env.login.waits.is_empty());
+        let left = within(shutdown::flush(&harness.env)).await.unwrap_err();
+        assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stopping_world_reports_any_player_it_leaves_unsaved_lost() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.persist(LEVEL);
+        registrar.on_player(PlayerPhase::Leaving, |world, player| {
+            world.despawn(player);
+        });
+        let config = LoginSaveConfig::default();
+        let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
+        harness.log_in_new(7, UID).await;
+        harness.env.shutdown.cancel();
+        within(harness.env.directory.wait()).await;
         let left = within(shutdown::flush(&harness.env)).await.unwrap_err();
         assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
     }
