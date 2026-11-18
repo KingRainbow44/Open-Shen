@@ -477,7 +477,7 @@ Per tick, per scene with at least one active view:
 3. Push per player: the disappear notify first (`VISION_MISS`), then the appear notify
    (`VISION_MEET`) with its extras; update `visible`; run `ViewHooks`.
 4. Hand the union of view changes to 039's authority refresh, then update `LoadAnchor` for
-   players whose eye changed.
+   every player whose eye position moved this tick, whether or not a cell changed (046).
 
 Disappear before appear is (agent): when a slot change moves an entity out of one player's view
 and another enters, the client frees the old ones before loading new ones. Spawn and despawn
@@ -511,7 +511,7 @@ on the game server's `/metrics` endpoint (030) as `aoi_recomputes_total`, `aoi_r
 ### Load anchor (`anchor.rs`)
 
 ```rust
-/// Where a player needs blocks and groups loaded; changes only when a cell or scene changes.
+/// Where a player needs blocks and groups loaded; follows every move of the player's eye.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct LoadAnchor { pub scene: Entity, pub scene_id: SceneId, pub pos: Vec3,
                         pub cells: [Cell; 6] }
@@ -522,8 +522,13 @@ pub fn set_anchor(world: &mut World, player: Entity, scene: Entity, pos: Vec3);
 041 sets it at `SceneInitFinishReq` from the destination, before the view activates, so 046 loads
 the groups around the arrival point while the client is still loading (official
 `PlayerWorldScene::initLoadGroup` at scene entry, `notifyGroupSuiteToClient` at
-`EnterSceneDoneReq`). After that `update_sight` rewrites it only on eye changes, so
-`Changed<LoadAnchor>` is a cheap trigger. Groups 046 spawns use 039's `spawn_entities` and appear
+`EnterSceneDoneReq`). After that `update_sight` rewrites it on every eye move, as official
+`onPlayerEyePosChange` runs on every eye position change (046, human): `pos` is the eye position,
+the current avatar's `Transform` or the eye point while one is set, and `cells` its cells. The
+write goes through `set_if_neq`, so `Changed<LoadAnchor>` fires once per tick for a player whose
+eye moved and never for one standing still. 046 compares the coordinates of its own load mesh,
+whose cells start at an anchor-snapped origin rather than at this plan's `begin_pos`, so a sight
+cell change cannot stand in for it. Groups 046 spawns use 039's `spawn_entities` and appear
 at once for active viewers; for the arriving player they arrive in the MEET notify of
 `activate_view`. Removing the component (041, on leaving a scene) tells 046 the player no longer
 holds anything there. Same-side ordering: 046's system runs `.after(update_sight)`.
@@ -611,7 +616,7 @@ Unit tests:
   `walking_across_a_cell_sends_disappear_before_appear`,
   `a_monster_moving_out_of_range_disappears_for_that_player_only`,
   `inactive_views_receive_nothing`, `a_scene_without_active_views_is_skipped`,
-  `the_anchor_changes_only_when_a_cell_changes`, `viewers_of_lists_active_viewers_in_peer_order`,
+  `the_anchor_follows_an_eye_move_inside_one_cell`, `a_still_eye_leaves_the_anchor_unchanged`, `viewers_of_lists_active_viewers_in_peer_order`,
   `a_changed_quest_fact_recomputes_that_players_view`,
   `view_hooks_see_the_entities_that_left_a_view`.
 
@@ -702,3 +707,9 @@ spawn command to have entities to see):
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (22:01:52) 046 knock-on: `LoadAnchor` now follows every eye move, not only cell
+  changes, so 046's reload check runs on every eye move as official `onPlayerEyePosChange` does
+  (046#Q1, human); the anchor test names changed with it.
