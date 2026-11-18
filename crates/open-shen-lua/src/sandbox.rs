@@ -26,6 +26,7 @@ pub const UNKNOWN_CONSTANT: i64 = -1;
 
 /// The state with only the libraries scripts use, its globals forming the base table.
 pub(crate) fn new_state(spec: &SandboxSpec) -> mlua::Result<Lua> {
+    // The budget hook skips C functions: string patterns run unbounded, pack scripts are trusted.
     let libs = StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8;
     let lua = Lua::new_with(libs, LuaOptions::default())?;
     LazyLock::force(&PROCESS_START);
