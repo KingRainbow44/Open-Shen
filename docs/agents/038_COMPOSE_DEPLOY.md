@@ -30,6 +30,8 @@ Builds the container side of Open Shen:
   pack mount, the committed keys in the image and an optional private key mount; health checks;
   the reverse proxy; the admin server's TLS volume and the one-off CLI service;
 - the CI job that publishes the image to GitHub Container Registry on every version tag;
+- the CI gate workflow running fmt, clippy, tests and `docker compose config -q` on every push and
+  pull request;
 - the outlines of `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, today title-only stubs.
 
 Human decisions this plan follows, in the ledger's words: each server runs separately, Docker
@@ -99,7 +101,8 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
 `002_ROADMAP` puts the dev compose and the published image in M1, the deployment and region
 files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
 `open-shen.compose.toml`, `Caddyfile`, `dev-compose.yml`, `src/docker-compose.yml`,
-`.github/workflows/image.yml`, and the tests below that read one of those files.
+`.github/workflows/image.yml`, `.github/workflows/ci.yml`, and the tests below that read one of
+those files.
 
 - Waits for M6: `deploy-compose.yml`, `region-compose.yml`, `nats.conf` (transport has no NATS
   backend yet), `keys-override.yml`, `registration-override.yml`, both env examples, and
@@ -718,6 +721,9 @@ Runs on every branch push and every pull request (human, the recommended option)
   resolves to `Open-Shen-Protocol` under the same owner. That repository must exist there, and
   while it is private the `PROTOCOL_REPO_TOKEN` secret must be able to read it. Pull requests
   from forks get no secrets, so their `rust` job cannot fetch a private submodule.
+- The GitHub protocol repository must also hold every commit a pushed open-shen commit pins:
+  push its `main` there, and mirror each protocol push there before pushing the pointer bump.
+  Otherwise the `rust` checkout fails on an unknown ref even with a working token.
 
 ### Topology
 
@@ -739,8 +745,9 @@ one region (dev or deploy)            several regions (deploy)
 
 `docs/wiki/DEV_SETUP.md` (contributors):
 
-1. Prerequisites: rustup (the pinned nightly installs itself from `rust-toolchain.toml`), git with
-   submodules (`git clone --recurse-submodules`), Docker with Compose 2 (optional), bun (only for
+1. Prerequisites: rustup (`rustup toolchain install` installs the nightly `rust-toolchain.toml`
+   pins; rustup's auto-install on first use is deprecated), git with submodules
+   (`git clone --recurse-submodules`), Docker with Compose 2 (optional), bun (only for
    the protocol scripts of `008_PROTO_REPO`).
 2. Building and the CI gate: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets
    -- -D warnings`, `cargo test --workspace`; the optional `OPEN_SHEN_TEST_NATS_URL` and
@@ -887,7 +894,8 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
-- [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`.
+- [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
+  `compose` job in `ci.yml` with the dummy variables and overrides it needs.
 - [x] Add the `docker compose config -q` step to CI.
 - [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
   push.
@@ -986,3 +994,8 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   yet: the workflow's first run, and whether `PROTOCOL_REPO_TOKEN` reaches the protocol
   repository, wait for the branch to be pushed. Both compose commands pass locally with the dummy
   `OPEN_SHEN_PACK`; `deploy-compose.yml` is empty and joins the step in M6.
+- [11-18-2026] (17:40:00) CI review fixes: the CI gate notes that the GitHub protocol repository
+  must hold every pinned submodule commit, the M6 compose task covers adding its files to the
+  `compose` job, the Scope and M1 slice name `ci.yml`, and the toolchain step's comment and the
+  DEV_SETUP outline say rustup's auto-install is deprecated, not gone. Workflow still not run on
+  GitHub.
