@@ -110,6 +110,7 @@ impl Routing {
             Ok(tunnel) => tunnel,
             Err(error) => {
                 warn!("tunnel to game {} failed: {error}", grant.game.get());
+                out.handle().set_game(None);
                 return match transfer {
                     None => {
                         count_login("tunnel_failed");
@@ -142,6 +143,7 @@ impl Routing {
                 "session open to game {} not sent: {error}",
                 grant.game.get()
             );
+            handle.set_game(None);
             return Some(match transfer {
                 None => CloseReason::ServerShutdown,
                 Some(_) => CloseReason::TransferFailed,
@@ -150,7 +152,6 @@ impl Routing {
         if transfer.is_some() {
             counter!(TRANSFERS, "outcome" => "routed").increment(1);
         }
-        handle.set_game(Some(grant.game));
         self.phase = Phase::Routed { tunnel };
         self.deadline = None;
         None
@@ -165,13 +166,14 @@ impl Routing {
         None
     }
 
-    /// Phase `Opening`, and the tunnel step in flight; a fresh login aborts at node if it fails.
+    /// Phase `Opening` on the granted game, so node's down notice for it reaches the session.
     pub(super) fn open_tunnel(
         &mut self,
         grant: Grant,
         transfer: Option<TransferTarget>,
         handle: &SessionHandle,
     ) {
+        handle.set_game(Some(grant.game));
         let deps = self.deps.clone();
         let uid = logged_in_uid(handle);
         let fresh = transfer.is_none();
@@ -714,6 +716,38 @@ mod tests {
         );
         let abort = next_message(&mut aborts).await.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+    }
+
+    #[tokio::test]
+    async fn a_granted_login_points_the_session_at_its_game_while_opening() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        assert!(matches!(harness.routing.phase, Phase::Opening { .. }));
+        assert_eq!(harness.handle().game(), Some(GAME));
+    }
+
+    #[tokio::test]
+    async fn a_failed_open_batch_points_the_session_back_at_no_game() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let _listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.step().await, None);
+        let step = harness.routing.next_step().await;
+        let Step::TunnelReady(Ok(tunnel)) = &step else {
+            panic!("expected the tunnel");
+        };
+        tunnel.close();
+        assert_eq!(harness.step_with(step), Some(CloseReason::ServerShutdown));
+        assert_eq!(harness.handle().game(), None);
     }
 
     #[tokio::test]
