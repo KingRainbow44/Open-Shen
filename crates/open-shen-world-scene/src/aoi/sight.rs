@@ -90,7 +90,7 @@ impl SceneSight {
 
     /// Re-places an entity already placed, so a visibility change is one call.
     pub fn place(&mut self, entity: Entity, id: EntityId, visibility: Visibility, pos: Vec3) {
-        self.remove(entity);
+        self.unplace(entity);
         let at = match visibility {
             Visibility::Always => {
                 self.always.push(entity);
@@ -106,7 +106,15 @@ impl SceneSight {
         self.placed.insert(entity, Placement { id, visibility, at });
     }
 
+    /// Leaving the scene: the entity's room is forgotten too.
     pub fn remove(&mut self, entity: Entity) -> Option<Placement> {
+        if let SightIndex::Room { room_of, .. } = &mut self.index {
+            room_of.remove(&entity);
+        }
+        self.unplace(entity)
+    }
+
+    fn unplace(&mut self, entity: Entity) -> Option<Placement> {
         let placement = self.placed.remove(&entity)?;
         self.unlist_slot(entity, placement);
         match placement.visibility {
@@ -474,6 +482,21 @@ mod tests {
         let study = sight.eye(avatar, at(0.0, 0.0));
         assert_eq!(study, Eye::Room(2));
         assert_eq!(sight.candidates(Some(&study)), [lamp, avatar]);
+    }
+
+    #[test]
+    fn a_removed_entity_forgets_its_room_but_a_replaced_one_keeps_it() {
+        let mut sight = SceneSight::new(SightMode::Room, Vec2::default(), None);
+        let avatar = entities(1)[0];
+        sight.place(avatar, id(1), Visibility::Always, at(0.0, 0.0));
+        sight.move_room(avatar, 2);
+
+        sight.place(avatar, id(1), Visibility::Hidden, at(0.0, 0.0));
+        assert_eq!(sight.eye(avatar, at(0.0, 0.0)), Eye::Room(2));
+
+        sight.remove(avatar);
+        sight.place(avatar, id(1), Visibility::Always, at(0.0, 0.0));
+        assert_eq!(sight.eye(avatar, at(0.0, 0.0)), Eye::Room(0));
     }
 
     #[test]
