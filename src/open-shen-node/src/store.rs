@@ -590,6 +590,50 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_entry_the_announcer_already_holds_is_kept_and_reported() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        let (_, held) = log_in(&mut store, 7, now);
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap(),
+            gate: None,
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        let entry = store.locate(Uid(7)).unwrap();
+        assert_eq!((entry.game, entry.epoch), (sid(1), held));
+    }
+
+    #[test]
+    fn a_refused_player_does_not_stop_their_home_merging() {
+        let now = Instant::now();
+        let mut store = recovering(now);
+        let game = add_game(&mut store, 1, now);
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap(),
+            gate: None,
+        };
+        let home = AnnouncedHome {
+            owner: Uid(7),
+            epoch: HomeEpoch::new(5_000_000).unwrap(),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[home]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        assert!(outcome.conflicting_homes.is_empty());
+        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.home_locate(Uid(7)), Some(sid(1)));
+    }
+
+    #[test]
     fn reannounce_from_an_unregistered_game_is_ignored() {
         let now = Instant::now();
         let mut store = recovering(now);
