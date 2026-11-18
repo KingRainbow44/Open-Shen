@@ -10,6 +10,8 @@ pub struct PlayerLevelRow {
     pub level: u32,
     pub exp: u32,
     pub reward_id: RewardId,
+    pub unlock_world_level: u32,
+    pub expedition_limit_add: u32,
 }
 
 #[derive(Debug, Default, Deserialize)]

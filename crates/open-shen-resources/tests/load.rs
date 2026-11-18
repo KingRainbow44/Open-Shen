@@ -224,6 +224,8 @@ fn assert_fixture_player_rows(resources: &ResourcePack) {
         avatar.player_levels.get(2).unwrap().reward_id,
         RewardId(200002)
     );
+    assert_eq!(avatar.player_levels.get(2).unwrap().unlock_world_level, 1);
+    assert_eq!(avatar.player_levels.get(3).unwrap().expedition_limit_add, 1);
     let opened = avatar.open_states.get(1).unwrap();
     assert!(opened.default_state && opened.cond.is_empty());
     let by_level = avatar.open_states.get(2).unwrap();
@@ -431,6 +433,33 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
         RewardId(200059)
     );
     assert_eq!(avatar.player_levels.get(1).unwrap().reward_id, RewardId(0));
+    let world_level_unlocks: Vec<(u32, u32)> = avatar
+        .player_levels
+        .iter()
+        .filter(|row| row.unlock_world_level != 0)
+        .map(|row| (row.level, row.unlock_world_level))
+        .collect();
+    assert_eq!(
+        world_level_unlocks,
+        [
+            (20, 1),
+            (25, 2),
+            (30, 3),
+            (35, 4),
+            (40, 5),
+            (45, 6),
+            (50, 7),
+            (55, 8),
+            (58, 9)
+        ]
+    );
+    let expedition_levels: Vec<u32> = avatar
+        .player_levels
+        .iter()
+        .filter(|row| row.expedition_limit_add == 1)
+        .map(|row| row.level)
+        .collect();
+    assert_eq!(expedition_levels, [26, 31, 36]);
     assert_eq!(avatar.open_states.len(), 710);
     let with_conds = avatar.open_states.iter().filter(|row| !row.cond.is_empty());
     assert_eq!(with_conds.count(), 154);
