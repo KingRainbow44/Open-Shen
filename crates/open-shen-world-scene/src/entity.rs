@@ -154,6 +154,12 @@ fn allocate_ids(
                 if index.get(scene, id).is_some() || batch.contains(&(scene, id.index())) {
                     return Err(SceneError::IdTaken(id));
                 }
+                if id.category() != Some(spec.category)
+                    || id.index() == 0
+                    || index.holds_index(scene, id.index())
+                {
+                    return Err(SceneError::InvalidId(id));
+                }
                 id
             }
         };
@@ -331,6 +337,38 @@ mod tests {
             meet(),
         );
         assert!(matches!(again, Err(SceneError::IdTaken(id)) if id == client_id));
+        assert_eq!(harness.world.resource::<EntityIndex>().len(), 1);
+    }
+
+    #[test]
+    fn a_malformed_or_colliding_client_id_is_refused() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        let held = harness.world.get::<InScene>(monster).unwrap().id.index();
+        let raw = |category: u32, index: u32| {
+            EntityId::from_raw(category << EntityId::NEUTRAL_SHIFT | index)
+        };
+        let refused = [
+            raw(u32::from(EntityCategory::Gadget.code()), 0),
+            raw(31, 0x1F_0001),
+            EntityId::new(EntityCategory::Monster, 0x1F_0001).unwrap(),
+            EntityId::new(EntityCategory::Gadget, held).unwrap(),
+        ];
+        for id in refused {
+            let spawned = spawn_entities(
+                &mut harness.world,
+                vec![(
+                    None,
+                    spec(scene, EntityCategory::Gadget, SpawnId::FromClient(id)),
+                )],
+                meet(),
+            );
+            assert!(
+                matches!(spawned, Err(SceneError::InvalidId(refused)) if refused == id),
+                "{id:?}"
+            );
+        }
         assert_eq!(harness.world.resource::<EntityIndex>().len(), 1);
     }
 
