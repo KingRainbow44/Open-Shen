@@ -18,10 +18,10 @@ and info hooks, and the moderation callout.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair and player-core's
   `fight_prop_map` totals.
-  - [ ] **In-game:** finish the born screen with a fresh account; the field avatar's HP bar is
-    full, and with the 7.2 client the gate log shows no decode error on `SceneEntityAppearNotify`.
-  - [ ] **In-game:** in co-op, the guest joins; the host sees the guest's avatar alive with a full
-    HP bar and its level on the party bar, and the guest sees the host's the same way.
+  - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
+    read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
+  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+    with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
