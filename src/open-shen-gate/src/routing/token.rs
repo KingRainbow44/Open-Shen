@@ -226,6 +226,7 @@ async fn verify_token(
     token: &str,
 ) -> Result<AccountId, Retcode> {
     static FAILED: Throttle = Throttle::new();
+    static REFUSED: Throttle = Throttle::new();
     let request = VerifyTokenReq {
         account_id: account.0,
         combo_token: token.into(),
@@ -242,7 +243,9 @@ async fn verify_token(
     };
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
-        info!("sdk refused account {account}: {retcode:?}");
+        if let Some(count) = REFUSED.hit() {
+            info!("sdk refused account {account}: {retcode:?} ({count} so far)");
+        }
         return Err(refuse::sdk_refusal(retcode));
     }
     match response.account {
