@@ -532,6 +532,18 @@ async fn a_store_failure_answers_internal_without_the_store_error() {
 }
 
 #[tokio::test]
+async fn deleting_a_missing_setting_publishes_nothing() {
+    let sdk = harness().await;
+    let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
+    let reply = sdk
+        .ask(&sdk::SETTING_PUT, &put("maintenance/dev", ""))
+        .await;
+    assert_eq!(reply.retcode, Retcode::SUCC.0);
+    sdk.ask(&sdk::SETTING_PUT, &put("other", "1")).await;
+    assert_eq!(next(&mut changes).await.setting.unwrap().key, "other");
+}
+
+#[tokio::test]
 async fn an_audit_append_without_an_entry_answers_bad_request() {
     let sdk = harness().await;
     let empty = AppendAuditReq::default();

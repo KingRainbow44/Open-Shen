@@ -50,18 +50,14 @@ impl Settings {
         self.store.list_settings(prefix).await
     }
 
-    /// `None` deletes; `Some` must parse as JSON and be at most 16 KiB.
+    /// `value` must parse as JSON and be at most 16 KiB.
     pub async fn put(
         &self,
         key: &SettingKey,
-        value: Option<&str>,
+        value: &str,
         by: &str,
         now: UnixMillis,
-    ) -> Result<Option<SettingRow>, SettingError> {
-        let Some(value) = value else {
-            self.store.delete_setting(key.as_str()).await?;
-            return Ok(None);
-        };
+    ) -> Result<SettingRow, SettingError> {
         check_value(value)?;
         let row = SettingRow {
             key: key.as_str().to_owned(),
@@ -70,7 +66,12 @@ impl Settings {
             updated_by: by.to_owned(),
         };
         self.store.put_setting(&row).await?;
-        Ok(Some(row))
+        Ok(row)
+    }
+
+    /// `false` when no such setting was stored.
+    pub async fn delete(&self, key: &SettingKey) -> Result<bool, DataError> {
+        self.store.delete_setting(key.as_str()).await
     }
 }
 

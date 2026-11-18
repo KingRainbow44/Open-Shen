@@ -23,20 +23,19 @@ async fn a_setting_put_is_listed_by_prefix() {
     let settings = settings().await;
     let window = r#"{"begin":1763300000,"end":1763303600}"#;
     let put = settings
-        .put(&key("maintenance/dev"), Some(window), "console 1", NOW)
+        .put(&key("maintenance/dev"), window, "console 1", NOW)
         .await
-        .unwrap()
         .unwrap();
     assert_eq!(
         (put.value.as_str(), put.updated_by.as_str()),
         (window, "console 1")
     );
     settings
-        .put(&key("maintenance/eu"), Some("{}"), "console 1", NOW)
+        .put(&key("maintenance/eu"), "{}", "console 1", NOW)
         .await
         .unwrap();
     settings
-        .put(&key("other"), Some("1"), "console 1", NOW)
+        .put(&key("other"), "1", "console 1", NOW)
         .await
         .unwrap();
     let listed: Vec<String> = settings
@@ -52,16 +51,16 @@ async fn a_setting_put_is_listed_by_prefix() {
 }
 
 #[tokio::test]
-async fn an_empty_setting_value_deletes_it() {
+async fn a_delete_says_whether_the_setting_existed() {
     let settings = settings().await;
     let maintenance = key("maintenance/dev");
     settings
-        .put(&maintenance, Some("{}"), "console 1", NOW)
+        .put(&maintenance, "{}", "console 1", NOW)
         .await
         .unwrap();
-    let deleted = settings.put(&maintenance, None, "console 1", NOW).await;
-    assert!(deleted.unwrap().is_none());
+    assert!(settings.delete(&maintenance).await.unwrap());
     assert!(settings.list("").await.unwrap().is_empty());
+    assert!(!settings.delete(&maintenance).await.unwrap());
 }
 
 #[tokio::test]
@@ -69,12 +68,10 @@ async fn a_refused_value_leaves_the_stored_one() {
     let settings = settings().await;
     let maintenance = key("maintenance/dev");
     settings
-        .put(&maintenance, Some("{}"), "console 1", NOW)
+        .put(&maintenance, "{}", "console 1", NOW)
         .await
         .unwrap();
-    let refused = settings
-        .put(&maintenance, Some("{"), "console 1", NOW)
-        .await;
+    let refused = settings.put(&maintenance, "{", "console 1", NOW).await;
     assert!(matches!(refused, Err(SettingError::NotJson(_))));
     assert_eq!(settings.list("").await.unwrap()[0].value, "{}");
 }

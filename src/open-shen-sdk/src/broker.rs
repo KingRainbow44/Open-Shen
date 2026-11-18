@@ -410,31 +410,35 @@ async fn list_settings(shared: Arc<Shared>, request: ListSettingsReq) -> Reply<L
     })
 }
 
-/// Publishes `G.sdk.setting.changed` after every put or delete that took.
+/// Publishes `G.sdk.setting.changed` after every put, and every delete that removed a setting.
 async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSettingRsp> {
-    let failed = PutSettingRsp {
-        retcode: FAIL,
+    let reply = |retcode| PutSettingRsp {
+        retcode,
         ..PutSettingRsp::default()
     };
     let Some(key) = SettingKey::parse(&request.key) else {
-        return Ok(failed);
+        return Ok(reply(FAIL));
     };
-    let value = Some(request.value_json.as_str()).filter(|value| !value.is_empty());
     let now = UnixMillis::now();
-    let put = shared
-        .sdk
-        .settings
-        .put(&key, value, &request.updated_by, now);
-    let setting = match put.await {
-        Ok(_) => Setting {
-            key: request.key,
-            value_json: request.value_json,
-            updated_at_ms: now.0,
-            updated_by: request.updated_by,
-            ..Setting::default()
-        },
-        Err(SettingError::Store(error)) => return Err(internal(error)),
-        Err(SettingError::NotJson(_) | SettingError::TooLarge(_)) => return Ok(failed),
+    let settings = &shared.sdk.settings;
+    if request.value_json.is_empty() {
+        if !settings.delete(&key).await.map_err(internal)? {
+            return Ok(reply(SUCC));
+        }
+    } else {
+        let put = settings.put(&key, &request.value_json, &request.updated_by, now);
+        match put.await {
+            Ok(_) => {}
+            Err(SettingError::Store(error)) => return Err(internal(error)),
+            Err(SettingError::NotJson(_) | SettingError::TooLarge(_)) => return Ok(reply(FAIL)),
+        }
+    }
+    let setting = Setting {
+        key: request.key,
+        value_json: request.value_json,
+        updated_at_ms: now.0,
+        updated_by: request.updated_by,
+        ..Setting::default()
     };
     let notify = SettingChangedNotify {
         setting: Some(setting),
@@ -448,10 +452,7 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     {
         warn!("setting change not published: {error}");
     }
-    Ok(PutSettingRsp {
-        retcode: SUCC,
-        ..PutSettingRsp::default()
-    })
+    Ok(reply(SUCC))
 }
 
 /// An `at_ms` of 0 or past sdk's clock is stamped now; the caller is stored as the router sent it.
