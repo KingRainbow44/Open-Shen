@@ -85,9 +85,10 @@ walk; an account ban kicks online sessions.
 - `029_DBGATE`: `LoadPlayerReq`, `LoadBlocksReq`, `SavePlayerReq`, `SaveBlocksReq`,
   `SaveResult`, `ListOfflineOpsReq`, `TrimOfflineOpsReq`.
 - `028_NODE`: `LoginEpoch`, `R.node.login.commit`, `R.node.login.abort`,
-  `R.node.player.status` (`PlayerStatusNotify`), `R.node.player.reannounce`,
-  `R.game.{id}.player.kick`, `Presence::start(broker, region, endpoints, commands, load,
-  heartbeat_interval)`, `PresenceEvent::NodeRestarted`.
+  `R.node.player.status` (`PlayerStatusNotify`), `R.node.player.reannounce` (`ReannounceRsp`
+  with `conflicting_uids` and `conflicting_homes`), `R.game.{id}.player.kick`,
+  `Presence::start(broker, region, endpoints, commands, load, heartbeat_interval)`,
+  `PresenceEvent::NodeRestarted`.
 - `023_SDK_ACCOUNTS`: `G.sdk.account.get` (`GetAccountReq`, `GetAccountRsp { account:
   AccountInfo }`, permissions as `PermissionSet::to_db_string`), and `G.sdk.account.changed`
   (`AccountChangedNotify { account, change }`, `change` one of `PERMISSIONS`, `BANNED`,
@@ -102,7 +103,8 @@ walk; an account ban kicks online sessions.
 - `034_GAME_COMMANDS`: reads `ClientLanguage` for its name lookups.
 - `041_WORLD_SCENE_ENTER`: `enter::begin_login_enter(world, player, LoginEnter { kind:
   LoginEnterKind, first_enter: FirstEnter })`, `enter::begin_arrival(world, player, Arrival)`.
-- `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`.
+- `033_GAME_COOP_TRANSFER`: `coop::admit`, `Admission::Join { world, role, arrival }`, the home
+  worlds' `HomeClaim`s for the re-announce and the stop of the homes it loses.
 - `064_FEATURE_SHOP`: `BattlePassAllDataNotify` at rank 3000.
 - 056 `avatar::count(world, player) -> usize`; intent `player_core::intent::RequestSave { uid }`.
 - `046_WORLD_GROUP`: `insert_loaded_blocks`, `collect_dirty_blocks -> Result<Vec<DirtyBlock>,
@@ -736,10 +738,14 @@ and are not sent.
 | attempt fails before commit, or the session closes first | `R.node.login.abort` |
 | player leaves into save-wait | `PlayerStatusNotify` `SaveWait` |
 | entry fully acknowledged, load failure after commit, foreign write | `PlayerStatusNotify` `Offline` |
-| `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session) and cache (`SaveWait`) |
+| `PresenceEvent::NodeRestarted` | `ReannounceReq` with directory (`Online`, epoch, gate session), cache (`SaveWait`) and every home world's `HomeClaim` (033) |
 
 Status updates publish immediately, one `PlayerStatus` each; batching per second is left until
 login bursts show it matters (agent).
+
+The `ReannounceRsp` is acted on as 028 says: each uid in `conflicting_uids` lost to another
+game and is kicked here with `CloseReason::ServerRelogin`, and `conflicting_homes` goes to 033,
+which stops those home worlds, as it does for a `DropHomeNotify` on `R.game.{id}.home.drop`.
 
 ### Shutdown flush (`shutdown.rs`)
 
@@ -1082,3 +1088,10 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (22:01:52) 028 knock-on (028#Q2): the re-announce carries 033's home claims, and
+  its reply's `conflicting_uids` are kicked with `ServerRelogin` and its `conflicting_homes` go to
+  033, which also takes node's `DropHomeNotify`. This plan makes no `player.locate` call, so
+  `PLAYER_PRESENCE_PENDING` (028#Q3) changes nothing here.

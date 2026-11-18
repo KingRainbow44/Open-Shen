@@ -59,8 +59,10 @@ guests (`050_WORLD_DUNGEON`).
   `WorldCx`, and 031's requested `runtime::defer` and `WorldCx::env`.
 - `013_TRANSPORT_TUNNEL`: `TransferTarget { player_uid | home_owner_uid }`,
   `TunnelSessionTransfer`, ordering rule O6.
-- `028_NODE`: `LoginIntent::{TransferToPlayer, TransferToHome}`, `LocatePlayersReq`,
-  `ClaimHomeReq`, `ReleaseHomeNotify`, `LocateHomeReq`, `HomeEpoch`.
+- `028_NODE`: `LoginIntent::{TransferToPlayer, TransferToHome}`, `LocatePlayersReq` (a login
+  not yet committed comes back as `PLAYER_PRESENCE_PENDING`), `ClaimHomeReq`,
+  `ReleaseHomeNotify`, `LocateHomeReq`, `HomeEpoch`, `DropHomeNotify` on `R.game.{id}.home.drop`
+  and `ReannounceRsp.conflicting_homes`.
 - `027_GATE_ROUTING`: on `SessionTransfer` the gate calls `node.login.begin` for the target,
   retries `STILL_ONLINE_ELSEWHERE` from 250 ms doubling to 2 s until a 30 s deadline, closes with
   `CloseReason::TransferFailed` on refusal, else opens the session on the chosen game with
@@ -250,7 +252,10 @@ Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on
    `PlayerApplyEnterMpRsp { retcode: 0, target_uid }`. `Applying` blocks another apply for
    `applying_window` (10 s, the official `mp_apply_timer_` started in `onApplyEnterMpBegin`) and
    is removed by a world timer after it, as `onApplyEnterMpEnd` clears the flag.
-3. Async: `R.node.player.locate([host])`. Absent: result `REASON_PLAYER_CANNOT_ENTER_MP`.
+3. Async: `R.node.player.locate([host])`. Absent: result `REASON_PLAYER_CANNOT_ENTER_MP`. A
+   `PLAYER_PRESENCE_PENDING` host, whose login node granted but its game has not committed, is
+   treated as absent: it has no world to judge an apply yet, and `locate` left such entries out
+   before node reported them (028).
    Present on game B: request `R.game.{B}.mp.apply` (`MpApplyReq`, 5 s). `QUEUED` waits for the
    result topic; `ACCEPTED` and `REFUSED` are handled as a result at once; a broker error is a
    refusal with `REASON_SYSTEM_JUDGE`.
@@ -477,7 +482,8 @@ runs on the visitor's game (A):
      `R.game.{O}.mp.apply` with `APPLY_KIND_HOME` and `reply_game_id = C`; the owner gets
      `PlayerApplyEnterHomeNotify` and answers with `PlayerApplyEnterHomeResultReq`; the result
      comes back to C, which records the allowance and publishes the result to A. `NEED_CONFIRM`
-     with the owner offline refuses with `RET_HOME_OWNER_OFFLINE`;
+     with the owner offline refuses with `RET_HOME_OWNER_OFFLINE`; an owner `locate` reports as
+     `PLAYER_PRESENCE_PENDING` counts as offline, as a pending host does for an apply;
    - an allowed visitor then passes 052's `admission(world, visitor, &allowed)`, `allowed` being
      the uids in this home's `AllowedGuests` (full, edit mode, gallery).
    The verdict reaches A as `HomeEnterRsp`: A sends `TryEnterHomeRsp { retcode, target_uid:
@@ -518,7 +524,18 @@ restore_home(...))` (052), and insert
 `idle_unload` for home worlds, 030: the official `home_no_player_destroy_time`, 600 s by default,
 checked in `Home::onTimer` against `HomeWorld::getLastHasPlayerTime`), its
 `Stopping` step snapshots the home, submits the save, and after the acknowledgement publishes
-`R.node.home.release(owner, epoch)`. Node re-announce includes every `HomeClaim` (028).
+`R.node.home.release(owner, epoch)`. Node re-announce includes every `HomeClaim` (028), sent by
+031 with its players.
+
+A home node gave to another game after a node restart is unloaded here (028, human): node
+publishes `DropHomeNotify { owner_uid, home_epoch }` on `R.game.{id}.home.drop` when another
+game's re-announce wins it, and this game's own re-announce reply lists it in
+`conflicting_homes`. `CoopService` subscribes to the topic and 031 hands it the reply's list.
+Either way, a home world whose `HomeClaim` names that owner (and, for the notify, that epoch) is
+stopped at once rather than after the no-player time; a notify naming another epoch or a home not
+hosted here is ignored at `debug!`. The stop sends no `R.node.home.release`, since node's entry
+now names the winning game. Whether the stop still saves the home, and where players inside it
+go, are open question 1.
 
 Leaving a home: `BackMyWorldReq` in a home world or a waypoint teleport to a big-world scene is
 `PlayerQuitFromHomeNotify { QUIT_REASON_BACK_TO_MY_WORLD }` then `leave_world(Transfer(own))`.
@@ -639,6 +656,7 @@ Unit tests:
   `an_unanswered_apply_expires_with_system_judge`, `an_agreed_result_starts_the_guests_transfer`,
   `a_result_after_the_applying_window_still_reaches_the_guest`,
   `the_applying_window_blocks_a_second_apply_for_ten_seconds`,
+  `a_pending_host_is_refused_like_an_absent_one`,
   `an_agreed_result_for_an_ineligible_guest_becomes_a_refusal`.
 - `admit.rs`: `coop_reason_maps_joins_to_team_join_and_returns_to_team_back`,
   `coop_reason_uses_enter_home_and_exit_home_for_homes`,
@@ -665,7 +683,11 @@ Unit tests:
   `a_stopping_home_saves_before_releasing_its_claim`,
   `an_empty_home_stops_only_after_the_no_player_time`,
   `a_cross_world_transfer_into_the_own_home_takes_the_home_path`,
-  `a_cross_world_transfer_into_a_strangers_world_is_refused`.
+  `a_cross_world_transfer_into_a_strangers_world_is_refused`,
+  `a_dropped_home_with_this_epoch_stops_without_a_release`,
+  `a_home_drop_naming_another_epoch_is_ignored`,
+  `a_home_lost_in_the_reannounce_reply_stops`,
+  `need_confirm_with_a_pending_owner_answers_home_owner_offline`.
 - `matchjoin.rs`: `pre_approved_guests_are_admitted_without_an_apply`,
   `pre_approval_past_the_free_slots_is_refused`, `a_pre_approval_lasts_until_its_until`,
   `set_world_mp_mode_switches_a_single_world_and_jumps_the_host_in_place`,
@@ -787,6 +809,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `tests/transfer.rs` with a fake gate; make both server layouts pass.
 - [ ] `home.rs`: home tests, then `start_home`, `HomeEnterReq` serve, the stop and release path,
   home leave, the `EnterHome` executor and `HomeVisitorKicked` route (052 and 075 first).
+- [ ] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
+  from 031, tests first; the stop's save and occupants once open question 1 is answered.
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [ ] Multi co-op directory publishes once 037 defines the fields.
@@ -794,4 +818,19 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 
 ## Open questions
 
-None.
+1. A home dropped by node (`DropHomeNotify`, or `conflicting_homes` in this game's re-announce
+   reply) is now hosted by another game, which loaded it from dbgate. Does the losing game still
+   submit its save before stopping, so dbgate's data version check keeps whichever save lands
+   first, or stop without one and lose the changes since its last save? And do players inside go
+   to their own worlds as kicked visitors do (`leave_world(uid, Transfer(own))`), or get kicked
+   with `CloseReason::ServerRelogin` as node's displaced players are? Recommended: no save, since
+   the winner's copy is the one node vouches for, and kicked-visitor moves, which keep each
+   player's session. Until answered, neither part is built.
+
+## Progress
+
+- [11-17-2026] (22:01:52) 028 knock-on (028#Q2, 028#Q3, human): a home node drops from this game
+  (`DropHomeNotify` on `R.game.{id}.home.drop`, or `conflicting_homes` in the re-announce reply)
+  stops at once without a release; its save and occupants are open question 1. A host or home
+  owner `locate` reports as `PLAYER_PRESENCE_PENDING` is treated as absent or offline, as before
+  node reported pending entries.
