@@ -14,7 +14,10 @@ const LEN_PREFIX: usize = 4;
 pub(crate) const HEADER_LEN: usize = 16;
 /// `frame_len` counts the bytes after itself, so a bare header is 12.
 const MIN_FRAME_LEN: u32 = (HEADER_LEN - LEN_PREFIX) as u32;
-pub(crate) const MAX_FRAME: u32 = 8 * 1024 * 1024;
+/// The largest `frame_len` either end accepts; the peer loses the tunnel on a longer one.
+pub const MAX_FRAME: u32 = 8 * 1024 * 1024;
+/// Targets one `DataFanout` frame lists; its count field is a `u16`.
+pub(crate) const MAX_FANOUT: usize = u16::MAX as usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -192,7 +195,7 @@ impl WireFrame {
 
     fn fanout_list_len(&self) -> usize {
         match &self.target {
-            Target::Fanout(sessions) => 2 + 4 * sessions.len(),
+            Target::Fanout(sessions) => fanout_list_len(sessions.len()),
             Target::None | Target::One(_) => 0,
         }
     }
@@ -224,6 +227,19 @@ impl WireFrame {
         }
         out.extend_from_slice(&self.body);
     }
+}
+
+fn fanout_list_len(count: usize) -> usize {
+    2 + 4 * count
+}
+
+/// `frame_len` of the `Data` frame, or for several targets the fullest fan-out, carrying `body`.
+pub(crate) fn data_frame_len(body: usize, targets: usize) -> usize {
+    let list = match targets {
+        0 | 1 => 0,
+        targets => fanout_list_len(targets.min(MAX_FANOUT)),
+    };
+    MIN_FRAME_LEN as usize + list + body
 }
 
 impl Frame {

@@ -30,7 +30,7 @@ use crate::tunnel::frame::{Target, WireFrame};
 
 pub use connector::{TunnelConnector, TunnelDialConfig};
 pub use endpoint::TunnelEndpoint;
-pub use frame::{FrameFlags, FrameType};
+pub use frame::{FrameFlags, FrameType, MAX_FRAME};
 pub use ids::{ClientSeq, CloseReason, SessionId, SessionKey};
 pub use listener::{DEFAULT_MAX_HANDSHAKES, TunnelListenConfig, TunnelListener};
 pub use tls::TunnelIdentity;
@@ -250,6 +250,11 @@ impl OutFrame {
             body: body.into(),
         }
     }
+
+    /// Whether the frame `OutboundBatch` builds for `receivers` sessions stays within `MAX_FRAME`.
+    pub fn fits(&self, receivers: usize) -> bool {
+        frame::data_frame_len(self.body.len(), receivers) <= MAX_FRAME as usize
+    }
 }
 
 #[derive(Default)]
@@ -278,7 +283,7 @@ impl OutboundBatch {
 
     /// Sends nothing for an empty `sessions`; splits past the 65535 targets one frame holds.
     pub fn fanout(&mut self, sessions: &[SessionId], frame: &OutFrame) {
-        for targets in sessions.chunks(usize::from(u16::MAX)) {
+        for targets in sessions.chunks(frame::MAX_FANOUT) {
             let kind = frame.kind.to_u16();
             self.push(WireFrame::fanout(targets.into(), kind, frame.body.clone()));
         }
@@ -458,6 +463,44 @@ mod tests {
         batch.session_close(session(3), CloseReason::ServerKick);
         mark_batch_ends(&mut batch.frames);
         assert_eq!(batch_ends(&batch), [false, false, true, false, true, false]);
+    }
+
+    fn sized(len: usize) -> OutFrame {
+        OutFrame {
+            kind: MessageKind::ALL[0],
+            client_seq: ClientSeq::NONE,
+            body: Bytes::from(vec![0; len]),
+        }
+    }
+
+    /// `frame_len` as the codec writes it: everything after the 4-byte prefix.
+    fn frame_lens(batch: &OutboundBatch) -> Vec<usize> {
+        batch.frames.iter().map(|frame| frame.len() - 4).collect()
+    }
+
+    #[test]
+    fn a_body_fits_up_to_the_frame_cap_less_its_header() {
+        let largest = sized(MAX_FRAME as usize - 12);
+        assert!(largest.fits(1));
+        assert!(!sized(MAX_FRAME as usize - 11).fits(1));
+        let mut batch = OutboundBatch::default();
+        batch.frames(session(1), std::slice::from_ref(&largest));
+        assert_eq!(frame_lens(&batch), [MAX_FRAME as usize]);
+    }
+
+    #[test]
+    fn a_fanout_body_fits_less_its_session_list() {
+        let three = [session(1), session(2), session(3)];
+        let largest = sized(MAX_FRAME as usize - 12 - 2 - 4 * 3);
+        assert!(largest.fits(3));
+        assert!(!sized(largest.body.len() + 1).fits(3));
+        let mut batch = OutboundBatch::default();
+        batch.fanout(&three, &largest);
+        assert_eq!(frame_lens(&batch), [MAX_FRAME as usize]);
+
+        let most = MAX_FRAME as usize - 12 - 2 - 4 * usize::from(u16::MAX);
+        assert!(sized(most).fits(70_000));
+        assert!(!sized(most + 1).fits(70_000));
     }
 
     #[tokio::test(start_paused = true)]
