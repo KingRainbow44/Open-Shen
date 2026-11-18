@@ -382,11 +382,12 @@ pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Resul
     drop_extra_suite(world, group, suite, RemoveMode::Silent)
 }
 
+/// Official `killSuiteEntity` kills only a `LIFE_ALIVE` creature; an HP-less gadget stays.
 pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
-    drop_extra_suite(world, group, suite, RemoveMode::Kill)
+    drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
 
-/// Members and triggers that no other active suite holds go; regions always silently.
+/// Members and triggers no other active suite holds go, bar `KillIfAlive` spares; regions silently.
 fn drop_extra_suite(
     world: &mut World,
     group: Entity,
@@ -720,6 +721,18 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
         assert!(harness.world.get_entity(four).is_err());
         let table = harness.world.get::<TriggerTable>(group).unwrap();
         assert!(table.slot("refreshed").is_some());
+    }
+
+    #[test]
+    fn kill_extra_suite_leaves_a_gadget_without_hp_in_place() {
+        let (mut harness, group) = loaded();
+        add_extra_suite(&mut harness.world, group, 3).unwrap();
+        let four = harness.member(group, MemberKind::Gadget, 4).unwrap();
+        harness.log();
+        kill_extra_suite(&mut harness.world, group, 3).unwrap();
+        harness.settle();
+        assert_eq!(harness.member(group, MemberKind::Gadget, 4), Some(four));
+        assert!(!harness.log().iter().any(|line| line.starts_with("remove")));
     }
 
     #[test]
