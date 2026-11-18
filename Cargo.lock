@@ -2031,6 +2031,8 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-scene",
  "percent-encoding",
+ "reqwest",
+ "serde_json",
  "thiserror",
  "tokio",
  "tokio-util",
