@@ -335,8 +335,7 @@ impl Node {
             .ok()
             .and_then(ServiceKind::from_u8);
         let id = ServerId::new(report.server_id);
-        let incarnation = Incarnation::new(report.incarnation);
-        let (Some(kind), Some(id), Some(incarnation)) = (kind, id, incarnation) else {
+        let (Some(kind), Some(id)) = (kind, id) else {
             debug!("malformed unreachable report ignored: {report:?}");
             return;
         };
@@ -348,6 +347,11 @@ impl Node {
             );
             return;
         }
+        // 0 from a gate whose `tunnel.open` met no responder, so it never learned one.
+        let registered = || Some(self.store.servers.get(kind, id)?.identity.incarnation);
+        let Some(incarnation) = Incarnation::new(report.incarnation).or_else(registered) else {
+            return;
+        };
         let key = (kind, id, incarnation);
         if !self.store.servers.probe_wanted(kind, id, incarnation) || !self.probing.insert(key) {
             return;
@@ -922,11 +926,16 @@ mod tests {
     }
 
     async fn report_unreachable(gate: &Broker, server: &Broker) {
+        let incarnation = server.identity().incarnation.get();
+        report_unreachable_as(gate, server, incarnation).await;
+    }
+
+    async fn report_unreachable_as(gate: &Broker, server: &Broker, incarnation: u64) {
         let identity = server.identity();
         let notify = ServerUnreachableNotify {
             kind: u32::from(identity.kind as u8),
             server_id: identity.id.get(),
-            incarnation: identity.incarnation.get(),
+            incarnation,
             ..ServerUnreachableNotify::default()
         };
         let topic = gate.topic(&node::SERVER_UNREACHABLE);
@@ -1201,6 +1210,32 @@ mod tests {
         let server = change.server.unwrap();
         assert_eq!((server.kind, server.server_id), (5, 1));
         assert_eq!(change.change, ServerChange::DOWN);
+        assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
+        assert!(listed(&gate).await.is_empty());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_with_incarnation_zero_probes_the_registered_server() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+
+        report_unreachable_as(&gate, &game_server, 0).await;
+        let change = tokio::time::timeout(WAIT, changed.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .message;
+
+        let server = change.server.unwrap();
+        let incarnation = game_server.identity().incarnation.get();
+        assert_eq!((server.server_id, server.incarnation), (1, incarnation));
         assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
         assert!(listed(&gate).await.is_empty());
         node.stop().await;
