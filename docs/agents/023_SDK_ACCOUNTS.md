@@ -484,7 +484,9 @@ pub enum AccountError {
     #[error("token is unknown, expired or belongs to another account")]
     TokenRejected,
     #[error("account is banned until {until:?}")]
-    Banned { until: BanUntil },
+    Banned { until: BanUntil, reason: String },
+    #[error("account is banned")]
+    BannedUnproven,          // a ban told to a caller with no live combo: no end, no reason
     #[error("account is deleted")]
     Deleted,
     #[error("the ban's end has already passed")]
@@ -700,8 +702,8 @@ message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
 message VerifyTokenRsp {
   int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
   AccountInfo account = 2;    // set on SUCC
-  uint64 banned_until_ms = 3; // set with ACCOUNT_FREEZE, u64::MAX: permanent
-  string ban_reason = 4;      // set with ACCOUNT_FREEZE
+  uint64 banned_until_ms = 3; // ACCOUNT_FREEZE for a live combo only, u64::MAX: permanent
+  string ban_reason = 4;      // ACCOUNT_FREEZE for a live combo only
 }
 
 message GetAccountReq {       // G.sdk.account.get, game and admin -> sdk
@@ -853,7 +855,7 @@ text only in a `reason` field (011, human):
 |---|---|
 | `TokenRejected`, unparsable token | `TOKEN_ERROR` |
 | `UnknownAccount`, `Deleted` | `ACCOUNT_NOT_EXIST` |
-| `Banned` | `ACCOUNT_FREEZE` |
+| `Banned`, `BannedUnproven` | `ACCOUNT_FREEZE` |
 | `Name`, `Password`, `UsernameTaken`, `EmailTaken` | `FAIL`, the error text in `reason` |
 | `BanEndPassed` | `FAIL`, the error text in `reason`; 035 reads it as an invalid argument |
 
@@ -1523,4 +1525,5 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   `only_a_live_combo_of_a_banned_account_learns_the_ban_end_and_reason` and sets the ban past
   `Accounts::ban`; the online ban broker test expects a bare `ACCOUNT_FREEZE` for the revoked
   combo. New open question on keeping revoked combo rows. The door screen ban in-game check now
-  expects no end date or reason, unticked.
+  expects no end date or reason, unticked. The `AccountError` listing, the failure mapping table
+  and the `VerifyTokenRsp` field comments now name `BannedUnproven` (second review fix).

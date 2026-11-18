@@ -89,8 +89,8 @@ ban and from dbgate for a region ban (027#ban-details).
   crate's cumulative relaxed-atomic totals of what its encoders left out.
 - 023_SDK_ACCOUNTS: `VerifyTokenReq { account_id, combo_token }`,
   `VerifyTokenRsp { retcode, account: AccountInfo, banned_until_ms, ban_reason }` with
-  `ACCOUNT_FREEZE` and the ban's end and reason for a banned and `ACCOUNT_NOT_EXIST` for a
-  deleted account; `AccountChangedNotify { account, change }`.
+  `ACCOUNT_FREEZE` for a banned account, carrying the ban's end and reason only for a live combo
+  token, and `ACCOUNT_NOT_EXIST` for a deleted account; `AccountChangedNotify { account, change }`.
 - 029_DBGATE: `GetPlayerUidReq { account_id }`,
   `GetPlayerUidRsp { retcode, uid, created, banned_until_ms, ban_reason }`, with `BLACK_UID` and
   the ban's end and reason for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player.
@@ -985,4 +985,6 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   in-game record moves to the region-ban check, and 035's `player ban` check now expects the end
   date and reason (human answer 027#ban-details). Tests:
   `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_saturates` and
-  `banned_account_is_refused_with_black_uid_its_end_time_and_reason` expect the new cap.
+  `banned_account_is_refused_with_black_uid_its_end_time_and_reason` expect the new cap. The
+  023 dependency summary above now says only a live combo token gets the end and reason (second
+  review fix).
