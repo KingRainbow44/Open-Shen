@@ -10,7 +10,7 @@ pub mod seam;
 
 use std::sync::Arc;
 
-use open_shen_ecs::prelude::Registry;
+use open_shen_ecs::prelude::{Registrar, Registry, RegistryError};
 use open_shen_lua::VmLimits;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
@@ -149,6 +149,16 @@ impl GameServer {
         }
         Ok(())
     }
+}
+
+/// The stock plugins, `game-seam` last so its subscribers run after every same-side one.
+pub fn stock_registry() -> Result<Registry, RegistryError> {
+    let mut registrar = Registrar::new();
+    registrar.add(open_shen_world_scene::PLUGIN);
+    registrar.add(open_shen_player_core::PLUGIN);
+    registrar.add(login::plugin());
+    registrar.add(seam::PLUGIN);
+    registrar.finish()
 }
 
 fn log_reader_exit(finished: Result<(), JoinError>) {

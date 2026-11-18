@@ -25,13 +25,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_stock_plugins_and_the_seam_register_without_a_conflict() {
-        let mut registrar = Registrar::new();
-        registrar.add(open_shen_world_scene::PLUGIN);
-        registrar.add(open_shen_player_core::PLUGIN);
-        registrar.add(crate::login::plugin());
-        registrar.add(PLUGIN);
-        let registry = registrar.finish().unwrap();
+    fn the_stock_registry_registers_the_seam_last() {
+        let registry = crate::stock_registry().unwrap();
         let expected = ["world-scene", "player-core", "game-login", "game-seam"];
         assert_eq!(registry.plugins(), expected);
     }
