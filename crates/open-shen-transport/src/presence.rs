@@ -156,9 +156,19 @@ impl Client {
         let mut forgotten = false;
         loop {
             tokio::select! {
-                // Shutdown first: a due tick could keep winning, a request timeout each time.
+                // The tick goes last: when heartbeats time out it is due on every pass.
                 biased;
                 () = shutdown.cancelled() => break,
+                notify = next_started(&mut started) => match notify {
+                    Some(notify) if notify.message.node_incarnation != node.get() => {
+                        if let Some(answered) = self.register().await {
+                            forgotten |= answered != node;
+                            self.confirm(&mut node, answered, &mut forgotten);
+                        }
+                    }
+                    Some(_) => {}
+                    None => started = None,
+                },
                 _ = ticker.tick() => {
                     let Some(reply) = self.heartbeat().await else {
                         continue;
@@ -181,16 +191,6 @@ impl Client {
                         _ => {}
                     }
                 }
-                notify = next_started(&mut started) => match notify {
-                    Some(notify) if notify.message.node_incarnation != node.get() => {
-                        if let Some(answered) = self.register().await {
-                            forgotten |= answered != node;
-                            self.confirm(&mut node, answered, &mut forgotten);
-                        }
-                    }
-                    Some(_) => {}
-                    None => started = None,
-                },
             }
         }
         self.unregister().await;
@@ -556,6 +556,33 @@ mod tests {
             Ok(Some(PresenceEvent::NodeRestarted {
                 node: incarnation(22)
             }))
+        );
+        started.presence.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_started_notify_is_heard_while_every_heartbeat_times_out() {
+        let bus = InProcessBus::new();
+        let mut node = FakeNode::new(&bus, "dev").await;
+        let mut started = start(&game(&bus), "dev");
+        node.accept_register(11).await;
+        started.events.recv().await;
+        let _unanswered = node.heartbeat.next().await.unwrap();
+
+        let notify = NodeStartedNotify {
+            node_incarnation: 22,
+            ..NodeStartedNotify::default()
+        };
+        let topic = node.broker.topic(&node::STARTED);
+        node.broker
+            .publish(&topic, &notify, &Context::default())
+            .await
+            .unwrap();
+        let register = timeout(INTERVAL * 4, node.register.next()).await;
+
+        assert!(
+            register.is_ok(),
+            "the started notify starved behind the ticks"
         );
         started.presence.stop().await;
     }
