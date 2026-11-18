@@ -132,12 +132,12 @@ pub fn submit(
     now: UnixMillis,
 ) -> Result<(), Retcode> {
     check(world, kind, text)?;
+    let text = text.trim();
     let rules = world.resource::<AuditRules>().clone();
     if !rules.enabled {
         profile::set_text(world, player, kind, text);
         return Ok(());
     }
-    let text = text.trim();
     let current = current_text(world, player, kind);
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let mut audits = world
@@ -372,7 +372,7 @@ mod tests {
             &mut harness.world,
             player,
             AuditKind::Nickname,
-            "Lumine",
+            " Lumine\t",
             NOW,
         );
         assert_eq!(result, Ok(()));
@@ -384,6 +384,17 @@ mod tests {
         );
         assert!(submitted(&mut harness).is_empty());
         assert_eq!(kinds(&harness.sent()), [MessageKind::PlayerNicknameNotify]);
+
+        submit(
+            &mut harness.world,
+            player,
+            AuditKind::Signature,
+            "  Hi  ",
+            NOW,
+        )
+        .unwrap();
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert_eq!(profile.signature, "Hi");
     }
 
     #[test]
