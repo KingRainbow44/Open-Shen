@@ -1,5 +1,5 @@
+use std::fmt::Display;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_transport::catalogue::node;
@@ -8,7 +8,7 @@ use open_shen_transport::{Broker, Context, Region, Scope, ServiceKind};
 use open_shen_types::Retcode;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::{DispatchError, Shared};
 
@@ -34,6 +34,9 @@ pub(crate) async fn poll(
     let context = Context::default();
     let mut interval = tokio::time::interval(POLL_INTERVAL);
     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let name = region.as_str();
+    let mut node_failures = Failures::default();
+    let mut gate_skips = Failures::default();
     let mut listed_at = None;
     loop {
         tokio::select! {
@@ -44,36 +47,46 @@ pub(crate) async fn poll(
             () = shutdown.cancelled() => return Ok(()),
             listed = broker.request(&route, &request, &context) => listed,
         };
-        let name = region.as_str();
-        match listed {
+        let failure = match listed {
             Ok(reply) if Retcode(reply.retcode) == Retcode::SUCC => {
                 listed_at = Some(Instant::now());
+                node_failures.recover(format_args!("node in {name} lists its gates again"));
                 let skipped = shared.gates().replace(&region, &reply.servers);
-                for (id, reason) in skipped {
-                    failed(format_args!("gate {id} in {name} skipped: {reason}"));
+                if skipped.is_empty() {
+                    gate_skips.recover(format_args!("every gate in {name} is usable again"));
                 }
+                for (id, reason) in skipped {
+                    gate_skips.fail(format_args!("gate {id} in {name} skipped: {reason}"));
+                }
+                continue;
             }
-            Ok(reply) => {
-                let retcode = reply.retcode;
-                failed(format_args!("node in {name} answered retcode {retcode}"));
-            }
-            Err(error) => {
-                failed(format_args!(
-                    "node in {name} did not list its gates: {error}"
-                ));
-            }
-        }
+            Ok(reply) => format!("node in {name} answered retcode {}", reply.retcode),
+            Err(error) => format!("node in {name} did not list its gates: {error}"),
+        };
+        node_failures.fail(failure);
         if listed_at.is_none_or(|at| at.elapsed() >= NODE_SERVER_TTL) {
             shared.gates().clear(&region);
         }
     }
 }
 
-fn failed(what: std::fmt::Arguments<'_>) {
-    static FAILURES: AtomicU32 = AtomicU32::new(0);
-    let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
-    if count == 1 || count.is_power_of_two() {
-        warn!("gate list ({count} so far): {what}");
+/// Power-of-two warnings for one kind of failure in one region, until it recovers.
+#[derive(Default)]
+struct Failures(u32);
+
+impl Failures {
+    fn fail(&mut self, what: impl Display) {
+        self.0 = self.0.saturating_add(1);
+        let count = self.0;
+        if count == 1 || count.is_power_of_two() {
+            warn!("gate list ({count} so far): {what}");
+        }
+    }
+
+    fn recover(&mut self, what: impl Display) {
+        if std::mem::take(&mut self.0) > 0 {
+            info!("gate list: {what}");
+        }
     }
 }
 

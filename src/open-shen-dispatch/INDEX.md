@@ -35,7 +35,7 @@ region answer with its signed gate ticket.
     login reaches the gate of the region chosen.
 - `src/gate_list.rs`: `poll`, one `R.node.server.list` request per configured region every 5 s
   into the gate table; a failed list keeps the last good one until it is node's default
-  `server_ttl_ms` (15 s) old, then clears the region.
+  `server_ttl_ms` (15 s) old, then clears the region; warnings throttled per region and kind.
 - `src/gates.rs`: `GateTable` (`replace`, `clear`, `choose`), `GateEntry`, `GateAddress`,
   `Chosen`: node's gates by their `kcp` endpoint, least loaded live gate, pending picks for order.
   - [ ] **In-game:** with two gates in one region, restart the gate the client is not on, then log
