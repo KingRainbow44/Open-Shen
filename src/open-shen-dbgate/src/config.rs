@@ -3,7 +3,7 @@ use open_shen_data::{Backend, DatabaseConfig};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
-const MAX_BLOCK_PAGE: u32 = 30;
+pub(crate) const MAX_BLOCK_PAGE: u32 = 30;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]

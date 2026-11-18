@@ -23,6 +23,7 @@ mod tests {
     use open_shen_transport::proto::{BlockData, LoadPlayerRsp};
 
     use super::*;
+    use crate::config::MAX_BLOCK_PAGE;
 
     /// The envelope header cap plus its `u16` length prefix, pinned below.
     const ENVELOPE_ALLOWANCE: usize = 4096 + 2;
@@ -58,7 +59,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_of_sixteen_maximum_blocks_fits_under_the_broker_cap() {
+    fn a_page_of_the_largest_block_page_fits_under_the_broker_cap() {
         let block = BlockData {
             block_id: u32::MAX,
             data_version: u32::MAX,
@@ -71,7 +72,7 @@ mod tests {
             nickname: "x".repeat(64),
             level: u32::MAX,
             blob: vec![0xff; BlobKind::Player.max_sealed()],
-            blocks: vec![block; 16],
+            blocks: vec![block; MAX_BLOCK_PAGE as usize],
             next_block_id: u32::MAX,
             updated_at_ms: u64::MAX,
             created_at_ms: u64::MAX,
