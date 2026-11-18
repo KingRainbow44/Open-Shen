@@ -119,7 +119,7 @@ const fn vision_spec(grid_width_m: u32, range_m: u32) -> VisionSpec {
 /// The pack's overlay, or the seed with one `warn!` when it is missing or bad.
 pub fn vision_table(rows: &VisionRows) -> VisionTable {
     if rows.is_empty() {
-        warn!("the pack has no Server/VisionLevel.json; starting with the seed vision table");
+        warn!("Server/VisionLevel.json is missing or empty; starting with the seed vision table");
     } else {
         match overlay_table(rows) {
             Ok(table) => return table,
