@@ -722,8 +722,7 @@ publishes: `<region>.node.server.changed`.
 `R` is `<region>`, `G` is `global`, `{id}` an instance, `{part}` a multi partition (rendered
 `p<n>`; `(0)` after a message marks rows always sent to partition 0). Delivery `Q` is the queue
 group named after the serving service, `F` fan-out. For an rpc the message column names the
-request; the reply is the same name with `Rsp` in place of `Req`, except `G.sdk.account.ban`,
-`.unban`, `.delete` and `.reactivate`, which all reply `AccountRsp`. Fields belong to the plan in
+request; the reply is the same name with `Rsp` in place of `Req`. Fields belong to the plan in
 the last column. A plan that adds, renames or removes an entry updates this table and
 `catalogue.rs` in the same change.
 
@@ -1127,6 +1126,7 @@ None.
 - [11-18-2026] (01:23:43) From 023's branch: `catalogue::sdk` holds every `G.sdk.*` line of the
   table with `proto/sdk.proto` and its lock entries, and sdk's `run` merges `health()`, so the sdk
   `/healthz` task is done.
-- [11-18-2026] (01:46:01) From 023's branch: the catalogue table now notes that
-  `G.sdk.account.ban`, `.unban`, `.delete` and `.reactivate` reply `AccountRsp`, not a reply named
-  after their request.
+- [11-18-2026] (01:46:01) From 023's branch: `G.sdk.account.ban`, `.unban`, `.delete` and
+  `.reactivate` all reply `AccountRsp`, not a reply named after their request, so the catalogue
+  table's "`Req` becomes `Rsp`" rule does not hold for them; the table text is this plan's to
+  change.
