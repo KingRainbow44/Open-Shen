@@ -52,7 +52,7 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
 - `012_TRANSPORT_BACKENDS`: `[broker]` keys (`kind`, `nats.urls`, `nats.token`, `hub.address`,
   `hub.serve`, `hub.secret_file`: required in every process when the hub is on TCP, unused on a
   Unix socket), the NATS server version floor (2.2 for no-responders; this plan pins 2.15), the
-  8 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
+  10 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
   not encrypt the traffic.
 - `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. The tunnel runs TLS with a
   single-use token and needs no certificate file: each game process generates its own
@@ -107,7 +107,7 @@ resources/
   keys-override.yml           optional: mounts private keys at /keys and points keys_dir there
   registration-override.yml   optional: opens registration with the Turnstile secret file
   Caddyfile                   path routing and TLS for the HTTP origin
-  nats.conf                   max_payload 8MB, monitoring port, token auth
+  nats.conf                   max_payload 10MB, monitoring port, token auth
   region.env.example          per-region variables for region-compose.yml
   deploy.env.example          global variables for deploy-compose.yml
   INDEX.md                    entries for the above
@@ -472,7 +472,7 @@ volumes: { accounts-pg: {}, caddy-data: {} }
 ```
 port: 4222
 http_port: 8222
-max_payload: 8MB
+max_payload: 10MB
 authorization { token: $NATS_TOKEN }
 ```
 
@@ -750,7 +750,7 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `sdk_and_dispatch_health_checks_probe_healthz` (curl on each one's listen port)
 - `the_caddyfile_strips_cf_connecting_ip`
 - `stop_grace_period_exceeds_the_default_shutdown_timeout`
-- `nats_max_payload_matches_the_broker_payload_limit` (8 MiB, `012_TRANSPORT_BACKENDS`)
+- `nats_max_payload_matches_the_broker_payload_limit` (10 MiB, `012_TRANSPORT_BACKENDS`)
 - `the_dockerignore_keeps_the_committed_keys_and_excludes_databases`
 - `compose_files_publish_the_default_admin_port` (035's `22400`)
 - `every_containerised_admin_sets_a_tls_dir` (035 refuses a non-loopback listen without one)
@@ -842,3 +842,6 @@ None.
   `OPEN_SHEN__SDK__PACK_PATH`, the global stack names it as an operator step; the region note no
   longer says gates beat. The compose files in `resources/` gain the sdk mount once sdk reads
   `pack_path` (`deny_unknown_fields` would refuse it before).
+- [11-17-2026] (21:59:05) Post-merge cleanup: `nats.conf` sets `max_payload: 10MB` to match
+  the broker's 10 MiB default (011), and `nats_max_payload_matches_the_broker_payload_limit`
+  pins 10 MiB. The compose files in `resources/` are still empty, so no file changed with it.

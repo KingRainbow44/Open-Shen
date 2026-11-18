@@ -537,7 +537,7 @@ pub(crate) struct RawMessage {
 The 5 s default timeout is Starlight's value (agent, accepted). The payload cap is 10 MiB on every
 backend, raised from 8 MiB so a full `LoadPlayerRsp` at 029's largest `block_page` of 30 fits
 (human: raise the cap rather than lower the page; 029 has the arithmetic). The NATS server's
-`max_payload` must be raised to match in Compose; 038 still sets 8 MB and its owner changes it.
+`max_payload` is raised to match in Compose (038's `nats.conf` sets `10MB`).
 nats-server warns at startup when `max_payload` is above 8 MB; the human's choice accepts that.
 Hub and in-process use the same cap, so a save that fits one fits all. It is one cap for every
 route, not a per-route limit in the catalogue (agent): NATS enforces `max_payload` per server and the hub per connection, so a per-route limit
@@ -1117,3 +1117,5 @@ None.
 - [11-17-2026] (21:33:46) From 025's fix round: `G.dispatch.gate.heartbeat` is marked retired
   (human answer 025#6: dispatch reads `R.node.server.list`). Its constant and message in
   `open-shen-transport` are left for the transport owner to remove.
+- [11-17-2026] (21:59:05) Post-merge cleanup: 038's `nats.conf` sets `max_payload: 10MB` and the
+  `open-shen-data` blob comment says 10 MiB, so nothing still names the old 8 MiB cap.
