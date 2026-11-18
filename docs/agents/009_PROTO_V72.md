@@ -151,7 +151,7 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    that carries an entity id, moves to base by a hand edit (below, "Shared types moved to
    base"), and the fix for a new mismatch is the same move. Shared enums are compared by number
    only, since the dump spells values its own way. A shared type the dump has no counterpart for
-   cannot be compared and is listed as such in the report (open question 5).
+   cannot be compared and is listed as such in the report (open question 2).
    `RegionInfo` and `QueryCurrRegionHttpRsp` are base already (008), so the dump's copies
    correlate like any other base message and land in `v72/proto/dispatch.proto`; the region list
    bodies and the messages they reference stay shared and go through this check. Their existing
@@ -250,12 +250,12 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   placeholders `unknown_5` to `unknown_8` (5003 to 5006) stood for exactly these four, in an
   order nothing recovers; they are removed and the numbers reserved. v70 pairs its
   `template_loading_id` 673 and `dungeon_difficulty_type` 831, masked with Starlight V70
-  `mask.json`'s `_`-keyed values as the 7.0 client reads them. Starlight-Protocol also has v65's
-  three (`_dungeon_difficulty_type` 1427, `_template_loading_id` 395, `create_player_uid` 497),
-  v66's `create_player_uid` 983 and v70's `create_player_uid` 1669, each with an inline mask, and
-  the masked field 46 under obfuscated names (v65 `DLIPFDELMII`, v66 `FCKJJGAHHLI`, v70
-  `BGICEPHCGEO` 904); the port dropped or left these, and they stay so until open question 1 is
-  answered. v66's `template_loading_id` 344 and `dungeon_difficulty_type` 1292 are written
+  `mask.json`'s `_`-keyed values as the 7.0 client reads them, and `create_player_uid` 1669 with
+  Starlight V70's inline mask, which the 7.0 client reads too. Starlight-Protocol also has v65's
+  three (`_dungeon_difficulty_type` 1427, `_template_loading_id` 395, `create_player_uid` 497)
+  and v66's `create_player_uid` 983, each with an inline mask, and the masked field 46 under
+  obfuscated names (v65 `DLIPFDELMII`, v66 `FCKJJGAHHLI`, v70 `BGICEPHCGEO` 904); the port
+  dropped or left these, and they stay so until open question 1 is answered. v66's `template_loading_id` 344 and `dungeon_difficulty_type` 1292 are written
   unmasked, as Starlight V66 has them.
 
 ### Entity ids
@@ -312,7 +312,7 @@ Recovered from the 7.2 client by static analysis, as `overrides.json` entries wi
 - `PlayerEnterSceneNotify` `create_player_uid` 957 `(value - 50775) ^ 38388`,
   `template_loading_id` 2008 `(value - 3554) ^ 2221`, `dungeon_difficulty_type` 941
   `(value ^ 60001) + 6461`, `extra_pos_scene_id` 46 `(value - 7304) ^ 7061`. Each equals Starlight
-  V70 `mask.json`'s value; v70 now carries the middle two, and the tool fails the run when a
+  V70 `mask.json`'s value; v70 now carries the first three, and the tool fails the run when a
   carried mask and an override's disagree. `prev_scene_id` 5 and `world_type` 157 keep the
   carried v70 masks, which the client's decode matches. `UNKNOWN_MASKS` in `masks.ts` still
   leaves any of the four out of v72 should its mask go missing: a value the game sets never
@@ -533,14 +533,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 
 ## Open questions
 
-1. The port's other masked `PlayerEnterSceneNotify` drops: v70's `create_player_uid` 1669 (the
-   7.0 recovery reads it masked with `create_player_uid`'s value), v65's
-   `_dungeon_difficulty_type` 1427, `_template_loading_id` 395 and `create_player_uid` 497, v66's
-   `create_player_uid` 983, and field 46's counterpart in each (v65 `DLIPFDELMII` 1467, v66
-   `FCKJJGAHHLI` 1416, v70 `BGICEPHCGEO` 904), plus v66's unmasked `template_loading_id` 344 and
+1. The port's other masked `PlayerEnterSceneNotify` drops: v65's `_dungeon_difficulty_type`
+   1427, `_template_loading_id` 395 and `create_player_uid` 497, v66's `create_player_uid` 983,
+   and field 46's counterpart in each (v65 `DLIPFDELMII` 1467, v66 `FCKJJGAHHLI` 1416, v70
+   `BGICEPHCGEO` 904), plus v66's unmasked `template_loading_id` 344 and
    `dungeon_difficulty_type` 1292. Bring them back masked as `mask.json` gives them? Only v70's
-   673 and 831 were settled; no 6.5 or 6.6 binary was read. Until then those versions lack the
-   fields or write them as today.
+   673, 831 and 1669 were settled; no 6.5 or 6.6 binary was read, and v70's 904 was not read.
+   Until then those versions lack the fields or write them as today.
 2. The shared check cannot compare shared types the dump has no counterpart for: 36 messages
    (`ClientMassiveEntity`, `ServerMassiveEntity`, `AbilityFloatValue`, `HashedString`, the
    `*MuipData` family, ...) and 48 enums. Of the compared enums, 7.2 lacks
@@ -689,5 +688,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     strings 1 and 5 (`account_ext`, `psn_region`, order unknown).
   - Gap summary: 1124 of 1723 base commands have a 7.2 cmd id; 1952 of 3479 base messages
     present (the report counts dump pairs, so `ChangeAvatarReq` is not among them); 1196 base
-    fields absent; 911 dump types unpaired; 318 values from AstaPS; 11 commands base lacks; 1
+    fields absent; 911 dump types unpaired; 314 values from AstaPS; 11 commands base lacks; 1
     fingerprint mismatch left.
+- [11-17-2026] (19:44:54) Review fixes. v70 `create_player_uid` 1669 is restored with its mask
+  (the 7.0 client reads it masked), so v72's override mask for it is now checked against v70; open
+  question 1 keeps only the drops nobody read a binary for. The tool leaves overridden fields out
+  of the AstaPS values, refuses a mask on an override that sets no field and reads `names.toml`
+  `guessed` as a boolean; the game time overrides say which facts came from the client. New
+  unticked in-game checks: the v70 enter scene masks in `v70/INDEX.md`, the 7.2 game time pair in
+  `v72/INDEX.md`. Regenerated `v72/proto/` is unchanged; the gap summary above now counts 314
+  values from AstaPS, the four overridden enter scene fields no longer among them.
