@@ -753,9 +753,9 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
   `maxUseCount`, `useTarget`, `itemUse[] { useOp, useParam[] }`, `useOnGain`, `useLevel`,
   `cdTime`, `cdGroup`, `destroyRule`, `rankLevel`, `noFirstGetHint`. Enums `ItemUseOp`,
   `ItemUseTarget`, `MaterialType`, `DestroyRule` with `Unknown`.
-- `WeaponExcelConfigData`: `id`, `rankLevel` (017's `WeaponRow.rank_level`, which 024 adds; this
-  plan only reads it), `weaponBaseExp`, `weaponPromoteId`, `skillAffix`, `awakenCosts`,
-  `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
+- `WeaponExcelConfigData`: `id`, `gadgetId`, `rankLevel` (017's `WeaponRow.rank_level`, which
+  024 adds; this plan only reads it), `weaponBaseExp`, `weaponPromoteId`, `skillAffix`,
+  `awakenCosts`, `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
 - `WeaponLevelExcelConfigData` (`requiredExps` by rank), `WeaponPromoteExcelConfigData`
   (`costItems`, `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
 - `ReliquaryExcelConfigData` (4,352 rows): `rankLevel`, `mainPropDepotId`, `appendPropDepotId`,
@@ -984,3 +984,9 @@ None.
   unless `IS_AUTO_UNLOCK_SPECIFIC_EQUIP` is set, as official `Equip::init` does for weapons and
   relics alike (design text above corrected). `EquipSummary` is written by the avatars' `Spawned`
   hook before it reads them, instead of an items hook that had to be registered first.
+- [11-18-2026] (13:45:52) The field weapon's `SceneWeaponInfo` now carries every field official
+  `AvatarWeaponGadget::toClient` sets: `gadget_id` from 017's new `WeaponRow.gadget_id`, and
+  `ability_info` and `renderer_changed_info` present and empty, as a born weapon's are (no applied
+  ability, client not inited, no renderer change). `entity_id` stays world-scene's (041). Built in
+  player-core's `avatar/info.rs` `scene_weapon`; `EquipSummary` is unchanged, the gadget id is
+  read from the row.

@@ -418,6 +418,8 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   reads it too). 055's fields: `weapon_base_exp`, `skill_affix` (0 slots kept, as the depot id
   lists below), `awaken_costs`, `awaken_material`, `initial_lock_state`, `destroy_return_material`
   and `destroy_return_material_count` (the two lists pair by position); 7.2 has no `initialLevel`.
+  `gadget_id` (`gadgetId`, set on every 7.2 row, 50011101 for 11101), the field weapon's
+  `SceneWeaponInfo.gadget_id` (055).
 - `WorldSpawnRow` (`Server/WorldSpawns`, 018's overlay of Grasscutter's `Spawns.json` shape,
   key `(SceneId, GroupId)`): `scene_id`, `group_id`, `block_id`, `pos` and `spawns` of
   `WorldSpawn { monster_id: Option<MonsterId>, gadget_id: Option<GadgetId>, config_id, level,
@@ -854,3 +856,6 @@ In-game checks:
 - [11-18-2026] (13:11:45) From 032 (`feat/game-seam-login`): the game reads `VisionRows` through `iter` into
   `VisionTable`; 016's `PackDir::read_scene_meta_scripts` (new, with `SceneMetaScript`) reads only
   `Scripts/Scene/<id>/scene<id>.lua` for the scene layouts.
+- [11-18-2026] (13:45:52) `WeaponRow.gadget_id` (`gadgetId`) added for 055's field weapon, with a made-up
+  fixture value and the 7.2 golden (11101 -> 50011101, 11509 -> 50011509); the golden passes
+  against the 7.2.0 directory and zip. Gate passes.

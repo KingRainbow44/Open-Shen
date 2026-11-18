@@ -1041,3 +1041,6 @@ None.
   `enter_world` and the born handler, `Relogin` from `rebind`; a refused entry answers its retcode
   and kicks. `begin_arrival` has no caller until 033. `InfoHooks::team_avatar` is registered by the
   seam (`avatar_info`, multiplayer only, as official).
+- [11-18-2026] (13:45:52) From 055 (`feat/resources-weapon-gadget`): `AvatarSceneInfo.weapon` now carries
+  `gadget_id` and empty `ability_info` and `renderer_changed_info`; world-scene still sets only
+  the weapon's `entity_id` from `OnField.weapon_id`, so no world-scene change.
