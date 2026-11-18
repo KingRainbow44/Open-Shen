@@ -218,8 +218,8 @@ A lock covers every file of its `proto/` directory, so no file can sit outside o
   `TrimOfflineOpsReq.dead = 3`, `TrimOfflineOpsRsp.parked = 3` and `DeleteBlocksRsp.deleted`),
   `gate.proto` (026, `FieldRemapEntry`, `ProtoRemapReq`/`Rsp`, `ProtoClearRemapsReq`/`Rsp` and
   `ProtoLoadSchemaReq`/`Rsp`), `sdk.proto` (023, with its `ReplacePermissions*`, `Setting*` and
-  `Audit*` messages), `dispatch.proto` (025, `GateHeartbeatNotify` with its `reserved 7`,
-  retired by 025#6), `admin.proto` (035) and `game.proto` (033).
+  `Audit*` messages), `admin.proto` (035) and `game.proto` (033). There is no `dispatch.proto`:
+  its one message, `GateHeartbeatNotify`, was retired by 025#6 and removed with its lock entry.
 - `crates/open-shen-common/proto/schema.lock`: `common.proto`.
 - Each logic crate's lock: its `save.proto`.
 - `src/open-shen-multi/proto/schema.lock`: `store.proto` (036 and 037), `MailboxBin.applied_op_seq`,
@@ -470,3 +470,6 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 - [11-17-2026] (21:33:46) From 025's fix round: `dispatch.proto`'s `GateHeartbeatNotify` is
   retired (human answer 025#6); removing the file and its lock entry is left to the transport
   owner.
+- [11-17-2026] (22:21:47) Post-merge cleanup: `dispatch.proto` and its `GateHeartbeatNotify` are
+  removed from `open-shen-transport` with their lock entry, so the transport lock's list no longer
+  names them. This settles the 21:33:46 note.

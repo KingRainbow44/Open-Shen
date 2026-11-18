@@ -59,7 +59,6 @@ settings table (`023_SDK_ACCOUNTS`) and the operator's maintenance command (`035
   (`ListServersReq { kind }`, `ListServersRsp { servers: [ServerInfo] }`, each with
   `server_id`, the `kcp` `Endpoint`, `load`, `max_load` and `status`), node's registry after its
   own `server_ttl_ms` expiry, and `ServerState::from_status`.
-- `010_INTERNAL_MESSAGES`: rules for `proto/dispatch.proto` and its lock file entries.
 - `023_SDK_ACCOUNTS`: `ListSettingsReq/Rsp` on `G.sdk.setting.list`, `SettingChangedNotify` on
   `G.sdk.setting.changed`, the `maintenance/<region>` key family.
 - `008_PROTO_REPO`: from the Shared `define.proto`, `open_shen_proto::game::{QueryRegionListHttpRsp,
@@ -318,7 +317,8 @@ Rules (agent unless marked):
 1. `gate_list.rs` runs one task per configured region. At start and then every 5 s it asks
    `R.node.server.list { kind: Gate }` in that region. A `SUCC` answer replaces the region's
    entries. A failed request or another retcode keeps the last `SUCC` list until it is 15 s old
-   (node's default `server_ttl_ms`, 028, pinned by a test; dispatch does not read node's config),
+   (`catalogue::node::DEFAULT_SERVER_TTL_MS`, node's default `server_ttl_ms`, 028; dispatch does
+   not read node's config, so an operator-set `[node] server_ttl_ms` leaves dispatch at 15 s),
    then clears the region, so its clients get "No gate available" until node answers again
    (agent, open question 7). Failures log a power-of-two `warn!` per region and kind (node
    failures, skipped gates); the count resets on recovery, which is logged once.
@@ -936,3 +936,6 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   are gone.
 - [11-17-2026] (22:07:10) Post-merge cleanup: open question 3 closed by the human answer (transport
   may depend on `open-shen-crypto`; 001's row already names it). Nothing in the code changed.
+- [11-17-2026] (22:21:47) Post-merge cleanup: the `010_INTERNAL_MESSAGES` dependency for
+  `proto/dispatch.proto` is dropped (the file is deleted), and rule 1 names
+  `catalogue::node::DEFAULT_SERVER_TTL_MS` for the 15 s in place of the removed test.
