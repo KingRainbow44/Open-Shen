@@ -154,7 +154,7 @@ fn on_boundary(world: &mut World, fired: Fired) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::basic::audit::{AuditKind, AuditRules};
+    use crate::basic::audit::{AuditKind, AuditRules, ContentAudits};
     use crate::basic::profile::Profile;
     use crate::basic::testing::{Harness, NOW};
 
@@ -273,6 +273,27 @@ mod tests {
             open_shen_proto::MessageKind::ServerTimeNotify
         );
         assert!(next_deadline(&harness.world) == Some(hours(MIDNIGHT, 52)));
+    }
+
+    #[test]
+    fn a_login_in_a_new_month_resets_the_submit_counts() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut audits = harness.world.get_mut::<ContentAudits>(player).unwrap();
+        audits.month = 2026 * 12 + 10;
+        audits.nickname.submit_count = 3;
+        audits.signature.submit_count = 2;
+        let october = hours(MIDNIGHT, 4 - 30 * 24);
+        harness.world.entity_mut(player).insert(DailyReset {
+            last_boundary: october,
+        });
+        let envelope = harness.snapshot();
+
+        let harness = Harness::restored(&envelope, NOW, false);
+        let audits = harness.world.get::<ContentAudits>(harness.player).unwrap();
+        assert_eq!(audits.month, 2026 * 12 + 11);
+        assert_eq!(audits.nickname.submit_count, 0);
+        assert_eq!(audits.signature.submit_count, 0);
     }
 
     #[test]
