@@ -50,14 +50,18 @@ impl TryFrom<String> for ProxyRange {
 }
 
 impl HttpConfig {
+    /// The peer is a trusted proxy, so its `X-Forwarded-*` headers are believed.
+    pub fn trusts(&self, peer: IpAddr) -> bool {
+        let peer = peer.to_canonical();
+        self.trusted_proxies
+            .iter()
+            .any(|range| range.contains(peer))
+    }
+
     /// A trusted peer's `CF-Connecting-IP` if switched on, else its counted hop, else the peer.
     pub fn client_ip(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
         let peer = peer.to_canonical();
-        if !self
-            .trusted_proxies
-            .iter()
-            .any(|range| range.contains(peer))
-        {
+        if !self.trusts(peer) {
             return peer;
         }
         self.trust_cf_connecting_ip
@@ -145,6 +149,15 @@ mod tests {
         for bad in ["", "10.0.0", "10.0.0.0/33", "proxy.local"] {
             assert!(ProxyRange::try_from(bad.to_owned()).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_a_peer_inside_a_trusted_range_is_a_proxy() {
+        let config = http(&["10.0.0.0/8"], 1);
+        assert!(config.trusts(ip("10.0.0.2")));
+        assert!(config.trusts(ip("::ffff:10.0.0.2")));
+        assert!(!config.trusts(ip("203.0.113.9")));
+        assert!(!http(&[], 1).trusts(ip("10.0.0.2")));
     }
 
     #[test]

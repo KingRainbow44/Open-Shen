@@ -10,7 +10,7 @@ answer with its signed gate ticket.
 ---
 
 - `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `HotfixConfig`,
-  `ResVersionConfigToml`), `load_config` and its checks, the default custom configs.
+  `ResVersionConfigToml`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and its checks, the default custom configs.
 - `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
   `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
   - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
@@ -24,8 +24,8 @@ answer with its signed gate ticket.
     fields it asked for.
   - [ ] **In-game:** set a `stop_server` window covering now without your IP in `allow_ips`, then
     log in; the client shows the maintenance dialog with the configured message and times. Add
-    your IP; login works again. Run it behind a proxy with `trust_forwarded = true`: served
-    directly, dispatch sees no peer address and the allow list matches nobody.
+    your IP; login works again. Behind a proxy listed in `dispatch.http.trusted_proxies`, the
+    address matched is the one the proxy forwards, not the proxy's.
   - [ ] **In-game:** with no config window, set one through the admin CLI's maintenance command
     while dispatch runs; the next login shows the maintenance dialog without a dispatch restart.
     Clear it; login works again.
@@ -44,7 +44,7 @@ answer with its signed gate ticket.
 - `src/hotfix.rs`: `BUILTIN_REVISIONS` (the 7.2 client's three revision numbers) and
   `hotfix_for`.
 - `src/http.rs`: The routes (`/query_region_list`, `/query_cur_region/{region}`,
-  `/query_security_file`, `/healthz`) and `client_ip`.
+  `/query_security_file`, `/healthz`); the client address through bootstrap's `HttpConfig`.
 - `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `start` and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,

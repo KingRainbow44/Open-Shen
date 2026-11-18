@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use axum::http::HeaderMap;
 use open_shen_proto::game::{QueryRegionListHttpRsp, RegionSimpleInfo};
 use open_shen_types::Retcode;
@@ -49,13 +51,13 @@ pub fn build_region_list(
     }
 }
 
-/// `public_url`, else the forwarded origin when trusted, else `http://` and `Host`.
-pub fn base_url(config: &DispatchConfig, headers: &HeaderMap) -> String {
+/// `public_url`, else the forwarded origin from a trusted proxy, else `http://` and `Host`.
+pub fn base_url(config: &DispatchConfig, peer: IpAddr, headers: &HeaderMap) -> String {
     if let Some(public) = &config.public_url {
         return public.trim_end_matches('/').to_owned();
     }
     let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    if config.trust_forwarded
+    if config.http.trusts(peer)
         && let (Some(proto), Some(host)) = (header("x-forwarded-proto"), header("x-forwarded-host"))
     {
         return format!("{proto}://{host}");
@@ -129,24 +131,29 @@ mod tests {
             ("x-forwarded-proto", "https"),
             ("x-forwarded-host", "play.example.org"),
         ]);
+        let (proxy, client) = ("10.0.0.2".parse().unwrap(), "203.0.113.9".parse().unwrap());
         let public = state("public_url = \"https://public.example.org/\"", DEV);
         assert_eq!(
-            base_url(&public.config, &forwarded),
+            base_url(&public.config, proxy, &forwarded),
             "https://public.example.org"
         );
-        let trusted = state("trust_forwarded = true", DEV);
+        let behind = state("", &format!("trusted_proxies = [\"10.0.0.0/8\"]\n{DEV}"));
         assert_eq!(
-            base_url(&trusted.config, &forwarded),
+            base_url(&behind.config, proxy, &forwarded),
             "https://play.example.org"
+        );
+        assert_eq!(
+            base_url(&behind.config, client, &forwarded),
+            "http://10.0.0.5:8081"
         );
         let host_only = headers(&[("host", "10.0.0.5:8081")]);
         assert_eq!(
-            base_url(&trusted.config, &host_only),
+            base_url(&behind.config, proxy, &host_only),
             "http://10.0.0.5:8081"
         );
         let untrusted = state("", DEV);
         assert_eq!(
-            base_url(&untrusted.config, &forwarded),
+            base_url(&untrusted.config, proxy, &forwarded),
             "http://10.0.0.5:8081"
         );
     }

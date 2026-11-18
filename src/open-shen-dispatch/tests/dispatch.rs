@@ -1,8 +1,10 @@
+use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
+use axum::extract::connect_info::MockConnectInfo;
 use axum::http::{Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -33,10 +35,15 @@ fn broker_config() -> BrokerConfig {
 }
 
 async fn harness() -> Harness {
+    harness_with("", "").await
+}
+
+/// `http` lands in `[dispatch.http]`, `region` in `[dispatch.regions.dev]`.
+async fn harness_with(http: &str, region: &str) -> Harness {
     let keys = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
     let text = format!(
-        "[dispatch]\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n\
-         [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n\
+        "[dispatch]\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{http}\n\
+         [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n{region}\n\
          [crypto]\nkeys_dir = {:?}\n",
         keys.display().to_string()
     );
@@ -51,7 +58,7 @@ async fn harness() -> Harness {
     let shutdown = CancellationToken::new();
     let service = start(config, dispatch, shutdown.clone()).await.unwrap();
     Harness {
-        router: service.router,
+        router: service.router.layer(MockConnectInfo(proxy())),
         gate,
         _background: service.background,
         _shutdown: shutdown,
@@ -72,8 +79,19 @@ async fn beat(gate: &Broker) {
         .unwrap();
 }
 
+fn proxy() -> SocketAddr {
+    "10.0.0.2:40000".parse().unwrap()
+}
+
 async fn get(router: &Router, uri: &str) -> (StatusCode, Vec<u8>) {
-    let request = Request::get(uri).header("host", "127.0.0.1:8081");
+    get_from(router, uri, "198.51.100.1").await
+}
+
+/// Every request comes from `proxy()`, forwarding for `client`.
+async fn get_from(router: &Router, uri: &str, client: &str) -> (StatusCode, Vec<u8>) {
+    let request = Request::get(uri)
+        .header("host", "127.0.0.1:8081")
+        .header("x-forwarded-for", client);
     let response = router
         .clone()
         .oneshot(request.body(Body::empty()).unwrap())
@@ -86,7 +104,11 @@ async fn get(router: &Router, uri: &str) -> (StatusCode, Vec<u8>) {
 
 /// Unsealed (`key_id` 99 is not loaded), so the content is plain base64.
 async fn cur_region(router: &Router) -> QueryCurrRegionHttpRsp {
-    let (status, body) = get(router, CUR_REGION).await;
+    cur_region_from(router, "198.51.100.1").await
+}
+
+async fn cur_region_from(router: &Router, client: &str) -> QueryCurrRegionHttpRsp {
+    let (status, body) = get_from(router, CUR_REGION, client).await;
     assert_eq!(status, StatusCode::OK);
     let sealed: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(sealed["sign"], "");
@@ -141,4 +163,33 @@ async fn the_region_list_names_the_region_on_the_request_host() {
     assert_eq!(status, StatusCode::OK);
     let (status, _) = get(&harness.router, "/query_gateway").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
+    let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
+                  allow_ips = [\"203.0.113.9\"]\n";
+    let trusted = harness_with("trusted_proxies = [\"10.0.0.0/8\"]", window).await;
+    beat(&trusted.gate).await;
+    settle().await;
+    assert_eq!(
+        cur_region_from(&trusted.router, "203.0.113.9")
+            .await
+            .retcode,
+        0
+    );
+    assert_eq!(
+        cur_region_from(&trusted.router, "198.51.100.1")
+            .await
+            .retcode,
+        11
+    );
+
+    let direct = harness_with("", window).await;
+    beat(&direct.gate).await;
+    settle().await;
+    assert_eq!(
+        cur_region_from(&direct.router, "203.0.113.9").await.retcode,
+        11
+    );
 }

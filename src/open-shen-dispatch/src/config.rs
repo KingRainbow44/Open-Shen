@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
-use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
 use open_shen_crypto::RsaKeys;
 use open_shen_transport::{Region, StopServerWindow};
 use serde::Deserialize;
@@ -14,25 +13,16 @@ use crate::version::{ClientVersion, is_major_minor};
 pub struct DispatchConfig {
     /// Origin the region list points the client at; else taken from the request.
     pub public_url: Option<String>,
-    /// Only behind a proxy that replaces `X-Forwarded-*` (Caddy does), never one that appends.
-    #[serde(default)]
-    pub trust_forwarded: bool,
     /// Sent verbatim, never re-serialised: the client is reported to care about key order.
     #[serde(default = "defaults::client_custom_config")]
     pub client_custom_config: String,
-    pub http: DispatchHttpConfig,
+    pub http: HttpConfig,
     /// From `[crypto]`, set by `load_config`.
     #[serde(skip)]
     pub keys_dir: PathBuf,
     pub regions: BTreeMap<String, RegionConfig>,
     #[serde(default)]
     pub hotfix: Vec<HotfixConfig>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct DispatchHttpConfig {
-    pub listen: SocketAddr,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -213,8 +203,22 @@ mod tests {
         let dev = &config.regions["dev"];
         assert_eq!(dev.kind, "DEV_PUBLIC");
         assert!(dev.stop_server.is_none() && dev.dispatch_url.is_none());
-        assert!(!config.trust_forwarded);
+        assert!(config.http.trusted_proxies.is_empty());
         assert!(config.keys_dir.ends_with("tests/fixtures/keys"));
+    }
+
+    #[test]
+    fn the_http_section_takes_the_proxy_keys_sdk_takes() {
+        let keys = "trusted_proxies = [\"10.0.0.0/8\"]\ntrusted_proxy_count = 2\n\
+                    trust_cf_connecting_ip = true";
+        let http = "[dispatch.http]\nlisten = \"127.0.0.1:8081\"\n";
+        let text = format!("[dispatch]\n{http}{keys}\n{DEV}{}", keys_section());
+        let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+        assert_eq!(config.http.trusted_proxies.len(), 1);
+        assert_eq!(config.http.trusted_proxy_count.get(), 2);
+        assert!(config.http.trust_cf_connecting_ip);
+        let retired = load(DEV, "trust_forwarded = true");
+        assert!(matches!(retired, Err(ConfigError::Section { .. })));
     }
 
     #[test]
