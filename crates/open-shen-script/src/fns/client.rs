@@ -84,7 +84,8 @@ fn players_within(world: &World, scene: Entity, center: Vec3, radius: f32) -> Ve
 mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_proto::game::DungeonShowReminderNotify;
-    use open_shen_types::Vec3;
+    use open_shen_types::{Uid, Vec3};
+    use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::team::CurrentAvatar;
 
@@ -92,8 +93,8 @@ mod tests {
 
     const AVATAR: Vec3 = Vec3::new(100.0, 0.0, 100.0);
 
-    /// Runs `call` with the owner's avatar at `AVATAR`; the log and who got reminder 5.
-    fn reminders(call: &str) -> (Vec<String>, Vec<Recipient>) {
+    /// Owner, a sceneless player and an other-scene player at `AVATAR`; log and who got the id.
+    fn reminders(call: &str, reminder_id: u32) -> (Vec<String>, Vec<Recipient>) {
         let script = group_script(
             &[],
             &[("EVENT_LUA_NOTIFY", "action_call")],
@@ -102,18 +103,25 @@ mod tests {
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.enter_owner();
-        let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let elsewhere = harness.world.spawn_empty().id();
+        let mut presence = *harness.world.get::<ScenePresence>(owner).unwrap();
+        presence.scene = elsewhere;
+        let away = harness.world.spawn((PlayerUid(Uid(2)), presence)).id();
+        let outside = harness.world.spawn(PlayerUid(Uid(3))).id();
         let transform = Transform {
             pos: AVATAR,
             rot: Vec3::ZERO,
         };
-        harness
-            .world
-            .spawn((CurrentAvatar, transform, ChildOf(player)));
+        for player in [owner, away, outside] {
+            harness
+                .world
+                .spawn((CurrentAvatar, transform, ChildOf(player)));
+        }
         harness.world.resource_mut::<Outbox>().take();
         harness.notify(group);
         let reminder = DungeonShowReminderNotify {
-            reminder_id: 5,
+            reminder_id,
             ..DungeonShowReminderNotify::default()
         };
         let packet = reminder.into();
@@ -131,6 +139,7 @@ mod tests {
         let (log, to) = reminders(
             "Record(context, ScriptLib.ShowReminderRadius(context, 5, { x = 100, y = 0, z = 110 }, 20))\n\
              Record(context, ScriptLib.ShowReminderRadius(context, 5, { x = 100, y = 0, z = 130 }, 20))",
+            5,
         );
         assert_eq!(log, ["7 0", "7 0"]);
         assert_eq!(to, [Recipient::Players(vec![OWNER])]);
@@ -141,6 +150,7 @@ mod tests {
         let (log, to) = reminders(
             "Record(context, ScriptLib.ShowReminderRadius(context, 5, { x = 100, y = 0, z = 100 }, 0))\n\
              Record(context, ScriptLib.ShowReminderRadius(context, 5, { x = 100, z = 100 }, 20))",
+            5,
         );
         assert_eq!(log, ["7 -1", "7 -1"]);
         assert!(to.is_empty(), "{to:?}");
