@@ -118,8 +118,10 @@ pub const ROUTE_TYPE: ConstTable;     // OneWay, Round, Reciprocate: values from
 `Action03` 903, absent from the 3.4 table. Their 7.2 values are recovered from the 7.2 client by
 client analysis of its gadget state enum, which carries every member above with the same value
 (Grasscutter's table agrees). That enum also has `Ousia` 501, `Pneuma` 502, `LockOusia` 511 and
-`LockPneuma` 512, which no 7.2 group script uses; they are not listed. Each value is still
-verified in-game on a gear puzzle.
+`LockPneuma` 512. No 7.2 script names them (`GadgetState.Ousia` etc.), so they are not listed,
+but 67 group files spawn gadgets with a raw `state = 501` or `502` (one is scene 3 group 133402495),
+which pass through as a `u32`; 511 and 512 appear nowhere. Each value is still verified in-game
+on a gear puzzle.
 Any other member reads as `UNKNOWN_CONSTANT` (019). States stay a plain `u32` on the wire and in
 components: scripts set arbitrary numbers and the client animates them.
 
@@ -370,8 +372,9 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied;
 back to 900 s. Official 3.4 reads both from that row (`getDefaultCheckDistance`,
 `getCheckDistanceAnticheatLogInterval`), but its loader is not in the decompiled source, so the
 order is read from the magnitudes (agent): 50 is a distance in metres, 900 an interval in
-seconds. The 7.2 client cannot settle it: client analysis finds no read of
-`CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client, so the row is server-only.
+seconds. The 7.2 client does not settle it: client analysis found no read of
+`CONST_VALUE_DISTANCE_CHECK` (const id 145) in the 7.2 client's native code (only an immediate
+id passed to its const value readers was searched), so the row reads as server-only.
 Neither is the client's own interaction range: the 7.2 client offers
 interaction while the avatar is inside the gadget's intee trigger, radius 3.0 m by default and
 overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2 client), so a
@@ -505,10 +508,12 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   3 days). Which slot belongs to which
   `GatherSaveType` is in the const loader the decompiled source lacks, and 604 of the 763 7.2 rows
   carry no save type, so the flat `respawn_after` stands in until that is settled (Tasks). The
-  7.2 client does not carry the map either (client analysis): it has the 3.4 enum unchanged
+  7.2 client shows no sign of the map either (client analysis): it has the 3.4 enum unchanged
   (`GATHER_SAVE_TYPE_NONE` 0, `LOW` 1, `MID` 2, `HIGH` 3, `OWN` 4) and keeps each gather row's
-  save type, but never reads `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` (const id 412). Until
-  the order is known, `respawn_after` is 48 h for every row (human).
+  save type, but no read of `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` (const id 412) was found
+  in its native code (only an immediate id passed to its const value readers was searched), so
+  only the 3.4 binary data settles the order. Until it is known, `respawn_after` is 48 h for
+  every row (human).
 
 ### Worktops (`worktop.rs`)
 
@@ -957,13 +962,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
   distance and which as its log interval (`getDefaultCheckDistance`,
   `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
-  and the second. The 7.2 client never reads the row, so only the 3.4 binary data can settle it.
+  and the second. No read of the row was found in the 7.2 client's native code, so only the 3.4
+  binary data settles it.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
 - [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
   `ConfigEntityType` codes stand in.
 - [ ] Gather respawn by save type: confirm in the 3.4 binary data which
-  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes (the 7.2 client
-  never reads the row), then add
+  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes (no read of the
+  row was found in the 7.2 client's native code), then add
   `GatherRow.save_type` and 017's `RefreshPolicyExcelConfigData` rows and respawn by interval or
   day begin; keep `respawn_after` for a row with no save type.
 - [ ] Respawn due gather points at group load, once 046 has a hook between restore and create.
@@ -1013,9 +1019,13 @@ None.
   states: the client's gadget state enum gives `GearAction1` 203, `GearAction2` 204,
   `CrystalResonate1` 301, `CrystalResonate2` 302, `Action01` 901, `Action02` 902 and `Action03`
   903, the values `consts.rs` already has; it also has `Ousia` 501, `Pneuma` 502, `LockOusia` 511
-  and `LockPneuma` 512, unused by the 7.2 group scripts. Gather respawn: not recoverable from the
-  client. It has the 3.4 `GatherSaveType` enum unchanged and stores the row's save type, but no
-  client code passes const id 412 (`CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`) to its const value
-  readers, so the slot order lives only on the server; the flat 48 h `respawn_after` stays
-  (human). `CONST_VALUE_DISTANCE_CHECK`: likewise never read by the client (const id 145), so its
-  element order is not recoverable from it; the magnitude rule stays.
+  and `LockPneuma` 512, which no 7.2 script names; 67 group files set raw states 501 and 502, and
+  511 and 512 appear nowhere. Gather respawn: not recovered from the client. It has the 3.4
+  `GatherSaveType` enum unchanged and stores the row's save type, but no read of const id 412
+  (`CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`) was found in its native code (an immediate id passed
+  to its const value readers), so only the 3.4 binary data settles the slot order; the flat 48 h
+  `respawn_after` stays (human). `CONST_VALUE_DISTANCE_CHECK`: likewise no read of const id 145
+  was found, so its element order is not recovered from the client; the magnitude rule stays.
+- [11-18-2026] (18:38:26) Review fixes to the 7.2 recovery: `Ousia` 501 and `Pneuma` 502 are
+  used as raw states by 67 7.2 group files (only the names are unused), and the client reads of
+  const ids 412 and 145 are recorded as not found by an immediate id search rather than as absent.
