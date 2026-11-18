@@ -95,8 +95,16 @@ enum Entered {
 /// Where an attempt failed: before its commit node still holds a pending login to abort.
 struct Failure {
     error: LoginError,
-    committed: bool,
+    commit: Commit,
     req_seq: Option<ClientSeq>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Commit {
+    Before,
+    /// Cut off while asking: node may have committed, and then ignores an abort.
+    InDoubt,
+    Done,
 }
 
 pub(crate) async fn drive(attempt: Attempt) {
@@ -130,7 +138,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let deadline = Instant::now() + config.login_timeout();
     let uncommitted = |error| Failure {
         error,
-        committed: false,
+        commit: Commit::Before,
         req_seq: None,
     };
     let request = Box::pin(wait_for_request(&mut frames, config.login_req_timeout()));
@@ -146,13 +154,17 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     before_commit(committing, &closed, &reason, deadline)
         .await
         .map_err(|error| Failure {
+            commit: match error {
+                LoginError::Superseded(_) => Commit::Before,
+                _ => Commit::InDoubt,
+            },
+            error,
             req_seq: Some(req_seq),
-            ..uncommitted(error)
         })?;
 
     let committed = |error| Failure {
         error,
-        committed: true,
+        commit: Commit::Done,
         req_seq: Some(req_seq),
     };
     let input = |world: WorldHandle| LoginInput {
@@ -275,11 +287,11 @@ async fn commit(env: &RuntimeEnv, uid: Uid, epoch: NonZeroU64) -> Result<(), Log
     }
 }
 
-/// Answers and closes the session, then tells node: an abort before the commit, a status after.
+/// Answers and closes the session, then tells node: an abort before the commit, else a status.
 fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure) {
     let Failure {
         error,
-        committed,
+        commit,
         req_seq,
     } = failure;
     let uid = opened.uid;
@@ -305,13 +317,16 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
         LoginError::Superseded(_) => info!("login of {} ended: {error}", uid.0),
         _ => warn!("login of {} failed: {error}", uid.0),
     }
-    if !committed {
+    if commit == Commit::Before {
         if !matches!(error, LoginError::Superseded(_)) {
             publish_abort(env, uid, opened.epoch);
         }
         return;
     }
     if env.login.locator.get(uid).is_some() {
+        if commit == Commit::InDoubt {
+            publish_abort(env, uid, opened.epoch);
+        }
         return;
     }
     let presence = if env.login.waits.set_epoch(uid, opened.epoch) {
@@ -377,15 +392,18 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_session_closed_before_commit_aborts_the_login_at_node() {
+    async fn a_session_closed_during_the_commit_publishes_offline_at_node() {
         let mut harness = harness().await;
         harness.start_login(7, 10001);
         let _commit = harness.node.next_commit().await;
         let mut batch = OutboundBatch::default();
         batch.session_close(harness.gate.key(7).session, CloseReason::ClientClose);
         harness.gate.tx.send(batch).unwrap();
-        let abort = harness.node.next_abort().await;
-        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+        let offline = harness.node.next_status().await;
+        assert_eq!(
+            (offline.uid, offline.login_epoch, offline.presence),
+            (10001, 7, PlayerPresence::OFFLINE)
+        );
     }
 
     #[tokio::test(start_paused = true)]
