@@ -225,6 +225,21 @@ fn hand_out(worlds: &mut HashMap<WorldKey, Listed>, key: WorldKey) -> Option<Wor
 }
 
 #[cfg(test)]
+impl WorldHandle {
+    /// A handle whose inbox nobody reads, so a test can fill it.
+    pub(crate) fn unserved(key: WorldKey, capacity: usize) -> (Self, mpsc::Receiver<WorldInput>) {
+        let (tx, rx) = mpsc::channel(capacity);
+        let handle = Self {
+            key,
+            id: WorldTaskId(u64::MAX),
+            tx,
+            stopping: Arc::default(),
+        };
+        (handle, rx)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::time::Duration;
 

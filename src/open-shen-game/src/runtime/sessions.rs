@@ -357,10 +357,8 @@ mod tests {
     use open_shen_types::ClientSeq;
 
     use super::*;
-    use crate::runtime::RuntimeConfig;
-    use crate::runtime::testing::{
-        Link, big, env, env_with, in_world, spawn_reader, until, within,
-    };
+    use crate::runtime::WorldInput;
+    use crate::runtime::testing::{Link, big, env, in_world, spawn_reader, until, within};
 
     #[derive(Resource, Default)]
     struct Seen(Vec<(Uid, u32)>);
@@ -413,33 +411,22 @@ mod tests {
         within(reader).await.unwrap();
     }
 
-    // Real time on several workers: the world blocks one of them while the reader runs.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[tokio::test(start_paused = true)]
     async fn a_full_world_inbox_closes_the_session_with_server_kick() {
-        let config = RuntimeConfig {
-            inbox_capacity: 1,
-            ..RuntimeConfig::default()
-        };
-        let env = env_with(registry(), config);
+        let env = env(registry());
         let mut link = Link::new().await;
         let (mut gate, game_end) = link.gate(2).await;
         let reader = spawn_reader(game_end, &env);
-        let world = in_world(&env, &gate, 7, 10001).await;
+        gate.open(7);
+        until(|| env.sessions.route(gate.key(7)).is_some()).await;
+        let (world, mut inbox) = WorldHandle::unserved(big(10001), 1);
+        let route = Route::InWorld {
+            uid: Uid(10001),
+            world,
+        };
+        assert!(env.sessions.set_route(gate.key(7), route));
 
-        let (release, blocked) = std::sync::mpsc::channel::<()>();
-        let (started, running) = tokio::sync::oneshot::channel();
-        let stuck = world.clone();
-        let call = tokio::spawn(async move {
-            stuck
-                .run(move |_| {
-                    started.send(()).unwrap();
-                    blocked.recv().unwrap();
-                })
-                .await
-        });
-        within(running).await.unwrap();
-        gate.send(7, &[ping(1), ping(2), ping(3)]);
-
+        gate.send(7, &[ping(1), ping(2)]);
         match gate.next().await {
             TunnelEvent::Closed { session, reason } => {
                 assert_eq!(session, gate.key(7).session);
@@ -448,10 +435,11 @@ mod tests {
             other => panic!("expected Closed, got {other:?}"),
         }
         assert!(env.sessions.route(gate.key(7)).is_none());
-        release.send(()).unwrap();
-        within(call).await.unwrap().unwrap();
-        let attached = world.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
-        assert!(!attached);
+        assert!(matches!(inbox.recv().await, Some(WorldInput::Packet(_))));
+        assert!(matches!(
+            within(inbox.recv()).await,
+            Some(WorldInput::Run(_))
+        ));
         env.shutdown.cancel();
         within(reader).await.unwrap();
     }
