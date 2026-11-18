@@ -496,7 +496,7 @@ mod tests {
             .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(10001)).is_some())
             .await
             .unwrap();
-        assert!(present, "the player stays for 031's leave path");
+        assert!(present, "a close leaves the player in the world");
         env.shutdown.cancel();
         within(reader).await.unwrap();
     }

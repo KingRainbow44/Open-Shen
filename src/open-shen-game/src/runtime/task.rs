@@ -283,7 +283,7 @@ impl WorldTask {
         record_settle(&mut self.stats, report);
     }
 
-    /// Runs `body`; a panic clears the signals, rebuilds both schedules and counts toward the limit.
+    /// Runs `body`, or recovers from its panic and counts it toward the limit.
     fn guarded<T>(&mut self, wake: &str, body: impl FnOnce(&mut Self) -> T) -> Option<T> {
         let deferred = self.deferred().map_or(0, |mut calls| calls.len());
         let payload = match catch_unwind(AssertUnwindSafe(|| body(self))) {
