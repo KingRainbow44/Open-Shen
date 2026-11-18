@@ -461,7 +461,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_born_audit_that_times_out_is_none() {
         let url = stub(None).await;
+        let started = tokio::time::Instant::now();
         assert_eq!(born_from(&url).await, None);
+        assert!(started.elapsed() >= Duration::from_secs(5));
     }
 
     #[tokio::test]
