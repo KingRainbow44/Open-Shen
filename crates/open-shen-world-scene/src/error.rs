@@ -13,6 +13,8 @@ pub enum SceneError {
     IdsExhausted,
     #[error("entity id {0:?} is already taken")]
     IdTaken(EntityId),
+    #[error("{0} does not exist or is not a scene")]
+    UnknownEntity(Entity),
     #[error("world already has four peers")]
     WorldFull,
     #[error("{0} is not a player entity in a scene")]

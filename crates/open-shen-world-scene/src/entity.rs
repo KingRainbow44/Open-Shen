@@ -131,16 +131,21 @@ fn allocate_ids(
     let mut allocs: Allocs = HashMap::new();
     let mut batch: HashSet<(Entity, u32)> = HashSet::new();
     let mut ids = Vec::with_capacity(specs.len());
-    for (_, spec) in specs {
+    for (target, spec) in specs {
         let scene = spec.scene;
+        if let Some(target) = target
+            && world.get_entity(*target).is_err()
+        {
+            return Err(SceneError::UnknownEntity(*target));
+        }
+        let Some(scene_alloc) = world.get::<EntityIdAlloc>(scene) else {
+            return Err(SceneError::UnknownEntity(scene));
+        };
         let id = match spec.id {
             SpawnId::Allocate => {
-                let alloc = allocs.entry(scene).or_insert_with(|| {
-                    world
-                        .get::<EntityIdAlloc>(scene)
-                        .expect("spawn specs name a scene entity")
-                        .clone()
-                });
+                let alloc = allocs
+                    .entry(scene)
+                    .or_insert_with(|| scene_alloc.clone());
                 alloc.allocate_unless(spec.category, scene, |taken| {
                     index.holds_index(scene, taken) || batch.contains(&(scene, taken))
                 })?
@@ -327,6 +332,34 @@ mod tests {
         );
         assert!(matches!(again, Err(SceneError::IdTaken(id)) if id == client_id));
         assert_eq!(harness.world.resource::<EntityIndex>().len(), 1);
+    }
+
+    #[test]
+    fn a_missing_target_or_scene_fails_before_anything_is_spawned() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let gone = harness.world.spawn_empty().id();
+        harness.world.despawn(gone);
+        let not_a_scene = harness.world.spawn_empty().id();
+        let entities_before = harness.world.entities().len();
+
+        let batches = [
+            vec![
+                (None, spec(scene, EntityCategory::Monster, SpawnId::Allocate)),
+                (Some(gone), spec(scene, EntityCategory::Gadget, SpawnId::Allocate)),
+            ],
+            vec![(
+                None,
+                spec(not_a_scene, EntityCategory::Monster, SpawnId::Allocate),
+            )],
+        ];
+        for batch in batches {
+            let refused = spawn_entities(&mut harness.world, batch, meet());
+            assert!(matches!(refused, Err(SceneError::UnknownEntity(_))));
+        }
+        assert_eq!(harness.world.entities().len(), entities_before);
+        let next = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+        assert_eq!(harness.world.get::<InScene>(next).unwrap().id.index(), 1);
     }
 
     #[test]
