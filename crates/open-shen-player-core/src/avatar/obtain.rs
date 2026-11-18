@@ -199,6 +199,22 @@ mod tests {
     }
 
     #[test]
+    fn a_save_with_a_stale_guid_seq_still_obtains_a_fresh_guid() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        obtain_other(&mut harness, AddNotify::Skip);
+        harness.world.entity_mut(player).insert(GuidSeq(0));
+        let envelope = harness.snapshot();
+
+        let mut restored = Harness::restored(&envelope, NOW, false);
+        let player = restored.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let outcome = obtain(&mut restored.world, player, AETHER, reason, AddNotify::Skip);
+        let guid = Guid::new(UID, 2);
+        assert_eq!(outcome, ObtainOutcome::Created { guid });
+    }
+
+    #[test]
     fn rosters_of_two_players_do_not_mix() {
         let mut harness = Harness::spawned();
         let other = harness

@@ -97,6 +97,7 @@ fn insert_missing<R: Resource>(world: &mut World, resource: R) {
 }
 
 fn on_spawned(world: &mut World, player: Entity) {
+    guid::raise_past_objects(world, player);
     profile::rebuild_shared(world, player);
     let limit = StaminaValue(prop(world, player, PlayerProp::MaxStamina).max(0) as u32);
     crate::event::emit_player(
