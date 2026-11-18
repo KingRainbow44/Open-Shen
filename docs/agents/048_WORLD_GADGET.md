@@ -364,7 +364,8 @@ overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2
 client-offered interaction is normally far inside both limits.
 4. The kind's own check: chest (below), gather (below), trifle owner, worktop has no interact.
 5. `GadgetInteractRow` when `interact_id` is set: `isGuestInteract` false refuses guests
-   (`Retcode::MP_NOT_IN_MY_WORLD`); `isMpModeInteract` false refuses while the world is in co-op;
+   (`Retcode::NOT_IN_SELF_SCENE`, official 3.4); `isMpModeInteract` false refuses while the world
+   is in co-op (`Retcode::MP_IN_MP_MODE`, official 3.4);
    `condList` entries the server cannot evaluate yet refuse with
    `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent: safer than ignoring them); `costItems` become
    the plan's cost; `actionList` with `INTERACT_ACTION_STATE` becomes `SetState`.
@@ -397,8 +398,8 @@ pub enum ChestKind { Common, Boss, Blossom }
 - Drop id: the script's `chest_drop_id`, else `drop_id`, else `drop_tag` resolved through the
   overlay's chest drop mapping (017 `Drop` area), else none (agent order, after official
   `findDropIdCountByFallbackDropIdOrDropTag`).
-- Check: state `Default`; only the world owner opens chests (official `isInMyPlayerWorld`; a guest
-  gets `Retcode::MP_NOT_IN_MY_WORLD`); a one-off chest whose loot is banned by its record gets
+- Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
+  opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a one-off chest whose loot is banned by its record gets
   `Retcode::GADGET_NOT_INTERACTIVE`.
 - Plan: `Drop { drop, count: drop_count, owner_items: ItemLimit::Chest }`.
 - Boss chests (`ChestKind::Boss`) in the open world ask 057's
@@ -491,8 +492,10 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
   changed.
 - `SelectWorktopOptionReq`: the gadget must be visible; then, as official 3.4
   `onSelectWorktopOptionReq`, the current avatar must be within `InteractDistance::reject_m` of
-  it, else `Retcode::DISTANCE_LONG` (520, nothing logged); then it must be a worktop and hold the
-  option, else `Retcode::WORKTOP_OPTION_NOT_EXIST`; a guest needs `guest_can_operate`. Then raise
+  it, else `Retcode::DISTANCE_LONG` (520, nothing logged); then it must be a worktop, else
+  `Retcode::ENTITY_NOT_EXIST`; a guest needs `guest_can_operate`, else
+  `Retcode::MP_NOT_IN_MY_WORLD`; then it must hold the option, else
+  `Retcode::WORKTOP_OPTION_NOT_EXIST` (official 3.4 order). Then raise
   `SELECT_OPTION { param1: config_id, param2: option, uid }` and emit `WorktopSelected`. The
   response comes after the triggers' notifies (`on_request`).
 
@@ -885,21 +888,21 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton `crates/open-shen-world-gadget` with `PLUGIN` depending on world-group;
+- [x] Crate skeleton `crates/open-shen-world-gadget` with `PLUGIN` depending on world-group;
   `error.rs`; workspace and `crates/INDEX.md` entries.
-- [ ] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
-- [ ] `consts.rs` with its value tests.
-- [ ] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
+- [x] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
+- [x] `consts.rs` with its value tests.
+- [x] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
 - [ ] `weapon.rs` for M1: `spawn_field_weapons`, `despawn_field_weapons`, `weapon_scene_info`;
   then `respawn_weapon_gadget`.
 - [ ] `ability.rs` (S2 of 045): the six action executors, the five mixin hooks, the
   `SpawnTrifles` executor; `spawn_at_avatar` for 032.
-- [ ] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
-- [ ] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
-- [ ] `persist.rs` and `proto/save.proto`.
+- [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
+- [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
+- [x] `persist.rs` and `proto/save.proto`.
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
+- [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
 - [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03` and the
@@ -910,7 +913,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
   and the second.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
-- [ ] `INDEX.md` with the in-game items; full gate.
+- [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
@@ -926,3 +929,30 @@ None.
 - [11-17-2026] (22:14:11) Review fix: `GadgetRow.vision_level` is the name string 017 declares;
   `spawn_gadget` maps it with `VisionLevel::from_name` (empty is Normal) before
   `Visibility::Range`.
+- [11-18-2026] M2 build: skeleton, 017 rows, `consts.rs`, `gadget.rs`, `state.rs`, `interact/`,
+  `chest.rs`, `gather.rs`, `worktop.rs`, `persist.rs` and the distance rule are in; `weapon.rs`
+  (player-core's scene weapon covers M2), `ability.rs`, `platform.rs`, M3 and the 7.2 recovery
+  tasks are not. Design corrections from official 3.4 and the build:
+  - Retcodes: chest guest `NOT_IN_SELF_SCENE`, any non-`Default` chest `CHEST_IS_LOCKED`;
+    interact row guest `NOT_IN_SELF_SCENE`, co-op `MP_IN_MP_MODE`; worktop order above.
+  - `InteractKind` holds `None`, `Gather` and `OpenChest` for M2; `None` covers a gadget whose
+    only rule is its interact row. Without an interact row or kind, `plan` answers
+    `GADGET_INTERACT_COND_NOT_MEET`.
+  - `InteractEffect::SetState(u32)`: the row's `STATE` action sets only the state and leaves
+    interactability alone. `InteractReward::Items { items, limit }` carries the limit.
+  - `StateCause` is dropped; no caller read it.
+  - `ChestKind`, `showcutscene`, the boss chest cost, the banned one-off loot checks and
+    `GatherSave` are not built: nothing reads them in M2. A `drop_tag` alone stays unresolved
+    until 017's chest drop mapping exists.
+  - The saved part is applied before spawn, so the appear notify already carries it.
+  - An opened chest leaves `GroupMembers` on `on_member_died`, so it carries `OpenedChest` and a
+    tick despawns it once its group is gone or unloading; a respawn of the same config clears it
+    first.
+  - 7.2 gather `refreshId`s name no `RefreshPolicyExcelConfigData` row, so every point respawns
+    after `[game.world.gather] respawn_after` (48 h, agent), checked every `check_every` (60 s).
+  - `SpawnError::Scene` wraps 040's errors. `record_distance` is the handler's half of the
+    distance logs, since `plan` stays read-only; `flush_logs` runs on `PlayerPhase::Leaving`.
+  - The `GadgetState` Lua table is installed through 046's `VmInstallers`; the startup `Vm` still
+    needs `SANDBOX_TABLES` from the game preset.
+  - No drop table or `drop::roll` exists, so no chest drop reaches the bag yet; gathered
+    materials classify as None until 017's material rows exist.
