@@ -615,11 +615,8 @@ mod tests {
         assert_eq!(written(harness.dbgate.next_save().await).await, 1);
         let offline = harness.node.next_status().await;
         assert_eq!(offline.presence, PlayerPresence::OFFLINE);
-        assert!(
-            from.elapsed() >= Duration::from_secs(4),
-            "{:?}",
-            from.elapsed()
-        );
+        let two_graces = Duration::from_secs(4)..Duration::from_secs(6);
+        assert!(two_graces.contains(&from.elapsed()), "{:?}", from.elapsed());
         assert!(harness.env.login.locator.is_empty());
         let gone = world
             .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(UID)).is_none())
@@ -628,6 +625,28 @@ mod tests {
         assert!(gone);
         let left = harness.env.saves.drained(Instant::now()).await.unwrap_err();
         assert_eq!(left, [AggregateKey::Player(Uid(UID))]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relogin_and_fresh_hold_give_a_held_again_player_another_hold() {
+        let config = LoginSaveConfig {
+            reconnect_grace_ms: 2_000,
+            ..LoginSaveConfig::default()
+        };
+        let mut harness = Harness::new(aborting(always_aborts), config).await;
+        harness.log_in_new(7, UID).await;
+        close(&harness, 7);
+        written(harness.dbgate.next_save().await).await;
+        // The first grace expiry aborts at 2 s and holds it again; rebound before the next.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        harness.gate.login_rsp(8).await;
+        let from = Instant::now();
+        close(&harness, 8);
+        while harness.node.next_status().await.presence != PlayerPresence::OFFLINE {}
+        let two_graces = Duration::from_secs(4)..Duration::from_secs(6);
+        assert!(two_graces.contains(&from.elapsed()), "{:?}", from.elapsed());
     }
 
     #[tokio::test(start_paused = true)]
