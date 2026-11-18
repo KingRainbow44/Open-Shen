@@ -18,6 +18,7 @@ use open_shen_transport::{
     ServiceKind,
 };
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
+use tokio::sync::Mutex;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinSet;
@@ -46,6 +47,8 @@ pub struct Sdk {
 struct Shared {
     sdk: Sdk,
     broker: Broker,
+    /// Held from a setting's commit to its publish, so publishes keep the commit order.
+    setting_writes: Mutex<()>,
 }
 
 enum Failure {
@@ -85,6 +88,7 @@ pub async fn serve(
     let shared = Arc::new(Shared {
         sdk: services,
         broker: broker.clone(),
+        setting_writes: Mutex::new(()),
     });
     let mut listeners = Listeners {
         shared,
@@ -421,6 +425,7 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     };
     let now = UnixMillis::now();
     let settings = &shared.sdk.settings;
+    let _writing = shared.setting_writes.lock().await;
     if request.value_json.is_empty() {
         if !settings.delete(&key).await.map_err(internal)? {
             return Ok(reply(SUCC));
