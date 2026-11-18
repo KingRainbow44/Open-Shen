@@ -229,7 +229,7 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
 
   ```rust
   impl Area {
-      /// Resolves binout configs by `combatConfigHash`, so its load reads `Index/PathHash.json`.
+      /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
       pub(crate) const fn reads_path_hashes(self) -> bool {
           matches!(self, Self::Avatar | Self::Monster)
       }
@@ -244,9 +244,11 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   `Index/PathHash.json`, with the area errors. `set_path_hashes` replaces the slot with an index
   built by `from_rows`.
 
-  Every 7.2.0 monster and avatar `combatConfigHash` resolves through 018's format 2 index to the
-  config file of that hash: a named file hashed by its path, a hash-named file, or one copied
-  from the dump's `_unknown/`. The reader never guesses a name, and the pack carries no
+  Every 7.2.0 monster and avatar `combatConfigHash`, and every avatar `manekinJsonConfigHash`,
+  resolves through 018's format 2 index to the config file of that hash: a named file hashed by
+  its path, a hash-named file, or one copied from the dump's `_unknown/`. No loader resolves one
+  yet; the two areas read the index already, so a pack without it fails their load (human: "Keep
+  Avatar + Monster now"). The reader never guesses a name, and the pack carries no
   convention stand-ins. Two row rules live here: a monster's
   weapon is the equip gadget whose `itemJsonName` is `Default_MonsterWeapon`, and an
   `EquipAffixExcelConfigData` row's level is `affixId - id * 10 + 1` (1 when `affixId < id * 10`).
@@ -291,6 +293,9 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   Ability files are lists of `{ "Default": ConfigAbility }`; `binout/ability.rs` loads them into
   `HashMap<String /* abilityName */, Arc<ConfigAbility>>` and 044 defines `ConfigAbility`.
 - **Quest configs** (`BinOutput/Quest/<main quest id>.json`): one main quest with its `subQuests`.
+  The 7.2.0 dump names 126 main quests (7022 and up) only by path hash; 018's build writes each
+  under its inner `id` (human: "Pack tool renames them to <id>.json"), so every main quest is read
+  by id and none through `Index/PathHash.json`.
 
 ### Name index (`names.rs`)
 
@@ -692,3 +697,6 @@ In-game checks:
   directory and the zip, and the real pack test that Ayaka's `combatConfigHash` names
   `BinOutput/Avatar/ConfigAvatar_Ayaka.json`. The convention text is gone with 018's format 2.
   The open question is settled. Gate passes.
+- [11-17-2026] (19:58:00) Human answers applied: `reads_path_hashes` stays Avatar + Monster, its
+  comment no longer claims a loader resolves configs, and the hash-named main quest files are
+  renamed to `<id>.json` by 018's build, so quest configs stay `BinOutput/Quest/<id>.json`.

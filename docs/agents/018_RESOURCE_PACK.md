@@ -166,9 +166,11 @@ Compatibility: adding a file, a folder, a field, an `Index/PathHash.json` source
 `Index/Names` kind is a `format_minor` bump; renaming, removing or changing the type of anything
 the reader reads is a `format` bump, which needs a server release that accepts it (016's pin). A
 reader keeps a path index entry whose `source` it does not know and drops a name row whose `kind`
-it does not know. Format 2 removed the `convention` source and changed the file some hashes name
-(an `_unknown/` file instead of a convention stand-in), and keeps 1.2's re-keying of the main
-quest files; a format 2 reader refuses format 1 packs, which a rebuild replaces.
+it does not know. Format 2 removed the `convention` source, changed the file some hashes name
+(an `_unknown/` file instead of a convention stand-in) and moved the hash-named main quest files
+to `Quest/<id>.json`, keeping 1.2's re-keying of the main quest files by path hash; a format 2
+reader refuses format 1 packs, which a rebuild replaces. The quest move is still format 2.0, not a
+minor bump (it renames files) nor 3.0: no format 2 pack or reader had been released.
 
 ### JSON, not a binary format (agent)
 
@@ -272,12 +274,30 @@ fallbacks, so the pack becomes format 2):
   (`70379469.json` is `Char_Skill_17094`, hash `0x8250327037946953`), and 4 in `Monster/`, which
   have no such field and match no excel hash (open question). This rule wins over the `u32` one,
   so an 8-digit main quest id would be left out too; the longest in 7.2 has 5 digits.
+- Main quest files: the 7.2.0 dump names 126 main quest files (ids 7022 to 77700) only by path
+  hash. The build writes each under `Quest/<id>.json`, `id` being the main quest id inside it,
+  indexed `path` (human: "Pack tool renames them to <id>.json"), unless `names/paths.json` maps
+  it. A file whose `Quest/<id>` path does not hash back to its stem, or whose id-named file the
+  dump also has, fails the build rather than overwrite one.
+- Followed excel fields: the fields that name binout files by path hash, found by matching every
+  excel value above `u32::MAX` against the hashes of every 7.2.0 dump file. Those whose files are
+  in the pack are followed, each with the folder its files belong to:
+  `AvatarExcelConfigData.combatConfigHash`, `manekinJsonConfigHash`, `KADLDGKLEPC` (the
+  `ConfigAvatar_Kanban_*` files) and `ICPNLLMONLJ` (Mannequin and Traveler rows, `_unknown/` only)
+  for `Avatar`, `MonsterExcelConfigData.combatConfigHash` for `Monster`. The rest name files in
+  folders the pack leaves out and are not followed: the `animatorConfigPathHash` of
+  `AvatarExcelConfigData`, `AvatarCostumeExcelConfigData` and `AvatarHeroEntityExcelConfigData`
+  (`AnimatorConfig/`) and `NpcExcelConfigData.jsonPathHash` (`Npc/`). An obfuscated field keeps
+  its obfuscated name in the tool's list until `names/excel/` maps it.
 - `_unknown/`: the dump's `BinOutput/_unknown/` holds hash-named files it could not place in a
-  folder (360 in 7.2.0). The folder is not allow-listed, but a file there whose stem is the
-  `combatConfigHash` of a `MonsterExcelConfigData` or `AvatarExcelConfigData` row, and whose hash
-  no allow-listed file holds, is copied to `BinOutput/_unknown/<hash>.json` (or under its
-  `names/paths.json` name) and indexed `file_name`. In 7.2.0 that is 23 files, which the 37 rows
-  (33 monster, 4 avatar) that resolved by no allow-listed file reference; every one of them now
+  folder (360 in 7.2.0). The folder is not allow-listed, but a file there whose stem a followed
+  field names, and whose hash no allow-listed file holds, is copied to
+  `BinOutput/_unknown/<hash>.json` and indexed `file_name`, or written under its
+  `names/paths.json` name and indexed `name_map`. It gets the `names/binout/` maps of the folder
+  its field names, and a hash fields of two folders name fails the build. A symbolic link in
+  `_unknown/` fails the build, as in every input tree. In 7.2.0 that is 27 files: 23 for the 37
+  `combatConfigHash` rows (33 monster, 4 avatar) no allow-listed file resolves, 2 for the 4
+  Traveler `manekinJsonConfigHash` rows and 2 for the 6 `ICPNLLMONLJ` rows. Every followed row
   resolves to its own file.
 - No convention fallback: format 1's `convention` source, a row's config guessed from
   `monsterName` or `iconName` when its hash had no file, is gone. A hash with no file in the pack
@@ -331,9 +351,10 @@ when every step passes:
    `Avatar`, `Common`, `Coop` (060), `Gadget`, `GCG` (074, 076), `HomeworldDefaultSave`,
    `LevelEntity`, `Monster`, `Quest`, `Scene/Point`, `Scene/WorldArea` (039), `Talent`,
    `Widget`, `WidgetNew` (072)); `BinOutput/Talk` (57,643 files) and the other folders are left
-   out. The `_unknown/` files a monster or avatar `combatConfigHash` names, when no allow-listed
-   file holds the hash, are copied to `BinOutput/_unknown/` (path index, below). Rename hashed
-   files from `names/paths.json`; apply `names/binout/<version>/`. Adding a folder is a
+   out. The `_unknown/` files a followed excel field names, when no allow-listed file holds the
+   hash, are copied to `BinOutput/_unknown/`, and the hash-named main quest files are written
+   under their id (path index, below). Rename hashed files from `names/paths.json`; apply
+   `names/binout/<version>/`. Adding a folder is a
    `format_minor` bump; the five folders after the first list and `Scene/PointArray` (step 5) are
    format 1.1.
 4. Build `Index/PathHash.json`, then `Index/Names/` from the excel root's `TextMap/` folder.
@@ -515,8 +536,8 @@ None.
 
 Produces every table 017 lists. Known gaps for 7.2, recorded in `report.json` and never filled by
 invention: no 7.2 Lua (7.1-era scripts used, with 189 stub common modules), obfuscated excel and
-binout keys without a map entry, excel hashes with no file in the dump, scene point arrays only for the scenes the 7.1-era scripts have, no gacha or schedule
-source.
+binout keys without a map entry, excel hashes with no file in the dump, scene point arrays only
+for the scenes the 7.1-era scripts have, no gacha or schedule source.
 
 ## Tests
 
@@ -538,6 +559,13 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `a_referenced_unknown_file_is_copied_under_binout_unknown_and_indexed_by_its_stem`
 - `an_unknown_file_whose_hash_an_allow_listed_file_holds_is_not_copied`
 - `a_hash_with_no_file_stays_unresolved_with_no_convention_stand_in`
+- `every_followed_avatar_field_copies_the_unknown_file_it_names`
+- `a_copied_unknown_file_takes_the_key_maps_of_the_folder_its_field_implies`
+- `an_unknown_file_referenced_from_two_folders_fails_the_build`
+- `a_symbolic_link_in_unknown_fails_the_build`
+- `a_hash_named_main_quest_file_is_written_under_its_inner_id`
+- `a_hash_named_quest_file_beside_the_id_named_file_of_its_quest_fails_the_build`
+- `a_hash_named_quest_file_whose_id_does_not_hash_to_its_stem_fails_the_build`
 - `a_script_that_does_not_compile_is_excluded_and_reported`
 - `crlf_and_bom_are_normalised_in_scripts`
 - `scene_point_arrays_are_written_under_binout_with_keys_sorted`
@@ -632,6 +660,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 
 ## Open questions
 
+- `resolvedHashes` counts, per followed field, the rows resolved by each index `source`. Is that
+  the count meant?
 - `namesUnresolved` is now counted per language, `{ "<LANG>": { "<KIND>": n } }`, since each
   `Names/<LANG>.json` leaves different rows out; the example above shows one map. Is per language
   the intended shape?
@@ -735,3 +765,16 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   resolve to their own file. Both forms pass 016's `the_real_pack_loads_without_errors`. Open
   questions on the `_unknown/` files and on making 1.2 a `format` bump are settled by the answer,
   and the one on counting kinds per convention went with the conventions.
+- [11-17-2026] (19:58:00) Review fixes in `Open-Shen-Resources`, still format 2.0 (no format 2
+  pack or reader was released). Every excel field that names a binout file the pack holds is
+  followed, not only `combatConfigHash`: the avatar `manekinJsonConfigHash`, `KADLDGKLEPC` and
+  `ICPNLLMONLJ` too, each counted in `resolvedHashes`/`unresolvedHashes`, and a copied
+  `_unknown/` file takes the key maps of its field's folder. The 126 hash-named main quest files
+  are written as `Quest/<id>.json` (human: "Pack tool renames them to <id>.json"), indexed `path`.
+  `_unknown/` goes through the shared walk, so a symbolic link there fails the build. SPEC.md
+  says what the code does for mapped `_unknown/` files and the 1.0 row; the `resolvedHashes`
+  question is back under open questions. 7 new tool tests, 6 seen failing first (the quest
+  collision test passed before, on the index's one-hash rule); 59 in all, tool gate passes. The
+  rebuilt pack and zip hold 27 `_unknown/` files and no hash-named quest file; the index has
+  11,854 `path` and 956 `file_name` entries and `unresolvedHashes` is empty. Both forms pass
+  016's `the_real_pack_loads_without_errors`.

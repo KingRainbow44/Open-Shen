@@ -554,3 +554,8 @@ A pack of another format major is server startup behaviour, covered by
   in 0.65 s. Gate passes. 019's pack test fails with 1,174 group extraction errors on this pack
   and, identically, on the format 1 pack it replaced; it reads only `Scripts/`, which format 2 did
   not change.
+- [11-17-2026] (19:58:00) Review fixes. The fixture holds the two binout files its
+  `Index/PathHash.json` names. `the_real_pack_loads_without_errors` also checks a Traveler
+  `_unknown/` config and `BinOutput/Quest/7022.json`, fails on the previous pack and passes on the
+  rebuilt directory (0.92 s) and zip (0.49 s). 019's pack test still fails with 1,174 group
+  extraction errors on both packs. Gate passes.
