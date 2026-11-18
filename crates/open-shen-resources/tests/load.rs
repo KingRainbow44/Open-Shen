@@ -207,9 +207,10 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     let dungeon = scene.scenes.get(SceneId(1001)).unwrap();
     assert_eq!(dungeon.scene_type, SceneType::Dungeon);
     assert_eq!(dungeon.subtype, "SCENE_SUB_TYPE_PERSISTENT_DUNGEON");
-    let area = scene.world_areas.get(1101).unwrap();
+    let area = scene.world_areas.get(2201).unwrap();
     assert_eq!(area.scene_id, SceneId(3));
     assert_eq!(area.area_type, WorldAreaType::Level2);
+    assert_eq!((area.area_id1, area.area_id2), (4, 2));
     assert_eq!(scene.scene_tags.get(101).unwrap().cond.len(), 1);
     let default_with_cond = scene.scene_tags.get(102).unwrap();
     assert!(default_with_cond.is_default_valid);
@@ -217,8 +218,11 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(default_with_cond.cond[0].param2, 1);
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
-    assert_eq!(scene.weathers.get(1).unwrap().gadget_id, GadgetId(70020001));
-    assert_eq!(scene.weathers.get(2).unwrap().weather_area_id, 1);
+    assert_eq!(
+        scene.weathers.get(11).unwrap().gadget_id,
+        GadgetId(70990001)
+    );
+    assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
 }
 
 fn assert_fixture_player_rows(resources: &ResourcePack) {
@@ -247,12 +251,13 @@ fn assert_fixture_player_rows(resources: &ResourcePack) {
         avatar.profile_pictures.get(1).unwrap().unlock_param,
         10000901
     );
-    let overflow = avatar.overflow_transforms.get(ItemId(102)).unwrap();
+    let overflow = avatar.overflow_transforms.get(ItemId(105)).unwrap();
+    assert_eq!(overflow.transform_base_count, 2);
     assert_eq!(
         overflow.transform_results,
         [ItemCount {
-            item: ItemId(202),
-            count: 10
+            item: ItemId(205),
+            count: 3
         }]
     );
     assert!(avatar.hero_entities.contains(AvatarId(10000901)));
