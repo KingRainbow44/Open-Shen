@@ -30,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, info_span, warn};
 
 use edge::serve_sdk_with_dispatch;
-pub use stages::{BoxError, RunOutcome, Stage, StageRunner};
+pub use stages::{BoxError, RunOutcome, ShutdownBudget, Stage, StageRunner};
 
 const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
 const PROCESS: &str = "all-in-one";
@@ -199,6 +199,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
             }
         })
     });
+    let budget = shutdown_budget(&common, &servers);
     let bus = InProcessBus::new();
     let mut runner = StageRunner::new();
     let servers = servers
@@ -210,8 +211,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
     if started.is_err() {
         teardown.cancel();
     }
-    let timeout = Duration::from_millis(common.server.shutdown_timeout_ms);
-    let outcome = runner.wait(teardown, timeout).await;
+    let outcome = runner.wait(teardown, budget).await;
     if let Some(metrics) = metrics {
         metrics.abort();
     }
@@ -255,6 +255,21 @@ fn configure(doc: &mut ConfigDoc) -> Result<(CommonConfig, Vec<LoadedServer>), C
     }
     merge_dispatch_into_sdk(&mut servers);
     Ok((common, servers))
+}
+
+/// The game's save drain is kept out of the stages that stop before it.
+fn shutdown_budget(common: &CommonConfig, servers: &[LoadedServer]) -> ShutdownBudget {
+    let world_reserve = servers
+        .iter()
+        .find_map(|server| match &server.config {
+            ServerConfig::Game(game) => Some(game.game.login_save.save_drain_timeout()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    ShutdownBudget {
+        total: Duration::from_millis(common.server.shutdown_timeout_ms),
+        world_reserve,
+    }
 }
 
 /// Servers whose section is present, in start order; warns when a login needs a missing one.
@@ -674,7 +689,11 @@ mod tests {
     async fn stop(runner: StageRunner) {
         let stopped = CancellationToken::new();
         stopped.cancel();
-        runner.wait(stopped, Duration::from_secs(1)).await;
+        let budget = ShutdownBudget {
+            total: Duration::from_secs(1),
+            world_reserve: Duration::ZERO,
+        };
+        runner.wait(stopped, budget).await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -1113,6 +1132,32 @@ mod tests {
         assert_eq!(started, every[..every.len() - 1], "dispatch rides on sdk");
         let edge = &servers.last().unwrap().config;
         assert!(matches!(edge, ServerConfig::SdkWithDispatch(..)));
+    }
+
+    #[test]
+    fn the_shutdown_budget_keeps_the_games_save_drain_for_world() {
+        let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
+        let env = [
+            ("OPEN_SHEN__CRYPTO__KEYS_DIR".to_owned(), keys.to_owned()),
+            (
+                "OPEN_SHEN__GAME__LOGIN_SAVE__SAVE_DRAIN_TIMEOUT_MS".to_owned(),
+                "45000".to_owned(),
+            ),
+        ];
+        let mut example = ConfigDoc::from_parts(EXAMPLE, env).unwrap();
+        let (common, servers) = configure(&mut example).unwrap();
+        let budget = ShutdownBudget {
+            total: Duration::from_secs(90),
+            world_reserve: Duration::from_secs(45),
+        };
+        assert_eq!(shutdown_budget(&common, &servers), budget);
+
+        let mut gameless = doc("[server]\nregion = \"dev\"\n[node]\n");
+        let (common, servers) = configure(&mut gameless).unwrap();
+        assert_eq!(
+            shutdown_budget(&common, &servers).world_reserve,
+            Duration::ZERO
+        );
     }
 
     #[test]
