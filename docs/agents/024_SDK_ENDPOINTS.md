@@ -166,6 +166,8 @@ pub(crate) fn prefixed(path: &str) -> [String; 2];
   request, so the in-game sweep can read the list of paths we miss straight from the log (the
   build task's ruling; no first-seen set). A known path called with a method it is not
   registered for goes the same way (`method_not_allowed_fallback`), not axum's silent 405.
+  axum applies that only to routes already in the router, so `run` and the all-in-one's merge set
+  it again once assembled: dispatch's paths, `/account/register` and `/healthz` answer 404 too.
 
 ### Envelope (`envelope.rs`)
 
@@ -974,3 +976,6 @@ files:
   now logs `unhandled` and answers 404 like an unknown path, GeoIP caches misses per address,
   ping2 sends `msg: null` as hk4e-api does, and new tests pin the committed server key's PEM, an
   expired stoken and the country a login stores. The Tests list now carries the names as built.
+- [11-18-2026] (16:29:02) Second review fix: the wrong-method fallback is set again on the
+  assembled routers, so on the merged listener a POST to `/query_region_list` logs `unhandled` and
+  answers 404 like the sdk's own routes; the e2e and `run` tests cover it.
