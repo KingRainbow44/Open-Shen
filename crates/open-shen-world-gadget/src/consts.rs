@@ -121,18 +121,24 @@ gadget_types! {
     Foundation = 52,
     WidgetGadget = 53,
     Vehicle = 54,
-    SubEquip = 55,
-    FishRod = 56,
-    CustomTile = 57,
-    FishPool = 58,
-    CustomGadget = 59,
-    BlackMud = 60,
-    RoguelikeOperatorGadget = 61,
-    NightCrowGadget = 62,
-    Projector = 63,
-    Screen = 64,
-    EchoShell = 65,
-    UIInteractGadget = 66,
+    DangerZone = 55,
+    EchoShell = 56,
+    HomeGatherObject = 57,
+    Projector = 58,
+    Screen = 59,
+    CustomTile = 60,
+    FishPool = 61,
+    FishRod = 62,
+    CustomGadget = 63,
+    RoguelikeOperatorGadget = 64,
+    ActivityInteractGadget = 65,
+    BlackMud = 66,
+    SubEquip = 67,
+    UIInteractGadget = 68,
+    NightCrowGadget = 69,
+    Partner = 70,
+    DeshretObeliskGadget = 71,
+    CoinCollectLevelGadget = 72,
 }
 
 /// This crate's tables; world-group's `SANDBOX_TABLES` bring the rest.
@@ -219,10 +225,23 @@ mod tests {
 
     #[test]
     fn gadget_types_carry_the_official_entity_type_codes() {
-        assert_eq!(GadgetType::from_name("Chest").code(), 26);
-        assert_eq!(GadgetType::from_name("GatherObject").code(), 22);
-        assert_eq!(GadgetType::from_name("Worktop").code(), 30);
-        assert_eq!(GadgetType::from_name("UIInteractGadget").code(), 66);
+        let official = [
+            ("AOE", 5),
+            ("GatherObject", 22),
+            ("Chest", 26),
+            ("Worktop", 30),
+            ("DangerZone", 55),
+            ("EchoShell", 56),
+            ("BlackMud", 66),
+            ("SubEquip", 67),
+            ("UIInteractGadget", 68),
+            ("NightCrowGadget", 69),
+            ("DeshretObeliskGadget", 71),
+            ("CoinCollectLevelGadget", 72),
+        ];
+        for (name, code) in official {
+            assert_eq!(GadgetType::from_name(name).code(), code, "{name}");
+        }
         assert_eq!(
             GadgetType::from_name("CurveMoveGadget"),
             GadgetType::Unknown

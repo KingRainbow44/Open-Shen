@@ -171,7 +171,9 @@ fn insert_kind(
         GadgetType::Chest => {
             world.entity_mut(entity).insert(Chest::from_script(script));
         }
-        GadgetType::Worktop | GadgetType::SealGadget if world.get::<Worktop>(entity).is_none() => {
+        GadgetType::Worktop | GadgetType::SealGadget | GadgetType::CoinCollectLevelGadget
+            if world.get::<Worktop>(entity).is_none() =>
+        {
             world.entity_mut(entity).insert(Worktop::default());
         }
         _ => {}
