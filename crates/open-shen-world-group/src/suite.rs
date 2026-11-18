@@ -382,12 +382,12 @@ pub fn remove_extra_suite(world: &mut World, group: Entity, suite: u32) -> Resul
     drop_extra_suite(world, group, suite, RemoveMode::Silent)
 }
 
-/// Official `killSuiteEntity` kills only a `LIFE_ALIVE` creature; an HP-less gadget stays.
+/// As official `Group::killExtraGroupSuite`: only `LIFE_ALIVE` creatures die.
 pub fn kill_extra_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     drop_extra_suite(world, group, suite, RemoveMode::KillIfAlive)
 }
 
-/// Members and triggers no other active suite holds go, bar `KillIfAlive` spares; regions silently.
+/// Drops what no other active suite holds; regions and NPCs go silently whatever `mode` says.
 fn drop_extra_suite(
     world: &mut World,
     group: Entity,
@@ -424,7 +424,7 @@ fn drop_extra_suite(
             else {
                 continue;
             };
-            let member_mode = if kind == MemberKind::Region {
+            let member_mode = if matches!(kind, MemberKind::Region | MemberKind::Npc) {
                 RemoveMode::Silent
             } else {
                 mode
@@ -625,6 +625,7 @@ gadgets = {
     { config_id = 3, gadget_id = 3, pos = { x = 150, y = 0, z = 170 }, level = 1 },
     { config_id = 4, gadget_id = 4, pos = { x = 150, y = 0, z = 180 }, level = 1 },
 }
+npcs = { { config_id = 6, npc_id = 6, pos = { x = 150, y = 0, z = 190 } } }
 variables = {
     { config_id = 1, name = "x", value = 1 },
     { config_id = 2, name = "kept", value = 1, no_refresh = true },
@@ -636,7 +637,7 @@ init_config = { suite = 1 }
 suites = {
     { monsters = { 1, 5 }, gadgets = { 2, 3 }, triggers = { "refreshed" }, rand_weight = 100 },
     { gadgets = { 3, 4 }, triggers = { "refreshed" }, rand_weight = 100, ban_refresh = true },
-    { gadgets = { 4 }, rand_weight = 100 },
+    { gadgets = { 4 }, npcs = { 6 }, rand_weight = 100 },
 }
 function action_refreshed(context, evt) Record(context, "refreshed") end
 "#;
@@ -724,15 +725,22 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
     }
 
     #[test]
-    fn kill_extra_suite_leaves_a_gadget_without_hp_in_place() {
+    fn kill_extra_suite_spares_a_gadget_without_hp_and_removes_npcs() {
         let (mut harness, group) = loaded();
         add_extra_suite(&mut harness.world, group, 3).unwrap();
         let four = harness.member(group, MemberKind::Gadget, 4).unwrap();
+        let npc = harness.member(group, MemberKind::Npc, 6).unwrap();
         harness.log();
         kill_extra_suite(&mut harness.world, group, 3).unwrap();
         harness.settle();
         assert_eq!(harness.member(group, MemberKind::Gadget, 4), Some(four));
-        assert!(!harness.log().iter().any(|line| line.starts_with("remove")));
+        assert!(harness.member(group, MemberKind::Npc, 6).is_none());
+        let log = harness.log();
+        let removed: Vec<&String> = log
+            .iter()
+            .filter(|line| line.starts_with("remove"))
+            .collect();
+        assert_eq!(removed, [&format!("remove Silent {npc}")]);
     }
 
     #[test]
