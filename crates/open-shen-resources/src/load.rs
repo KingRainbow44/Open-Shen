@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use tracing::{info, warn};
 
-use crate::area::{Area, AvatarTables, ItemTables, SceneTables, WeaponTables};
+use crate::area::{Area, AvatarTables, GadgetTables, ItemTables, SceneTables, WeaponTables};
 use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
 use crate::index::PathHashIndex;
@@ -19,6 +19,7 @@ pub struct ResourcePack {
     weapon: Option<WeaponTables>,
     item: Option<ItemTables>,
     scene: Option<SceneTables>,
+    gadget: Option<GadgetTables>,
     names: Option<NameIndex>,
 }
 
@@ -36,13 +37,14 @@ impl ResourcePack {
         let started = Instant::now();
         let wants = |area| areas.contains(&area);
         let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
-        let (path_hashes, avatar, weapon, item, scene, names) = thread::scope(|scope| {
+        let (path_hashes, avatar, weapon, item, scene, gadget, names) = thread::scope(|scope| {
             let path_hashes = needs_path_hashes
                 .then(|| scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error])));
             let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
             let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
             let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
             let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
+            let gadget = wants(Area::Gadget).then(|| scope.spawn(|| GadgetTables::load(pack)));
             let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
             (
                 join(path_hashes),
@@ -50,6 +52,7 @@ impl ResourcePack {
                 join(weapon),
                 join(item),
                 join(scene),
+                join(gadget),
                 join(names),
             )
         });
@@ -61,6 +64,7 @@ impl ResourcePack {
             weapon: collect(weapon, &mut errors),
             item: collect(item, &mut errors),
             scene: collect(scene, &mut errors),
+            gadget: collect(gadget, &mut errors),
             names: collect(names, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
@@ -92,6 +96,7 @@ impl ResourcePack {
             weapon: None,
             item: None,
             scene: None,
+            gadget: None,
             names: None,
         }
     }
@@ -114,6 +119,10 @@ impl ResourcePack {
 
     pub fn set_scene(&mut self, tables: SceneTables) {
         self.scene = Some(tables);
+    }
+
+    pub fn set_gadget(&mut self, tables: GadgetTables) {
+        self.gadget = Some(tables);
     }
 
     pub fn set_names(&mut self, names: NameIndex) {
@@ -151,6 +160,12 @@ impl ResourcePack {
         self.scene
             .as_ref()
             .expect("scene tables requested at startup")
+    }
+
+    pub fn gadget(&self) -> &GadgetTables {
+        self.gadget
+            .as_ref()
+            .expect("gadget tables requested at startup")
     }
 
     pub fn names(&self) -> &NameIndex {
@@ -206,6 +221,9 @@ impl ResourcePack {
         }
         if let Some(scene) = &self.scene {
             counts.extend(scene.row_counts());
+        }
+        if let Some(gadget) = &self.gadget {
+            counts.extend(gadget.row_counts());
         }
         if let Some(names) = &self.names {
             counts.push(names.len());

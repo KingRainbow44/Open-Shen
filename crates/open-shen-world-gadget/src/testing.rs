@@ -1,0 +1,513 @@
+//! A world from the real scene, group and gadget plugins with a small gadget pack and Lua probes.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::{Table, Value};
+use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
+use open_shen_proto::Command;
+use open_shen_proto::game::VisionType;
+use open_shen_resources::{
+    ConstValueRow, ConstValues, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow,
+    InteractAction, InteractCond, ItemTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable,
+};
+use open_shen_types::{
+    ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
+};
+use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
+use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
+use open_shen_world_group::{ScriptInputs, VmInstallers};
+use open_shen_world_scene::aoi::{
+    Visibility, VisionLevel, VisionSpec, VisionTable, activate_view, set_anchor,
+};
+use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{
+    SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+};
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const GUEST: Uid = Uid(2);
+pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+const START: UnixMillis = UnixMillis(1_700_000_000_000);
+
+pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
+pub(crate) const GEAR: GadgetId = GadgetId(70000002);
+pub(crate) const HALF_REMOTE: GadgetId = GadgetId(70000005);
+pub(crate) const CHEST: GadgetId = GadgetId(70210101);
+/// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
+pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
+pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
+pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
+pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
+
+/// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
+const GATHERS: [(u32, bool, bool); 3] = [
+    (1001, false, false),
+    (1002, true, false),
+    (1003, false, true),
+];
+
+const SCENE_3: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 2000.0, z = 2000.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
+";
+
+/// What the Lua probe `Record(context, tag)` wrote, as `"<group> <tag>"`.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Log(pub Vec<String>);
+
+#[derive(Resource)]
+pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
+
+fn record<E: Event + Clone>(world: &mut World, event: &E) {
+    if !world.contains_resource::<Recorded<E>>() {
+        world.insert_resource(Recorded::<E>(Vec::new()));
+    }
+    world.resource_mut::<Recorded<E>>().0.push(event.clone());
+}
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-world-gadget",
+    api: 1,
+    build: |r| {
+        r.add(crate::PLUGIN);
+        r.on_event(record::<crate::state::GadgetStateChanged>);
+        r.on_event(record::<crate::chest::ChestOpened>);
+        r.on_event(record::<crate::gather::Gathered>);
+        r.on_event(record::<crate::worktop::WorktopSelected>);
+        r.on_event(record::<crate::interact::GadgetInteracted>);
+    },
+};
+
+fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
+    let record = vm
+        .lua()
+        .create_function(|_, (context, tag): (Table, String)| {
+            let group: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                world.resource_mut::<Log>().0.push(format!("{group} {tag}"));
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("Record", Value::Function(record))
+}
+
+pub(crate) fn table() -> VisionTable {
+    let spec = |grid_width_m, range_m| VisionSpec {
+        grid_width_m,
+        range_m,
+    };
+    VisionTable::from_rows(&[
+        (VisionLevel::Normal, spec(100, 250)),
+        (VisionLevel::LittleRemote, spec(250, 500)),
+        (VisionLevel::Remote, spec(500, 1000)),
+        (VisionLevel::Super, spec(1000, 4000)),
+        (VisionLevel::Nearby, spec(20, 40)),
+        (VisionLevel::SuperNearby, spec(10, 20)),
+    ])
+    .unwrap()
+}
+
+fn gadget_row(id: GadgetId, gadget_type: &str, vision_level: &str) -> GadgetRow {
+    GadgetRow {
+        id,
+        gadget_type: gadget_type.to_owned(),
+        vision_level: vision_level.to_owned(),
+    }
+}
+
+fn gadget_tables() -> GadgetTables {
+    let gadgets = vec![
+        gadget_row(PLAIN, "Gadget", ""),
+        gadget_row(GEAR, "Gear", ""),
+        gadget_row(HALF_REMOTE, "Gadget", "VISION_LEVEL_HALF_REMOTE"),
+        gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
+        gadget_row(SEARCH_POINT, "Chest", ""),
+        gadget_row(FLOWER, "GatherObject", ""),
+        gadget_row(WORKTOP, "Worktop", ""),
+    ];
+    let mut gathers: Vec<GatherRow> = GATHERS
+        .iter()
+        .map(
+            |(point_type, is_forbid_guest, init_disable_interact)| GatherRow {
+                point_type: *point_type,
+                gadget_id: FLOWER,
+                item_id: FLOWER_ITEM,
+                refresh_id: 999930,
+                is_forbid_guest: *is_forbid_guest,
+                init_disable_interact: *init_disable_interact,
+            },
+        )
+        .collect();
+    gathers.push(GatherRow {
+        point_type: 9111,
+        gadget_id: SEARCH_POINT,
+        item_id: ItemId(100467),
+        ..GatherRow::default()
+    });
+    let state = InteractAction {
+        action_type: "INTERACT_ACTION_STATE".into(),
+        param: vec![201, 0],
+    };
+    let widget = InteractCond {
+        cond_type: "INTERACT_COND_WIDGET_ON".into(),
+        param: vec!["1".into(), String::new()],
+    };
+    let interacts = vec![
+        GadgetInteractRow {
+            interact_id: 1,
+            action_list: vec![state],
+            is_mp_mode_interact: true,
+            ..GadgetInteractRow::default()
+        },
+        GadgetInteractRow {
+            interact_id: 2,
+            cond_list: vec![widget],
+            is_mp_mode_interact: true,
+            ..GadgetInteractRow::default()
+        },
+    ];
+    GadgetTables {
+        gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
+        gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
+        interacts: ResourceTable::from_rows("GadgetInteractExcelConfigData.json", interacts)
+            .unwrap(),
+    }
+}
+
+fn const_values() -> ConstValues {
+    let row = |name: &str, slots: &[&str]| ConstValueRow {
+        name: name.to_owned(),
+        value: slots.iter().map(|slot| (*slot).to_owned()).collect(),
+    };
+    let rows = vec![
+        row("CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE", &["5", ""]),
+        row("CONST_VALUE_DISTANCE_CHECK", &["50", "900"]),
+    ];
+    ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
+}
+
+fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    let scene = SceneRow {
+        id: BIG_WORLD,
+        scene_type: SceneType::World,
+        ..SceneRow::default()
+    };
+    pack.set_scene(SceneTables {
+        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        ..SceneTables::default()
+    });
+    pack.set_item(ItemTables {
+        const_values: const_values(),
+    });
+    pack.set_gadget(gadget_tables());
+    pack
+}
+
+fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
+    let mut block = String::from("groups = {\n");
+    for (id, pos, _) in groups {
+        block.push_str(&format!(
+            "  {{ id = {id}, pos = {{ x = {}, y = {}, z = {} }} }},\n",
+            pos.x, pos.y, pos.z
+        ));
+    }
+    block.push('}');
+    let mut files = vec![
+        ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
+        ("Scene/3/scene3_block1.lua".to_owned(), block),
+        (
+            "Scene/groups_replacement.lua".to_owned(),
+            "replacements = {}".to_owned(),
+        ),
+    ];
+    for (id, _, source) in groups {
+        files.push((
+            format!("Scene/3/scene3_group{id}.lua"),
+            (*source).to_owned(),
+        ));
+    }
+    files
+        .into_iter()
+        .map(|(path, source)| (path, source.into_bytes()))
+        .collect()
+}
+
+fn levels() -> MemberLevels {
+    let mut levels = MemberLevels::default();
+    for gadget in [
+        PLAIN,
+        GEAR,
+        HALF_REMOTE,
+        CHEST,
+        SEARCH_POINT,
+        FLOWER,
+        WORKTOP,
+    ] {
+        levels
+            .gadgets
+            .insert(gadget, RowLevel::Level(VisionLevel::Normal));
+    }
+    levels
+}
+
+pub(crate) struct Harness {
+    pub world: World,
+    registry: Arc<Registry>,
+    tick: Schedule,
+    react: Schedule,
+    unread: Vec<Outbound>,
+}
+
+impl Harness {
+    /// Groups by id, block entry position and script source.
+    pub fn new(groups: &[(u32, Vec3, &str)]) -> Self {
+        let cache = ScriptCache::preload(sources(groups));
+        let sandbox = SandboxSpec {
+            constants: [
+                open_shen_world_group::consts::SANDBOX_TABLES,
+                crate::SANDBOX_TABLES,
+            ]
+            .concat(),
+        };
+        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
+        let config = GroupLoadConfig::default();
+        let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels(), &table(), &config);
+        let inputs = ScriptInputs {
+            cache,
+            limits: VmLimits::default(),
+        };
+        let mut registrar = Registrar::new();
+        registrar.add(TEST_PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 7,
+            data: Arc::new(pack()),
+            now: START,
+        };
+        let layout = SceneLayout {
+            begin: Vec2::new(0.0, 0.0),
+            size: Vec2::new(2000.0, 2000.0),
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: -500.0,
+        };
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(table());
+            world.insert_resource(inputs.clone());
+            world.insert_resource(scripts.clone());
+            world.insert_resource(config);
+            world.insert_resource(VmInstallers(vec![install_probes]));
+            world.insert_resource(Log::default());
+            world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+        });
+        let mut harness = Self {
+            world: parts.world,
+            registry,
+            tick: parts.tick,
+            react: parts.react,
+            unread: Vec::new(),
+        };
+        harness.restore(OWNER, WorldRole::Owner);
+        harness
+    }
+
+    fn restore(&mut self, uid: Uid, role: WorldRole) {
+        self.registry
+            .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
+            .unwrap();
+    }
+
+    pub fn add_guest(&mut self) {
+        self.restore(GUEST, WorldRole::Guest);
+    }
+
+    pub fn big_world(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap()
+    }
+
+    pub fn player(&self, uid: Uid) -> Entity {
+        self.world.resource::<PlayerIndex>().get(uid).unwrap()
+    }
+
+    /// In the scene with an active view, the load anchor and current avatar at `pos`.
+    pub fn enter(&mut self, uid: Uid, scene: Entity, pos: Vec3) -> Entity {
+        let player = self.player(uid);
+        let root = *self.world.get::<SceneRoot>(scene).unwrap();
+        self.world.entity_mut(player).insert(ScenePresence {
+            scene,
+            scene_id: root.id,
+            kind: root.kind,
+        });
+        let avatar = spawn_object(&mut self.world, player, Guid::new(uid, 1)).unwrap();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform {
+                pos,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet).unwrap()[0];
+        let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(uid.0 as u16)).unwrap();
+        self.world
+            .entity_mut(avatar)
+            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        activate_view(&mut self.world, player, None);
+        set_anchor(&mut self.world, player, scene, pos);
+        self.tick();
+        avatar
+    }
+
+    pub fn walk(&mut self, avatar: Entity, pos: Vec3) {
+        self.world.get_mut::<Transform>(avatar).unwrap().pos = pos;
+        let player = owner_of(&self.world, avatar).unwrap().0;
+        let scene = self.world.get::<ScenePresence>(player).unwrap().scene;
+        set_anchor(&mut self.world, player, scene, pos);
+        self.tick();
+    }
+
+    pub fn load(&mut self, scene: Entity, group: u32) -> Entity {
+        let loaded = load_group(&mut self.world, scene, GroupId(group), GroupOrigin::Block);
+        let group = loaded.unwrap();
+        self.settle();
+        group
+    }
+
+    pub fn group(&self, scene: Entity, group: u32) -> Option<Entity> {
+        self.world.resource::<GroupIndex>().get(GroupKey {
+            scene,
+            group: GroupId(group),
+        })
+    }
+
+    pub fn gadget(&self, group: Entity, config: u32) -> Option<Entity> {
+        open_shen_world_group::member(&self.world, group, MemberKind::Gadget, ConfigId(config))
+    }
+
+    pub fn entity_id(&self, entity: Entity) -> EntityId {
+        self.world
+            .get::<open_shen_world_scene::ids::InScene>(entity)
+            .unwrap()
+            .id
+    }
+
+    pub fn log(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.world.resource_mut::<Log>().0)
+    }
+
+    pub fn events<E: Event + Clone>(&self) -> Vec<E> {
+        self.world
+            .get_resource::<Recorded<E>>()
+            .map(|recorded| recorded.0.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+    }
+
+    /// Moves the wall clock a second at a time, firing every due timer and settling after each.
+    pub fn advance(&mut self, by: Duration) {
+        let step = Duration::from_secs(1);
+        let mut left = by;
+        while !left.is_zero() {
+            let now = self
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(left.min(step));
+            left = left.saturating_sub(step);
+            self.world.resource_mut::<WallClock>().set(now);
+            advance_clocks(&mut self.world);
+            let registry = self.registry.clone();
+            let react = &mut self.react;
+            fire_due(&mut self.world, &mut |world| {
+                settle(world, registry.routes(), react, SettleLimits::default());
+            });
+        }
+    }
+
+    pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {
+        let pushed = self.world.resource_mut::<Outbox>().take();
+        self.unread.extend(pushed);
+        let (wanted, rest) = std::mem::take(&mut self.unread)
+            .into_iter()
+            .partition(|entry| entry.packet.kind() == M::KIND);
+        self.unread = rest;
+        wanted
+            .into_iter()
+            .map(|entry: Outbound| {
+                let message = M::try_from(entry.packet).unwrap_or_else(|_| unreachable!());
+                (entry.to, message)
+            })
+            .collect()
+    }
+}
+
+/// A plain gadget entry, for the fields a test overrides.
+pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
+    open_shen_lua::GadgetScript {
+        config_id: ConfigId(1),
+        gadget_id: PLAIN,
+        pos: Vec3::ZERO,
+        rot: Vec3::ZERO,
+        level: 1,
+        state: None,
+        area_id: None,
+        drop_tag: None,
+        drop_id: None,
+        chest_drop_id: None,
+        drop_count: None,
+        route_id: None,
+        start_route: false,
+        point_type: None,
+        interact_id: None,
+        owner: None,
+        explore: None,
+        is_oneoff: false,
+        persistent: false,
+        showcutscene: false,
+        is_use_point_array: false,
+        mark_flag: None,
+        vision_level: None,
+        is_enable_interact: None,
+    }
+}

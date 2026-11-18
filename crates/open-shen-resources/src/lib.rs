@@ -16,7 +16,7 @@ mod pack;
 mod server;
 mod table;
 
-pub use area::{Area, AvatarTables, ItemTables, SceneTables, WeaponTables};
+pub use area::{Area, AvatarTables, GadgetTables, ItemTables, SceneTables, WeaponTables};
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
@@ -25,6 +25,7 @@ pub use excel::avatar::{
     AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType,
 };
+pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
 pub use excel::item::{ConstValueRow, ConstValues, SpeedLimits};
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,

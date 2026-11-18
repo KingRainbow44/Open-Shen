@@ -1,0 +1,337 @@
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{GroupScript, ScriptEvent};
+use open_shen_proto::game::Retcode;
+use open_shen_resources::{GatherRow, ResourcePack};
+use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, Uid, UnixMillis};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::spawn_by_config;
+use open_shen_world_group::suite::SuiteState;
+use open_shen_world_scene::entity::despawn_entities;
+use open_shen_world_scene::ids::InScene;
+use tracing::{debug, warn};
+
+use crate::consts::GadgetType;
+use crate::gadget::{DIE, Gadget, report_death};
+use crate::interact::is_guest;
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Gather {
+    pub point_type: u32,
+    pub item: ItemId,
+    pub forbid_guest: bool,
+}
+
+impl Gather {
+    pub(crate) fn from_row(row: &GatherRow) -> Self {
+        Self {
+            point_type: row.point_type,
+            item: row.item_id,
+            forbid_guest: row.is_forbid_guest,
+        }
+    }
+}
+
+/// `[game.world.gather]`: one flat period until the save type refresh policies are built.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct GatherConfig {
+    pub respawn_after: Duration,
+    pub check_every: Duration,
+}
+
+impl Default for GatherConfig {
+    fn default() -> Self {
+        Self {
+            respawn_after: Duration::from_secs(48 * 60 * 60),
+            check_every: Duration::from_secs(60),
+        }
+    }
+}
+
+/// Official `Gather` world event; ids are 0 for a gadget outside any group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gathered {
+    pub uid: Uid,
+    pub gadget: Entity,
+    pub gadget_id: GadgetId,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    pub item: ItemId,
+}
+
+impl Event for Gathered {}
+
+/// By the script's `point_type` (official), else the first row naming a gadget not typed `Chest`.
+pub fn gather_row_for(
+    pack: &ResourcePack,
+    gadget: GadgetId,
+    point_type: Option<u32>,
+) -> Option<&GatherRow> {
+    let gathers = &pack.gadget().gathers;
+    if let Some(row) = point_type.and_then(|point_type| gathers.get(point_type)) {
+        return Some(row);
+    }
+    let chest = pack
+        .gadget()
+        .gadgets
+        .get(gadget)
+        .is_some_and(|row| GadgetType::from_name(&row.gadget_type) == GadgetType::Chest);
+    if chest {
+        return None;
+    }
+    gathers.iter().find(|row| row.gadget_id == gadget)
+}
+
+/// Official `GatherComp::interactCheck` answers -1, `FAIL`, to a forbidden guest.
+pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
+    let forbid_guest = world
+        .get::<Gather>(gadget)
+        .is_some_and(|gather| gather.forbid_guest);
+    if forbid_guest && is_guest(world, uid) {
+        return Err(Retcode::FAIL);
+    }
+    Ok(())
+}
+
+/// Official `GatherComp` order: refresh record, death (`ANY_GADGET_DIE`), then `GATHER`.
+pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
+    let (Some(item), Some(gadget_id)) = (
+        world.get::<Gather>(gadget).map(|gather| gather.item),
+        world.get::<Gadget>(gadget).map(|held| held.gadget_id),
+    ) else {
+        return;
+    };
+    let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
+    let from = world.get::<FromGroup>(gadget).copied();
+    if let Some(from) = from {
+        let now = world.resource::<WallClock>().now();
+        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+            records.gather_refresh.insert(from.config_id, now);
+        }
+    }
+    despawn_entities(world, &[gadget], DIE);
+    if let Some(from) = from {
+        report_death(world, gadget, from, source_eid);
+        let evt = ScriptEvent {
+            param1: from.config_id.0.into(),
+            source_eid,
+            uid: Some(uid),
+            ..ScriptEvent::default()
+        };
+        let target = GroupTarget::Group(from.group);
+        raise(world, GroupEvent::new(EventType::Gather, target, evt));
+    }
+    let gathered = Gathered {
+        uid,
+        gadget,
+        gadget_id,
+        group_id: from.map_or(GroupId(0), |from| from.group_id),
+        config_id: from.map_or(ConfigId(0), |from| from.config_id),
+        item,
+    };
+    emit(world, gathered);
+}
+
+/// Every `check_every` on the wall clock: due points spawn again in the active suites.
+pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
+    let now = world.resource::<WallClock>().now();
+    let respawn_after = world.resource::<GatherConfig>().respawn_after;
+    let groups: Vec<Entity> = {
+        let mut groups = world.query::<(Entity, &Group, &GroupRecords)>();
+        groups
+            .iter(world)
+            .filter(|(_, group, records)| {
+                group.life == GroupLife::Active && !records.gather_refresh.is_empty()
+            })
+            .map(|(entity, _, _)| entity)
+            .collect()
+    };
+    for group in groups {
+        respawn_in(world, group, now, respawn_after);
+    }
+}
+
+fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: Duration) {
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+    let due: Vec<ConfigId> = records
+        .gather_refresh
+        .iter()
+        .filter(|(_, at)| now.saturating_since(**at) >= respawn_after)
+        .map(|(config, _)| *config)
+        .collect();
+    let mut respawn = Vec::with_capacity(due.len());
+    for config in due {
+        records.gather_refresh.remove(&config);
+        let key = (MemberKind::Gadget, config);
+        if !records.oneoff_dead.contains_key(&key) {
+            records.dead.remove(&key);
+            respawn.push(config);
+        }
+    }
+    let (Some(held), Some(state)) = (world.get::<Group>(group), world.get::<SuiteState>(group))
+    else {
+        return;
+    };
+    let script = held.script.clone();
+    let state = state.clone();
+    for config in respawn {
+        if !in_active_suite(&script, &state, config) {
+            continue;
+        }
+        match spawn_by_config(world, group, MemberKind::Gadget, config) {
+            Ok(_) => debug!("gather point {config} of group {} respawned", script.id),
+            Err(error) => warn!("gather point {config} not respawned: {error}"),
+        }
+    }
+}
+
+pub(crate) fn schedule_respawns(world: &mut World) {
+    let every = world.resource::<GatherConfig>().check_every;
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: every,
+        repeat: Repeat::Every(every),
+        owner: world
+            .resource::<open_shen_world_scene::world::WorldState>()
+            .root,
+        callback: respawn_due_gathers,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("gather respawn pass not scheduled, gathered points never return: {error}");
+    }
+}
+
+fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
+    std::iter::once(state.main)
+        .chain(state.extra.iter().copied())
+        .filter_map(|suite| {
+            script
+                .suites
+                .get(usize::try_from(suite).ok()?.checked_sub(1)?)
+        })
+        .any(|suite| suite.gadgets.contains(&config))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
+    use crate::testing::{FLOWER, FLOWER_ITEM, GUEST, Harness, OWNER};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn source(point_type: u32) -> String {
+        format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {FLOWER}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = {point_type} }} }}\n\
+             triggers = {{\n\
+               {{ config_id = 11, name = \"died\", event = EventType.EVENT_ANY_GADGET_DIE, \
+                  source = \"\", action = \"action_died\", trigger_count = 0 }},\n\
+               {{ config_id = 12, name = \"gathered\", event = EventType.EVENT_GATHER, \
+                  source = \"\", action = \"action_gathered\", trigger_count = 0 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\", \"gathered\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n\
+             function action_gathered(context, evt) Record(context, \"gathered \" .. evt.param1) end\n"
+        )
+    }
+
+    fn harness(point_type: u32) -> (Harness, Entity, Entity) {
+        let source = source(point_type);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let flower = harness.gadget(group, 1).unwrap();
+        harness.log();
+        (harness, group, flower)
+    }
+
+    fn pick(harness: &mut Harness, uid: Uid, flower: Entity) -> Result<(), Retcode> {
+        let player = harness.player(uid);
+        let id = harness.entity_id(flower);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish)?;
+        apply(&mut harness.world, planned);
+        harness.settle();
+        Ok(())
+    }
+
+    #[test]
+    fn a_forbid_guest_gather_point_refuses_guests() {
+        let (mut harness, _, flower) = harness(1002);
+        harness.add_guest();
+        let scene = harness.world.get::<InScene>(flower).unwrap().scene;
+        harness.enter(GUEST, scene, AT);
+        assert_eq!(pick(&mut harness, GUEST, flower), Err(Retcode::FAIL));
+        assert_eq!(pick(&mut harness, OWNER, flower), Ok(()));
+    }
+
+    #[test]
+    fn a_gather_plans_its_item() {
+        let (harness, _, flower) = harness(1001);
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(flower);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        assert_eq!(planned.effect, InteractEffect::Gather);
+        let items = vec![open_shen_types::ItemCount {
+            item: FLOWER_ITEM,
+            count: 1,
+        }];
+        let expected = InteractReward::Items {
+            items,
+            limit: ItemLimit::Gather,
+        };
+        assert_eq!(planned.reward, expected);
+    }
+
+    #[test]
+    fn gathering_records_the_time_and_despawns_the_point() {
+        let (mut harness, group, flower) = harness(1001);
+        pick(&mut harness, OWNER, flower).unwrap();
+        assert!(harness.world.get_entity(flower).is_err());
+        assert!(harness.gadget(group, 1).is_none());
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        let now = harness.world.resource::<WallClock>().now();
+        assert_eq!(records.gather_refresh.get(&ConfigId(1)), Some(&now));
+        let gathered = harness.events::<Gathered>();
+        assert_eq!(gathered.len(), 1);
+        assert_eq!((gathered[0].uid, gathered[0].item), (OWNER, FLOWER_ITEM));
+        assert_eq!(gathered[0].config_id, ConfigId(1));
+    }
+
+    #[test]
+    fn gathering_raises_any_gadget_die_then_gather() {
+        let (mut harness, _, flower) = harness(1001);
+        pick(&mut harness, OWNER, flower).unwrap();
+        assert_eq!(harness.log(), ["7 died 1", "7 gathered 1"]);
+    }
+
+    #[test]
+    fn a_gather_point_respawns_after_its_refresh_period() {
+        let (mut harness, group, flower) = harness(1001);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(60),
+        });
+        pick(&mut harness, OWNER, flower).unwrap();
+        harness.advance(Duration::from_secs(60));
+        assert!(harness.gadget(group, 1).is_none());
+        harness.advance(Duration::from_secs(60));
+        let again = harness.gadget(group, 1).expect("respawned");
+        assert_ne!(again, flower);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.gather_refresh.is_empty());
+        assert!(!records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+}

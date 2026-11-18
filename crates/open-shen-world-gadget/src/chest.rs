@@ -1,0 +1,360 @@
+use bevy_ecs::query::With;
+use open_shen_ecs::prelude::*;
+use open_shen_lua::GadgetScript;
+use open_shen_proto::game::Retcode;
+use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, Uid};
+use open_shen_world_group::group::{FromGroup, Group, GroupLife};
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_scene::entity::despawn_entities;
+use open_shen_world_scene::ids::InScene;
+use tracing::warn;
+
+use crate::consts::GadgetState;
+use crate::gadget::{Gadget, GadgetStateComp, Interactable, MISS, report_death};
+use crate::interact::{InteractReward, ItemLimit, is_guest};
+use crate::state::{set_state, write_interactable};
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Chest {
+    /// The script's `chest_drop_id`, else its `drop_id`; a `drop_tag` alone needs 017's mapping.
+    pub drop: Option<DropId>,
+    /// The script's `drop_count`, 1 when absent.
+    pub drop_count: u32,
+    pub drop_tag: Option<String>,
+}
+
+impl Chest {
+    pub(crate) fn from_script(script: Option<&GadgetScript>) -> Self {
+        Self {
+            drop: script
+                .and_then(|script| script.chest_drop_id.or(script.drop_id))
+                .map(DropId),
+            drop_count: script.and_then(|script| script.drop_count).unwrap_or(1),
+            drop_tag: script.and_then(|script| script.drop_tag.clone()),
+        }
+    }
+}
+
+/// On an opened chest: out of `GroupMembers`, despawned once its group unloads.
+#[derive(Component, Debug)]
+pub(crate) struct OpenedChest;
+
+/// Quest `OpenChest` and watcher; ids are 0 outside any group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChestOpened {
+    pub uid: Uid,
+    pub gadget_id: GadgetId,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+}
+
+impl Event for ChestOpened {}
+
+/// Official `ChestComp::interactCheck`: any state but `Default` is locked, guests never open.
+pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
+    let state = world
+        .get::<GadgetStateComp>(gadget)
+        .map_or(0, |state| state.0);
+    if state != GadgetState::DEFAULT {
+        return Err(Retcode::CHEST_IS_LOCKED);
+    }
+    if is_guest(world, uid) {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    // Opening records the chest for good, so a loot 017 can't resolve yet must not open it.
+    let unresolved = world
+        .get::<Chest>(gadget)
+        .is_some_and(|chest| chest.drop.is_none() && chest.drop_tag.is_some());
+    if unresolved {
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
+    Ok(())
+}
+
+pub(crate) fn reward(chest: &Chest) -> InteractReward {
+    match chest.drop {
+        Some(drop) => InteractReward::Drop {
+            drop,
+            count: chest.drop_count,
+            owner_items: ItemLimit::Chest,
+        },
+        None => InteractReward::None,
+    }
+}
+
+/// Official `ChestComp::interact` order: interact off, `ChestOpened`, then the group's die event.
+pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
+    write_interactable(world, gadget, Interactable::Disabled);
+    if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
+        warn!("chest {gadget} not opened: {error}");
+        return;
+    }
+    let gadget_id = world
+        .get::<Gadget>(gadget)
+        .map_or(GadgetId(0), |held| held.gadget_id);
+    let from = world.get::<FromGroup>(gadget).copied();
+    world.entity_mut(gadget).insert(OpenedChest);
+    if let Some(from) = from {
+        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+            records.opened_chests.insert(from.config_id);
+        }
+        let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
+        report_death(world, gadget, from, source_eid);
+    }
+    let opened = ChestOpened {
+        uid,
+        gadget_id,
+        group_id: from.map_or(GroupId(0), |from| from.group_id),
+        config_id: from.map_or(ConfigId(0), |from| from.config_id),
+    };
+    emit(world, opened);
+}
+
+/// A recorded opened chest outranks script and saved state, so a refresh never closes it.
+pub(crate) fn opened_start(
+    world: &World,
+    group: Entity,
+    config: ConfigId,
+    start: (u32, Interactable),
+) -> (u32, Interactable) {
+    let opened = world
+        .get::<GroupRecords>(group)
+        .is_some_and(|records| records.opened_chests.contains(&config));
+    if opened {
+        (GadgetState::CHEST_OPENED, Interactable::Disabled)
+    } else {
+        start
+    }
+}
+
+/// An opened copy left by an earlier spawn of the same member goes before the new one comes.
+pub(crate) fn clear_opened(world: &mut World, group: Entity, config: ConfigId) {
+    let stale: Vec<Entity> = opened_chests(world)
+        .into_iter()
+        .filter(|(_, from)| from.group == group && from.config_id == config)
+        .map(|(chest, _)| chest)
+        .collect();
+    despawn_entities(world, &stale, MISS);
+}
+
+/// Tick system: opened chests leave with their group.
+pub(crate) fn drop_unloaded_chests(world: &mut World) {
+    let gone: Vec<Entity> = opened_chests(world)
+        .into_iter()
+        .filter(|(_, from)| {
+            world
+                .get::<Group>(from.group)
+                .is_none_or(|group| group.life == GroupLife::Unloading)
+        })
+        .map(|(chest, _)| chest)
+        .collect();
+    if !gone.is_empty() {
+        despawn_entities(world, &gone, MISS);
+    }
+}
+
+fn opened_chests(world: &mut World) -> Vec<(Entity, FromGroup)> {
+    let mut opened = world.query_filtered::<(Entity, &FromGroup), With<OpenedChest>>();
+    opened
+        .iter(world)
+        .map(|(chest, from)| (chest, *from))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::GadgetStateNotify;
+    use open_shen_types::Vec3;
+    use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
+
+    use super::*;
+    use crate::interact::{InteractEffect, InteractOp, apply, plan};
+    use crate::testing::{CHEST, GUEST, Harness, OWNER};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn source(fields: &str) -> String {
+        format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1{fields} }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"died\", \
+               event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
+               action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
+             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
+        )
+    }
+
+    fn harness(fields: &str) -> (Harness, Entity, Entity) {
+        let source = source(fields);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let chest = harness.gadget(group, 1).unwrap();
+        harness.log();
+        (harness, group, chest)
+    }
+
+    fn try_open(harness: &Harness, uid: Uid, chest: Entity) -> Result<InteractEffect, Retcode> {
+        let player = harness.player(uid);
+        let id = harness.entity_id(chest);
+        plan(&harness.world, player, id, InteractOp::Finish).map(|plan| plan.effect)
+    }
+
+    #[test]
+    fn a_locked_chest_answers_chest_is_locked() {
+        let (harness, _, chest) = harness(", state = GadgetState.ChestLocked");
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Err(Retcode::CHEST_IS_LOCKED)
+        );
+    }
+
+    #[test]
+    fn a_guest_cannot_open_the_hosts_chest() {
+        let (mut harness, _, chest) = harness("");
+        harness.add_guest();
+        let scene = harness
+            .world
+            .get::<open_shen_world_scene::ids::InScene>(chest)
+            .unwrap()
+            .scene;
+        harness.enter(GUEST, scene, AT);
+        assert_eq!(
+            try_open(&harness, GUEST, chest),
+            Err(Retcode::NOT_IN_SELF_SCENE)
+        );
+    }
+
+    #[test]
+    fn opening_a_chest_records_it_and_raises_any_gadget_die() {
+        let (mut harness, group, chest) = harness(", chest_drop_id = 1000100");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        assert_eq!(planned.effect, InteractEffect::OpenChest);
+        harness.sent::<GadgetStateNotify>();
+        apply(&mut harness.world, planned);
+        harness.settle();
+        let sent = harness.sent::<GadgetStateNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.gadget_state, GadgetState::CHEST_OPENED);
+        assert!(!sent[0].1.is_enable_interact);
+        assert_eq!(harness.log(), ["7 died 1"]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.opened_chests.contains(&ConfigId(1)));
+        assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+        assert!(harness.world.get::<OpenedChest>(chest).is_some());
+        let opened = ChestOpened {
+            uid: OWNER,
+            gadget_id: CHEST,
+            group_id: GroupId(7),
+            config_id: ConfigId(1),
+        };
+        assert_eq!(harness.events::<ChestOpened>(), [opened]);
+    }
+
+    #[test]
+    fn an_opened_chest_stays_opened_through_kept_refreshes() {
+        let (mut harness, group, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+        for _ in 0..2 {
+            set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+            harness.tick();
+        }
+        let again = harness
+            .gadget(group, 1)
+            .expect("respawned by the first refresh");
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(again),
+            Some(&GadgetStateComp(GadgetState::CHEST_OPENED))
+        );
+        assert_eq!(
+            try_open(&harness, OWNER, again),
+            Err(Retcode::GADGET_NOT_INTERACTIVE)
+        );
+    }
+
+    #[test]
+    fn a_chest_with_only_an_unresolved_drop_tag_refuses_to_open() {
+        let (harness, _, chest) = harness(", drop_tag = \"puzzle\"");
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
+        );
+    }
+
+    #[test]
+    fn an_opened_chest_leaves_when_its_group_unloads() {
+        let (mut harness, group, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        harness.tick();
+        assert!(harness.world.get_entity(chest).is_err());
+    }
+
+    #[test]
+    fn chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag() {
+        let script = |chest_drop_id, drop_id, drop_tag: Option<&str>| GadgetScript {
+            chest_drop_id,
+            drop_id,
+            drop_tag: drop_tag.map(str::to_owned),
+            ..crate::testing::gadget_script()
+        };
+        let both = Chest::from_script(Some(&script(Some(1), Some(2), Some("tag"))));
+        assert_eq!(both.drop, Some(DropId(1)));
+        let drop_only = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
+        assert_eq!(drop_only.drop, Some(DropId(2)));
+        let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))));
+        assert_eq!(tag_only.drop, None);
+        assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
+    }
+
+    #[test]
+    fn a_chest_without_drop_count_plans_a_count_of_one() {
+        let (harness, _, chest) = harness(", drop_id = 2000");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        let expected = InteractReward::Drop {
+            drop: DropId(2000),
+            count: 1,
+            owner_items: ItemLimit::Chest,
+        };
+        assert_eq!(planned.reward, expected);
+    }
+
+    #[test]
+    fn a_chest_plans_its_script_drop_count() {
+        let (harness, _, chest) = harness(", drop_id = 2000, drop_count = 3");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        assert!(matches!(
+            planned.reward,
+            InteractReward::Drop { count: 3, .. }
+        ));
+    }
+
+    #[test]
+    fn a_chest_without_a_drop_plans_no_reward() {
+        let (harness, _, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        assert_eq!(planned.reward, InteractReward::None);
+    }
+}

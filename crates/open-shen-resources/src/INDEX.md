@@ -11,8 +11,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
-  `WeaponTables`, `ItemTables`, `SceneTables`) with their loaders, which collect every error of the
-  area.
+  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`) with their loaders, which collect
+  every error of the area.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
@@ -20,6 +20,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LoadError`.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote, costume, proud skill and talent
   rows; `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType`,
+  `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing) and
   `SpeedLimits`.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;

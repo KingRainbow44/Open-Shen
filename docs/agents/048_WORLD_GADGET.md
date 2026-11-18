@@ -164,6 +164,12 @@ attached for, Open Shen milestone and owner.
 A gadget whose type has no built component spawns as a plain gadget (state, appear, die), so
 the client still sees it; interacting with it returns `Retcode::GADGET_INTERACT_COND_NOT_MEET`.
 
+`SceneGadgetInfo.gadget_type` carries the official 3.4 `ConfigEntityType` code of the excel type
+(`AOE` 5, `Chest` 26, `Worktop` 30, `DangerZone` 55 to `CoinCollectLevelGadget` 72). The 7.2 data
+also names types 3.4 lacks (`CurveMoveGadget` 226 rows, `UgcSpecialGadget` 12,
+`JourneyGearOperatorGadget` 9, `UgcTowerLevelUpGadget` 6, `BrokenIce` 1); they code as 0 until the
+7.2 client's values are recovered (Tasks), and 3.4's codes stand in for the rest.
+
 ### Gadget core (`gadget.rs`)
 
 ```rust
@@ -224,9 +230,11 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 The group builder (`MemberBuilders::spawn`, registered in `init_world`) turns a `GadgetScript`
 into a `GadgetSpawn`: `state` from the script (absent is `Default`), `interact` from
 `is_enable_interact` (absent is enabled; gather rows with `initDisableInteract` start disabled),
-inserts 040's `GroupVisionType(spec.vision_type)` before step 3 when it is non-zero, then applies
-the group's saved part (persist below), then raises `GADGET_CREATE { param1: config_id,
-source_eid }` to the group.
+inserts 040's `GroupVisionType(spec.vision_type)` before step 3 when it is non-zero. Over the
+script start it takes the group's saved part (persist below), so the part reaches only the
+first spawn after load, then a chest recorded in `opened_chests` (`ChestOpened`, disabled), all
+before step 3 so the appear already carries them; then it raises
+`GADGET_CREATE { param1: config_id, source_eid }` to the group.
 
 `scene_gadget_info` fills `gadget_id`, `group_id`, `config_id`, `owner_entity_id`,
 `born_type`, `gadget_state`, `gadget_type` (excel type code), `is_enable_interact`, `interact_id`,
@@ -237,11 +245,7 @@ is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`.
 ### State machine (`state.rs`)
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StateCause { Script, Interact, Revert, Ability }
-
-pub fn set_state(world: &mut World, gadget: Entity, state: u32, cause: StateCause)
-    -> Result<(), GadgetError>;
+pub fn set_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError>;
 pub fn set_interactable(world: &mut World, gadget: Entity, value: Interactable)
     -> Result<(), GadgetError>;
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript);
@@ -255,7 +259,12 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
   config id in that order; `param3` is agent), then emit `GadgetStateChanged`.
 - `set_interactable` sends the same notify with the unchanged state.
 - `revert_to_script` (046's `revert` builder, used by suite refresh) sets the script state and
-  interactability, clears worktop options to the script's, and stops a started platform.
+  interactability, clears worktop options to the script's (empty until 019 parses
+  `worktop_config`, see worktops), drops the group's saved parts (official `cleanBin`) and stops a
+  started platform. A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
+  kept refresh never reopens it. Known gap: 046's `clean` reverts before it clears the chest
+  records, so under `ChestRecords::Clear` a kept chest that was opened stays opened and disabled
+  until the next refresh (a Task below).
 - State meaning the server enforces: a chest opens only from `Default` (official
   `ChestComp::interactCheck`), `ChestLocked` answers `Retcode::CHEST_IS_LOCKED`; everything else
   is the script's business.
@@ -268,19 +277,20 @@ Handled by 032's `GadgetInteractReq` transaction; this module supplies its check
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractOp { Start, Finish }              // InterOpType
 
+/// InteractType, client codes; M2 has these, `PickItem` and the rest join with their kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InteractKind { PickItem, Gather, OpenChest, OpenStatue, Consume, GeneralReward,
-                        View, QuestGadget, UiInteract }   // InteractType, client codes
+pub enum InteractKind { None, Gather, OpenChest }   // None: only the interact row drives it
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InteractCost { pub items: Vec<ItemCount> }    // resin is item 106 (agent)
 
+/// `Reward(RewardId)` joins with general rewards (M3), `ItemLimit::Monster` with 049.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InteractReward { None, Drop { drop: DropId, count: u32, owner_items: ItemLimit },
-                          Reward(RewardId), Items(Vec<ItemCount>) }
+                          Items { items: Vec<ItemCount>, limit: ItemLimit } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ItemLimit { None, Chest, Gather, Monster }       // passed to player-core's limits
+pub enum ItemLimit { None, Chest, Gather }       // passed to player-core's limits
 
 #[derive(Debug)]
 pub struct InteractPlan {
@@ -294,13 +304,13 @@ pub struct InteractPlan {
     pub effect: InteractEffect,
 }
 
+/// `PickUp` joins with trifles (M3).
 #[derive(Debug, PartialEq)]
 pub enum InteractEffect {
     None,                                   // a Start op, or a pure acknowledgement
-    SetState { state: u32, interact: Interactable },
+    SetState(u32),                          // the row's STATE action; interactability untouched
     OpenChest,
     Gather,
-    PickUp,
 }
 
 pub struct InteractApplied { pub drop_pos: Vec3, pub scene: Entity }
@@ -364,10 +374,12 @@ overridden per gadget config (median 2.0 m, largest 50 m; recovered from the 7.2
 client-offered interaction is normally far inside both limits.
 4. The kind's own check: chest (below), gather (below), trifle owner, worktop has no interact.
 5. `GadgetInteractRow` when `interact_id` is set: `isGuestInteract` false refuses guests
-   (`Retcode::MP_NOT_IN_MY_WORLD`); `isMpModeInteract` false refuses while the world is in co-op;
+   (`Retcode::NOT_IN_SELF_SCENE`, official 3.4); `isMpModeInteract` false refuses while the world
+   is in co-op (`Retcode::MP_IN_MP_MODE`, official 3.4);
    `condList` entries the server cannot evaluate yet refuse with
    `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent: safer than ignoring them); `costItems` become
-   the plan's cost; `actionList` with `INTERACT_ACTION_STATE` becomes `SetState`.
+   the plan's cost; `actionList` with `INTERACT_ACTION_STATE` becomes `SetState`. A gadget with
+   neither a kind component nor an `interact_id` answers `GADGET_INTERACT_COND_NOT_MEET`.
 6. `Start` ops return a plan with `effect: None` and no cost or reward (agent: the client sends
    `Start` for hold-to-interact; the reward comes with `Finish`).
 
@@ -389,17 +401,20 @@ fields (agent; 032 needs the three names updated).
 ```rust
 #[derive(Component, Clone, Debug)]
 pub struct Chest { pub drop: Option<DropId>, pub drop_count: u32,   // script's, 1 when absent
-                   pub showcutscene: bool, pub kind: ChestKind }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChestKind { Common, Boss, Blossom }
+                   pub drop_tag: Option<String> }
+// Not built in M2: `showcutscene` and `kind: ChestKind { Common, Boss, Blossom }`.
 ```
 
 - Drop id: the script's `chest_drop_id`, else `drop_id`, else `drop_tag` resolved through the
   overlay's chest drop mapping (017 `Drop` area), else none (agent order, after official
   `findDropIdCountByFallbackDropIdOrDropTag`).
-- Check: state `Default`; only the world owner opens chests (official `isInMyPlayerWorld`; a guest
-  gets `Retcode::MP_NOT_IN_MY_WORLD`); a one-off chest whose loot is banned by its record gets
-  `Retcode::GADGET_NOT_INTERACTIVE`.
+- Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
+  opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a
+  one-off chest whose loot is banned by its record gets `Retcode::GADGET_NOT_INTERACTIVE` (not
+  built in M2). A chest whose only loot is a `drop_tag` with no resolved drop answers
+  `Retcode::GADGET_INTERACT_COND_NOT_MEET` until 017's chest drop mapping exists (agent, the
+  `condList` rule: opening records the chest for good, so unresolved loot would be lost). A chest
+  with no drop field opens with no reward.
 - Plan: `Drop { drop, count: drop_count, owner_items: ItemLimit::Chest }`.
 - Boss chests (`ChestKind::Boss`) in the open world ask 057's
   `dungeon_records::is_weekly_boss_chest(rules, None, scene_id, group_id)` through the seam; when
@@ -409,7 +424,8 @@ pub enum ChestKind { Common, Boss, Blossom }
   `GroupRecords::opened_chests`, then `on_member_died(Killed)` (official
   `Group::onGroupGadgetDieEvent` on open, so one-off chests stay opened), raise `ANY_GADGET_DIE
   { param1: config_id }`, emit `ChestOpened`. The opened gadget stays until its group unloads; the
-  client plays the open and fade (agent; verify).
+  client plays the open and fade (agent; verify). Being dead, it is not spawned when its group
+  loads again; a refresh that keeps chest records clears the dead list, so it comes back opened.
 
 ### World drops and pickup (`trifle.rs`)
 
@@ -449,20 +465,22 @@ pub struct DropSplit { pub direct: Vec<ItemCount>, pub world: Vec<ItemCount> }
 
 ```rust
 #[derive(Component, Clone, Debug)]
-pub struct Gather { pub gather_id: u32, pub item: ItemId, pub forbid_guest: bool,
-                    pub refresh_id: Option<u32>, pub save: GatherSave }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GatherSave { Low, High, None }     // GatherExcel saveType
+pub struct Gather { pub point_type: u32, pub item: ItemId, pub forbid_guest: bool }
+
+/// `[game.world.gather]`: `respawn_after` 48 h and `check_every` 60 s (agent).
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct GatherConfig { pub respawn_after: Duration, pub check_every: Duration }
 
 pub fn gather_row_for(pack: &ResourcePack, gadget: GadgetId, point_type: Option<u32>)
     -> Option<&GatherRow>;
-pub fn respawn_due_gathers(world: &mut World);   // tick system, every 60 s (agent)
+fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, every check_every
 ```
 
-- A gadget is a gather point when a `GatherRow` matches its `point_type` (group script) or its
-  gadget id. 7.2 has 763 rows.
-- Check: `forbid_guest` refuses guests (`Retcode::GADGET_NOT_GATHERABLE`); a banned one-off loot
-  record refuses the same way.
+- A gadget is a gather point when a `GatherRow` matches its `point_type` (group script, official)
+  or, without one, a row names its gadget id and its excel type is not `Chest` (agent; 7.2 types
+  4 search points `Chest`, and official needs a `point_type`). 7.2 has 763 rows.
+- Check: `forbid_guest` refuses guests with `Retcode::FAIL` (official `GatherComp::interactCheck`
+  answers -1); a banned one-off loot record refuses the same way (not built in M2).
 - Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
   seam grants it through `check_loose` and `grant`.
 - Apply, in the official `GatherComp` order: record `gather_refresh[config] = now` in the group's
@@ -470,9 +488,19 @@ pub fn respawn_due_gathers(world: &mut World);   // tick system, every 60 s (age
   `VISION_DIE`, no drops; official `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`);
   then raise `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both
   events, `ANY_GADGET_DIE` first.
-- Respawn: at group load (official `refreshDeletedGatherInfo`) and every 60 s for loaded groups,
-  a gathered point whose `refresh_id` period (`RefreshPolicyExcelConfigData`) has elapsed is
-  spawned again and its record cleared. No `refresh_id` respawns at the group's next refresh.
+- Respawn: every `check_every` for active groups, a gathered point older than `respawn_after` is
+  spawned again in the active suites and its record cleared; a one-off point never comes back.
+  Official also respawns at group load (`refreshDeletedGatherInfo`); that needs a 046 hook between
+  restore and create, so until then a due point appears within `check_every` of its group
+  loading.
+- Official periods go by save type: `GatherExcelConfigMgr::rewriteGatherExcelConfig` and
+  `Group::getGatherRefreshTime` replace each row's refresh id through
+  `ConstValueExcelConfigMgr::getGatherRefreshIdMap`, read from
+  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` (7.2 `[990000, 990010, 990020, 990030]`, all
+  `RefreshPolicyExcelConfigData` rows: a 172,800 s interval, then day-begin intervals of 1, 2 and
+  3 days). Which slot belongs to which
+  `GatherSaveType` is in the const loader the decompiled source lacks, and 604 of the 763 7.2 rows
+  carry no save type, so the flat `respawn_after` stands in until that is settled (Tasks).
 
 ### Worktops (`worktop.rs`)
 
@@ -486,13 +514,18 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
     -> SelectWorktopOptionRsp;
 ```
 
+- Options start empty. Official `WorktopComp::initByConfig` seeds them from the script's
+  `worktop_config.init_options` (312 7.2 group scripts), and `is_persistent` worktops are saved;
+  019's `GadgetScript` does not parse `worktop_config` yet (Tasks).
 - `set_options` adds (official `SetWorktopOptionsByGroupId` appends) and `del_option` removes;
   each sends `WorktopOptionNotify { gadget_entity_id, option_list }` to viewers when the set
   changed.
 - `SelectWorktopOptionReq`: the gadget must be visible; then, as official 3.4
   `onSelectWorktopOptionReq`, the current avatar must be within `InteractDistance::reject_m` of
-  it, else `Retcode::DISTANCE_LONG` (520, nothing logged); then it must be a worktop and hold the
-  option, else `Retcode::WORKTOP_OPTION_NOT_EXIST`; a guest needs `guest_can_operate`. Then raise
+  it, else `Retcode::DISTANCE_LONG` (520, nothing logged); then it must be a worktop, else
+  `Retcode::ENTITY_NOT_EXIST`; a guest needs `guest_can_operate`, else
+  `Retcode::MP_NOT_IN_MY_WORLD`; then it must hold the option, else
+  `Retcode::WORKTOP_OPTION_NOT_EXIST` (official 3.4 order). Then raise
   `SELECT_OPTION { param1: config_id, param2: option, uid }` and emit `WorktopSelected`. The
   response comes after the triggers' notifies (`on_request`).
 
@@ -683,6 +716,13 @@ message GadgetPartBin {
 message WorktopPartBin { repeated uint32 options = 1; }
 message PlatformPartBin { uint32 route_id = 1; uint32 point_index = 2; bool running = 3; }
 ```
+
+At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each member's first
+spawn takes its part out, so the part applies once, as official `initEntity` consumes
+`gadget_bin_map_`; a member removed later keeps nothing and comes back in its script state. A save
+encodes live members only, as official `toBin`. A suite refresh drops what is left (official
+`cleanBin`). Parts of members not spawned at load stay until then; official spawns those as
+dynamic gadgets at load (a Task below).
 
 `changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
 changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
@@ -885,21 +925,21 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton `crates/open-shen-world-gadget` with `PLUGIN` depending on world-group;
+- [x] Crate skeleton `crates/open-shen-world-gadget` with `PLUGIN` depending on world-group;
   `error.rs`; workspace and `crates/INDEX.md` entries.
-- [ ] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
-- [ ] `consts.rs` with its value tests.
-- [ ] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
+- [x] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
+- [x] `consts.rs` with its value tests.
+- [x] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
 - [ ] `weapon.rs` for M1: `spawn_field_weapons`, `despawn_field_weapons`, `weapon_scene_info`;
   then `respawn_weapon_gadget`.
 - [ ] `ability.rs` (S2 of 045): the six action executors, the five mixin hooks, the
   `SpawnTrifles` executor; `spawn_at_avatar` for 032.
-- [ ] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
-- [ ] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
-- [ ] `persist.rs` and `proto/save.proto`.
+- [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
+- [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
+- [x] `persist.rs` and `proto/save.proto`.
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
+- [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
 - [ ] Recover from the 7.2 client: the gadget state values of `GearAction1` to `Action03` and the
@@ -910,7 +950,20 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
   and the second.
 - [ ] Find `MAX_SPLIT_COUNT` in the 3.4 binary data and `autoEnterBag` through 018's name map.
-- [ ] `INDEX.md` with the in-game items; full gate.
+- [ ] Recover the 7.2 client's entity type codes for the gadget types 3.4 lacks; 3.4's
+  `ConfigEntityType` codes stand in.
+- [ ] Gather respawn by save type: confirm in the 3.4 binary data which
+  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes, then add
+  `GatherRow.save_type` and 017's `RefreshPolicyExcelConfigData` rows and respawn by interval or
+  day begin; keep `respawn_after` for a row with no save type.
+- [ ] Respawn due gather points at group load, once 046 has a hook between restore and create.
+- [ ] Worktop `init_options` and `is_persistent`, once 019 parses `worktop_config`.
+- [ ] Chest revert under `ChestRecords::Clear`: once 046's suite `clean` runs
+  `clean_for_refresh` before its member loop, add the test: open, Keep refresh, Clear refresh;
+  `plan` answers `Ok` with `OpenChest`.
+- [ ] Spawn saved gadgets no suite holds at load as dynamic gadgets (official `initEntity`), or
+  drop their parts, once 046 has a hook between restore and create.
+- [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
@@ -926,3 +979,23 @@ None.
 - [11-17-2026] (22:14:11) Review fix: `GadgetRow.vision_level` is the name string 017 declares;
   `spawn_gadget` maps it with `VisionLevel::from_name` (empty is Normal) before
   `Visibility::Range`.
+- [11-18-2026] (17:37:21) M2 build: skeleton, 017 rows, `consts.rs`, `gadget.rs`, `state.rs`,
+  `interact/`, `chest.rs`, `gather.rs`, `worktop.rs`, `persist.rs` and the distance rule are in;
+  `weapon.rs` (player-core's scene weapon covers M2), `ability.rs`, `platform.rs`, M3 and the 7.2
+  recovery tasks are not. The Design sections carry the corrections: retcodes from official 3.4,
+  the M2 shapes of `InteractKind`, `InteractEffect`, `InteractReward`, `Chest` and `Gather`, no
+  `StateCause`, the builder's saved part order, and the opened chest cleanup through
+  `OpenedChest`. The `GadgetState` Lua table goes in through 046's `VmInstallers`; the startup
+  `Vm` still needs `SANDBOX_TABLES` from the game preset. No drop table or `drop::roll` exists, so
+  no chest drop reaches the bag yet, and gathered materials classify as None until 017's material
+  rows exist.
+- [11-18-2026] (17:58:30) Review fixes: a recorded opened chest stays opened through a suite
+  revert; `SavedGadgets` follows suite removals and clears on refresh; a chest with only an
+  unresolved `drop_tag` refuses; the gather fallback skips `Chest` types; gadget type codes follow
+  3.4 `ConfigEntityType`; forbid-guest gather answers `FAIL`. The gather respawn premise was wrong
+  (official maps refresh ids by save type), and load-time respawn and worktop `init_options` are
+  not built; all three are Tasks.
+- [11-18-2026] (18:08:42) Review fixes: a saved part reaches only the first spawn after load and
+  saves encode live members, as official `initEntity` and `toBin`; a removed member no longer
+  keeps its part. The chest revert under `ChestRecords::Clear` needs 046's record order and is a
+  Task.

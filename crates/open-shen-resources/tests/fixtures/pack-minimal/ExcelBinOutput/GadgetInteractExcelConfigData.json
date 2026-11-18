@@ -1,0 +1,9 @@
+[
+  {
+    "actionList": [{ "actionType": "INTERACT_ACTION_STATE", "param": [201, 0] }, { "param": [0, 0] }],
+    "condList": [{ "param": ["", ""] }],
+    "costItems": [{}, {}],
+    "interactId": 1,
+    "isMpModeInteract": true
+  }
+]

@@ -1,0 +1,9 @@
+# open_shen.world_gadget; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message GadgetPartBin
+  field 1 state uint32 implicit
+  field 2 interact_disabled bool implicit
+  field 101 worktop WorktopPartBin implicit
+message GroupGadgetsCompBin
+  field 1 gadgets map<uint32,GadgetPartBin> repeated
+message WorktopPartBin
+  field 1 options uint32 repeated
