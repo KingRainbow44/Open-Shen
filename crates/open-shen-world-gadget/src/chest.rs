@@ -20,6 +20,7 @@ pub struct Chest {
     pub drop: Option<DropId>,
     /// The script's `drop_count`, 1 when absent.
     pub drop_count: u32,
+    pub drop_tag: Option<String>,
 }
 
 impl Chest {
@@ -29,6 +30,7 @@ impl Chest {
                 .and_then(|script| script.chest_drop_id.or(script.drop_id))
                 .map(DropId),
             drop_count: script.and_then(|script| script.drop_count).unwrap_or(1),
+            drop_tag: script.and_then(|script| script.drop_tag.clone()),
         }
     }
 }
@@ -58,6 +60,13 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     }
     if is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    // Opening records the chest for good, so a loot 017 can't resolve yet must not open it.
+    let unresolved = world
+        .get::<Chest>(gadget)
+        .is_some_and(|chest| chest.drop.is_none() && chest.drop_tag.is_some());
+    if unresolved {
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     Ok(())
 }
@@ -275,6 +284,15 @@ mod tests {
     }
 
     #[test]
+    fn a_chest_with_only_an_unresolved_drop_tag_refuses_to_open() {
+        let (harness, _, chest) = harness(", drop_tag = \"puzzle\"");
+        assert_eq!(
+            try_open(&harness, OWNER, chest),
+            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
+        );
+    }
+
+    #[test]
     fn an_opened_chest_leaves_when_its_group_unloads() {
         let (mut harness, group, chest) = harness("");
         let player = harness.player(OWNER);
@@ -302,6 +320,7 @@ mod tests {
         assert_eq!(drop_only.drop, Some(DropId(2)));
         let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))));
         assert_eq!(tag_only.drop, None);
+        assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
     }
 
     #[test]
