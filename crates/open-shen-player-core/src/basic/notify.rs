@@ -5,6 +5,7 @@ use open_shen_proto::game::{
 
 use super::audit::{self, AuditKind};
 use super::daily::FirstLoginToday;
+use super::level::LevelRewardsTaken;
 use super::open_state::OpenStates;
 use super::profile::Profile;
 use super::props::{all_props, prop_value};
@@ -30,7 +31,18 @@ pub fn notify_all(world: &mut World, player: Entity) {
     };
     send(world, to.clone(), data);
     audit::send_audit_data(world, player, AuditKind::Nickname);
-    send(world, to.clone(), PlayerLevelRewardUpdateNotify::default());
+    let level_list = world
+        .get::<LevelRewardsTaken>(player)
+        .map(|taken| taken.0.iter().copied().collect())
+        .unwrap_or_default();
+    send(
+        world,
+        to.clone(),
+        PlayerLevelRewardUpdateNotify {
+            level_list,
+            ..Default::default()
+        },
+    );
     let open_state_map = world
         .get::<OpenStates>(player)
         .map(|states| states.iter().map(|(id, value)| (id.0, value)).collect())
@@ -75,5 +87,19 @@ mod tests {
         assert!(data.is_first_login_today);
         assert_eq!(data.prop_map[&10013].val, 1);
         assert_eq!(data.prop_map[&10015].val, 0);
+        let rewards = PlayerLevelRewardUpdateNotify::try_from(sent[2].clone()).unwrap();
+        assert!(rewards.level_list.is_empty());
+    }
+
+    #[test]
+    fn the_burst_sends_the_taken_level_rewards_in_level_order() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let taken = LevelRewardsTaken([20, 5, 10].into());
+        harness.world.entity_mut(player).insert(taken);
+        notify_all(&mut harness.world, player);
+        let sent = harness.sent();
+        let rewards = PlayerLevelRewardUpdateNotify::try_from(sent[2].clone()).unwrap();
+        assert_eq!(rewards.level_list, [5, 10, 20]);
     }
 }

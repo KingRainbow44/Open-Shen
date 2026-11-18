@@ -8,6 +8,7 @@ use tracing::warn;
 use super::audit::{AuditState, ContentAudit, ContentAudits};
 use super::daily::DailyReset;
 use super::guid::GuidSeq;
+use super::level::LevelRewardsTaken;
 use super::open_state::{OpenStateId, OpenStates};
 use super::profile::{Birthday, HeadImage, Profile, ProfilePictureId};
 use super::props::{PlayerProp, PlayerProps, PropOwner, StaminaRules};
@@ -39,6 +40,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<DailyReset>(cx)
         || changed_on_root::<Registration>(cx)
         || changed_on_root::<GuidSeq>(cx)
+        || changed_on_root::<LevelRewardsTaken>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -83,6 +85,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         },
         PausableClock::new(bin.player_time_ms, now),
         GuidSeq(bin.guid_seq),
+        LevelRewardsTaken(bin.reward_taken_levels.iter().copied().collect()),
     ));
     Ok(())
 }
@@ -110,6 +113,10 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
             .map_or(0, |reset| reset.last_boundary.0),
         player_time_ms: root.get::<PausableClock>().map_or(0, PausableClock::now_ms),
         guid_seq: root.get::<GuidSeq>().map_or(0, |seq| seq.0),
+        reward_taken_levels: root
+            .get::<LevelRewardsTaken>()
+            .map(|taken| taken.0.iter().copied().collect())
+            .unwrap_or_default(),
         register_time_ms: root
             .get::<Registration>()
             .map_or(0, |registration| registration.at.0),
@@ -214,6 +221,7 @@ mod tests {
             b"\x12\x05\x08\x9d\x4e\x10\x05",
             b"\x29\x00\x00\x00\x00\x00\x00\x00\x01",
             b"\x40\x07",
+            b"\x4a\x02\x05\x0a",
             b"\x70\x83\xbe\x01",
         ]
         .concat();
@@ -226,6 +234,7 @@ mod tests {
             props: BTreeMap::from([(10013, 5)]),
             last_daily_boundary_ms: 1 << 56,
             guid_seq: 7,
+            reward_taken_levels: vec![5, 10],
             audit_month: 2026 * 12 + 11,
             ..Default::default()
         };
@@ -291,6 +300,7 @@ mod tests {
             resin,
             GuidSeq(41),
             PausableClock::new(12_345, NOW),
+            LevelRewardsTaken(BTreeSet::from([5, 10])),
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -310,6 +320,8 @@ mod tests {
         );
         assert_eq!(world.get::<ResinRecord>(player), Some(&resin));
         assert_eq!(world.get::<GuidSeq>(player), Some(&GuidSeq(41)));
+        let taken = LevelRewardsTaken(BTreeSet::from([5, 10]));
+        assert_eq!(world.get::<LevelRewardsTaken>(player), Some(&taken));
         assert_eq!(world.get::<PausableClock>(player).unwrap().now_ms(), 12_345);
         assert_eq!(
             world.get::<PlayerProps>(player),
