@@ -1243,6 +1243,48 @@ mod tests {
     }
 
     #[test]
+    fn the_scene_clock_check_always_uses_the_normal_limit() {
+        let mut harness = enforcing();
+        harness.world.insert_resource(MoveSpeedLimits(limits()));
+        let scene = harness.big_world();
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        advance(&mut harness, 10_000);
+        let dash = |pos: Vec3, scene_time| CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: 0,
+                motion_info: Some(MotionInfo {
+                    pos: Some(to_vector(pos)),
+                    state: MotionState::DASH,
+                    ..MotionInfo::default()
+                }),
+                scene_time,
+                ..EntityMoveInfo::default()
+            }),
+            ..CombatInvokeEntry::default()
+        };
+        let id = harness.world.get::<InScene>(avatar).unwrap().id.raw();
+        for (pos, scene_time, wall_ms) in [
+            (Vec3::ZERO, 5_000, 0),
+            (Vec3::new(15.0, 0.0, 0.0), 6_000, 100_000),
+        ] {
+            advance(&mut harness, wall_ms);
+            let mut entry = dash(pos, scene_time);
+            if let CombatData::EntityMove(info) = &mut entry.combat_data {
+                info.entity_id = id;
+            }
+            let msg = CombatInvocationsNotify {
+                invoke_list: vec![entry],
+                ..CombatInvocationsNotify::default()
+            };
+            harness.invoke(testing::OWNER, msg);
+        }
+        assert_eq!(
+            harness.world.get::<Transform>(avatar).unwrap().pos,
+            Vec3::ZERO
+        );
+    }
+
+    #[test]
     fn a_forced_position_resets_the_speed_samples() {
         let mut harness = testing::harness();
         harness.world.insert_resource(WorldSceneConfig {
