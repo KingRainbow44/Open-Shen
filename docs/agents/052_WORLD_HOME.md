@@ -211,7 +211,8 @@ pub fn change_module(world: &mut World, module_id: u32) -> Result<(), HomeError>
 - Only the current module's two scenes are live entities; the others are data. The exterior and
   room are spawned on restore when `current` is set; their groups start fresh (`groups.rs`).
 - `change_module` (owner only, no visitors, `HOME_HAS_GUEST`): despawn the live scenes, spawn
-  the new module's scenes, transfer the owner to the new exterior's born point. Whether the module is unlocked is 075's fact, read from `HomeUnlocks`.
+  the new module's scenes, transfer the owner to the new exterior's born point. Whether the
+  module is unlocked is 075's fact, read from `HomeUnlocks`.
 - `HomeSceneJumpReq { is_enter_room_scene }`: transfer the player between exterior and room
   (to the main house door or the room born point). `HomeTransferReq { guid, .. }`: transfer to a
   teleport furniture by guid, the main house or the safe point.
@@ -367,9 +368,9 @@ A home scene's groups come from its block scripts (as in any scene) plus dynamic
 deployed furniture: gallery furniture (`groupFurnitureId` in `GalleryExcelConfigData`) and
 furniture whose row names a group. On arrangement apply the set is diffed and
 `register_dynamic_group` / `unregister_dynamic_group` run for the change. Group state is not
-saved, as official (human): `HomeSceneBin` holds only `block_bin_list` and the home
-`saveGroupToBin` is a no-op, so a home group starts fresh each time its scene loads. Nothing goes
-into the owner's block blobs either.
+saved, as official (human): the home scenes' `saveGroupToBin` is a no-op, so the `SceneBin` inside
+`HomeSceneBin` never carries group state, and a home group starts fresh each time its scene loads.
+Nothing goes into the owner's block blobs either.
 
 ### Plants (`plant.rs`)
 
@@ -610,7 +611,7 @@ schema 1, payload messages in
 | Tag | Component | Payload outline |
 |---|---|---|
 | `world-home/basic` | `HomeLevel`, `HomeClock`, `HomeOwnerCard` | level, exp, home time, total, name, enter option |
-| `world-home/scene` | `HomeModules` | current module; per module: room, layout, seeds |
+| `world-home/scene` | `HomeModules` | current module; per module: room, layout |
 | `world-home/plant` | `HomeFields` | per field: module, scene, guid, furniture, sub fields |
 | `world-home/fish` | `HomeFish` | per module: ponds and scene points with fish ids |
 | `world-home/custom-furniture` | `HomeCustomFurniture` | per scene: guid, furniture, nodes |
@@ -862,3 +863,6 @@ None.
   `snapshot_groups` and `load_instance_groups` are no longer dependencies; doc only, this crate
   has no code yet. 046's world-group code still saves a home scene's groups into seeds when a
   caller attaches them (`load_instance_groups`); left as is, reported.
+- [11-18-2026] (18:27:35) Review fixes: the `world-home/scene` payload drops the per module
+  seeds, and the groups text says the `SceneBin` in `HomeSceneBin` never carries group state
+  because the home `saveGroupToBin` is a no-op.
