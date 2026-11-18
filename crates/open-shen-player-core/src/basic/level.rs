@@ -154,7 +154,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) {
 
 /// The walk with no gain a finished main quest needs, so exp kept at a lifted cap levels up.
 pub(crate) fn recheck_limits(world: &mut World, player: Entity) {
-    let notify = Notify::Client(PropChangeReason::NONE);
+    let notify = Notify::Client(PropChangeReason::FINISH_QUEST);
     walk(world, player, 0, ActionReasonType::NONE, notify);
 }
 
@@ -349,8 +349,8 @@ fn total_exp(table: &Table<PlayerLevelRow>, level: u32) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::MessageKind;
     use open_shen_proto::game::{PlayerPropChangeReasonNotify, PlayerPropNotify};
+    use open_shen_proto::{MessageKind, Packet};
 
     use super::*;
     use crate::basic::open_state::OpenStateId;
@@ -619,16 +619,8 @@ mod tests {
             .unwrap();
         assert_eq!(props[&PlayerProp::PlayerLevel.id()].val, 2);
         assert_eq!(props[&PlayerProp::PlayerExp.id()].val, 10);
-        let reasons: Vec<_> = sent
-            .iter()
-            .filter(|packet| packet.kind() == MessageKind::PlayerPropChangeReasonNotify)
-            .map(|packet| {
-                let notify = PlayerPropChangeReasonNotify::try_from(packet.clone()).unwrap();
-                (notify.prop_type, notify.reason, notify.cur_value)
-            })
-            .collect();
         assert_eq!(
-            reasons,
+            reasons(&sent),
             [
                 (
                     PlayerProp::PlayerLevel.id(),
@@ -654,6 +646,16 @@ mod tests {
         );
     }
 
+    fn reasons(sent: &[Packet]) -> Vec<(u32, PropChangeReason, f32)> {
+        sent.iter()
+            .filter(|packet| packet.kind() == MessageKind::PlayerPropChangeReasonNotify)
+            .map(|packet| {
+                let notify = PlayerPropChangeReasonNotify::try_from(packet.clone()).unwrap();
+                (notify.prop_type, notify.reason, notify.cur_value)
+            })
+            .collect()
+    }
+
     #[test]
     fn exp_past_a_quest_lock_waits_for_the_quest_then_levels_up_twice() {
         let mut harness = harness_at(25);
@@ -662,12 +664,30 @@ mod tests {
         let outcome = add_exp(&mut harness.world, player, gain, ActionReasonType::GM);
         assert_eq!(outcome.new_level, 25);
         assert_eq!(exp_of(&harness), i64::from(gain));
+        harness.settle();
+        harness.sent();
 
         harness.finish_quest(25001);
         open_state::recheck(&mut harness.world, player, CondKind::MainQuestFinished);
         assert_eq!(level(&harness.world, player), 27);
         assert_eq!(exp_of(&harness), 50);
         assert_eq!(world_level_of(&harness), (2, 2));
+        harness.settle();
+        assert_eq!(
+            reasons(&harness.sent()),
+            [
+                (
+                    PlayerProp::PlayerLevel.id(),
+                    PropChangeReason::FINISH_QUEST,
+                    27.0
+                ),
+                (
+                    PlayerProp::PlayerExp.id(),
+                    PropChangeReason::AVATAR_UPGRADE,
+                    50.0
+                ),
+            ]
+        );
     }
 
     #[test]
