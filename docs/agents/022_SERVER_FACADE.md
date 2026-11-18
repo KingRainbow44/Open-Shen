@@ -1290,3 +1290,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-18-2026] (13:11:45) From `feat/game-seam-login`: `all_in_one::stock_game` calls
   `open_shen_game::stock_registry()`, and the `game` feature pulls `open-shen-world-scene` and
   `open-shen-player-core` as optional dependencies, as the feature list above says.
+- [11-18-2026] (14:15:54) From 024's build: the merge in `all_in_one::edge` needed no change, as
+  `open_shen_sdk::start` now returns every client route with its own 404 fallback and dispatch's
+  router has none; `edge.rs` gained the end-to-end login test (shield login, granter login,
+  region list and cur region over TCP with `auto_create` on).

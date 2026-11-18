@@ -85,7 +85,8 @@ origin (`038_COMPOSE_DEPLOY`), the all-in-one merge of the two routers (`022_SER
   fields defaulted; a body that is not JSON at all answers the group's parameter error retcode
   with HTTP 200, because the client reads `retcode`, not the status (all three references do
   this).
-- Body limit 1 MiB on every route except the log sinks, 4 MiB (agent).
+- Body limit 1 MiB on every route (agent). The log sinks never read their body, so they need no
+  larger one.
 - **Outbound calls:** the GeoIP lookup below (one per login, cached), and 023's Turnstile check.
   Neither ever blocks a login: the lookup falls back, and only registration depends on Turnstile.
 - **Client address:** bootstrap's `HttpConfig::client_ip`, per 023's Client address rule (headers
@@ -137,18 +138,19 @@ src/open-shen-sdk/static/
 #[derive(Clone)]
 pub struct SdkState {
     pub accounts: Accounts,
-    pub key: Option<Arc<PasswordKey>>,
-    pub patch_config: Arc<str>,                 // the JSON body of /starlight/patchConfig
     pub config: Arc<SdkConfig>,
     pub stubs: Arc<StubSet>,
     pub announcements: Arc<Announcements>,
     pub geoip: Arc<GeoIp>,
-    pub turnstile: Option<Turnstile>,           // None while registration is closed
-    pub broker: Broker,                         // the history page asks the region's dbgate
-    pub unknown: Arc<Mutex<HashSet<String>>>,   // std lock; paths already warned about
+    pub patch_config: Option<Arc<str>>,   // the /starlight/patchConfig body; None: no server key
 }
 
-pub fn router(state: SdkState) -> axum::Router;
+impl SdkState {
+    pub fn load(config: Arc<SdkConfig>, accounts: Accounts, password: Option<&PasswordKey>,
+        client: reqwest::Client) -> Result<Self, StateError>;
+}
+
+pub fn router(state: SdkState) -> axum::Router;   // merged after 023's Register router
 
 /// "/mdk/shield/api/login" -> the hk4e_global and bare forms.
 pub(crate) const PREFIXES: [&str; 2] = ["/hk4e_global", ""];
@@ -160,9 +162,9 @@ pub(crate) fn prefixed(path: &str) -> [String; 2];
   (agent).
 - Request logging middleware: `debug!("{method} {path} -> {status} in {elapsed:?}")`; query
   strings are never logged (they carry tokens).
-- Fallback: 404 with an empty body, and `warn!("unhandled {method} {path}")` the first time each
-  path is seen (set capped at 1024 entries, then `debug!`), so the in-game sweep can read the
-  list of paths we miss straight from the log (agent).
+- Fallback: 404 with an empty body, and `info!("unhandled {method} {path}")` for every unknown
+  request, so the in-game sweep can read the list of paths we miss straight from the log (the
+  build task's ruling; no first-seen set).
 
 ### Envelope (`envelope.rs`)
 
@@ -241,16 +243,13 @@ flow stays omitted (32).
 pub struct DeviceId(String);
 impl DeviceId { pub fn parse(raw: &str) -> Option<Self>; }
 
-/// x-rpc-device_id, x-rpc-language, x-rpc-client_type, x-rpc-channel_id; all optional here.
-pub struct ClientHeaders {
-    pub device: Option<DeviceId>,
-    pub language: Option<String>,
-    pub client_type: Option<u32>,
-}
+impl DeviceId { pub fn from_headers(headers: &HeaderMap) -> Option<Self>; }
 ```
 
-Login handlers require `device` (absent or malformed: `NetworkAtRisk`, as Starlight does); every
-other handler ignores the headers.
+The shield and ma-passport logins require the header (absent, repeated or malformed: shield
+`NetworkAtRisk`, ma-passport `ParameterError`, as Starlight does); the granter login and every
+other handler ignore the headers. No handler reads `x-rpc-language` or `x-rpc-client_type`, so
+no `ClientHeaders` type was built (agent).
 
 ### Endpoint groups
 
@@ -382,8 +381,9 @@ the client to the password screen.
 #[derive(Serialize)]
 pub struct ShieldLoginData {
     pub account: ShieldAccount,
-    pub device_grant_required: bool,       // false for all four
-    pub safe_moblie_required: bool,        // the client's own spelling
+    pub device_grant_required: bool,       // false for all five
+    pub safe_moblie_required: bool,        // hk4e-api's spelling
+    pub safe_mobile_required: bool,        // AstaPS's and Starlight's; both sent (agent)
     pub realperson_required: bool,
     pub reactivate_required: bool,
     pub realname_operation: &'static str,  // "None"
@@ -401,7 +401,7 @@ pub struct ShieldAccount {
     // mobile, realname, identity_card, safe_mobile, facebook_name, google_name, twitter_name,
     // game_center_name, apple_name, sony_name, tap_name, steam_name, cx_name,
     // reactivate_ticket, device_grant_ticket, unmasked_email: all "", area_code "**",
-    // unmasked_email_type 0
+    // unmasked_email_type "0" (a string in hk4e-api and Starlight)
 }
 ```
 
@@ -438,7 +438,7 @@ pub struct GranterLoginRsp {
     pub combo_id: &'static str,            // "0" (agent; the references use unrelated constants)
     pub open_id: String,                   // account id
     pub combo_token: String,
-    pub data: String,                      // {"guest":false,"country_code":"<cc>"}
+    pub data: String,                      // {"guest":false,"country_code":"<cc>","is_new_register":false}
     pub heartbeat: bool,                   // false
     pub account_type: u8,                  // 1, a normal account as the client numbers it
     pub fatigue_remind: Option<()>,        // null
@@ -536,8 +536,10 @@ pub fn rsa_key_xml(key: &RsaPublicKey) -> String;
 pub fn patch_config_body(server: &RsaPublicKey, password: Option<&RsaPublicKey>) -> String;
 ```
 
-`load_config` loads `RsaKeys` from `crypto.keys_dir` for this body alone; sdk signs and decrypts
-nothing with the server key. Keys are public halves, so the route needs no authentication. A
+`SdkState::load` loads `RsaKeys` from `crypto.keys_dir` for this body alone; sdk signs and
+decrypts nothing with the server key. A keys directory without a server key logs `warn!` and
+the route answers 404, so the patch keeps its embedded copy (agent: failing start would break
+every sdk-only deployment that has no region keys). Keys are public halves, so the route needs no authentication. A
 patch that gets a 404 or a body that does not parse falls back to its embedded copy of the
 committed set (077). Changing the server's keys needs no patch rebuild.
 
@@ -607,17 +609,19 @@ is ignored. Without a pack it renders "Wish details are unavailable on this serv
 
 ```rust
 pub(crate) struct Stub {
-    pub methods: &'static [Method],
+    pub name: &'static str,               // the file name, static/<name>.json
+    pub body: &'static str,               // include_str!("../../static/<name>.json")
+    pub methods: MethodFilter,
     pub paths: &'static [&'static str],
     pub prefixed: bool,
-    pub body: &'static str,               // include_str!("../../static/<name>.json")
 }
 
 pub(crate) const STUBS: &[Stub];
 ```
 
-Bodies are plain JSON files authored for Open Shen from the field names the references use, served
-with `content-type: application/json`. Two stubs take values by string replacement of a
+Bodies are plain JSON files authored for Open Shen from the field names the references use, each
+the whole response body (envelope included, so the abtest and log sink shapes need no special
+case), served with `content-type: application/json`. Two stubs take values by string replacement of a
 placeholder in their file: `loadConfig` (`"disable_regist": {{disable_regist}}` from
 `sdk.registration`, filled once at start) and ma-passport getConfig (`"country_code":
 "{{country_code}}"`, filled per request from the country chain above) (agent).
@@ -651,17 +655,21 @@ Contents in one line each:
 
 - ma-passport getConfig: `ip` block with `country_code "{{country_code}}"`, empty white lists,
   `guardian_age_limit 0`, `disable_mmt false`, `show_birthday "false"`.
-- getSwitchStatus: `switch_status_map` with every entry `{ "enabled": false }`.
+- getSwitchStatus: `switch_status_map` with every entry `{ "enabled": false, "disabled_versions":
+  [] }` except `pwd_login_tab`, which is on so the password tab shows (agent).
 - loadConfig: `id`, `game_key "hk4e_global"`, `client "PC"`, `identity "I_IDENTITY"`,
   `guest false`, the placeholder, `scene "S_ACCOUNT"`, `name "Open Shen"`, every third-party and
   firebase flag off, empty `thirdparty` list.
 - granter getConfig: `protocol false`, `qr_enabled false`, `log_level "INFO"`,
   `announce_url ""`, `push_alias_type 0`, `disable_ysdk_guard true`,
-  `enable_announce_pic_popup false`, `app_name "Open Shen"`, empty `functional_switch_configs`.
+  `enable_announce_pic_popup false`, `app_name "Open Shen"`, `qr_enabled_apps` with `bbs` and
+  `cloud` false, `qr_app_icons` with empty strings, `qr_cloud_display_name ""`,
+  `enable_user_center false`, empty `functional_switch_configs`; no field is null.
 - compareProtocolVersion: `{ "modified": false, "protocol": null }`.
 - beforeVerify: `is_heartbeat_required`, `is_realname_required`, `is_guardian_required` all false.
-- combo box `sdk/combo`: `vals` with telemetry, h5 log and kibana switches `"false"`.
-- `sw/precache`: `vals { enable: "false", url: "" }`.
+- combo box `sdk/combo`: `vals` with every PC key Starlight and hk4e-api send, each a string
+  (`"true"`, `"false"`, a number, or JSON text), telemetry, h5 log and kibana off.
+- `sw/precache`: `data { data: { enable: "false", url: "" } }`, both references' shape.
 - guard `ping`: `{ stop: false, msg: "", interval: 80 }`; `ping2`: `{ interval: 300,
   banned: false, msg: null }`.
 - red dot: `[]`. postman: `{}`. agreements: `{ marketing_agreements: [] }`. operateAgreement:
@@ -759,8 +767,10 @@ None.
 
 ## Tests
 
-Unit tests (handlers called through `router(state)` with `tower::ServiceExt::oneshot`, in-memory
-SQLite, the test RSA key from 023):
+Pure functions are unit tests in their files; the handler tests call `router(state)` with
+`tower::ServiceExt::oneshot`, in-memory SQLite and the test RSA key from 023, in
+`tests/http.rs`, and the login sequence runs end to end over TCP on the all-in-one's merged
+listener (`src/open-shen/src/all_in_one/edge.rs`). Planned names, as built:
 
 - `envelope.rs`: `ok_envelope_serialises_retcode_message_and_data`,
   `fail_envelope_serialises_data_as_null`.
@@ -833,7 +843,7 @@ files:
   shop's top-up tab; both open empty without hanging.
 - [ ] **In-game:** configure one system and one activity entry with a banner file and a content
   file; the board shows both under their tabs with the banner, and opening one shows its content.
-- [ ] **In-game:** put an override `loadConfig.json` with another `name` in `sdk.static_dir`,
+- [ ] **In-game:** put an override `shield_load_config.json` with another `name` in `sdk.static_dir`,
   restart sdk; the client's login screen shows the new name.
 - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
   shows the looked-up country in the login answer, and the account row's `country` holds it.
@@ -886,22 +896,22 @@ files:
 
 ## Tasks
 
-- [ ] `envelope.rs` and `headers.rs` with their tests.
-- [ ] `mod.rs`: `router`, `prefixed`, logging middleware, fallback; tests first.
-- [ ] `static/*.json` and `stubs.rs` with `StubSet::load`; JSON validity and override tests
+- [x] `envelope.rs` and `headers.rs` with their tests.
+- [x] `mod.rs`: `router`, `prefixed`, logging middleware, fallback; tests first.
+- [x] `static/*.json` and `stubs.rs` with `StubSet::load`; JSON validity and override tests
   first.
-- [ ] `passport.rs`, `shield.rs`: handler tests with `todo!()` handlers, watch them fail,
+- [x] `passport.rs`, `shield.rs`: handler tests with `todo!()` handlers, watch them fail,
   implement against `Accounts`.
-- [ ] `geoip.rs`: `is_local` and `read_reply` tests, then the stub-server tests, then `GeoIp`.
-- [ ] `announce.rs`: `board_time` golden tests and board tests first, then the routes.
-- [ ] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
+- [x] `geoip.rs`: `is_local` and `read_reply` tests, then the stub-server tests, then `GeoIp`.
+- [x] `announce.rs`: `board_time` golden tests and board tests first, then the routes.
+- [x] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
 - [ ] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 029's
   `R.dbgate.gacha.list`).
 - [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
 - [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
   details route.
-- [ ] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
+- [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
   update the table above from its result.
 - [ ] Full gate from `rust.md`.
@@ -928,3 +938,14 @@ files:
 - [11-17-2026] (22:21:47) Post-merge cleanup: under 017's rule that each plan adds the rows it
   needs, `WeaponRow.rank_level` is this plan's to add (its own task); only `NameIndex::name` is
   still waited on from 017.
+- [11-18-2026] (14:15:54) Built everything but the wish pages (`gacha.rs`, the two pages,
+  `WeaponRow.rank_level`, `item_label`, `pack_path`), which wait for 063 and 029's
+  `R.dbgate.gacha.list`. The 7.2 client stopped at the title screen on 404s from granter
+  `getConfig` and `compareProtocolVersion`; both are stubs now, served on the standalone sdk and
+  on the all-in-one's merged listener beside dispatch. Changes from the design, all recorded
+  above: unknown paths log at `info!` every time (the build task's ruling), `ClientHeaders`
+  became `DeviceId` alone, stubs are named files holding the whole body, the patch config
+  answers 404 without a server key instead of failing start, the log sinks need no larger body
+  limit, shield sends both `safe_moblie_required` and `safe_mobile_required`, and
+  `AccountError::Banned` now carries the reason (023's type) so the ban answer can name it. The
+  endpoint sweep and every in-game check are recorded in `src/open-shen-sdk/INDEX.md`, not run.
