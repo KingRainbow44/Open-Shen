@@ -17,8 +17,8 @@ Sources of `open-shen-data`: `Store`, its two sqlx backends, row models, `DataEr
 - `postgres.rs`: `PgStore` connect options and the embedded Postgres migrator.
 - `rows.rs`: Row and write models, `DataVersion`, `OfflineOpSeq`, `OfflineOpRequestId`,
   `TokenKind`, `SaveOutcome`, `BAN_PERMANENT`.
-- `sql.rs`: `SqlStore<DB>`, every operation's SQL shared by both backends, column decoding into
-  `Corrupt`, the migration runner.
+- `sql.rs`: `SqlStore<DB>`, every operation's SQL shared by both backends (the Postgres offline
+  op append alone locks the trim mark row), column decoding into `Corrupt`, the migration runner.
 - `sqlite.rs`: `SqliteStore` connect options (WAL, busy timeout) and the embedded SQLite migrator.
 - `store.rs`: `Store` enum dispatching to a backend, `db_operation_seconds`, `db_errors_total` and
   `db_saves_total` metrics, save outcome logging.

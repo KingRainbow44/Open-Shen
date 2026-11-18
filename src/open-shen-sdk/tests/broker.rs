@@ -28,9 +28,13 @@ use tokio_util::sync::CancellationToken;
 
 const PASSWORD: &str = "correct horse";
 const WAIT: Duration = Duration::from_secs(5);
+const ADMIN: ServiceKind = ServiceKind::Admin;
+const DISPATCH: ServiceKind = ServiceKind::Dispatch;
+const GAME: ServiceKind = ServiceKind::Game;
+const GATE: ServiceKind = ServiceKind::Gate;
 
 struct Harness {
-    client: Broker,
+    bus: InProcessBus,
     accounts: Accounts,
     store: Arc<Store>,
     shutdown: CancellationToken,
@@ -61,9 +65,8 @@ async fn harness() -> Harness {
     let shutdown = CancellationToken::new();
     let mut served = JoinSet::new();
     served.spawn(serve(&server, services, shutdown.clone()).await.unwrap());
-    let dev = Scope::Region(Region::new("dev").unwrap());
     Harness {
-        client: broker(&bus, dev, ServiceKind::Gate),
+        bus,
         accounts,
         store,
         shutdown,
@@ -72,27 +75,38 @@ async fn harness() -> Harness {
 }
 
 impl Harness {
+    fn client(&self, kind: ServiceKind) -> Broker {
+        let scope = match kind.is_global() {
+            true => Scope::Global,
+            false => Scope::Region(Region::new("dev").unwrap()),
+        };
+        broker(&self.bus, scope, kind)
+    }
+
     async fn try_ask<Q: Message, R: Message>(
         &self,
+        caller: ServiceKind,
         rpc: &Rpc<Q, R>,
         request: &Q,
     ) -> Result<R, BrokerError> {
-        let route = self.client.route(rpc);
-        self.client
-            .request(&route, request, &Context::default())
-            .await
+        let client = self.client(caller);
+        let route = client.route(rpc);
+        client.request(&route, request, &Context::default()).await
     }
 
-    async fn ask<Q: Message, R: Message>(&self, rpc: &Rpc<Q, R>, request: &Q) -> R {
-        self.try_ask(rpc, request).await.unwrap()
+    async fn ask<Q: Message, R: Message>(
+        &self,
+        caller: ServiceKind,
+        rpc: &Rpc<Q, R>,
+        request: &Q,
+    ) -> R {
+        self.try_ask(caller, rpc, request).await.unwrap()
     }
 
     async fn watch<M: Message>(&self, topic: &Topic<M>) -> Subscription<M> {
-        let route = self.client.topic(topic);
-        self.client
-            .subscribe(&route, Delivery::Fanout)
-            .await
-            .unwrap()
+        let client = self.client(ServiceKind::Gate);
+        let route = client.topic(topic);
+        client.subscribe(&route, Delivery::Fanout).await.unwrap()
     }
 
     async fn create(&self, username: &str) -> AccountId {
@@ -171,7 +185,7 @@ async fn verify_token_over_the_broker_returns_the_account_with_its_permissions()
     let sdk = harness().await;
     let id = sdk.create("lumine").await;
     let combo = sdk.combo(id, "lumine", UnixMillis::now()).await;
-    let reply = sdk.ask(&sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
+    let reply = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
     assert_eq!(reply.retcode, Retcode::SUCC.0);
     let account = reply.account.unwrap();
     assert_eq!(
@@ -188,14 +202,18 @@ async fn verify_token_with_an_expired_or_foreign_combo_answers_token_error() {
     let id = sdk.create("lumine").await;
     let other = sdk.create("aether").await;
     let expired = sdk.combo(id, "lumine", UnixMillis(1_000)).await;
-    let reply = sdk.ask(&sdk::TOKEN_VERIFY, &verify(id, &expired)).await;
+    let reply = sdk
+        .ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &expired))
+        .await;
     assert_eq!(reply.retcode, Retcode::TOKEN_ERROR.0);
     assert!(reply.account.is_none());
     let live = sdk.combo(id, "lumine", UnixMillis::now()).await;
-    let reply = sdk.ask(&sdk::TOKEN_VERIFY, &verify(other, &live)).await;
+    let reply = sdk
+        .ask(GATE, &sdk::TOKEN_VERIFY, &verify(other, &live))
+        .await;
     assert_eq!(reply.retcode, Retcode::TOKEN_ERROR.0);
     let reply = sdk
-        .ask(&sdk::TOKEN_VERIFY, &verify(id, "not a token"))
+        .ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, "not a token"))
         .await;
     assert_eq!(reply.retcode, Retcode::TOKEN_ERROR.0);
 }
@@ -212,15 +230,15 @@ async fn get_account_by_username_returns_the_same_account_as_by_id() {
         key: Some(Key::Username("Lumine".into())),
         ..GetAccountReq::default()
     };
-    let by_id = sdk.ask(&sdk::ACCOUNT_GET, &by_id).await;
-    let by_name = sdk.ask(&sdk::ACCOUNT_GET, &by_name).await;
+    let by_id = sdk.ask(GAME, &sdk::ACCOUNT_GET, &by_id).await;
+    let by_name = sdk.ask(GAME, &sdk::ACCOUNT_GET, &by_name).await;
     assert_eq!(by_id.retcode, Retcode::SUCC.0);
     assert_eq!(by_id, by_name);
     let missing = GetAccountReq {
         key: Some(Key::AccountId(999)),
         ..GetAccountReq::default()
     };
-    let missing = sdk.ask(&sdk::ACCOUNT_GET, &missing).await;
+    let missing = sdk.ask(GAME, &sdk::ACCOUNT_GET, &missing).await;
     assert_eq!(missing.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
 }
 
@@ -228,8 +246,37 @@ async fn get_account_by_username_returns_the_same_account_as_by_id() {
 async fn get_account_without_a_key_answers_bad_request() {
     let sdk = harness().await;
     let no_key = GetAccountReq::default();
-    let no_key = sdk.try_ask(&sdk::ACCOUNT_GET, &no_key).await;
+    let no_key = sdk.try_ask(GAME, &sdk::ACCOUNT_GET, &no_key).await;
     assert_eq!(remote_status(no_key), FailStatus::BadRequest);
+}
+
+#[tokio::test]
+async fn an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request() {
+    let sdk = harness().await;
+    let id = sdk.create("lumine").await;
+    let ban = BanAccountReq {
+        account_id: id.0,
+        reason: "cheating".into(),
+        ..BanAccountReq::default()
+    };
+    let refused = sdk.try_ask(GAME, &sdk::ACCOUNT_BAN, &ban).await;
+    let Err(BrokerError::Remote { status, error, .. }) = refused else {
+        panic!("a game banned an account");
+    };
+    assert_eq!(
+        (status, error.as_str()),
+        (FailStatus::BadRequest, "game may not call account.ban")
+    );
+    let row = sdk.store.account_by_id(id).await.unwrap().unwrap();
+    assert_eq!(row.banned_until, None);
+    let verify = sdk
+        .try_ask(GAME, &sdk::TOKEN_VERIFY, &verify(id, "x"))
+        .await;
+    assert_eq!(remote_status(verify), FailStatus::BadRequest);
+    let append = sdk
+        .try_ask(GATE, &sdk::AUDIT_APPEND, &entry(0, "gate 1", 0))
+        .await;
+    assert_eq!(remote_status(append), FailStatus::BadRequest);
 }
 
 #[tokio::test]
@@ -242,10 +289,10 @@ async fn create_account_answers_fail_with_the_reason_for_a_taken_name() {
         permissions: "command.*".into(),
         ..CreateAccountReq::default()
     };
-    let created = sdk.ask(&sdk::ACCOUNT_CREATE, &request).await;
+    let created = sdk.ask(ADMIN, &sdk::ACCOUNT_CREATE, &request).await;
     assert_eq!(created.retcode, Retcode::SUCC.0);
     assert_eq!(created.account.unwrap().permissions, "command.*");
-    let taken = sdk.ask(&sdk::ACCOUNT_CREATE, &request).await;
+    let taken = sdk.ask(ADMIN, &sdk::ACCOUNT_CREATE, &request).await;
     assert_eq!(taken.retcode, Retcode::FAIL.0);
     assert_eq!(taken.reason, "username is taken");
     let defaults = CreateAccountReq {
@@ -253,7 +300,7 @@ async fn create_account_answers_fail_with_the_reason_for_a_taken_name() {
         password: PASSWORD.into(),
         ..CreateAccountReq::default()
     };
-    let defaults = sdk.ask(&sdk::ACCOUNT_CREATE, &defaults).await;
+    let defaults = sdk.ask(ADMIN, &sdk::ACCOUNT_CREATE, &defaults).await;
     assert_eq!(defaults.account.unwrap().permissions, "player.*");
 }
 
@@ -269,7 +316,7 @@ async fn banning_an_online_account_publishes_account_changed_with_banned() {
         reason: "cheating".into(),
         ..BanAccountReq::default()
     };
-    let banned = sdk.ask(&sdk::ACCOUNT_BAN, &request).await;
+    let banned = sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &request).await;
     assert_eq!(banned.retcode, Retcode::SUCC.0);
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::BANNED);
@@ -277,9 +324,9 @@ async fn banning_an_online_account_publishes_account_changed_with_banned() {
     assert_eq!(info.account_id, id.0);
     assert_eq!(info.banned_until_ms, u64::MAX);
     assert_eq!(info.ban_reason, "cheating");
-    let verified = sdk.ask(&sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
+    let verified = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
     assert_eq!(verified.retcode, Retcode::TOKEN_ERROR.0);
-    let unbanned = sdk.ask(&sdk::ACCOUNT_UNBAN, &account(id)).await;
+    let unbanned = sdk.ask(ADMIN, &sdk::ACCOUNT_UNBAN, &account(id)).await;
     assert_eq!(unbanned.account.unwrap().banned_until_ms, 0);
 }
 
@@ -293,7 +340,7 @@ async fn a_ban_whose_end_has_passed_answers_fail_with_its_reason() {
         reason: "cheating".into(),
         ..BanAccountReq::default()
     };
-    let reply = sdk.ask(&sdk::ACCOUNT_BAN, &request).await;
+    let reply = sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &request).await;
     assert_eq!(reply.retcode, Retcode::FAIL.0);
     assert_eq!(reply.reason, "the ban's end has already passed");
     let missing = BanAccountReq {
@@ -301,7 +348,7 @@ async fn a_ban_whose_end_has_passed_answers_fail_with_its_reason() {
         until_ms: UnixMillis::now().0 + 60_000,
         ..request
     };
-    let missing = sdk.ask(&sdk::ACCOUNT_BAN, &missing).await;
+    let missing = sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &missing).await;
     assert_eq!(missing.retcode, Retcode::ACCOUNT_NOT_EXIST.0);
     assert_eq!(missing.reason, "");
 }
@@ -311,7 +358,7 @@ async fn a_deleted_account_is_refused_and_reactivation_restores_it() {
     let sdk = harness().await;
     let id = sdk.create("lumine").await;
     let mut changes = sdk.watch(&sdk::ACCOUNT_CHANGED).await;
-    let deleted = sdk.ask(&sdk::ACCOUNT_DELETE, &account(id)).await;
+    let deleted = sdk.ask(ADMIN, &sdk::ACCOUNT_DELETE, &account(id)).await;
     assert_eq!(deleted.retcode, Retcode::SUCC.0);
     assert_ne!(deleted.account.unwrap().deleted_at_ms, 0);
     assert_eq!(next(&mut changes).await.change, AccountChange::DELETED);
@@ -320,7 +367,7 @@ async fn a_deleted_account_is_refused_and_reactivation_restores_it() {
     let now = UnixMillis::now();
     let login = sdk.accounts.login_password("lumine", password, client, now);
     assert!(login.await.is_err());
-    let restored = sdk.ask(&sdk::ACCOUNT_REACTIVATE, &account(id)).await;
+    let restored = sdk.ask(ADMIN, &sdk::ACCOUNT_REACTIVATE, &account(id)).await;
     assert_eq!(restored.retcode, Retcode::SUCC.0);
     assert_eq!(restored.account.unwrap().deleted_at_ms, 0);
 }
@@ -335,7 +382,9 @@ async fn setting_permissions_publishes_account_changed() {
         permissions: "command.*".into(),
         ..SetPermissionsReq::default()
     };
-    let reply = sdk.ask(&sdk::ACCOUNT_SET_PERMISSIONS, &request).await;
+    let reply = sdk
+        .ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &request)
+        .await;
     assert_eq!(reply.retcode, Retcode::SUCC.0);
     let changed = next(&mut changes).await;
     assert_eq!(changed.change, AccountChange::PERMISSIONS);
@@ -344,7 +393,7 @@ async fn setting_permissions_publishes_account_changed() {
         permissions: "Not A Node".into(),
         ..request
     };
-    let bad = sdk.ask(&sdk::ACCOUNT_SET_PERMISSIONS, &bad).await;
+    let bad = sdk.ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &bad).await;
     assert_eq!(bad.retcode, Retcode::FAIL.0);
 }
 
@@ -358,13 +407,16 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         permissions: "command.*".into(),
         ..SetPermissionsReq::default()
     };
-    sdk.ask(&sdk::ACCOUNT_SET_PERMISSIONS, &request).await;
+    sdk.ask(ADMIN, &sdk::ACCOUNT_SET_PERMISSIONS, &request)
+        .await;
     let replace = ReplacePermissionsReq {
         from: "player.*".into(),
         to: "player.*,command.give".into(),
         ..ReplacePermissionsReq::default()
     };
-    let reply = sdk.ask(&sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace).await;
+    let reply = sdk
+        .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
+        .await;
     assert_eq!((reply.retcode, reply.changed), (Retcode::SUCC.0, 1));
     let moved = sdk.store.account_by_id(moved).await.unwrap().unwrap();
     assert!(moved.permissions.to_db_string().contains("command.give"));
@@ -372,7 +424,9 @@ async fn replace_permissions_changes_only_accounts_holding_the_old_set() {
         to: "Not A Node".into(),
         ..replace
     };
-    let bad = sdk.ask(&sdk::ACCOUNT_REPLACE_PERMISSIONS, &bad).await;
+    let bad = sdk
+        .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &bad)
+        .await;
     assert_eq!((bad.retcode, bad.changed), (Retcode::FAIL.0, 0));
 }
 
@@ -386,14 +440,14 @@ async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
         region: "dev".into(),
         ..IssueAuthkeyReq::default()
     };
-    let issued = sdk.ask(&sdk::AUTHKEY_ISSUE, &issue).await;
+    let issued = sdk.ask(GAME, &sdk::AUTHKEY_ISSUE, &issue).await;
     assert_eq!(issued.retcode, Retcode::SUCC.0);
     assert!(issued.expires_at_ms > UnixMillis::now().0);
     let request = VerifyAuthkeyReq {
         authkey: issued.authkey,
         ..VerifyAuthkeyReq::default()
     };
-    let owner = sdk.ask(&sdk::AUTHKEY_VERIFY, &request).await;
+    let owner = sdk.ask(GAME, &sdk::AUTHKEY_VERIFY, &request).await;
     assert_eq!(owner.retcode, Retcode::SUCC.0);
     assert_eq!((owner.account_id, owner.uid), (id.0, 100_000_001));
     assert_eq!(owner.region, "dev");
@@ -401,13 +455,13 @@ async fn an_issued_authkey_verifies_to_its_account_uid_and_region() {
         authkey: "dev.100000001.not-an-authkey".into(),
         ..VerifyAuthkeyReq::default()
     };
-    let forged = sdk.ask(&sdk::AUTHKEY_VERIFY, &forged).await;
+    let forged = sdk.ask(GAME, &sdk::AUTHKEY_VERIFY, &forged).await;
     assert_eq!(forged.retcode, Retcode::TOKEN_ERROR.0);
     let global = IssueAuthkeyReq {
         region: "global".into(),
         ..issue
     };
-    let global = sdk.ask(&sdk::AUTHKEY_ISSUE, &global).await;
+    let global = sdk.ask(GAME, &sdk::AUTHKEY_ISSUE, &global).await;
     assert_eq!(global.retcode, Retcode::FAIL.0);
 }
 
@@ -417,7 +471,7 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
     let window = r#"{"begin":1763300000,"end":1763303600}"#;
     for request in [put("maintenance/dev", window), put("other", "1")] {
-        let reply = sdk.ask(&sdk::SETTING_PUT, &request).await;
+        let reply = sdk.ask(ADMIN, &sdk::SETTING_PUT, &request).await;
         assert_eq!(reply.retcode, Retcode::SUCC.0);
     }
     let changed = next(&mut changes).await.setting.unwrap();
@@ -430,12 +484,12 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
         prefix: "maintenance/".into(),
         ..ListSettingsReq::default()
     };
-    let listed = sdk.ask(&sdk::SETTING_LIST, &list).await;
+    let listed = sdk.ask(DISPATCH, &sdk::SETTING_LIST, &list).await;
     assert_eq!(listed.retcode, Retcode::SUCC.0);
     assert_eq!(listed.settings.len(), 1);
     assert_eq!(listed.settings[0], changed);
     let every = sdk
-        .ask(&sdk::SETTING_LIST, &ListSettingsReq::default())
+        .ask(DISPATCH, &sdk::SETTING_LIST, &ListSettingsReq::default())
         .await;
     assert_eq!(every.settings.len(), 2);
 }
@@ -443,11 +497,11 @@ async fn a_setting_put_is_listed_by_prefix_and_published_as_changed() {
 #[tokio::test]
 async fn an_empty_setting_value_deletes_it() {
     let sdk = harness().await;
-    sdk.ask(&sdk::SETTING_PUT, &put("maintenance/dev", "{}"))
+    sdk.ask(ADMIN, &sdk::SETTING_PUT, &put("maintenance/dev", "{}"))
         .await;
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
     let reply = sdk
-        .ask(&sdk::SETTING_PUT, &put("maintenance/dev", ""))
+        .ask(ADMIN, &sdk::SETTING_PUT, &put("maintenance/dev", ""))
         .await;
     assert_eq!(reply.retcode, Retcode::SUCC.0);
     let changed = next(&mut changes).await.setting.unwrap();
@@ -456,7 +510,7 @@ async fn an_empty_setting_value_deletes_it() {
         ("maintenance/dev", "")
     );
     let listed = sdk
-        .ask(&sdk::SETTING_LIST, &ListSettingsReq::default())
+        .ask(DISPATCH, &sdk::SETTING_LIST, &ListSettingsReq::default())
         .await;
     assert!(listed.settings.is_empty());
 }
@@ -469,11 +523,11 @@ async fn a_setting_with_a_bad_key_or_value_answers_fail() {
         put("maintenance/dev", "{not json"),
         put("maintenance/dev", &format!("\"{}\"", "a".repeat(16 * 1024))),
     ] {
-        let reply = sdk.ask(&sdk::SETTING_PUT, &request).await;
+        let reply = sdk.ask(ADMIN, &sdk::SETTING_PUT, &request).await;
         assert_eq!(reply.retcode, Retcode::FAIL.0, "{}", request.key);
     }
     let listed = sdk
-        .ask(&sdk::SETTING_LIST, &ListSettingsReq::default())
+        .ask(DISPATCH, &sdk::SETTING_LIST, &ListSettingsReq::default())
         .await;
     assert!(listed.settings.is_empty());
 }
@@ -487,13 +541,15 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
         entry(3_000, "console 1", 100_000_002),
         entry(4_000, "console 1", 0),
     ] {
-        let reply = sdk.ask(&sdk::AUDIT_APPEND, &request).await;
+        let reply = sdk.ask(GAME, &sdk::AUDIT_APPEND, &request).await;
         assert_eq!(reply.retcode, Retcode::SUCC.0);
     }
     let at = |reply: &open_shen_transport::proto::ListAuditRsp| -> Vec<u64> {
         reply.entries.iter().map(|entry| entry.at_ms).collect()
     };
-    let every = sdk.ask(&sdk::AUDIT_LIST, &ListAuditReq::default()).await;
+    let every = sdk
+        .ask(ADMIN, &sdk::AUDIT_LIST, &ListAuditReq::default())
+        .await;
     assert_eq!(at(&every), [4_000, 3_000, 2_000, 1_000]);
     assert_eq!(every.entries[3].target_uid, 0);
     assert_ne!(every.entries[0].id, 0);
@@ -504,13 +560,13 @@ async fn audit_entries_list_newest_first_with_the_filters_applied() {
         target_uid: 100_000_002,
         ..ListAuditReq::default()
     };
-    let filtered = sdk.ask(&sdk::AUDIT_LIST, &filtered).await;
+    let filtered = sdk.ask(ADMIN, &sdk::AUDIT_LIST, &filtered).await;
     assert_eq!(at(&filtered), [3_000]);
     let limited = ListAuditReq {
         limit: 2,
         ..ListAuditReq::default()
     };
-    let limited = sdk.ask(&sdk::AUDIT_LIST, &limited).await;
+    let limited = sdk.ask(ADMIN, &sdk::AUDIT_LIST, &limited).await;
     assert_eq!(at(&limited), [4_000, 3_000]);
 }
 
@@ -519,7 +575,7 @@ async fn a_store_failure_answers_internal_without_the_store_error() {
     let sdk = harness().await;
     sdk.store.close().await;
     let request = verify(AccountId(1), &"a".repeat(32));
-    match sdk.try_ask(&sdk::TOKEN_VERIFY, &request).await {
+    match sdk.try_ask(GATE, &sdk::TOKEN_VERIFY, &request).await {
         Err(BrokerError::Remote { status, error, .. }) => {
             assert_eq!(status, FailStatus::Internal);
             assert_eq!(error, "sdk internal error");
@@ -554,7 +610,9 @@ async fn a_bulk_replace_over_1024_accounts_publishes_every_change() {
         to: "command.*".into(),
         ..ReplacePermissionsReq::default()
     };
-    let reply = sdk.ask(&sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace).await;
+    let reply = sdk
+        .ask(ADMIN, &sdk::ACCOUNT_REPLACE_PERMISSIONS, &replace)
+        .await;
     assert_eq!(reply.changed, count);
     for _ in 0..count {
         let changed = next(&mut changes).await;
@@ -573,14 +631,14 @@ async fn a_banned_account_is_refused_an_authkey_with_account_freeze() {
         reason: "cheating".into(),
         ..BanAccountReq::default()
     };
-    sdk.ask(&sdk::ACCOUNT_BAN, &ban).await;
+    sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &ban).await;
     let issue = IssueAuthkeyReq {
         account_id: id.0,
         uid: 100_000_001,
         region: "dev".into(),
         ..IssueAuthkeyReq::default()
     };
-    let refused = sdk.ask(&sdk::AUTHKEY_ISSUE, &issue).await;
+    let refused = sdk.ask(GAME, &sdk::AUTHKEY_ISSUE, &issue).await;
     assert_eq!(refused.retcode, Retcode::ACCOUNT_FREEZE.0);
     assert!(refused.authkey.is_empty());
 }
@@ -590,10 +648,10 @@ async fn deleting_a_missing_setting_publishes_nothing() {
     let sdk = harness().await;
     let mut changes = sdk.watch(&sdk::SETTING_CHANGED).await;
     let reply = sdk
-        .ask(&sdk::SETTING_PUT, &put("maintenance/dev", ""))
+        .ask(ADMIN, &sdk::SETTING_PUT, &put("maintenance/dev", ""))
         .await;
     assert_eq!(reply.retcode, Retcode::SUCC.0);
-    sdk.ask(&sdk::SETTING_PUT, &put("other", "1")).await;
+    sdk.ask(ADMIN, &sdk::SETTING_PUT, &put("other", "1")).await;
     assert_eq!(next(&mut changes).await.setting.unwrap().key, "other");
 }
 
@@ -601,9 +659,11 @@ async fn deleting_a_missing_setting_publishes_nothing() {
 async fn an_audit_append_without_an_entry_answers_bad_request() {
     let sdk = harness().await;
     let empty = AppendAuditReq::default();
-    let empty = sdk.try_ask(&sdk::AUDIT_APPEND, &empty).await;
+    let empty = sdk.try_ask(GAME, &sdk::AUDIT_APPEND, &empty).await;
     assert_eq!(remote_status(empty), FailStatus::BadRequest);
-    let listed = sdk.ask(&sdk::AUDIT_LIST, &ListAuditReq::default()).await;
+    let listed = sdk
+        .ask(ADMIN, &sdk::AUDIT_LIST, &ListAuditReq::default())
+        .await;
     assert!(listed.entries.is_empty());
 }
 
@@ -613,11 +673,13 @@ async fn an_audit_entry_at_0_or_in_the_future_is_stamped_with_sdks_clock() {
     let before = UnixMillis::now().0;
     let future = before + 24 * 60 * 60 * 1000;
     for at_ms in [0, future] {
-        sdk.ask(&sdk::AUDIT_APPEND, &entry(at_ms, "console 1", 0))
+        sdk.ask(GAME, &sdk::AUDIT_APPEND, &entry(at_ms, "console 1", 0))
             .await;
     }
     let after = UnixMillis::now().0;
-    let listed = sdk.ask(&sdk::AUDIT_LIST, &ListAuditReq::default()).await;
+    let listed = sdk
+        .ask(ADMIN, &sdk::AUDIT_LIST, &ListAuditReq::default())
+        .await;
     assert_eq!(listed.entries.len(), 2);
     for entry in listed.entries {
         assert!((before..=after).contains(&entry.at_ms), "{}", entry.at_ms);

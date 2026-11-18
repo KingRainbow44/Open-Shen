@@ -339,7 +339,10 @@ suite!(
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
     ],
-    postgres_only: [concurrent_connects_to_a_fresh_database_all_migrate_it],
+    postgres_only: [
+        concurrent_connects_to_a_fresh_database_all_migrate_it,
+        an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
+    ],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -1476,7 +1479,7 @@ const APPEND_ON_MARK_POSTGRES: &str = "CREATE FUNCTION append_on_mark() RETURNS 
     LANGUAGE plpgsql AS $$ BEGIN \
     INSERT INTO offline_op (uid, seq, kind, payload, created_at) \
     VALUES (NEW.uid, NEW.seq + 1, 1, '', 1); RETURN NULL; END $$; \
-    CREATE TRIGGER append_on_mark AFTER INSERT ON offline_op_trimmed \
+    CREATE TRIGGER append_on_mark AFTER INSERT OR UPDATE ON offline_op_trimmed \
     FOR EACH ROW EXECUTE FUNCTION append_on_mark()";
 
 /// Stands in for an append that commits between a purge's mark and its delete.
@@ -1488,6 +1491,164 @@ async fn append_on_mark(db: &TestDb) {
         #[cfg(not(feature = "postgres"))]
         Backend::Postgres => unreachable!("postgres tests need the postgres feature"),
     }
+}
+
+/// Holds a kind 99 append after it picked its seq, until the test frees advisory lock (7, 1).
+#[cfg(feature = "postgres")]
+const STALL_APPEND: &str = "CREATE FUNCTION stall_append() RETURNS trigger \
+    LANGUAGE plpgsql AS $$ BEGIN IF NEW.kind = 99 THEN \
+    PERFORM pg_advisory_lock(7, 1); PERFORM pg_advisory_unlock(7, 1); END IF; \
+    RETURN NEW; END $$; \
+    CREATE TRIGGER stall_append BEFORE INSERT ON offline_op \
+    FOR EACH ROW EXECUTE FUNCTION stall_append()";
+/// While `stall_mark_on` has a row, holds an append's mark upsert on advisory lock (7, 2).
+#[cfg(feature = "postgres")]
+const STALL_MARK: &str = "CREATE TABLE stall_mark_on (); \
+    CREATE FUNCTION stall_mark() RETURNS trigger \
+    LANGUAGE plpgsql AS $$ BEGIN IF EXISTS (SELECT FROM stall_mark_on) THEN \
+    PERFORM pg_advisory_lock(7, 2); PERFORM pg_advisory_unlock(7, 2); END IF; \
+    RETURN NEW; END $$; \
+    CREATE TRIGGER stall_mark BEFORE INSERT ON offline_op_trimmed \
+    FOR EACH ROW EXECUTE FUNCTION stall_mark()";
+#[cfg(feature = "postgres")]
+const WAITING_PID: &str = "SELECT pid FROM pg_locks WHERE locktype = 'advisory' \
+    AND NOT granted AND classid = 7 AND objid::bigint = $1 AND objsubid = 2";
+#[cfg(feature = "postgres")]
+const BLOCKED_BY: &str =
+    "SELECT COUNT(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))";
+#[cfg(feature = "postgres")]
+const POLL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[cfg(feature = "postgres")]
+type AppendTask = tokio::task::JoinHandle<OfflineOpSeq>;
+
+#[cfg(feature = "postgres")]
+async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &TestDb) {
+    use sqlx::Connection;
+
+    let store = Arc::new(db.store().await);
+    let earlier = Uid(FIRST_UID.0 + 1);
+    let fresh = Uid(FIRST_UID.0 + 2);
+    append_ops(&store, FIRST_UID, 1).await;
+    append_ops(&store, earlier, 2).await;
+    let trim = store.trim_offline_ops(earlier, OfflineOpSeq(1), &[], UnixMillis(1));
+    trim.await.unwrap();
+    db.run(STALL_APPEND).await;
+    db.run(STALL_MARK).await;
+    let mut gate = sqlx::PgConnection::connect(&db.url).await.unwrap();
+    // A uid's first op, then one with only the zero mark an append leaves, then a real trim mark.
+    for uid in [fresh, FIRST_UID, earlier] {
+        let (stalled, raced) = race_an_append_and_its_trim(&store, &mut gate, uid).await;
+        assert_ne!(stalled, raced, "uid {uid:?}");
+    }
+    let late = Uid(FIRST_UID.0 + 3);
+    let (trimmed, late_seq) = append_after_an_append_and_its_trim(&store, &mut gate, late).await;
+    assert!(
+        late_seq > trimmed,
+        "{late_seq:?} reissued a seq up to {trimmed:?}"
+    );
+}
+
+/// Spawns an append of `kind`; kind 99 stalls on advisory lock (7, 1) after picking its seq.
+#[cfg(feature = "postgres")]
+fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
+    let store = Arc::clone(store);
+    tokio::spawn(async move {
+        let appended = store.append_offline_op(uid, None, kind, b"", UnixMillis(2));
+        appended.await.unwrap().0
+    })
+}
+
+/// The pid waiting on advisory lock (7, `objid`); panics if `append` ends without waiting.
+#[cfg(feature = "postgres")]
+async fn waiting_on(gate: &mut sqlx::PgConnection, objid: i64, append: &mut AppendTask) -> i32 {
+    let poll = async {
+        loop {
+            let pid = sqlx::query_scalar(WAITING_PID)
+                .bind(objid)
+                .fetch_optional(&mut *gate);
+            if let Some(pid) = pid.await.unwrap() {
+                return Some(pid);
+            }
+            if append.is_finished() {
+                return None;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let waiting = tokio::time::timeout(POLL_DEADLINE, poll).await;
+    match waiting.unwrap_or_else(|_| panic!("no append waited on advisory lock (7, {objid})")) {
+        Some(pid) => pid,
+        None => {
+            let seq = append.await.unwrap();
+            panic!("append took {seq:?} without waiting on advisory lock (7, {objid})")
+        }
+    }
+}
+
+#[cfg(feature = "postgres")]
+async fn on_gate(gate: &mut sqlx::PgConnection, statement: &'static str) {
+    sqlx::query(statement).execute(gate).await.unwrap();
+}
+
+/// The stalled append's seq, then the racer's, which the trim removed if the racer won.
+#[cfg(feature = "postgres")]
+async fn race_an_append_and_its_trim(
+    store: &Arc<Store>,
+    gate: &mut sqlx::PgConnection,
+    uid: Uid,
+) -> (OfflineOpSeq, OfflineOpSeq) {
+    on_gate(gate, "SELECT pg_advisory_lock(7, 1)").await;
+    let mut stalled = spawn_append(store, uid, 99);
+    let stalled_pid = waiting_on(gate, 1, &mut stalled).await;
+    let racer = spawn_append(store, uid, 1);
+    let poll = async {
+        loop {
+            let blocked = sqlx::query_scalar::<_, i64>(BLOCKED_BY).bind(stalled_pid);
+            if racer.is_finished() || blocked.fetch_one(&mut *gate).await.unwrap() > 0 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let polled = tokio::time::timeout(POLL_DEADLINE, poll).await;
+    polled.expect("the racing append neither finished nor waited on the stalled one");
+    // Unlocked, the racer commits under the stalled append's snapshot and is trimmed away.
+    let raced = if racer.is_finished() {
+        let raced = racer.await.unwrap();
+        let trim = store.trim_offline_ops(uid, raced, &[], UnixMillis(3));
+        trim.await.unwrap();
+        on_gate(gate, "SELECT pg_advisory_unlock(7, 1)").await;
+        raced
+    } else {
+        on_gate(gate, "SELECT pg_advisory_unlock(7, 1)").await;
+        racer.await.unwrap()
+    };
+    (stalled.await.unwrap(), raced)
+}
+
+/// The trimmed seq, then that of an append whose snapshot predates both its append and its trim.
+#[cfg(feature = "postgres")]
+async fn append_after_an_append_and_its_trim(
+    store: &Arc<Store>,
+    gate: &mut sqlx::PgConnection,
+    uid: Uid,
+) -> (OfflineOpSeq, OfflineOpSeq) {
+    on_gate(gate, "SELECT pg_advisory_lock(7, 1)").await;
+    on_gate(gate, "SELECT pg_advisory_lock(7, 2)").await;
+    let mut stalled = spawn_append(store, uid, 99);
+    waiting_on(gate, 1, &mut stalled).await;
+    on_gate(gate, "INSERT INTO stall_mark_on DEFAULT VALUES").await;
+    // Held in its mark upsert's trigger: its snapshot is taken, its mark row not yet locked.
+    let mut late = spawn_append(store, uid, 1);
+    waiting_on(gate, 2, &mut late).await;
+    on_gate(gate, "SELECT pg_advisory_unlock(7, 1)").await;
+    let trimmed = stalled.await.unwrap();
+    on_gate(gate, "DELETE FROM stall_mark_on").await;
+    let trim = store.trim_offline_ops(uid, trimmed, &[], UnixMillis(3));
+    trim.await.unwrap();
+    on_gate(gate, "SELECT pg_advisory_unlock(7, 2)").await;
+    (trimmed, late.await.unwrap())
 }
 
 async fn a_purge_never_deletes_an_op_appended_after_its_mark(db: &TestDb) {

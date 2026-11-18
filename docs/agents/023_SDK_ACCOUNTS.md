@@ -660,6 +660,15 @@ denying a node or a subtree (`*,-admin.*` is everything except admin), stored wi
 `sdk` serves every rpc with `Delivery::Queue(sdk)`; instances share the database and hold no
 state of their own, so any instance answers.
 
+Each rpc answers only the service kinds 011's caller column names for it (human): `token.verify`
+gate; `account.get` game and admin; `authkey.issue` game; `authkey.verify` game and sdk;
+`setting.list` dispatch and admin; `audit.append` admin and game; every other rpc admin alone. Any
+other kind is refused before the handler runs with `FailStatus::BadRequest` and the text
+`"<kind> may not call <operation>"` (for example `game may not call account.ban`), logged at
+`warn!`, exactly as dbgate refuses (029). The kind is the sender identity the broker carries.
+Whether `account.set_permissions` and `account.replace_permissions` also take game is open (see
+Open questions).
+
 ```proto
 syntax = "proto3";
 package open_shen.transport;
@@ -1166,6 +1175,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `sdk_registers_with_the_node_of_each_configured_region` (fake nodes on the in-process broker)
 - `a_second_changes_call_gets_none_and_leaves_the_first_receiver_fed`
 - `get_account_without_a_key_answers_bad_request`
+- `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`
 - `create_account_answers_fail_with_the_reason_for_a_taken_name`
 - `a_ban_whose_end_has_passed_answers_fail_with_its_reason`
 - `a_setting_with_a_bad_key_or_value_answers_fail`
@@ -1179,8 +1189,8 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `start_leaves_healthz_out_and_run_serves_it`
 - `a_superseded_sdk_ends_once_its_listeners_have_stopped_and_leaves_shutdown_alone`
 
-In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod.rs` and
-`src/http/register.rs`:
+In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod.rs`,
+`src/http/register.rs` and `src/broker.rs`:
 
 - [ ] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name and
   password; the client passes the login screen, and the sdk log shows `auto-created account`.
@@ -1204,6 +1214,8 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   disconnected within a second and cannot log in again.
 - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it
   and log in; the avatar spawns where it stood.
+- [ ] **In-game:** log in on an existing account with every server up; the avatar reaches the
+  world, so gate's token verify and game's account lookup pass the caller check.
 
 ## References
 
@@ -1257,6 +1269,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - [x] `client_ip` and the `[sdk.http]` struct moved to `open-shen-bootstrap` as `HttpConfig`,
   the registration limiter as `AddressLimiter` (025's question 4).
 - [x] `run` merges `health()`; `start` leaves it out (with `start`).
+- [x] Caller kind check on every `G.sdk.*` rpc (human answer); integration test first.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -1264,10 +1277,6 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze` cannot pass through
   `Accounts::ban`, which revokes the combo token first, so verify answers `TOKEN_ERROR`. The test
   bans through the store (a ban racing a combo issue). Keep that, or change the design?
-- Should sdk refuse a `G.sdk.*` rpc from a service kind outside 011's caller column? Recommended:
-  yes, answer `FailStatus::BadRequest` naming the kind, as dbgate does, so a game cannot ban,
-  create accounts or write the audit. Alternative: trust every broker peer, as built today, and
-  leave the guard to the broker's credentials (038).
 - How many `G.sdk.*` rpcs may sdk answer at once? Built: `MAX_IN_FLIGHT` (32) for
   `G.sdk.token.verify` and another 32 shared by every other rpc, so writes waiting on a lock cannot
   starve logins. Past the bound a request waits in its subscription buffer
@@ -1280,6 +1289,13 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   instance's own clock; `AccountInfo` has no version. Recommended: add an `updated_at_ms` (or a
   version the store bumps) to `AccountInfo` and have 025, 027, 031 and 034 drop a notify older
   than what they hold. Alternative: document that sdk runs as a single instance.
+- Should `G.sdk.account.set_permissions` and `G.sdk.account.replace_permissions` also accept
+  game? 011's caller column says admin alone, but 034's chat and stdin `permission` command and
+  035's `R.game.{id}.admin.run` run `AdminRouter::set_permissions` and `replace_permissions` inside
+  the game (035's grant guard, 034's Depends on), so the sender kind is game and the caller check
+  refuses every in-game `permission` command with `game may not call account.set_permissions`.
+  Recommended: yes, add game to both rows of 011 and to the caller rule above, and use
+  `GAME_OR_ADMIN` for both listeners. Built: admin alone, as 011 says.
 
 ## Progress
 
@@ -1458,3 +1474,14 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   beside `until`, so the sdk login answers can show it; `Accounts` gained the crate-only
   `has_password_key` and `reveal` for ma-passport's encrypted `account` field, and `start` builds
   one `reqwest::Client` shared by Turnstile and 024's GeoIP lookup.
+- [11-18-2026] (17:06:29) Human answer on caller kinds applied: every `G.sdk.*` rpc refuses a
+  kind outside 011's caller column with `FailStatus::BadRequest` and `"<kind> may not call
+  <operation>"`, as dbgate does (Broker operations), so the earlier "not built" caller kind
+  checks are built and the open question is gone. `Listeners::add` takes the operation name and
+  its kinds. The broker tests now ask as the kind each rpc allows (gate, game, dispatch or admin)
+  in place of one gate client. `an_rpc_from_a_kind_outside_its_caller_column_is_refused_with_bad_request`
+  was seen failing first (a game's ban went through). One new in-game check on `src/broker.rs`.
+  Full gate run on the whole workspace: fmt, clippy and test passed.
+- [11-18-2026] (17:21:18) Review fix: 011's caller column gives `account.set_permissions` and
+  `account.replace_permissions` to admin alone, while 034 and 035 send them from the game, so the
+  conflict is a new open question; the listeners keep admin alone until it is answered.

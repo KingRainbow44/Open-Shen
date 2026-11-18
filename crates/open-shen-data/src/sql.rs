@@ -153,6 +153,15 @@ const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op \
     FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
     COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
     FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
+// Postgres: the upsert locks the trim mark row, even a missing one, and reads its latest seq.
+const APPEND_OFFLINE_OP_LOCKED: &str = "WITH mark AS \
+    (INSERT INTO offline_op_trimmed (uid, seq) VALUES ($1, 0) \
+    ON CONFLICT (uid) DO UPDATE SET seq = offline_op_trimmed.seq RETURNING seq) \
+    INSERT INTO offline_op (uid, seq, kind, payload, created_at, request_id) \
+    SELECT $1, CASE WHEN live > trimmed THEN live ELSE trimmed END + 1, $2, $3, $4, $6 \
+    FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
+    (SELECT seq FROM mark) AS trimmed \
+    FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
 const LAST_ISSUED_OFFLINE_OP: &str = "SELECT CASE WHEN live > trimmed THEN live ELSE trimmed END \
     AS issued FROM (SELECT COALESCE(MAX(seq), 0) AS live, \
     COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
@@ -900,7 +909,11 @@ where
             if let Some(seq) = self.queued_request(uid, request_bits).await? {
                 return Ok((seq, false));
             }
-            let inserted = sqlx::query(APPEND_OFFLINE_OP)
+            let statement = match DB::NAME {
+                "PostgreSQL" => APPEND_OFFLINE_OP_LOCKED,
+                _ => APPEND_OFFLINE_OP,
+            };
+            let inserted = sqlx::query(statement)
                 .bind(i64::from(uid.0))
                 .bind(i64::from(kind))
                 .bind(payload)
