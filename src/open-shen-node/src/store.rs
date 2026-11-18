@@ -201,6 +201,21 @@ impl NodeStore {
             if !observed {
                 outcome.conflicting_players.push(player.uid);
                 refused_players.push(player.uid.0);
+                let kept = self.players.get(&player.uid).is_some_and(|entry| {
+                    self.servers.is_game(entry.game)
+                        && (entry.game != game.id || entry.state == PlayerState::Pending)
+                });
+                if !kept {
+                    // The game kicks it, then its save-wait and offline carry this epoch.
+                    let entry = PlayerEntry {
+                        state: PlayerState::SaveWait,
+                        epoch: player.epoch,
+                        game: game.id,
+                        gate: None,
+                        pending: None,
+                    };
+                    self.players.insert(player.uid, entry);
+                }
                 continue;
             }
             let existing = self
@@ -233,6 +248,13 @@ impl NodeStore {
             if !self.epochs.observe(home.epoch.get()) {
                 outcome.conflicting_homes.push(home.owner);
                 refused_homes.push(home.owner.0);
+                if self
+                    .homes
+                    .get(&home.owner)
+                    .is_some_and(|entry| entry.game == game.id)
+                {
+                    self.homes.remove(&home.owner);
+                }
                 continue;
             }
             let existing = self
@@ -535,7 +557,7 @@ mod tests {
 
         assert_eq!(outcome.conflicting_players, [Uid(7)]);
         assert_eq!(outcome.conflicting_homes, [Uid(8)]);
-        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.locate(Uid(7)).unwrap().state, PlayerState::SaveWait);
         assert_eq!(store.home_locate(Uid(8)), None);
         assert!(store.epochs.issue() < far);
     }
@@ -636,11 +658,12 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_entry_the_announcer_already_holds_is_kept_and_reported() {
+    fn a_refused_entry_another_live_game_holds_is_kept_and_reported() {
         let now = Instant::now();
         let mut store = serving(now);
-        let game = add_game(&mut store, 1, now);
+        add_game(&mut store, 1, now);
         let (_, held) = log_in(&mut store, 7, now);
+        let other = add_game(&mut store, 2, now);
         let player = AnnouncedPlayer {
             uid: Uid(7),
             state: ReportedState::Online,
@@ -648,11 +671,82 @@ mod tests {
             gate: None,
         };
 
-        let outcome = store.reannounce(&sender(&game), &[player], &[]);
+        let outcome = store.reannounce(&sender(&other), &[player], &[]);
 
         assert_eq!(outcome.conflicting_players, [Uid(7)]);
         let entry = store.locate(Uid(7)).unwrap();
         assert_eq!((entry.game, entry.epoch), (sid(1), held));
+    }
+
+    #[test]
+    fn a_refused_entry_the_announcer_holds_waits_for_its_offline() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        log_in(&mut store, 7, now);
+        let far = LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap();
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::Online,
+            epoch: far,
+            gate: Some((GATE, 3)),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        let entry = store.locate(Uid(7)).unwrap();
+        let kicked = (entry.state, entry.game, entry.epoch, entry.gate);
+        assert_eq!(kicked, (PlayerState::SaveWait, sid(1), far, None));
+        let offline = StatusUpdate {
+            uid: Uid(7),
+            state: ReportedState::Offline,
+            epoch: far,
+        };
+        store.player_status(sid(1), &[offline]);
+        assert!(store.locate(Uid(7)).is_none());
+    }
+
+    #[test]
+    fn a_refused_save_wait_player_stays_on_its_game_without_moving_the_clock() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        add_game(&mut store, 1, now);
+        let game = add_game(&mut store, 2, now);
+        let far = LoginEpoch::new(store.epochs.lead_limit() + 10).unwrap();
+        let player = AnnouncedPlayer {
+            uid: Uid(7),
+            state: ReportedState::SaveWait,
+            epoch: far,
+            gate: None,
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[player], &[]);
+
+        assert_eq!(outcome.conflicting_players, [Uid(7)]);
+        let entry = store.locate(Uid(7)).unwrap();
+        assert_eq!((entry.state, entry.game), (PlayerState::SaveWait, sid(2)));
+        let transfer = LoginIntent::TransferToHome(Uid(9));
+        let refusal = store.login_begin(GATE, 3, Uid(7), transfer, now).err();
+        assert_eq!(refusal, Some(LoginRefusal::StillOnlineElsewhere(sid(2))));
+        assert!(store.epochs.issue() < far.get());
+    }
+
+    #[test]
+    fn a_refused_home_the_announcer_holds_is_dropped() {
+        let now = Instant::now();
+        let mut store = serving(now);
+        let game = add_game(&mut store, 1, now);
+        store.home_claim(sid(1), Uid(7));
+        let home = AnnouncedHome {
+            owner: Uid(7),
+            epoch: HomeEpoch::new(store.epochs.lead_limit() + 10).unwrap(),
+        };
+
+        let outcome = store.reannounce(&sender(&game), &[], &[home]);
+
+        assert_eq!(outcome.conflicting_homes, [Uid(7)]);
+        assert_eq!(store.home_locate(Uid(7)), None);
     }
 
     #[test]
@@ -675,7 +769,7 @@ mod tests {
 
         assert_eq!(outcome.conflicting_players, [Uid(7)]);
         assert!(outcome.conflicting_homes.is_empty());
-        assert!(store.locate(Uid(7)).is_none());
+        assert_eq!(store.locate(Uid(7)).unwrap().state, PlayerState::SaveWait);
         assert_eq!(store.home_locate(Uid(7)), Some(sid(1)));
     }
 
