@@ -725,7 +725,8 @@ one region (dev or deploy)            several regions (deploy)
    same layout (004) kept out of the repository. The patch fetches the public halves from sdk at
    start, so it needs no rebuild.
 5. Running: the all-in-one with `cargo run -p open-shen --bin open-shen -- --config
-   resources/open-shen.example.toml`; or `docker compose -f resources/dev-compose.yml up`.
+   resources/open-shen.example.toml`; or, from the repository root, `export
+   OPEN_SHEN_PACK=$PWD/pack/7.2` and `docker compose -f resources/dev-compose.yml up --build`.
 6. Running one server from `cargo run` against the dev compose hub (mount path of `hub.sock`,
    `OPEN_SHEN__BROKER__HUB__ADDRESS`), for debugging one server in a split setup.
 7. Connecting the 7.2 client: point the patched client at `http://127.0.0.1:8080`; `RUST_LOG`
@@ -816,10 +817,11 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [ ] **In-game:** (`src/docker-compose.yml`) from the repository root,
   `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f src/docker-compose.yml up --build`, point the
   patched client at `http://127.0.0.1:8080`, log in; the avatar spawns.
-- [ ] **In-game:** (`dev-compose.yml`) bring the dev stack up, wait until every service is healthy
-  in `docker compose -f resources/dev-compose.yml ps`, log in; the avatar spawns. Then
-  `docker compose -f resources/dev-compose.yml restart node` while in the world; walking
-  continues and a second client can still log in afterwards.
+- [ ] **In-game:** (`dev-compose.yml`) from the repository root, `export
+  OPEN_SHEN_PACK=$PWD/pack/7.2`, then `docker compose -f resources/dev-compose.yml up --build`,
+  wait until every service is healthy in `docker compose -f resources/dev-compose.yml ps`, log in;
+  the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while in the
+  world; walking continues and a second client can still log in afterwards.
 - [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
   region on NATS and Postgres, log in; the avatar spawns. `docker compose down` both and up
   again; the same account logs in to the same position.
@@ -829,9 +831,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   container stops within 100 s and the game log shows the players saved before exit.
 - [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
   patched client pointed at `https://<domain>` logs in.
-- [ ] **In-game:** (`dev-compose.yml`) `docker compose run --rm cli account create tester` with a
-  password on stdin, then log in with it; the avatar spawns, which proves the CLI reached admin
-  over TLS with the generated certificate.
+- [ ] **In-game:** (`dev-compose.yml`) with `OPEN_SHEN_PACK` exported as above, `docker compose -f
+  resources/dev-compose.yml run --rm cli account create tester` with a password on stdin, then
+  log in with it; the avatar spawns, which proves the CLI reached admin over TLS with the
+  generated certificate.
 - [ ] **In-game:** (`image.yml`) push a `v0.0.1-test`-style tag on a fork, then run
   `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag;
   login works with no local build.
