@@ -54,6 +54,11 @@ its public keys over HTTP, with the committed `resources/keys/` set embedded as 
 changing server keys needs no rebuild; the patch is connect-only: server key swap, signature check,
 SDK key, HTTP and WinHTTP redirect, official dispatch block, and nothing else.
 
+Known limitation (agent): `ServerKeyLoad` is found by its function's prologue plus a fixed offset,
+so a later client build that keeps that prologue but changes the body resolves `ok` and crashes
+on the hook instead of reaching the message box; the per-candidate site guard that would catch it
+is shelved (human), see `078_SHELVED_ITEMS.md`.
+
 Starlight-Patch is the primary behavioural reference (human), hk4e-patch-universal the second;
 the WinHTTP redirect is part of the HYPass handling, as the human placed it in Starlight-Patch's
 `hypass` module, and is designed here together with the other redirect hooks. This plan is a
@@ -109,6 +114,7 @@ src/open-shen-client/
   examples/scan.rs    offline signature report for a client executable
   src/lib.rs          pure modules always, `#[cfg(windows)] mod win`
   src/config.rs       PatchConfig, Origin, Scheme, Console, command line overrides
+  src/deadline.rs     run, DeadlineError: a job on its own thread, waited for up to a deadline
   src/keys.rs         PatchKeys, embedded keys, parse_patch_config, server_key_blob_from_pem
   src/pattern.rs      Pattern, PatternError, find_all
   src/pe.rs           PeHeaders, SectionHeader, PeError
@@ -117,7 +123,7 @@ src/open-shen-client/
   src/scan.rs         SectionView, Resolution, SiteReport, ScanReport
   src/redirect.rs     rewrite_url, host_is_redirected, is_blocked_dispatch_host, secure_flag
   src/syscall.rs      protect_stub_head
-  src/win/mod.rs      DllMain, init sequence, failure path
+  src/win/mod.rs      DllMain, init sequence, failure path and its watchdog
   src/win/log.rs      tracing to the log file and the optional console
   src/win/fetch.rs    the patch config request over WinHTTP
   src/win/hooks.rs    resolve every site, one Transaction
@@ -303,9 +309,14 @@ body that does not parse (bad JSON, a `checkSignKey` that is not RSA-2048 with e
 answer by the deadline, is a failed fetch. With `require_fetched_keys` off (the default) it logs
 `warn!` with the reason and uses `embedded()`; with it on it is the failure path, so a deployment
 with its own keys is never moved onto the committed set (human). The request runs on its own
-thread; at the deadline the init thread stops waiting, and the abandoned request ends on WinHTTP's
-3 s per-phase timeouts (agent). The fetch runs before the WinHTTP hooks exist, so it is never
-redirected or flag-stripped.
+thread through `deadline::run` (pure, tested on Linux), which tells a job still running at the
+deadline (`no answer within 3s`) from a fetch thread that panicked (agent). At the deadline the
+init thread stops waiting; the abandoned request reads no more of the body once the deadline has
+passed, so with WinHTTP's 3 s per-phase timeouts (resolve, connect, send, receive, each read) it
+ends within about 15 s of its start (agent). The request is opened and sent before the WinHTTP
+hooks exist, so it is never redirected or flag-stripped; an abandoned one that outlives the
+install closes its handles through the hooked `WinHttpCloseHandle`, which only forgets handles it
+redirected and so passes them through unchanged.
 
 ### Patch points and how they are found
 
@@ -491,8 +502,9 @@ pub const BLOCKED_DISPATCH_HOSTS: [&str; 2] =
 
 `DllMain` (`#[unsafe(no_mangle)] pub unsafe extern "system" fn`, edition 2024) does nothing on any
 reason but `DLL_PROCESS_ATTACH`, where it spawns the init thread and returns TRUE, also when the
-thread cannot start (human); no work runs under the loader lock (agent). The DLL checks no executable name: it patches whatever process
-loads it, and the repository holds no client executable names (human). Init, in order:
+thread cannot start (human); no work runs under the loader lock (agent). The DLL checks no
+executable name: it patches whatever process loads it, and the repository holds no client
+executable names (human). Init, in order:
 
 1. Config: `PatchConfig::parse` of `config.toml` beside the executable, then `apply_args` with
    `GetCommandLineW` split by `CommandLineToArgvW`.
@@ -521,10 +533,23 @@ loads it, and the repository holds no client executable names (human). Init, in 
 Failure path (human): `error!` per failed site naming the site, its resolution and "this client
 build is not supported by the patch", then every other thread of the process is suspended (human),
 then `MessageBoxW` listing the failed sites and the log path, then `TerminateProcess(1)`. Not
-`ExitProcess`, whose DLL detach code could wait on a lock a suspended thread holds (agent). The
-key fetch with `require_fetched_keys` and a panic in init take the same path with their own
-message. Nothing has been hooked at that point, since the transaction runs last. An Optional site
-that is not found logs `warn!` and is left out of the transaction.
+`ExitProcess`, whose DLL detach code could wait on a lock a suspended thread holds (agent); only
+if `TerminateProcess` fails does `ExitProcess(1)` follow, so the path never returns, panics or
+shows a second box (agent). The key fetch with `require_fetched_keys` and a panic in init take
+the same path with their own message. Nothing has been hooked at that point, since the
+transaction runs last. An Optional site that is not found logs `warn!` and is left out of the
+transaction.
+
+The order stays as the human set it, with two additions (agent). Suspension repeats its thread
+snapshot, up to 8 passes, until a pass finds no thread it has not already seen, since a thread
+not yet suspended can start another after a snapshot. A thread suspended while it holds the
+process heap or loader lock would leave the box, which needs both, frozen forever with no exit,
+most likely during early Unity startup and under Wine. So before the snapshot the init thread
+installs a `WH_CBT` hook on itself and starts a watchdog thread, which is spared from suspension;
+the hook sets a flag when the box activates, and the watchdog polls that flag with `Sleep` and
+atomics only, no heap and no loader work. If the box has not activated within 5 s, the watchdog
+calls `TerminateProcess(1)`; once it has, the watchdog stands down so the box stays until closed.
+Without the hook, or when the watchdog has not started within 1 s, the path runs unwatched.
 
 What each interception does:
 
@@ -629,9 +654,13 @@ Unit tests, all on Linux:
   `the_body_024_serves_for_the_committed_keys_parses_back_to_the_embedded_values`.
 - `config.rs`: `no_file_means_localhost_8080_over_http`, `an_unparsable_file_gives_the_defaults`,
   `the_example_config_equals_the_default`,
-  `require_fetched_keys_is_off_unless_the_file_turns_it_on`, `unknown_config_keys_are_rejected`, `ps_addr_and_ps_port_override_the_file`,
+  `require_fetched_keys_is_off_unless_the_file_turns_it_on`, `unknown_config_keys_are_rejected`,
+  `ps_addr_and_ps_port_override_the_file`,
   `a_ps_port_that_is_not_a_port_is_an_error`, `https_true_gives_an_https_origin_on_the_same_port`,
   `origin_url_omits_a_default_port`, `domains_must_be_lowercase_dns_names_with_a_dot`.
+- `deadline.rs`: `a_result_in_time_is_returned`,
+  `a_job_still_running_at_the_deadline_is_reported_as_passed`,
+  `a_panicking_job_is_reported_as_a_panic_not_as_the_deadline`.
 - `pattern.rs`: `pattern_parses_hex_bytes_and_both_wildcard_spellings`,
   `pattern_rejects_an_empty_or_leading_wildcard_pattern`, `wildcards_match_any_byte`,
   `find_all_reports_every_overlapping_match`, `a_pattern_longer_than_the_haystack_finds_nothing`.
@@ -700,6 +729,9 @@ In-game checks, recorded on `src/open-shen-client/src/INDEX.md` under the file n
 - [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys = true` and no server running, the
   message box names the failed key fetch, the game window does not advance behind it, and closing
   it ends the process; the log names no installed hook.
+- [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys = true` and no server running, leave
+  the message box open for 10 s; it stays on screen until closed, so the watchdog saw it activate
+  and stood down.
 - [ ] **In-game:** (`win/mod.rs`) with `require_fetched_keys` left out and no server running, the
   log names the embedded keys and the client starts as before.
 - [ ] **In-game:** (`win/memprotect.rs`) on native Windows, start the patched client; the log shows
@@ -757,6 +789,8 @@ README-level description only.
   fetch is the failure path.
 - [x] `win/`: one overall 3 s fetch deadline; the failure path suspends the game's other threads;
   `DllMain` returns TRUE when the init thread cannot start.
+- [x] Review fixes: failure path watchdog, repeated suspension passes, no re-entry after a failed
+  `TerminateProcess`; `deadline::run` with tests; the abandoned fetch stops reading at the deadline.
 
 ## Open questions
 
@@ -843,3 +877,11 @@ README-level description only.
   `rewrite_url` keeps a query after the authority, the `NtProtectVirtualMemory` repair stays as
   built. The `ServerKeyLoad` per-candidate site guard is shelved (human) and not built. In-game
   checks recorded, not run.
+- [11-17-2026] (19:24:36) Review fixes on `feat/client-require-fetched-keys`: the failure path
+  starts a watchdog and a `WH_CBT` hook before suspending, and the watchdog ends the process if the
+  box has not activated within 5 s; suspension repeats its snapshot until a pass finds no new
+  thread; a failed `TerminateProcess` falls back to `ExitProcess` instead of panicking into a
+  second box; the fetch deadline lives in `deadline::run`, which reports a panicked fetch thread as
+  a panic, with three Linux tests; the abandoned request stops reading at the deadline; the
+  `ServerKeyLoad` limitation is back in the spec. Gate and Windows build clean; in-game checks
+  recorded, not run.
