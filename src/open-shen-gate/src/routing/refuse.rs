@@ -2,22 +2,61 @@
 
 use open_shen_kcp::CloseCause;
 use open_shen_transport::BrokerError;
-use open_shen_transport::proto::LoginOutcome;
+use open_shen_transport::proto::{GetPlayerUidRsp, LoginOutcome, VerifyTokenRsp};
 use open_shen_types::{CloseReason, Retcode};
 
+/// A refused `GetPlayerTokenRsp`; only a ban fills the end time and message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Refusal {
+    pub(crate) retcode: Retcode,
+    pub(crate) black_uid_end_time: u32,
+    pub(crate) msg: String,
+}
+
+impl Refusal {
+    /// `BLACK_UID` with the ban's end and reason, as official dbgate's `checkBlackUidList`.
+    fn ban(banned_until_ms: u64, reason: &str) -> Self {
+        Self {
+            retcode: Retcode::BLACK_UID,
+            black_uid_end_time: ban_end_time(banned_until_ms),
+            msg: reason.into(),
+        }
+    }
+}
+
+impl From<Retcode> for Refusal {
+    fn from(retcode: Retcode) -> Self {
+        Self {
+            retcode,
+            black_uid_end_time: 0,
+            msg: String::new(),
+        }
+    }
+}
+
+/// 2038-01-19, the last end a client reading the field as a signed `int` still sees right.
+const LAST_BAN_END_TIME: u32 = i32::MAX.unsigned_abs();
+
+/// Seconds, rounded down; a permanent ban (`u64::MAX`) saturates to `LAST_BAN_END_TIME`.
+fn ban_end_time(banned_until_ms: u64) -> u32 {
+    u32::try_from(banned_until_ms / 1000)
+        .map_or(LAST_BAN_END_TIME, |secs| secs.min(LAST_BAN_END_TIME))
+}
+
 /// A ban is `BLACK_UID`, anything else 12; the client has a prompt for both.
-pub(crate) fn sdk_refusal(sdk: Retcode) -> Retcode {
-    match sdk {
-        Retcode::ACCOUNT_FREEZE => Retcode::BLACK_UID,
-        _ => Retcode::ACCOUNT_VEIRFY_ERROR,
+pub(crate) fn sdk_refusal(sdk: &VerifyTokenRsp) -> Refusal {
+    match Retcode(sdk.retcode) {
+        Retcode::ACCOUNT_FREEZE => Refusal::ban(sdk.banned_until_ms, &sdk.ban_reason),
+        _ => Retcode::ACCOUNT_VEIRFY_ERROR.into(),
     }
 }
 
 /// Dbgate's code is copied, but a deleted player gets 12 like a deleted account.
-pub(crate) fn uid_refusal(dbgate: Retcode) -> Retcode {
-    match dbgate {
-        Retcode::ACCOUNT_NOT_EXIST => Retcode::ACCOUNT_VEIRFY_ERROR,
-        refused => refused,
+pub(crate) fn uid_refusal(dbgate: &GetPlayerUidRsp) -> Refusal {
+    match Retcode(dbgate.retcode) {
+        Retcode::ACCOUNT_NOT_EXIST => Retcode::ACCOUNT_VEIRFY_ERROR.into(),
+        Retcode::BLACK_UID => Refusal::ban(dbgate.banned_until_ms, &dbgate.ban_reason),
+        refused => refused.into(),
     }
 }
 
@@ -100,6 +139,26 @@ mod tests {
         }
     }
 
+    const BAN_END_MS: u64 = 1_763_300_000_999;
+
+    fn sdk_answer(retcode: Retcode) -> VerifyTokenRsp {
+        VerifyTokenRsp {
+            retcode: retcode.0,
+            banned_until_ms: BAN_END_MS,
+            ban_reason: "cheating".into(),
+            ..VerifyTokenRsp::default()
+        }
+    }
+
+    fn dbgate_answer(retcode: Retcode) -> GetPlayerUidRsp {
+        GetPlayerUidRsp {
+            retcode: retcode.0,
+            banned_until_ms: BAN_END_MS,
+            ban_reason: "spam".into(),
+            ..GetPlayerUidRsp::default()
+        }
+    }
+
     #[test]
     fn a_banned_account_is_black_uid_and_other_sdk_refusals_account_verify_error() {
         let refusals = [
@@ -110,7 +169,8 @@ mod tests {
             (Retcode::SUCC, Retcode::ACCOUNT_VEIRFY_ERROR),
         ];
         for (refusal, answered) in refusals {
-            assert_eq!(sdk_refusal(refusal), answered, "{refusal:?}");
+            let refused = sdk_refusal(&sdk_answer(refusal));
+            assert_eq!(refused.retcode, answered, "{refusal:?}");
         }
     }
 
@@ -122,8 +182,43 @@ mod tests {
             (Retcode::FAIL, Retcode::FAIL),
         ];
         for (refusal, answered) in refusals {
-            assert_eq!(uid_refusal(refusal), answered, "{refusal:?}");
+            let refused = uid_refusal(&dbgate_answer(refusal));
+            assert_eq!(refused.retcode, answered, "{refusal:?}");
         }
+    }
+
+    #[test]
+    fn a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does() {
+        let account = sdk_refusal(&sdk_answer(Retcode::ACCOUNT_FREEZE));
+        assert_eq!(
+            (account.black_uid_end_time, account.msg.as_str()),
+            (1_763_300_000, "cheating")
+        );
+        let uid = uid_refusal(&dbgate_answer(Retcode::BLACK_UID));
+        assert_eq!(
+            (uid.black_uid_end_time, uid.msg.as_str()),
+            (1_763_300_000, "spam")
+        );
+        let others = [
+            sdk_refusal(&sdk_answer(Retcode::TOKEN_ERROR)),
+            sdk_refusal(&sdk_answer(Retcode::ACCOUNT_NOT_EXIST)),
+            uid_refusal(&dbgate_answer(Retcode::ACCOUNT_NOT_EXIST)),
+            uid_refusal(&dbgate_answer(Retcode::FAIL)),
+        ];
+        for refused in others {
+            assert_eq!(refused, Refusal::from(refused.retcode));
+        }
+    }
+
+    #[test]
+    fn a_ban_end_time_is_whole_seconds_and_a_permanent_ban_saturates() {
+        assert_eq!(ban_end_time(0), 0);
+        assert_eq!(ban_end_time(1_999), 1);
+        let last = i32::MAX.unsigned_abs();
+        assert_eq!(ban_end_time(u64::from(last) * 1000), last);
+        assert_eq!(ban_end_time(u64::from(last) * 1000 + 1000), last);
+        assert_eq!(ban_end_time(u64::from(u32::MAX) * 1000), last);
+        assert_eq!(ban_end_time(u64::MAX), last);
     }
 
     #[test]

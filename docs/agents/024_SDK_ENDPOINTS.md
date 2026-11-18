@@ -228,7 +228,8 @@ Every implemented handler maps `AccountError` through one function per enum:
 | `WrongPassword` | `AccountNotFound` | `WrongPassword` |
 | `TokenRejected` | `SessionKeyError` | `ReloginRequired` |
 | `Throttled { retry_after_secs }` | `LoginFailed` | `InvalidRequest` |
-| `Banned { until }` | `AccountBanned` | `InvalidRequest` (agent: no ma-passport ban code known) |
+| `Banned { until, reason }` | `AccountBanned` | `InvalidRequest` (agent: no ma-passport ban code known) |
+| `BannedUnproven` | `AccountBanned`, the fixed text, no end or reason | `InvalidRequest` |
 | `Deleted` | `AccountNotFound` | `AccountNotExist` |
 | `Name`, `Password(Length)` on auto-create | `ParameterError` | `PasswordFormat` |
 | `Store`, `Hash` | `SystemError` (and `error!`) | `InvalidRequest` (and `error!`) |

@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use tracing::{Span, debug, info, warn};
 
 use crate::metrics::TOKEN_REQUESTS;
+use crate::routing::refuse::Refusal;
 use crate::routing::{Issued, Phase, Routing, RoutingDeps, Step, refuse};
 use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
@@ -44,7 +45,7 @@ impl Routing {
                 issued.response.clone()
             } else {
                 debug!("token request with another token after the first, answered FAIL");
-                Box::new(refusal_response(Retcode::FAIL))
+                Box::new(refusal_response(Retcode::FAIL.into()))
             };
             send_response(out, response, client_seq, OutboundKey::Current);
             return None;
@@ -55,7 +56,7 @@ impl Routing {
         }
         let account = match check_request(&request) {
             Ok(account) => account,
-            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+            Err(retcode) => return self.refuse_token(retcode.into(), client_seq, out),
         };
         // Set before sdk is asked, so a ban committed during the check still finds the session.
         let _ = out.handle().account.set(account);
@@ -73,7 +74,7 @@ impl Routing {
 
     pub(super) fn on_verified(
         &mut self,
-        verified: Result<AccountId, Retcode>,
+        verified: Result<AccountId, Refusal>,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         let Phase::Verifying { client_seq, .. } = self.phase else {
@@ -81,7 +82,7 @@ impl Routing {
         };
         let account = match verified {
             Ok(account) => account,
-            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+            Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
         let deps = self.deps.clone();
         self.pending = Some(Box::pin(async move {
@@ -92,7 +93,7 @@ impl Routing {
 
     pub(super) fn on_uid_found(
         &mut self,
-        found: Result<Uid, Retcode>,
+        found: Result<Uid, Refusal>,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         if !matches!(self.phase, Phase::Verifying { .. }) {
@@ -107,11 +108,11 @@ impl Routing {
         };
         let uid = match found {
             Ok(uid) => uid,
-            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+            Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
         let (response, seed) = match self.success_response(&request, uid) {
             Ok(issued) => issued,
-            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+            Err(retcode) => return self.refuse_token(retcode.into(), client_seq, out),
         };
         let token = request.account_token.clone();
         send_response(out, response.clone(), client_seq, OutboundKey::Region);
@@ -171,11 +172,11 @@ impl Routing {
 
     fn refuse_token(
         &mut self,
-        retcode: Retcode,
+        refusal: Refusal,
         client_seq: ClientSeq,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
-        let response = Box::new(refusal_response(retcode));
+        let response = Box::new(refusal_response(refusal));
         send_response(out, response, client_seq, OutboundKey::Region);
         out.close_after_flush(CloseReason::ServerKick, StdInstant::now() + REFUSAL_GRACE);
         self.phase = Phase::Rejected;
@@ -183,9 +184,11 @@ impl Routing {
     }
 }
 
-fn refusal_response(retcode: Retcode) -> GetPlayerTokenRsp {
+fn refusal_response(refusal: Refusal) -> GetPlayerTokenRsp {
     GetPlayerTokenRsp {
-        retcode: retcode.0,
+        retcode: refusal.retcode.0,
+        black_uid_end_time: refusal.black_uid_end_time,
+        msg: refusal.msg,
         ..GetPlayerTokenRsp::default()
     }
 }
@@ -231,7 +234,7 @@ async fn verify_token(
     deps: &RoutingDeps,
     account: AccountId,
     token: &str,
-) -> Result<AccountId, Retcode> {
+) -> Result<AccountId, Refusal> {
     static FAILED: Throttle = Throttle::new();
     static GAVE_UP: Throttle = Throttle::new();
     let request = VerifyTokenReq {
@@ -248,7 +251,7 @@ async fn verify_token(
                 Err(error) => {
                     broker_failed(&FAILED, &error);
                     if let Some(refused) = refuse::sdk_failure(&error) {
-                        return Err(refused);
+                        return Err(refused.into());
                     }
                 }
             }
@@ -263,30 +266,30 @@ async fn verify_token(
                 "sdk unreached for account {account} until the retry window ended ({count} so far)"
             );
         }
-        Err(Retcode::FAIL)
+        Err(Retcode::FAIL.into())
     })
 }
 
 /// The account sdk verified, or the retcode the client is answered.
-fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<AccountId, Retcode> {
+fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<AccountId, Refusal> {
     static REFUSED: Throttle = Throttle::new();
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         if let Some(count) = REFUSED.hit() {
             info!("sdk refused account {account}: {retcode:?} ({count} so far)");
         }
-        return Err(refuse::sdk_refusal(retcode));
+        return Err(refuse::sdk_refusal(&response));
     }
-    match response.account {
+    match &response.account {
         Some(verified) if verified.account_id == account.0 => Ok(account),
         _ => {
             warn!("sdk verified account {account} but answered for another or none");
-            Err(refuse::sdk_refusal(retcode))
+            Err(refuse::sdk_refusal(&response))
         }
     }
 }
 
-async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode> {
+async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Refusal> {
     static FAILED: Throttle = Throttle::new();
     let request = GetPlayerUidReq {
         account_id: account.0,
@@ -298,16 +301,16 @@ async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode
         Ok(response) => response,
         Err(error) => {
             broker_failed(&FAILED, &error);
-            return Err(Retcode::FAIL);
+            return Err(Retcode::FAIL.into());
         }
     };
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         info!("dbgate refused account {account}: {retcode:?}");
-        return Err(refuse::uid_refusal(retcode));
+        return Err(refuse::uid_refusal(&response));
     }
     match response.uid {
-        0 => Err(Retcode::FAIL),
+        0 => Err(Retcode::FAIL.into()),
         uid => Ok(Uid(uid)),
     }
 }
@@ -339,6 +342,7 @@ mod tests {
     use crate::session::cipher::OutboundKey;
 
     const UID: u32 = 10_001;
+    const BAN_END_MS: u64 = 1_763_300_000_000;
 
     fn request(token: &str) -> Packet {
         Packet::GetPlayerTokenReq(Box::new(GetPlayerTokenReq {
@@ -357,9 +361,12 @@ mod tests {
         let route = dbgate.route(&dbgate::PLAYER_UID);
         answer(&dbgate, route, move |request: GetPlayerUidReq| {
             assert_eq!(request.account_id, 7);
+            let banned = retcode == Retcode::BLACK_UID;
             GetPlayerUidRsp {
                 retcode: retcode.0,
                 uid: if retcode.is_success() { UID } else { 0 },
+                banned_until_ms: if banned { BAN_END_MS } else { 0 },
+                ban_reason: if banned { "spam" } else { "" }.into(),
                 ..GetPlayerUidRsp::default()
             }
         })
@@ -379,9 +386,12 @@ mod tests {
                 account_id: account,
                 ..AccountInfo::default()
             });
+            let banned = retcode == Retcode::ACCOUNT_FREEZE;
             VerifyTokenRsp {
                 retcode: retcode.0,
                 account,
+                banned_until_ms: if banned { u64::MAX } else { 0 },
+                ban_reason: if banned { "cheating" } else { "" }.into(),
                 ..VerifyTokenRsp::default()
             }
         })
@@ -406,6 +416,13 @@ mod tests {
     }
 
     async fn refusal(harness: &mut Harness) -> (Retcode, CloseReason, StdInstant) {
+        let (response, reason, at) = refused_response(harness).await;
+        (Retcode(response.retcode), reason, at)
+    }
+
+    async fn refused_response(
+        harness: &mut Harness,
+    ) -> (Box<GetPlayerTokenRsp>, CloseReason, StdInstant) {
         let sent = harness.sent().await;
         let [
             Sent::Packet(Packet::GetPlayerTokenRsp(response), _),
@@ -414,7 +431,7 @@ mod tests {
         else {
             panic!("expected a refusal then a close after flush");
         };
-        (Retcode(response.retcode), reason, at)
+        (response, reason, at)
     }
 
     /// A session through sdk's token check and dbgate's uid, both stubbed on the bus.
@@ -430,7 +447,7 @@ mod tests {
     }
 
     /// The refusal a session gets when sdk answers its token check with `retcode`.
-    async fn sdk_refused(retcode: Retcode, account: u32) -> Retcode {
+    async fn sdk_refused(retcode: Retcode, account: u32) -> Box<GetPlayerTokenRsp> {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _sdk = sdk(&bus, retcode, account).await;
@@ -438,9 +455,9 @@ mod tests {
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
         assert_eq!(harness.step().await, None);
         assert!(!harness.has_pending());
-        let (retcode, reason, _) = refusal(&mut harness).await;
+        let (response, reason, _) = refused_response(&mut harness).await;
         assert_eq!(reason, CloseReason::ServerKick);
-        retcode
+        response
     }
 
     #[tokio::test]
@@ -488,21 +505,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn banned_account_is_refused_with_black_uid() {
+    async fn banned_account_is_refused_with_black_uid_its_end_time_and_reason() {
         let refused = sdk_refused(Retcode::ACCOUNT_FREEZE, 7).await;
-        assert_eq!(refused, Retcode::BLACK_UID);
+        assert_eq!(Retcode(refused.retcode), Retcode::BLACK_UID);
+        assert_eq!(
+            (refused.black_uid_end_time, refused.msg.as_str()),
+            (i32::MAX.unsigned_abs(), "cheating")
+        );
     }
 
     #[tokio::test]
     async fn deleted_account_is_refused_with_account_verify_error() {
         let refused = sdk_refused(Retcode::ACCOUNT_NOT_EXIST, 7).await;
-        assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
+        assert_eq!(Retcode(refused.retcode), Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
     #[tokio::test]
     async fn a_verified_answer_for_another_account_is_refused() {
         let refused = sdk_refused(Retcode::SUCC, 8).await;
-        assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
+        assert_eq!(Retcode(refused.retcode), Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
     #[tokio::test(start_paused = true)]
@@ -589,14 +610,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn banned_uid_is_refused_with_black_uid() {
+    async fn banned_uid_is_refused_with_black_uid_its_end_time_and_reason() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::BLACK_UID).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
-        let (retcode, _, _) = refusal(&mut harness).await;
-        assert_eq!(retcode, Retcode::BLACK_UID);
+        let (response, _, _) = refused_response(&mut harness).await;
+        assert_eq!(Retcode(response.retcode), Retcode::BLACK_UID);
+        assert_eq!(
+            (response.black_uid_end_time, response.msg.as_str()),
+            (1_763_300_000, "spam")
+        );
         assert_eq!(harness.handle().uid.get(), None);
     }
 

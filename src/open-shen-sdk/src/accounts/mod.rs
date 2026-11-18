@@ -110,6 +110,9 @@ pub enum AccountError {
     TokenRejected,
     #[error("account is banned until {until:?}")]
     Banned { until: BanUntil, reason: String },
+    /// A ban told to a caller holding no live token, so its end and reason stay hidden.
+    #[error("account is banned")]
+    BannedUnproven,
     #[error("account is deleted")]
     Deleted,
     #[error("the ban's end has already passed")]
@@ -584,7 +587,10 @@ impl Accounts {
     /// `ban` and `delete` revoke the combo, so a bad one answers 21 or 12 at the gate.
     async fn combo_refusal(&self, account: AccountId, now: UnixMillis) -> AccountError {
         match self.store.account_by_id(account).await {
-            Ok(Some(row)) => check_active(&row, now).err(),
+            Ok(Some(row)) => check_active(&row, now).err().map(|refused| match refused {
+                AccountError::Banned { .. } => AccountError::BannedUnproven,
+                refused => refused,
+            }),
             Ok(None) => None,
             Err(error) => Some(error.into()),
         }

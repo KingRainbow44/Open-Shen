@@ -11,7 +11,7 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
 
 - `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks.
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
-  ways.
+  ways, the uid lookup reply with a ban's end and reason.
 - `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
   `SupersedeTable`.
 - `src/lib.rs`: `run`, `DbgateError` and the `load_config` re-export.
@@ -22,8 +22,9 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
     created once. Log out and in again; the same uid shows in the bottom-right corner.
   - [ ] **In-game:** with a world explored enough to touch several blocks (open three chests in
     different areas), log out, restart dbgate and game, log in; all three chests stay opened.
-  - [ ] **In-game:** region-ban a uid through the admin CLI, log in with its account; the client
-    shows the black-uid prompt. Unban it; login works.
+  - [ ] **In-game:** region-ban a uid through the admin CLI with a reason, log in with its
+    account; the client shows the black-uid prompt with the ban's end date and reason. Unban it;
+    login works.
   - [ ] **In-game:** delete a player through the admin CLI, try to log in (refused), reactivate it
     and log in; the avatar spawns where it stood.
   - [ ] **In-game:** with the player logged out, queue an offline op its handler rejects (an item

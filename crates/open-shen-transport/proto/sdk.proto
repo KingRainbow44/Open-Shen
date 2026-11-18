@@ -19,6 +19,8 @@ message VerifyTokenReq {
 message VerifyTokenRsp {
   int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
   AccountInfo account = 2;    // set on SUCC
+  uint64 banned_until_ms = 3; // set with ACCOUNT_FREEZE, u64::MAX: permanent
+  string ban_reason = 4;      // set with ACCOUNT_FREEZE
 }
 
 message GetAccountReq {
