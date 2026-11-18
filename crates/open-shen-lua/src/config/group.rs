@@ -116,7 +116,7 @@ pub struct TriggerScript {
     pub source: String,
     pub condition: Option<String>, // "" is None
     pub action: Option<String>,    // "" is None
-    /// Absent is 1; 0 means unlimited.
+    /// Absent is 1; 0 means unlimited; -1 wraps to `u32::MAX`, as official luabind casts it.
     pub trigger_count: u32,
     pub forbid_guest: bool,
     pub tag: Option<String>,
@@ -333,7 +333,9 @@ fn trigger(reader: &TableReader) -> Result<TriggerScript, LuaError> {
         source: reader.opt("source")?.unwrap_or_default(),
         condition: function_name(reader, "condition")?,
         action: function_name(reader, "action")?,
-        trigger_count: reader.opt("trigger_count")?.unwrap_or(1),
+        trigger_count: reader
+            .opt::<i64>("trigger_count")?
+            .map_or(1, |count| count as u32),
         forbid_guest: reader.flag("forbid_guest")?,
         tag: reader.opt("tag")?,
     })
@@ -691,6 +693,15 @@ gadgets = {
         let group = load(FULL).unwrap();
         assert_eq!(group.triggers[0].trigger_count, 0);
         assert_eq!(group.triggers[1].trigger_count, 1);
+    }
+
+    #[test]
+    fn a_trigger_count_of_minus_one_reads_as_u32_max() {
+        let group = load(
+            r#"triggers = { { config_id = 1, name = "FOREVER", event = 1, trigger_count = -1 } }"#,
+        )
+        .unwrap();
+        assert_eq!(group.triggers[0].trigger_count, u32::MAX);
     }
 
     #[test]
