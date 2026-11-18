@@ -50,6 +50,8 @@ pub struct Accounts {
     delete_grace: Duration,
     limiter: Arc<LoginLimiter>,
     changed: Arc<Mutex<Option<ChangeSender>>>,
+    /// Held from an account write to its queued change, so the queue keeps this sdk's commit order.
+    writes: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,6 +163,7 @@ impl Accounts {
                     .expect("sdk.login_failures_per_address checked by load_config"),
             )),
             changed: Arc::default(),
+            writes: Arc::default(),
         }
     }
 
@@ -327,12 +330,13 @@ impl Accounts {
         set: PermissionSet,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         let row = self
             .store
             .set_account_permissions(account, &set, now)
             .await?
             .ok_or(AccountError::UnknownAccount)?;
-        self.notify(&row, AccountChange::Permissions);
+        self.notify(&row, AccountChange::Permissions, now);
         Ok(row)
     }
 
@@ -343,12 +347,13 @@ impl Accounts {
         to: &PermissionSet,
         now: UnixMillis,
     ) -> Result<u32, AccountError> {
+        let _writing = self.writes.lock().await;
         let rows = self
             .store
             .replace_account_permissions(&from.to_db_string(), &to.to_db_string(), now)
             .await?;
         for row in &rows {
-            self.notify(row, AccountChange::Permissions);
+            self.notify(row, AccountChange::Permissions, now);
         }
         Ok(rows.len().try_into().unwrap_or(u32::MAX))
     }
@@ -382,6 +387,7 @@ impl Accounts {
         {
             return Err(AccountError::BanEndPassed);
         }
+        let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store
             .set_account_ban(account, Some(until.stored()), reason)
@@ -389,7 +395,7 @@ impl Accounts {
         // The ban is written, so games must still kick even when revoking failed.
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
-        self.notify(&row, AccountChange::Banned);
+        self.notify(&row, AccountChange::Banned, now);
         revoked.map(|()| row)
     }
 
@@ -399,6 +405,7 @@ impl Accounts {
         account: AccountId,
         _now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         self.get(AccountKey::Id(account)).await?;
         self.store.set_account_ban(account, None, "").await?;
         self.get(AccountKey::Id(account)).await
@@ -410,6 +417,7 @@ impl Accounts {
         account: AccountId,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         let row = self.get(AccountKey::Id(account)).await?;
         if row.deleted_at.is_some() {
             return Ok(row);
@@ -420,7 +428,7 @@ impl Accounts {
             .await?;
         let revoked = self.revoke_tokens(account).await;
         let row = self.get(AccountKey::Id(account)).await?;
-        self.notify(&row, AccountChange::Deleted);
+        self.notify(&row, AccountChange::Deleted, now);
         revoked.map(|()| row)
     }
 
@@ -430,6 +438,7 @@ impl Accounts {
         account: AccountId,
         now: UnixMillis,
     ) -> Result<AccountRow, AccountError> {
+        let _writing = self.writes.lock().await;
         let row = self.get(AccountKey::Id(account)).await?;
         if row
             .purge_after
@@ -598,7 +607,11 @@ impl Accounts {
         Ok(())
     }
 
-    fn notify(&self, row: &AccountRow, change: AccountChange) {
+    fn notify(&self, row: &AccountRow, change: AccountChange, now: UnixMillis) {
+        if !standing::still_shows(row, change, now) {
+            debug!("account {} {change:?} undone before it was queued", row.id);
+            return;
+        }
         let changed = self.changed.lock().expect("no panic holds the change lock");
         // None or Err only means nobody publishes changes, which leaves nothing to tell.
         if let Some(sender) = changed.as_ref() {

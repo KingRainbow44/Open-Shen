@@ -85,7 +85,7 @@ pub async fn serve(
     // Taken before any rpc is served, so no change goes unpublished.
     let changes = services.accounts.changes();
     let changes = changes.expect("serve is handed an `Accounts` whose changes nobody took");
-    let publisher = Publisher::new(broker, services.accounts.clone());
+    let publisher = Publisher::new(broker);
     let shared = Arc::new(Shared {
         sdk: services,
         broker: broker.clone(),
@@ -583,35 +583,18 @@ async fn supervise(
 
 struct Publisher {
     broker: Broker,
-    accounts: Accounts,
     route: TopicRoute<AccountChangedNotify>,
 }
 
 impl Publisher {
-    fn new(broker: &Broker, accounts: Accounts) -> Self {
+    fn new(broker: &Broker) -> Self {
         Self {
             broker: broker.clone(),
-            accounts,
             route: broker.topic(&sdk::ACCOUNT_CHANGED),
         }
     }
 
-    /// Sends the row as read now, so the last notify for an account carries its committed state.
     async fn publish(&self, (row, change): (AccountRow, AccountChange)) {
-        let row = match self.accounts.get(AccountKey::Id(row.id)).await {
-            Ok(current) => current,
-            Err(error) => {
-                static FAILURES: AtomicU32 = AtomicU32::new(0);
-                let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
-                if count == 1 || count.is_power_of_two() {
-                    warn!(
-                        "account {} re-read failed ({count} so far): {error}",
-                        row.id
-                    );
-                }
-                row
-            }
-        };
         let notify = AccountChangedNotify {
             account: Some(account_info(&row, UnixMillis::now())),
             change: match change {
@@ -720,7 +703,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn changes_queued_when_the_listeners_end_are_published_as_the_row_reads_then() {
+    async fn changes_queued_when_the_listeners_end_are_published_with_their_committed_rows() {
         let text = "[sdk]\npassword_transport = \"rsa_or_plain\"\n[sdk.http]\n\
                     listen = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
                     [broker]\nkind = \"in_process\"\n";
@@ -736,11 +719,15 @@ mod tests {
         let id = store.create_account(&new, UnixMillis(5)).await.unwrap().id;
         let changes = accounts.changes().unwrap();
         let set = |text| PermissionSet::parse(text).unwrap();
-        let changed = accounts.set_permissions(id, set("player.*"), UnixMillis(6));
+        let now = UnixMillis::now();
+        let changed = accounts.set_permissions(id, set("player.*"), now);
         changed.await.unwrap();
         let command = set("command.*");
-        let committed = store.set_account_permissions(id, &command, UnixMillis(7));
+        let committed = store.set_account_permissions(id, &command, now);
         committed.await.unwrap();
+        let banned = accounts.ban(id, BanUntil::Permanent, "cheating", now);
+        banned.await.unwrap();
+        accounts.unban(id, now).await.unwrap();
 
         let bus = InProcessBus::new();
         let server = broker(&bus, Scope::Global, ServiceKind::Sdk);
@@ -750,12 +737,21 @@ mod tests {
         let mut published = client.subscribe(&route, Delivery::Fanout).await.unwrap();
         let shutdown = CancellationToken::new();
         shutdown.cancel();
-        let publisher = Publisher::new(&server, accounts);
+        let publisher = Publisher::new(&server);
         let supervised = supervise(JoinSet::new(), changes, publisher, shutdown);
         timeout(WAIT, supervised).await.unwrap().unwrap();
-        let notify = timeout(WAIT, published.next()).await.unwrap();
-        let notify = notify.unwrap().message;
-        assert_eq!(notify.change, proto::AccountChange::PERMISSIONS);
-        assert_eq!(notify.account.unwrap().permissions, "command.*");
+        let mut next = async || {
+            timeout(WAIT, published.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .message
+        };
+        let permissions = next().await;
+        assert_eq!(permissions.change, proto::AccountChange::PERMISSIONS);
+        assert_eq!(permissions.account.unwrap().permissions, "player.*");
+        let banned = next().await;
+        assert_eq!(banned.change, proto::AccountChange::BANNED);
+        assert_eq!(banned.account.unwrap().banned_until_ms, u64::MAX);
     }
 }
