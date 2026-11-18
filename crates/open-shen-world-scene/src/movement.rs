@@ -107,6 +107,9 @@ pub struct SpeedSamples {
     pub taken_in: Option<Entity>,
 }
 
+/// Official `checkMoveSpeed` divides by at least a second, whatever the check window.
+const MIN_ELAPSED_MS: u64 = 1000;
+
 /// Pure: the planar speed in metres per second when it is over the fastest type's limit.
 pub(crate) fn over_limit(
     limits: &SpeedLimits,
@@ -114,10 +117,7 @@ pub(crate) fn over_limit(
     now_ms: u64,
     pos: Vec3,
 ) -> Option<f32> {
-    let elapsed_ms = now_ms
-        .saturating_sub(sample.last_ms)
-        .max(u64::from(limits.min_window_ms))
-        .max(1);
+    let elapsed_ms = now_ms.saturating_sub(sample.last_ms).max(MIN_ELAPSED_MS);
     let speed = pos.xz().distance(sample.last_pos.xz()) * 1000.0 / elapsed_ms as f32;
     (speed > sample.fastest.limit(limits)).then_some(speed)
 }
@@ -470,14 +470,19 @@ fn check_speed(
         && scene_ms >= samples.scene.last_ms
         && scene_ms <= scene_now + SCENE_TIME_SLACK_MS;
     if scene_fresh {
-        over = over.or(samples.scene.observe(&limits, move_type, scene_ms, pos));
+        // Official `checkSceneTimeMoveSpeed` holds every move to the normal limit.
+        over = over.or(samples
+            .scene
+            .observe(&limits, MoveType::Normal, scene_ms, pos));
     }
     let limit = samples.wall.fastest.limit(&limits);
     let rejected = over.is_some() && config.enforce;
     let next = if rejected { kept } else { pos };
     samples.wall.roll(&limits, move_type, now_ms, next);
     if scene_fresh {
-        samples.scene.roll(&limits, move_type, scene_ms, next);
+        samples
+            .scene
+            .roll(&limits, MoveType::Normal, scene_ms, next);
     }
     world.entity_mut(ctx.player).insert(samples);
     let Some(speed) = over else {
@@ -1219,6 +1224,22 @@ mod tests {
 
         assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, start);
         assert_eq!(harness.sent::<ForceDragAvatarNotify>().len(), 1);
+    }
+
+    #[test]
+    fn over_limit_divides_by_at_least_one_second_whatever_the_window() {
+        let limits = SpeedLimits {
+            min_window_ms: 500,
+            ..limits()
+        };
+        let sample = Sample {
+            last_ms: 10_000,
+            last_pos: Vec3::ZERO,
+            fastest: MoveType::Normal,
+        };
+        let pos = Vec3::new(12.0, 0.0, 0.0);
+        assert_eq!(over_limit(&limits, &sample, 10_100, pos), Some(12.0));
+        assert_eq!(over_limit(&limits, &sample, 12_000, pos), None);
     }
 
     #[test]
