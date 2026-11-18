@@ -764,6 +764,8 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `an_expired_ban_no_longer_refuses`
 - `a_deleted_player_is_answered_account_not_exist_until_reactivated`
 - `a_reactivate_once_the_grace_has_ended_is_refused_and_leaves_the_player_deleted`
+- `a_reactivate_that_loses_to_the_purge_is_refused` (a trigger stands in for a purge committing
+  between the grace check and the update; SQLite on a temporary file)
 - `reactivating_a_player_that_is_not_deleted_answers_its_standing`
 - `a_deleted_player_is_purged_after_the_grace_and_keeps_its_uid`
 - `gacha_records_list_newest_first_in_pages`
@@ -851,14 +853,20 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
 - [x] `load_config` and the three-line `main.rs` (022).
 - [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
 - [x] Human answers: a refused reactivate answers `ACCOUNT_NOT_EXIST`; a trim past the last
-  issued seq answers `FAIL`; `block_page` keeps 30 while the load route's payload limit is raised
-  elsewhere.
+  issued seq is refused (its `FAIL` retcode is the agent's choice, open question 1); `block_page`
+  keeps 30 while the load route's payload limit is raised elsewhere.
 
 ## Open questions
 
 1. No retcode in the set means "a seq that was never issued", so a trim refused with
    `TrimPastIssued` answers the generic `FAIL`. Keep `FAIL`, answer it with
    `FailStatus::BadRequest` like other refused bodies, or add a retcode? Built as `FAIL`.
+2. `tests/ops.rs` drives `ops` from outside the crate, so `lib.rs` declares `pub mod ops` while
+   this plan declares every operation `pub(crate)`. Keep `ops` public for the suite, or move the
+   suite into the crate as unit tests and make `ops` `pub(crate)`? Built public.
+3. `load_config` refuses `lanes = 0` but sets no ceiling, and each lane is a worker task that may
+   hold a database connection. Cap `lanes` (at what), tie it to `max_connections`, or leave it
+   unbounded? Built unbounded.
 
 ## Progress
 
@@ -886,3 +894,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   question 1). The purge runs each uid in one transaction (014). `block_page` keeps 30; another
   job raises the transport payload limit for the load route. The changed tests were seen failing
   first. No new in-game checks.
+- [11-17-2026] (21:02:58) Review fixes. A reactivate whose update misses re-reads the row and is
+  refused when the player is still deleted, so one that loses to a purge no longer answers `SUCC`
+  with the delete columns; the test was seen failing first. The trim service test gives up after
+  10 s instead of retrying forever. The checklist marks the trim's `FAIL` as the agent's choice,
+  and the 14:39:52 questions on `ops` visibility and the `lanes` ceiling are open questions 2
+  and 3. No new in-game checks.
