@@ -24,7 +24,7 @@ pub struct GateEntry {
     pub state: GateState,
     pub last_seen_ms: u64,
     pub interval_ms: u64,
-    /// Picks since the last heartbeat, so a login burst spreads before the next beat.
+    /// Picks since the last heartbeat: ordering only, so junk requests can't fill a gate.
     pending: u32,
 }
 
@@ -109,7 +109,7 @@ impl GateTable {
         self.expire(now_ms);
         let gates = self.regions.get_mut(region)?;
         let open = |entry: &GateEntry| {
-            entry.state == GateState::LIVE && (entry.max == 0 || entry.load() < entry.max)
+            entry.state == GateState::LIVE && (entry.max == 0 || entry.online < entry.max)
         };
         let least = gates
             .values()
@@ -310,7 +310,20 @@ mod tests {
         table.observe(&dev(), id(2), life(1), &beat("10.0.0.2", 10, 10), 0);
         table.observe(&dev(), id(3), life(1), &beat("10.0.0.3", 40, 41), 0);
         assert_eq!(chosen_server(&mut table, 0), Some(3));
+        assert_eq!(chosen_server(&mut table, 0), Some(3));
+        table.observe(&dev(), id(3), life(1), &beat("10.0.0.3", 41, 41), 0);
         assert_eq!(chosen_server(&mut table, 0), None);
+    }
+
+    #[test]
+    fn pending_picks_order_gates_but_never_make_one_look_full() {
+        let mut table = GateTable::default();
+        table.observe(&dev(), id(1), life(1), &beat("10.0.0.1", 0, 1), 0);
+        table.observe(&dev(), id(2), life(1), &beat("10.0.0.2", 0, 1), 0);
+        let picks: Vec<_> = (0..4)
+            .map(|_| chosen_server(&mut table, 0).unwrap())
+            .collect();
+        assert_eq!(picks, [1, 2, 1, 2]);
     }
 
     #[test]
