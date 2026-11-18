@@ -9,8 +9,8 @@ reader read, and a `Vm` only loads bytecode from memory.
 
 ---
 
-- `cache.rs`: `ScriptCache` (`preload`, BOM strip, cached compile failures, extracted `GroupScript`
-  sharing and `evict_idle`) and `CompiledScript`.
+- `cache.rs`: `ScriptCache` (`preload`, BOM strip, `require` inlining, cached compile failures,
+  extracted `GroupScript` sharing and `evict_idle`) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
   triggers, variables, suites, `InitConfig`, garbage gadgets); suite and duplicate id cleanup.
 - `config/scene.rs`: `SceneScript`, `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the
@@ -19,10 +19,15 @@ reader read, and a `Vm` only loads bytecode from memory.
   `host` for `ScriptLib` bindings.
 - `error.rs`: `LuaError` and the `mlua::Error` classification (budget, memory, syntax).
 - `extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path.
+- `inline.rs`: `require "<name>"` inlining of `Common/<name>.lua` at preload, and `LineMap`, which
+  points error lines back at the module they came from.
+  - [ ] **In-game:** with 046 and 053 in place, walk up to a seelie group that requires
+    `V2_8/AnimalSeelie` (the module reads the group's `local defs`); the seelie spawns and starts
+    its route, and the server log has no `defs` error for the group.
 - `lib.rs`: Re-exports, `mlua` included.
 - `sandbox.rs`: `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`, the trimmed standard library,
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, and per-environment
-  `require` and `_G`.
+  `_G`.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
   chunk environments, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters

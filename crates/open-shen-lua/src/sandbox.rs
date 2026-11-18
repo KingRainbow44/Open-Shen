@@ -6,7 +6,6 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use mlua::{Function, Lua, LuaOptions, MultiValue, StdLib, Table, Value};
 use tracing::{debug, warn};
 
-use crate::cache::ScriptCache;
 use crate::error::BudgetExhausted;
 
 #[derive(Clone, Copy)]
@@ -102,32 +101,6 @@ fn const_table(lua: &Lua, constants: &ConstTable) -> mlua::Result<Table> {
     Ok(table)
 }
 
-/// Lua side of `require`: the loaded set lives in the closure, so it dies with the environment.
-const BIND_REQUIRE: &str = r#"
-local load_module = ...
-return function(env)
-    local loaded = {}
-    return function(name)
-        if loaded[name] then return end
-        loaded[name] = true
-        load_module(env, name)
-    end
-end
-"#;
-
-/// `function(env) -> require`, where `require "<name>"` runs `Common/<name>.lua` in `env`.
-pub(crate) fn require_binder(lua: &Lua, cache: Arc<ScriptCache>) -> mlua::Result<Function> {
-    let load_module = lua.create_function(move |lua, (env, name): (Table, String)| {
-        let script = cache
-            .get(&format!("Common/{name}.lua"))
-            .map_err(mlua::Error::external)?;
-        script.load(lua, &env)?.call::<()>(())
-    })?;
-    lua.load(BIND_REQUIRE)
-        .set_name("=open_shen.require")
-        .call(load_module)
-}
-
 /// Rethrows from a failed `pcall` once the budget is spent, so a caught hook error still aborts.
 const GUARD_PROTECTED_CALLS: &str = r#"
 local pcall, xpcall, check_budget = ...
@@ -160,10 +133,9 @@ pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::
 }
 
 /// A chunk environment: its globals stay in it, reads fall through to the base table.
-pub(crate) fn new_env(lua: &Lua, env_meta: &Table, bind_require: &Function) -> mlua::Result<Table> {
+pub(crate) fn new_env(lua: &Lua, env_meta: &Table) -> mlua::Result<Table> {
     let env = lua.create_table()?;
     env.set_metatable(Some(env_meta.clone()))?;
-    env.raw_set("require", bind_require.call::<Function>(env.clone())?)?;
     env.raw_set("_G", env.clone())?;
     Ok(env)
 }
@@ -173,23 +145,12 @@ mod tests {
     use mlua::Value;
 
     use super::*;
+    use crate::ScriptCache;
     use crate::vm::{ChunkKey, Vm, VmLimits, test_vm};
-    use crate::{LuaError, ScriptCache};
-
-    const COMMON: [(&str, &str); 2] = [
-        (
-            "Common/V3_0/Appender.lua",
-            "loads = (loads or 0) + 1\n\
-             table.insert(triggers, { config_id = 9, name = \"APPENDED\" })",
-        ),
-        ("Common/Helper.lua", "function helper() return 7 end"),
-    ];
 
     fn probe(source: &str) -> Value {
         let path = "Gadget/probe.lua";
-        let mut sources = vec![(path, source)];
-        sources.extend(COMMON);
-        let mut vm = test_vm(&sources);
+        let mut vm = test_vm(&[(path, source)]);
         let reader = vm
             .load_chunk(ChunkKey::Gadget("probe".into()), path)
             .unwrap();
@@ -200,7 +161,7 @@ mod tests {
     fn io_os_execute_and_load_are_absent_from_the_sandbox() {
         let result = probe(
             "result = io == nil and os.execute == nil and load == nil and loadstring == nil \
-             and dofile == nil and loadfile == nil and require ~= nil and package == nil \
+             and dofile == nil and loadfile == nil and _ENV['req' .. 'uire'] == nil and package == nil \
              and debug == nil and coroutine == nil and type(os.time()) == 'number'",
         );
         assert_eq!(result, Value::Boolean(true));
@@ -283,51 +244,5 @@ mod tests {
         assert!(a.req::<bool>("hidden").unwrap());
         assert!(a.req::<bool>("locked").unwrap());
         assert_eq!(b.opt::<Value>("seen").unwrap(), None);
-    }
-
-    #[test]
-    fn require_runs_the_common_module_in_the_callers_environment() {
-        let result = probe(
-            "triggers = {}\n\
-             require \"V3_0/Appender\"\n\
-             require \"Helper\"\n\
-             result = #triggers == 1 and triggers[1].name == 'APPENDED' and helper() == 7",
-        );
-        assert_eq!(result, Value::Boolean(true));
-    }
-
-    #[test]
-    fn require_runs_a_module_once_per_environment() {
-        let mut sources = vec![
-            (
-                "Gadget/a.lua",
-                "triggers = {}; require \"V3_0/Appender\"; require \"V3_0/Appender\"",
-            ),
-            ("Gadget/b.lua", "triggers = {}; require \"V3_0/Appender\""),
-        ];
-        sources.extend(COMMON);
-        let mut vm = test_vm(&sources);
-        let a = vm
-            .load_chunk(ChunkKey::Gadget("a".into()), "Gadget/a.lua")
-            .unwrap();
-        let b = vm
-            .load_chunk(ChunkKey::Gadget("b".into()), "Gadget/b.lua")
-            .unwrap();
-        assert_eq!(a.req::<i64>("loads").unwrap(), 1);
-        assert_eq!(b.req::<i64>("loads").unwrap(), 1);
-    }
-
-    #[test]
-    fn a_missing_required_module_fails_with_its_name() {
-        let mut vm = test_vm(&[("Gadget/a.lua", "require \"V9_9/NoSuchModule\"")]);
-        let error = vm
-            .load_chunk(ChunkKey::Gadget("a".into()), "Gadget/a.lua")
-            .err()
-            .unwrap();
-        assert!(matches!(error, LuaError::Runtime { .. }), "{error}");
-        assert!(
-            error.to_string().contains("Common/V9_9/NoSuchModule.lua"),
-            "{error}"
-        );
     }
 }

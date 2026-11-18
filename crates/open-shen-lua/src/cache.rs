@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -8,11 +9,13 @@ use tracing::error;
 
 use crate::config::group::GroupScript;
 use crate::error::LuaError;
+use crate::inline::{LineMap, inline_requires};
 
 pub struct CompiledScript {
     pub path: String,
     /// `Function::dump(false)`: line info kept for error messages.
     bytecode: Box<[u8]>,
+    pub(crate) lines: LineMap,
 }
 
 impl CompiledScript {
@@ -33,8 +36,7 @@ struct GroupEntry {
 
 /// Compiled chunks by pack-relative path, one per process, shared by every world task.
 pub struct ScriptCache {
-    /// A failed compile keeps its syntax message.
-    scripts: HashMap<String, Result<Arc<CompiledScript>, String>>,
+    scripts: HashMap<String, Result<Arc<CompiledScript>, CompileFailure>>,
     groups: Mutex<HashMap<String, GroupEntry>>,
     reported: Mutex<HashSet<String>>,
 }
@@ -46,29 +48,25 @@ impl ScriptCache {
     }
 
     pub(crate) fn compile(sources: impl IntoIterator<Item = (String, Vec<u8>)>) -> Self {
+        let sources: HashMap<String, Vec<u8>> = sources
+            .into_iter()
+            .map(|(path, mut source)| {
+                if source.starts_with(UTF8_BOM) {
+                    source.drain(..UTF8_BOM.len());
+                }
+                (path, source)
+            })
+            .collect();
         let lua = Lua::new();
         let mut scripts = HashMap::new();
         let mut reported = HashSet::new();
-        for (path, source) in sources {
-            let source = source.strip_prefix(UTF8_BOM).unwrap_or(&source);
-            let compiled = lua
-                .load(source)
-                .set_name(format!("@{path}"))
-                .set_mode(ChunkMode::Text)
-                .into_function();
-            let entry = match compiled {
-                Ok(function) => Ok(Arc::new(CompiledScript {
-                    path: path.clone(),
-                    bytecode: function.dump(false).into_boxed_slice(),
-                })),
-                Err(mlua::Error::SyntaxError { message, .. }) => Err(message),
-                Err(other) => Err(other.to_string()),
-            };
-            if let Err(message) = &entry {
-                error!("{path}: syntax: {message}");
+        for (path, source) in &sources {
+            let entry = compile_one(&lua, path, source, &sources).map(Arc::new);
+            if let Err(failure) = &entry {
+                error!("{}", failure.error(path));
                 reported.insert(path.clone());
             }
-            scripts.insert(path, entry);
+            scripts.insert(path.clone(), entry);
         }
         Self {
             scripts,
@@ -81,10 +79,7 @@ impl ScriptCache {
     pub fn get(&self, path: &str) -> Result<Arc<CompiledScript>, LuaError> {
         match self.scripts.get(path) {
             Some(Ok(script)) => Ok(script.clone()),
-            Some(Err(message)) => Err(LuaError::Syntax {
-                path: path.to_owned(),
-                message: message.clone(),
-            }),
+            Some(Err(failure)) => Err(failure.error(path)),
             None => Err(LuaError::NotFound {
                 path: path.to_owned(),
             }),
@@ -137,6 +132,62 @@ impl ScriptCache {
 }
 
 const UTF8_BOM: &[u8] = b"\xef\xbb\xbf";
+
+/// Modules are inlined into their requirers and never expanded themselves.
+const COMMON_DIR: &str = "Common/";
+
+enum CompileFailure {
+    Syntax(String),
+    Require(String),
+}
+
+impl CompileFailure {
+    fn error(&self, path: &str) -> LuaError {
+        let path = path.to_owned();
+        match self {
+            Self::Syntax(message) => LuaError::Syntax {
+                path,
+                message: message.clone(),
+            },
+            Self::Require(message) => LuaError::Runtime {
+                path,
+                message: message.clone(),
+            },
+        }
+    }
+}
+
+fn compile_one(
+    lua: &Lua,
+    path: &str,
+    source: &[u8],
+    sources: &HashMap<String, Vec<u8>>,
+) -> Result<CompiledScript, CompileFailure> {
+    let (text, lines) = if path.starts_with(COMMON_DIR) {
+        (Cow::Borrowed(source), LineMap::default())
+    } else {
+        inline_requires(path, source, |module| {
+            sources.get(module).map(Vec::as_slice)
+        })
+        .map_err(CompileFailure::Require)?
+    };
+    let function = lua
+        .load(&*text)
+        .set_name(format!("@{path}"))
+        .set_mode(ChunkMode::Text)
+        .into_function()
+        .map_err(|error| match error {
+            mlua::Error::SyntaxError { message, .. } => {
+                CompileFailure::Syntax(lines.relocate(path, &message))
+            }
+            other => CompileFailure::Syntax(other.to_string()),
+        })?;
+    Ok(CompiledScript {
+        path: path.to_owned(),
+        bytecode: function.dump(false).into_boxed_slice(),
+        lines,
+    })
+}
 
 #[cfg(test)]
 mod tests {

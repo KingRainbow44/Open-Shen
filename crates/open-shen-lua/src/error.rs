@@ -46,7 +46,7 @@ pub(crate) enum Failure {
     Other(String),
 }
 
-/// Walks through callback wrappers, since a `require` turns every inner error into one.
+/// Walks through callback wrappers, since a Rust callback wraps every error raised under it.
 pub(crate) fn classify(error: &mlua::Error) -> Failure {
     if error.downcast_ref::<BudgetExhausted>().is_some() {
         return Failure::Budget;
