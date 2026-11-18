@@ -27,7 +27,6 @@ use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
 use crate::save::SaveVersions;
 use crate::save::envelope::EnvelopeError;
 
-/// Node's commit answer bounds the wait; a slower node has already lost the pending login.
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
@@ -104,8 +103,6 @@ struct Failure {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Commit {
     Before,
-    /// Cut off while asking: node may have committed, and then ignores an abort.
-    InDoubt,
     Done,
 }
 
@@ -153,15 +150,12 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let _locked = before_commit(locked, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
-    let committing = Box::pin(commit(&env, uid, opened.epoch));
-    before_commit(committing, &closed, &reason, deadline)
+    // Not raced against a close: node's answer, not the session, says which epoch is current.
+    commit(&env, uid, opened.epoch, deadline)
         .await
         .map_err(|error| Failure {
-            commit: match error {
-                LoginError::Superseded(_) => Commit::Before,
-                _ => Commit::InDoubt,
-            },
             error,
+            commit: Commit::Before,
             req_seq: Some(req_seq),
         })?;
     committed_flag.store(true, Ordering::Relaxed);
@@ -273,7 +267,26 @@ async fn wait_for_request(
     }
 }
 
-async fn commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(), LoginError> {
+/// Asks again after a timeout while `deadline` allows; node answers a retried commit `COMMITTED`.
+async fn commit(
+    env: &RuntimeEnv,
+    uid: Uid,
+    epoch: LoginEpoch,
+    deadline: Instant,
+) -> Result<(), LoginError> {
+    loop {
+        match ask_commit(env, uid, epoch).await {
+            Err(LoginError::Broker(BrokerError::Timeout { .. }))
+                if Instant::now() + COMMIT_TIMEOUT <= deadline =>
+            {
+                debug!("commit of {} timed out, asking again", uid.0);
+            }
+            result => return result,
+        }
+    }
+}
+
+async fn ask_commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(), LoginError> {
     let request = LoginCommitReq {
         uid: uid.0,
         login_epoch: epoch.get(),
@@ -328,9 +341,6 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
         return;
     }
     if env.login.locator.get(uid).is_some() {
-        if commit == Commit::InDoubt {
-            publish_abort(env, uid, opened.epoch);
-        }
         return;
     }
     let presence = if env.login.waits.set_epoch(uid, opened.epoch) {
@@ -395,19 +405,110 @@ mod tests {
         assert!(load.await.is_err(), "nothing was loaded");
     }
 
+    fn close(harness: &Harness, session: u32) {
+        let mut batch = OutboundBatch::default();
+        batch.session_close(harness.gate.key(session).session, CloseReason::ClientClose);
+        harness.gate.tx.send(batch).unwrap();
+    }
+
+    fn waiting(epoch: u64) -> SaveWaitEntry {
+        SaveWaitEntry {
+            epoch: LoginEpoch::new(epoch).unwrap(),
+            version: open_shen_data::DataVersion(4),
+            envelope: Arc::default(),
+            account: open_shen_types::AccountId(10001),
+            created_at: open_shen_types::UnixMillis(42),
+        }
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn a_session_closed_during_the_commit_publishes_offline_at_node() {
+    async fn a_session_closed_before_commit_aborts_the_login_at_node() {
+        let mut harness = harness().await;
+        harness.gate.open_login(7, 10001, 7);
+        until(|| harness.env.sessions.route(harness.gate.key(7)).is_some()).await;
+        close(&harness, 7);
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_commit_refused_after_the_session_closed_keeps_the_save_wait_epoch() {
+        let mut harness = harness().await;
+        harness.env.login.waits.insert(Uid(10001), waiting(3));
+        harness.start_login(7, 10001);
+        let commit = harness.node.next_commit().await;
+        close(&harness, 7);
+        until(|| harness.env.sessions.route(harness.gate.key(7)).is_none()).await;
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::NOT_PENDING,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&reply).await.unwrap();
+        until(|| harness.env.login.load() == 0).await;
+        let epoch = harness.env.login.waits.get(Uid(10001)).unwrap().epoch;
+        assert_eq!(epoch.get(), 3, "node rolled back to the save-wait epoch");
+        let status = tokio::time::timeout(Duration::from_secs(1), harness.node.next_status());
+        assert!(status.await.is_err(), "node holds no epoch 7 to report on");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_commit_that_timed_out_is_asked_again() {
         let mut harness = harness().await;
         harness.start_login(7, 10001);
-        let _commit = harness.node.next_commit().await;
-        let mut batch = OutboundBatch::default();
-        batch.session_close(harness.gate.key(7).session, CloseReason::ClientClose);
-        harness.gate.tx.send(batch).unwrap();
-        let offline = harness.node.next_status().await;
-        assert_eq!(
-            (offline.uid, offline.login_epoch, offline.presence),
-            (10001, 7, PlayerPresence::OFFLINE)
+        let _first = harness.node.next_commit().await;
+        tokio::time::sleep(COMMIT_TIMEOUT + Duration::from_secs(1)).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, 0);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_commit_never_answered_aborts_and_keeps_the_save_wait_epoch() {
+        let mut harness = harness().await;
+        harness.env.login.waits.insert(Uid(10001), waiting(3));
+        harness.start_login(7, 10001);
+        let _first = harness.node.next_commit().await;
+        close(&harness, 7);
+        tokio::time::sleep(LoginSaveConfig::default().login_timeout()).await;
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+        until(|| harness.env.login.load() == 0).await;
+        let epoch = harness.env.login.waits.get(Uid(10001)).unwrap().epoch;
+        assert_eq!(epoch.get(), 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_relogin_closed_during_its_commit_moves_the_player_to_the_new_epoch() {
+        let mut harness = harness().await;
+        harness.log_in_new(7, 10001).await;
+        harness.start_login(8, 10001);
+        let commit = harness.node.next_commit().await;
+        close(&harness, 8);
+        until(|| harness.env.sessions.route(harness.gate.key(8)).is_none()).await;
+        let reply = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: 8,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&reply).await.unwrap();
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerRelogin);
+        until(|| harness.env.login.load() == 1).await;
+        let online = harness.env.login.locator.get(Uid(10001)).unwrap();
+        assert_eq!(online.epoch.get(), 8);
+        let announced = crate::login::node::reannounce_request(&harness.env).players;
+        let announced: Vec<_> = announced
+            .iter()
+            .map(|player| (player.uid, player.presence, player.login_epoch))
+            .collect();
+        assert_eq!(announced, [(10001, PlayerPresence::ONLINE, 8)]);
+        let abort = tokio::time::timeout(Duration::from_secs(1), harness.node.next_abort());
+        assert!(
+            abort.await.is_err(),
+            "node committed epoch 8, nothing to abort"
         );
+        harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]
