@@ -916,6 +916,8 @@ None.
 
 ## Progress
 
-- [11-17-2026] (20:19:39) 021 agent: `changed` over member gadgets reports a removed component only through
-  021's new `changed_on_entities::<C>(cx, members)`, called once per component with the whole
-  `GroupMembers` list; ticks read through `DirtyCx::last` and `now` alone miss removals.
+- [11-17-2026] (20:19:39) 021 agent: `changed` over member gadgets reports a removed component
+  only through 021's new `changed_on_entities::<C>(cx, members)`, called once per component with
+  the whole `GroupMembers` list; ticks read through `DirtyCx::last` and `now` alone miss
+  removals. Ask every component on every call: no `||`, `&&` or early return before an ask, or
+  the next save may encode once more than needed.
