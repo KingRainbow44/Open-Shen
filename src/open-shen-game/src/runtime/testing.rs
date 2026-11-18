@@ -242,6 +242,25 @@ impl Sdk {
 
     /// Answers the next `account.get` with `account`; returns the requested account id.
     pub(crate) async fn answer(&mut self, account: AccountInfo) -> u32 {
+        let reply = GetAccountRsp {
+            retcode: Retcode::SUCC.0,
+            account: Some(account),
+            ..GetAccountRsp::default()
+        };
+        self.reply(reply).await
+    }
+
+    /// Answers the next `account.get` with `retcode` and no account.
+    pub(crate) async fn refuse(&mut self, retcode: Retcode) -> u32 {
+        let reply = GetAccountRsp {
+            retcode: retcode.0,
+            ..GetAccountRsp::default()
+        };
+        self.reply(reply).await
+    }
+
+    /// The next `account.get`, unanswered; returns it with the requested account id.
+    pub(crate) async fn next(&mut self) -> (Request<GetAccountReq, GetAccountRsp>, u32) {
         let request = within(self.gets.next()).await.unwrap();
         let Some(Key::AccountId(id)) = request.message.key else {
             panic!(
@@ -249,11 +268,11 @@ impl Sdk {
                 request.message.key
             );
         };
-        let reply = GetAccountRsp {
-            retcode: Retcode::SUCC.0,
-            account: Some(account),
-            ..GetAccountRsp::default()
-        };
+        (request, id)
+    }
+
+    async fn reply(&mut self, reply: GetAccountRsp) -> u32 {
+        let (request, id) = self.next().await;
         request.reply(&reply).await.unwrap();
         id
     }

@@ -2,10 +2,12 @@
 
 use std::time::Duration;
 
+use open_shen_transport::Context;
 use open_shen_transport::catalogue::sdk;
 use open_shen_transport::proto::get_account_req::Key;
-use open_shen_transport::proto::{AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq};
-use open_shen_transport::{Broker, Context};
+use open_shen_transport::proto::{
+    AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq, GetAccountRsp,
+};
 use open_shen_types::{AccountId, CloseReason, Retcode, UnixMillis};
 use tracing::{debug, warn};
 
@@ -14,17 +16,26 @@ use crate::runtime::RuntimeEnv;
 
 pub(super) const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// sdk's account, or `None` when sdk cannot say; the login then goes on unchecked.
-pub(super) async fn fetch(broker: &Broker, account: AccountId) -> Option<AccountInfo> {
+/// What sdk's `account.get` answers, with no account, for an account it refuses.
+const SDK_REFUSALS: [Retcode; 2] = [Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_FREEZE];
+
+/// sdk's own retcode for refusing `account`; `None` logs in, also when sdk cannot say.
+pub(super) async fn check(env: &RuntimeEnv, account: AccountId) -> Option<Retcode> {
     let request = GetAccountReq {
         key: Some(Key::AccountId(account.0)),
         ..GetAccountReq::default()
     };
+    let broker = &env.broker;
     let route = broker.route(&sdk::ACCOUNT_GET);
     let context = Context::new_trace();
     let reply = broker.request_with_timeout(&route, &request, &context, ACCOUNT_TIMEOUT);
     match reply.await {
-        Ok(rsp) if rsp.retcode == Retcode::SUCC.0 && rsp.account.is_some() => rsp.account,
+        Ok(GetAccountRsp {
+            retcode,
+            account: Some(info),
+            ..
+        }) if retcode == Retcode::SUCC.0 => refusal(&info, env.clock.now()),
+        Ok(rsp) if SDK_REFUSALS.contains(&Retcode(rsp.retcode)) => Some(Retcode(rsp.retcode)),
         Ok(rsp) => {
             warn!(
                 "sdk answered {} for account {account}, login goes on unchecked",
