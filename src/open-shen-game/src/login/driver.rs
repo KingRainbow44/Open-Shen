@@ -1,5 +1,6 @@
 //! One login attempt per session: the request, the commit at node, the load, the world.
 
+use std::num::NonZeroU64;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,7 +25,6 @@ use super::{Opened, lock};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
 use crate::save::SaveVersions;
 use crate::save::envelope::EnvelopeError;
-use open_shen_node::LoginEpoch;
 
 /// Node's commit answer bounds the wait; a slower node has already lost the pending login.
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -249,7 +249,7 @@ async fn wait_for_request(
     }
 }
 
-async fn commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(), LoginError> {
+async fn commit(env: &RuntimeEnv, uid: Uid, epoch: NonZeroU64) -> Result<(), LoginError> {
     let request = LoginCommitReq {
         uid: uid.0,
         login_epoch: epoch.get(),
@@ -397,7 +397,7 @@ mod tests {
     async fn a_save_wait_hit_loads_without_asking_dbgate() {
         let mut harness = harness().await;
         let entry = SaveWaitEntry {
-            epoch: open_shen_node::LoginEpoch::new(3).unwrap(),
+            epoch: NonZeroU64::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
             envelope: Arc::default(),
             account: open_shen_types::AccountId(10001),

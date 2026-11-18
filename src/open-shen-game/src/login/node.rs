@@ -1,8 +1,8 @@
 //! Node bookkeeping: presence, player status, re-announce, kicks and the save events.
 
+use std::num::NonZeroU64;
 use std::time::Duration;
 
-use open_shen_node::LoginEpoch;
 use open_shen_transport::catalogue::{game, node};
 use open_shen_transport::proto::{
     Endpoint, KickPlayerNotify, LoginAbortNotify, PlayerPresence, PlayerStatus, PlayerStatusNotify,
@@ -28,7 +28,7 @@ const TUNNEL_ENDPOINT: &str = "tunnel";
 pub(crate) fn status(
     uid: Uid,
     presence: PlayerPresence,
-    epoch: LoginEpoch,
+    epoch: NonZeroU64,
     session: Option<&SessionRef>,
 ) -> PlayerStatus {
     PlayerStatus {
@@ -60,7 +60,7 @@ pub(crate) fn publish_status(env: &RuntimeEnv, status: PlayerStatus) {
     });
 }
 
-pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
+pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: NonZeroU64) {
     let broker = env.broker.clone();
     env.login.spawn(async move {
         let route = broker.topic(&node::LOGIN_ABORT);
@@ -319,7 +319,7 @@ mod tests {
         let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
         harness.log_in_new(7, 10001).await;
         let waiting = SaveWaitEntry {
-            epoch: LoginEpoch::new(3).unwrap(),
+            epoch: NonZeroU64::new(3).unwrap(),
             version: DataVersion(2),
             envelope: Arc::default(),
             account: AccountId(10002),

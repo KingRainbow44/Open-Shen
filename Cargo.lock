@@ -2152,7 +2152,6 @@ dependencies = [
  "open-shen-data",
  "open-shen-ecs",
  "open-shen-lua",
- "open-shen-node",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",

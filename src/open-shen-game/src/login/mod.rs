@@ -9,11 +9,11 @@ pub(crate) mod node;
 pub mod ping;
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use metrics::{Unit, describe_counter, describe_gauge, gauge};
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, Registrar};
-use open_shen_node::LoginEpoch;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq};
 use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
@@ -57,7 +57,7 @@ pub struct OnlineEntry {
     pub world: WorldHandle,
     /// `None` while held for reconnect.
     pub session: Option<SessionRef>,
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
     pub account: AccountId,
     pub created_at: UnixMillis,
 }
@@ -130,7 +130,7 @@ impl PlayerLocator {
 pub(crate) struct Opened {
     pub uid: Uid,
     pub account: AccountId,
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
 }
 
 struct Attempt {
@@ -264,7 +264,7 @@ impl LoginService {
 
 /// Called by the tunnel reader on `Opened`; never awaits.
 pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen) {
-    let (Some(epoch), true) = (LoginEpoch::new(open.login_epoch), open.uid != 0) else {
+    let (Some(epoch), true) = (NonZeroU64::new(open.login_epoch), open.uid != 0) else {
         warn!("session open without a uid or login epoch, closed");
         env.sessions.kick_session(&session, CloseReason::ServerKick);
         return;

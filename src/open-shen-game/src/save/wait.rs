@@ -1,17 +1,17 @@
 //! Players who left this server and whose last save dbgate has not acknowledged yet.
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::SaveEnvelope;
-use open_shen_node::LoginEpoch;
 use open_shen_types::{AccountId, Uid, UnixMillis};
 
 /// What a relogin loads instead of the older row dbgate may still hold.
 #[derive(Clone, Debug)]
 pub struct SaveWaitEntry {
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
     pub version: DataVersion,
     pub envelope: Arc<SaveEnvelope>,
     pub account: AccountId,
@@ -77,7 +77,7 @@ mod tests {
 
     fn entry(version: u32) -> SaveWaitEntry {
         SaveWaitEntry {
-            epoch: LoginEpoch::new(1).unwrap(),
+            epoch: NonZeroU64::new(1).unwrap(),
             version: DataVersion(version),
             envelope: Arc::default(),
             account: AccountId(1),

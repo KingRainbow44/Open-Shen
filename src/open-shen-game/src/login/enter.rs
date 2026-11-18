@@ -1,12 +1,12 @@
 //! Entering the world, on the world task: restore, the silent stage, the burst, the response.
 
+use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, SaveEnvelope, WallClock,
     WorldRole,
 };
-use open_shen_node::LoginEpoch;
 use open_shen_proto::game::{LanguageType, PlayerLoginReq, PlayerLoginRsp};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid, UnixMillis};
 use tracing::debug;
@@ -40,7 +40,7 @@ pub(crate) struct LoginInput {
     pub uid: Uid,
     pub session: SessionRef,
     pub world: WorldHandle,
-    pub epoch: LoginEpoch,
+    pub epoch: NonZeroU64,
     pub account: AccountId,
     pub created_at: UnixMillis,
     pub req_seq: ClientSeq,
