@@ -420,6 +420,10 @@ fn speed_drag_notify(
     }
 }
 
+/// The player's `SpeedKick` is out; the kick lands after more moves may arrive.
+#[derive(Component, Clone, Copy, Debug)]
+struct SpeedKicked;
+
 /// Official `checkMoveSpeed` and `checkSceneTimeMoveSpeed`; always logged, enforced by config.
 fn check_speed(
     world: &mut World,
@@ -478,7 +482,8 @@ fn check_speed(
             ctx.uid
         );
     }
-    if config.kick {
+    if config.kick && world.get::<SpeedKicked>(ctx.player).is_none() {
+        world.entity_mut(ctx.player).insert(SpeedKicked);
         emit(world, SpeedKick { uid: ctx.uid });
     }
     if rejected {
@@ -1145,6 +1150,27 @@ mod tests {
         assert_eq!(
             harness.sent::<ForceDragAvatarNotify>(),
             [(Recipient::Player(harness.owner), first_valid)]
+        );
+    }
+
+    #[test]
+    fn speed_kick_is_emitted_once_per_player() {
+        let mut harness = testing::harness();
+        harness.world.insert_resource(WorldSceneConfig {
+            speed_check: SpeedCheckConfig {
+                enforce: false,
+                kick: true,
+            },
+            ..WorldSceneConfig::default()
+        });
+        let (avatar, far) = fast_owner(&mut harness);
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        advance(&mut harness, 1000);
+        harness.walk(harness.owner, avatar, far * 2.0, MotionState::RUN);
+        harness.settle();
+        assert_eq!(
+            harness.events::<SpeedKick>(),
+            [SpeedKick { uid: harness.owner }]
         );
     }
 
