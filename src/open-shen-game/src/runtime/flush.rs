@@ -94,6 +94,7 @@ pub(crate) fn send(batches: Vec<GateBatch>) -> u64 {
         for (frame, sessions) in &gate_batch.entries {
             match sessions.as_slice() {
                 [session] => batch.frames(*session, std::slice::from_ref(frame)),
+                // A fan-out frame has no client_seq; only single-receiver responses carry one.
                 _ => batch.fanout(sessions, frame),
             }
         }

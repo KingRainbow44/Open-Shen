@@ -1,4 +1,4 @@
-//! The game server: world tasks, session routing, login and save, offline operations.
+//! The game server: world tasks, session routing, offline operations.
 
 pub mod config;
 pub mod proto;

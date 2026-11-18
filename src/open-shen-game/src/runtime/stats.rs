@@ -109,7 +109,7 @@ pub(crate) fn world_stopped(kind: WorldKind) {
     gauge!("open_shen_game_worlds", "kind" => kind_label(kind)).decrement(1);
 }
 
-/// Before the first world starts, so every metric is listed from the first scrape.
+/// Help text only; the exporter lists a metric once it is first recorded, not before.
 pub(crate) fn describe() {
     describe_gauge!("open_shen_game_worlds", "World tasks running, by kind.");
     describe_counter!(
