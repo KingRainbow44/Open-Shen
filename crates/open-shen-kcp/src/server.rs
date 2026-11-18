@@ -1041,6 +1041,18 @@ mod tests {
     }
 
     #[test]
+    fn datagram_whose_pushes_all_fail_their_check_still_moves_the_peer_and_refreshes_last_input() {
+        let mut harness = Harness::new();
+        let (conv, mut client) = harness.connected_client(A);
+        let mut corrupted = sent(&mut client, b"hello");
+        corrupted[0][28] ^= 0xff;
+        harness.deliver(10, B, &corrupted);
+        assert_eq!(harness.rejected(Rejection::CheckCode), 1);
+        let stats = harness.server.stats(conv).unwrap();
+        assert_eq!((stats.peer, stats.last_input), (B, harness.at(10)));
+    }
+
+    #[test]
     fn push_outside_the_receive_window_counts_as_outside_window() {
         let mut harness = Harness::new();
         let (conv, token) = harness.connect(A);
