@@ -42,6 +42,7 @@ open-shen-resources = { workspace = true }
 open-shen-sdk = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
+percent-encoding = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-util = { workspace = true }
 toml = { workspace = true }

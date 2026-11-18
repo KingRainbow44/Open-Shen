@@ -2027,6 +2027,7 @@ dependencies = [
  "open-shen-sdk",
  "open-shen-transport",
  "open-shen-types",
+ "percent-encoding",
  "tokio",
  "tokio-util",
  "toml",

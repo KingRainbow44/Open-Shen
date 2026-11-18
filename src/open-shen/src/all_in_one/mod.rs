@@ -2,7 +2,7 @@
 
 mod stages;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,6 +18,7 @@ use open_shen_game::{GameConfig, GameServer};
 use open_shen_gate::GateConfig;
 use open_shen_node::NodeConfig;
 use open_shen_transport::{Broker, Identity, InProcessBus, Incarnation, Region, ServiceKind};
+use percent_encoding::percent_decode_str;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, info_span, warn};
@@ -145,7 +146,7 @@ async fn start(explicit: Option<&Path>) -> Exit {
         let Some(folder) = sqlite_folder(&dbgate.database.url) else {
             continue;
         };
-        if let Err(error) = std::fs::create_dir_all(folder) {
+        if let Err(error) = std::fs::create_dir_all(&folder) {
             error!("creating {}: {error}", folder.display());
             return Exit::Failed;
         }
@@ -274,12 +275,17 @@ fn default_dbgate_database(doc: &mut ConfigDoc, region: &Region) -> Result<(), C
 }
 
 /// SQLite creates a missing file but not its folder, so a fresh checkout would fail to start.
-fn sqlite_folder(url: &str) -> Option<&Path> {
-    let file = url.strip_prefix("sqlite://")?;
-    let file = file.split_once('?').map_or(file, |(file, _)| file);
-    Path::new(file)
-        .parent()
-        .filter(|folder| !folder.as_os_str().is_empty())
+fn sqlite_folder(url: &str) -> Option<PathBuf> {
+    let rest = url.strip_prefix("sqlite:")?;
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let (file, query) = rest.split_once('?').unwrap_or((rest, ""));
+    if file == ":memory:" || query.split('&').any(|pair| pair == "mode=memory") {
+        return None;
+    }
+    // sqlx percent-decodes the file name, so `%20` is a space on disk.
+    let file = percent_decode_str(file).decode_utf8().ok()?;
+    let folder = Path::new(&*file).parent()?;
+    (!folder.as_os_str().is_empty()).then(|| folder.to_path_buf())
 }
 
 fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError> {
@@ -490,13 +496,23 @@ mod tests {
 
     #[test]
     fn a_sqlite_file_url_names_its_folder_and_nothing_else_does() {
-        let folder = sqlite_folder("sqlite://data/region-dev.db?mode=rwc");
-        assert_eq!(folder, Some(Path::new("data")));
-        assert_eq!(
-            sqlite_folder("sqlite:///var/lib/a.db"),
-            Some(Path::new("/var/lib"))
-        );
-        for url in ["sqlite::memory:", "sqlite://a.db", "postgres://db/region"] {
+        let folders = [
+            ("sqlite://data/region-dev.db?mode=rwc", "data"),
+            ("sqlite:data/region-dev.db", "data"),
+            ("sqlite:///var/lib/a.db", "/var/lib"),
+            ("sqlite://my%20data/a.db", "my data"),
+        ];
+        for (url, folder) in folders {
+            assert_eq!(sqlite_folder(url), Some(PathBuf::from(folder)), "{url}");
+        }
+        let none = [
+            "sqlite::memory:",
+            "sqlite://:memory:",
+            "sqlite://data/a.db?mode=memory",
+            "sqlite://a.db",
+            "postgres://db/region",
+        ];
+        for url in none {
             assert_eq!(sqlite_folder(url), None, "{url}");
         }
     }
