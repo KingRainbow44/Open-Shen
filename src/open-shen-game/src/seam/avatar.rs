@@ -2,10 +2,8 @@
 
 use open_shen_ecs::prelude::{Entity, PropSources, Registrar, World};
 use open_shen_player_core::avatar::props::fight_prop_map;
-use open_shen_player_core::avatar::{AvatarCore, avatar_info};
-use open_shen_proto::game::{
-    FightPropPair, PropPair, PropValue, SceneEntityInfo, SceneTeamAvatar, prop_value,
-};
+use open_shen_player_core::avatar::{AvatarCore, avatar_info, level_prop_pair};
+use open_shen_proto::game::{FightPropPair, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -17,25 +15,12 @@ pub(super) fn register(r: &mut Registrar) {
     });
 }
 
-/// The `PropType` official `Creature::toClient` puts alone in `SceneEntityInfo.prop_list`.
-const PROP_LEVEL: u32 = 4001;
-
 /// Official `Creature::toClient`: the level pair, then the fight props without the ability layer.
 fn avatar_entity_props(world: &World, avatar: Entity, info: &mut SceneEntityInfo) {
     let Some(core) = world.get::<AvatarCore>(avatar) else {
         return;
     };
-    let level = i64::from(core.level);
-    info.prop_list = vec![PropPair {
-        r#type: PROP_LEVEL,
-        prop_value: Some(PropValue {
-            r#type: PROP_LEVEL,
-            val: level,
-            value: Some(prop_value::Value::Ival(level)),
-            ..PropValue::default()
-        }),
-        ..PropPair::default()
-    }];
+    info.prop_list = vec![level_prop_pair(core)];
     info.fight_prop_list = world
         .get::<PropSources>(avatar)
         .map(fight_prop_map)
@@ -59,6 +44,7 @@ fn team_avatar_info(world: &World, avatar: Entity, entry: &mut SceneTeamAvatar) 
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::{Avatar, ClockState, ObjectGuid, PropMap, PropSource};
+    use open_shen_proto::game::{PropPair, PropValue, prop_value};
     use open_shen_types::{AvatarId, FightProp, Guid, Uid, UnixMillis};
 
     use super::*;
