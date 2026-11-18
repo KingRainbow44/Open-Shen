@@ -318,7 +318,9 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, login_registry};
+    use crate::login::OnlineEntry;
+    use crate::runtime::WorldHandle;
+    use crate::runtime::testing::{Harness, big, login_registry, until};
     use crate::save::wait::SaveWaitEntry;
 
     #[tokio::test(start_paused = true)]
@@ -386,6 +388,30 @@ mod tests {
             request.players[1].session_id,
             harness.gate.key(8).session.get()
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reannounce_lists_a_committed_rebind_at_its_new_epoch() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        let (world, _inbox) = WorldHandle::unserved(big(10001), 1);
+        let online = OnlineEntry {
+            world,
+            session: None,
+            epoch: LoginEpoch::new(3).unwrap(),
+            account: AccountId(10001),
+            created_at: UnixMillis(0),
+        };
+        harness.env.login.locator.insert(Uid(10001), online);
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        until(|| !harness.env.login.committed_attempts().is_empty()).await;
+
+        let request = reannounce_request(&harness.env);
+        let [player] = request.players.as_slice() else {
+            panic!("one player expected, got {:?}", request.players);
+        };
+        assert_eq!((player.uid, player.login_epoch), (10001, 7));
+        assert_eq!(player.session_id, harness.gate.key(7).session.get());
     }
 
     #[tokio::test(start_paused = true)]
