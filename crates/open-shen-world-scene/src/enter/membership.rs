@@ -41,6 +41,9 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     let dest = entering.dest;
     let scene = get_or_spawn_scene_of_kind(world, dest.scene_id, dest.kind)?;
     ensure_mp_level(world, scene)?;
+    if entering.origin.same_scene() == SameScene::No {
+        spawn_scene_team(world, player, scene, &dest)?;
+    }
     let before = world.get::<PlayerLocation>(player).copied();
     world
         .entity_mut(player)
@@ -66,9 +69,6 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
                 rot: dest.rot,
             });
         }
-    } else {
-        spawn_team_entity(world, player, scene)?;
-        place_field_avatars(world, player, scene, &dest)?;
     }
     set_anchor(world, player, scene, dest.pos);
     Ok(scene)
@@ -93,6 +93,21 @@ fn save_presence(world: &mut World, player: Entity, entering: &Entering, rot: Op
         saved.resume_at_prev = false;
     }
     world.entity_mut(player).insert(saved);
+}
+
+/// Team entity and field avatars, or neither: a refused join can be retried.
+fn spawn_scene_team(
+    world: &mut World,
+    player: Entity,
+    scene: Entity,
+    dest: &Destination,
+) -> Result<(), SceneError> {
+    let team = spawn_team_entity(world, player, scene)?;
+    let placed = place_field_avatars(world, player, scene, dest);
+    if placed.is_err() {
+        despawn_entities(world, &[team], field_vision());
+    }
+    placed
 }
 
 /// The team's avatars get ids, hidden until `EnterSceneDoneReq` shows the current one.
@@ -138,7 +153,14 @@ fn place_field_avatars(
             (Some(*avatar), spec)
         })
         .collect();
-    spawn_entities(world, specs, field_vision())?;
+    if let Err(error) = spawn_entities(world, specs, field_vision()) {
+        if let Some(mut alloc) = world.get_mut::<EntityIdAlloc>(scene) {
+            for weapon_id in &weapons {
+                alloc.release(weapon_id.index());
+            }
+        }
+        return Err(error);
+    }
     for (slot, (avatar, weapon_id)) in desired.iter().zip(weapons).enumerate() {
         let slot = u8::try_from(slot).expect("a team holds at most four avatars");
         let mut avatar = world.entity_mut(*avatar);
@@ -332,6 +354,52 @@ mod tests {
 
         let gone = harness.sent::<open_shen_proto::game::SceneEntityDisappearNotify>();
         assert!(gone.is_empty(), "{gone:?}");
+    }
+
+    #[test]
+    fn a_failed_join_leaves_nothing_behind_and_a_retry_joins_once() {
+        use open_shen_proto::game::{EnterSceneReadyReq, SceneInitFinishReq};
+
+        use crate::enter::handlers::{on_enter_scene_ready, on_scene_init_finish};
+
+        let mut harness = testing::harness();
+        harness.set_layout(SceneId(3), testing::layout());
+        let team = harness.give_team(harness.owner);
+        let owner = harness.player(harness.owner);
+        harness.world.despawn(team[1]);
+        let login = crate::enter::LoginEnter {
+            kind: crate::enter::LoginEnterKind::Fresh,
+            first_enter: crate::enter::FirstEnter::No,
+        };
+        let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
+        let ctx = harness.ctx(harness.owner);
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token.0,
+            ..EnterSceneReadyReq::default()
+        };
+        on_enter_scene_ready(&mut harness.world, &ctx, ready);
+        let init = SceneInitFinishReq {
+            enter_scene_token: token.0,
+            ..SceneInitFinishReq::default()
+        };
+
+        let rsp = on_scene_init_finish(&mut harness.world, &ctx, init.clone());
+        assert_ne!(rsp.retcode, 0);
+        let scene = scene_entity(&harness.world, SceneId(3)).unwrap();
+        assert!(harness.world.get::<ScenePresence>(owner).is_none());
+        assert!(team_entity(&harness.world, harness.owner, scene).is_none());
+        let alloc = harness.world.get::<EntityIdAlloc>(scene).unwrap();
+        assert_eq!(alloc.reserved_len(), 0);
+
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![team[0]],
+            current: team[0],
+        });
+        let rsp = on_scene_init_finish(&mut harness.world, &ctx, init);
+        assert_eq!(rsp.retcode, 0);
+        let mut teams = harness.world.query::<&crate::team::entities::TeamEntity>();
+        assert_eq!(teams.iter(&harness.world).count(), 1);
+        assert_eq!(on_field(&harness.world, owner), [team[0]]);
     }
 
     #[test]
