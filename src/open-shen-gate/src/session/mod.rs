@@ -17,15 +17,17 @@ use open_shen_transport::Region;
 use open_shen_transport::tunnel::FrameFlags;
 use open_shen_types::{ClientSeq, CloseReason};
 use tokio::sync::mpsc;
-use tokio::time::sleep;
+use tokio::time::{self as time, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Span, debug, field, info_span, trace, warn};
 
 use crate::config::LimitsConfig;
 use crate::metrics::Peaks;
+use crate::routing::{Routing, TunnelInput, refuse};
 use crate::session::cipher::Cipher;
 use crate::session::inbound::{InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
+use crate::session::outbound::Outbound;
 use crate::table::SessionLease;
 use crate::throttle::Throttle;
 
@@ -34,17 +36,14 @@ pub(crate) enum SessionInput {
     Client(Vec<u8>),
     /// KCP closed this conv.
     Transport(CloseCause),
-    /// Routing's account ban or delete before the session reached a game.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "routing's ban subscriber kicks unrouted sessions")
-    )]
+    /// Its game's tunnel traffic, from the router.
+    Tunnel(TunnelInput),
+    /// Node declared the session's game down.
     Kick(CloseReason),
 }
 
 #[derive(Debug)]
 pub(crate) enum DriverCmd {
-    #[cfg_attr(not(test), expect(dead_code, reason = "only `Outbound` queues sends"))]
     Send {
         conv: Conv,
         message: Vec<u8>,
@@ -55,10 +54,6 @@ pub(crate) enum DriverCmd {
         reason: CloseReason,
     },
     /// Closes once every queued segment is acked, or at `deadline`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "only `Outbound::close_after_flush` queues it")
-    )]
     CloseAfterFlush {
         conv: Conv,
         reason: CloseReason,
@@ -69,22 +64,11 @@ pub(crate) enum DriverCmd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Flush {
     Now,
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "routing sends tunnel frames before a batch end with it"
-        )
-    )]
     NextTick,
 }
 
 impl Flush {
     /// The last frame of a tunnel batch goes out at once; the 10 ms update sends the rest.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "routing picks the flush of each tunnel frame")
-    )]
     pub fn after(flags: FrameFlags) -> Self {
         if flags.is_batch_end() {
             Self::Now
@@ -99,13 +83,6 @@ pub(crate) enum SessionError {
     #[error("udp task is gone")]
     DriverGone,
     #[error("session has no version yet")]
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "only `Outbound` refuses a session without a version"
-        )
-    )]
     NoVersion,
 }
 
@@ -166,11 +143,16 @@ impl SessionCore {
 pub(crate) struct SessionTask {
     core: SessionCore,
     inbox: mpsc::Receiver<SessionInput>,
+    routing: Routing,
 }
 
 impl SessionTask {
-    pub fn new(core: SessionCore, inbox: mpsc::Receiver<SessionInput>) -> Self {
-        Self { core, inbox }
+    pub fn new(core: SessionCore, inbox: mpsc::Receiver<SessionInput>, routing: Routing) -> Self {
+        Self {
+            core,
+            inbox,
+            routing,
+        }
     }
 
     /// Ends on a close from either side or `shutdown`; dropping the lease leaves the table.
@@ -203,6 +185,7 @@ impl SessionTask {
         tokio::pin!(token_deadline);
         loop {
             let undetected = self.core.handle.version.get().is_none();
+            let routing_deadline = self.routing.deadline();
             let ending = tokio::select! {
                 biased;
                 () = shutdown.cancelled() => Some(Ending::Close(CloseReason::ServerShutdown)),
@@ -210,10 +193,23 @@ impl SessionTask {
                     Some(SessionInput::Client(message)) => {
                         self.on_client(message, undetected).map(Ending::Close)
                     }
+                    Some(SessionInput::Tunnel(input)) => {
+                        let mut out = Outbound::new(&mut self.core);
+                        self.routing.on_tunnel(input, &mut out).map(Ending::Close)
+                    }
                     Some(SessionInput::Transport(cause)) => Some(Ending::Transport(cause)),
                     Some(SessionInput::Kick(reason)) => Some(Ending::Close(reason)),
                     None => Some(Ending::Gone),
                 },
+                step = self.routing.next_step() => {
+                    let mut out = Outbound::new(&mut self.core);
+                    self.routing.on_step(step, &mut out).map(Ending::Close)
+                }
+                () = sleep_until(routing_deadline.unwrap_or_else(time::Instant::now)),
+                    if routing_deadline.is_some() =>
+                {
+                    self.routing.on_deadline().map(Ending::Close)
+                }
                 () = &mut token_deadline, if undetected => {
                     static NO_TOKEN: Throttle = Throttle::new();
                     if let Some(count) = NO_TOKEN.hit() {
@@ -248,13 +244,26 @@ impl SessionTask {
         }
     }
 
-    /// Where routing awaits its close work before the lease drops; nothing does yet.
-    async fn on_closed(&mut self, _ending: &Ending) {}
+    /// Routing's close work runs before the lease drops, so the game hears of it first.
+    async fn on_closed(&mut self, ending: &Ending) {
+        let reason = match ending {
+            Ending::Close(reason) => *reason,
+            Ending::Transport(cause) => refuse::client_close_reason(*cause),
+            Ending::Gone => CloseReason::WaitSndMax,
+            Ending::DriverGone => CloseReason::ServerShutdown,
+        };
+        let reason = self.core.closing.unwrap_or(reason);
+        self.routing.on_closed(&self.core.handle, reason).await;
+    }
 
     fn on_client(&mut self, message: Vec<u8>, undetected: bool) -> Option<CloseReason> {
         for action in process_inbound(&mut self.core, message, Instant::now()) {
             match action {
-                InboundAction::Forward(packet, client_seq) => self.hand_off(packet, client_seq),
+                InboundAction::Forward(packet, client_seq) => {
+                    if let Some(reason) = self.hand_off(packet, client_seq) {
+                        return Some(reason);
+                    }
+                }
                 InboundAction::Close(reason) => return Some(reason),
                 InboundAction::Drop(reason) => trace!("frame dropped: {}", reason.label()),
             }
@@ -265,13 +274,9 @@ impl SessionTask {
         None
     }
 
-    /// Where routing takes each decoded packet, replying through `Outbound`; nothing does yet.
-    fn hand_off(&mut self, packet: Packet, client_seq: ClientSeq) {
-        debug!(
-            "no routing for {:?} (client seq {}), dropped",
-            packet.kind(),
-            client_seq.0
-        );
+    fn hand_off(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
+        let mut out = Outbound::new(&mut self.core);
+        self.routing.on_client_packet(packet, client_seq, &mut out)
     }
 }
 
@@ -290,8 +295,8 @@ mod tests {
     use open_shen_types::CloseReason;
 
     use super::*;
+    use crate::routing::testing::idle_routing;
     use crate::session::frame::write_frame;
-    use crate::session::outbound::Outbound;
     use crate::session::testing::{core, core_on, region_pad, shared};
     use crate::table::SessionTable;
 
@@ -305,6 +310,22 @@ mod tests {
         frame
     }
 
+    /// The empty token request is refused: a close after flush, never the deadline's `Close`.
+    fn assert_only_the_refusal_closes(commands: &mut mpsc::Receiver<DriverCmd>) {
+        let mut refusals = 0;
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                DriverCmd::Close { .. } => panic!("{command:?}"),
+                DriverCmd::CloseAfterFlush { reason, .. } => {
+                    assert_eq!(reason, CloseReason::ServerKick);
+                    refusals += 1;
+                }
+                DriverCmd::Send { .. } => {}
+            }
+        }
+        assert_eq!(refusals, 1);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_session_without_a_token_request_closes_at_the_deadline() {
         let (shared, mut commands) = shared(LimitsConfig::default());
@@ -312,7 +333,9 @@ mod tests {
         let core = core_on(&table, &shared);
         let (id, conv) = (core.handle.id, core.handle.conv);
         let (_inbox, receiver) = mpsc::channel(8);
-        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
+        );
         tokio::time::advance(Duration::from_millis(29_000)).await;
         assert!(commands.try_recv().is_err());
         task.await.unwrap();
@@ -334,14 +357,16 @@ mod tests {
         let core = core_on(&table, &shared);
         let id = core.handle.id;
         let (inbox, receiver) = mpsc::channel(8);
-        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
+        );
         inbox
             .send(SessionInput::Client(token_request_frame()))
             .await
             .unwrap();
         sleep(Duration::from_millis(60_000)).await;
         assert!(!task.is_finished());
-        assert!(commands.try_recv().is_err());
+        assert_only_the_refusal_closes(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
     }
 
@@ -359,7 +384,9 @@ mod tests {
         while shared.driver.try_send(filler()).is_ok() {}
         core.queued.push(filler());
         let (inbox, receiver) = mpsc::channel(8);
-        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
+        );
         inbox.send(SessionInput::Client(vec![0; 4])).await.unwrap();
         tokio::task::yield_now().await;
         inbox
@@ -372,9 +399,7 @@ mod tests {
             tokio::task::yield_now().await;
         }
         assert!(!task.is_finished());
-        while let Ok(command) = commands.try_recv() {
-            assert!(matches!(command, DriverCmd::Send { .. }), "{command:?}");
-        }
+        assert_only_the_refusal_closes(&mut commands);
         assert_eq!(table.get(id).unwrap().version.get(), Some(&Version::V72));
     }
 
@@ -385,7 +410,9 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(5);
         Outbound::new(&mut core).close_after_flush(CloseReason::LoginUnfinished, deadline);
         let (inbox, receiver) = mpsc::channel(8);
-        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
+        );
         inbox
             .send(SessionInput::Kick(CloseReason::ServerKick))
             .await
@@ -409,7 +436,9 @@ mod tests {
         let (_inbox, receiver) = mpsc::channel(8);
         let shutdown = CancellationToken::new();
         shutdown.cancel();
-        SessionTask::new(core, receiver).run(shutdown).await;
+        SessionTask::new(core, receiver, idle_routing())
+            .run(shutdown)
+            .await;
         assert!(matches!(commands.try_recv(), Ok(DriverCmd::Send { .. })));
         let Ok(DriverCmd::Close { reason, .. }) = commands.try_recv() else {
             panic!("no close after the frame");
@@ -422,7 +451,9 @@ mod tests {
         let (shared, mut commands) = shared(LimitsConfig::default());
         let core = core(&shared);
         let (inbox, receiver) = mpsc::channel(8);
-        let task = tokio::spawn(SessionTask::new(core, receiver).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, receiver, idle_routing()).run(CancellationToken::new()),
+        );
         inbox
             .send(SessionInput::Kick(CloseReason::AccountTypeBlockLogin))
             .await
@@ -442,7 +473,8 @@ mod tests {
         let (id, conv) = (core.handle.id, core.handle.conv);
         let (_inbox, receiver) = mpsc::channel(8);
         let shutdown = CancellationToken::new();
-        let task = tokio::spawn(SessionTask::new(core, receiver).run(shutdown.clone()));
+        let task =
+            tokio::spawn(SessionTask::new(core, receiver, idle_routing()).run(shutdown.clone()));
         shutdown.cancel();
         task.await.unwrap();
         let Ok(DriverCmd::Close {

@@ -1,0 +1,595 @@
+//! `GetPlayerTokenReq`: sdk token check, dbgate uid lookup, the seed exchange and the key switch.
+
+use std::time::{Duration, Instant as StdInstant};
+
+use metrics::counter;
+use open_shen_crypto::{KeyId, ServerSeed, SessionSeed, session_pad};
+use open_shen_proto::Packet;
+use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp};
+use open_shen_transport::catalogue::dbgate;
+use open_shen_transport::proto::GetPlayerUidReq;
+use open_shen_transport::{BrokerError, Context};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid};
+use tokio::time::Instant;
+use tracing::{Span, debug, info, warn};
+
+use crate::metrics::TOKEN_REQUESTS;
+use crate::routing::{Issued, Phase, Routing, RoutingDeps, Step, refuse};
+use crate::session::Flush;
+use crate::session::cipher::OutboundKey;
+use crate::session::outbound::Outbound;
+use crate::throttle::Throttle;
+
+/// The value the 7.x client computes `client_version_hash` with.
+pub(crate) const CLIENT_VERSION_RANDOM_KEY: &str = "c25-314dd05b0b5f";
+/// The sdk's fixed country until `sdk.country` exists.
+pub(crate) const COUNTRY_CODE: &str = "US";
+/// How long a refused client has to ack the refusal before KCP drops it.
+pub(crate) const REFUSAL_GRACE: Duration = Duration::from_secs(10);
+const MAX_ACCOUNT_UID: usize = 64;
+const MAX_ACCOUNT_TOKEN: usize = 512;
+const MAX_CLIENT_RAND_KEY: usize = 1024;
+
+impl Routing {
+    pub(super) fn on_token_request(
+        &mut self,
+        request: Box<GetPlayerTokenReq>,
+        client_seq: ClientSeq,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        if let Some(issued) = &self.issued {
+            let response = if request.account_token == issued.token {
+                issued.response.clone()
+            } else {
+                debug!("token request with another token after the first, answered FAIL");
+                Box::new(refusal_response(Retcode::FAIL))
+            };
+            send_response(out, response, client_seq, OutboundKey::Current);
+            return None;
+        }
+        if !matches!(self.phase, Phase::AwaitToken) {
+            debug!("token request while the first is still being answered, dropped");
+            return None;
+        }
+        let account = match check_request(&request) {
+            Ok(account) => account,
+            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+        };
+        let deps = self.deps.clone();
+        let token = request.account_token.clone();
+        self.pending = Some(Box::pin(async move {
+            Step::Verified(verify_token(&deps, account, &token).await)
+        }));
+        self.phase = Phase::Verifying {
+            request,
+            client_seq,
+        };
+        None
+    }
+
+    pub(super) fn on_verified(
+        &mut self,
+        verified: Result<AccountId, Retcode>,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        let Phase::Verifying { client_seq, .. } = self.phase else {
+            return None;
+        };
+        let account = match verified {
+            Ok(account) => account,
+            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+        };
+        let _ = out.handle().account.set(account);
+        let deps = self.deps.clone();
+        self.pending = Some(Box::pin(async move {
+            Step::UidFound(find_uid(&deps, account).await)
+        }));
+        None
+    }
+
+    pub(super) fn on_uid_found(
+        &mut self,
+        found: Result<Uid, Retcode>,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        if !matches!(self.phase, Phase::Verifying { .. }) {
+            return None;
+        }
+        let Phase::Verifying {
+            request,
+            client_seq,
+        } = std::mem::replace(&mut self.phase, Phase::Rejected)
+        else {
+            unreachable!("checked just above");
+        };
+        let uid = match found {
+            Ok(uid) => uid,
+            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+        };
+        let (response, seed) = match self.success_response(&request, uid) {
+            Ok(issued) => issued,
+            Err(retcode) => return self.refuse_token(retcode, client_seq, out),
+        };
+        let token = request.account_token.clone();
+        send_response(out, response.clone(), client_seq, OutboundKey::Region);
+        out.switch_to_session(session_pad(seed));
+        let _ = out.handle().uid.set(uid);
+        Span::current().record("uid", uid.0);
+        self.issued = Some(Issued { token, response });
+        self.phase = Phase::AwaitLogin;
+        self.deadline = Some(Instant::now() + self.deps.login_deadline);
+        None
+    }
+
+    /// The success response and the session seed, as the official `genSecretSeed` draws it.
+    fn success_response(
+        &self,
+        request: &GetPlayerTokenReq,
+        uid: Uid,
+    ) -> Result<(Box<GetPlayerTokenRsp>, SessionSeed), Retcode> {
+        let server = ServerSeed::random();
+        let mut response = Box::new(GetPlayerTokenRsp {
+            retcode: Retcode::SUCC.0,
+            uid: uid.0,
+            account_uid: request.account_uid.clone(),
+            token: request.account_token.clone(),
+            key_id: request.key_id,
+            client_ip_str: request.client_ip_str.clone(),
+            platform_type: request.platform_type,
+            channel_id: request.channel_id,
+            sub_channel_id: request.sub_channel_id,
+            country_code: COUNTRY_CODE.into(),
+            client_version_random_key: CLIENT_VERSION_RANDOM_KEY.into(),
+            ..GetPlayerTokenRsp::default()
+        });
+        let key = KeyId(request.key_id);
+        if request.key_id == 0 || !self.deps.keys.has_key(key) {
+            if request.key_id != 0 {
+                warn!(
+                    "unknown key id {}, the seed goes out in the clear",
+                    request.key_id
+                );
+            }
+            response.secret_key_seed = server.0;
+            return Ok((response, SessionSeed::plain(server)));
+        }
+        let keys = &self.deps.keys;
+        let rules = self.deps.seed_rules;
+        let exchange = keys
+            .exchange_seed(key, &request.client_rand_key, server, rules)
+            .map_err(|error| {
+                debug!("client_rand_key refused: {error}");
+                Retcode::FAIL
+            })?;
+        response.server_rand_key = exchange.server_rand_key;
+        response.sign = exchange.sign;
+        Ok((response, exchange.session))
+    }
+
+    fn refuse_token(
+        &mut self,
+        retcode: Retcode,
+        client_seq: ClientSeq,
+        out: &mut Outbound<'_>,
+    ) -> Option<CloseReason> {
+        let response = Box::new(refusal_response(retcode));
+        send_response(out, response, client_seq, OutboundKey::Region);
+        out.close_after_flush(CloseReason::ServerKick, StdInstant::now() + REFUSAL_GRACE);
+        self.phase = Phase::Rejected;
+        None
+    }
+}
+
+fn refusal_response(retcode: Retcode) -> GetPlayerTokenRsp {
+    GetPlayerTokenRsp {
+        retcode: retcode.0,
+        ..GetPlayerTokenRsp::default()
+    }
+}
+
+fn send_response(
+    out: &mut Outbound<'_>,
+    response: Box<GetPlayerTokenRsp>,
+    client_seq: ClientSeq,
+    key: OutboundKey,
+) {
+    let retcode = Retcode(response.retcode);
+    counter!(TOKEN_REQUESTS, "retcode" => refuse::retcode_label(retcode)).increment(1);
+    let response = Packet::GetPlayerTokenRsp(response);
+    if let Err(error) = out.send(&response, client_seq, Flush::Now, key) {
+        debug!("token response not sent: {error}");
+    }
+}
+
+/// Field lengths and the account id, as the official `isAccountValidLogin` checks them.
+fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
+    let fits = |field: &str, max: usize| !field.is_empty() && field.len() <= max;
+    if !fits(&request.account_uid, MAX_ACCOUNT_UID)
+        || !fits(&request.account_token, MAX_ACCOUNT_TOKEN)
+        || request.client_rand_key.chars().count() > MAX_CLIENT_RAND_KEY
+    {
+        return Err(Retcode::FAIL);
+    }
+    match request.account_uid.parse::<u32>() {
+        Ok(account) if account != 0 && request.account_uid.bytes().all(|b| b.is_ascii_digit()) => {
+            Ok(AccountId(account))
+        }
+        _ => Err(Retcode::FAIL),
+    }
+}
+
+/// Refuses every token: sdk's `G.sdk.token.verify` messages are not on the broker yet.
+async fn verify_token(
+    _deps: &RoutingDeps,
+    account: AccountId,
+    _token: &str,
+) -> Result<AccountId, Retcode> {
+    static UNVERIFIED: Throttle = Throttle::new();
+    if let Some(count) = UNVERIFIED.hit() {
+        warn!("no sdk token check on the broker, account {account} refused ({count} so far)");
+    }
+    Err(Retcode::TOKEN_PARAM_ERROR)
+}
+
+async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode> {
+    static FAILED: Throttle = Throttle::new();
+    let request = GetPlayerUidReq {
+        account_id: account.0,
+        ..GetPlayerUidReq::default()
+    };
+    let route = deps.broker.route(&dbgate::PLAYER_UID);
+    let context = Context::new_trace();
+    let response = match deps.broker.request(&route, &request, &context).await {
+        Ok(response) => response,
+        Err(error) => {
+            broker_failed(&FAILED, &error);
+            return Err(Retcode::FAIL);
+        }
+    };
+    let retcode = Retcode(response.retcode);
+    if !retcode.is_success() {
+        info!("dbgate refused account {account}: {retcode:?}");
+        return Err(retcode);
+    }
+    match response.uid {
+        0 => Err(Retcode::FAIL),
+        uid => Ok(Uid(uid)),
+    }
+}
+
+/// Logs through the caller's throttle, one per subject, so one dead service hides no other.
+pub(super) fn broker_failed(failed: &Throttle, error: &BrokerError) {
+    if let Some(count) = failed.hit() {
+        warn!("broker request failed ({count} so far): {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant as StdInstant;
+
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::GetPlayerTokenRsp;
+    use open_shen_transport::catalogue::dbgate;
+    use open_shen_transport::proto::{GetPlayerUidReq, GetPlayerUidRsp};
+    use open_shen_transport::{InProcessBus, ServiceKind};
+    use tokio::task::JoinHandle;
+
+    use super::*;
+    use crate::routing::Step;
+    use crate::routing::testing::{GATE, Harness, Pad, Sent, answer, broker, deps};
+    use crate::session::Flush;
+    use crate::session::cipher::OutboundKey;
+
+    const UID: u32 = 10_001;
+
+    fn request(token: &str) -> Packet {
+        Packet::GetPlayerTokenReq(Box::new(GetPlayerTokenReq {
+            account_uid: "7".into(),
+            account_token: token.into(),
+            client_ip_str: "10.1.2.3".into(),
+            platform_type: 3,
+            channel_id: 1,
+            sub_channel_id: 2,
+            ..GetPlayerTokenReq::default()
+        }))
+    }
+
+    async fn dbgate(bus: &InProcessBus, retcode: Retcode) -> JoinHandle<()> {
+        let dbgate = broker(bus, ServiceKind::Dbgate, GATE);
+        let route = dbgate.route(&dbgate::PLAYER_UID);
+        answer(&dbgate, route, move |request: GetPlayerUidReq| {
+            assert_eq!(request.account_id, 7);
+            GetPlayerUidRsp {
+                retcode: retcode.0,
+                uid: if retcode.is_success() { UID } else { 0 },
+                ..GetPlayerUidRsp::default()
+            }
+        })
+        .await
+    }
+
+    /// Runs a request through a verified account and dbgate's answer.
+    async fn token_flow(harness: &mut Harness, packet: Packet) -> Option<CloseReason> {
+        assert_eq!(harness.client(packet, ClientSeq(4)), None);
+        harness.routing.pending = None;
+        assert_eq!(harness.step_with(Step::Verified(Ok(AccountId(7)))), None);
+        harness.step().await
+    }
+
+    fn only_response(packets: Vec<(Packet, ClientSeq)>) -> (Box<GetPlayerTokenRsp>, ClientSeq) {
+        let [(Packet::GetPlayerTokenRsp(response), client_seq)] = <[_; 1]>::try_from(packets)
+            .unwrap_or_else(|packets| panic!("expected one response, got {packets:?}"))
+        else {
+            panic!("not a GetPlayerTokenRsp");
+        };
+        (response, client_seq)
+    }
+
+    async fn refusal(harness: &mut Harness) -> (Retcode, CloseReason, StdInstant) {
+        let sent = harness.sent().await;
+        let [
+            Sent::Packet(Packet::GetPlayerTokenRsp(response), _),
+            Sent::CloseAfterFlush(reason, at),
+        ] = <[_; 2]>::try_from(sent).unwrap_or_else(|sent| panic!("{sent:?}"))
+        else {
+            panic!("expected a refusal then a close after flush");
+        };
+        (Retcode(response.retcode), reason, at)
+    }
+
+    async fn verified_session(bus: &InProcessBus) -> Harness {
+        let (deps, _events) = deps(bus);
+        let _dbgate = dbgate(bus, Retcode::SUCC).await;
+        let mut harness = Harness::new(&deps);
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+        harness
+    }
+
+    #[tokio::test]
+    async fn valid_token_gets_a_response_with_the_uid_and_switches_to_the_session_pad() {
+        let bus = InProcessBus::new();
+        let mut harness = verified_session(&bus).await;
+        let (response, client_seq) = only_response(harness.packets().await);
+        assert_eq!(client_seq, ClientSeq(4));
+        assert_eq!(response.retcode, 0);
+        assert_eq!(response.uid, UID);
+        assert_eq!(
+            (response.account_uid.as_str(), response.token.as_str()),
+            ("7", "combo")
+        );
+        assert_eq!(response.client_ip_str, "10.1.2.3");
+        assert_eq!(
+            (
+                response.platform_type,
+                response.channel_id,
+                response.sub_channel_id
+            ),
+            (3, 1, 2)
+        );
+        assert_ne!(response.secret_key_seed, 0);
+        assert_eq!(harness.handle().uid.get(), Some(&Uid(UID)));
+        assert_eq!(harness.handle().account.get(), Some(&AccountId(7)));
+        assert!(harness.routing.deadline().is_some());
+
+        let ping = Packet::PingRsp(Box::default());
+        let mut out = Outbound::new(&mut harness.core);
+        out.send(&ping, ClientSeq(5), Flush::Now, OutboundKey::Current)
+            .unwrap();
+        let packets = harness.packets().await;
+        assert!(matches!(packets[..], [(Packet::PingRsp(_), ClientSeq(5))]));
+        assert_eq!(harness.pads, [Pad::Region, Pad::Session]);
+    }
+
+    #[tokio::test]
+    async fn token_response_carries_country_code_and_the_client_version_random_key() {
+        let bus = InProcessBus::new();
+        let mut harness = verified_session(&bus).await;
+        let (response, _) = only_response(harness.packets().await);
+        assert_eq!(response.country_code, "US");
+        assert_eq!(response.client_version_random_key, "c25-314dd05b0b5f");
+    }
+
+    #[tokio::test]
+    async fn the_sdk_stub_refuses_every_token_with_token_param_error() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        let (retcode, reason, _) = refusal(&mut harness).await;
+        assert_eq!(
+            (retcode, reason),
+            (Retcode::TOKEN_PARAM_ERROR, CloseReason::ServerKick)
+        );
+        assert_eq!(harness.handle().account.get(), None);
+    }
+
+    #[tokio::test]
+    async fn banned_uid_is_refused_with_black_uid() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::BLACK_UID).await;
+        let mut harness = Harness::new(&deps);
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+        let (retcode, _, _) = refusal(&mut harness).await;
+        assert_eq!(retcode, Retcode::BLACK_UID);
+        assert_eq!(harness.handle().uid.get(), None);
+    }
+
+    #[tokio::test]
+    async fn deleted_player_is_refused_with_account_not_exist() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::ACCOUNT_NOT_EXIST).await;
+        let mut harness = Harness::new(&deps);
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+        let (retcode, _, _) = refusal(&mut harness).await;
+        assert_eq!(retcode, Retcode::ACCOUNT_NOT_EXIST);
+    }
+
+    #[tokio::test]
+    async fn unreachable_dbgate_is_refused_with_fail() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        assert_eq!(token_flow(&mut harness, request("combo")).await, None);
+        let (retcode, _, _) = refusal(&mut harness).await;
+        assert_eq!(retcode, Retcode::FAIL);
+    }
+
+    #[tokio::test]
+    async fn unknown_key_id_falls_back_to_a_plain_seed() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let mut harness = Harness::new(&deps);
+        let Packet::GetPlayerTokenReq(mut unknown) = request("combo") else {
+            unreachable!();
+        };
+        unknown.key_id = 99;
+        unknown.client_rand_key = "anything".into();
+        let packet = Packet::GetPlayerTokenReq(unknown);
+        assert_eq!(token_flow(&mut harness, packet).await, None);
+        let (response, _) = only_response(harness.packets().await);
+        assert_eq!(response.retcode, 0);
+        assert_ne!(response.secret_key_seed, 0);
+        assert!(response.server_rand_key.is_empty() && response.sign.is_empty());
+        assert_eq!(response.key_id, 99);
+    }
+
+    #[tokio::test]
+    async fn undecryptable_client_rand_key_is_refused_with_fail() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let mut harness = Harness::new(&deps);
+        let Packet::GetPlayerTokenReq(mut known) = request("combo") else {
+            unreachable!();
+        };
+        known.key_id = 2;
+        known.client_rand_key = "not base64 at all!".into();
+        let packet = Packet::GetPlayerTokenReq(known);
+        assert_eq!(token_flow(&mut harness, packet).await, None);
+        let (retcode, _, _) = refusal(&mut harness).await;
+        assert_eq!(retcode, Retcode::FAIL);
+        assert_eq!(harness.handle().uid.get(), None);
+    }
+
+    #[tokio::test]
+    async fn second_token_request_with_the_same_token_gets_the_success_again() {
+        let bus = InProcessBus::new();
+        let mut harness = verified_session(&bus).await;
+        let (first, _) = only_response(harness.packets().await);
+        assert_eq!(harness.client(request("combo"), ClientSeq(9)), None);
+        assert!(!harness.has_pending());
+        let (again, client_seq) = only_response(harness.packets().await);
+        assert_eq!(client_seq, ClientSeq(9));
+        assert_eq!(again, first);
+    }
+
+    #[tokio::test]
+    async fn a_repeated_success_carries_the_cached_seed_under_the_session_pad() {
+        let bus = InProcessBus::new();
+        let mut harness = verified_session(&bus).await;
+        let (first, _) = only_response(harness.packets().await);
+        assert_eq!(harness.client(request("combo"), ClientSeq(9)), None);
+        let (again, _) = only_response(harness.packets().await);
+        assert_eq!(again.secret_key_seed, first.secret_key_seed);
+        assert_eq!(harness.pads, [Pad::Region, Pad::Session]);
+    }
+
+    #[tokio::test]
+    async fn second_token_request_with_another_token_is_refused_with_fail() {
+        let bus = InProcessBus::new();
+        let mut harness = verified_session(&bus).await;
+        let _ = harness.packets().await;
+        assert_eq!(harness.client(request("other"), ClientSeq(9)), None);
+        let (response, _) = only_response(harness.packets().await);
+        assert_eq!(response.retcode, Retcode::FAIL.0);
+        assert_eq!(response.uid, 0);
+    }
+
+    #[tokio::test]
+    async fn a_second_request_while_verifying_is_dropped() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.client(request("combo"), ClientSeq(5)), None);
+        assert!(harness.sent().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn oversized_token_fields_are_refused() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let cases: [fn(&mut GetPlayerTokenReq); 6] = [
+            |request| request.account_uid = String::new(),
+            |request| request.account_uid = "1".repeat(65),
+            |request| request.account_token = String::new(),
+            |request| request.account_token = "t".repeat(513),
+            |request| request.client_rand_key = "k".repeat(1025),
+            |request| request.account_uid = "seven".into(),
+        ];
+        for change in cases {
+            let mut harness = Harness::new(&deps);
+            let Packet::GetPlayerTokenReq(mut bad) = request("combo") else {
+                unreachable!();
+            };
+            change(&mut bad);
+            assert_eq!(
+                harness.client(Packet::GetPlayerTokenReq(bad), ClientSeq(1)),
+                None
+            );
+            assert!(!harness.has_pending());
+            let (retcode, _, _) = refusal(&mut harness).await;
+            assert_eq!(retcode, Retcode::FAIL);
+        }
+    }
+
+    #[tokio::test]
+    async fn zero_account_uid_is_refused() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        let Packet::GetPlayerTokenReq(mut zero) = request("combo") else {
+            unreachable!();
+        };
+        zero.account_uid = "0".into();
+        assert_eq!(
+            harness.client(Packet::GetPlayerTokenReq(zero), ClientSeq(1)),
+            None
+        );
+        let (retcode, _, _) = refusal(&mut harness).await;
+        assert_eq!(retcode, Retcode::FAIL);
+    }
+
+    #[tokio::test]
+    async fn refused_session_closes_after_the_grace_period() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        let before = StdInstant::now();
+        assert_eq!(harness.client(request(""), ClientSeq(1)), None);
+        let (_, reason, at) = refusal(&mut harness).await;
+        assert_eq!(reason, CloseReason::ServerKick);
+        assert!(at >= before + REFUSAL_GRACE && at <= StdInstant::now() + REFUSAL_GRACE);
+    }
+
+    #[tokio::test]
+    async fn a_refusal_closes_after_flush_not_at_once() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut harness = Harness::new(&deps);
+        assert_eq!(harness.client(request(""), ClientSeq(1)), None);
+        let sent = harness.sent().await;
+        assert!(!sent.iter().any(|sent| matches!(sent, Sent::Close)));
+        assert!(
+            sent.iter()
+                .any(|sent| matches!(sent, Sent::CloseAfterFlush(..)))
+        );
+        assert_eq!(harness.client(request("combo"), ClientSeq(2)), None);
+        assert!(harness.sent().await.is_empty());
+    }
+}

@@ -213,6 +213,9 @@ impl UdpDriver {
     fn connected(&mut self, conv: Conv, peer: SocketAddr) {
         let (inbox, receiver) = mpsc::channel(INBOX_CAPACITY);
         let handle = self.table.insert(conv, peer, inbox);
+        if let Some(stats) = self.kcp.stats(conv) {
+            let _ = handle.kcp_token.set(stats.token);
+        }
         // A spoofed connect flood lands here; detection logs the real clients at info.
         debug!("session {} connected from {peer}", handle.id.get());
         self.convs.insert(conv, Arc::clone(&handle));
@@ -320,6 +323,7 @@ mod tests {
 
     use super::*;
     use crate::config::LimitsConfig;
+    use crate::routing::testing::idle_routing;
     use crate::session::testing::shared;
     use crate::session::{SessionCore, SessionTask};
 
@@ -559,8 +563,9 @@ mod tests {
         let (shared, _driver) = shared(LimitsConfig::default());
         let id = session.handle.id;
         let core = SessionCore::new(shared, session.handle);
-        let task =
-            tokio::spawn(SessionTask::new(core, session.inbox).run(CancellationToken::new()));
+        let task = tokio::spawn(
+            SessionTask::new(core, session.inbox, idle_routing()).run(CancellationToken::new()),
+        );
         client.disconnect().await;
         timeout(WAIT, task).await.unwrap().unwrap();
         assert!(gate.table.get(id).is_none());

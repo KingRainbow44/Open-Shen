@@ -5,6 +5,7 @@ use std::time::Duration;
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
 use open_shen_crypto::RsaKeys;
 use open_shen_kcp::KcpConfig;
+use open_shen_transport::BrokerConfig;
 use serde::{Deserialize, Deserializer};
 
 /// `[gate]`; an empty section is valid and gives every default.
@@ -26,6 +27,9 @@ pub struct GateConfig {
     /// From `[crypto]`, set by `load_config`.
     #[serde(skip)]
     pub keys_dir: PathBuf,
+    /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,
 }
 
 /// `[gate.kcp]`, one field per `KcpConfig` field an operator tunes.
@@ -71,6 +75,7 @@ impl Default for GateConfig {
             kcp: KcpSection::default(),
             limits: LimitsConfig::default(),
             keys_dir: PathBuf::new(),
+            heartbeat_interval: Duration::from_secs(5),
         }
     }
 }
@@ -156,6 +161,8 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GateConfig, ConfigError> {
     let mut config: GateConfig = doc.section_or_default("gate")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
+    let broker: BrokerConfig = doc.section("broker")?;
+    config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "gate".into(),
         key,
@@ -254,7 +261,10 @@ mod tests {
     const KEYS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/keys");
 
     fn load(gate: &str) -> Result<GateConfig, ConfigError> {
-        let text = format!("[crypto]\nkeys_dir = \"{KEYS_DIR}\"\n\n[gate]\n{gate}");
+        let text = format!(
+            "[broker]\nkind = \"in_process\"\nheartbeat_interval_ms = 7000\n\n\
+             [crypto]\nkeys_dir = \"{KEYS_DIR}\"\n\n[gate]\n{gate}"
+        );
         load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
     }
 
@@ -284,6 +294,7 @@ mod tests {
         assert_eq!(config.limits.token_deadline_ms, 30_000);
         assert_eq!(config.limits.login_deadline_ms, 30_000);
         assert_eq!(config.keys_dir, PathBuf::from(KEYS_DIR));
+        assert_eq!(config.heartbeat_interval, Duration::from_millis(7000));
     }
 
     #[test]

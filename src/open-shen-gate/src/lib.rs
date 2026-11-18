@@ -3,6 +3,7 @@
 mod config;
 mod metrics;
 mod proto_ops;
+mod routing;
 mod session;
 mod table;
 mod throttle;
@@ -13,11 +14,16 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
+use open_shen_crypto::{CryptoError, Ec2b, RsaKeys, SeedRules};
 use open_shen_kcp::KcpServer;
-use open_shen_transport::{Broker, Scope};
+use open_shen_transport::catalogue::node;
+use open_shen_transport::proto::Endpoint;
+use open_shen_transport::tunnel::{TunnelConnector, TunnelDialConfig};
+use open_shen_transport::{
+    Broker, BrokerError, Delivery, Load, LoadReport, Presence, Scope, ServerState,
+};
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::{JoinError, JoinHandle, JoinSet};
 use tokio::time::{self, timeout_at};
 use tokio_util::sync::CancellationToken;
@@ -27,6 +33,8 @@ pub use config::{GateConfig, KcpSection, LimitsConfig, load_config, max_message_
 pub use table::{SessionHandle, SessionTable};
 
 use crate::metrics::Peaks;
+use crate::routing::router::Router;
+use crate::routing::{Routing, RoutingDeps, kick, report};
 use crate::session::{GateShared, SessionCore, SessionTask};
 use crate::udp::{NewSession, UdpDriver};
 
@@ -48,6 +56,8 @@ pub enum GateError {
     Crypto(#[from] CryptoError),
     #[error("udp task died: {0}")]
     UdpTask(#[source] JoinError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
 }
 
 /// Serves client sessions until `shutdown`, then closes each with `ServerShutdown` within 5 s.
@@ -57,7 +67,7 @@ pub async fn run(
     shutdown: CancellationToken,
 ) -> Result<(), GateError> {
     let keys = RsaKeys::load(&config.keys_dir)?;
-    let Scope::Region(region) = &broker.identity().scope else {
+    let Scope::Region(region) = broker.identity().scope.clone() else {
         unreachable!("the bootstrap gives a gate its region's scope");
     };
     let region_pad = Ec2b::for_region(region.as_str()).derive_pad();
@@ -86,31 +96,90 @@ pub async fn run(
     let udp = tokio::spawn(udp.run(shutdown.clone(), stop_udp.clone()));
     let shared = Arc::new(GateShared {
         max_message_bytes: max_message_bytes(&config.kcp),
-        limits: config.limits,
+        limits: config.limits.clone(),
         log_packets: config.log_packets,
         region: region.clone(),
         region_pad,
         server_public: keys.server_public(),
-        driver,
+        driver: driver.clone(),
         peaks: Peaks::default(),
     });
     // A thread: a blocked read stalls exit. Run in the background on a tty, SIGTTIN stops the gate.
     std::thread::spawn(|| proto_ops::read_commands(io::stdin().lock()));
 
-    serve(
+    let (connector, tunnel_events) =
+        TunnelConnector::new(broker.clone(), TunnelDialConfig::default());
+    let seed_rules = if config.strict_seed_exchange {
+        SeedRules::Strict
+    } else {
+        SeedRules::Official
+    };
+    let login_deadline = Duration::from_millis(config.limits.login_deadline_ms);
+    let deps = Arc::new(RoutingDeps::new(
+        broker.clone(),
+        connector,
+        keys,
+        seed_rules,
+        login_deadline,
+    ));
+    let changes = broker
+        .subscribe(&broker.topic(&node::SERVER_CHANGED), Delivery::Fanout)
+        .await?;
+    let stop = CancellationToken::new();
+    let mut background = JoinSet::new();
+    let router = Router::new(deps.clone(), table.clone(), driver.clone());
+    background.spawn(router.run(tunnel_events, stop.clone()));
+    let node_downs =
+        kick::watch_node_downs(changes, deps.clone(), table.clone(), driver, stop.clone());
+    background.spawn(node_downs);
+    let max = u32::try_from(config.max_sessions).unwrap_or(u32::MAX);
+    let (load_sender, load) = watch::channel(LoadReport {
+        load: Load { current: 0, max },
+        state: ServerState::Live,
+    });
+    background.spawn(report::follow_load(
+        table.load(),
+        max,
+        shutdown.clone(),
+        load_sender,
+        stop.clone(),
+    ));
+    background.spawn(report::report_encode_drops(stop.clone()));
+    let kcp = Endpoint {
+        name: "kcp".into(),
+        address: config.kcp_endpoint(bound),
+        ..Endpoint::default()
+    };
+    let (presence, presence_events) = Presence::start(
+        broker,
+        region.clone(),
+        vec![kcp],
+        Vec::new(),
+        load,
+        config.heartbeat_interval,
+    );
+    background.spawn(report::watch_presence(presence_events, shutdown.clone()));
+
+    let served = serve(
         shared,
+        deps.clone(),
         accepted,
         udp,
         stop_udp,
         shutdown,
-        std::future::ready(()),
+        report::drain(deps, presence),
     )
-    .await
+    .await;
+    stop.cancel();
+    background.abort_all();
+    while background.join_next().await.is_some() {}
+    served
 }
 
 /// Until `shutdown`, spawns a task per session; then drains them, runs `before_stop`, stops udp.
 async fn serve(
     shared: Arc<GateShared>,
+    deps: Arc<RoutingDeps>,
     mut accepted: mpsc::UnboundedReceiver<NewSession>,
     mut udp: JoinHandle<()>,
     stop_udp: CancellationToken,
@@ -120,7 +189,9 @@ async fn serve(
     let mut sessions = JoinSet::new();
     let spawn = |sessions: &mut JoinSet<()>, session: NewSession| {
         let core = SessionCore::new(shared.clone(), session.handle);
-        sessions.spawn(SessionTask::new(core, session.inbox).run(shutdown.clone()));
+        let routing = Routing::new(deps.clone());
+        let task = SessionTask::new(core, session.inbox, routing);
+        sessions.spawn(task.run(shutdown.clone()));
     };
     loop {
         tokio::select! {
@@ -172,7 +243,10 @@ mod tests {
     use tokio::sync::oneshot;
     use tokio::time::timeout;
 
+    use open_shen_transport::InProcessBus;
+
     use super::*;
+    use crate::routing::testing::deps;
     use crate::session::DriverCmd;
     use crate::session::testing::shared;
 
@@ -182,8 +256,10 @@ mod tests {
         let (_sender, accepted) = mpsc::unbounded_channel();
         let udp = tokio::spawn(async { panic!("socket bug") });
         let stop = CancellationToken::new();
+        let bus = InProcessBus::new();
         let serving = serve(
             shared,
+            deps(&bus).0,
             accepted,
             udp,
             stop,
@@ -218,8 +294,10 @@ mod tests {
             }
         });
         let shutdown = CancellationToken::new();
+        let bus = InProcessBus::new();
         let serving = tokio::spawn(serve(
             shared.clone(),
+            deps(&bus).0,
             accepted,
             udp,
             stop,
@@ -250,8 +328,10 @@ mod tests {
         });
         let shutdown = CancellationToken::new();
         shutdown.cancel();
+        let bus = InProcessBus::new();
         let result = serve(
             shared,
+            deps(&bus).0,
             accepted,
             udp,
             stop,
@@ -293,7 +373,17 @@ mod tests {
             }
         });
         let shutdown = CancellationToken::new();
-        let serving = tokio::spawn(serve(shared, accepted, udp, stop, shutdown.clone(), hook));
+        let bus = InProcessBus::new();
+        let deps = deps(&bus).0;
+        let serving = tokio::spawn(serve(
+            shared,
+            deps,
+            accepted,
+            udp,
+            stop,
+            shutdown.clone(),
+            hook,
+        ));
         tokio::task::yield_now().await;
         shutdown.cancel();
         serving.await.unwrap().unwrap();

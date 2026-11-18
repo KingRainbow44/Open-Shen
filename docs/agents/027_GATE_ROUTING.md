@@ -195,9 +195,14 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    `isAccountValidLogin`). `G.sdk.token.verify` with `VerifyTokenReq { account_id, combo_token:
    account_token }`. Any sdk refusal is answered `Retcode::ACCOUNT_VEIRFY_ERROR`, as the official
    `converToProtoRetcode` maps every sdk failure, and sdk's own retcode (`ACCOUNT_FREEZE` for a
-   banned account, `ACCOUNT_NOT_EXIST` for a deleted one) is logged at `info!`. A broker error
-   reaching sdk is `Retcode::TOKEN_PARAM_ERROR`, the official answer when the sdk check fails
-   without a verdict. On `SUCC`, `handle.account.set(account_id)`.
+   banned account, `ACCOUNT_NOT_EXIST` for a deleted one) is logged at `info!`. The official gate
+   answers `Retcode::TOKEN_PARAM_ERROR` (35) only when a successful check's `is_guest` or
+   `account_type` differs from the request (`onAsynCheckCallback`); on an sdk HTTP error the
+   token request goes on either way, and when `is_retry_when_http_error` is set the check is also
+   retried in the background, which holds nothing up. What the gate answers when the broker
+   cannot reach sdk is open question 4. Until sdk serves `G.sdk.token.verify` (023), a stub
+   refuses every token with `TOKEN_PARAM_ERROR`, a placeholder. On `SUCC`,
+   `handle.account.set(account_id)`.
 3. `R.dbgate.player.uid` with `GetPlayerUidReq { account_id: account.account_id }`. Dbgate's
    retcode is copied, as the official gate copies dbgate's (`BLACK_UID` for a region-banned uid,
    `ACCOUNT_NOT_EXIST` for a deleted player); a broker error is `Retcode::FAIL`, dbgate's own
@@ -244,7 +249,19 @@ node's arbitration needs the uid to pick one.
 
 1. Check it as the official `playerLogin` does: `token` must equal the `account_token` of the
    token request and `target_uid` must be 0 (only the gate's replay sets it), else
-   `Retcode::FAIL`. Cache it (`CachedLogin`), for the transfer replay.
+   `Retcode::FAIL`. Overwrite what the official `queryPlayerStatusResult` takes from the session
+   before it caches the login, wherever the gate holds the value: `account_uid`, `gm_uid`,
+   `account_type`, `channel_id`, `sub_channel_id`, `is_guest`, `tag`, `country_code`,
+   `reg_platform` and `birthday` from the cached success `GetPlayerTokenRsp` (the official
+   session copies them from its token response), `is_editor` false (KCP takes only the player
+   connect data), `client_token` the session's KCP token and `client_port` the port of
+   `handle.peer()`. Waiting on their sources: `login_rand` (node's login state, 028) and
+   `extra_bin_data` (sdk's account data, 023) pass as the client sent them, and `gm_uid`,
+   `account_type`, `is_guest`, `tag`, `reg_platform` and `birthday` stay 0 or empty in the token
+   response until sdk supplies them (023). `is_transfer`, `target_home_owner_uid` and
+   `target_home_param` pass as the client sent them on a fresh login, as they do officially
+   (open question 2); only the transfer replay sets them (Transfer step 3). Cache it
+   (`CachedLogin`), for the transfer replay.
 2. `R.node.login.begin` with `LoginBeginReq { uid, session_id, fresh: true }` and
    `Context::for_player(uid)`, so one trace covers gate, node, dbgate and game (011).
 3. Refusals answer `PlayerLoginRsp { retcode }` with the request's `ClientSeq` and stay in
@@ -253,7 +270,7 @@ node's arbitration needs the uid to pick one.
 
    | Outcome | Retcode | Official case |
    |---|---|---|
-   | a second `PlayerLoginReq` while node is asked or the tunnel opens | `REPEAT_LOGIN` | "wait for redis result" |
+   | a second `PlayerLoginReq` while node is asked or the tunnel opens (during a transfer it is dropped like any client packet) | `REPEAT_LOGIN` | "wait for redis result" |
    | token mismatch, non-zero `target_uid` | `FAIL` | "token not fit", "target_uid is not 0" |
    | `NODE_RECOVERING` | `FAIL` | status lookup failed |
    | `NO_GAME_SERVER` | `FAIL` | "find gameserver_id failed" |
@@ -263,11 +280,14 @@ node's arbitration needs the uid to pick one.
 
    Which prompt the 7.2 client shows for each is an in-game check.
 
-4. `GRANTED { game_server_id, login_epoch }`: phase `Opening`, then `connector.get(game)`.
+4. `GRANTED { game_server_id, login_epoch }`: phase `Opening`, `handle.set_game(Some(game))` so a
+   node down notice for that game reaches the session, then `connector.get(game)`. A `GRANTED`
+   with game id 0 or a non-zero retcode is refused with `FAIL`, aborted at node with its epoch and
+   counted as `malformed_grant`.
 5. Build one batch: `session_open(session, &TunnelSessionOpen { uid, account_id, login_epoch,
    client_ip, transfer: None })`, `account_id` from `handle.account`, the `AccountId` parsed in
    the token flow, then `frames(session, [login, parked...])` in order,
-   then `tunnel.send(batch)`. `handle.set_game(Some(game))`, phase `Routed`.
+   then `tunnel.send(batch)`, phase `Routed`. A failed `get` or `send` puts `set_game(None)` back.
 
 `client_ip` is the 4 or 16 address bytes of `handle.peer()` when the batch is built, the
 session's current address (026), never the one from `Connected`. The game then loads, commits to
@@ -334,14 +354,20 @@ pub(crate) enum TunnelInput {
 - `GoAway`: G is draining; existing sessions stay until G closes them. Nothing else changes,
   because node already stops choosing G (028).
 - `Lost(reason)`: every session with `handle.game() == Some(G)` gets `Lost`. `warn!` naming G
-  and the reason.
+  and the reason. `Lost` names no tunnel, and one from a tunnel the connector already replaced
+  can arrive after the redial, so a session whose own tunnel is still open ignores it. The gate
+  holds each tunnel to G until a `Lost` takes it: tunnels to one game close in the order they
+  open, so each `Lost` takes the oldest held tunnel once it is closed, and reports that tunnel's
+  incarnation unreachable unless the reason is `PeerClosed` or `LocalClose`. A tunnel already
+  closed when the connector hands it out is never held, nor is one held twice.
 - A full session inbox closes that session with `CloseReason::WaitSndMax` (026).
 
 ### Closing and kicks
 
 - Client quits or times out (`KcpEvent::Closed`, 005): `on_closed` sends, in `Routed`,
   `session_close(session, reason)` on the tunnel; in `Opening`, `LoginAbortNotify`; then the
-  session task ends and its lease drop removes the table entry.
+  session task ends and its lease drop removes the table entry. A session closing while node is
+  still being asked (`LoggingIn`, `Transferring`) has no epoch to abort (open question 3).
 - Gate limit (rate, bad frames, deadline; 026): as above, then KCP `Close` with the reason, at
   once.
 - Game kicks (tunnel `SessionClose(r)`): `ServerDisconnectClientNotify` if the version has it
@@ -351,12 +377,17 @@ pub(crate) enum TunnelInput {
   `Close`, unless a `close_after_flush` came first, whose reason then stands (026).
 - Game or tunnel dies (router `Lost`): KCP `Close(ServerShutdown)`.
 - Account ban or delete (`G.sdk.account.changed` with `BANNED` or `DELETED`, fan-out, every
-  gate): one subscriber task scans `SessionTable::snapshot()` and sends `SessionInput::Kick(
-  CloseReason::ServerKick)` to each session whose `handle.account` matches and whose `game()` is
-  `None` (token or login stage, or mid-transfer). A session already in a game is kicked by that
-  game (031), which closes it through the tunnel. Gate and node keep no ban state.
-- Node declares G down (`R.node.server.changed`, DOWN for G): every session on G closes with
-  `ServerShutdown`; `TunnelTx::close` for G.
+  gate): one subscriber task scans `SessionTable::snapshot()` and sends a ban kick to each
+  session whose `handle.account` matches. The session closes with `ServerKick` in every phase
+  before `Routed` (the token and login stages, `Opening` included, whose grant `on_closed` aborts
+  at node, and a transfer) and ignores the kick once `Routed`: a session already in a game is
+  kicked by that game (031), which closes it through the tunnel. Gate and node keep no ban state.
+- Node declares G down (`R.node.server.changed`, DOWN for G naming incarnation I): I = 0 always
+  counts. Else the gate compares I with the newest tunnel it holds to G or, holding none, the
+  last one a `Lost` took. If that tunnel is open, a different I is a late DOWN for an old
+  incarnation and is ignored; if it is closed or lost, an equal I is ignored, since sessions on G
+  are then heading to a newer tunnel. Otherwise every session on G, opening ones included, closes
+  with `ServerShutdown`, and every tunnel held to G is closed, staying held until its own `Lost`.
 
 Client disconnect reasons map to `CloseReason::from_code(code)`, defaulting to `ClientClose`;
 `Idle` and `DeadLink` are `Timeout`, `WaitSndMax` is `WaitSndMax`. `Evicted` (005: a pending
@@ -379,7 +410,9 @@ The guest's game saves the guest, reports it `Offline` to node, then sends `Sess
    to that old game, and the old game, which has already logged the player out, discards it. Here
    the old game forgot the session when it sent `SessionTransfer`, so the gate drops those packets
    itself at `debug!`, pings included (they are the game's, 026). Nothing is parked. From step 4
-   on, packets go to the target game, behind the replayed login.
+   on, packets go to the target game, behind the replayed login. A `SessionTransfer` without a
+   target, or before a login was cached, closes with `TransferFailed` and tells the game nothing,
+   since it already forgot the session.
 2. `R.node.login.begin` with `transfer_to_player: host` or `transfer_to_home: owner`. A
    `player_uid` target equal to `handle.uid` (back to one's own world: BackMyWorld, a kick, a
    dissolved world; 033) is sent as `LoginBeginReq { fresh: true }`, since node answers
@@ -389,12 +422,15 @@ The guest's game saves the guest, reports it `Offline` to node, then sends `Sess
      which the broker does not order (011), so the first try can lose the race (agent).
    - `TARGET_OFFLINE`, `NO_GAME_SERVER`, or the deadline: close `TransferFailed` (11, the official
      reason), `LoginAbortNotify` if an epoch was granted.
-3. `connector.get(game)`, then one batch: `session_open` with `transfer: Some(target)` and the new
-   epoch, then the cached `PlayerLoginReq` with `ClientSeq::NONE`, `is_transfer` set and
-   `target_uid` (or `target_home_owner_uid`) filled (the client's own request was answered at the
+3. `handle.set_game(Some(game))` from node's grant, as for a fresh login, then
+   `connector.get(game)`, then one batch: `session_open` with `transfer: Some(target)` and the new
+   epoch, then the cached `PlayerLoginReq` with `ClientSeq::NONE`, `is_transfer` set and only the
+   gate's target filled: `target_uid` or `target_home_owner_uid`, the other and
+   `target_home_param` zeroed (the client's own request was answered at the
    first login; the official gate re-sends its cached login the same way). The target's
    `PlayerLoginRsp` is forwarded to the client (033).
-4. Phase `Routed { game }`, `handle.set_game(Some(game))`.
+4. Phase `Routed { game }`. A failed `get` or `send` puts `set_game(None)` back and closes with
+   `TransferFailed`.
 
 The same game may be chosen (host on the guest's game, or a home on it): the batch goes on the same
 tunnel and the game treats it as a new session open, which is what "same mechanism in-process and
@@ -441,7 +477,8 @@ cross-server" asks for.
   `FAIL`, node gets `LoginAbortNotify` and restores its previous entry.
 - Node down: logins fail with `FAIL` (no responders); routed sessions keep working, since
   forwarding never touches node.
-- sdk down: token requests fail with `TOKEN_PARAM_ERROR`; dbgate down: with `FAIL`; routed
+- sdk down: open question 4 (the stub's `TOKEN_PARAM_ERROR` until sdk exists); dbgate down:
+  token requests fail with `FAIL`; routed
   sessions are unaffected.
 
 ### Metrics
@@ -503,7 +540,8 @@ Unit tests:
   `valid_token_gets_a_response_with_the_uid_and_switches_to_the_session_pad`,
   `token_response_carries_country_code_and_the_client_version_random_key`,
   `banned_account_is_refused_with_account_verify_error`,
-  `unreachable_sdk_is_refused_with_token_param_error`, `banned_uid_is_refused_with_black_uid`,
+  `the_sdk_stub_refuses_every_token_with_token_param_error` (the placeholder until sdk exists),
+  an unreachable sdk's answer (waits on open question 4), `banned_uid_is_refused_with_black_uid`,
   `deleted_player_is_refused_with_account_not_exist`, `unknown_key_id_falls_back_to_a_plain_seed`,
   `undecryptable_client_rand_key_is_refused_with_fail`,
   `second_token_request_with_the_same_token_gets_the_success_again`,
@@ -521,23 +559,38 @@ Unit tests:
   `second_login_request_in_flight_is_refused_with_repeat_login`,
   `session_open_carries_the_current_peer_address`,
   `failed_tunnel_aborts_the_login_at_node`,
-  `client_leaving_while_opening_sends_login_abort`, `login_deadline_closes_with_login_unfinished`.
+  `client_leaving_while_opening_sends_login_abort`, `login_deadline_closes_with_login_unfinished`
+  (paused time, through the session task), `a_malformed_grant_is_refused_and_aborted_at_node`,
+  `a_granted_login_points_the_session_at_its_game_while_opening`,
+  `a_failed_open_batch_points_the_session_back_at_no_game`,
+  `fresh_login_carries_the_gates_gm_uid_and_account_uid`,
+  `fresh_login_carries_the_session_fields_the_gate_holds`,
+  `a_login_request_during_a_transfer_is_dropped`.
 - `router.rs`: `frame_for_a_session_routed_elsewhere_is_dropped`,
   `fanout_is_encoded_once_per_distinct_version` (two versions, counting encoder calls),
   `lost_tunnel_closes_only_its_sessions`, `full_inbox_closes_with_wait_snd_max`,
   `go_away_leaves_existing_sessions_open`,
   `raw_invoke_entries_reach_same_version_receivers_only`,
-  `fanout_counts_left_out_raw_entries_once_per_version`.
+  `fanout_counts_left_out_raw_entries_once_per_version`,
+  `a_lost_for_a_replaced_tunnel_leaves_sessions_on_the_open_one`,
+  `a_late_lost_reports_only_the_closed_tunnel`, `each_lost_reports_only_its_own_tunnel`,
+  `a_lost_for_a_downed_tunnel_leaves_the_redials_report`,
+  `a_tunnel_is_remembered_once_and_never_after_it_closed`.
 - `transfer.rs`: `transfer_reopens_on_the_target_game_with_the_cached_login`,
   `still_online_elsewhere_is_retried_until_granted`,
   `target_offline_closes_with_transfer_failed`, `transfer_deadline_closes_with_transfer_failed`,
   `transfer_to_the_same_game_reuses_its_tunnel`, `client_packets_during_transfer_are_dropped`,
   `pings_during_transfer_are_dropped`, `replayed_login_carries_is_transfer_and_the_target`,
-  `transfer_to_the_own_uid_is_sent_as_a_fresh_login`.
+  `a_home_transfer_replays_the_login_with_only_the_owner`,
+  `transfer_to_the_own_uid_is_sent_as_a_fresh_login`,
+  `a_transfer_without_a_target_tells_the_game_nothing`; the deadline test on paused time,
+  through the session task.
 - `kick.rs`: `account_ban_closes_unrouted_sessions_of_that_account`,
   `account_ban_leaves_routed_sessions_to_their_game`,
   `a_permissions_change_closes_nothing`, `node_down_for_a_game_closes_its_sessions`,
-  `a_game_kick_closes_after_flush_with_a_five_second_deadline`.
+  `a_game_kick_closes_after_flush_with_a_five_second_deadline`,
+  `a_down_for_another_incarnation_closes_nothing`,
+  `a_late_down_for_a_lost_incarnation_leaves_sessions_opening_elsewhere`.
 - `report.rs`: `the_load_report_carries_session_count_and_capacity`,
   `the_load_report_follows_sessions_opening_and_closing`,
   `drain_marks_draining_and_closes_every_session_with_server_shutdown` (paused time).
@@ -578,8 +631,11 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 
 - hk4e-sources (under `data/jenkins/jenkins_hk4e/workspace/hk4e_3.4_dev/`):
   - `gateserver/src/service/login_handler.cpp` (`getPlayerToken`: "token not fit", the resent
-    success response; `onAsynCheckCallback` and `converToProtoRetcode`: sdk failures to 12 or
-    26, other sdk errors to 35; `onGetPlayerTokenRsp`, `genSecretSeed`, `playerLogin`: -1, 14;
+    success response; `converToProtoRetcode`: sdk failures to 12 or 26; `onAsynCheckCallback`:
+    35 for an `is_guest` or `account_type` mismatch, HTTP errors retried or skipped;
+    `queryPlayerStatusResult`: the session's fields, its KCP token and port overwritten before
+    the login is cached;
+    `onGetPlayerTokenRsp`, `genSecretSeed`, `playerLogin`: -1, 14;
     `queryPlayerStatusResult`: -1 when no game server is found; `onPlayerTransferNotify`,
     `asyncQueryTransferTargetStatus` and its
     callback: the game id switched only once the target is known, the cached login re-sent with
@@ -609,19 +665,19 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 
 ## Tasks
 
-- [ ] Add `TOKEN_PARAM_ERROR = 35` to 003's `Retcode` list.
-- [ ] Fill 013's `TunnelSessionOpen.account_id` from the parsed `AccountId`.
-- [ ] `refuse.rs`: mapping tests, then the tables.
-- [ ] `mod.rs`: `Routing` and `Phase` with `todo!()` handlers; the session task (026) compiles
+- [x] Add `TOKEN_PARAM_ERROR = 35` to 003's `Retcode` list.
+- [x] Fill 013's `TunnelSessionOpen.account_id` from the parsed `AccountId`.
+- [x] `refuse.rs`: mapping tests, then the tables.
+- [x] `mod.rs`: `Routing` and `Phase` with `todo!()` handlers; the session task (026) compiles
   against them.
 - [ ] `token.rs`: tests on the in-process broker with stub services, then the flow.
-- [ ] `login.rs`: tests with a stub node and the in-process tunnel, then the flow and parking.
-- [ ] `router.rs`: routing and fan-out tests, then the task.
+- [x] `login.rs`: tests with a stub node and the in-process tunnel, then the flow and parking.
+- [x] `router.rs`: routing and fan-out tests, then the task.
 - [ ] `kick.rs` and the close table: tests, then code.
-- [ ] `transfer.rs`: retry and reuse tests on paused time, then the flow.
-- [ ] `report.rs`: presence and drain, tests first; the encode drop reader
+- [x] `transfer.rs`: retry and reuse tests on paused time, then the flow.
+- [x] `report.rs`: presence and drain, tests first; the encode drop reader
   and the metrics above.
-- [ ] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
+- [x] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
 ## Open questions
 
@@ -630,6 +686,23 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
    a gate or game a heartbeat slower than node's TTL allows. Recommended: every server checks its
    heartbeat against the region's node TTL at startup. Alternative: document the constraint
    only.
+2. Should a fresh `PlayerLoginReq` keep the client's `is_transfer`, `target_home_owner_uid` and
+   `target_home_param`? The official gate passes them to the game, whose `Player::login` reads
+   `target_home_owner_uid` on a fresh login too, so a client can name a home owner itself.
+   Recommended: zero all three on a fresh login, behind a `[gate]` switch that is off by default,
+   since it is stricter than official. Alternative: always zero them, since here the game learns
+   a transfer from `TunnelSessionOpen.transfer`, not from these fields.
+3. Should a session that closes while node is still being asked (`LoggingIn`, or `Transferring`
+   between retries) abort the login node may grant a moment later? 028's `login_abort` matches an
+   epoch, which the gate has only once node answers. Recommended: `on_closed` awaits the
+   in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
+   Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
+   that uid lands on the same game.
+4. What does the gate answer when the broker cannot reach sdk for `G.sdk.token.verify`? The
+   official gate lets the token request go on after an HTTP error either way, retrying the check
+   in the background when `is_retry_when_http_error` is set. Recommended: retry until the token
+   request's own deadline, then refuse with `Retcode::FAIL`, never skipping the check
+   (own-infrastructure security). Alternative: refuse at once with `Retcode::FAIL`.
 
 ## Progress
 
@@ -662,3 +735,67 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   under `OutboundKey::Current` from the `IssuedKeys` cached in `AwaitLogin`. `on_closed` is
   async and awaited before the lease drop, the load report reads `SessionTable::load()`, and the
   drain's `go_away` and `Presence::stop` run in 026's drain hook instead of `set_accepting`.
+- [11-18-2026] (01:03:26) M1 slice built on `feat/gate-routing`: `routing/` with `refuse.rs`,
+  `mod.rs`, `token.rs`, `login.rs`, `forward.rs`, `router.rs`, `kick.rs`, `transfer.rs` and
+  `report.rs`; `run` wires the connector, router, node down watcher, load report, encode drop
+  reader and presence, `serve` gives each session its `Routing`, and the item-level dead code
+  expectations 026 left for routing are gone. `TOKEN_PARAM_ERROR = 35` was already in `Retcode`
+  and `TunnelSessionOpen.account_id` already in 013's message, so the gate fills it and nothing
+  outside the gate changed. Agent picks while building: `Verifying` holds the request,
+  `LoggingIn` is node being asked, `Rejected` holds nothing (KCP's close after flush owns the
+  10 s), `Routed` holds only the tunnel (the game is on the handle); the success response is
+  cached whole instead of `IssuedKeys`; handlers return `Option<CloseReason>` and the session
+  task polls `next_step` and `deadline`; a full inbox ending (`Gone`) tells the game
+  `WaitSndMax`; `RoutingDeps` remembers each `TunnelTx` it got from the connector, since 013
+  hands out no list, for the drain's `GoAway`, node's down close and the lost tunnel's
+  incarnation; a `PlayerLoginReq` once routed is answered `REPEAT_LOGIN`; a refused
+  `GetPlayerTokenRsp` carries no `msg`. Unreachable reports (013/028 answer): `tunnel.open`
+  meeting `NoResponders` publishes incarnation 0, a tunnel lost other than `PeerClosed` or
+  `LocalClose` publishes the incarnation its `TunnelTx` carries. Not built: the sdk token check
+  (no `proto/sdk.proto`, `G.sdk.token.verify` or `G.sdk.account.changed` exists, 023), so every
+  token is refused with `TOKEN_PARAM_ERROR` and the account ban subscriber,
+  `banned_account_is_refused_with_account_verify_error`,
+  `sdk_refusals_map_to_account_verify_error`, the two account ban tests and
+  `a_permissions_change_closes_nothing` wait for it; nor open question 1's heartbeat check.
+  Test changes: `fanout_is_encoded_once_per_distinct_version` checks the version grouping, since
+  the gate builds only v72; the raw invoke tests use an argument no schema maps; 026's token
+  deadline tests now allow the refusal's close after flush. In-game checks recorded, none run.
+- [11-18-2026] (01:25:49) Review fixes: a fresh login's `gm_uid` and `account_uid` are the gate's,
+  and the transfer replay carries only the gate's target, while a fresh login still forwards the
+  client's `is_transfer`, `target_home_owner_uid` and `target_home_param` (open question 2); `Lost`
+  is ignored by a session whose own tunnel is still open and `RoutingDeps` keeps every tunnel
+  per game until its `Lost`, so a late `Lost` after a redial reports the closed tunnel's
+  incarnation and nothing else; node's DOWN is compared with the held tunnel's incarnation; a
+  session points at its game from node's grant, so node's DOWN also closes sessions still
+  opening, and back to none when the tunnel or the open batch fails; a `GRANTED` with game id 0
+  or a non-zero retcode is aborted at node; a transfer without a target closes without telling
+  the game; a `PlayerLoginReq` during any transfer phase is dropped; a failed transfer open batch
+  counts `transfer_failed`; broker failures are throttled per subject. Aborting a login node has
+  not answered yet is open question 3, the answer to an unreachable sdk open question 4, and
+  step 2 now states the official 35 (`is_guest` or `account_type` mismatch after a successful
+  check) and HTTP retry. Test changes: `unreachable_sdk_is_refused_with_token_param_error` is
+  written as `the_sdk_stub_refuses_every_token_with_token_param_error`, since it checks only the
+  stub's placeholder, and the planned test waits for sdk; `pings_during_transfer_are_dropped`,
+  `replayed_login_carries_is_transfer_and_the_target` and
+  `drain_marks_draining_and_closes_every_session_with_server_shutdown` exist under their planned
+  names (the last replaces `shutdown_marks_the_load_report_draining`); the home replay is
+  `a_home_transfer_replays_the_login_with_only_the_owner`; the login and transfer deadline tests
+  run through the session task on paused time; 026's token deadline tests assert the refusal's
+  close after flush. Parking stays at 64 packets (`MAX_PARKED`, "Parking" above); the game on
+  `feat/game-login-save` now holds 64 frames per login (`LOGIN_FRAMES`) to match.
+- [11-18-2026] (01:54:51) Second review fixes: each `Lost` takes only the oldest held tunnel to
+  its game, and only once closed, reporting it by that `Lost`'s own reason; a tunnel already
+  closed when the connector hands it out is never held, so none is held or reported twice. Node's
+  DOWN is also ignored when it names the incarnation of a closed or already lost newest tunnel,
+  so a late DOWN no longer closes sessions opening toward a redialed game, and the tunnels it
+  closes stay held until their own `Lost`. A residue: a `Lost` from a tunnel the gate never held,
+  or two crossing in the connector's merged receiver, can take a neighbour's tunnel, since 013's
+  `TunnelTx` exposes neither its own lost reason nor an identity to match on. A fresh login now
+  overwrites every field the official `queryPlayerStatusResult` takes from the session that the
+  gate holds, `client_token` from the KCP token (Login step 1); `login_rand` waits on node and
+  `extra_bin_data` and the sdk account fields on 023. A `GRANTED` the gate cannot use counts as
+  `malformed_grant`, not `granted`. Plan text: the ban subscriber closes sessions in every phase
+  before `Routed` and aborts an `Opening` grant at node; transfer step 3 points the session at
+  its game from the grant; the official sdk HTTP error lets the token request go on in both
+  branches. Only the transfer replay sets the transfer fields; a fresh login still forwards the
+  client's (open question 2); the subject of `cb2312e` overstates it.
