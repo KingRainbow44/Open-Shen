@@ -66,8 +66,8 @@ and the registration page.
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
-- `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache,
-  `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
+- `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
+  that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
   - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
     shows the looked-up country in the login answer, and the account row's `country` holds it.
 - `src/http/granter.rs`: `POST {P}/combo/granter/login/v2/login` and `/login`, the session token

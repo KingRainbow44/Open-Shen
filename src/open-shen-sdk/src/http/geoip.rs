@@ -44,7 +44,8 @@ impl Default for GeoIpConfig {
 pub struct GeoIp {
     client: reqwest::Client,
     config: GeoIpConfig,
-    cache: Mutex<HashMap<IpAddr, (String, UnixMillis)>>,
+    /// Misses are cached too, so a blackholed endpoint costs one timeout per address.
+    cache: Mutex<HashMap<IpAddr, (Option<String>, UnixMillis)>>,
     paused_until: AtomicU64,
 }
 
@@ -66,11 +67,14 @@ impl GeoIp {
             return None;
         }
         if let Some(country) = self.cached(ip, now) {
-            return Some(country);
+            return country;
         }
-        let country = self.look_up(ip, now).await?;
-        self.remember(ip, &country, now);
-        Some(country)
+        let country = self.look_up(ip, now).await;
+        let rate_limited = now.0 < self.paused_until.load(Ordering::Relaxed);
+        if country.is_some() || !rate_limited {
+            self.remember(ip, country.clone(), now);
+        }
+        country
     }
 
     async fn look_up(&self, ip: IpAddr, now: UnixMillis) -> Option<String> {
@@ -118,14 +122,14 @@ impl GeoIp {
         }
     }
 
-    fn cached(&self, ip: IpAddr, now: UnixMillis) -> Option<String> {
+    fn cached(&self, ip: IpAddr, now: UnixMillis) -> Option<Option<String>> {
         let cache = self.cache.lock().expect("no panic holds the geoip cache");
         let (country, expires) = cache.get(&ip)?;
         (now < *expires).then(|| country.clone())
     }
 
     /// When the map is full, expired entries go first, then the one closest to expiring.
-    fn remember(&self, ip: IpAddr, country: &str, now: UnixMillis) {
+    fn remember(&self, ip: IpAddr, country: Option<String>, now: UnixMillis) {
         if self.config.cache_secs == 0 {
             return;
         }
@@ -143,7 +147,7 @@ impl GeoIp {
                 cache.remove(&oldest);
             }
         }
-        cache.insert(ip, (country.to_owned(), expires));
+        cache.insert(ip, (country, expires));
     }
 }
 
@@ -270,18 +274,22 @@ mod tests {
 
     /// A local ip-api stand-in answering `DE` with the given `X-Rl` and `X-Ttl`.
     async fn stand(requests_left: &'static str, cache_secs: u64) -> Stand {
+        let body = r#"{"status":"success","countryCode":"DE"}"#;
+        stand_answering(body, requests_left, cache_secs).await
+    }
+
+    async fn stand_answering(
+        body: &'static str,
+        requests_left: &'static str,
+        cache_secs: u64,
+    ) -> Stand {
         let calls = Arc::new(AtomicU32::new(0));
         let counted = calls.clone();
         let app = Router::new().route(
             "/json/{ip}",
             get(move || {
                 counted.fetch_add(1, Ordering::Relaxed);
-                async move {
-                    (
-                        [("x-rl", requests_left), ("x-ttl", "60")],
-                        r#"{"status":"success","countryCode":"DE"}"#,
-                    )
-                }
+                async move { ([("x-rl", requests_left), ("x-ttl", "60")], body) }
             }),
         );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -328,6 +336,16 @@ mod tests {
             Some("DE")
         );
         assert_eq!(stand.calls.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failed_answer_is_cached_too() {
+        let stand = stand_answering(r#"{"status":"fail"}"#, "40", 300).await;
+        let ip = PUBLIC.parse().unwrap();
+        assert_eq!(stand.geoip.country(ip, NOW).await, None);
+        let later = UnixMillis(NOW.0 + 299_000);
+        assert_eq!(stand.geoip.country(ip, later).await, None);
+        assert_eq!(stand.calls.load(Ordering::Relaxed), 1);
     }
 
     #[tokio::test]
