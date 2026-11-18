@@ -4,6 +4,8 @@ use open_shen_proto::game::{
     SceneTeamUpdateNotify, SyncTeamEntityNotify, TeamEnterSceneInfo, TeamEntityInfo,
 };
 
+use open_shen_types::Uid;
+
 use crate::enter::ScenePresence;
 use crate::enter::transfer::Entering;
 use crate::ids::InScene;
@@ -132,10 +134,17 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
     }
 }
 
-/// One entry per player of the scene, in peer order.
-pub(crate) fn sync_team_entity(world: &World, scene: Entity) -> SyncTeamEntityNotify {
+/// Official `notifyAllTeamEntity`: the other players' teams, by uid, never the receiver's own.
+pub(crate) fn sync_team_entity(
+    world: &World,
+    scene: Entity,
+    receiver: Uid,
+) -> SyncTeamEntityNotify {
     let scene_id = world.get::<SceneRoot>(scene).map_or(0, |root| root.id.0);
-    let team_entity_info_list = players_in_scene(world, scene)
+    let mut others = players_in_scene(world, scene);
+    others.retain(|uid| *uid != receiver);
+    others.sort();
+    let team_entity_info_list = others
         .into_iter()
         .filter_map(|uid| {
             let team = team_entity(world, uid, scene)?;

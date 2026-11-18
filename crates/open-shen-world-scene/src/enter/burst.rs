@@ -35,19 +35,19 @@ pub(crate) fn scene_init_burst(
     if same_scene == SameScene::No {
         burst.extend(world_rows(world, player, &me, presence));
     }
-    let scene_players = Recipient::Players(players_in_scene(world, presence.scene));
+    let scene_players = players_in_scene(world, presence.scene);
     burst.push((
-        scene_players.clone(),
+        Recipient::Players(scene_players.clone()),
         scene_player_info(world, presence.scene).into(),
     ));
     burst.push((
         Recipient::World { except: None },
         scene_team_update(world).into(),
     ));
-    burst.push((
-        scene_players,
-        sync_team_entity(world, presence.scene).into(),
-    ));
+    for receiver in scene_players {
+        let teams = sync_team_entity(world, presence.scene, receiver);
+        burst.push((Recipient::Player(receiver), teams.into()));
+    }
     let plays = SyncScenePlayTeamEntityNotify {
         scene_id: presence.scene_id.0,
         ..SyncScenePlayTeamEntityNotify::default()
@@ -129,7 +129,11 @@ mod tests {
         SceneTeamUpdateNotify, SceneTimeNotify, SyncTeamEntityNotify, WorldPlayerInfoNotify,
     };
 
+    use open_shen_types::Uid;
+
     use super::*;
+    use crate::ids::InScene;
+    use crate::team::entities::team_entity;
     use crate::testing;
 
     fn kinds(burst: &[(Recipient, Packet)]) -> Vec<MessageKind> {
@@ -161,6 +165,43 @@ mod tests {
         );
         assert_eq!(burst[0].0, Recipient::Player(harness.owner));
         assert_eq!(burst[10].0, Recipient::World { except: None });
+    }
+
+    #[test]
+    fn each_scene_player_gets_the_team_entities_of_the_others() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        let scene = harness.world.get::<ScenePresence>(guest).unwrap().scene;
+        let team_id = |uid| {
+            let team = team_entity(&harness.world, uid, scene).unwrap();
+            harness.world.get::<InScene>(team).unwrap().id.raw()
+        };
+
+        let burst = scene_init_burst(&harness.world, guest, SameScene::No);
+
+        let syncs: Vec<(Recipient, Vec<u32>)> = burst
+            .iter()
+            .filter_map(|(to, packet)| match packet {
+                Packet::SyncTeamEntityNotify(notify) => {
+                    let ids = notify
+                        .team_entity_info_list
+                        .iter()
+                        .map(|info| info.team_entity_id)
+                        .collect();
+                    Some((to.clone(), ids))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            syncs,
+            [
+                (Recipient::Player(harness.owner), vec![team_id(Uid(20))]),
+                (Recipient::Player(Uid(20)), vec![team_id(harness.owner)]),
+            ]
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::VisionType;
+use open_shen_proto::game::{DelTeamEntityNotify, VisionType};
 use open_shen_types::{EntityCategory, EntityId, SceneId, Vec3};
 use tracing::debug;
 
@@ -22,8 +22,7 @@ use crate::players::{scene_player_info, world_player_info};
 use crate::scene::{
     SceneRoot, despawn_scene, get_or_spawn_scene_of_kind, players_in_scene, scene_entity,
 };
-use crate::team::entities::{ensure_mp_level, spawn_team_entity};
-use crate::team::notify::sync_team_entity;
+use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::{CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, world_host};
 use crate::world::{SceneLocation, owned_world_mut};
 
@@ -234,6 +233,23 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
             .map(|(entity, _, _)| entity),
     );
     reset_view(world, player);
+    let mut remaining = players_in_scene(world, presence.scene);
+    remaining.retain(|other| *other != uid);
+    if !remaining.is_empty()
+        && let Some(team) = team_entity(world, uid, presence.scene)
+    {
+        // Official `delAvatarTeamEntity`, before the avatars leave.
+        let dropped = DelTeamEntityNotify {
+            del_entity_id_list: world
+                .get::<InScene>(team)
+                .map(|at| at.id.raw())
+                .into_iter()
+                .collect(),
+            scene_id: presence.scene_id.0,
+            ..DelTeamEntityNotify::default()
+        };
+        send(world, Recipient::Players(remaining.clone()), dropped);
+    }
     despawn_entities(world, &leaving, vision);
     for avatar in avatars {
         take_off_field(world, avatar, presence.scene);
@@ -245,12 +261,9 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
         remember_location(world, player, presence.scene_id);
     }
     refresh_authority(world);
-    let remaining = players_in_scene(world, presence.scene);
     if !remaining.is_empty() {
         let info = scene_player_info(world, presence.scene);
-        send(world, Recipient::Players(remaining.clone()), info);
-        let teams = sync_team_entity(world, presence.scene);
-        send(world, Recipient::Players(remaining.clone()), teams);
+        send(world, Recipient::Players(remaining), info);
     }
     emit(
         world,
@@ -530,6 +543,30 @@ mod tests {
         harness.done_and_post(harness.owner);
 
         assert_eq!(on_field(&harness.world, owner), [team.avatars[1]]);
+    }
+
+    #[test]
+    fn leaving_tells_the_others_to_drop_the_team_entity() {
+        use open_shen_proto::game::{DelTeamEntityNotify, SyncTeamEntityNotify};
+
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        let scene = harness.world.get::<ScenePresence>(guest).unwrap().scene;
+        let team = team_entity(&harness.world, Uid(20), scene).unwrap();
+        let team_id = harness.world.get::<InScene>(team).unwrap().id.raw();
+        harness.clear_sent();
+
+        leave_world(&mut harness.world, guest);
+
+        let dropped = harness.sent::<DelTeamEntityNotify>();
+        assert_eq!(dropped.len(), 1);
+        assert_eq!(dropped[0].0, Recipient::Players(vec![harness.owner]));
+        assert_eq!(dropped[0].1.del_entity_id_list, [team_id]);
+        assert_eq!(dropped[0].1.scene_id, 3);
+        assert!(harness.sent::<SyncTeamEntityNotify>().is_empty());
     }
 
     #[test]
