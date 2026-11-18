@@ -26,7 +26,7 @@ use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, gather_row_for};
-use crate::persist::SavedGadgets;
+use crate::persist::{SavedGadgets, remember_part};
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -251,6 +251,7 @@ pub(crate) fn build_member(
 
 /// `MemberBuilders::remove`: a kill dies as official `changeLifeState(LIFE_DEAD)`, no drops.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
+    remember_part(world, entity);
     let from = world.get::<FromGroup>(entity).copied();
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);

@@ -14,6 +14,7 @@ use tracing::debug;
 use crate::chest::opened_start;
 use crate::error::GadgetError;
 use crate::gadget::{Gadget, GadgetStateComp, Interactable, script_start};
+use crate::persist::forget_parts;
 use crate::worktop::{Worktop, reset_options};
 
 /// Quest content `GADGET_STATE_CHANGE`; ids are 0 for a gadget outside any group.
@@ -95,10 +96,11 @@ pub(crate) fn write_interactable(world: &mut World, gadget: Entity, value: Inter
     }
 }
 
-/// 046's suite refresh revert: script state and options, opened chests kept.
+/// 046's suite refresh revert: script state and options, saved parts dropped, opened chests kept.
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript) {
     let mut start = script_start(world, script);
     if let Some(from) = world.get::<FromGroup>(gadget).copied() {
+        forget_parts(world, from.group);
         start = opened_start(world, from.group, from.config_id, start);
     }
     let (state, interact) = start;

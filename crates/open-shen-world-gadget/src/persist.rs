@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::ConfigId;
-use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
+use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
 
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable};
@@ -50,6 +50,40 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .map(|worktop| worktop.options.clone()),
     };
     Some((from.config_id, part))
+}
+
+/// A removed member keeps its part; inside a suite refresh all parts go, as official `cleanBin`.
+pub(crate) fn remember_part(world: &mut World, gadget: Entity) {
+    let Some(group) = world.get::<FromGroup>(gadget).map(|from| from.group) else {
+        return;
+    };
+    let refreshing = world
+        .get::<Group>(group)
+        .is_some_and(|held| held.handling == Handling::Muted);
+    if refreshing {
+        forget_parts(world, group);
+        return;
+    }
+    let Some((config, part)) = keep_part(world, gadget) else {
+        return;
+    };
+    match world.get_mut::<SavedGadgets>(group) {
+        Some(mut saved) => {
+            saved.0.insert(config, part);
+        }
+        None => {
+            let saved = SavedGadgets(BTreeMap::from([(config, part)]));
+            world.entity_mut(group).insert(saved);
+        }
+    }
+}
+
+pub(crate) fn forget_parts(world: &mut World, group: Entity) {
+    if let Some(mut saved) = world.get_mut::<SavedGadgets>(group)
+        && !saved.0.is_empty()
+    {
+        saved.0.clear();
+    }
 }
 
 fn member_gadgets(root: EntityRef) -> Vec<Entity> {
@@ -133,11 +167,14 @@ mod tests {
 
     use open_shen_types::Vec3;
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::suite::{
+        ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
+    };
 
     use super::*;
     use crate::consts::GadgetState;
     use crate::state::{set_interactable, set_state};
-    use crate::testing::{GEAR, Harness, PLAIN, WORKTOP};
+    use crate::testing::{CHEST, GEAR, Harness, PLAIN, WORKTOP};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -212,6 +249,56 @@ mod tests {
         assert_eq!(
             saved.0.keys().copied().collect::<Vec<_>>(),
             [ConfigId(1), ConfigId(2)]
+        );
+    }
+
+    #[test]
+    fn a_gadget_removed_with_its_suite_comes_back_in_its_latest_state() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }}, {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        remove_extra_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+        let group = reload(&mut harness, scene, group);
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+        let gear = harness.gadget(group, 1).unwrap();
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(gear).unwrap().0,
+            GadgetState::GEAR_START
+        );
+    }
+
+    #[test]
+    fn a_suite_refresh_drops_the_saved_parts() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {CHEST}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }}, {{ rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let chest = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, chest, GadgetState::CHEST_LOCKED).unwrap();
+        let group = reload(&mut harness, scene, group);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Clear).unwrap();
+        set_suite(&mut harness.world, group, 1, ChestRecords::Clear).unwrap();
+        harness.settle();
+        let chest = harness.gadget(group, 1).unwrap();
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(chest).unwrap().0,
+            GadgetState::DEFAULT
         );
     }
 }
