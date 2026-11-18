@@ -345,7 +345,8 @@ The load mesh is built once with it, as the official server builds it at config 
   logs once at `warn!`. Its default is Normal (agent), the level a row without `visionLevel` reads
   as, so the unknown level behaves as unset rather than as a guessed range. A monster
   or gadget whose row is missing ends the fill there, so the members after it add no cells, as
-  official.
+  official. Known gap: the game has no monster rows until 017 phase 2 (030's Task), so every
+  group with monsters stops at its first monster today.
 - `load_range(level)` is that level's `range_m` over the width of the group's mesh, in integer
   division (official `getGridLoadRange` applies `ceil` after the division, so it rounds down),
   never below 1.
@@ -704,8 +705,9 @@ Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suit
 
 Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
 anything; `remove_extra_suite` removes members and triggers that no other active suite holds,
-silently; `kill_extra_suite` does the same but members die (`spawn::kill_member`, die events
-raised, no drops; agent, verify). `go_to_suite` is the official rand-suite variant: when `n` is
+silently; `kill_extra_suite` does the same with `RemoveMode::KillIfAlive` (die events raised, no
+drops), as official `killSuiteEntity` kills only a `LIFE_ALIVE` creature, so an HP-less gadget
+stays in its group. `go_to_suite` is the official rand-suite variant: when `n` is
 the current suite it drops and re-adds that suite's triggers and recreates its missing members;
 otherwise it is `set_suite(n, Keep)` without `GROUP_WILL_REFRESH`.
 
@@ -756,8 +758,8 @@ builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`). `le
 level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
 builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
 set holds it ever see the member (official `Group` passes its `vision_type` into every entity's
-create param as `group_vision_type`). `RemoveMode::KillIfAlive` (053's `KillGroupEntity` policy
-path, official's `LIFE_ALIVE` lambdas) is `Kill` for a member the builders' `alive` accepts and
+create param as `group_vision_type`). `RemoveMode::KillIfAlive` (`kill_extra_suite`, 053's
+`KillGroupEntity` policy path and monster list, official's `LIFE_ALIVE` lambdas) is `Kill` for a member the builders' `alive` accepts and
 does nothing to any other, which stays in `GroupMembers`; a region never lives.
 
 ### Deaths and records (`records.rs`)
@@ -1408,3 +1410,6 @@ None.
   its reverts, so a kept chest under `ChestRecords::Clear` closes again instead of staying opened;
   `RemoveMode::KillIfAlive` kills a member only when the builders' new `alive` hook says it lives
   (053's `KillGroupEntity` policy path), and leaves anything else, regions included, in its group.
+- [11-18-2026] (18:47:36) Review fixes: `kill_extra_suite` removes with `RemoveMode::KillIfAlive`, as official
+  `killSuiteEntity`, so an HP-less gadget survives `KillExtraGroupSuite`; the fill's missing-row
+  rule is unchanged, and the empty monster rows it stops on are 030's Task.

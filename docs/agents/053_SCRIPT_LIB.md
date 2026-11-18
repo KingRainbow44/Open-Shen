@@ -499,8 +499,11 @@ Conventions, matching the official functions' observed returns (agent where unob
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
   removes monsters and gadgets with 046's `RemoveMode::KillIfAlive`, which 048 answers by leaving
-  every gadget (none has HP before 042). The list path keeps `Kill`: official removes a listed
-  HP-less gadget too, with a vision die.
+  every gadget (none has HP before 042). The list path removes listed monsters with
+  `KillIfAlive` (official lambda 5 checks `LIFE_ALIVE`) and listed gadgets with `Kill`: official
+  lambda 6 gives a `LIFE_NONE` gadget a vision die and kills only a `LIFE_ALIVE` one.
+  `KillExtraGroupSuite` goes through 046's `kill_extra_suite`, which uses `KillIfAlive` as
+  official `killSuiteEntity`.
 - `ShowReminder` and `ShowReminderRadius` read the reminder id as a Lua integer and wrap it to
   `u32`, as official's `unsigned int` cast does: generated scripts pass ids above `i32::MAX` as
   negative numbers.
@@ -942,3 +945,6 @@ None.
 - [11-18-2026] (18:21:04) 030 knock-on: the game registers `PLUGIN` after world-group's and
   world-gadget's, and presets `ScriptInputs` and `SceneScripts`, so `ScriptLib` exists in game
   worlds.
+- [11-18-2026] (18:47:36) Review fixes: the `KillGroupEntity` monster list uses `KillIfAlive`, the gadget list keeps
+  `Kill` (official removes a listed `LIFE_NONE` gadget), and `KillExtraGroupSuite` spares
+  HP-less gadgets through 046.

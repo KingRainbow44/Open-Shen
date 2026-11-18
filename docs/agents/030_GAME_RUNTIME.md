@@ -956,6 +956,10 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 - [x] `lib.rs`: `GameServer`, `GameError`, `run` (pack load, `TunnelIdentity::generate` and
   `TunnelListener::start`) and the accept loop; `main.rs` through the bootstrap.
 - [x] `lib.rs`: the script preload and the preset in `run`, with `preset.rs`.
+- [ ] `member_levels`: fill `MemberLevels.monsters` from `MonsterExcelConfigData` `visionLevel`
+  once 017 phase 2 loads the monster rows. Until then 046's fill stops at a group's first
+  monster, so a group with monsters lands only in the cells around its `pos` and its later
+  members and regions add none.
 - [x] `runtime/flush.rs`: resolution and batching tests, then `resolve`, `group`, `send`.
 - [ ] `runtime/flush.rs`: `Scene` recipients through `players_in_scene`, with 039.
 - [x] `runtime/input.rs` and `runtime/dispatch.rs`: response-order tests with a two-handler test
@@ -1066,3 +1070,8 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   `InteractLogLimit` from `[game.world.interact_log]`; the example config lists both sections.
   Against the 7.2.0 pack the load builds 2340 scenes with 37,069 block group entries. Agent
   pick: the gather keys take `_ms` like the other durations.
+- [11-18-2026] (18:47:36) Review fixes: `member_levels` inserts every gadget row, an empty `visionLevel` as
+  `RowLevel::Level(Normal)`, since 046's fill reads a missing id as a missing row and stops (the
+  earlier "left out of the map" pick was wrong). `MemberLevels.monsters` stays empty until 017
+  phase 2 loads the monster rows (a Task), so groups with monsters still fill only around their
+  `pos`.

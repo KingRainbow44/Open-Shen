@@ -265,7 +265,9 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
   config id in that order; `param3` is agent), then emit `GadgetStateChanged`.
 - `set_interactable` sends the same notify with the unchanged state.
 - `revert_to_script` (046's `revert` builder, used by suite refresh) sets the script state and
-  interactability, clears worktop options to the script's (empty until 019 parses
+  the script's `is_enable_interact` alone (official `revertInitState` never reruns
+  `GatherComp::initByConfig`, so a kept gather point with `initDisableInteract` comes back
+  enabled), clears worktop options to the script's (empty until 019 parses
   `worktop_config`, see worktops), drops the group's saved parts (official `cleanBin`) and stops a
   started platform. A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
   kept refresh never reopens it; 046's `clean` clears the records first, so under
@@ -1014,3 +1016,5 @@ None.
   `KillGroupEntity` policy path). Human answer on a full bag: the chest reward goes through
   `check_loose`, then `grant`; a refusal leaves the chest closed (the seam's `interact.rs`, 032,
   is not built yet).
+- [11-18-2026] (18:47:36) Review fix: `revert_to_script` takes interactability from the script flag only; the
+  gather row's `initDisableInteract` applies at creation, not on a refresh, as official.
