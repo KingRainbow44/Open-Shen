@@ -18,7 +18,7 @@ pub enum BlobKind {
 }
 
 impl BlobKind {
-    /// Sealed size ceiling, kept far under the 10 MiB broker payload cap.
+    /// Sealed size ceiling; a player plus dbgate's 30-block page is 8.4 MiB, under the 10 MiB cap.
     pub const fn max_sealed(self) -> usize {
         match self {
             Self::Player | Self::Home => 896 * 1024,
