@@ -493,14 +493,18 @@ the human gave, so `PingRsp` carries no `retcode`, an exception noted in 010 (hu
 message PingReq {}
 message PingRsp {
   fixed64 incarnation = 1;  // the answering server's Incarnation
-  uint64 uptime = 2;        // unit and start point: open question 2
+  uint64 uptime = 2;        // milliseconds since the process started (human)
 }
 ```
 
 `serve_ping` serves `PING` on the broker's own scope, kind and id with `Delivery::Fanout`,
-answers every request with its incarnation, and ends when `shutdown` is cancelled. It leaves
-`uptime` at 0 until open question 2 is answered.
+answers every request with its incarnation and `uptime`, and ends when `shutdown` is cancelled.
 A global kind has no instance subject, so `serve_ping` returns `BrokerError::Subject` for it.
+Global servers answer no broker ping (human): sdk and dispatch serve HTTP `GET /healthz` instead
+(023, 025), and 022's `run` skips `serve_ping` for them.
+
+The hub handshake refuses a `HELLO_OK` whose `hub_incarnation` is 0, like the envelope's sender
+incarnation (human; the frame is 012's).
 
 Backend contract, implemented by every `Backend` variant in `012_TRANSPORT_BACKENDS`:
 
@@ -584,6 +588,7 @@ pub enum FailStatus {
     BadRequest,
     Internal,
     Unavailable,
+    Unknown(i32),   // a reply status this build does not know (human)
 }
 ```
 
@@ -976,20 +981,18 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] `metrics.rs`: the names above, recorded from `broker.rs` and `incoming.rs`, with the
   counting test.
 - [x] Run the full gate from `rust.md`.
+- [x] `GET /healthz` for dispatch: served by its router (025).
+- [ ] `GET /healthz` for sdk: `health()` is built, but nothing serves it until sdk's `run` merges
+  it (023's task).
+- [ ] `FailStatus::Unknown(i32)` for a reply status this build does not know, test first.
+- [ ] `serve_ping` fills `uptime` with the milliseconds since process start, test first.
+- [ ] With 012's owner: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0.
+- [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
+  dispatch health checks probe `/healthz` instead of `--health`.
 
 ## Open questions
 
-1. A reply status this build does not know: `FailStatus` has no variant for it, and the code
-   reads it as `Internal`. Keep that, or add an `Unknown(i32)` variant?
-2. `PingRsp.uptime`: which unit, and counted from when (process start, `Broker` construction,
-   the first `serve_ping`)? The name stays `uptime` as the human gave it, and the lock pins only
-   the name and type, so the answer goes in the field's comment without a rebless. Until then
-   `serve_ping` leaves it 0; nothing reads it yet (022 and 028 only need a reply).
-3. Global servers and ping: this plan gives `sdk` and `dispatch` no instance subject, so
-   `serve_ping` fails for them, but 022's rule 1 (`run` starts with `serve_ping`), its `--health`
-   probe, the all-in-one's per-stage ping and 038's `open-shen-sdk --health` assume every server
-   answers one. Give global kinds a ping subject (which one, when a queue group answers it), or
-   have 022 skip `serve_ping` and 038 drop the sdk and dispatch health checks?
+None.
 
 ## Progress
 
@@ -1079,3 +1082,10 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   - The hub's incarnation is a bare `u64` with no zero check: rejected for this branch. It is 012's
     `HELLO_OK` field, a log label 012 specifies as `u64`, in files this branch does not touch;
     switching it to `Incarnation` is a 012 wire rule change, left for 012 or the merge.
+- [11-17-2026] (16:13:09) Human answers on the old open questions 1 to 3 written into the design:
+  `FailStatus::Unknown(i32)`, `uptime` in milliseconds since process start, no broker ping for
+  global kinds (sdk and dispatch serve `/healthz`), and a zero hub incarnation refused. Only the
+  `/healthz` part is built (sdk's `health()`; dispatch already had it); the rest is in Tasks.
+- [11-17-2026] (19:30:52) From 023's branch: the `/healthz` task is split, since sdk serves its
+  `health()` nowhere yet; `PingRsp.uptime` in `common.proto` now carries its unit as a field
+  comment (the lock pins no comments, so no rebless).

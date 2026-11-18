@@ -61,16 +61,19 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
 - `022_SERVER_FACADE` and `030_GAME_RUNTIME`: every server's Prometheus `/metrics` endpoint, from
   the bootstrap crate, under `[metrics]` (`enabled`, default true; `metrics.listen`, env
   `OPEN_SHEN__METRICS__LISTEN`, default `0.0.0.0:9464`). The health check stays `--health` over
-  the broker.
+  the broker for the regional servers; sdk and dispatch are global kinds with no broker ping
+  (011, human), so theirs is HTTP `GET /healthz`.
 - `016_RESOURCES_READER`: `resources.path`.
 - `004_CRYPTO`: `crypto.keys_dir` (default `resources/keys`, 022) and its layout (`server.pem`,
   `client/<id>.pem`, `password.pem`); the committed community set lives there.
-- `023_SDK_ACCOUNTS`: `sdk.http.listen`, `sdk.http.trust_forwarded_for`, `sdk.registration`,
-  `[sdk.turnstile] site_key` and `secret_env` (required when registration is open).
+- `023_SDK_ACCOUNTS`: `sdk.http.listen`, `sdk.http.trusted_proxies`, `trusted_proxy_count`,
+  `trust_cf_connecting_ip` (default off), `sdk.registration`, `[sdk.turnstile] site_key` and
+  `secret_file` (required when registration is open), `GET /healthz`.
 - `024_SDK_ENDPOINTS`: `sdk.static_dir` (stub overrides, announcement files), `[sdk.geoip]`; the
   lookup calls out to the internet, so the sdk container needs outbound access and the image's
   `ca-certificates`.
-- `025_DISPATCH`: `dispatch.http.listen`, `dispatch.trust_forwarded`, `dispatch.public_url`.
+- `025_DISPATCH`: `dispatch.http.listen`, `dispatch.trust_forwarded`, `dispatch.public_url`,
+  `GET /healthz`.
 - `026_GATE_SESSION`: `gate.listen` (UDP, default `0.0.0.0:22102`), `gate.advertise_host`,
   `gate.advertise_port`.
 - `035_ADMIN`: `admin.listen` (gRPC, default `127.0.0.1:22400`); containers override it to
@@ -100,6 +103,7 @@ resources/
   open-shen.compose.toml      the config every container mounts (`[resources] path = "/pack"`);
                               env sets the rest
   keys-override.yml           optional: mounts private keys at /keys and points keys_dir there
+  registration-override.yml   optional: opens registration with the Turnstile secret file
   Caddyfile                   path routing and TLS for the HTTP origin
   nats.conf                   max_payload 8MB, monitoring port, token auth
   region.env.example          per-region variables for region-compose.yml
@@ -139,7 +143,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM debian:trixie-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 10001 --create-home open-shen \
  && mkdir -p /data /run/open-shen /etc/open-shen /admin-tls \
@@ -156,7 +160,8 @@ ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
 - `rustup toolchain install` with no argument installs what `rust-toolchain.toml` pins; rustup no
   longer installs it on first use (verify the exact behaviour when writing the file).
 - `sqlx` is built with `sqlite-bundled` and rustls (`014_DATA_STORAGE`), so the runtime image
-  needs no `libsqlite3` or OpenSSL; `ca-certificates` is for NATS or Postgres over TLS.
+  needs no `libsqlite3` or OpenSSL; `ca-certificates` is for NATS or Postgres over TLS, `curl`
+  for the sdk and dispatch health checks.
 - `crates/open-shen-proto` is a git submodule; the build context must have it checked out
   (`git submodule update --init`), which the wiki says. `.git` itself is not needed.
 - No `ENTRYPOINT`; there is no default binary.
@@ -178,6 +183,7 @@ ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
 | `/data` | SQLite files | named volume `data` |
 | `/run/open-shen` | `hub.sock` (dev only) | named volume `hub` |
 | `/run/secrets/hub_secret` | the hub's shared secret, only when the hub is on TCP | Compose secret from `${HUB_SECRET_FILE}` |
+| `/run/secrets/turnstile_secret` | sdk's Turnstile secret, only with registration open | Compose secret from `${TURNSTILE_SECRET_FILE}` in `registration-override.yml` |
 | `/admin-tls` | the admin server's `cert.pem` and `key.pem`; read-only in `cli` | named volume `admin-tls` |
 | `/etc/open-shen/sdk-static` | `sdk.static_dir`: stub overrides, announcement files, optional | bind of `${OPEN_SHEN_SDK_STATIC}` |
 
@@ -194,6 +200,9 @@ healthcheck:
 restart: unless-stopped
 stop_grace_period: 40s      # above shutdown_timeout_ms (30 s), so saves finish
 ```
+
+sdk and dispatch answer no `--health` (no broker ping for global kinds, 011), so their check is
+`test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]`, port 8081 for dispatch.
 
 `docker compose stop` sends SIGTERM, which is the graceful shutdown of `022_SERVER_FACADE`; the
 grace period keeps Docker from killing a game server that is still saving players.
@@ -292,8 +301,9 @@ services:
   sdk:
     <<: *server
     command: ["open-shen-sdk"]
-    healthcheck: { test: ["CMD", "open-shen-sdk", "--health"] }
-  # dispatch, dbgate and multi: the same four lines with their own binary
+    healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"] }
+  # dbgate and multi: the same four lines with their own binary and `--health`;
+  # dispatch: its binary and curl on http://127.0.0.1:8081/healthz
   game:
     <<: *server
     command: ["open-shen-game"]
@@ -351,7 +361,8 @@ Notes for the file's author:
 
 - YAML merge keys merge mappings, not sequences, so the game service lists the shared volumes
   again instead of extending `*volumes`.
-- Every server service also gets the health check of the conventions section with its binary.
+- Every server service also gets the health check of the conventions section with its binary;
+  sdk and dispatch probe `/healthz` with `curl` instead.
 - `/run/open-shen` must be writable by uid 10001 in every container; the image creates it owned
   by `open-shen`, and a fresh named volume copies that ownership.
 - The hub is on a Unix socket, so no service sets `hub.secret_file` (012: optional on a socket).
@@ -363,15 +374,17 @@ Notes for the file's author:
 - The admin certificate is generated on the first `up` with the names `localhost` and `admin`
   (035's defaults), so the `cli` container reaches `https://admin:22400` and a CLI on the host
   reaches `https://localhost:22400` after `docker compose cp admin:/admin-tls/cert.pem .`.
-- Registration stays closed in dev (no Turnstile keys needed); to try the page, set
-  `OPEN_SHEN__SDK__REGISTRATION=open` with Cloudflare's published test keys.
+- Registration stays closed in dev (no Turnstile keys needed); to try the page, add
+  `registration-override.yml` with Cloudflare's published test keys, the secret written to a file.
 
 ### Deployment, global stack (`resources/deploy-compose.yml`)
 
 ```yaml
 name: open-shen
 networks:
-  open-shen: { name: open-shen }        # the regions join it from their own projects
+  open-shen:                            # the regions join it from their own projects
+    name: open-shen
+    ipam: { config: [{ subnet: "${OPEN_SHEN_SUBNET:-172.30.0.0/16}" }] }
 x-server: &server
   image: ${OPEN_SHEN_IMAGE:?set OPEN_SHEN_IMAGE, e.g. ghcr.io/<owner>/open-shen:0.1.0}
   restart: unless-stopped
@@ -405,20 +418,17 @@ services:
       <<: *env
       OPEN_SHEN__SDK__DATABASE__URL: >-
         postgres://open_shen:${ACCOUNTS_DB_PASSWORD}@accounts-db/accounts
-      OPEN_SHEN__SDK__REGISTRATION: ${REGISTRATION:-closed}
-      OPEN_SHEN__SDK__HTTP__TRUST_FORWARDED_FOR: "true"
-      OPEN_SHEN__SDK__TURNSTILE__SITE_KEY: ${TURNSTILE_SITE_KEY:-}
-      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}      # read through [sdk.turnstile] secret_env
+      OPEN_SHEN__SDK__HTTP__TRUSTED_PROXIES: '["${OPEN_SHEN_SUBNET:-172.30.0.0/16}"]'
     depends_on:
       nats: { condition: service_healthy }
       accounts-db: { condition: service_healthy }
-    healthcheck: { test: ["CMD", "open-shen-sdk", "--health"] }
+    healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"] }
   dispatch:
     <<: *server
     command: ["open-shen-dispatch"]
     environment: { <<: *env, OPEN_SHEN__DISPATCH__TRUST_FORWARDED: "true" }
     depends_on: { nats: { condition: service_healthy } }
-    healthcheck: { test: ["CMD", "open-shen-dispatch", "--health"] }
+    healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/healthz"] }
   proxy:
     image: caddy:2.11-alpine
     ports: ["80:80", "443:443"]
@@ -430,8 +440,11 @@ volumes: { accounts-pg: {}, caddy-data: {} }
 ```
 
 - `accounts-db` sits on the shared network because sdk does; the region stacks never use its name.
-- `REGISTRATION=open` needs `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`; sdk refuses to start
-  without them (023), so an open page is never unguarded.
+- sdk trusts the whole `open-shen` network as its proxy (`trusted_proxy_count` 1, Caddy's hop):
+  sdk publishes no port, so only containers on that network reach it, Caddy among them. A
+  network clash on the host is fixed by setting `OPEN_SHEN_SUBNET`.
+- Registration stays closed unless `registration-override.yml` is added (below); sdk refuses to
+  start open without a Turnstile secret file (023), so an open page is never unguarded.
 - An operator who overrides stub bodies or serves announcements adds
   `- ${OPEN_SHEN_SDK_STATIC}:/etc/open-shen/sdk-static:ro` to sdk's volumes and sets
   `OPEN_SHEN__SDK__STATIC_DIR=/etc/open-shen/sdk-static` (a wiki recipe, not a separate file).
@@ -454,6 +467,7 @@ authorization { token: $NATS_TOKEN }
 
 ```
 {$SITE_ADDRESS} {
+    request_header -CF-Connecting-IP
     @dispatch path /query_region_list /query_cur_region /query_cur_region/* /query_security_file
     reverse_proxy @dispatch dispatch:8081
     reverse_proxy sdk:8080
@@ -461,8 +475,12 @@ authorization { token: $NATS_TOKEN }
 ```
 
 With `PUBLIC_DOMAIN` set to a name, Caddy obtains a certificate and serves HTTPS on 443; with the
-default `:80` it serves plain HTTP. Caddy sets `X-Forwarded-For`, `-Proto` and `-Host`, which sdk
-and dispatch trust only because the compose config tells them to (`trust_forwarded`).
+default `:80` it serves plain HTTP. Caddy replaces `X-Forwarded-For`, `-Proto` and `-Host` from an
+untrusted client, and sdk and dispatch believe them only because the compose config tells them to
+(sdk's `trusted_proxies`, dispatch's `trust_forwarded`). Caddy also strips `CF-Connecting-IP`
+(human), so a client cannot name its own address even if sdk's `trust_cf_connecting_ip` is on.
+Behind Cloudflare, the operator drops that line, limits Caddy to Cloudflare's ranges and sets
+`OPEN_SHEN__SDK__HTTP__TRUST_CF_CONNECTING_IP=true` (023).
 
 ### Deployment, one region (`resources/region-compose.yml`)
 
@@ -549,6 +567,24 @@ services:
 Compose merges these into the base services (volumes append, environment overrides). sdk, dispatch
 and gate are the servers that read keys (004); the file lists the services of the stack it is
 used with, so there is one per compose file in practice (agent).
+
+### Open registration (`resources/registration-override.yml`)
+
+Registration needs Turnstile, and 023 reads its secret only from a file, never from config or the
+environment. An operator who opens the page adds this file (`-f deploy-compose.yml -f
+registration-override.yml`, or with `dev-compose.yml`):
+
+```yaml
+secrets:
+  turnstile_secret: { file: "${TURNSTILE_SECRET_FILE:?set TURNSTILE_SECRET_FILE}" }
+services:
+  sdk:
+    secrets: [turnstile_secret]
+    environment:
+      OPEN_SHEN__SDK__REGISTRATION: open
+      OPEN_SHEN__SDK__TURNSTILE__SITE_KEY: ${TURNSTILE_SITE_KEY:?set TURNSTILE_SITE_KEY}
+      OPEN_SHEN__SDK__TURNSTILE__SECRET_FILE: /run/secrets/turnstile_secret
+```
 
 ### Published image (`.github/workflows/image.yml`)
 
@@ -694,7 +730,9 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `compose_files_publish_the_default_gate_port` (the `22102` of 026's default appears in every
   compose file)
 - `the_caddyfile_routes_every_dispatch_path` (each route of `025_DISPATCH`'s HTTP table appears)
-- `every_compose_server_health_check_runs_its_own_binary`
+- `every_regional_server_health_check_runs_its_own_binary`
+- `sdk_and_dispatch_health_checks_probe_healthz` (curl on each one's listen port)
+- `the_caddyfile_strips_cf_connecting_ip`
 - `stop_grace_period_exceeds_the_default_shutdown_timeout`
 - `nats_max_payload_matches_the_broker_payload_limit` (8 MiB, `012_TRANSPORT_BACKENDS`)
 - `the_dockerignore_keeps_the_committed_keys_and_excludes_databases`
@@ -747,7 +785,7 @@ In-game checks, recorded on `resources/INDEX.md` under the file named:
 - [ ] `resources/Dockerfile` and `Dockerfile.dockerignore`; build once locally and note the image
   size in progress notes.
 - [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
-  `region.env.example`, `keys-override.yml`.
+  `region.env.example`, `keys-override.yml`, `registration-override.yml`.
 - [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [ ] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
@@ -771,3 +809,10 @@ None.
   and `stop_grace_period_exceeds_the_default_shutdown_timeout` are stale, and 40 s is already
   below 031's 60 s save drain. The grace period is an open question in 022. The node's own hub
   stops on the process token, so the node must stop after every server that uses its hub.
+- [11-17-2026] (19:30:52) From 023's branch, on the human's answers to 023's client address,
+  Turnstile secret and 011's global ping: sdk's keys are `trusted_proxies` (the pinned
+  `open-shen` subnet in the deploy stack), `trusted_proxy_count` and `trust_cf_connecting_ip`
+  (off) in place of `trust_forwarded_for`; the Turnstile secret is a Compose secret file in the
+  new `registration-override.yml` in place of `secret_env`; the Caddyfile strips
+  `CF-Connecting-IP` (human); sdk and dispatch are probed with `curl` on `/healthz` in place of
+  `--health`, so the image gains `curl`. The deploy-file tests are renamed and extended to match.

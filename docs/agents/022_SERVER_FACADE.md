@@ -580,8 +580,11 @@ pub async fn start(config: <Server>Config, broker: Broker, shutdown: Cancellatio
 background task that fails (or panics) before `shutdown` cancels the child token; once the server
 has drained, `serve_http` returns that error and drops `background`, aborting the other tasks
 (human). After `shutdown`, it joins every background task, even when one fails while the server
-drains, and returns the first error. The
-crate's tests turn on `http` through a dev-dependency on itself, so the workspace gate runs them.
+drains, and returns the first error. It serves through
+`into_make_service_with_connect_info::<SocketAddr>()`, so every handler can extract the peer as
+`ConnectInfo<SocketAddr>` (human, 025's open question 2); without it such a handler answers 500.
+The crate's tests turn on `http` through a dev-dependency on itself, so the workspace gate runs
+them.
 
 The game's `run` is `GameBuilder::stock().build()?.run(config, broker, shutdown)`.
 
@@ -884,7 +887,9 @@ Behaviour (agent where not named by the human):
    `process = "all-in-one"`, and every server's metric names already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
    `InProcessBus` (`[broker]` is ignored), `game.tunnel.listen = "mem"`, and dispatch's own
-   `http.listen` is unused because its router is merged into sdk's listener. Database defaults
+   `http.listen` is unused because its router is merged into sdk's listener. The merge takes both
+   `start` routers, so dispatch's `GET /healthz` is the one served there; sdk mounts its own
+   `health()` only in its `run` (023), since axum panics on a route mounted twice. Database defaults
    (014), used when the file gives no URL: sdk opens `sqlite://data/accounts.db` and each region's
    dbgate `sqlite://data/region-<name>.db`, `<name>` being the region.
 3. `[server] region` is required. Every server uses `[server] id`; ids are unique per kind, so
@@ -1007,7 +1012,8 @@ Unit tests in `open-shen-bootstrap`:
   `logging_defaults_to_one_line_text_and_pretty_is_its_own_format`.
 - `http.rs` (paused time): `a_background_failure_before_shutdown_stops_serving_with_its_error`,
   `background_tasks_are_joined_after_shutdown`,
-  `a_background_failure_after_shutdown_still_joins_the_other_tasks`.
+  `a_background_failure_after_shutdown_still_joins_the_other_tasks`,
+  `handlers_see_the_peer_address`.
 - `args.rs`: `args_accept_config_and_health_and_reject_anything_else`.
 - `entry.rs`: `ok_before_shutdown_is_classified_as_failed`,
   `ok_after_shutdown_is_classified_as_clean`, `an_error_is_classified_as_failed`,
@@ -1088,6 +1094,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [x] `metrics.rs`: config tests, then `install_metrics`, checked against the 0.18.3 docs.
 - [ ] `logging.rs`, `shutdown.rs`, `health.rs`, `entry.rs::main`.
 - [x] `http.rs` behind feature `http`: `HttpService`, `serve_http`.
+- [x] `serve_http` with connect info, `handlers_see_the_peer_address` first.
 - [ ] Convert every existing `src/open-shen-*/src/main.rs` to the three-line form as each server
   lib gains `load_config` and `run` (each server plan's own task; this one lands the helper).
 - [ ] `src/open-shen-game/src/builder.rs`: builder tests with test plugins, then `GameBuilder`
@@ -1163,3 +1170,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   the human's answer and stays; step 8 now records that the node must stop last on a single-host
   hub. `--health` keeps exit 2 (human); Docker counts it as unhealthy like 1. 038's stale 30 s
   and its grace period are flagged in 038's own progress, since this plan does not own it.
+- [11-17-2026] (17:05:00) From 023's branch, on the human's answer to 025's open question 2:
+  `serve_http` now serves with connect info, so a `ConnectInfo<SocketAddr>` handler (sdk's
+  registration) no longer answers 500; `handlers_see_the_peer_address` was seen failing first.
+  The all-in-one rule now names which `/healthz` it serves (dispatch's). Gate passed.

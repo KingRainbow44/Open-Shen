@@ -13,7 +13,6 @@ use open_shen_sdk::http::turnstile::Turnstile;
 use open_shen_sdk::load_config;
 use reqwest::StatusCode;
 use tokio::net::TcpListener;
-use zeroize::Zeroizing;
 
 const SECRET: &str = "test-turnstile-secret";
 
@@ -49,10 +48,14 @@ async fn siteverify(reply: serde_json::Value) -> (String, Seen) {
 }
 
 async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen) -> Harness {
+    let secret_file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/turnstile.secret"
+    );
     let text = format!(
         "[sdk]\npassword_transport = \"rsa_or_plain\"\nregistration = \"{registration}\"\n\
          default_permissions = [\"player.*\"]\n\
-         [sdk.turnstile]\nsite_key = \"1x00000000000000000000AA\"\nsecret = \"{SECRET}\"\n\
+         [sdk.turnstile]\nsite_key = \"1x00000000000000000000AA\"\nsecret_file = {secret_file:?}\n\
          [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n"
     );
     let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
@@ -64,10 +67,11 @@ async fn harness(registration: &str, siteverify_url: Option<String>, seen: Seen)
             reqwest::Client::new(),
             &url,
             site_key,
-            Zeroizing::new(SECRET.into()),
+            config.turnstile.as_ref().unwrap().secret().unwrap(),
         )
     });
-    let address = serve(Register::new(accounts, turnstile, false).router()).await;
+    let register = Register::new(accounts, turnstile, config.http.clone());
+    let address = serve(register.router()).await;
     Harness {
         base: format!("http://{address}/account/register"),
         store,

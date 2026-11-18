@@ -118,7 +118,9 @@ plan does not spell a detail out, and section 6 builds its reference order on th
 - **(human)** `multi` partitions its player state by uid, and card duels are sharded by duel id
   with rooms snapshotted (036, 037).
 - **(human)** Broker payloads are protobuf with Open Shen's own schema, compiled by
-  `open-shen-protobuf`. prost appears only where tonic requires it, in `admin`.
+  `open-shen-protobuf`. prost appears only where tonic requires it, in `admin`. One exception
+  (human, 007's runtime schema answer): a gate built with its off-by-default `runtime-schema`
+  feature links prost through protox (007); a default gate links none.
 - **(human)** Client packets do not travel over the broker. The gate opens one multiplexed tunnel
   per game server, negotiated through a broker request, and forwards client messages on it.
 - **(agent)** There is no Redis. `node` holds live cross-server state in memory and the other
@@ -203,10 +205,12 @@ plan does not spell a detail out, and section 6 builds its reference order on th
 - **(human)** The save schema is Open Shen's own, modelled on the official one: an envelope whose
   per-component bytes are owned and versioned by the crate that defines the component.
 - **(human)** Game data is read from a normalised resource pack built in a separate repository,
-  which also owns the build tool and the pack format. The server reads a pack directory named in
-  its config. A plan states which data its feature needs and marks the feature blocked when the
-  data does not exist; it never invents data. A single unknown value (a constant, a distance, a
-  timeout) is not missing data: principle 2 applies.
+  which also owns the build tool and the pack format. The server reads the pack named by
+  `resources.path` in its config: a pack directory or a `.zip` of one (016). `sdk`, a global
+  server outside the `[resources]` setup, names the same pack forms with its own optional
+  `[sdk] pack_path` (024). A plan states which data its feature needs and marks the feature
+  blocked when the data does not exist; it never invents data. A single unknown value (a
+  constant, a distance, a timeout) is not missing data: principle 2 applies.
 
 ## 2. Crates
 

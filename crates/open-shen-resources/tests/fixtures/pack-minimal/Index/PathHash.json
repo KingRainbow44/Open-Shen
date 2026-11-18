@@ -1,4 +1,4 @@
 [
-  { "hash": 1001, "path": "BinOutput/Monster/ConfigMonster_Fixture.json", "source": "convention" },
-  { "hash": 17000000000000000001, "path": "BinOutput/Avatar/ConfigAvatar_Fixture.json", "source": "file_name" }
+  { "hash": 2499878023253964449, "path": "BinOutput/Monster/ConfigMonster_Fixture.json", "source": "path" },
+  { "hash": 17000000000000000001, "path": "BinOutput/_unknown/17000000000000000001.json", "source": "file_name" }
 ]

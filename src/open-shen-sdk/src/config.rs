@@ -1,7 +1,7 @@
 use std::collections::HashSet;
-use std::fmt;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::num::NonZeroU32;
+use std::path::{Path, PathBuf};
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
 use open_shen_crypto::PasswordKey;
@@ -10,6 +10,8 @@ use open_shen_transport::Region;
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
 use zeroize::Zeroizing;
+
+use crate::http::client_ip::ProxyRange;
 
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 
@@ -49,21 +51,27 @@ pub struct SdkConfig {
     pub database: DatabaseConfig,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnstileConfig {
     pub site_key: String,
-    pub secret: Option<String>,
-    pub secret_env: Option<String>,
+    /// The secret is the file's text minus one trailing `\n`, then one `\r`; never inline.
+    pub secret_file: PathBuf,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SdkHttpConfig {
     pub listen: SocketAddr,
-    /// Only behind a proxy that replaces `X-Forwarded-For` (Caddy does): its first hop is trusted.
+    /// Peers whose forwarding headers are believed; empty believes none.
     #[serde(default)]
-    pub trust_forwarded_for: bool,
+    pub trusted_proxies: Vec<ProxyRange>,
+    /// Hops the trusted proxies append to `X-Forwarded-For`; the client sits this far from the end.
+    #[serde(default = "defaults::trusted_proxy_count")]
+    pub trusted_proxy_count: NonZeroU32,
+    /// Only with Cloudflare really in front: anyone else reaching a trusted proxy can forge it.
+    #[serde(default)]
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -82,30 +90,19 @@ pub enum PasswordTransport {
     RsaOrPlain,
 }
 
-/// Hand-written so `{config:?}` never prints the secret.
-impl fmt::Debug for TurnstileConfig {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TurnstileConfig")
-            .field("site_key", &self.site_key)
-            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
-            .field("secret_env", &self.secret_env)
-            .finish()
-    }
-}
-
 impl TurnstileConfig {
-    /// The error text names the variable, never a value.
+    /// The error text names the file, never its contents.
     pub fn secret(&self) -> Result<Zeroizing<String>, String> {
-        let secret = match (&self.secret, &self.secret_env) {
-            (Some(secret), None) => secret.clone(),
-            (None, Some(name)) => std::env::var(name)
-                .map_err(|_| format!("environment variable `{name}` is not set"))?,
-            _ => return Err("set exactly one of `secret` and `secret_env`".into()),
-        };
+        let path = self.secret_file.display();
+        let text = std::fs::read_to_string(&self.secret_file)
+            .map(Zeroizing::new)
+            .map_err(|error| format!("cannot read secret_file {path}: {error}"))?;
+        let secret = text.strip_suffix('\n').unwrap_or(&text);
+        let secret = secret.strip_suffix('\r').unwrap_or(secret);
         if secret.is_empty() {
-            return Err("the secret is empty".into());
+            return Err(format!("secret_file {path} is empty"));
         }
-        Ok(Zeroizing::new(secret))
+        Ok(Zeroizing::new(secret.to_owned()))
     }
 }
 
@@ -219,6 +216,10 @@ mod defaults {
     pub(super) fn audit_keep_days() -> u32 {
         365
     }
+
+    pub(super) fn trusted_proxy_count() -> super::NonZeroU32 {
+        super::NonZeroU32::MIN
+    }
 }
 
 #[cfg(test)]
@@ -265,34 +266,75 @@ url = "sqlite::memory:"
         assert_eq!(config.delete_grace_secs, 604_800);
         assert_eq!(config.login_failures_per_account, 5);
         assert_eq!(config.login_failures_per_address, 20);
-        assert!(!config.http.trust_forwarded_for);
+        assert!(config.http.trusted_proxies.is_empty());
+        assert_eq!(config.http.trusted_proxy_count.get(), 1);
+        assert!(!config.http.trust_cf_connecting_ip);
+    }
+
+    fn fixture_secret() -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/turnstile.secret");
+        format!("{:?}", path.display().to_string())
+    }
+
+    fn turnstile(secret_file: &str) -> String {
+        format!("[sdk.turnstile]\nsite_key = \"k\"\nsecret_file = {secret_file}")
     }
 
     #[test]
     fn open_registration_without_turnstile_fails_to_load() {
         let result = load(r#"registration = "open""#, "");
         assert_eq!(rejected_key(result), "turnstile");
-        let with = "[sdk.turnstile]\nsite_key = \"1x00000000000000000000AA\"\nsecret = \"s\"";
-        assert!(load(r#"registration = "open""#, with).is_ok());
+        let with = turnstile(&fixture_secret());
+        assert!(load(r#"registration = "open""#, &with).is_ok());
     }
 
     #[test]
-    fn turnstile_needs_exactly_one_of_secret_and_secret_env() {
-        let section = |keys: &str| format!("[sdk.turnstile]\nsite_key = \"k\"\n{keys}");
-        let both = section("secret = \"s\"\nsecret_env = \"PATH\"");
-        assert_eq!(rejected_key(load("", &both)), "turnstile");
-        assert_eq!(rejected_key(load("", &section(""))), "turnstile");
-        let unset = section("secret_env = \"OPEN_SHEN_TEST_UNSET_TURNSTILE_SECRET\"");
-        assert_eq!(rejected_key(load("", &unset)), "turnstile");
-        assert!(load("", &section("secret_env = \"PATH\"")).is_ok());
-        assert!(load("", &section("secret = \"s\"")).is_ok());
+    fn the_turnstile_secret_is_read_from_secret_file_without_its_newline() {
+        let config = load("", &turnstile(&fixture_secret())).unwrap();
+        let secret = config.turnstile.unwrap().secret().unwrap();
+        assert_eq!(secret.as_str(), "test-turnstile-secret");
     }
 
     #[test]
-    fn the_turnstile_secret_never_shows_in_debug_output() {
-        let section = "[sdk.turnstile]\nsite_key = \"k\"\nsecret = \"hunter2-secret\"";
-        let config = load("", section).unwrap();
-        assert!(!format!("{config:?}").contains("hunter2-secret"));
+    fn a_missing_or_empty_turnstile_secret_file_fails_to_load() {
+        let missing = turnstile(r#""does/not/exist.secret""#);
+        assert_eq!(rejected_key(load("", &missing)), "turnstile");
+        let empty = std::env::temp_dir().join(format!("open-shen-empty-{}", std::process::id()));
+        std::fs::write(&empty, "\n").unwrap();
+        let result = load(
+            "",
+            &turnstile(&format!("{:?}", empty.display().to_string())),
+        );
+        std::fs::remove_file(&empty).unwrap();
+        assert_eq!(rejected_key(result), "turnstile");
+    }
+
+    #[test]
+    fn an_inline_turnstile_secret_is_refused() {
+        let valid = turnstile(&fixture_secret());
+        let inline = format!("{valid}\nsecret = \"hunter2-secret\"");
+        let error = load("", &inline).unwrap_err();
+        assert!(matches!(error, ConfigError::Section { .. }));
+        assert!(!error.to_string().contains("hunter2-secret"));
+        let env = format!("{valid}\nsecret_env = \"PATH\"");
+        assert!(matches!(load("", &env), Err(ConfigError::Section { .. })));
+    }
+
+    #[test]
+    fn trusted_proxies_load_as_addresses_or_ranges_with_a_nonzero_count() {
+        let http = "[sdk.http]\nlisten = \"127.0.0.1:8080\"\n";
+        let text = |keys: &str| BASE.replace(http, &format!("{http}{keys}\n"));
+        let doc = |keys: &str| ConfigDoc::from_parts(&text(keys), Vec::new()).unwrap();
+        let keys = "trusted_proxies = [\"10.0.0.2\", \"173.245.48.0/20\"]\ntrusted_proxy_count = 2";
+        let config = load_config(&doc(keys)).unwrap();
+        assert_eq!(config.http.trusted_proxies.len(), 2);
+        assert_eq!(config.http.trusted_proxy_count.get(), 2);
+        let cloudflare = load_config(&doc("trust_cf_connecting_ip = true")).unwrap();
+        assert!(cloudflare.http.trust_cf_connecting_ip);
+        let zero = load_config(&doc("trusted_proxy_count = 0"));
+        assert!(matches!(zero, Err(ConfigError::Section { .. })));
+        let bad = load_config(&doc("trusted_proxies = [\"proxy.local\"]"));
+        assert!(matches!(bad, Err(ConfigError::Section { .. })));
     }
 
     #[test]

@@ -55,8 +55,9 @@ index of layouts 075 publishes (below).
   form (011's catalogue note points here: multi is never a plain queue group over in-memory
   state).
 - `012_TRANSPORT_BACKENDS`: `BrokerConfig`.
-- `028_NODE`: `Presence::start(broker, endpoints, commands, load, heartbeat_interval)` (multi
-  passes an empty `commands` list; only game servers report commands), `Endpoint`, `LoadReport`,
+- `028_NODE`: `Presence::start(broker, region, endpoints, commands, load, heartbeat_interval)`
+  (multi passes its own region, the broker's, and an empty `commands` list; only game servers
+  report commands), `Endpoint`, `LoadReport`,
   `Load`, `ServerState`, `LocatePlayersReq`, `LocatePlayersRsp`, `PlayerLocation`,
   `PlayerPresence`, `PlayerStatusNotify`, the server list callers read the partition count from.
   Node stores the `services` and `partitions` endpoints verbatim.
