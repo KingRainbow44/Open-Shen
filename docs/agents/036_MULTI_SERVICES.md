@@ -1293,6 +1293,6 @@ None.
 
 ## Progress
 
-- [11-17-2026] (22:01:52) 028 knock-on (028#Q3): `Pusher::locate` counts a
-  `PLAYER_PRESENCE_PENDING` entry as offline, as it was while `locate` omitted such entries; the
-  login it belongs to lists the offline op queue and re-fetches caches on spawn.
+- [11-17-2026] (22:01:52) 028 knock-on (the 028 answer on pending presence): `Pusher::locate`
+  counts a `PLAYER_PRESENCE_PENDING` entry as offline, as it was while `locate` omitted such
+  entries; the login it belongs to lists the offline op queue and re-fetches caches on spawn.

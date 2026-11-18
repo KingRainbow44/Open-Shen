@@ -527,7 +527,7 @@ the groups around the arrival point while the client is still loading (official
 the current avatar's `Transform` or the eye point while one is set, and `cells` its cells. The
 write goes through `set_if_neq`, so `Changed<LoadAnchor>` fires once per tick for a player whose
 eye moved and never for one standing still. 046 compares the coordinates of its own load mesh,
-whose cells start at an anchor-snapped origin rather than at this plan's `begin_pos`, so a sight
+whose cells start at an anchor-snapped origin rather than at the scene layout's `begin`, so a sight
 cell change cannot stand in for it. Groups 046 spawns use 039's `spawn_entities` and appear
 at once for active viewers; for the arriving player they arrive in the MEET notify of
 `activate_view`. Removing the component (041, on leaving a scene) tells 046 the player no longer
@@ -616,7 +616,8 @@ Unit tests:
   `walking_across_a_cell_sends_disappear_before_appear`,
   `a_monster_moving_out_of_range_disappears_for_that_player_only`,
   `inactive_views_receive_nothing`, `a_scene_without_active_views_is_skipped`,
-  `the_anchor_follows_an_eye_move_inside_one_cell`, `a_still_eye_leaves_the_anchor_unchanged`, `viewers_of_lists_active_viewers_in_peer_order`,
+  `the_anchor_follows_an_eye_move_inside_one_cell`, `a_still_eye_leaves_the_anchor_unchanged`,
+  `viewers_of_lists_active_viewers_in_peer_order`,
   `a_changed_quest_fact_recomputes_that_players_view`,
   `view_hooks_see_the_entities_that_left_a_view`.
 
@@ -700,7 +701,7 @@ spawn command to have entities to see):
   tell 046 about `GroupVisionType` and the region functions, and 053 about the four bindings (M6).
 - [ ] `system.rs`: world-level tests, then `update_sight`, `recompute_view`, `viewers_of`,
   `activate_view`, `reset_view`, `AoiStats` and its metrics.
-- [ ] `anchor.rs` with its test; tell 046 the component and ordering.
+- [ ] `anchor.rs` with its two tests in `system.rs`; tell 046 the component and ordering.
 - [ ] `EntityMoveRoomNotify` handler with its authority test.
 - [ ] Record the in-game items in `INDEX.md`; full gate.
 
@@ -712,4 +713,4 @@ None.
 
 - [11-17-2026] (22:01:52) 046 knock-on: `LoadAnchor` now follows every eye move, not only cell
   changes, so 046's reload check runs on every eye move as official `onPlayerEyePosChange` does
-  (046#Q1, human); the anchor test names changed with it.
+  (046's human answer on the reload check); the anchor test names changed with it.
