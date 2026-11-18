@@ -487,3 +487,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answer applied: every floor unlock step, the corridor-to-spire step
+  included, uses the official rule; the AstaPS special case is dropped.

@@ -899,3 +899,8 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answer applied: `CardCatalog::fingerprint` and `RULES_REVISION` let
+  037 settle, rather than replay, a room stored under other rules.

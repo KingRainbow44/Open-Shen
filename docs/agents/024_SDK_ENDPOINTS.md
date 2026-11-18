@@ -909,3 +909,10 @@ files:
    `http://localhost:8080/gacha/details?banner={banner}`, so sdk reads the row from the pack and
    needs nothing else. Alternative: the URL carries `{schedule}` and sdk resolves the calendar
    entry's `ref_id` through multi's calendar (036), one broker request per page.
+
+## Progress
+
+- [11-17-2026] (19:35:45) Human answers applied: the wish pages show item names and rarity from the
+  pack named by the new optional `[sdk] pack_path` (024#wish), and the wish details page is endpoint
+  38. 063 now seeds `probUrl` with the details URL; open question 1 still decides how it names the
+  banner.
