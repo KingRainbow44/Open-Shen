@@ -11,6 +11,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_proto::Message;
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 use tracing::{debug, error};
 
 use crate::cur_region::{Ask, CurRegionQuery, build_cur_region, decide};
@@ -61,8 +62,17 @@ async fn cur_region(
         debug!("query_cur_region from {client_ip} over the limit");
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
+    let permit = match shared.sealing.clone().map(Semaphore::try_acquire_owned) {
+        Some(Err(_)) => {
+            debug!("query_cur_region from {client_ip} refused, sealing is at its cap");
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        Some(Ok(permit)) => Some(permit),
+        None => None,
+    };
     // Two RSA private key operations per answer, too slow for an async worker.
     let answer = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         answer_cur_region(&shared, &region, &query, client_ip)
             .inspect_err(|failure| error!("query_cur_region/{region}: {failure}"))
     })
@@ -102,4 +112,41 @@ fn answer_cur_region(
 
 async fn security_file() -> Response {
     ([(header::CONTENT_TYPE, "text/plain")], "").into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::extract::connect_info::MockConnectInfo;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::testing::{DEV, state};
+
+    async fn status(router: &Router) -> StatusCode {
+        let request = Request::get("/query_cur_region/dev?version=OSRELWin7.2.0")
+            .body(Body::empty())
+            .unwrap();
+        router.clone().oneshot(request).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn query_cur_region_answers_503_while_sealing_is_at_its_cap() {
+        let shared = Arc::new(Shared::new(state("cur_region_max_in_flight = 1", DEV)));
+        let peer: SocketAddr = "203.0.113.9:40000".parse().unwrap();
+        let router = router(shared.clone()).layer(MockConnectInfo(peer));
+        let sealing = shared.sealing.clone().unwrap();
+        let held = sealing.try_acquire_owned().unwrap();
+        assert_eq!(status(&router).await, StatusCode::SERVICE_UNAVAILABLE);
+        drop(held);
+        assert_eq!(status(&router).await, StatusCode::OK);
+        assert_eq!(shared.sealing.as_ref().unwrap().available_permits(), 1);
+    }
+
+    #[test]
+    fn a_zero_cap_leaves_sealing_unbounded() {
+        let shared = Shared::new(state("cur_region_max_in_flight = 0", DEV));
+        assert!(shared.sealing.is_none());
+    }
 }

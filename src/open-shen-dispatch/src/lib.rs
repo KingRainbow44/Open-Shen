@@ -20,6 +20,7 @@ use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_htt
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
 use open_shen_transport::{Broker, BrokerError, Region};
+use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -79,15 +80,20 @@ pub(crate) struct Shared {
     maintenance: Mutex<Maintenance>,
     /// `None` with `cur_region_limit_per_minute = 0`.
     cur_region_limiter: Option<AddressLimiter>,
+    /// `None` with `cur_region_max_in_flight = 0`.
+    sealing: Option<Arc<Semaphore>>,
     started: Instant,
 }
 
 impl Shared {
     fn new(state: DispatchState) -> Self {
         let per_minute = NonZeroU32::new(state.config.cur_region_limit_per_minute);
+        let in_flight = usize::try_from(state.config.cur_region_max_in_flight)
+            .map_or(Semaphore::MAX_PERMITS, |cap| cap.min(Semaphore::MAX_PERMITS));
         Self {
             cur_region_limiter: per_minute
                 .map(|limit| AddressLimiter::new(limit, Duration::from_secs(60))),
+            sealing: (in_flight > 0).then(|| Arc::new(Semaphore::new(in_flight))),
             state,
             gates: Mutex::default(),
             maintenance: Mutex::default(),

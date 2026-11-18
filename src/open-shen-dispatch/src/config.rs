@@ -16,6 +16,9 @@ pub struct DispatchConfig {
     /// `GET /query_cur_region` answers per client address (IPv6 per /64) a minute; 0 is no limit.
     #[serde(default = "defaults::cur_region_limit_per_minute")]
     pub cur_region_limit_per_minute: u32,
+    /// `/query_cur_region` answers sealing at once across all clients; past it a 503. 0 is no cap.
+    #[serde(default = "defaults::cur_region_max_in_flight")]
+    pub cur_region_max_in_flight: u32,
     /// Sent verbatim, never re-serialised: the client is reported to care about key order.
     #[serde(default = "defaults::client_custom_config")]
     pub client_custom_config: String,
@@ -160,6 +163,11 @@ mod defaults {
         30
     }
 
+    /// Sealing is two RSA private key operations; 64 queued is well under a second of work.
+    pub(super) fn cur_region_max_in_flight() -> u32 {
+        64
+    }
+
     pub(super) fn kind() -> String {
         "DEV_PUBLIC".into()
     }
@@ -214,6 +222,7 @@ mod tests {
         assert_eq!(config.cur_region_limit_per_minute, 30);
         let off = load(DEV, "cur_region_limit_per_minute = 0").unwrap();
         assert_eq!(off.cur_region_limit_per_minute, 0);
+        assert_eq!(config.cur_region_max_in_flight, 64);
         assert!(config.keys_dir.ends_with("tests/fixtures/keys"));
     }
 
