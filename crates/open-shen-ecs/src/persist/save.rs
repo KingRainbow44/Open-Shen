@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use bevy_ecs::archetype::ArchetypeId;
 use bevy_ecs::system::SystemChangeTick;
@@ -15,6 +15,7 @@ pub struct SaveCx<'w> {
     world: &'w World,
     root: Entity,
     objects: &'w [(Guid, Entity)],
+    gone: &'w HashMap<Entity, Guid>,
 }
 
 impl<'w> SaveCx<'w> {
@@ -33,7 +34,11 @@ impl<'w> SaveCx<'w> {
             .map(|(guid, entity)| (*guid, self.world.entity(*entity)))
     }
 
+    /// Also the guid of an object the restore despawned unclaimed, so a stale link still saves.
     pub fn guid_of(&self, entity: Entity) -> Result<Guid, PartError> {
+        if let Some(guid) = self.gone.get(&entity) {
+            return Ok(*guid);
+        }
         let guid = self
             .world
             .get::<ObjectGuid>(entity)
@@ -72,6 +77,7 @@ impl<'w> DirtyCx<'w> {
                 world,
                 root,
                 objects,
+                gone: &cursor.gone,
             },
             last: cursor.last,
             now,
@@ -136,6 +142,8 @@ pub struct SaveCursor {
     pub(super) cache: BTreeMap<&'static str, StoredBlob>,
     /// Stored blobs every save writes unchanged; `mark_dirty` keeps them.
     pub(super) pinned: BTreeMap<&'static str, StoredBlob>,
+    /// Objects the restore despawned unclaimed, with their guids.
+    pub(super) gone: HashMap<Entity, Guid>,
     /// Bevy never frees an archetype, so these still say which components were saved.
     pub(super) root_archetype: ArchetypeId,
     pub(super) members: Vec<(Guid, ArchetypeId)>,

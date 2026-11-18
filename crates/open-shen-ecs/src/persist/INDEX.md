@@ -12,8 +12,8 @@ restoring roots from an envelope and moving a player out of a world.
 - `envelope.rs`: `SaveEnvelope`, `StoredBlob`, `PreservedComponents`.
 - `load.rs`: `LoadCx` (`object`, `claim`, `link`), `WorldRole`, `restore_player`,
   `restore_into`; guid fix-up, a dangling link restarts the restore once on a fresh root (the
-  link dropped, or its tag's blob pinned while a part is not loaded; dangling again fails it),
-  unclaimed objects despawned, atomic restore.
+  link dropped, or its tag's blob pinned while a part is not loaded; dangling again treats the
+  object as gone), unclaimed objects despawned, atomic restore.
 - `migrate.rs`: `SchemaVersion`, `MigrationStep`, `migrate`, `MigrateError`.
 - `mod.rs`: `PersistEntry`, `PersistRegistry`, `PersistRegistryError`, `PersistError`, `PartError`.
 - `moving.rs`: `extract_player`, snapshot then recursive despawn.

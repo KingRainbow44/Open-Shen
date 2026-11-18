@@ -257,14 +257,23 @@ fn finish_root(
         unlinked,
         objects,
         claimed,
+        linked,
         dropped,
-        ..
     } = pass;
-    for (guid, (entity, tag)) in &objects {
-        if !claimed.contains(guid) {
-            warn!("{tag} mentions object {guid}, which no tag claims; despawning it");
-            world.despawn(*entity);
+    let mut gone = HashMap::new();
+    for (guid, (entity, tag)) in objects {
+        if claimed.contains(&guid) {
+            continue;
         }
+        // Only the restart's pass gets here with a linked object; there is no second restart.
+        match linked.get(&guid) {
+            Some(linker) => warn!(
+                "{linker} links object {guid}, unclaimed after the restart; treating it as gone"
+            ),
+            None => warn!("{tag} mentions object {guid}, which no tag claims; despawning it"),
+        }
+        world.despawn(entity);
+        gone.insert(entity, guid);
     }
 
     let preserved: BTreeMap<_, _> = envelope
@@ -308,6 +317,7 @@ fn finish_root(
         last,
         cache,
         pinned,
+        gone,
         root_archetype,
         members,
     });
@@ -333,21 +343,7 @@ fn load_tags(
             cache.insert(entry.tag, current);
         }
     }
-    if cx.gone.is_empty() {
-        return Ok(());
-    }
-    // A load that claims only when a link resolves can leave a new object unclaimed on the restart.
-    match cx
-        .linked
-        .iter()
-        .find(|(guid, _)| !cx.claimed.contains(guid))
-    {
-        Some((_, tag)) => Err(PersistError::Part {
-            tag,
-            source: PartError::Invalid("links an object no tag claims after the restart"),
-        }),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 /// The stored blob and the blob `load` saw, migrated up to `entry.schema`.
@@ -528,22 +524,23 @@ mod tests {
     }
 
     #[test]
-    fn a_link_that_dangles_again_after_the_restart_fails_the_restore() {
+    fn a_link_that_dangles_again_after_the_restart_is_treated_as_gone() {
         let mut world = world();
         let registry = registry(&[GIFT, LINKS]);
         let before = entity_count(&mut world);
         let mut gift = links_bytes(&[7]);
         gift.extend(links_bytes(&[3]));
         let saved = envelope(&[("test/gift", 1, gift), ("test/links", 1, links_bytes(&[3]))]);
-        assert!(matches!(
-            restore(&mut world, &registry, &saved),
-            Err(PersistError::Part {
-                tag: "test/links",
-                source: PartError::Invalid(_)
-            })
-        ));
-        assert_eq!(entity_count(&mut world), before);
-        assert!(world.resource::<PlayerIndex>().is_empty());
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        assert_eq!(entity_count(&mut world), before + 1);
+        assert!(world.resource::<GuidIndex>().get(guid(3)).is_none());
+        assert_eq!(world.get::<Links>(player).unwrap().0.len(), 1);
+
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/links"].data,
+            links_bytes(&[3])
+        );
     }
 
     #[test]
