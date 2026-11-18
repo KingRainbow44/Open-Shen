@@ -28,7 +28,8 @@ generic `main` every server binary calls.
   share; handlers see the peer through `ConnectInfo<SocketAddr>`.
 - `src/lib.rs`: Re-exports only.
 - `src/limiter.rs`: Feature `http`: `AddressLimiter`, a sliding window of attempts per client
-  address, and `per_host` (IPv6 per /64).
+  address in amortised O(1), at most 65,536 attempts remembered (the oldest forgotten first), and
+  `per_host` (IPv6 per /64).
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`; one-line
   `text` (the default), multi-line `pretty` or `json` to stdout.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
