@@ -282,7 +282,7 @@ fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering) {
     w.close("}");
 }
 
-/// The remapped path of every `len_`, `encode_` and `merge_`, once per crate, not inline in each.
+/// Remapped path of every `len_`, `encode_` and `merge_`, emitted once per crate.
 const REMAP_GATES: &str = r#"fn remap_len<M: RT::Message>(message: u32, m: &M) -> ::core::option::Option<usize> {
     let schema = remapped(message)?;
     ::core::option::Option::Some(RT::reflect::encoded_len_dynamic(&numbering(&schema.set), message, &m.to_dynamic()))
