@@ -1,0 +1,493 @@
+//! `[game]` and its sections; logic crates get their values through world resources, not serde.
+
+use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_lua::VmLimits;
+use open_shen_resources::ResourcesConfig;
+use open_shen_transport::tunnel::TunnelListenConfig;
+use serde::Deserialize;
+
+use crate::runtime::RuntimeConfig;
+
+const TICK_HZ_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
+
+#[derive(Clone, Debug)]
+pub struct GameConfig {
+    pub game: GameSections,
+    pub resources: ResourcesConfig,
+}
+
+/// The `[game]` table; only `[game.tunnel]` has no default, since its `listen` has none.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameSections {
+    #[serde(default)]
+    pub runtime: RuntimeConfig,
+    pub tunnel: TunnelListenConfig,
+    #[serde(default)]
+    pub lua: VmLimits,
+    #[serde(default)]
+    pub world: WorldSection,
+    #[serde(default)]
+    pub combat: CombatSection,
+    #[serde(default)]
+    pub ability: AbilitySection,
+    #[serde(default)]
+    pub groups: GroupsSection,
+    #[serde(default)]
+    pub audit: AuditSection,
+    #[serde(default)]
+    pub daily: DailySection,
+    #[serde(default)]
+    pub player: PlayerSection,
+    #[serde(default)]
+    pub shop: ShopSection,
+    #[serde(default)]
+    pub gcg: GcgSection,
+    #[serde(default)]
+    pub home: HomeSection,
+    #[serde(default)]
+    pub exploration: ExplorationSection,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WorldSection {
+    pub area_polygon_check: bool,
+    pub world_spawns: bool,
+    pub speed_check: SpeedCheckSection,
+    pub drop: DropSection,
+    pub interact_log: InteractLogSection,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SpeedCheckSection {
+    pub enforce: bool,
+    pub kick: bool,
+}
+
+/// The split cap stands in until the official one is recovered.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DropSection {
+    pub max_split_count: u32,
+}
+
+impl Default for DropSection {
+    fn default() -> Self {
+        Self {
+            max_split_count: 10,
+        }
+    }
+}
+
+/// The interact log throttle; 3.4 has no official values.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InteractLogSection {
+    pub interval_ms: u64,
+    pub limit: u32,
+    pub min_count: u32,
+}
+
+impl Default for InteractLogSection {
+    fn default() -> Self {
+        Self {
+            interval_ms: 60_000,
+            limit: 1,
+            min_count: 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CombatSection {
+    pub check_hit_sender: bool,
+    pub max_hit_damage: Option<f32>,
+    pub recompute_damage: bool,
+    /// The official `is_abyss_kill_limbo_monster`.
+    pub abyss_kill_limbo_monster: bool,
+}
+
+impl Default for CombatSection {
+    fn default() -> Self {
+        Self {
+            check_hit_sender: false,
+            max_hit_damage: None,
+            recompute_damage: false,
+            abyss_kill_limbo_monster: true,
+        }
+    }
+}
+
+/// Unset is the official unbounded id.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AbilitySection {
+    pub max_instanced_modifier_id: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GroupsSection {
+    pub unload_delay_ms: u64,
+    pub max_unloads_per_pass: u32,
+    pub pass_every_ms: u64,
+    /// Stands in for `VISION_LEVEL_HALF_REMOTE` until that level is recovered.
+    pub half_remote_level: VisionLevelName,
+}
+
+impl Default for GroupsSection {
+    fn default() -> Self {
+        Self {
+            unload_delay_ms: 10_000,
+            max_unloads_per_pass: 50,
+            pass_every_ms: 1_000,
+            half_remote_level: VisionLevelName::Normal,
+        }
+    }
+}
+
+/// A vision level by its script name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum VisionLevelName {
+    #[serde(rename = "VISION_LEVEL_NORMAL")]
+    Normal,
+    #[serde(rename = "VISION_LEVEL_LITTLE_REMOTE")]
+    LittleRemote,
+    #[serde(rename = "VISION_LEVEL_REMOTE")]
+    Remote,
+    #[serde(rename = "VISION_LEVEL_SUPER")]
+    Super,
+    #[serde(rename = "VISION_LEVEL_NEARBY")]
+    Nearby,
+    #[serde(rename = "VISION_LEVEL_SUPER_NEARBY")]
+    SuperNearby,
+}
+
+/// No `url` means the audit is off.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AuditSection {
+    pub url: Option<String>,
+    pub timeout_ms: u64,
+    pub language: String,
+    pub nickname_monthly_limit: u32,
+    pub signature_monthly_limit: u32,
+    pub auto_pass_hours: u32,
+}
+
+impl Default for AuditSection {
+    fn default() -> Self {
+        Self {
+            url: None,
+            timeout_ms: 5_000,
+            language: String::new(),
+            nickname_monthly_limit: 5,
+            signature_monthly_limit: 5,
+            auto_pass_hours: 72,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DailySection {
+    pub utc_offset_minutes: i16,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlayerSection {
+    pub bag: BagSection,
+}
+
+/// An unset store keeps the pack's 7.2 constant.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BagSection {
+    pub weapons: Option<BagLimit>,
+    pub relics: Option<BagLimit>,
+    pub material_kinds: Option<BagLimit>,
+    pub furniture_kinds: Option<BagLimit>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BagLimit {
+    pub soft: u32,
+    pub hard: u32,
+}
+
+/// `rotate_anchor` is RFC 3339; unset keeps each row's own begin time.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ShopSection {
+    pub rotate_anchor: Option<String>,
+}
+
+/// Empty means a refused match goes unpunished.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GcgSection {
+    pub match_punish_secs: Vec<u64>,
+}
+
+/// `Default` ships AstaPS-Resource's pool rows and no slot fallback.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HomeSection {
+    /// Read only when the 7.2 client gives no `HomeWorldLeastShopExcelConfigData` rows.
+    pub limited_shop_pools: Vec<LimitedShopPool>,
+    /// Index is trust level - 1.
+    pub furniture_make_slots_fallback: Option<Vec<u32>>,
+}
+
+impl Default for HomeSection {
+    fn default() -> Self {
+        let limited_shop_pools = DEFAULT_SHOP_POOLS
+            .iter()
+            .map(|&(level, pool_id, count)| LimitedShopPool {
+                level,
+                pool_id,
+                count,
+            })
+            .collect();
+        Self {
+            limited_shop_pools,
+            furniture_make_slots_fallback: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitedShopPool {
+    pub level: u32,
+    pub pool_id: u32,
+    pub count: u32,
+}
+
+/// AstaPS-Resource's `HomeWorldLeastShopExcelConfigData`: level, pool id, count.
+const DEFAULT_SHOP_POOLS: [(u32, u32, u32); 30] = [
+    (1, 1, 2),
+    (1, 2, 2),
+    (1, 3, 2),
+    (2, 1, 2),
+    (2, 2, 2),
+    (2, 3, 2),
+    (3, 1, 2),
+    (3, 2, 2),
+    (3, 3, 2),
+    (4, 1, 2),
+    (4, 2, 3),
+    (4, 3, 2),
+    (5, 1, 2),
+    (5, 2, 3),
+    (5, 3, 2),
+    (6, 1, 2),
+    (6, 2, 3),
+    (6, 3, 2),
+    (7, 1, 3),
+    (7, 2, 3),
+    (7, 3, 2),
+    (8, 1, 3),
+    (8, 2, 3),
+    (8, 3, 2),
+    (9, 1, 3),
+    (9, 2, 3),
+    (9, 3, 2),
+    (10, 1, 3),
+    (10, 2, 3),
+    (10, 3, 2),
+];
+
+/// Read only for a tribe whose open state resolves to no id.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ExplorationSection {
+    pub tribal_open_when_unresolved: bool,
+}
+
+impl Default for ExplorationSection {
+    fn default() -> Self {
+        Self {
+            tribal_open_when_unresolved: true,
+        }
+    }
+}
+
+/// Reads `[game]`, which needs `[game.tunnel]`, and `[resources]`; checks `tick_hz` in 1..=60.
+pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
+    let game: GameSections = doc.section("game")?;
+    let runtime = &game.runtime;
+    if !TICK_HZ_RANGE.contains(&runtime.tick_hz) {
+        return Err(invalid_runtime(
+            "tick_hz",
+            format!("{} is outside 1..=60", runtime.tick_hz),
+        ));
+    }
+    if runtime.inbox_capacity == 0 {
+        return Err(invalid_runtime(
+            "inbox_capacity",
+            "must be at least 1".into(),
+        ));
+    }
+    let resources = doc.section("resources")?;
+    Ok(GameConfig { game, resources })
+}
+
+fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
+    ConfigError::Invalid {
+        path: "game.runtime".into(),
+        key,
+        detail,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TUNNEL: &str = "[game.tunnel]\nlisten = \"mem\"\n[resources]\npath = \"pack\"\n";
+
+    fn load(extra: &str) -> Result<GameConfig, ConfigError> {
+        let doc = ConfigDoc::from_parts(&format!("{TUNNEL}{extra}"), []).unwrap();
+        load_config(&doc)
+    }
+
+    #[test]
+    fn a_game_table_with_only_the_tunnel_loads_every_section_default() {
+        let config = load("").unwrap();
+        let game = &config.game;
+        assert_eq!(game.runtime.tick_hz, 10);
+        assert_eq!(game.tunnel.listen, "mem");
+        assert!(!game.world.area_polygon_check && !game.world.world_spawns);
+        assert!(!game.world.speed_check.enforce && !game.world.speed_check.kick);
+        assert_eq!(game.world.drop.max_split_count, 10);
+        assert!(!game.combat.check_hit_sender && !game.combat.recompute_damage);
+        assert_eq!(game.combat.max_hit_damage, None);
+        assert!(game.combat.abyss_kill_limbo_monster);
+        assert_eq!(game.ability.max_instanced_modifier_id, None);
+        assert_eq!(game.groups.unload_delay_ms, 10_000);
+        assert_eq!(game.groups.max_unloads_per_pass, 50);
+        assert_eq!(game.groups.pass_every_ms, 1_000);
+        assert_eq!(game.audit.url, None);
+        assert_eq!(game.audit.timeout_ms, 5_000);
+        assert_eq!(game.audit.nickname_monthly_limit, 5);
+        assert_eq!(game.audit.signature_monthly_limit, 5);
+        assert_eq!(game.audit.auto_pass_hours, 72);
+        assert_eq!(game.daily.utc_offset_minutes, 0);
+        assert_eq!(game.player.bag.weapons, None);
+        assert_eq!(game.shop.rotate_anchor, None);
+        assert!(game.gcg.match_punish_secs.is_empty());
+        assert_eq!(game.home.furniture_make_slots_fallback, None);
+        assert_eq!(config.resources.path, std::path::Path::new("pack"));
+    }
+
+    #[test]
+    fn a_missing_tunnel_section_is_a_config_error() {
+        let doc = ConfigDoc::from_parts("[resources]\npath = \"pack\"\n", []).unwrap();
+        assert!(load_config(&doc).is_err());
+    }
+
+    #[test]
+    fn a_tick_rate_of_zero_is_a_config_error() {
+        let error = load("[game.runtime]\ntick_hz = 0\n").unwrap_err();
+        assert!(
+            matches!(error, ConfigError::Invalid { key: "tick_hz", .. }),
+            "{error}"
+        );
+        assert!(load("[game.runtime]\ntick_hz = 61\n").is_err());
+        assert!(load("[game.runtime]\ntick_hz = 60\n").is_ok());
+    }
+
+    #[test]
+    fn an_inbox_capacity_of_zero_is_a_config_error() {
+        let error = load("[game.runtime]\ninbox_capacity = 0\n").unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ConfigError::Invalid {
+                    key: "inbox_capacity",
+                    ..
+                }
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_unknown_game_section_is_rejected() {
+        let error = load("[game.weather]\nrain = true\n").unwrap_err();
+        assert!(error.to_string().contains("weather"), "{error}");
+    }
+
+    #[test]
+    fn the_lua_section_defaults_to_64_mib_and_five_million_instructions() {
+        let lua = load("").unwrap().game.lua;
+        assert_eq!(lua.memory_bytes, 64 << 20);
+        assert_eq!(lua.instructions_per_call, 5_000_000);
+    }
+
+    #[test]
+    fn the_interact_log_defaults_to_one_line_per_minute() {
+        let log = load("").unwrap().game.world.interact_log;
+        assert_eq!((log.interval_ms, log.limit, log.min_count), (60_000, 1, 1));
+        let log = load("[game.world.interact_log]\nlimit = 3\n")
+            .unwrap()
+            .game
+            .world
+            .interact_log;
+        assert_eq!((log.interval_ms, log.limit), (60_000, 3));
+    }
+
+    #[test]
+    fn tribal_open_when_unresolved_defaults_to_true() {
+        assert!(
+            load("")
+                .unwrap()
+                .game
+                .exploration
+                .tribal_open_when_unresolved
+        );
+        let off = load("[game.exploration]\ntribal_open_when_unresolved = false\n").unwrap();
+        assert!(!off.game.exploration.tribal_open_when_unresolved);
+    }
+
+    #[test]
+    fn half_remote_level_reads_a_vision_level_script_name() {
+        let groups = load("").unwrap().game.groups;
+        assert_eq!(groups.half_remote_level, VisionLevelName::Normal);
+        let groups = load("[game.groups]\nhalf_remote_level = \"VISION_LEVEL_LITTLE_REMOTE\"\n")
+            .unwrap()
+            .game
+            .groups;
+        assert_eq!(groups.half_remote_level, VisionLevelName::LittleRemote);
+        assert!(load("[game.groups]\nhalf_remote_level = \"Normal\"\n").is_err());
+    }
+
+    #[test]
+    fn the_home_pools_default_to_astaps_resource_rows() {
+        let pools = load("").unwrap().game.home.limited_shop_pools;
+        assert_eq!(pools.len(), 30);
+        let level_four = LimitedShopPool {
+            level: 4,
+            pool_id: 2,
+            count: 3,
+        };
+        assert!(pools.contains(&level_four));
+    }
+
+    #[test]
+    fn a_bag_override_replaces_only_its_own_store() {
+        let bag = load("[game.player.bag]\nweapons = { soft = 1, hard = 2 }\n")
+            .unwrap()
+            .game
+            .player
+            .bag;
+        assert_eq!(bag.weapons, Some(BagLimit { soft: 1, hard: 2 }));
+        assert_eq!(bag.relics, None);
+    }
+}

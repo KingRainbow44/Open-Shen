@@ -1,0 +1,252 @@
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use open_shen_ecs::prelude::{Registry, WorldKind};
+use open_shen_resources::ResourcePack;
+use open_shen_types::Uid;
+use tokio::sync::mpsc::error::TrySendError;
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+use tracing::{Instrument, info_span};
+
+use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
+use super::task::{self, WorldTask};
+use super::{RuntimeClock, RuntimeConfig, SessionTable};
+
+/// Big worlds are keyed by their host, homes by their owner; dungeons are scenes of the host's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldKey {
+    pub kind: WorldKind,
+    pub owner: Uid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorldTaskId(u64);
+
+#[derive(Clone)]
+pub struct WorldHandle {
+    key: WorldKey,
+    id: WorldTaskId,
+    tx: mpsc::Sender<WorldInput>,
+}
+
+/// What every world task needs from the process.
+#[derive(Clone)]
+pub struct RuntimeEnv {
+    pub registry: Arc<Registry>,
+    pub data: Arc<ResourcePack>,
+    pub config: RuntimeConfig,
+    pub clock: RuntimeClock,
+    pub directory: Arc<WorldDirectory>,
+    pub sessions: Arc<SessionTable>,
+    pub shutdown: CancellationToken,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum WorldError {
+    #[error("world {0:?} has stopped")]
+    Gone(WorldKey),
+    #[error("world {0:?} panicked while running a call")]
+    Panicked(WorldKey),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum InboundError {
+    #[error("world inbox is full")]
+    Full,
+    #[error("world task has stopped")]
+    Gone,
+}
+
+impl WorldHandle {
+    pub fn key(&self) -> WorldKey {
+        self.key
+    }
+
+    pub fn id(&self) -> WorldTaskId {
+        self.id
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.tx.is_closed()
+    }
+
+    /// Never awaits, so the tunnel reader cannot stall behind one busy world.
+    pub fn try_packet(&self, packet: InboundPacket) -> Result<(), InboundError> {
+        self.tx
+            .try_send(WorldInput::Packet(packet))
+            .map_err(|error| match error {
+                TrySendError::Full(_) => InboundError::Full,
+                TrySendError::Closed(_) => InboundError::Gone,
+            })
+    }
+
+    /// Runs `f` on the world task, then settles and flushes like any other input.
+    pub async fn run<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut WorldCx<'_>) -> T + Send + 'static,
+    ) -> Result<T, WorldError> {
+        let key = self.key;
+        let (reply, answer) = oneshot::channel();
+        let call: WorldCall = Box::new(move |cx| match catch_unwind(AssertUnwindSafe(|| f(cx))) {
+            Ok(value) => {
+                let _ = reply.send(Ok(value));
+            }
+            Err(payload) => {
+                let _ = reply.send(Err(WorldError::Panicked(key)));
+                resume_unwind(payload);
+            }
+        });
+        let sent = self.tx.send(WorldInput::Run(call)).await;
+        sent.map_err(|_| WorldError::Gone(key))?;
+        answer.await.unwrap_or(Err(WorldError::Gone(key)))
+    }
+
+    /// Asks the world to stop; a world that already stopped is left alone.
+    pub async fn shutdown(&self) {
+        let _ = self.tx.send(WorldInput::Shutdown).await;
+    }
+}
+
+#[derive(Default)]
+pub struct WorldDirectory {
+    worlds: Mutex<HashMap<WorldKey, WorldHandle>>,
+    next_id: AtomicU64,
+    tasks: TaskTracker,
+}
+
+impl WorldDirectory {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the live task for `key`, or spawns one; a stopped handle is replaced.
+    pub fn get_or_start(&self, key: WorldKey, env: &RuntimeEnv) -> WorldHandle {
+        let mut worlds = self.worlds();
+        if let Some(handle) = worlds.get(&key)
+            && !handle.is_stopped()
+        {
+            return handle.clone();
+        }
+        let id = WorldTaskId(self.next_id.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = mpsc::channel(env.config.inbox_capacity);
+        let handle = WorldHandle { key, id, tx };
+        let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
+        let task = WorldTask::new(key, id, rx, env.clone());
+        self.tasks.spawn(task::supervise(task).instrument(span));
+        worlds.insert(key, handle.clone());
+        handle
+    }
+
+    pub fn get(&self, key: WorldKey) -> Option<WorldHandle> {
+        let worlds = self.worlds();
+        worlds
+            .get(&key)
+            .filter(|handle| !handle.is_stopped())
+            .cloned()
+    }
+
+    pub fn len(&self) -> usize {
+        self.worlds().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.worlds().is_empty()
+    }
+
+    /// Only while the entry is still this task's; a successor keeps its own.
+    pub(crate) fn remove(&self, key: WorldKey, id: WorldTaskId) {
+        let mut worlds = self.worlds();
+        if worlds.get(&key).is_some_and(|handle| handle.id == id) {
+            worlds.remove(&key);
+        }
+    }
+
+    /// Waits for every world task, once nothing will start another.
+    pub(crate) async fn wait(&self) {
+        self.tasks.close();
+        self.tasks.wait().await;
+    }
+
+    fn worlds(&self) -> MutexGuard<'_, HashMap<WorldKey, WorldHandle>> {
+        self.worlds.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_ecs::prelude::{GameData, RegistryRef};
+
+    use super::*;
+    use crate::runtime::testing::{big, empty_registry, env, within};
+
+    #[tokio::test(start_paused = true)]
+    async fn get_or_start_returns_the_running_world_for_a_key() {
+        let env = env(empty_registry());
+        let first = env.directory.get_or_start(big(1), &env);
+        let again = env.directory.get_or_start(big(1), &env);
+        let other = env.directory.get_or_start(big(2), &env);
+        assert_eq!(first.id(), again.id());
+        assert_ne!(first.id(), other.id());
+        assert_eq!(env.directory.len(), 2);
+        assert_eq!(env.directory.get(big(1)).unwrap().id(), first.id());
+        assert!(env.directory.get(big(3)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stopped_world_is_replaced_by_a_fresh_task() {
+        let env = env(empty_registry());
+        let first = env.directory.get_or_start(big(1), &env);
+        first.shutdown().await;
+        within(first.tx.closed()).await;
+        assert!(env.directory.get(big(1)).is_none());
+
+        let second = env.directory.get_or_start(big(1), &env);
+        assert_ne!(first.id(), second.id());
+        assert_eq!(second.run(|cx| cx.key()).await.unwrap(), big(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_world_holds_the_registry_and_the_pack() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let (registry, data) = world
+            .run(|cx| {
+                let registry = cx.world.resource::<RegistryRef>().0.clone();
+                let data = cx.world.resource::<GameData>().0.clone();
+                (registry, data)
+            })
+            .await
+            .unwrap();
+        assert!(Arc::ptr_eq(&registry, &env.registry));
+        assert!(Arc::ptr_eq(&data, &env.data));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stopping_task_does_not_remove_its_successor_entry() {
+        let env = env(empty_registry());
+        let first = env.directory.get_or_start(big(1), &env);
+        first.shutdown().await;
+        within(first.tx.closed()).await;
+        let second = env.directory.get_or_start(big(1), &env);
+
+        env.directory.remove(big(1), first.id());
+        assert_eq!(env.directory.get(big(1)).unwrap().id(), second.id());
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        assert!(!second.is_stopped());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_on_a_stopped_world_is_gone() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        world.shutdown().await;
+        within(world.tx.closed()).await;
+        assert!(matches!(world.run(|_| ()).await, Err(WorldError::Gone(_))));
+    }
+}

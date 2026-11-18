@@ -15,9 +15,15 @@ The game server: world tasks, login and save, offline operations.
     and the Mora from it is still in the bag.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a
     chest you opened in your world before joining is still opened.
-- `src/lib.rs`: Module declarations only.
-- `src/main.rs`: Empty entry point.
+- `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`), the
+  `[game.*]` section structs with their owners' defaults, `load_config`.
+- `src/lib.rs`: `GameServer` (`run`: pack load, tunnel listener, accept loop, world drain) and
+  `GameError`.
+- `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included; an empty
+  plugin registry.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
+- `src/runtime/`: World tasks, session routing, dispatch and flush, indexed in
+  `src/runtime/INDEX.md`.
 - `src/save/offline.rs`: Offline op runner: `pending`, `run`, `OpOutcome`, `RunStop`.
   - [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the
     Mora counter shows 100 more than before, and a relog does not add it again.

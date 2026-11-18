@@ -1,0 +1,102 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Mutex, PoisonError};
+
+use bytes::Bytes;
+use open_shen_ecs::prelude::{PlayerIndex, Registry, Resource, World};
+use open_shen_proto::MessageKind;
+use open_shen_transport::tunnel::CloseReason;
+use open_shen_types::{ClientSeq, Uid};
+use tokio::time::Instant;
+
+use super::{RuntimeEnv, SessionRef, WorldKey, WorldStats};
+
+pub type WorldCall = Box<dyn FnOnce(&mut WorldCx<'_>) + Send>;
+
+pub enum WorldInput {
+    Packet(InboundPacket),
+    Run(WorldCall),
+    Shutdown,
+}
+
+/// A client message still in base encoding; the world task decodes it.
+#[derive(Debug)]
+pub struct InboundPacket {
+    pub uid: Uid,
+    pub client_seq: ClientSeq,
+    pub kind: MessageKind,
+    pub body: Bytes,
+    pub received: Instant,
+}
+
+pub struct WorldCx<'a> {
+    pub world: &'a mut World,
+    pub registry: &'a Registry,
+    pub(super) sessions: &'a mut HashMap<Uid, SessionRef>,
+    pub(super) stats: &'a WorldStats,
+    pub(super) key: WorldKey,
+    pub(super) env: &'a RuntimeEnv,
+}
+
+impl WorldCx<'_> {
+    pub fn key(&self) -> WorldKey {
+        self.key
+    }
+
+    pub fn env(&self) -> &RuntimeEnv {
+        self.env
+    }
+
+    pub fn stats(&self) -> &WorldStats {
+        self.stats
+    }
+
+    pub fn attach(&mut self, uid: Uid, session: SessionRef) {
+        self.sessions.insert(uid, session);
+    }
+
+    pub fn detach(&mut self, uid: Uid) -> Option<SessionRef> {
+        self.sessions.remove(&uid)
+    }
+
+    pub fn session(&self, uid: Uid) -> Option<&SessionRef> {
+        self.sessions.get(&uid)
+    }
+
+    pub fn is_attached(&self, uid: Uid) -> bool {
+        self.sessions.contains_key(&uid)
+    }
+
+    /// Closes the player's session on its gate and detaches it; the player stays in the world.
+    pub fn kick(&mut self, uid: Uid, reason: CloseReason) {
+        if let Some(session) = self.sessions.remove(&uid) {
+            self.env.sessions.kick(session.key, reason);
+        }
+    }
+
+    /// Players present in `PlayerIndex`, attached or held for reconnect.
+    pub fn players(&self) -> usize {
+        self.world.resource::<PlayerIndex>().len()
+    }
+}
+
+/// Mutex only so the resource is `Sync`; the world task is its one user.
+#[derive(Resource, Default)]
+pub(crate) struct Deferred(Mutex<VecDeque<WorldCall>>);
+
+impl Deferred {
+    pub(crate) fn pop(&mut self) -> Option<WorldCall> {
+        self.calls().pop_front()
+    }
+
+    fn calls(&mut self) -> &mut VecDeque<WorldCall> {
+        self.0.get_mut().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Queues `f` to run on this world after the current flush, then settles and flushes again.
+pub fn defer(world: &mut World, f: impl FnOnce(&mut WorldCx<'_>) + Send + 'static) {
+    world
+        .get_resource_or_init::<Deferred>()
+        .calls()
+        .push_back(Box::new(f));
+}

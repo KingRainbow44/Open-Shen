@@ -1,0 +1,491 @@
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use bytes::Bytes;
+use open_shen_proto::MessageKind;
+use open_shen_transport::ServerId;
+use open_shen_transport::tunnel::{
+    ClientSeq, CloseReason, OutboundBatch, SessionId, SessionKey, Tunnel, TunnelEvent, TunnelTx,
+};
+use open_shen_types::Uid;
+use tokio::task::JoinSet;
+use tokio::time::Instant;
+use tracing::{debug, trace, warn};
+
+use super::stats::{DropReason, count_dropped, throttle};
+use super::{InboundError, InboundPacket, RuntimeEnv, WorldCx, WorldHandle, WorldTaskId};
+
+#[derive(Clone)]
+pub struct SessionRef {
+    pub key: SessionKey,
+    pub tunnel: TunnelTx,
+}
+
+impl SessionRef {
+    /// The gate sends no `Closed` back for a session the game closed.
+    pub fn close(&self, reason: CloseReason) {
+        let mut batch = OutboundBatch::default();
+        batch.session_close(self.key.session, reason);
+        if let Err(error) = self.tunnel.send(batch) {
+            debug!("closing session {} failed: {error}", self.key.session.get());
+        }
+    }
+}
+
+#[derive(Clone)]
+pub enum Route {
+    Login,
+    InWorld { uid: Uid, world: WorldHandle },
+    Transferring { uid: Uid },
+}
+
+/// Which tunnel reader opened an entry, so a lost tunnel closes only its own sessions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReaderId(u64);
+
+struct Entry {
+    route: Route,
+    session: SessionRef,
+    reader: ReaderId,
+}
+
+/// Std lock, never held across an await.
+#[derive(Default)]
+pub struct SessionTable {
+    entries: RwLock<HashMap<SessionKey, Entry>>,
+    next_reader: AtomicU64,
+}
+
+impl SessionTable {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn route(&self, key: SessionKey) -> Option<Route> {
+        self.read().get(&key).map(|entry| entry.route.clone())
+    }
+
+    /// Re-points an open session; false once it has closed.
+    pub fn set_route(&self, key: SessionKey, route: Route) -> bool {
+        match self.write().get_mut(&key) {
+            Some(entry) => {
+                entry.route = route;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn session(&self, key: SessionKey) -> Option<SessionRef> {
+        self.read().get(&key).map(|entry| entry.session.clone())
+    }
+
+    pub fn len(&self) -> usize {
+        self.read().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.read().is_empty()
+    }
+
+    /// Closes the session on its gate and forgets it; its world, if any, is the caller's.
+    pub fn kick(&self, key: SessionKey, reason: CloseReason) -> Option<Route> {
+        let entry = self.write().remove(&key)?;
+        entry.session.close(reason);
+        Some(entry.route)
+    }
+
+    /// For a world task that died outside its guard and could not kick its own players.
+    pub(crate) fn kick_world(&self, id: WorldTaskId, reason: CloseReason) {
+        let mut entries = self.write();
+        entries.retain(|_, entry| {
+            let in_dead_world =
+                matches!(&entry.route, Route::InWorld { world, .. } if world.id() == id);
+            if in_dead_world {
+                entry.session.close(reason);
+            }
+            !in_dead_world
+        });
+    }
+
+    /// Returns the route of an entry the same key replaced.
+    fn open(&self, session: SessionRef, reader: ReaderId) -> Option<Route> {
+        let key = session.key;
+        let entry = Entry {
+            route: Route::Login,
+            session,
+            reader,
+        };
+        self.write().insert(key, entry).map(|old| old.route)
+    }
+
+    fn close(&self, key: SessionKey) -> Option<Route> {
+        self.write().remove(&key).map(|entry| entry.route)
+    }
+
+    fn close_reader(&self, reader: ReaderId) -> Vec<(SessionKey, Route)> {
+        let mut closed = Vec::new();
+        self.write().retain(|key, entry| {
+            if entry.reader != reader {
+                return true;
+            }
+            closed.push((*key, entry.route.clone()));
+            false
+        });
+        closed
+    }
+
+    fn next_reader(&self) -> ReaderId {
+        ReaderId(self.next_reader.fetch_add(1, Ordering::Relaxed))
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, HashMap<SessionKey, Entry>> {
+        self.entries.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, HashMap<SessionKey, Entry>> {
+        self.entries.write().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// One per accepted tunnel; ends with the tunnel or the process.
+pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv) {
+    let Tunnel { peer, tx, mut rx } = tunnel;
+    let mut reader = Reader {
+        id: env.sessions.next_reader(),
+        gate: peer.id,
+        tunnel: tx,
+        leaves: JoinSet::new(),
+        env,
+    };
+    let shutdown = reader.env.shutdown.clone();
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => break,
+            Some(left) = reader.leaves.join_next() => {
+                if let Err(error) = left {
+                    debug!("leave call failed: {error}");
+                }
+            }
+            event = rx.recv() => match event {
+                Some(event) => reader.on_event(event),
+                None => break,
+            },
+        }
+    }
+    while reader.leaves.join_next().await.is_some() {}
+}
+
+struct Reader {
+    id: ReaderId,
+    gate: ServerId,
+    tunnel: TunnelTx,
+    /// World calls that detach a closed session; awaited off the read path.
+    leaves: JoinSet<()>,
+    env: RuntimeEnv,
+}
+
+impl Reader {
+    fn key(&self, session: SessionId) -> SessionKey {
+        SessionKey {
+            gate: self.gate,
+            session,
+        }
+    }
+
+    fn on_event(&mut self, event: TunnelEvent) {
+        match event {
+            TunnelEvent::Opened { session, .. } => {
+                let key = self.key(session);
+                let session = SessionRef {
+                    key,
+                    tunnel: self.tunnel.clone(),
+                };
+                if let Some(stale) = self.env.sessions.open(session, self.id) {
+                    self.left(key, stale);
+                }
+                trace!("session {} opened", key.session.get());
+            }
+            TunnelEvent::Frame {
+                session,
+                kind,
+                client_seq,
+                body,
+                ..
+            } => self.on_frame(self.key(session), kind, client_seq, body),
+            TunnelEvent::Closed { session, reason } => {
+                let key = self.key(session);
+                if let Some(route) = self.env.sessions.close(key) {
+                    trace!("session {} closed: {reason:?}", key.session.get());
+                    self.left(key, route);
+                }
+            }
+            TunnelEvent::Lost(reason) => {
+                debug!("tunnel from gate {} lost: {reason:?}", self.gate.get());
+                for (key, route) in self.env.sessions.close_reader(self.id) {
+                    self.left(key, route);
+                }
+            }
+            TunnelEvent::GoAway => debug!("gate {} is going away", self.gate.get()),
+            TunnelEvent::Fanout { .. } | TunnelEvent::Transfer { .. } => {
+                warn!("gate-side tunnel event on the game end, ignored");
+            }
+        }
+    }
+
+    fn on_frame(&mut self, key: SessionKey, kind: MessageKind, client_seq: ClientSeq, body: Bytes) {
+        static NO_ROUTE: AtomicU32 = AtomicU32::new(0);
+        let Some(route) = self.env.sessions.route(key) else {
+            count_dropped(DropReason::NoRoute);
+            if let Some(count) = throttle(&NO_ROUTE) {
+                debug!("frame for closed session, dropped ({count} so far)");
+            }
+            return;
+        };
+        let (uid, world) = match route {
+            Route::InWorld { uid, world } => (uid, world),
+            Route::Login => {
+                debug!("{} from a session still logging in, dropped", kind.name());
+                return;
+            }
+            Route::Transferring { .. } => {
+                debug!("{} from a transferring session, dropped", kind.name());
+                return;
+            }
+        };
+        let packet = InboundPacket {
+            uid,
+            client_seq,
+            kind,
+            body,
+            received: Instant::now(),
+        };
+        match world.try_packet(packet) {
+            Ok(()) => {}
+            // Dropping one message would desync the client; waiting would stall the whole gate.
+            Err(InboundError::Full) => {
+                count_dropped(DropReason::Full);
+                warn!("world inbox full, kicking session {}", key.session.get());
+                self.env.sessions.kick(key, CloseReason::ServerKick);
+                self.left(key, Route::InWorld { uid, world });
+            }
+            Err(InboundError::Gone) => count_dropped(DropReason::Gone),
+        }
+    }
+
+    /// The session is gone from the table; its world detaches it unless a newer one replaced it.
+    fn left(&mut self, key: SessionKey, route: Route) {
+        let Route::InWorld { uid, world } = route else {
+            return;
+        };
+        self.leaves.spawn(async move {
+            let detach = move |cx: &mut WorldCx<'_>| {
+                if cx.session(uid).is_some_and(|session| session.key == key) {
+                    cx.detach(uid);
+                }
+            };
+            if let Err(error) = world.run(detach).await {
+                debug!("detaching player {} failed: {error}", uid.0);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::{HandlerCtx, PlayerIndex, Registrar, Resource, World};
+    use open_shen_proto::game::PingReq;
+    use open_shen_transport::tunnel::OutFrame;
+    use open_shen_types::ClientSeq;
+
+    use super::*;
+    use crate::runtime::RuntimeConfig;
+    use crate::runtime::testing::{Link, env, env_with, in_world, until, within};
+
+    #[derive(Resource, Default)]
+    struct Seen(Vec<(Uid, u32)>);
+
+    fn record(world: &mut World, ctx: &HandlerCtx, _: PingReq) {
+        world
+            .resource_mut::<Seen>()
+            .0
+            .push((ctx.uid, ctx.client_seq.0));
+    }
+
+    fn registry() -> open_shen_ecs::prelude::Registry {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|world, _| {
+            world.init_resource::<Seen>();
+        });
+        registrar.on_notify(record);
+        registrar.finish().unwrap()
+    }
+
+    fn ping(seq: u32) -> OutFrame {
+        OutFrame::encode(&PingReq::default().into(), ClientSeq(seq))
+    }
+
+    async fn seen(world: &WorldHandle) -> Vec<(Uid, u32)> {
+        world
+            .run(|cx| cx.world.resource::<Seen>().0.clone())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn frames_of_one_session_reach_the_world_in_order() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let world = in_world(&env, &gate, 7, 10001).await;
+
+        gate.send(7, &[ping(1), ping(2), ping(3)]);
+        gate.send(7, &[ping(4)]);
+        let expected: Vec<_> = (1..=4).map(|seq| (Uid(10001), seq)).collect();
+        within(async {
+            while seen(&world).await != expected {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    // Real time on several workers: the world blocks one of them while the reader runs.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_full_world_inbox_closes_the_session_with_server_kick() {
+        let config = RuntimeConfig {
+            inbox_capacity: 1,
+            ..RuntimeConfig::default()
+        };
+        let env = env_with(registry(), config);
+        let mut link = Link::new().await;
+        let (mut gate, game_end) = link.gate(2).await;
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let world = in_world(&env, &gate, 7, 10001).await;
+
+        let (release, blocked) = std::sync::mpsc::channel::<()>();
+        let (started, running) = tokio::sync::oneshot::channel();
+        let stuck = world.clone();
+        let call = tokio::spawn(async move {
+            stuck
+                .run(move |_| {
+                    started.send(()).unwrap();
+                    blocked.recv().unwrap();
+                })
+                .await
+        });
+        within(running).await.unwrap();
+        gate.send(7, &[ping(1), ping(2), ping(3)]);
+
+        match gate.next().await {
+            TunnelEvent::Closed { session, reason } => {
+                assert_eq!(session, gate.key(7).session);
+                assert_eq!(reason, CloseReason::ServerKick);
+            }
+            other => panic!("expected Closed, got {other:?}"),
+        }
+        assert!(env.sessions.route(gate.key(7)).is_none());
+        release.send(()).unwrap();
+        within(call).await.unwrap().unwrap();
+        let attached = world.run(|cx| cx.is_attached(Uid(10001))).await.unwrap();
+        assert!(!attached);
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_frame_for_a_transferring_session_is_dropped() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let world = in_world(&env, &gate, 7, 10001).await;
+        let transferring = Route::Transferring { uid: Uid(10001) };
+        assert!(env.sessions.set_route(gate.key(7), transferring));
+
+        gate.send(7, &[ping(1)]);
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(seen(&world).await.is_empty());
+        assert!(env.sessions.route(gate.key(7)).is_some());
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_closed_session_is_detached_from_its_world() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let world = in_world(&env, &gate, 7, 10001).await;
+
+        let mut batch = OutboundBatch::default();
+        batch.session_close(gate.key(7).session, CloseReason::ClientClose);
+        gate.tx.send(batch).unwrap();
+        until(|| env.sessions.route(gate.key(7)).is_none()).await;
+        within(async {
+            while world.run(|cx| cx.is_attached(Uid(10001))).await.unwrap() {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        let present = world
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(10001)).is_some())
+            .await
+            .unwrap();
+        assert!(present, "the player stays for 031's leave path");
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_lost_tunnel_closes_every_session_of_that_gate() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let (other_gate, other_end) = link.gate(3).await;
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let other_reader = tokio::spawn(run_tunnel_reader(other_end, env.clone()));
+        in_world(&env, &gate, 7, 10001).await;
+        in_world(&env, &gate, 8, 10002).await;
+        in_world(&env, &other_gate, 7, 10003).await;
+
+        gate.tx.close();
+        within(reader).await.unwrap();
+        assert!(env.sessions.route(gate.key(7)).is_none());
+        assert!(env.sessions.route(gate.key(8)).is_none());
+        assert!(env.sessions.route(other_gate.key(7)).is_some());
+        env.shutdown.cancel();
+        within(other_reader).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_same_session_id_on_two_gates_routes_to_two_players() {
+        let env = env(registry());
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(2).await;
+        let (other_gate, other_end) = link.gate(3).await;
+        let reader = tokio::spawn(run_tunnel_reader(game_end, env.clone()));
+        let other_reader = tokio::spawn(run_tunnel_reader(other_end, env.clone()));
+        let first = in_world(&env, &gate, 7, 10001).await;
+        let second = in_world(&env, &other_gate, 7, 10002).await;
+
+        gate.send(7, &[ping(1)]);
+        other_gate.send(7, &[ping(2)]);
+        within(async {
+            while seen(&first).await.is_empty() || seen(&second).await.is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        assert_eq!(seen(&first).await, [(Uid(10001), 1)]);
+        assert_eq!(seen(&second).await, [(Uid(10002), 2)]);
+        env.shutdown.cancel();
+        within(reader).await.unwrap();
+        within(other_reader).await.unwrap();
+    }
+}
