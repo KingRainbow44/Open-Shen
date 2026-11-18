@@ -213,7 +213,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | Section | Keys and defaults | Owner |
 |---|---|---|
 | `[game.lua]` | `memory_bytes` 64 MiB, `instructions_per_call` 5,000,000 (019's `VmLimits`) | 019, read by 046 |
-| `[game.world]` | `area_polygon_check = false`, `world_spawns = false` | 039, 049 |
+| `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `world_spawns = false` | 039, 041, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
 | `[game.world.drop]` | `max_split_count = 10` | 048 |
 | `[game.world.interact_log]` | `interval_ms = 60000`, `limit = 1`, `min_count = 1` (048's `InteractLogLimit`, no official values in 3.4) | 048 |

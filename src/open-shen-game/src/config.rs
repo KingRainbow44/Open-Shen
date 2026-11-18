@@ -68,6 +68,7 @@ pub struct GameSections {
 #[serde(default, deny_unknown_fields)]
 pub struct WorldSection {
     pub area_polygon_check: bool,
+    pub strict_point_scene: bool,
     pub world_spawns: bool,
     pub speed_check: SpeedCheckSection,
     pub drop: DropSection,
