@@ -216,6 +216,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.world]` | `area_polygon_check = false`, `strict_point_scene = false`, `world_spawns = false` | 039, 041, 049 |
 | `[game.world.speed_check]` | `enforce = false`, `kick = false` | 039 |
 | `[game.world.drop]` | `max_split_count = 10` | 048 |
+| `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, one flat period until the gather save types are recovered) | 048 |
 | `[game.world.interact_log]` | `interval_ms = 60000`, `limit = 1`, `min_count = 1` (048's `InteractLogLimit`, no official values in 3.4) | 048 |
 | `[game.combat]` | `check_hit_sender = false`, `max_hit_damage` unset, `recompute_damage = false`, `abyss_kill_limbo_monster = true` | 043, 042 |
 | `[game.ability]` | `max_instanced_modifier_id` unset | 044 |
@@ -954,7 +955,7 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
   whose resource it inserts (046, 052, 059, 062 or a `[game.*]` owner).
 - [x] `lib.rs`: `GameServer`, `GameError`, `run` (pack load, `TunnelIdentity::generate` and
   `TunnelListener::start`) and the accept loop; `main.rs` through the bootstrap.
-- [ ] `lib.rs`: the script preload and the preset in `run`, with `preset.rs`.
+- [x] `lib.rs`: the script preload and the preset in `run`, with `preset.rs`.
 - [x] `runtime/flush.rs`: resolution and batching tests, then `resolve`, `group`, `send`.
 - [ ] `runtime/flush.rs`: `Scene` recipients through `players_in_scene`, with 039.
 - [x] `runtime/input.rs` and `runtime/dispatch.rs`: response-order tests with a two-handler test
@@ -1054,3 +1055,14 @@ Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human)
   layouts that `load_pack` reads from the scene meta scripts in the same blocking task (only
   `Scene/<id>/scene<id>.lua` is compiled; the full `ScriptCache` preload still waits for 046).
   `RuntimeEnv` gained `preset` and `http`; worlds start through `env.preset.insert`.
+- [11-18-2026] (18:21:04) Script preload and the M2 plugins: `stock_registry` registers
+  world-gadget's and script's `PLUGIN` after world-group's. `load_pack` also reads every script
+  with `read_scripts` into one `ScriptCache`, builds the startup `Vm` with world-group's and
+  world-gadget's `SANDBOX_TABLES`, and runs 046's `load_scene_scripts` over the scenes the meta
+  scripts name, with `MemberLevels` from the gadget rows' `visionLevel` (a name 040 lacks is
+  `HalfRemote`; no monster rows exist yet). `WorldPreset::new` takes the result as
+  `GroupScripts { inputs: ScriptInputs, scenes: SceneScripts }` and inserts both, with
+  `GroupLoadConfig` from `[game.groups]`, `GatherConfig` from the new `[game.world.gather]` and
+  `InteractLogLimit` from `[game.world.interact_log]`; the example config lists both sections.
+  Against the 7.2.0 pack the load builds 2340 scenes with 37,069 block group entries. Agent
+  pick: the gather keys take `_ms` like the other durations.

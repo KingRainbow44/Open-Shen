@@ -900,7 +900,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [x] Switch the policy path of `KillGroupEntity` to a kill-if-alive remove mode once 046 and 048
   have one; the list path stays `Kill`.
-- [ ] Register `open_shen_script::PLUGIN` in the game's stock plugins after world-group's (022,
+- [x] Register `open_shen_script::PLUGIN` in the game's stock plugins after world-group's (022,
   030); until then no `ScriptLib` exists in the game and no in-game check can run.
 - [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
@@ -939,3 +939,6 @@ None.
   blocker, and a non-dynamic group covers `ShowReminder`.
 - [11-18-2026] (18:21:04) Follow-ups: the `KillGroupEntity` policy path removes with 046's new
   `RemoveMode::KillIfAlive`, so HP-less gadgets stay as official; the list path keeps `Kill`.
+- [11-18-2026] (18:21:04) 030 knock-on: the game registers `PLUGIN` after world-group's and
+  world-gadget's, and presets `ScriptInputs` and `SceneScripts`, so `ScriptLib` exists in game
+  worlds.

@@ -54,8 +54,7 @@ unbound name.
 - `src/frame.rs`: `CallFrame`, `FrameSource`, `CallStack`, `current_frame` over 046's
   `CurrentCall`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
-  `script_lib`, the public binding API. The game does not register `PLUGIN` yet (022, 030), so
-  every in-game check in this index waits on that too.
+  `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
   `Record` probe, `group_script`.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
