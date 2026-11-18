@@ -564,19 +564,21 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_build_gets_the_built_in_revisions_without_a_hotfix_entry() {
+    fn without_a_hotfix_entry_every_resource_field_is_empty() {
         let state = state("", DEV);
         let info = answer(&state, &mut gates(&["10.0.0.1"]), &query("OSRELWin7.2.0"))
             .region_info
             .unwrap();
-        assert_eq!(info.res_version_config.unwrap().version, 49411577);
-        assert_eq!(info.client_silence_data_version, 49291486);
-        assert_eq!(info.client_data_version, 49419538);
-        assert!(info.resource_url.is_empty() && info.client_version_suffix.is_empty());
+        let expected = RegionInfo {
+            gateserver_ip: info.gateserver_ip.clone(),
+            gateserver_port: info.gateserver_port,
+            ..RegionInfo::default()
+        };
+        assert_eq!(info, expected);
     }
 
     #[test]
-    fn a_hotfix_entry_replaces_the_built_in_revisions_for_its_version() {
+    fn a_hotfix_entry_leaves_the_fields_it_omits_empty() {
         let hotfix = "[[dispatch.hotfix]]\nversion = \"OSRELWin7.2.0\"\nclient_data_version = 5\n";
         let state = state("", &format!("{DEV}{hotfix}"));
         let info = answer(&state, &mut gates(&["10.0.0.1"]), &query("OSRELWin7.2.0"))
