@@ -13,7 +13,7 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
-pub use info::{avatar_data_notify, avatar_info, notify_all};
+pub use info::{avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
 pub use persist::AVATARS;
 pub use skill::{DepotState, ProudSkillId};

@@ -1259,3 +1259,26 @@ None.
   replaces the 13:29:18 rule that only scene 3 refused; all 2340 meta scripts of the 7.2 pack
   build. Official also iterates every `SceneExcelConfigData` scene and fails on a missing script
   file; here only a missing scene 3 refuses.
+- [11-18-2026] (14:19:57) Pulled forward from 042 on `feat/game-avatar-entity-props`, so the M1
+  field avatar reaches the 7.2 client with its HP, max HP and level: `avatar.rs` registers an
+  `InfoHooks::entity` hook, `avatar_entity_props(&World, Entity, &mut SceneEntityInfo)`, which on
+  an entity with player-core's `AvatarCore` sets `prop_list` to the one `PROP_LEVEL` (4001) pair
+  and `fight_prop_list` to player-core's `fight_prop_map(PropSources)` in prop order, as official
+  `Creature::toClient` (`appendIntPropValue(PROP_LEVEL)`, then `getFightPropValueList` without the
+  ability layer); Grasscutter's `EntityAvatar.toProto` sends the same two lists. Any other entity
+  is left alone. A unit test covers the two lists and the non-avatar case; the client showing them
+  is an in-game check. No weapon hook: the field weapon has no `SceneEntityInfo` of its own, only
+  `SceneAvatarInfo.weapon`. This is a read-only snapshot with `CUR_HP` at `MAX_HP`; 042 owns live
+  fight props. When world-combat lands, its own `InfoHooks::entity` hook takes over
+  `fight_prop_list` and this hook keeps only the `PROP_LEVEL` pair, so one writer fills the list.
+- [11-18-2026] (16:28:34) Review fixes on `feat/game-avatar-entity-props`: the `PROP_LEVEL` pair
+  now comes from player-core's new `level_prop_pair(&AvatarCore) -> PropPair`, built on the same
+  `AvatarProp::Level` as `AvatarInfo.prop_map`, so the seam holds no prop id of its own. The two
+  in-game checks on `avatar.rs` now name what the hook changes on screen (the field HP bar's
+  numbers, the co-op party list HP bar) instead of a gate log or the party bar level.
+- [11-18-2026] (16:31:52) Second review fix on `feat/game-avatar-entity-props`: neither in-game
+  check on `avatar.rs` can tell the entity hook apart yet. `AvatarDataNotify` and, in co-op,
+  `SceneTeamAvatar.avatar_info` already carry the same `fight_prop_map` with `CUR_HP` at `MAX_HP`,
+  so the field HP bar and the co-op party list may draw from `AvatarInfo` alone. Both checks stay
+  as client sanity checks; the one that proves `fight_prop_list` reaches the client is a damage
+  check, which waits for 042's live `CUR_HP` and replaces this hook's half of the list.

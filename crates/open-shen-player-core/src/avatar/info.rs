@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarType,
-    EntityRendererChangedInfo, PropValue, SceneAvatarInfo, SceneWeaponInfo, prop_value,
+    EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::LifeState;
 
@@ -157,6 +157,15 @@ fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
         renderer_changed_info: Some(EntityRendererChangedInfo::default()),
         ..Default::default()
     })
+}
+
+/// The one pair official `Creature::toClient` puts in `SceneEntityInfo.prop_list`.
+pub fn level_prop_pair(core: &AvatarCore) -> PropPair {
+    PropPair {
+        r#type: AvatarProp::Level as u32,
+        prop_value: Some(avatar_prop(AvatarProp::Level, core.level)),
+        ..Default::default()
+    }
 }
 
 fn avatar_prop(prop: AvatarProp, value: u32) -> PropValue {
