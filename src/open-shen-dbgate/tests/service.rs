@@ -229,12 +229,17 @@ async fn a_trim_past_the_last_issued_seq_is_answered_fail() {
     };
     let route = client.route(&dbgate::OFFLINE_OP_TRIM);
     // `offline_op.trim` is subscribed after `player.uid`, which is all `until_served` waits for.
-    let reply = loop {
-        match client.request(&route, &trim, &Context::default()).await {
-            Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
-            reply => break reply.unwrap(),
+    let subscribed = async {
+        loop {
+            match client.request(&route, &trim, &Context::default()).await {
+                Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
+                reply => break reply.unwrap(),
+            }
         }
     };
+    let reply = tokio::time::timeout(Duration::from_secs(10), subscribed)
+        .await
+        .expect("`offline_op.trim` is served");
     assert_eq!(
         (reply.retcode, reply.removed, reply.parked),
         (Retcode::FAIL.0, 0, 0)
