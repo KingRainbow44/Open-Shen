@@ -37,6 +37,8 @@ pub struct WorldHandle {
     tx: mpsc::Sender<WorldInput>,
     /// Set by `shutdown`, so the directory stops handing the world out before it has stopped.
     stopping: Arc<AtomicBool>,
+    /// Cancelled once the task has ended, its stop and every leave in it done.
+    finished: CancellationToken,
 }
 
 /// What every world task needs from the process.
@@ -81,6 +83,11 @@ impl WorldHandle {
 
     pub fn is_stopped(&self) -> bool {
         self.tx.is_closed()
+    }
+
+    /// Resolves once the task has ended: a stopping world has left every player by then.
+    pub async fn finished(&self) {
+        self.finished.cancelled().await;
     }
 
     /// Never awaits, so the tunnel reader cannot stall behind one busy world.
@@ -157,9 +164,15 @@ impl WorldDirectory {
             id,
             tx,
             stopping,
+            finished: CancellationToken::new(),
         };
         let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
         let task = task::supervise(key, id, rx, env.clone());
+        let finished = handle.finished.clone().drop_guard();
+        let task = async move {
+            let _finished = finished;
+            task.await;
+        };
         self.tasks.spawn(task.instrument(span));
         let listed = Listed {
             handle: handle.clone(),
@@ -240,8 +253,14 @@ impl WorldHandle {
             id: WorldTaskId(u64::MAX),
             tx,
             stopping: Arc::default(),
+            finished: CancellationToken::new(),
         };
         (handle, rx)
+    }
+
+    /// Marks an unserved handle's task as ended.
+    pub(crate) fn finish(&self) {
+        self.finished.cancel();
     }
 }
 

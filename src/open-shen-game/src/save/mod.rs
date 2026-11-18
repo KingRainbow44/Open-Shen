@@ -70,7 +70,7 @@ pub fn leave_world(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
         cx.world.despawn(player);
     }
     close_session(cx, uid, reason);
-    let online = login.locator.remove(uid);
+    let online = login.locator.remove_from(uid, cx.id());
     let envelope = match (extracted, reason) {
         (Ok(_), LeaveReason::ForeignWrite) | (Err(_), LeaveReason::ForeignWrite) => {
             return published_offline(cx, uid, online);

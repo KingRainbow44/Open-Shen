@@ -173,8 +173,13 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         };
         match online.world.run(move |cx| rebind(cx, rebinding)).await {
             Ok(Ok(())) => return Ok(Entered::Rebound),
-            Ok(Err(LoginError::NotHere)) | Err(WorldError::Gone(_)) => {
+            Ok(Err(LoginError::NotHere)) => {
                 debug!("player {} left before the rebind, loading instead", uid.0);
+            }
+            Err(WorldError::Gone(_)) => {
+                // Its leave fills the save-wait cache; loading sooner reads dbgate's older row.
+                online.world.finished().await;
+                debug!("player {} left a stopped world, loading instead", uid.0);
             }
             Ok(Err(error)) => return Err(committed(error)),
             Err(error) => return Err(committed(error.into())),
@@ -448,6 +453,39 @@ mod tests {
             Some(open_shen_data::DataVersion(5)),
             "the leave's save is still waiting for dbgate"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rebind_into_a_stopping_world_loads_only_after_its_leave() {
+        let mut harness = harness().await;
+        let (world, inbox) = WorldHandle::unserved(big(Uid(10001)), 1);
+        drop(inbox);
+        let online = crate::login::OnlineEntry {
+            world: world.clone(),
+            session: None,
+            epoch: NonZeroU64::new(3).unwrap(),
+            account: open_shen_types::AccountId(10001),
+            created_at: open_shen_types::UnixMillis(42),
+        };
+        harness.env.login.locator.insert(Uid(10001), online);
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
+        assert!(load.await.is_err(), "nothing loads before the old world has left");
+
+        harness.env.login.locator.remove_from(Uid(10001), world.id());
+        let entry = SaveWaitEntry {
+            epoch: NonZeroU64::new(3).unwrap(),
+            version: open_shen_data::DataVersion(4),
+            envelope: Arc::default(),
+            account: open_shen_types::AccountId(10001),
+            created_at: open_shen_types::UnixMillis(42),
+        };
+        harness.env.login.waits.insert(Uid(10001), entry);
+        world.finish();
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert!(!rsp.is_new_player, "the leave's save-wait entry was loaded");
+        harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]

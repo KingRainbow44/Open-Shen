@@ -31,7 +31,7 @@ pub(crate) use node::run_save_events;
 pub use node::{PresenceTask, start_presence};
 
 use crate::config::LoginSaveConfig;
-use crate::runtime::{RuntimeEnv, SessionRef, WorldHandle};
+use crate::runtime::{RuntimeEnv, SessionRef, WorldHandle, WorldTaskId};
 use crate::save::wait::SaveWaitCache;
 
 /// Frames a session may send before its `PlayerLoginReq` is read; more are dropped.
@@ -91,8 +91,13 @@ impl PlayerLocator {
         self.write().insert(uid, entry);
     }
 
-    pub(crate) fn remove(&self, uid: Uid) -> Option<OnlineEntry> {
-        self.write().remove(&uid)
+    /// Only while the entry is still `world`'s; a newer world's entry for the uid stays.
+    pub(crate) fn remove_from(&self, uid: Uid, world: WorldTaskId) -> Option<OnlineEntry> {
+        let mut entries = self.write();
+        if entries.get(&uid)?.world.id() != world {
+            return None;
+        }
+        entries.remove(&uid)
     }
 
     pub(crate) fn set_session(&self, uid: Uid, session: Option<SessionRef>) {
@@ -363,4 +368,32 @@ pub fn describe_metrics() {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::testing::{big, empty_registry, env};
+
+    #[tokio::test(start_paused = true)]
+    async fn a_leaving_world_removes_only_its_own_locator_entry() {
+        let env = env(empty_registry());
+        let (old, newer) = (
+            env.directory.get_or_start(big(1), &env),
+            env.directory.get_or_start(big(2), &env),
+        );
+        let entry = OnlineEntry {
+            world: newer.clone(),
+            session: None,
+            epoch: NonZeroU64::MIN,
+            account: AccountId(1),
+            created_at: UnixMillis(0),
+        };
+        env.login.locator.insert(Uid(10001), entry);
+        assert!(env.login.locator.remove_from(Uid(10001), old.id()).is_none());
+        assert!(env.login.locator.get(Uid(10001)).is_some());
+        assert!(env.login.locator.remove_from(Uid(10001), newer.id()).is_some());
+        assert!(env.login.locator.is_empty());
+        env.shutdown.cancel();
+    }
 }

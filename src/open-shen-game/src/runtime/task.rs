@@ -89,6 +89,7 @@ impl WorldTask {
             sessions: &mut self.sessions,
             stats: &self.stats,
             key: self.key,
+            id: self.id,
             env: &self.env,
         }
     }
