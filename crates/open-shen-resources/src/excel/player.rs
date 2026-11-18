@@ -1,6 +1,7 @@
 use open_shen_types::{AvatarId, ItemCount, ItemId, MainQuestId, RewardId};
 use serde::{Deserialize, Deserializer};
 
+use crate::excel::item_counts;
 use crate::table::Row;
 
 /// `exp` is what level `level` needs to reach the next; the last level carries none.
@@ -90,30 +91,8 @@ pub struct ProfilePictureRow {
 pub struct OverflowTransformRow {
     pub transform_id: ItemId,
     pub transform_base_count: u32,
-    #[serde(deserialize_with = "transform_results")]
+    #[serde(deserialize_with = "item_counts")]
     pub transform_results: Vec<ItemCount>,
-}
-
-/// `{"id": 202, "count": 10}`, padded with `{}` in the dump.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct IdCount {
-    id: ItemId,
-    count: u32,
-}
-
-fn transform_results<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Vec<ItemCount>, D::Error> {
-    let entries = Vec::<IdCount>::deserialize(deserializer)?;
-    Ok(entries
-        .into_iter()
-        .filter(|entry| entry.id.0 != 0)
-        .map(|entry| ItemCount {
-            item: entry.id,
-            count: entry.count,
-        })
-        .collect())
 }
 
 #[derive(Debug, Default, Deserialize)]

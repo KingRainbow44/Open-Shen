@@ -4,6 +4,8 @@ pub(crate) mod player;
 pub(crate) mod scene;
 pub(crate) mod weapon;
 
+use open_shen_types::{ItemCount, ItemId};
+use serde::{Deserialize, Deserializer};
 use tracing::warn;
 
 /// Counts one field's `Unknown` enum values in a row.
@@ -24,4 +26,27 @@ pub(crate) fn warn_unknown<R>(
         }
     }
     counts
+}
+
+/// `{"id": 202, "count": 10}`, padded with `{}` in the dump.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct IdCount {
+    id: ItemId,
+    count: u32,
+}
+
+/// An `[{id, count}]` column with its `{}` padding dropped.
+pub(crate) fn item_counts<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<ItemCount>, D::Error> {
+    let entries = Vec::<IdCount>::deserialize(deserializer)?;
+    Ok(entries
+        .into_iter()
+        .filter(|entry| entry.id.0 != 0)
+        .map(|entry| ItemCount {
+            item: entry.id,
+            count: entry.count,
+        })
+        .collect())
 }

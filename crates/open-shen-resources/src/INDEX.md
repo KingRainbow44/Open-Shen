@@ -22,7 +22,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CurveInfo`, `PropGrowCurve`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing) and
   `SpeedLimits`.
-- `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values.
+- `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
+  `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
