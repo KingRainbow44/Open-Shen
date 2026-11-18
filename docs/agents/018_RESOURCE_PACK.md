@@ -267,13 +267,25 @@ fallbacks, so the pack becomes format 2):
 - `name_map`: a hash-named file renamed by `names/paths.json`. Every entry's path must hash to
   its key, whether or not the dump has that file, or the build fails, so a wrong entry cannot
   slip in.
-- A file the dump named by 8 lowercase hex digits carries neither its real name nor its full
-  hash, so it is written to the pack under that name, left out of the index and listed in
-  `report.json` (`unindexedBinout`). 7.2 has 26: 22 in `GCG/Gcg_DeclaredValueSet/`, whose digits
-  are hex digits 7 to 14 of the path hash of the folder plus the file's `name` field in all 22
-  (`70379469.json` is `Char_Skill_17094`, hash `0x8250327037946953`), and 4 in `Monster/`, which
-  have no such field and match no excel hash (open question). This rule wins over the `u32` one,
-  so an 8-digit main quest id would be left out too; the longest in 7.2 has 5 digits.
+- A file the dump named by 8 lowercase hex digits is a placeholder: the digits are bits 8 to 39
+  (hex digits 7 to 14) of its path hash (`GCG/Gcg_DeclaredValueSet/70379469.json` is
+  `Char_Skill_17094`, hash `0x8250327037946953`). The one `names/paths.json` entry in the
+  placeholder's own folder whose hash carries the digits renames it, indexed `name_map` (human:
+  "Recover names"); an entry in another folder never does, and two in its folder fail the build.
+  A placeholder no entry renames is written under its digits, left out of the index and listed in
+  `report.json` (`unindexedBinout`). An entry's key is the hash of its own name, so its 64-bit
+  check holds by construction and the 32 digits are the only outside evidence; the file's content
+  has to fit the name too. 7.2 has 26, all named, so `unindexedBinout` is empty: the 22 in
+  `GCG/Gcg_DeclaredValueSet/` by each file's own `name` field (one name tried per file), and the 4
+  in `Monster/` by a search over names built from the 7.2 dump's names, each fit backed by the
+  file's content: `ConfigAnimal_MantaRay_01`, `ConfigAnimal_Aplysia_01` and
+  `ConfigAnimal_Turtle_01` (the only users of `Animal_DivingAbsorb_Testing`) and
+  `ConfigMonster_Soldier_Male_Standard_Gun_Rifle_Test` (the audio set of
+  `ConfigMonster_Soldier_Male_Standard_Gun_Rifle`, the weakest). The search's total was not
+  recorded; one stage alone tried about 3.7e8 names, about 0.34 expected chance hits, so a
+  wrong `Monster/` name is plausible. `names/SOURCES.md` holds the evidence. The
+  placeholder rule wins over the `u32` one, so an 8-digit main quest id would be read as one; the
+  longest in 7.2 has 5 digits.
 - Main quest files: the 7.2.0 dump names 126 main quest files (ids 7022 to 77700) only by path
   hash. The build writes each under `Quest/<id>.json`, `id` being the main quest id inside it,
   indexed `path` (human: "Pack tool renames them to <id>.json"), unless `names/paths.json` maps
@@ -396,7 +408,7 @@ when every step passes:
   "rowCounts": { "<Table>": 3518 },
   "scriptStubs": 189,
   "scriptsExcluded": ["Scene/20136/scene20136_group220136003.lua"],
-  "unindexedBinout": ["BinOutput/GCG/Gcg_DeclaredValueSet/137b0ce7.json"],
+  "unindexedBinout": [],
   "unresolvedHashes": {}
 }
 ```
@@ -510,8 +522,13 @@ each entry as a script-less `GroupOrigin::Overlay` group.
 
 ### Licensing and distribution
 
-The tool, the specification and the name maps are AGPL-3.0 (human), the licence of Open Shen and
-Open-Shen-Protocol, in the pack repository's `LICENSE`. The game data is not Open Shen's and carries
+The tool, the specification and the name maps are AGPL-3.0-only (human), the licence of Open
+Shen and Open-Shen-Protocol, in the pack repository's `LICENSE`. So is the `Server/` overlay's
+own authored content (human: "overlay AGPL-3.0"). Values it takes from client data stay outside
+that licence like the rest of the game data, and values seeded from an upstream project keep that
+project's notice (AstaPS-Resource is MIT and requires its copyright notice; AstaPS is GPL-3.0).
+A seeded table records its source and keeps that notice in `overlay/README.md`. The README,
+`overlay/README.md` and SPEC.md's `Server/` rules 5 and 7 say so. The game data is not Open Shen's and carries
 no licence: no raw dump and no built pack is committed, `sources/<version>.toml` names where each
 raw input comes from, and the README says the data belongs to its owner and is outside the
 repository's licence. Built packs are published (human: "Publish built packs"): each
@@ -556,6 +573,9 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `a_name_map_entry_whose_path_does_not_hash_to_its_key_fails_the_build`
 - `a_name_map_entry_for_a_file_the_dump_lacks_is_still_checked`
 - `a_hex_placeholder_name_is_written_but_left_out_of_the_index`
+- `a_hex_placeholder_is_renamed_by_the_name_map_entry_whose_hash_carries_its_digits`
+- `a_hex_placeholder_is_not_renamed_by_a_name_map_entry_in_another_folder`
+- `a_hex_placeholder_whose_digits_two_name_map_entries_carry_fails_the_build`
 - `a_referenced_unknown_file_is_copied_under_binout_unknown_and_indexed_by_its_stem`
 - `an_unknown_file_whose_hash_an_allow_listed_file_holds_is_not_copied`
 - `a_hash_with_no_file_stays_unresolved_with_no_convention_stand_in`
@@ -641,6 +661,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [x] Format 2 (human answer): copy the referenced `_unknown/` files to `BinOutput/_unknown/`,
   drop the convention fallbacks, `FORMAT = 2`, SPEC.md and the README; tests first. Rebuild
   `packs/7.2.0` and its zip, and run 016's `the_real_pack_loads_without_errors` on both.
+- [x] Placeholder names (human: "Recover names"): rename each 8-hex placeholder through the
+  `names/paths.json` entry whose hash carries its digits; tests first. Name all 26 7.2 files with
+  their evidence in `names/SOURCES.md`, rebuild `packs/7.2.0` and its zip.
+- [x] Overlay licence (human: "overlay AGPL-3.0") in the README, `overlay/README.md` and SPEC.md.
 - [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
 - [ ] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
   `names/excel/` (058 skips filtered entrances until then).
@@ -668,12 +692,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - Overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool has no
   per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that the
   intended stand-in?
-- How should the 26 placeholder-named binout files be indexed: a curated map from placeholder to
-  real name, the hash of the GCG files' `name` field checked against the 8 digits, or not at all
-  as now?
-- The README licenses the tool, the specification and the name maps under the AGPL-3.0, as the
-  human answered. The overlay is the repository's own work too, but seeded tables carry fan-made
-  rows: is the overlay AGPL-3.0, or does each table keep its seed's terms?
 
 ## Progress
 
@@ -777,4 +795,36 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   collision test passed before, on the index's one-hash rule); 59 in all, tool gate passes. The
   rebuilt pack and zip hold 27 `_unknown/` files and no hash-named quest file; the index has
   11,854 `path` and 956 `file_name` entries and `unresolvedHashes` is empty. Both forms pass
+  016's `the_real_pack_loads_without_errors`.
+- [11-17-2026] (22:09:08) Human answers applied in `Open-Shen-Resources` ("Recover names; overlay
+  AGPL-3.0"), still format 2.0 (no format 2 pack or reader was released, and the reader reads no
+  renamed file). A placeholder file is renamed by the `names/paths.json` entry whose hash carries
+  its 8 hex digits (bits 8 to 39) and indexed `name_map`; one with no entry stays as before. All 26
+  7.2 placeholders are named: 22 `GCG/Gcg_DeclaredValueSet/` files by their `name` field, and
+  `Monster/` `515be3da` `ConfigAnimal_MantaRay_01`, `5be8f87a` `ConfigAnimal_Aplysia_01`,
+  `afdf873a` `ConfigAnimal_Turtle_01` and `84efb9f2`
+  `ConfigMonster_Soldier_Male_Standard_Gun_Rifle_Test`, found by hashing candidate names built from
+  the 7.2 dump's names, with the evidence in `names/SOURCES.md`. The README, `overlay/README.md`
+  and SPEC.md's `Server/` rule 5 license the overlay, seeded tables included, under the AGPL-3.0.
+  1 new tool test, seen failing first; 60 in all, tool gate passes. The rebuilt pack and zip
+  differ from the last build only by the 26 renamed files (same bytes), `Index/PathHash.json`
+  (26 `name_map` entries added: 11,854 `path`, 956 `file_name`, 26 `name_map`), `pack.toml`'s
+  `built_at` and `report.json`, whose `unindexedBinout` is now empty. Both forms pass 016's
+  `the_real_pack_loads_without_errors`. The two open questions on placeholders and the overlay
+  licence are settled by the answer.
+- [11-17-2026] (22:33:01) Review fixes in `Open-Shen-Resources`, still format 2.0. A placeholder is
+  renamed only by the one `names/paths.json` entry in its own folder whose hash carries its digits;
+  an entry elsewhere is ignored and two in its folder fail the build. SPEC.md says the 32 digits are
+  a placeholder name's only outside evidence (its 64-bit check is circular) and states the folder
+  and uniqueness rule. `names/SOURCES.md` says each placeholder match is 32 bits only, one name
+  tried per GCG file, the `Monster/` search's total untracked with one stage alone at about
+  3.7e8 names (about 0.34 chance hits), and the Soldier `_Test` name the weakest. The
+  licence text in the README, `overlay/README.md` and SPEC.md (rules 5 and new 7) names the
+  AGPL-3.0-only for the overlay's own authored content, keeps client data outside it, and keeps
+  upstream seeds' notices (AstaPS-Resource MIT, AstaPS GPL-3.0), each seeded table recording its
+  source. The 4 hash-named `GCG/Gcg_DeclaredValueSet/` files whose `name` field
+  (`Char_Skill_15172` to `15175`) hashes to their stem in all 64 bits are named in
+  `names/paths.json`. 2 new tool tests, seen failing first; 62 in all, tool gate passes. The
+  rebuilt pack and zip differ from the last build only by those 4 renames (same bytes), their
+  index entries (952 `file_name`, 30 `name_map`), `built_at` and `report.json`. Both forms pass
   016's `the_real_pack_loads_without_errors`.
