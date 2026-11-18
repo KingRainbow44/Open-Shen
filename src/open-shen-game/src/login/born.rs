@@ -110,24 +110,54 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_types::Uid;
+    use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
+    use open_shen_types::{CloseReason, Uid};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
     use tokio::sync::oneshot;
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::runtime::testing::{Harness, fixture_pack, scene_three_preset};
+    use crate::preset::WorldPreset;
+    use crate::runtime::testing::{Harness, fixture_pack, scene_three_preset, unlaid_preset};
 
     pub(crate) const UID: u32 = 10001;
     /// The fixture pack's one hero entity.
-    const HERO: u32 = 10000901;
+    pub(crate) const HERO: u32 = 10000901;
 
     pub(crate) async fn stock_harness(extra: &str) -> Harness {
+        stock_harness_on(scene_three_preset(extra)).await
+    }
+
+    pub(crate) async fn stock_harness_on(preset: WorldPreset) -> Harness {
         let registry = crate::stock_registry().unwrap();
         let login_save = LoginSaveConfig::default();
-        let preset = scene_three_preset(extra);
         Harness::with_world(registry, login_save, fixture_pack(), preset).await
+    }
+
+    /// Writes every save until the player is offline; the last blob and version stored.
+    pub(crate) async fn saved_offline(harness: &mut Harness) -> (Vec<u8>, u32) {
+        let mut last = None;
+        loop {
+            tokio::select! {
+                request = harness.dbgate.next_save() => {
+                    let saved = (request.message.blob.clone(), request.message.data_version);
+                    let reply = SavePlayerRsp {
+                        retcode: Retcode::SUCC.0,
+                        result: SaveResult::WRITTEN,
+                        stored_data_version: saved.1,
+                        ..SavePlayerRsp::default()
+                    };
+                    request.reply(&reply).await.unwrap();
+                    last = Some(saved);
+                }
+                status = harness.node.next_status() => {
+                    if status.presence == PlayerPresence::OFFLINE {
+                        return last.expect("a player goes offline only once saved");
+                    }
+                }
+            }
+        }
     }
 
     /// A new player's login on session 7, up to its response.
@@ -224,6 +254,17 @@ pub(crate) mod tests {
         assert_eq!((retcode, seq), (Retcode::REPEAT_SET_PLAYER_BORN_DATA.0, 3));
         assert_eq!(kinds, [MessageKind::SetPlayerBornDataRsp]);
         assert_eq!(avatars(&harness).await, 1);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn born_data_that_cannot_enter_the_scene_is_answered_then_kicked() {
+        let mut harness = stock_harness_on(unlaid_preset()).await;
+        to_the_born_screen(&mut harness).await;
+        let (kinds, retcode, _) = set_born(&mut harness, HERO, 2).await;
+        assert_eq!(retcode, Retcode::NOT_FOUND_CONFIG.0);
+        assert!(!kinds.contains(&MessageKind::PlayerEnterSceneNotify));
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
         harness.shutdown().await;
     }
 

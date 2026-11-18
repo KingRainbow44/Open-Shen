@@ -269,18 +269,22 @@ mod tests {
 
     use open_shen_data::{BlobKind, SealedBlob};
     use open_shen_ecs::prelude::{PlayerUid, Recipient, Registrar, Registry, World};
-    use open_shen_proto::game::PingRsp;
+    use open_shen_proto::game::{
+        EnterSceneReadyReq, PingRsp, PlayerEnterSceneNotify, PlayerLogoutReq, SceneInitFinishReq,
+        SetPlayerBornDataReq,
+    };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_protobuf::Message;
     use open_shen_transport::proto::PlayerPresence;
-    use open_shen_types::Retcode;
+    use open_shen_types::{Retcode, Vec3};
+    use open_shen_world_scene::location::PlayerLocation;
 
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::born::tests as born;
     use crate::login::burst::{RANK_AVATAR, RANK_BASIC};
     use crate::proto::{PartData, PlayerData};
-    use crate::runtime::testing::{Harness, LEVEL, Sent, big, login_registry};
+    use crate::runtime::testing::{Harness, LEVEL, Sent, big, login_registry, unlaid_preset};
 
     const UID: u32 = 10001;
 
@@ -350,6 +354,118 @@ mod tests {
         for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
             assert!(kinds[..enter].contains(&burst), "{kinds:?}");
         }
+        harness.shutdown().await;
+    }
+
+    fn kinds(packets: &[Packet]) -> Vec<MessageKind> {
+        packets.iter().map(Packet::kind).collect()
+    }
+
+    fn scene_entry(packets: &[Packet]) -> Option<&PlayerEnterSceneNotify> {
+        packets.iter().find_map(|packet| match packet {
+            Packet::PlayerEnterSceneNotify(notify) => Some(&**notify),
+            _ => None,
+        })
+    }
+
+    fn login_rsp(packets: &[Packet]) -> &PlayerLoginRsp {
+        match packets.last() {
+            Some(Packet::PlayerLoginRsp(rsp)) => rsp,
+            _ => unreachable!("packets_until stops at the response"),
+        }
+    }
+
+    /// Born data on session 7, then the client's ready and init finish, which place the player.
+    async fn born_and_placed(harness: &mut Harness) {
+        born::to_the_born_screen(harness).await;
+        let req = SetPlayerBornDataReq {
+            avatar_id: born::HERO,
+            nick_name: "Traveler".to_owned(),
+            ..SetPlayerBornDataReq::default()
+        };
+        harness.gate.send_packet(7, req.into(), 2);
+        let last = MessageKind::SetPlayerBornDataRsp;
+        let packets = harness.gate.packets_until(7, last).await;
+        let token = scene_entry(&packets).unwrap().enter_scene_token;
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        harness.gate.send_packet(7, ready.into(), 3);
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        harness.gate.send_packet(7, init.into(), 4);
+        let last = MessageKind::SceneInitFinishRsp;
+        let packets = harness.gate.packets_until(7, last).await;
+        let Some(Packet::SceneInitFinishRsp(rsp)) = packets.last() else {
+            unreachable!("packets_until stops at the response");
+        };
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_born_player_loaded_from_its_save_enters_where_it_logged_out() {
+        let mut harness = born::stock_harness("").await;
+        born_and_placed(&mut harness).await;
+        let walked = Vec3::new(100.0, 200.0, 300.0);
+        let walk = move |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            cx.world.get_mut::<PlayerLocation>(player).unwrap().pos = walked;
+        };
+        harness.world(UID).run(walk).await.unwrap();
+        harness
+            .gate
+            .send_packet(7, PlayerLogoutReq::default().into(), 5);
+        let (blob, version) = born::saved_offline(&mut harness).await;
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        harness.answer_load(Some(blob), version).await;
+        let packets = harness
+            .gate
+            .packets_until(8, MessageKind::PlayerLoginRsp)
+            .await;
+        let (kinds, rsp) = (kinds(&packets), login_rsp(&packets));
+        assert_eq!((rsp.retcode, rsp.is_new_player), (Retcode::SUCC.0, false));
+        assert!(
+            !kinds.contains(&MessageKind::DoSetPlayerBornDataNotify),
+            "{kinds:?}"
+        );
+        let last = [
+            MessageKind::PlayerEnterSceneNotify,
+            MessageKind::PlayerLoginRsp,
+        ];
+        assert!(kinds.ends_with(&last), "{kinds:?}");
+        for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
+            assert!(kinds.contains(&burst), "{kinds:?}");
+        }
+        let pos = scene_entry(&packets).unwrap().pos.clone().unwrap();
+        assert_eq!((pos.x, pos.y, pos.z), (walked.x, walked.y, walked.z));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_saved_player_that_cannot_enter_its_scene_is_answered_then_kicked() {
+        let mut harness = born::stock_harness_on(unlaid_preset()).await;
+        born::to_the_born_screen(&mut harness).await;
+        born::set_born(&mut harness, born::HERO, 2).await;
+        let (blob, version) = born::saved_offline(&mut harness).await;
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        harness.answer_load(Some(blob), version).await;
+        let packets = harness
+            .gate
+            .packets_until(8, MessageKind::PlayerLoginRsp)
+            .await;
+        let kinds = kinds(&packets);
+        assert_eq!(login_rsp(&packets).retcode, Retcode::NOT_FOUND_CONFIG.0);
+        assert!(
+            !kinds.contains(&MessageKind::DoSetPlayerBornDataNotify),
+            "{kinds:?}"
+        );
+        assert!(scene_entry(&packets).is_none(), "{kinds:?}");
+        assert_eq!(harness.gate.closed(8).await, CloseReason::ServerKick);
         harness.shutdown().await;
     }
 

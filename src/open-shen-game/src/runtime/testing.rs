@@ -107,10 +107,18 @@ pub(crate) fn fixture_pack() -> ResourcePack {
     ResourcePack::load_from(&pack, &Area::ALL).unwrap()
 }
 
+fn game_sections(extra: &str) -> GameSections {
+    toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap()
+}
+
+/// No scene laid out, so no login can resume at scene 3's born point.
+pub(crate) fn unlaid_preset() -> WorldPreset {
+    WorldPreset::without_vision(&game_sections(""), SceneLayouts::default())
+}
+
 /// `[game]` from `extra` with scene 3 laid out, born position included.
 pub(crate) fn scene_three_preset(extra: &str) -> WorldPreset {
-    let game: GameSections =
-        toml::from_str(&format!("tunnel = {{ listen = \"mem\" }}\n{extra}")).unwrap();
+    let game = game_sections(extra);
     let layout = SceneLayout {
         begin: Vec2::new(-8704.0, -6656.0),
         size: Vec2::new(16384.0, 16384.0),
@@ -617,6 +625,26 @@ impl Gate {
                     kinds.push(packet.kind());
                     if packet.kind() == last {
                         return (kinds, packet, seq);
+                    }
+                }
+                Sent::Closed(closed, reason) if closed == session => {
+                    panic!("session {session} closed with {reason:?} before {last:?}")
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// `kinds_until` with the packets themselves, `last` included.
+    pub(crate) async fn packets_until(&mut self, session: u32, last: MessageKind) -> Vec<Packet> {
+        let mut packets = Vec::new();
+        loop {
+            match self.next_sent().await {
+                Sent::Packet(to, packet, _) if to == session => {
+                    let done = packet.kind() == last;
+                    packets.push(packet);
+                    if done {
+                        return packets;
                     }
                 }
                 Sent::Closed(closed, reason) if closed == session => {
