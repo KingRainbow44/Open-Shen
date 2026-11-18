@@ -2,6 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use open_shen_transport::ServerId;
 use open_shen_transport::proto::{CommandInfo, CommandTargetRule, ListCommandsRsp};
+use open_shen_types::Retcode;
 use tracing::warn;
 
 use super::{CommandSpec, TargetRule};
@@ -61,25 +62,29 @@ struct RemoteCommand {
 }
 
 impl RemoteCommands {
-    /// A row with an unset or unknown target rule is skipped with `warn!`.
-    pub fn from_listing(listing: ListCommandsRsp) -> Self {
+    /// Refused on a non-zero retcode; a row with no player target rule is skipped with `warn!`.
+    pub fn from_listing(listing: ListCommandsRsp) -> Result<Self, Retcode> {
+        if !Retcode(listing.retcode).is_success() {
+            return Err(Retcode(listing.retcode));
+        }
         let mut table = Self::default();
         for row in listing.commands {
             let info = row.info.unwrap_or_default();
+            // A custom command runs on its target's world, so `SERVER` has nowhere to go.
             let target = match TargetRule::try_from(info.target) {
+                Ok(TargetRule::None) => {
+                    warn!(
+                        "node's command {} skipped: it has no player target",
+                        info.name
+                    );
+                    continue;
+                }
                 Ok(target) => target,
                 Err(error) => {
                     warn!("node's command {} skipped: {error}", info.name);
                     continue;
                 }
             };
-            let index = table.rows.len();
-            for name in std::iter::once(&info.name).chain(&info.aliases) {
-                table
-                    .by_name
-                    .entry(name.to_ascii_lowercase())
-                    .or_insert(index);
-            }
             let servers = row
                 .server_ids
                 .into_iter()
@@ -91,7 +96,22 @@ impl RemoteCommands {
                 servers,
             });
         }
-        table
+        // Names first, so an alias never shadows another row's name; then the first alias wins.
+        for (index, row) in table.rows.iter().enumerate() {
+            table
+                .by_name
+                .entry(row.info.name.to_ascii_lowercase())
+                .or_insert(index);
+        }
+        for (index, row) in table.rows.iter().enumerate() {
+            for alias in &row.info.aliases {
+                table
+                    .by_name
+                    .entry(alias.to_ascii_lowercase())
+                    .or_insert(index);
+            }
+        }
+        Ok(table)
     }
 
     /// By name or alias, in any case.
@@ -148,7 +168,8 @@ mod tests {
         let table = RemoteCommands::from_listing(listing(vec![
             (info("rain", &["r"], CommandTargetRule::ONLINE), vec![1, 3]),
             (info("snow", &[], CommandTargetRule::PLAYER), vec![2]),
-        ]));
+        ]))
+        .unwrap();
 
         assert!(table.registered_on("rain", sid(1)));
         assert!(table.registered_on("R", sid(3)));
@@ -181,18 +202,55 @@ mod tests {
     }
 
     #[test]
-    fn an_unset_target_rule_row_is_skipped() {
+    fn a_row_without_a_player_target_is_skipped() {
         let table = RemoteCommands::from_listing(listing(vec![
             (info("rain", &[], CommandTargetRule::NONE), vec![1]),
             (info("snow", &[], CommandTargetRule(7)), vec![1]),
-            (info("hail", &[], CommandTargetRule::SERVER), vec![1, 0]),
-        ]));
+            (info("hail", &[], CommandTargetRule::SERVER), vec![1]),
+            (info("fog", &[], CommandTargetRule::PLAYER), vec![1, 0]),
+        ]))
+        .unwrap();
 
-        assert!(table.get("rain").is_none());
-        assert!(table.get("snow").is_none());
-        let (_, target, servers) = table.get("hail").unwrap();
-        assert_eq!(target, TargetRule::None);
+        for skipped in ["rain", "snow", "hail"] {
+            assert!(table.get(skipped).is_none(), "{skipped}");
+        }
+        let (_, target, servers) = table.get("fog").unwrap();
+        assert_eq!(target, TargetRule::Player);
         assert_eq!(servers, &BTreeSet::from([sid(1)]));
+    }
+
+    #[test]
+    fn a_name_beats_another_rows_alias() {
+        let table = RemoteCommands::from_listing(listing(vec![
+            (
+                info("alpha", &["beta", "b"], CommandTargetRule::ONLINE),
+                vec![1],
+            ),
+            (info("beta", &[], CommandTargetRule::PLAYER), vec![2]),
+            (info("gamma", &["b"], CommandTargetRule::PLAYER), vec![3]),
+        ]))
+        .unwrap();
+
+        assert_eq!(table.get("beta").unwrap().0.name, "beta");
+        assert!(table.registered_on("BETA", sid(2)));
+        assert!(!table.registered_on("beta", sid(1)));
+        assert_eq!(table.get("b").unwrap().0.name, "alpha");
+    }
+
+    #[test]
+    fn a_refused_listing_is_an_error() {
+        let refused = ListCommandsRsp {
+            retcode: Retcode::FAIL.0,
+            ..listing(vec![(
+                info("rain", &[], CommandTargetRule::ONLINE),
+                vec![1],
+            )])
+        };
+
+        assert_eq!(
+            RemoteCommands::from_listing(refused).err(),
+            Some(Retcode::FAIL)
+        );
     }
 
     #[test]
