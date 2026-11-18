@@ -1052,8 +1052,9 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   on 768 monster and 6,770 gadget rows, absent meaning Normal). The six `VisionLevelType` names
   are the ones the 7.1-era scripts use.
 - In the 7.1-era scripts `is_load_by_vision_type` is set in 2 block files (019), and
-  `is_trigger_reload_group` only by `Scripts/Common/V3_0/Test_ServerVisionType.lua`, which sets
-  it on a region from Lua at load rather than in a region table.
+  `is_trigger_reload_group` by no region: its one assignment,
+  `Scripts/Common/V3_0/Test_ServerVisionType.lua`, is required by no script and indexes
+  `regions[63001]` on the positional `regions` list, so the reload path never fires on 7.1-era data.
 
 ## Tests
 
@@ -1244,3 +1245,6 @@ None.
   (046#Q1); 040 is asked to rewrite `LoadAnchor.pos` on every eye position change. Review fixes:
   overlay groups get their own `GroupLoadMesh::build` input; `VISION_LEVEL_HALF_REMOTE` takes the
   configurable `half_remote_level` (default Normal) until recovered, a task, not an open question.
+- [11-17-2026] (22:14:11) Review fix: the data note says 7.1-era data never sets
+  `is_trigger_reload_group` (its one assignment is required by no script and indexes a
+  positional list).
