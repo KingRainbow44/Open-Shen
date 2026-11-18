@@ -196,6 +196,27 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
     if config.kcp.receive_window < 2 {
         return Err(("kcp", "receive_window must be at least 2".into()));
     }
+    if config.kcp.send_window == 0 {
+        return Err(("kcp", "send_window of 0 never sends a segment".into()));
+    }
+    if config.limits.token_deadline_ms == 0 {
+        return Err((
+            "limits",
+            "token_deadline_ms of 0 closes every session".into(),
+        ));
+    }
+    if config.limits.max_head_bytes == 0 {
+        return Err((
+            "limits",
+            "max_head_bytes of 0 drops every client frame".into(),
+        ));
+    }
+    if config.limits.bad_frames_before_close == 0 {
+        return Err((
+            "limits",
+            "bad_frames_before_close of 0 closes on the first bad frame".into(),
+        ));
+    }
     if config.limits.window_ms == 0 {
         return Err(("limits", "window_ms of 0 turns the rate limit off".into()));
     }
@@ -374,6 +395,17 @@ mod tests {
         assert!(load("[gate.kcp]\nreceive_window = 1").is_err());
         assert!(load("[gate.kcp]\nreceive_window = 2").is_ok());
         assert!(load("[gate.limits]\nwindow_ms = 1\npackets_per_window = 1").is_ok());
+    }
+
+    #[test]
+    fn zero_deadlines_head_limits_bad_frame_counts_and_send_windows_are_refused() {
+        assert!(load("[gate.limits]\ntoken_deadline_ms = 0").is_err());
+        assert!(load("[gate.limits]\nmax_head_bytes = 0").is_err());
+        assert!(load("[gate.limits]\nbad_frames_before_close = 0").is_err());
+        assert!(load("[gate.kcp]\nsend_window = 0").is_err());
+        let smallest = "[gate.limits]\ntoken_deadline_ms = 1\nmax_head_bytes = 1\n\
+                        bad_frames_before_close = 1\n\n[gate.kcp]\nsend_window = 1";
+        assert!(load(smallest).is_ok());
     }
 
     #[test]
