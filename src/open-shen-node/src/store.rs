@@ -11,6 +11,9 @@ use crate::homes::HomeEntry;
 use crate::online::{PlayerEntry, PlayerState, ReportedState};
 use crate::registry::ServerRegistry;
 
+/// Uids named in one re-announce's refusal warning; the counts cover the rest.
+const MAX_LOGGED_REFUSALS: usize = 16;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreConfig {
     pub server_ttl: Duration,
@@ -188,7 +191,7 @@ impl NodeStore {
             return outcome;
         }
         let limit = self.epochs.lead_limit();
-        let (mut refused_players, mut refused_homes) = (0, 0);
+        let (mut refused_players, mut refused_homes) = (Vec::new(), Vec::new());
         for player in players {
             let observed = self.epochs.observe(player.epoch.get(), limit);
             let state = match player.state {
@@ -198,7 +201,7 @@ impl NodeStore {
             };
             if !observed {
                 outcome.conflicting_players.push(player.uid);
-                refused_players += 1;
+                refused_players.push(player.uid.0);
                 continue;
             }
             let existing = self
@@ -230,7 +233,7 @@ impl NodeStore {
         for home in homes {
             if !self.epochs.observe(home.epoch.get(), limit) {
                 outcome.conflicting_homes.push(home.owner);
-                refused_homes += 1;
+                refused_homes.push(home.owner.0);
                 continue;
             }
             let existing = self
@@ -256,9 +259,14 @@ impl NodeStore {
             };
             self.homes.insert(home.owner, entry);
         }
-        if refused_players + refused_homes > 0 {
-            let (id, players, homes) = (game.id.get(), refused_players, refused_homes);
-            warn!("game {id}: refused {players} players, {homes} homes 2^32 past the epoch clock");
+        if !refused_players.is_empty() || !refused_homes.is_empty() {
+            let (id, players, homes) = (game.id.get(), refused_players.len(), refused_homes.len());
+            refused_players.truncate(MAX_LOGGED_REFUSALS);
+            refused_homes.truncate(MAX_LOGGED_REFUSALS);
+            warn!(
+                "game {id}: refused players {refused_players:?} ({players} in all) and homes of \
+                 {refused_homes:?} ({homes} in all), 2^32 past the epoch clock"
+            );
         }
         outcome
     }
