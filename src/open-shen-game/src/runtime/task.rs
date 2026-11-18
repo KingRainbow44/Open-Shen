@@ -113,6 +113,9 @@ impl WorldTask {
                 biased;
                 () = shutdown.cancelled() => {
                     self.stop_reason = CloseReason::ServerShutdown;
+                    // Closed first, so the last moves and leaves run and nothing more arrives.
+                    self.rx.close();
+                    self.run_queued();
                     break;
                 }
                 () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
@@ -607,6 +610,20 @@ mod tests {
         assert_eq!(again.id(), world.id());
         tokio::time::sleep(Duration::from_millis(20)).await;
         assert_eq!(again.run(|cx| cx.key()).await.unwrap(), big(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn inputs_queued_before_process_shutdown_run_before_the_world_stops() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let mut answer = pin!(world.run(|cx| cx.key()));
+        poll_fn(|cx| {
+            assert!(answer.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        env.shutdown.cancel();
+        assert_eq!(within(answer).await.unwrap(), big(1));
     }
 
     #[tokio::test(start_paused = true)]
