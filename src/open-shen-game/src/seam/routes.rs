@@ -15,16 +15,11 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(player_event);
 }
 
-/// Official `disconnectSession(13)`: the disconnect path, so the player is held for reconnect.
+/// Official `disconnectSession(13)`, unheld: a held entity would keep its world-scene kick mark.
 fn speed_kick(world: &mut World, event: &SpeedKick) {
     let uid = event.uid;
     defer(world, move |cx| {
-        cx.kick(uid, CloseReason::CheckMoveSpeed);
-        leave_world(
-            cx,
-            uid,
-            LeaveReason::Disconnect(CloseReason::CheckMoveSpeed),
-        );
+        leave_world(cx, uid, LeaveReason::Kick(CloseReason::CheckMoveSpeed));
     });
 }
 
@@ -63,24 +58,30 @@ mod tests {
         registrar.finish().unwrap()
     }
 
-    async fn kicked_with(event: impl Event + Clone) -> CloseReason {
+    /// The close reason, and whether the world still holds the player afterwards.
+    async fn kicked_with(event: impl Event + Clone) -> (CloseReason, bool) {
         let mut harness = Harness::new(registry(), LoginSaveConfig::default()).await;
         harness.log_in_new(7, UID.0).await;
         let world = harness.world(UID.0);
         world.run(move |cx| emit(cx.world, event)).await.unwrap();
-        harness.gate.closed(7).await
+        let reason = harness.gate.closed(7).await;
+        let held = world
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(UID).is_some())
+            .await
+            .unwrap();
+        (reason, held)
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_speed_kick_closes_the_session_with_check_move_speed() {
-        let reason = kicked_with(SpeedKick { uid: UID }).await;
-        assert_eq!(reason, CloseReason::CheckMoveSpeed);
+    async fn a_speed_kick_closes_the_session_and_holds_nothing_for_reconnect() {
+        let kicked = kicked_with(SpeedKick { uid: UID }).await;
+        assert_eq!(kicked, (CloseReason::CheckMoveSpeed, false));
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_world_full_kick_closes_the_session_with_server_kick() {
-        let reason = kicked_with(WorldFullKick { uid: UID }).await;
-        assert_eq!(reason, CloseReason::ServerKick);
+        let kicked = kicked_with(WorldFullKick { uid: UID }).await;
+        assert_eq!(kicked, (CloseReason::ServerKick, false));
     }
 
     #[test]
