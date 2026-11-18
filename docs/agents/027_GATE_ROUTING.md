@@ -46,11 +46,12 @@ deleted account or player is refused.
 
 ## Depends on
 
-- 026_GATE_SESSION: `SessionTask`, `SessionCore`, `SessionHandle` (`uid`, `account`, `version`,
-  `peer()`, `game()`, `set_game`),
-  `SessionTable`, `SessionInput`, `Outbound::{send, send_encoded}`, `OutboundKey`, `Flush`,
-  `Cipher::switch_to_session`, `count_left_out`, `LimitsConfig::login_deadline_ms`,
-  `GateConfig`.
+- 026_GATE_SESSION: `SessionTask` (its awaited `on_closed` hook and the `uid` span field),
+  `SessionCore`, `SessionHandle` (`uid`, `account`, `version`, `peer()`, `game()`, `set_game`),
+  `SessionTable` (with `load()`, the session count watch), `SessionInput`,
+  `Outbound::{send, send_encoded, switch_to_session, close_after_flush, version, handle}`,
+  `OutboundKey`, `Flush`, `count_left_out`, `LimitsConfig::login_deadline_ms`, `GateConfig`, and
+  `run`'s drain hook between the session join and the udp stop.
 - 013_TRANSPORT_TUNNEL: `TunnelConnector::{new, get}`, `TunnelTx::{send, close}`, `TunnelEvent`,
   `OutboundBatch::{frames, session_open, session_close}`, `OutFrame::encode`,
   `TunnelSessionOpen`, `TransferTarget`, `TunnelSessionTransfer`, `LostReason`, `TunnelError`,
@@ -59,7 +60,7 @@ deleted account or player is refused.
   `flags`; `TunnelError::Refused(TunnelOpenRefusal)` when the game refuses the tunnel. Every
   `tcp:` tunnel runs inside TLS with its single-use token (013); routing never sees either.
 - 005_KCP: `KcpServer::close_after_flush(conv, reason, deadline)`, reached through 026's
-  `DriverCmd::CloseAfterFlush`.
+  `Outbound::close_after_flush`.
 - 028_NODE: `LoginBeginReq`/`Rsp` with `LoginOutcome` (`GRANTED`, `NODE_RECOVERING`,
   `NO_GAME_SERVER`, `TARGET_OFFLINE`, `STILL_ONLINE_ELSEWHERE`, `HELD`), `LoginAbortNotify`,
   `ServerChangedNotify`, `Presence::start`, `PresenceEvent`, `LoadReport`, `Load`, `ServerState`,
@@ -125,7 +126,8 @@ pub(crate) enum Phase {
     AwaitToken,
     Verifying,
     Rejected { until: Instant },        // a failure response is out; close at `until`
-    AwaitLogin { account: AccountId, account_uid: String, token: String, deadline: Instant },
+    AwaitLogin { account: AccountId, account_uid: String, token: String, keys: IssuedKeys,
+        deadline: Instant },
     Opening { epoch: LoginEpoch, game: ServerId },
     Routed { game: ServerId, tunnel: TunnelTx },
     Transferring { target: TransferTarget, deadline: Instant },
@@ -136,14 +138,22 @@ struct CachedLogin {
     packet: Packet, client_seq: ClientSeq, account: AccountId, account_uid: String,
 }
 
+/// What the success `GetPlayerTokenRsp` carried, so a repeated request gets the same answer.
+struct IssuedKeys { seed: SessionSeed, server_rand_key: String, sign: String }
+
 impl Routing {
-    pub fn on_client_packet(&mut self, packet: Packet, seq: ClientSeq, out: &Outbound<'_>);
-    pub fn on_tunnel(&mut self, input: TunnelInput, out: &Outbound<'_>);
-    pub fn on_step(&mut self, step: Step, out: &Outbound<'_>);   // the pending future finished
-    pub fn on_closed(&mut self, reason: CloseReason);            // client side is gone
+    pub fn on_client_packet(&mut self, packet: Packet, seq: ClientSeq, out: &mut Outbound<'_>);
+    pub fn on_tunnel(&mut self, input: TunnelInput, out: &mut Outbound<'_>);
+    pub fn on_step(&mut self, step: Step, out: &mut Outbound<'_>);  // the pending future finished
+    pub async fn on_closed(&mut self, reason: CloseReason);         // client side is gone
     pub fn pending(&mut self) -> Option<&mut Pin<Box<dyn Future<Output = Step> + Send>>>;
 }
 ```
+
+The handlers are sync: what they write through `Outbound` is queued on the session and sent by
+the session task after the `select!` arm returns (026). `on_closed` is awaited by 026's
+`on_closed` hook before the session's lease drops, within the 5 s drain on shutdown, so its
+`session_close` and `LoginAbortNotify` go out before the session ends.
 
 The session task (026) polls `pending` in its `select!`, so a broker round trip never blocks the
 socket, other sessions, or this session's pings.
@@ -169,8 +179,12 @@ client disconnect must send `LoginAbortNotify` (below).
 `GetPlayerTokenReq` in `AwaitToken`. A second one follows the official `getPlayerToken`: once
 the uid is set (`AwaitLogin` and later), a different `account_token` is answered
 `Retcode::FAIL` ("token not fit") and the same token gets the success response again, rebuilt
-from the cached fields ("resend token req, just create a succ rsp back to him"); while the first
-is still `Verifying` it is dropped at `debug!`, since a session runs one broker step at a time.
+from the cached fields ("resend token req, just create a succ rsp back to him"): the seed,
+`server_rand_key` and `sign` come from `AwaitLogin`'s `IssuedKeys`, so the client derives the
+same session pad, and no new seed is drawn. Both answers go out under `OutboundKey::Current`,
+the session pad by then, since the client switched on the first response it processed. While
+the first request is still `Verifying` a second is dropped at `debug!`, since a session runs one
+broker step at a time.
 
 Every refusal retcode below is the one the official gate, or the dbgate behind it, answers:
 
@@ -204,14 +218,15 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    `client_version_random_key` is `const CLIENT_VERSION_RANDOM_KEY: &str = "c25-314dd05b0b5f"` in
    `token.rs`, the value the 7.x client computes `client_version_hash` with (Starlight
    (kitkat-multiverse) sets both and logs in).
-6. `cipher.switch_to_session(session_pad(session))` stages the session pad (026: both directions
-   move to it on the first inbound frame that opens under it), `handle.uid.set(uid)`, span gains
-   `uid`, phase `AwaitLogin` with the request's `account_token` and `deadline = now +
-   login_deadline_ms`.
+6. `out.switch_to_session(session_pad(session))`: every frame queued after the response goes out
+   under the session pad, and inbound moves to it on the client's first frame that opens under
+   it (026). `out.handle().uid.set(uid)`, the session span records `uid` (026 declares the
+   field), phase `AwaitLogin` with the request's `account_token`, the `IssuedKeys` of the
+   response and `deadline = now + login_deadline_ms`.
 
 A refusal sends `GetPlayerTokenRsp { retcode, msg }` under the region pad, then
-`DriverCmd::CloseAfterFlush { conv, reason: ServerKick, deadline: now + 10 s }` (026, 005), and
-moves to `Rejected { until: now + 10 s }`: the session closes once the client has acknowledged
+`out.close_after_flush(ServerKick, now + 10 s)` (026, 005), and moves to
+`Rejected { until: now + 10 s }`: the session closes once the client has acknowledged
 the response, or at the deadline (agent; Starlight (kitkat-multiverse) disconnects only after the
 refusal is flushed).
 
@@ -324,15 +339,16 @@ pub(crate) enum TunnelInput {
 
 ### Closing and kicks
 
-- Client quits or times out (`KcpEvent::Closed`, 005): in `Routed`, `session_close(session,
-  reason)` on the tunnel; in `Opening`, `LoginAbortNotify`; then remove.
+- Client quits or times out (`KcpEvent::Closed`, 005): `on_closed` sends, in `Routed`,
+  `session_close(session, reason)` on the tunnel; in `Opening`, `LoginAbortNotify`; then the
+  session task ends and its lease drop removes the table entry.
 - Gate limit (rate, bad frames, deadline; 026): as above, then KCP `Close` with the reason, at
   once.
-- Game kicks (tunnel `SessionClose(r)`): `ServerDisconnectClientNotify` if the version has it,
-  then `DriverCmd::CloseAfterFlush { conv, reason: r, deadline: now + 5 s }`, so the kick replies
-  reach the client before the disconnect (agent; Starlight (kitkat-multiverse) awaits its kick
-  replies the same way); nothing goes back to the game. Gate-limit closes keep the immediate
-  `Close`.
+- Game kicks (tunnel `SessionClose(r)`): `ServerDisconnectClientNotify` if the version has it
+  (`out.version()` and its `cmd_id`), then `out.close_after_flush(r, now + 5 s)`, so the kick
+  replies reach the client before the disconnect (agent; Starlight (kitkat-multiverse) awaits its
+  kick replies the same way); nothing goes back to the game. Gate-limit closes keep the immediate
+  `Close`, unless a `close_after_flush` came first, whose reason then stands (026).
 - Game or tunnel dies (router `Lost`): KCP `Close(ServerShutdown)`.
 - Account ban or delete (`G.sdk.account.changed` with `BANNED` or `DELETED`, fan-out, every
   gate): one subscriber task scans `SessionTable::snapshot()` and sends `SessionInput::Kick(
@@ -390,9 +406,9 @@ cross-server" asks for.
   5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` the
   advertised host (or domain) and port as `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch
   splits a bare one on its last `:`) or `name:port` (letters, digits, `-`, `.`, `_`), and
-  `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
-  through the `watch` channel whenever a session opens or closes. `PresenceEvent::Superseded`:
-  `error!` and shut the gate down (028).
+  `LoadReport { load: Load { current, max: max_sessions }, state }`, with `current` from 026's
+  `SessionTable::load()` watch, so the report updates whenever a session opens or closes.
+  `PresenceEvent::Superseded`: `error!` and shut the gate down (028).
 - Dispatch: nothing is published. Dispatch picks a gate per region from node's
   `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
   every gate derive from the client-internal region id (004), so no key travels and a gate
@@ -402,9 +418,11 @@ cross-server" asks for.
   `raw_entries` and `entity_id` from `entity_ids`. When `entity_ids` rose since the last read, a
   `warn!` names the version and the increase: server indexes stay at or below `ENTITY_MAX_INDEX`,
   so it is an allocation bug or a client-allocated id forwarded to a narrower version (007).
-- Drain on shutdown: `KcpServer::set_accepting(No)` (005), state `Draining` in the presence
-  report, every session closed `ServerShutdown` with `session_close` sent to its game,
-  `go_away` on every tunnel, `Presence::stop`, then 026's 5 s wait.
+- Drain on shutdown: 026's drain stops new connects and closes every session with
+  `ServerShutdown`, each awaiting `on_closed`, which sends `session_close` to its game; the
+  presence report moves to `Draining`. 026's drain hook, run after the session tasks end and
+  before the udp task stops, sends `go_away` on every tunnel and calls `Presence::stop`, all
+  within the same 5 s deadline.
 
 ### When a game or tunnel dies
 
@@ -455,9 +473,9 @@ after node's grant; refusals answered with `PlayerLoginRsp`). Sent by the gate i
 `GetPlayerTokenRsp`, `PlayerLoginRsp` on refusal, `ServerDisconnectClientNotify` before a game kick.
 Every other command passes through. Ordering the client depends on:
 
-- `GetPlayerTokenRsp` goes out under the region pad; the gate keeps sending under the region pad
-  until the client's first frame under the session pad arrives, then both directions use the
-  session pad (026).
+- `GetPlayerTokenRsp` goes out under the region pad and every frame after it under the session
+  pad, as the official gate does; the gate reads the client's frames under the region pad until
+  its first frame under the session pad arrives (026).
 - A refusal or a game kick reaches the client before the KCP disconnect (`CloseAfterFlush`).
 - `SessionOpen`, then `PlayerLoginReq`, then parked packets, in one batch (013 O2, O4).
 - After a transfer, nothing from the old game reaches the client (router drops frames whose game
@@ -475,13 +493,14 @@ Unit tests:
   `sdk_refusals_map_to_account_verify_error`,
   `client_disconnect_codes_map_to_close_reasons`, `unknown_client_code_maps_to_client_close`.
 - `token.rs` (in-process broker, stub sdk and dbgate services, test keys from 004):
-  `valid_token_gets_a_response_with_the_uid_and_stages_the_session_pad`,
+  `valid_token_gets_a_response_with_the_uid_and_switches_to_the_session_pad`,
   `token_response_carries_country_code_and_the_client_version_random_key`,
   `banned_account_is_refused_with_account_verify_error`,
   `unreachable_sdk_is_refused_with_token_param_error`, `banned_uid_is_refused_with_black_uid`,
   `deleted_player_is_refused_with_account_not_exist`, `unknown_key_id_falls_back_to_a_plain_seed`,
   `undecryptable_client_rand_key_is_refused_with_fail`,
   `second_token_request_with_the_same_token_gets_the_success_again`,
+  `a_repeated_success_carries_the_cached_seed_under_the_session_pad`,
   `second_token_request_with_another_token_is_refused_with_fail`,
   `oversized_token_fields_are_refused`, `refused_session_closes_after_the_grace_period` (paused
   time), `a_refusal_closes_after_flush_not_at_once`.
@@ -513,6 +532,7 @@ Unit tests:
   `a_permissions_change_closes_nothing`, `node_down_for_a_game_closes_its_sessions`,
   `a_game_kick_closes_after_flush_with_a_five_second_deadline`.
 - `report.rs`: `the_load_report_carries_session_count_and_capacity`,
+  `the_load_report_follows_sessions_opening_and_closing`,
   `drain_marks_draining_and_closes_every_session_with_server_shutdown` (paused time).
 - `forward.rs`: `raw_invoke_payloads_are_counted_per_argument`.
 
@@ -617,3 +637,10 @@ None.
   closes behind the frames before them. Shutdown reaches the session task as a close with
   `ServerShutdown`, where `on_closed` runs, while the udp task keeps KCP running until the 5 s
   drain ends; the presence `Draining` state and `GoAway` stay this plan's.
+- [11-18-2026] (00:27:52) From 026's second review fixes: handlers take `&mut Outbound<'_>`,
+  which now also gives `version()` and `handle()`; token step 6 and the refusal and kick closes
+  go through `out.switch_to_session` and `out.close_after_flush`. Outbound moves to the session
+  pad at the switch, as the official gate does, so a repeated `GetPlayerTokenReq` is answered
+  under `OutboundKey::Current` from the `IssuedKeys` cached in `AwaitLogin`. `on_closed` is
+  async and awaited before the lease drop, the load report reads `SessionTable::load()`, and the
+  drain's `go_away` and `Presence::stop` run in 026's drain hook instead of `set_accepting`.
