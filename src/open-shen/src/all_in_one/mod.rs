@@ -35,8 +35,10 @@ pub use stages::{BoxError, RunOutcome, Stage, StageRunner};
 
 const USAGE: &str = "usage: open-shen [--config <path>] [--help] [--version]";
 const PROCESS: &str = "all-in-one";
-/// Each stage's servers must answer their ping within this before the next stage starts.
+/// Every stage but `World` must answer its pings within this before the next one starts.
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
+/// The game answers its ping only once its pack is loaded.
+const WORLD_READY_TIMEOUT: Duration = Duration::from_secs(60);
 const PING_RETRY: Duration = Duration::from_millis(100);
 /// Relative to the working directory, as every role's default SQLite file is.
 const DATA_DIR: &str = "data";
@@ -419,17 +421,18 @@ async fn start_stages(
             info!("{} {id} starting", kind.label());
             runner.spawn(stage, kind, server.run);
         }
+        let timeout = ready_timeout(stage);
         for identity in identities {
             let answered = tokio::select! {
                 () = shutdown.cancelled() => return Ok(()),
                 (kind, error) = runner.first_failure() => {
                     return Err(StartError::Ended { kind, error });
                 }
-                answered = answers_ping(bus, broker, &identity) => answered,
+                answered = answers_ping(bus, broker, &identity, timeout) => answered,
             };
             if !answered {
                 error!(
-                    "{} did not answer its ping within 5 s",
+                    "{} did not answer its ping within {timeout:?}",
                     identity.kind.label()
                 );
                 return Err(StartError::Silent(identity.kind));
@@ -506,8 +509,20 @@ fn stock_game() -> GameServer {
     GameServer::new(Arc::new(registry))
 }
 
+fn ready_timeout(stage: Stage) -> Duration {
+    match stage {
+        Stage::World => WORLD_READY_TIMEOUT,
+        _ => READY_TIMEOUT,
+    }
+}
+
 /// Sdk and dispatch have no ping, so they count as ready at once.
-async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identity) -> bool {
+async fn answers_ping(
+    bus: &InProcessBus,
+    config: &BrokerConfig,
+    target: &Identity,
+    timeout: Duration,
+) -> bool {
     if target.kind.is_global() {
         return true;
     }
@@ -516,7 +531,7 @@ async fn answers_ping(bus: &InProcessBus, config: &BrokerConfig, target: &Identi
         ..target.clone()
     };
     let prober = Broker::in_process(bus, prober, config);
-    let deadline = Instant::now() + READY_TIMEOUT;
+    let deadline = Instant::now() + timeout;
     let answered = loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -768,6 +783,69 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn the_world_stage_waits_a_minute_for_the_games_ping() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![
+            fake(
+                &bus,
+                &started,
+                Stage::World,
+                ServiceKind::Game,
+                Fake::AnswersAfter(Duration::from_secs(30)),
+            ),
+            fake(
+                &bus,
+                &started,
+                Stage::Edge,
+                ServiceKind::Gate,
+                Fake::AnswersAfter(Duration::ZERO),
+            ),
+        ];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert_eq!(ready, Ok(()));
+        let starts = starts(&started, from);
+        assert_eq!(starts[1].0, ServiceKind::Gate);
+        assert!(starts[1].1 >= Duration::from_secs(30), "{starts:?}");
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_game_silent_for_a_minute_stops_the_start() {
+        let (bus, started) = (InProcessBus::new(), Started::default());
+        let servers = vec![fake(
+            &bus,
+            &started,
+            Stage::World,
+            ServiceKind::Game,
+            Fake::Silent,
+        )];
+        let (mut runner, from) = (StageRunner::new(), Instant::now());
+
+        let ready = start_stages(
+            &mut runner,
+            &bus,
+            &in_process(),
+            servers,
+            &CancellationToken::new(),
+        )
+        .await;
+
+        assert_eq!(ready, Err(StartError::Silent(ServiceKind::Game)));
+        assert!(from.elapsed() >= WORLD_READY_TIMEOUT);
+        stop(runner).await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_server_that_ends_while_its_stage_starts_stops_the_start_at_once() {
         let (bus, started) = (InProcessBus::new(), Started::default());
         let servers = vec![
@@ -820,7 +898,9 @@ mod tests {
         let before = seen.count();
         assert!(before > 0, "a plain ping is recorded");
 
-        let answered = recorded(&seen, answers_ping(&bus, &in_process(), &silent)).await;
+        let config = in_process();
+        let probe = answers_ping(&bus, &config, &silent, READY_TIMEOUT);
+        let answered = recorded(&seen, probe).await;
 
         assert!(!answered);
         assert_eq!(seen.count(), before);
