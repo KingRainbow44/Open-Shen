@@ -9,6 +9,7 @@ pub struct GameTimeChanged {
 
 impl Event for GameTimeChanged {}
 
+/// Hour timer only: a time jump emits `GameTimeChanged` alone, as official `forceSetGameTime`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameHourPassed {
     pub owner: Uid,
