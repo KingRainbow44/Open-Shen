@@ -778,3 +778,5 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
   link dangling again still leaves a dead `Entity` (a fix needs a third load), data attached
   with `object` to an object a part not loaded claims is lost, and a guest cannot clear an
   unresolved slot. 022, 048 and 056's progress lines updated; gate passed.
+- [11-18-2026] (01:38:15) Noted for 031: `persist::mark_dirty` exists in `open-shen-ecs` with its tests; 031's save
+  events call it to re-dirty a player whose save dbgate refused.

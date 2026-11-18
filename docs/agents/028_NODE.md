@@ -1079,3 +1079,6 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
   announcer at its epoch unless a pending login or another live game holds it; a refused home the
   announcer holds is dropped. Open questions 2 and 3 name the gate and locate consequences;
   question 5 is new.
+- [11-18-2026] (01:38:15) 031 review knock-on: `LoginEpoch` stays node-internal. The game no longer links this
+  crate (001 section 3: a server never links another server's code) and carries the epoch as a
+  plain non-zero `u64`, as the gate does.

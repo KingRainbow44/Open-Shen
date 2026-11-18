@@ -619,7 +619,12 @@ In-game checks:
 
 ## Open questions
 
-None.
+1. Should the player envelope carry its uid, so `open_player` refuses a blob sealed for another
+   player? 031 lists `a_blob_sealed_for_another_uid_refuses_the_login`, which this plan's
+   envelope (no uid, the uid only the row key) cannot fail. Recommended: keep the envelope
+   without a uid and drop that test from 031, since dbgate loads by the row key and only a
+   broken import could mix rows up. Alternative: add `uid` to `PlayerData`, written by
+   `encode_player` and checked by `decode_player`, which changes the golden bytes.
 
 ## Progress
 
@@ -655,3 +660,12 @@ None.
   repeated and a lower seq.
 - [11-17-2026] (21:24:45) From 011: the broker payload cap is 10 MiB (human, for 029's
   `block_page` of 30); the figures above that meant the 8 MiB cap now say 10 MiB.
+- [11-18-2026] (01:38:15) 031 built the player envelope functions in `src/open-shen-game/src/save/envelope.rs`
+  (`encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError` without
+  `FormatStep`), since its login cannot open a blob without them, with the golden, round trip,
+  tag order and newer format tests. Still missing: `FormatStep` and the envelope format steps,
+  `save/retired.rs` with `RETIRED_TAGS`, and four tests
+  (`an_unknown_part_survives_an_encode_and_decode_unchanged`,
+  `envelope_format_steps_run_before_the_snapshot_is_returned`,
+  `block_and_home_envelopes_round_trip`, `no_registered_tag_appears_in_retired_tags`). Open
+  question 1 is new.
