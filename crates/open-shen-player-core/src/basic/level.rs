@@ -72,10 +72,20 @@ mod tests {
     ];
     const MAX_TOTAL: u32 = 1_880_200;
 
+    // Not needless: 017 rows gain fields on another branch.
+    #[allow(clippy::needless_update)]
+    fn row(level: u32, exp: u32) -> PlayerLevelRow {
+        PlayerLevelRow {
+            level,
+            exp,
+            ..Default::default()
+        }
+    }
+
     fn table() -> Table<PlayerLevelRow> {
         let rows = (1..=60)
             .zip(EXP_7_2)
-            .map(|(level, exp)| PlayerLevelRow { level, exp })
+            .map(|(level, exp)| row(level, exp))
             .collect();
         Table::from_rows("PlayerLevelExcelConfigData.json", rows).unwrap()
     }
@@ -138,7 +148,7 @@ mod tests {
     fn a_gap_in_the_table_stops_the_walk_and_keeps_the_exp() {
         let rows = [(1, 375), (2, 500), (3, 625), (5, 10_000), (6, 0)]
             .into_iter()
-            .map(|(level, exp)| PlayerLevelRow { level, exp })
+            .map(|(level, exp)| row(level, exp))
             .collect();
         let table = Table::from_rows("PlayerLevelExcelConfigData.json", rows).unwrap();
         assert_eq!(apply_exp(&table, 3, 0, 700, 6), step(3, 700, 0, false));

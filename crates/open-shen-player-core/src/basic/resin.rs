@@ -121,12 +121,15 @@ mod tests {
     }
 
     #[test]
+    // Not needless: 017 rows gain fields on another branch.
+    #[allow(clippy::needless_update)]
     fn rules_read_the_7_2_const_values() {
         let row = ConstValueRow {
             name: RESIN_PARAM.to_owned(),
             value: ["2000", "200", "8", "60", "50,100,100,150,200,200", ""]
                 .map(str::to_owned)
                 .to_vec(),
+            ..Default::default()
         };
         let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
         assert_eq!(
