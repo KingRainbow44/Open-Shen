@@ -183,9 +183,11 @@ pub enum Builtin { Help, Target }
 `CommandRegistry` is built once by `GameBuilder::build` from the stock list plus every
 `GameBuilder::command` call and stored in `RuntimeEnv` (030 addition) and in a world resource for
 the executor. Building fails with `BuildError::Command(CommandError)` on a duplicate name or
-alias, a name that is not `[a-z0-9_-]`, a node that does not parse or is negated, or a `Custom`
-spec whose target is `TargetRule::None`, since a custom command runs on its target's world
-(agent).
+alias, a name that is not `[a-z0-9_-]`, an alias that is neither that nor one ASCII punctuation
+mark other than `/`, `!`, `@`, `"` and `-` (so `help`'s `?` passes), a node that does not parse,
+is negated or is a wildcard (003's `allows` refuses a wildcard requirement, so the command could
+never run), or a `Custom` spec whose target is `TargetRule::None`, since a custom command runs on
+its target's world (agent).
 
 ```rust
 pub struct CommandRegistry { specs: Vec<CommandSpec>, by_name: HashMap<&'static str, usize> }
@@ -254,7 +256,7 @@ Other plans' permission nodes, checked by their own code and listed by `help` un
 /// Splits on ASCII whitespace; "double quotes" group, \" escapes a quote.
 pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError>;
 
-pub struct ArgReader<'a> { args: &'a [String], at: usize }
+pub struct ArgReader<'a> { args: Vec<&'a str>, at: usize }   // a Vec, so `flag` can remove
 impl<'a> ArgReader<'a> {
     pub fn u32(&mut self, what: &'static str) -> Result<u32, ArgError>;
     pub fn opt_u32(&mut self, what: &'static str, default: u32, range: RangeInclusive<u32>)
@@ -266,9 +268,9 @@ impl<'a> ArgReader<'a> {
         -> Result<u32, ArgError>;
     /// A sub quest id, or a quest name taken to its main's first sub quest (finish refuses it).
     pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError>;
-    /// Removes `--<name>` wherever it stands; true when it was present.
+    /// Removes `--<name>` wherever it stands among the unread args; true when it was present.
     pub fn flag(&mut self, name: &'static str) -> bool;
-    pub fn rest(&mut self) -> &'a [String];
+    pub fn rest(&mut self) -> &[&'a str];
     pub fn finish(self) -> Result<(), ArgError>;  // TrailingArgs when anything is left
 }
 
@@ -424,9 +426,12 @@ impl TryFrom<CommandTargetRule> for TargetRule { /* .. */ }
 
 pub fn command_info(spec: &CommandSpec) -> CommandInfo;
 
-pub struct RemoteCommands { by_name: HashMap<String, (CommandInfo, BTreeSet<ServerId>)> }
+/// Rows keyed by name and alias in any case, as node's `command.servers` matches aliases too.
+pub struct RemoteCommands { rows: Vec<RemoteCommand>, by_name: HashMap<String, usize> }
+struct RemoteCommand { info: CommandInfo, target: TargetRule, servers: BTreeSet<ServerId> }
 impl RemoteCommands {
-    pub fn get(&self, name: &str) -> Option<(&CommandInfo, &BTreeSet<ServerId>)>;
+    pub fn from_listing(listing: ListCommandsRsp) -> Self;
+    pub fn get(&self, name: &str) -> Option<(&CommandInfo, TargetRule, &BTreeSet<ServerId>)>;
     pub fn registered_on(&self, name: &str, server: ServerId) -> bool;
 }
 ```
@@ -741,7 +746,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 ## Tasks
 
 - [ ] Report to the lead: `QuestTables::subs_of` for 058.
-- [ ] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
+- [x] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
   implement; then the name tests over a test index and `ArgReader::id`.
 - [ ] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
@@ -760,3 +765,23 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (13:51:52) M2 slice, pure layers only: `console/args.rs` (`tokenize`, `ArgReader`
+  with `id` over the pack's `NameIndex`, `ArgError`, `Names` without `quests`), `mod.rs`
+  (`CommandSpec`, `TargetRule`, `SpecKind::{Custom, Builtin}`, `CustomExec`, `Builtin`),
+  `registry.rs` (`CommandRegistry`, the build checks, `CommandError`) and `remote.rs`
+  (`RemoteCommands::from_listing`, `command_info`, the target rule conversions), with the
+  corrections above. Blocked and not built: everything on 035's `AdminOp`, `AdminRouter`,
+  `Caller` and `admin::audit` (none of it is on main), so `SpecKind::{Op, Account}`,
+  `AccountCall`, `SpecKind::Local` (its one spec, `quest-report`, also needs 058), `commands.rs` and its stock specs, `frontend.rs` and `required`, `exec.rs`,
+  `serve.rs`, `stdin.rs`, `ConsoleHandle` and `GameServer::console`; `GameBuilder::command` and
+  `BuildError::Command` (022's `GameBuilder` is not on main either), hence also reporting custom
+  specs through `Presence::start` and the node fetch and 30 s refresh of `RemoteCommands`, which
+  `ConsoleHandle` owns; `chat.rs` and `CONSOLE_UID` (066's contact is not on main);
+  `ArgReader::quest`, `ArgError::MainQuestName` and `Names.quests` (058's `QuestTables` is not
+  on main); `ArgError::UnknownChoice` until a parser reads a choice; `[game.console]`. No
+  in-game check applies to this slice; `console/INDEX.md` holds none yet. Undecided for the
+  `commands.rs` slice: how `help` and `target`, which need no node, pass the registry's node
+  check.
