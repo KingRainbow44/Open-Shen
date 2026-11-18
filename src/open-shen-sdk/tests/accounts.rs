@@ -31,7 +31,8 @@ fn plain(password: &str) -> ClientPassword<'_> {
 async fn setup(sdk: &str) -> (Accounts, Arc<Store>) {
     let text = format!(
         "[sdk]\npassword_transport = \"rsa_or_plain\"\n{sdk}\n\
-         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n"
+         [sdk.http]\nlisten = \"127.0.0.1:0\"\n[sdk.database]\nurl = \"sqlite::memory:\"\n\
+         [broker]\nkind = \"in_process\"\n"
     );
     let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
     let store = Arc::new(Store::connect(&config.database).await.unwrap());

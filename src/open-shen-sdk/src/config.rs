@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::DatabaseConfig;
-use open_shen_transport::Region;
+use open_shen_transport::{BrokerConfig, Region};
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
 use zeroize::Zeroizing;
@@ -45,6 +46,12 @@ pub struct SdkConfig {
     pub turnstile: Option<TurnstileConfig>,
     pub http: HttpConfig,
     pub database: DatabaseConfig,
+    /// From `[crypto]`, set by `load_config`.
+    #[serde(skip)]
+    pub keys_dir: PathBuf,
+    /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -93,11 +100,14 @@ impl SdkConfig {
     }
 }
 
-/// Reads `[sdk]` and `[crypto]`; the password key is loaded here so a bad one fails startup.
+/// Reads `[sdk]`, `[crypto]` and `[broker]`; the password key is loaded so a bad one fails here.
 pub fn load_config(doc: &ConfigDoc) -> Result<SdkConfig, ConfigError> {
-    let config: SdkConfig = doc.section("sdk")?;
+    let mut config: SdkConfig = doc.section("sdk")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
-    validate(&config, &crypto).map_err(|(key, detail)| ConfigError::Invalid {
+    config.keys_dir = crypto.keys_dir;
+    let broker: BrokerConfig = doc.section("broker")?;
+    config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "sdk".into(),
         key,
         detail,
@@ -125,7 +135,7 @@ pub fn load_password_key(keys_dir: &Path) -> Result<PasswordKey, String> {
     }
 }
 
-fn validate(config: &SdkConfig, crypto: &CryptoConfig) -> Result<(), (&'static str, String)> {
+fn validate(config: &SdkConfig) -> Result<(), (&'static str, String)> {
     let mut seen = HashSet::new();
     for region in &config.regions {
         Region::new(region).map_err(|error| ("regions", error.to_string()))?;
@@ -134,7 +144,7 @@ fn validate(config: &SdkConfig, crypto: &CryptoConfig) -> Result<(), (&'static s
         }
     }
     if config.password_transport == PasswordTransport::Rsa {
-        load_password_key(&crypto.keys_dir).map_err(|detail| ("password_transport", detail))?;
+        load_password_key(&config.keys_dir).map_err(|detail| ("password_transport", detail))?;
     }
     config
         .default_permission_set()
@@ -212,6 +222,8 @@ password_transport = "rsa_or_plain"
 listen = "127.0.0.1:8080"
 [sdk.database]
 url = "sqlite::memory:"
+[broker]
+kind = "in_process"
 "#;
 
     fn load(extra_sdk: &str, rest: &str) -> Result<SdkConfig, ConfigError> {
@@ -246,6 +258,17 @@ url = "sqlite::memory:"
         assert!(config.http.trusted_proxies.is_empty());
         assert_eq!(config.http.trusted_proxy_count.get(), 1);
         assert!(!config.http.trust_cf_connecting_ip);
+        assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn the_heartbeat_interval_is_read_from_the_broker_section() {
+        let text = BASE.replace(
+            "kind = \"in_process\"",
+            "kind = \"in_process\"\nheartbeat_interval_ms = 750",
+        );
+        let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+        assert_eq!(config.heartbeat_interval, Duration::from_millis(750));
     }
 
     fn fixture_secret() -> String {
