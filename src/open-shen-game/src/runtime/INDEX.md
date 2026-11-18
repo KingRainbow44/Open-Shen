@@ -35,5 +35,6 @@ packets to it, dispatch, settle and the flush back to the gates.
     screen clears and the avatar lands on the chosen waypoint every time.
   - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it
     stood, with the same team and HP.
-- `testing.rs`: Test-only: `RuntimeEnv` builders, in-process gate tunnels (`Link`, `Gate`), fake
-  `Dbgate` and `Node` services, the login `Harness` and the `LEVEL` saved test component.
+- `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, in-process gate tunnels (`Link`,
+  `Gate`), fake `Dbgate` and `Node` services, the login `Harness` and the `LEVEL` saved test
+  component.

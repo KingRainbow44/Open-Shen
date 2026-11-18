@@ -18,14 +18,22 @@ The game server: world tasks, login and save, offline operations.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]` and the presence
   heartbeat), the `[game.*]` section structs with their owners' defaults, `LoginSaveConfig`,
   `load_config`.
-- `src/lib.rs`: `GameServer` (`run`: pack load, saver, tunnel listener, presence, accept loop,
-  then the shutdown order: logins, worlds, save flush, readers) and `GameError`.
+- `src/lib.rs`: `GameServer` (`run`: pack and scene layout load, the world preset, saver, tunnel
+  listener, presence, accept loop, then the shutdown order: logins, worlds, save flush, readers)
+  and `GameError`.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included; a registry
-  with the game's own login plugin.
+  with world-scene, player-core, the game's own login plugin and the seam.
+- `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]` and `[game.daily]` as world
+  resources, `SceneLayouts`), `scene_layouts` from the pack's scene meta scripts.
+  - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
+    the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
+    back while it swims inside.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
 - `src/runtime/`: World tasks, session routing, dispatch and flush, indexed in
   `src/runtime/INDEX.md`.
 - `src/save/`: Leaving, saving, the saver, the save-wait cache, the envelope and offline ops,
   indexed in `src/save/INDEX.md`.
+- `src/seam/`: The `game-seam` plugin: event routes, intent executors and the audit callout,
+  indexed in `src/seam/INDEX.md`.
