@@ -153,7 +153,12 @@ fn pack() -> ResourcePack {
     };
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
-        tag(COND_TAG.0, SceneId(3), true, "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN"),
+        tag(
+            COND_TAG.0,
+            SceneId(3),
+            true,
+            "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN",
+        ),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
         tag(201, LOCKED_WORLD, true, ""),
     ];
