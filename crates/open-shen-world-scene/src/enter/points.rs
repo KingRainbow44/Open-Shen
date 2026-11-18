@@ -3,6 +3,7 @@ use open_shen_resources::ScenePointKind;
 use open_shen_types::{PointId, Retcode, SceneId};
 use tracing::debug;
 
+use crate::enter::ScenePresence;
 use crate::entity::Transform;
 use crate::events::TransPointUnlocked;
 use crate::team::current_avatar;
@@ -10,13 +11,20 @@ use crate::team::current_avatar;
 /// Unlock reach in metres; official reads it from server config.
 pub const POINT_REACH: f32 = 20.0;
 
-/// The point exists, is a trans point, and the current avatar stands within `POINT_REACH` of it.
+/// A trans point of the player's own scene, its current avatar within `POINT_REACH` of it.
 pub fn check_point_reach(
     world: &World,
     player: Entity,
     scene_id: SceneId,
     point_id: PointId,
 ) -> Result<(), Retcode> {
+    let here = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    if here != Some(scene_id) {
+        debug!("{player} in {here:?} reaches for point {point_id} of scene {scene_id}");
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    }
     let data = &world.resource::<GameData>().0;
     let point = data
         .scene()
@@ -90,6 +98,23 @@ mod tests {
         );
         assert_eq!(
             check_point_reach(&harness.world, owner, scene, PointId(404)),
+            Err(Retcode::NOT_FOUND_CONFIG)
+        );
+    }
+
+    #[test]
+    fn a_point_of_another_scene_is_out_of_reach_wherever_the_avatar_stands() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let dungeon = crate::enter::TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::new(95.0, 200.0, 300.0),
+            rot: None,
+        };
+        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+
+        assert_eq!(
+            check_point_reach(&harness.world, owner, SceneId(3), testing::WAYPOINT),
             Err(Retcode::NOT_FOUND_CONFIG)
         );
     }
