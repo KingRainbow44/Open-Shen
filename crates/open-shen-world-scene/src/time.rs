@@ -47,7 +47,7 @@ pub fn set_game_time(
     let target = u64::from(minute_of_day % MINUTES_PER_DAY);
     let forward = (target + day - current % day) % day;
     let minutes = current + forward + u64::from(extra_days) * day;
-    let game_ms = minutes * GAME_MS_PER_MINUTE;
+    let game_ms = (minutes * GAME_MS_PER_MINUTE).max(game_clock(world).now_ms());
     set_game_clock(world, game_ms);
     if let Some(mut owned) = owned_world_mut(world) {
         owned.game_ms = game_ms;
@@ -321,6 +321,14 @@ mod tests {
         assert_eq!(sent[1].1.uid, 1);
         harness.settle();
         assert_eq!(harness.events::<GameTimeChanged>().len(), 2);
+    }
+
+    #[test]
+    fn setting_the_current_minute_keeps_the_seconds_already_run() {
+        let mut harness = testing::harness();
+        advance(&mut harness.world, 600_900);
+        set_game_time(&mut harness.world, 600, 0).unwrap();
+        assert_eq!(game_clock(&harness.world).now_ms(), 600_900);
     }
 
     #[test]
