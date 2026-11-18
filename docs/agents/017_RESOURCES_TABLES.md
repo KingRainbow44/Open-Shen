@@ -178,6 +178,10 @@ pub struct AvatarTables {
     pub player_levels: Table<PlayerLevelRow>,
     pub open_states: Table<OpenStateRow>,
     pub costumes: Table<AvatarCostumeRow>,
+    pub level_locks: Table<LevelLockRow>,       // key: world level, 0 included
+    pub profile_pictures: Table<ProfilePictureRow>,
+    pub overflow_transforms: Table<OverflowTransformRow>, // key: the overflowing item
+    pub hero_entities: Table<AvatarHeroEntityRow>,
     pub configs: HashMap<AvatarId, AvatarConfig>, // M3, BinOutput/Avatar
 }
 
@@ -423,27 +427,37 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `record_type`, `is_success_when_not_settled`, `team_ability_group_list` and
   `is_settle_when_all_related_player_exit_sight_as_child`, the 3.4 name, false until 018's map
   locates the 7.2 key (047).
-- `PlayerLevelExcelConfigData`: `expedition_limit_add` (054, read by 056's expedition slots).
-- 054's player rows in `excel/player.rs`: `PlayerLevelRow.reward_id`; `OpenStateRow`
+- 054's player rows in `excel/player.rs`: `PlayerLevelRow` `reward_id`, `unlock_world_level` and
+  `expedition_limit_add` (read by 056's expedition slots); `OpenStateRow`
   `default_state`, `allow_client_open` and `cond` of `OpenStateCond { cond_type, param, param2 }`,
   `cond_type` an `OpenStateCondType` enum with `Unknown`, padding entries (no `condType`) dropped
   as the official `rewriteConfig` does; `LevelLockRow` (`PlayerLevelLockExcelConfigData`) keyed by
   `world_level` with key 0 valid, the official map key, holding `player_level_upper_limit`,
-  `unlock_player_level` and `unlock_main_quest_id`; `ProfilePictureRow` `id`, `unlock_param`;
+  `unlock_player_level` and `unlock_main_quest_id` (the world level 9 row's obfuscated
+  `BAGMALDCNHD: true` is not read, rule 3; its meaning is unknown, 054); `ProfilePictureRow` `id`,
+  `unlock_param` (the unlock type is the obfuscated `FBFBNKHLFAO`, not read until 018's map names
+  it, so `unlock_param` is never read alone: the two default pictures carry none);
   `OverflowTransformRow` keyed by `transform_id` (an `ItemId`) with `transform_base_count` (018's
   `LMHOIAPIKIF`) and `transform_results` as `ItemCount`s, empty entries dropped as the official
   loader does; `AvatarHeroEntityRow` `avatar_id`.
 - 039's scene rows in `excel/scene.rs`, area `Scene`: `SceneRow` `scene_type` (`type`, a
   `SceneType`; `SCENE_HALL_WORLD` and `SCENE_BEYOND_EDIT` are `Unknown` until 003 gives them codes)
   and `subtype` (the string, empty when absent); `WorldAreaRow` `id`, `scene_id`, `area_type` (a
-  `WorldAreaType` enum with `Unknown`), `area_id1`, `area_id2`; `SceneTagRow` `id`, `scene_id`,
-  `is_default_valid`, `cond` of `SceneTagCond { cond_type, param1, param2 }` with `cond_type` a
-  string and padding entries dropped; `LevelTagRow` `id`, `scene_id`, `add_scene_tag_id_list`,
-  `remove_scene_tag_id_list`, `load_dynamic_group_list`; `WeatherRow` keyed by `area_id`
-  (`areaID`, the official map key; 117 `weatherAreaId`s name several rows) with
-  `weather_area_id`, `scene_id`, `gadget_id`, `default_climate` (the `CLIMATE_*` string),
-  `is_default_valid`, `priority`. The 7.2 columns `sceneID`, `areaID1`, `areaID2`, `areaID` and
-  `gadgetID` are upper case and read as spelt.
+  `WorldAreaType` enum, `None` when absent, `Unknown` for an unknown string), `area_id1`,
+  `area_id2`; `SceneTagRow` `id`, `scene_id`, `is_default_valid`, `cond` of
+  `SceneTagCond { cond_type, param1, param2 }` with `cond_type` a string and padding entries
+  dropped (7.2 tag 102 has both `isDefaultValid` and a cond; official `isSceneTagValid` returns
+  `isDefaultValid` for a tag with no op and never reads `cond`, so 102 is on by default there,
+  against 039's rule that a tag with a cond never is); `LevelTagRow` `id`, `scene_id`,
+  `add_scene_tag_id_list`, `remove_scene_tag_id_list`, `load_dynamic_group_list`; `WeatherRow`
+  keyed by `area_id` (`areaID`, the official map key and the id scripts' `SetWeatherAreaState`
+  passes; 107 `weatherAreaId`s name 224 rows, and 126 rows' `areaID` differs from their
+  `weatherAreaId`) with `weather_area_id`, `scene_id`, `gadget_id`, `default_climate` (the
+  `CLIMATE_*` string), `is_default_valid`, `is_use_default` and `priority`. Official
+  `refreshWeatherArea` keeps a row with `isUseDefault` on `defaultClimate` and forecasts the
+  others from their `templateName`; the 685 7.2 rows without it carry one, and `templateName` is
+  not read since 039 lists no weather template. The 7.2 columns `sceneID`, `areaID1`, `areaID2`,
+  `areaID` and `gadgetID` are upper case and read as spelt.
 - `AvatarRow`: `quality_type` (`qualityType`, a `QualityType` enum with `Unknown` in
   `excel/avatar.rs`; `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star) (056).
 - `AvatarExtraLevelExcelConfigData` (2 rows): `costItems`, and `fromLevel` and `toLevel` through
@@ -773,9 +787,20 @@ In-game checks:
   rule 5 counts for `type` (the 37 `SCENE_HALL_WORLD` and `SCENE_BEYOND_EDIT` rows warn) and
   `areaType`, fixture rows and `the_real_pack_scene_rows_match_the_7_2_data` (passes against the
   7.2.0 directory and zip). `WorldAreaConfigData` moves to M1 with them. Deviation:
-  `WeatherRow` is keyed by `areaID` as the official map is, since 117 `weatherAreaId`s name
-  several rows, so 039 finds a weather area's rows by `weather_area_id` among them. The pack
+  `WeatherRow` is keyed by `areaID` as the official map is, since 107 `weatherAreaId`s name 224
+  rows. Scripts' `SetWeatherAreaState` passes an `areaID` (all 61 ids in the 7.2 scripts are
+  `areaID`s, and 10017 and 10068 to 10071 are no `weatherAreaId`), so 039 looks a weather area
+  up by `areaID`, the table key. The pack
   already carries `BinOutput/Scene/WorldArea` (`scene<N>_worldArea.json`); no loader reads it yet.
   Not read: obfuscated `HOMCCJFMNDG` and others on `SceneExcelConfigData`, `OOCGHJKMLAJ` on
   `WorldAreaConfigData`, `OEPIEMHJPID` on `SceneTagConfigData`, `FFGEAGDMABC` on
   `WeatherExcelConfigData`; none is in 039's list. Gate passes.
+- [11-18-2026] (02:57:53) Rows review fixes: `PlayerLevelRow` reads `unlock_world_level` and
+  `expedition_limit_add`, `WeatherRow` reads `is_use_default`, both in their fixture and 7.2
+  golden tests; a row without `areaType` reads `WorldAreaType::None` and no longer counts as
+  unknown. Fixture scene tag 102 now has a cond with `isDefaultValid`, as 7.2's does, and the
+  overflow, weather and world area fixture rows are made up instead of copied from 7.2. The weather
+  lookup is by `areaID`, and its counts are corrected above. `FBFBNKHLFAO` and `BAGMALDCNHD` stay
+  unread: rule 3 declares an obfuscated key only once 018's map names it, and neither has an entry;
+  `ProfilePictureRow` says on its doc that `unlock_param` is not read alone. `templateName` is not
+  read. Every row and table type derives `Default`.
