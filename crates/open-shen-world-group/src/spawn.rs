@@ -77,7 +77,7 @@ pub struct MemberBuilders {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveMode {
     Silent,
-    /// Dies: die events raised, no drops.
+    /// Dies when `MemberBuilders::alive` says so, no drops; anything else leaves, no death.
     Kill,
     /// `Kill` when `MemberBuilders::alive` says so; anything else stays in its group.
     KillIfAlive,

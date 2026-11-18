@@ -139,6 +139,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
 
 fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     let from = world.get::<FromGroup>(entity).copied();
+    let alive = test_alive(world, entity);
     if let Some(from) = from {
         let line = format!("remove {mode:?} {}", from.config_id);
         world.resource_mut::<Log>().0.push(line);
@@ -146,6 +147,7 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     despawn_entities(world, &[entity], MISS);
     if let Some(from) = from
         && mode != RemoveMode::Silent
+        && alive
     {
         on_member_died(world, entity, from, DeathKind::Killed);
     }

@@ -247,7 +247,7 @@ pub(crate) fn build_member(
     Ok(gadget)
 }
 
-/// `MemberBuilders::remove`: a kill dies as official `changeLifeState(LIFE_DEAD)`, no drops.
+/// `MemberBuilders::remove`: an HP-less kill only leaves with `VISION_DIE`, as official.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     forget_on_refresh(world, entity);
     let from = world.get::<FromGroup>(entity).copied();
@@ -255,9 +255,10 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         despawn_entities(world, &[entity], MISS);
         return;
     }
+    let alive = is_alive(world, entity);
     let source_eid = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
     despawn_entities(world, &[entity], DIE);
-    if let Some(from) = from {
+    if alive && let Some(from) = from {
         report_death(world, entity, from, source_eid);
     }
 }
@@ -556,10 +557,10 @@ mod tests {
     }
 
     #[test]
-    fn killing_a_member_despawns_it_and_raises_any_gadget_die() {
+    fn a_kill_despawns_a_gadget_without_hp_and_raises_no_die() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
-               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, isOneoff = true }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \
                event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
                action = \"action_died\", trigger_count = 0 }} }}\n\
@@ -572,9 +573,11 @@ mod tests {
         open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, RemoveMode::Kill);
         harness.settle();
         assert!(harness.world.get_entity(gadget).is_err());
-        assert_eq!(harness.log(), ["7 died 1"]);
+        assert_eq!(harness.gadget(group, 1), None);
+        assert!(harness.log().is_empty());
         let records = harness.world.get::<GroupRecords>(group).unwrap();
-        assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+        assert!(records.dead.is_empty());
+        assert!(records.oneoff_dead.is_empty());
     }
 
     #[test]
