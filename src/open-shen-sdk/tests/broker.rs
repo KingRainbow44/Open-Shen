@@ -324,28 +324,28 @@ async fn banning_an_online_account_publishes_account_changed_with_banned() {
     assert_eq!(info.account_id, id.0);
     assert_eq!(info.banned_until_ms, u64::MAX);
     assert_eq!(info.ban_reason, "cheating");
-    let verified = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
-    assert_eq!(verified.retcode, Retcode::ACCOUNT_FREEZE.0);
-    assert_eq!(verified.banned_until_ms, u64::MAX);
-    assert_eq!(verified.ban_reason, "cheating");
+    let revoked = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
+    assert_eq!(revoked.retcode, Retcode::ACCOUNT_FREEZE.0);
+    assert_eq!(
+        (revoked.banned_until_ms, revoked.ban_reason.as_str()),
+        (0, "")
+    );
     let unbanned = sdk.ask(ADMIN, &sdk::ACCOUNT_UNBAN, &account(id)).await;
     assert_eq!(unbanned.account.unwrap().banned_until_ms, 0);
 }
 
 #[tokio::test]
-async fn a_banned_accounts_token_check_carries_the_ban_end_and_reason() {
+async fn only_a_live_combo_of_a_banned_account_learns_the_ban_end_and_reason() {
     let sdk = harness().await;
     let id = sdk.create("lumine").await;
     let combo = sdk.combo(id, "lumine", UnixMillis::now()).await;
     let until_ms = UnixMillis::now().0 + 60_000;
-    let request = BanAccountReq {
-        account_id: id.0,
-        until_ms,
-        reason: "botting".into(),
-        ..BanAccountReq::default()
-    };
-    let banned = sdk.ask(ADMIN, &sdk::ACCOUNT_BAN, &request).await;
-    assert_eq!(banned.retcode, Retcode::SUCC.0);
+    // Written past `Accounts::ban`, so the combo outlives the ban like a revoke that failed.
+    let until = Some(UnixMillis(until_ms));
+    sdk.store
+        .set_account_ban(id, until, "botting")
+        .await
+        .unwrap();
     let verified = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
     assert_eq!(verified.retcode, Retcode::ACCOUNT_FREEZE.0);
     assert_eq!(verified.account, None);
@@ -353,13 +353,18 @@ async fn a_banned_accounts_token_check_carries_the_ban_end_and_reason() {
         (verified.banned_until_ms, verified.ban_reason.as_str()),
         (until_ms, "botting")
     );
+    for guess in ["x", "A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0"] {
+        let guessed = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, guess)).await;
+        assert_eq!(guessed.retcode, Retcode::ACCOUNT_FREEZE.0, "{guess}");
+        assert_eq!(
+            (guessed.banned_until_ms, guessed.ban_reason.as_str()),
+            (0, ""),
+            "{guess}"
+        );
+    }
     sdk.ask(ADMIN, &sdk::ACCOUNT_UNBAN, &account(id)).await;
-    let rejected = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
-    assert_eq!(rejected.retcode, Retcode::TOKEN_ERROR.0);
-    assert_eq!(
-        (rejected.banned_until_ms, rejected.ban_reason.as_str()),
-        (0, "")
-    );
+    let unbanned = sdk.ask(GATE, &sdk::TOKEN_VERIFY, &verify(id, &combo)).await;
+    assert_eq!(unbanned.retcode, Retcode::SUCC.0);
 }
 
 #[tokio::test]

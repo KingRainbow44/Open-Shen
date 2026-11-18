@@ -82,7 +82,7 @@ pub fn retcode(error: &AccountError) -> Option<Retcode> {
         AccountError::Store(_) | AccountError::Hash(_) => return None,
         AccountError::TokenRejected => Retcode::TOKEN_ERROR,
         AccountError::UnknownAccount | AccountError::Deleted => Retcode::ACCOUNT_NOT_EXIST,
-        AccountError::Banned { .. } => Retcode::ACCOUNT_FREEZE,
+        AccountError::Banned { .. } | AccountError::BannedUnproven => Retcode::ACCOUNT_FREEZE,
         _ => Retcode::FAIL,
     };
     Some(code)
