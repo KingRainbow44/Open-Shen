@@ -19,6 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use super::account;
 use super::enter::{LoginInput, enter_world, login_rsp, rebind};
 use super::load::load;
 use super::node::{publish_abort, publish_status, status};
@@ -51,6 +52,8 @@ pub enum LoginError {
     Closed(CloseReason),
     #[error("login timed out")]
     Timeout,
+    #[error("sdk shows the account banned or deleted")]
+    AccountClosed(Retcode),
 }
 
 impl LoginError {
@@ -61,6 +64,7 @@ impl LoginError {
             Self::Decode(_) | Self::DecodeTask | Self::Restore(_) | Self::World(_) => {
                 Some(Retcode::LOGIN_INIT_FAIL)
             }
+            Self::AccountClosed(retcode) => Some(*retcode),
             Self::Superseded(_) | Self::NotHere | Self::Closed(_) | Self::Timeout => None,
         }
     }
@@ -72,6 +76,7 @@ impl LoginError {
             Self::Decode(_) | Self::DecodeTask | Self::Restore(_) | Self::World(_) => "init_fail",
             Self::NotHere | Self::Closed(_) => "closed",
             Self::Timeout => "timeout",
+            Self::AccountClosed(_) => "account_closed",
         }
     }
 }
@@ -150,6 +155,17 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let _locked = before_commit(locked, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
+    let fetched = Box::pin(async { Ok(account::fetch(&env.broker, opened.account).await) });
+    let fetched = before_commit(fetched, &closed, &reason, deadline)
+        .await
+        .map_err(uncommitted)?;
+    if let Some(retcode) = fetched.and_then(|info| account::refusal(&info, env.clock.now())) {
+        return Err(Failure {
+            error: LoginError::AccountClosed(retcode),
+            commit: Commit::Before,
+            req_seq: Some(req_seq),
+        });
+    }
     // Not raced against a close: node's answer, not the session, says which epoch is current.
     commit(&env, uid, opened.epoch, deadline)
         .await
@@ -354,7 +370,7 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
 mod tests {
     use open_shen_data::SealedBlob;
     use open_shen_ecs::prelude::PlayerIndex;
-    use open_shen_transport::proto::{LoadPlayerRsp, LoginCommitRsp};
+    use open_shen_transport::proto::{AccountInfo, LoadPlayerRsp, LoginCommitRsp};
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -385,6 +401,71 @@ mod tests {
             })
         ));
         assert!(harness.env.login.locator.get(Uid(10001)).is_some());
+        harness.shutdown().await;
+    }
+
+    fn standing(banned_until_ms: u64, deleted_at_ms: u64) -> AccountInfo {
+        AccountInfo {
+            account_id: 10001,
+            banned_until_ms,
+            deleted_at_ms,
+            ..AccountInfo::default()
+        }
+    }
+
+    /// Refused with `retcode` and `ServerKick`, aborted at node, never committed or loaded.
+    async fn refused_before_commit(harness: &mut Harness, retcode: Retcode) {
+        let (rsp, seq) = harness.gate.login_rsp(7).await;
+        assert_eq!((rsp.retcode, seq), (retcode.0, 1));
+        assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        let abort = harness.node.next_abort().await;
+        assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
+        let commit = tokio::time::timeout(Duration::from_secs(1), harness.node.next_commit());
+        assert!(commit.await.is_err(), "node was not asked to commit");
+        assert!(harness.env.login.locator.get(Uid(10001)).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_banned_account_is_refused_with_account_freeze_before_the_commit() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        assert_eq!(sdk.answer(standing(u64::MAX, 0)).await, 10001);
+        refused_before_commit(&mut harness, Retcode::ACCOUNT_FREEZE).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_deleted_account_is_refused_with_account_not_exist_before_the_commit() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        sdk.answer(standing(0, 5)).await;
+        refused_before_commit(&mut harness, Retcode::ACCOUNT_NOT_EXIST).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_in_good_standing_logs_in() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        sdk.answer(standing(0, 0)).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, 0);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_login_goes_on_unchecked_when_sdk_does_not_answer() {
+        let mut harness = harness().await;
+        let _sdk = harness.sdk().await;
+        harness.start_login(7, 10001);
+        tokio::time::sleep(account::ACCOUNT_TIMEOUT + Duration::from_secs(1)).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        let (rsp, _) = harness.gate.login_rsp(7).await;
+        assert_eq!(rsp.retcode, 0);
         harness.shutdown().await;
     }
 

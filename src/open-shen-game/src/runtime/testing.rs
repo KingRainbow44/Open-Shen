@@ -11,9 +11,11 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
 use open_shen_resources::ResourcePack;
 use open_shen_transport::catalogue::{self, dbgate};
+use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    CommitOutcome, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
-    PlayerStatus, PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
+    AccountInfo, CommitOutcome, GetAccountReq, GetAccountRsp, LoadPlayerReq, LoadPlayerRsp,
+    LoginAbortNotify, LoginCommitReq, LoginCommitRsp, PlayerStatus, PlayerStatusNotify,
+    SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -24,7 +26,7 @@ use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Request, Scope,
     ServerId, Service, ServiceKind, Subscription,
 };
-use open_shen_types::{ClientSeq, CloseReason, Uid, UnixMillis};
+use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -221,6 +223,42 @@ impl Node {
     }
 }
 
+/// Serves sdk's `account.get` on `bus`, in the global scope sdk runs in.
+pub(crate) struct Sdk {
+    gets: Service<GetAccountReq, GetAccountRsp>,
+}
+
+impl Sdk {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let identity = Identity::new(Scope::Global, ServiceKind::Sdk, GAME).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let sdk = Broker::in_process(bus, identity, &config);
+        let gets = sdk.route(&catalogue::sdk::ACCOUNT_GET);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        Self {
+            gets: sdk.serve(&gets, group).await.unwrap(),
+        }
+    }
+
+    /// Answers the next `account.get` with `account`; returns the requested account id.
+    pub(crate) async fn answer(&mut self, account: AccountInfo) -> u32 {
+        let request = within(self.gets.next()).await.unwrap();
+        let Some(Key::AccountId(id)) = request.message.key else {
+            panic!(
+                "account.get by account id expected, got {:?}",
+                request.message.key
+            );
+        };
+        let reply = GetAccountRsp {
+            retcode: Retcode::SUCC.0,
+            account: Some(account),
+            ..GetAccountRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        id
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum Sent {
     Packet(u32, Packet, u32),
@@ -265,7 +303,7 @@ pub(crate) struct Harness {
     pub dbgate: Dbgate,
     pub gate: Gate,
     _link: Link,
-    _bus: InProcessBus,
+    bus: InProcessBus,
 }
 
 impl Harness {
@@ -289,8 +327,12 @@ impl Harness {
             dbgate,
             gate,
             _link: link,
-            _bus: bus,
+            bus,
         }
+    }
+
+    pub(crate) async fn sdk(&self) -> Sdk {
+        Sdk::serve(&self.bus).await
     }
 
     /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.

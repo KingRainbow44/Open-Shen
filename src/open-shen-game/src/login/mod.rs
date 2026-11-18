@@ -1,5 +1,6 @@
 //! Login: the per-session driver, the online directory, node bookkeeping, kicks and ping.
 
+mod account;
 pub mod burst;
 mod driver;
 mod enter;
