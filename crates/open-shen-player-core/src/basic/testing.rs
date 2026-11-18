@@ -7,12 +7,13 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, InherentProudSkillOpen,
-    ItemTables, MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow, PropGrowCurve,
-    ProudSkillRow, ResourcePack, Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    ItemTables, LevelLockRow, MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow,
+    OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, ResourcePack, Table,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemId, SkillDepotId, SkillId, Uid,
-    UnixMillis,
+    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, MainQuestId,
+    SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
 use super::cond::{self, CondKind};
@@ -100,7 +101,10 @@ fn test_pack() -> ResourcePack {
                 ..Default::default()
             }],
         ),
+        player_levels: Table::from_rows("levels", player_level_rows()).unwrap(),
+        level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
         open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
+        overflow_transforms: Table::from_rows("overflow", vec![exp_overflow_row()]).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -269,6 +273,51 @@ fn weapon_tables() -> WeaponTables {
     }
 }
 
+/// `exp` of levels 1 to 60 in the 7.2 `PlayerLevelExcelConfigData`.
+pub(crate) const PLAYER_EXP_7_2: [u32; 60] = [
+    375, 500, 625, 725, 850, 950, 1075, 1200, 1300, 1425, 1525, 1650, 1775, 1875, 2000, 2375, 2500,
+    2625, 2775, 2825, 3425, 3725, 4000, 4300, 4575, 4875, 5150, 5450, 5725, 6025, 6300, 6600, 6900,
+    7175, 7475, 7750, 8050, 8325, 8625, 10550, 11525, 12475, 13450, 14400, 15350, 16325, 17275,
+    18250, 19200, 26400, 28800, 31200, 33600, 36000, 232350, 258950, 285750, 312825, 340125, 0,
+];
+
+// Not needless: 017 rows gain fields on other branches.
+#[allow(clippy::needless_update)]
+fn player_level_rows() -> Vec<PlayerLevelRow> {
+    (1..=60)
+        .zip(PLAYER_EXP_7_2)
+        .map(|(level, exp)| PlayerLevelRow {
+            level,
+            exp,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// The 7.2 `PlayerLevelLockExcelConfigData`: world level, level cap, unlock level, main quest.
+fn level_lock_rows() -> Vec<LevelLockRow> {
+    [
+        (0, 20, 0, 0),
+        (1, 25, 20, 0),
+        (2, 30, 0, 25001),
+        (3, 35, 30, 0),
+        (4, 40, 0, 25005),
+        (5, 45, 40, 0),
+        (6, 50, 0, 25009),
+        (7, 55, 50, 25011),
+        (8, 60, 55, 0),
+        (9, 60, 58, 25015),
+    ]
+    .into_iter()
+    .map(|(world_level, cap, unlock_level, quest)| LevelLockRow {
+        world_level,
+        player_level_upper_limit: cap,
+        unlock_player_level: unlock_level,
+        unlock_main_quest_id: MainQuestId(quest),
+    })
+    .collect()
+}
+
 /// 7.2 rows 1, 3, 7, 30, 31, 1002 and 1404, and a made-up 9001 the client may open past level 2.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond {
@@ -320,6 +369,18 @@ fn open_state_rows() -> Vec<OpenStateRow> {
             vec![cond(OpenStateCondType::PlayerLevel, 2)],
         ),
     ]
+}
+
+/// The 7.2 adventure exp row: 10 Mora per point past the max.
+fn exp_overflow_row() -> OverflowTransformRow {
+    OverflowTransformRow {
+        transform_id: ItemId(102),
+        transform_base_count: 1,
+        transform_results: vec![ItemCount {
+            item: ItemId(202),
+            count: 10,
+        }],
+    }
 }
 
 /// The 7.2 store limits.

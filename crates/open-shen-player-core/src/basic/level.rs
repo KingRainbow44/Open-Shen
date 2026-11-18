@@ -1,5 +1,33 @@
-use open_shen_resources::{PlayerLevelRow, Table};
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{ActionReasonType, PropChangeReason};
+use open_shen_resources::{LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table};
+use open_shen_types::{ItemCount, ItemId, MainQuestId};
 use tracing::warn;
+
+use super::cond::{self, CondKey, CondKind};
+use super::open_state;
+use super::props::{self, PlayerProp, PropNotify, level, prop, write_prop};
+use crate::event::{PlayerEventKind, emit_player};
+
+/// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
+const PLAYER_EXP_ITEM: ItemId = ItemId(102);
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ExpOutcome {
+    pub old_level: u32,
+    pub new_level: u32,
+    /// The gain minus its spill: what the official result lists as item 102.
+    pub absorbed: u32,
+    /// What the spill converts to; 055's grant hands it out, `add_exp` grants nothing.
+    pub converted: Vec<ItemCount>,
+}
+
+/// The level the player may reach now and the world level that unlocks.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LevelLimits {
+    pub level_cap: u32,
+    pub world_level_limit: u32,
+}
 
 /// One exp gain walked over the level table.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,6 +77,267 @@ pub fn apply_exp(
     }
 }
 
+/// `floor(spilled / transformBaseCount)` times each of the row's results.
+pub fn overflow_items(row: &OverflowTransformRow, spilled: u64) -> Vec<ItemCount> {
+    if row.transform_base_count == 0 {
+        warn!(
+            "the overflow row of {:?} has no base count; its spill is lost",
+            row.transform_id
+        );
+        return Vec::new();
+    }
+    let times = spilled / u64::from(row.transform_base_count);
+    if times == 0 {
+        return Vec::new();
+    }
+    row.transform_results
+        .iter()
+        .map(|result| ItemCount {
+            item: result.item,
+            count: u32::try_from(times.saturating_mul(u64::from(result.count))).unwrap_or(u32::MAX),
+        })
+        .collect()
+}
+
+/// Official `calcWorldLevelLimit`: the level's band, one row higher at its cap once that row holds.
+pub fn level_limits(
+    locks: &Table<LevelLockRow>,
+    level: u32,
+    finished: &dyn Fn(MainQuestId) -> bool,
+) -> LevelLimits {
+    let band_key = |row: &&LevelLockRow| (row.player_level_upper_limit, row.world_level);
+    let band = locks
+        .iter()
+        .filter(|row| row.player_level_upper_limit >= level)
+        .min_by_key(band_key)
+        .or_else(|| locks.iter().max_by_key(band_key));
+    let Some(band) = band else {
+        return LevelLimits {
+            level_cap: 0,
+            world_level_limit: 0,
+        };
+    };
+    let mut world_level_limit = band.world_level;
+    let at_cap = level == band.player_level_upper_limit;
+    let next = locks.get(band.world_level + 1);
+    if at_cap && next.is_some_and(|row| unlocked(row, level, finished)) {
+        world_level_limit += 1;
+    }
+    LevelLimits {
+        level_cap: locks
+            .get(world_level_limit)
+            .map_or(0, |row| row.player_level_upper_limit),
+        world_level_limit,
+    }
+}
+
+fn unlocked(row: &LevelLockRow, level: u32, finished: &dyn Fn(MainQuestId) -> bool) -> bool {
+    let quest = row.unlock_main_quest_id;
+    level >= row.unlock_player_level && (quest.0 == 0 || finished(quest))
+}
+
+/// Official `addExp`: levels past each lifted cap, then rechecks open states and world level.
+pub fn add_exp(
+    world: &mut World,
+    player: Entity,
+    exp: u32,
+    reason: ActionReasonType,
+) -> ExpOutcome {
+    let notify = Notify::Client(PropChangeReason::PLAYER_ADD_EXP);
+    walk(world, player, exp, reason, notify)
+}
+
+/// The `Login` walk with no gain, silent as the official `onLogin` calls `tryLevelUp`.
+pub(crate) fn refresh(world: &mut World, player: Entity) {
+    walk(world, player, 0, ActionReasonType::NONE, Notify::Silent);
+}
+
+/// The walk with no gain a finished main quest needs, so exp kept at a lifted cap levels up.
+pub(crate) fn recheck_limits(world: &mut World, player: Entity) {
+    let notify = Notify::Client(PropChangeReason::NONE);
+    walk(world, player, 0, ActionReasonType::NONE, notify);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Notify {
+    /// The level's reason; the exp reason turns `AVATAR_UPGRADE` once the level moved.
+    Client(PropChangeReason),
+    Silent,
+}
+
+impl Notify {
+    fn props(self) -> PropNotify {
+        match self {
+            Self::Client(_) => PropNotify::Queued,
+            Self::Silent => PropNotify::Silent,
+        }
+    }
+}
+
+fn walk(
+    world: &mut World,
+    player: Entity,
+    gain: u32,
+    reason: ActionReasonType,
+    mut notify: Notify,
+) -> ExpOutcome {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let old_level = level(world, player);
+    let mut outcome = ExpOutcome {
+        old_level,
+        new_level: old_level,
+        absorbed: gain,
+        converted: Vec::new(),
+    };
+    let mut gain = gain;
+    loop {
+        let cap = limits_of(world, player, &tables.level_locks).level_cap;
+        let before = (
+            level(world, player),
+            stored(world, player, PlayerProp::PlayerExp),
+        );
+        if !tables.player_levels.contains(before.0) {
+            warn!(
+                "no player level {} in the table; exp is left as stored",
+                before.0
+            );
+            break;
+        }
+        let step = apply_exp(&tables.player_levels, before.0, before.1, gain, cap);
+        if gain > 0 {
+            let spilled = u32::try_from(step.spilled).unwrap_or(u32::MAX);
+            outcome.absorbed = gain.saturating_sub(spilled);
+            if step.was_at_max && converts(reason) {
+                outcome.converted = tables
+                    .overflow_transforms
+                    .get(PLAYER_EXP_ITEM)
+                    .map(|row| overflow_items(row, step.spilled))
+                    .unwrap_or_default();
+            }
+            gain = 0;
+        }
+        store_step(world, player, before, &step, notify);
+        if step.level != before.0 && notify != Notify::Silent {
+            props::flush_prop_notifies(world, player);
+            open_state::recheck(world, player, CondKind::PlayerLevel);
+        }
+        raise_world_level(world, player, &tables.level_locks, notify.props());
+        if step.level == before.0 {
+            break;
+        }
+        if notify != Notify::Silent {
+            notify = Notify::Client(PropChangeReason::NONE);
+        }
+    }
+    outcome.new_level = level(world, player);
+    if outcome.new_level != old_level {
+        let level_up = PlayerEventKind::LevelUp {
+            old: old_level,
+            new: outcome.new_level,
+        };
+        emit_player(world, player, level_up);
+    }
+    outcome
+}
+
+fn converts(reason: ActionReasonType) -> bool {
+    reason != ActionReasonType::FORGE_RETURN && reason != ActionReasonType::OVERFLOW_TRANSFORM
+}
+
+/// Official `tryLevelUp` order: the level and its reason, then the exp and its reason.
+fn store_step(
+    world: &mut World,
+    player: Entity,
+    (old_level, old_exp): (u32, u32),
+    step: &ExpStep,
+    notify: Notify,
+) {
+    let props = notify.props();
+    write_prop(
+        world,
+        player,
+        PlayerProp::PlayerLevel,
+        i64::from(step.level),
+        props,
+    );
+    write_prop(
+        world,
+        player,
+        PlayerProp::PlayerExp,
+        i64::from(step.exp),
+        props,
+    );
+    let Notify::Client(mut reason) = notify else {
+        return;
+    };
+    if step.level != old_level {
+        let (old, new) = (i64::from(old_level), i64::from(step.level));
+        props::queue_reason(world, player, PlayerProp::PlayerLevel, old, new, reason);
+        reason = PropChangeReason::AVATAR_UPGRADE;
+    }
+    if step.exp != old_exp {
+        let (old, new) = (i64::from(old_exp), i64::from(step.exp));
+        props::queue_reason(world, player, PlayerProp::PlayerExp, old, new, reason);
+    }
+}
+
+/// Official `tryUpgradeWorldLevel`: a risen limit lifts the world level as far, keeping a lowering.
+fn raise_world_level(
+    world: &mut World,
+    player: Entity,
+    locks: &Table<LevelLockRow>,
+    notify: PropNotify,
+) {
+    let limit = limits_of(world, player, locks).world_level_limit;
+    let old_limit = stored(world, player, PlayerProp::WorldLevelLimit);
+    if limit <= old_limit {
+        return;
+    }
+    let old = stored(world, player, PlayerProp::WorldLevel);
+    let new = limit.saturating_sub(old_limit.saturating_sub(old));
+    write_prop(
+        world,
+        player,
+        PlayerProp::WorldLevelLimit,
+        i64::from(limit),
+        notify,
+    );
+    write_prop(
+        world,
+        player,
+        PlayerProp::WorldLevel,
+        i64::from(new),
+        notify,
+    );
+    if new != old {
+        emit_player(
+            world,
+            player,
+            PlayerEventKind::WorldLevelChanged { old, new },
+        );
+    }
+}
+
+fn limits_of(world: &World, player: Entity, locks: &Table<LevelLockRow>) -> LevelLimits {
+    let finished = |quest: MainQuestId| {
+        let kind = CondKind::MainQuestFinished;
+        cond::eval(
+            world,
+            player,
+            CondKey {
+                kind,
+                params: [quest.0, 0],
+            },
+        )
+    };
+    level_limits(locks, level(world, player), &finished)
+}
+
+fn stored(world: &World, player: Entity, prop_id: PlayerProp) -> u32 {
+    u32::try_from(prop(world, player, prop_id).max(0)).unwrap_or(u32::MAX)
+}
+
 /// Exp from level 1 to the start of `level`, the official `total_exp` of its row.
 fn total_exp(table: &Table<PlayerLevelRow>, level: u32) -> u64 {
     table
@@ -60,16 +349,14 @@ fn total_exp(table: &Table<PlayerLevelRow>, level: u32) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{PlayerPropChangeReasonNotify, PlayerPropNotify};
 
-    /// `exp` of levels 1 to 60 in the 7.2 `PlayerLevelExcelConfigData`.
-    const EXP_7_2: [u32; 60] = [
-        375, 500, 625, 725, 850, 950, 1075, 1200, 1300, 1425, 1525, 1650, 1775, 1875, 2000, 2375,
-        2500, 2625, 2775, 2825, 3425, 3725, 4000, 4300, 4575, 4875, 5150, 5450, 5725, 6025, 6300,
-        6600, 6900, 7175, 7475, 7750, 8050, 8325, 8625, 10550, 11525, 12475, 13450, 14400, 15350,
-        16325, 17275, 18250, 19200, 26400, 28800, 31200, 33600, 36000, 232350, 258950, 285750,
-        312825, 340125, 0,
-    ];
+    use super::*;
+    use crate::basic::open_state::OpenStateId;
+    use crate::basic::props::set_prop;
+    use crate::basic::testing::{Harness, PLAYER_EXP_7_2 as EXP_7_2};
+
     const MAX_TOTAL: u32 = 1_880_200;
 
     // Not needless: 017 rows gain fields on another branch.
@@ -164,5 +451,327 @@ mod tests {
         );
         let total_at_59: u32 = EXP_7_2[..58].iter().sum();
         assert_eq!(total_at_59 + 340_125, MAX_TOTAL);
+    }
+
+    fn harness_at(level: u32) -> Harness {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::PlayerLevel,
+            i64::from(level),
+        );
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    fn exp_of(harness: &Harness) -> i64 {
+        prop(&harness.world, harness.player, PlayerProp::PlayerExp)
+    }
+
+    fn world_level_of(harness: &Harness) -> (i64, i64) {
+        let world = &harness.world;
+        (
+            prop(world, harness.player, PlayerProp::WorldLevel),
+            prop(world, harness.player, PlayerProp::WorldLevelLimit),
+        )
+    }
+
+    fn mora(count: u32) -> Vec<ItemCount> {
+        vec![ItemCount {
+            item: ItemId(202),
+            count,
+        }]
+    }
+
+    fn locks() -> Table<LevelLockRow> {
+        let rows = [
+            (0, 20, 0, 0),
+            (1, 25, 20, 0),
+            (2, 30, 0, 25001),
+            (3, 35, 30, 0),
+        ]
+        .into_iter()
+        .map(|(world_level, cap, unlock_level, quest)| LevelLockRow {
+            world_level,
+            player_level_upper_limit: cap,
+            unlock_player_level: unlock_level,
+            unlock_main_quest_id: MainQuestId(quest),
+        })
+        .collect();
+        Table::from_rows("PlayerLevelLockExcelConfigData.json", rows).unwrap()
+    }
+
+    fn limits(level_cap: u32, world_level_limit: u32) -> LevelLimits {
+        LevelLimits {
+            level_cap,
+            world_level_limit,
+        }
+    }
+
+    #[test]
+    fn level_limits_need_both_the_level_and_the_quest() {
+        let locks = locks();
+        let none = |_: MainQuestId| false;
+        let first = |quest: MainQuestId| quest == MainQuestId(25001);
+        assert_eq!(level_limits(&locks, 19, &none), limits(20, 0));
+        assert_eq!(level_limits(&locks, 20, &none), limits(25, 1));
+        assert_eq!(level_limits(&locks, 25, &none), limits(25, 1));
+        assert_eq!(level_limits(&locks, 25, &first), limits(30, 2));
+        assert_eq!(level_limits(&locks, 30, &first), limits(35, 3));
+        assert_eq!(level_limits(&locks, 30, &none), limits(35, 3));
+    }
+
+    #[test]
+    fn overflow_converts_whole_base_counts_only() {
+        let row = OverflowTransformRow {
+            transform_id: PLAYER_EXP_ITEM,
+            transform_base_count: 3,
+            transform_results: mora(10),
+        };
+        assert_eq!(overflow_items(&row, 7), mora(20));
+        assert!(overflow_items(&row, 2).is_empty());
+    }
+
+    #[test]
+    fn an_overflow_row_without_a_base_count_converts_nothing() {
+        let row = OverflowTransformRow {
+            transform_id: PLAYER_EXP_ITEM,
+            transform_base_count: 0,
+            transform_results: mora(10),
+        };
+        assert!(overflow_items(&row, 100).is_empty());
+    }
+
+    #[test]
+    fn an_overflow_past_u32_max_saturates_the_count() {
+        let row = OverflowTransformRow {
+            transform_id: PLAYER_EXP_ITEM,
+            transform_base_count: 1,
+            transform_results: mora(10),
+        };
+        assert_eq!(overflow_items(&row, u64::from(u32::MAX)), mora(u32::MAX));
+    }
+
+    #[test]
+    fn spill_at_the_max_converts_at_ten_mora_per_exp() {
+        let mut harness = harness_at(60);
+        let player = harness.player;
+        let outcome = add_exp(&mut harness.world, player, 100, ActionReasonType::GM);
+        assert_eq!(outcome.converted, mora(1_000));
+        assert_eq!(
+            (outcome.old_level, outcome.new_level, outcome.absorbed),
+            (60, 60, 0)
+        );
+        assert_eq!(exp_of(&harness), 0);
+    }
+
+    #[test]
+    fn a_forge_return_spill_is_not_converted() {
+        let mut harness = harness_at(60);
+        let player = harness.player;
+        let reason = ActionReasonType::FORGE_RETURN;
+        assert!(
+            add_exp(&mut harness.world, player, 100, reason)
+                .converted
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_transform_result_never_transforms_again() {
+        let mut harness = harness_at(60);
+        let player = harness.player;
+        let reason = ActionReasonType::OVERFLOW_TRANSFORM;
+        assert!(
+            add_exp(&mut harness.world, player, 100, reason)
+                .converted
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_level_up_sends_the_prop_and_reason_notifies_and_opens_states() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let outcome = add_exp(&mut harness.world, player, 375 + 10, ActionReasonType::GM);
+        assert_eq!(
+            (outcome.old_level, outcome.new_level, outcome.absorbed),
+            (1, 2, 385)
+        );
+        assert_eq!(exp_of(&harness), 10);
+        harness.settle();
+        let sent = harness.sent();
+        let position = |kind| {
+            sent.iter()
+                .position(|packet| packet.kind() == kind)
+                .unwrap()
+        };
+        assert!(
+            position(MessageKind::PlayerPropNotify) < position(MessageKind::OpenStateChangeNotify)
+        );
+        let props = sent
+            .iter()
+            .find(|packet| packet.kind() == MessageKind::PlayerPropNotify)
+            .map(|packet| PlayerPropNotify::try_from(packet.clone()).unwrap().prop_map)
+            .unwrap();
+        assert_eq!(props[&PlayerProp::PlayerLevel.id()].val, 2);
+        assert_eq!(props[&PlayerProp::PlayerExp.id()].val, 10);
+        let reasons: Vec<_> = sent
+            .iter()
+            .filter(|packet| packet.kind() == MessageKind::PlayerPropChangeReasonNotify)
+            .map(|packet| {
+                let notify = PlayerPropChangeReasonNotify::try_from(packet.clone()).unwrap();
+                (notify.prop_type, notify.reason, notify.cur_value)
+            })
+            .collect();
+        assert_eq!(
+            reasons,
+            [
+                (
+                    PlayerProp::PlayerLevel.id(),
+                    PropChangeReason::PLAYER_ADD_EXP,
+                    2.0
+                ),
+                (
+                    PlayerProp::PlayerExp.id(),
+                    PropChangeReason::AVATAR_UPGRADE,
+                    10.0
+                ),
+            ]
+        );
+        assert!(crate::basic::is_open(
+            &harness.world,
+            player,
+            OpenStateId(30)
+        ));
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::LevelUp { old: 1, new: 2 })
+        );
+    }
+
+    #[test]
+    fn exp_past_a_quest_lock_waits_for_the_quest_then_levels_up_twice() {
+        let mut harness = harness_at(25);
+        let player = harness.player;
+        let gain = EXP_7_2[24] + EXP_7_2[25] + 50;
+        let outcome = add_exp(&mut harness.world, player, gain, ActionReasonType::GM);
+        assert_eq!(outcome.new_level, 25);
+        assert_eq!(exp_of(&harness), i64::from(gain));
+
+        harness.finish_quest(25001);
+        open_state::recheck(&mut harness.world, player, CondKind::MainQuestFinished);
+        assert_eq!(level(&harness.world, player), 27);
+        assert_eq!(exp_of(&harness), 50);
+        assert_eq!(world_level_of(&harness), (2, 2));
+    }
+
+    #[test]
+    fn crossing_level_twenty_lifts_the_cap_and_raises_the_world_level() {
+        let mut harness = harness_at(19);
+        let player = harness.player;
+        let gain = EXP_7_2[18] + EXP_7_2[19] + 1;
+        let outcome = add_exp(&mut harness.world, player, gain, ActionReasonType::GM);
+        assert_eq!(outcome.new_level, 21);
+        assert_eq!(world_level_of(&harness), (1, 1));
+        harness.settle();
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::WorldLevelChanged { old: 0, new: 1 })
+        );
+    }
+
+    #[test]
+    fn login_levels_up_exp_kept_at_a_cap_that_lifted_offline() {
+        let mut harness = harness_at(25);
+        let player = harness.player;
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::PlayerExp,
+            i64::from(EXP_7_2[24]),
+        );
+        harness.settle();
+        harness.sent();
+        harness.finish_quest(25001);
+        harness.login();
+        assert_eq!(level(&harness.world, player), 26);
+        assert_eq!(exp_of(&harness), 0);
+        assert_no_prop_notifies(&mut harness);
+    }
+
+    fn assert_no_prop_notifies(harness: &mut Harness) {
+        let props = [
+            MessageKind::PlayerPropNotify,
+            MessageKind::PlayerPropChangeReasonNotify,
+        ];
+        assert!(
+            !harness
+                .sent()
+                .iter()
+                .any(|packet| props.contains(&packet.kind()))
+        );
+    }
+
+    fn set_world_level(harness: &mut Harness, world_level: i64, limit: i64) {
+        let player = harness.player;
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::WorldLevel,
+            world_level,
+        );
+        set_prop(
+            &mut harness.world,
+            player,
+            PlayerProp::WorldLevelLimit,
+            limit,
+        );
+        harness.settle();
+        harness.sent();
+    }
+
+    #[test]
+    fn a_login_at_rank_forty_five_without_quests_keeps_world_level_five() {
+        let mut harness = harness_at(45);
+        set_world_level(&mut harness, 5, 5);
+        harness.login();
+        assert_eq!(world_level_of(&harness), (5, 5));
+        assert_eq!(level(&harness.world, harness.player), 45);
+    }
+
+    #[test]
+    fn a_login_keeps_a_world_level_lowered_below_its_limit() {
+        let mut harness = harness_at(45);
+        set_world_level(&mut harness, 3, 5);
+        harness.login();
+        assert_eq!(world_level_of(&harness), (3, 5));
+    }
+
+    #[test]
+    fn a_risen_limit_raises_a_lowered_world_level_by_as_much() {
+        let mut harness = harness_at(45);
+        set_world_level(&mut harness, 3, 4);
+        harness.login();
+        assert_eq!(world_level_of(&harness), (4, 5));
+    }
+
+    #[test]
+    fn a_login_with_nothing_to_gain_changes_nothing() {
+        let mut harness = harness_at(5);
+        harness.login();
+        assert_no_prop_notifies(&mut harness);
+        assert_eq!(level(&harness.world, harness.player), 5);
+        assert!(
+            !harness
+                .events()
+                .iter()
+                .any(|kind| matches!(kind, PlayerEventKind::LevelUp { .. }))
+        );
     }
 }

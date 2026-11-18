@@ -114,6 +114,7 @@ fn on_spawned(world: &mut World, player: Entity) {
 }
 
 fn on_login(world: &mut World, player: Entity) {
+    level::refresh(world, player);
     open_state::recheck_all(world, player);
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);

@@ -5,6 +5,7 @@ use open_shen_proto::game::{OpenStateChangeNotify, Retcode, SetOpenStateReq, Set
 use open_shen_resources::{OpenStateCondType, OpenStateRow};
 
 use super::cond::{self, CondKey, CondKind};
+use super::level;
 use crate::event::{PlayerEventKind, emit_player};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -63,6 +64,9 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
 
 /// Opens each closed state whose conds mention `kind` and all hold, one change notify each.
 pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenStateId> {
+    if kind == CondKind::MainQuestFinished {
+        level::recheck_limits(world, player);
+    }
     let opened = openable(world, player, Some(kind));
     for id in &opened {
         set(world, player, *id, 1);

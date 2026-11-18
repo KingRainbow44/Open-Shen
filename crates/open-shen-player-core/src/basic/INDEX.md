@@ -23,9 +23,13 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects`.
-- `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill.
+- `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
+  `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
+  silent `Login` walk.
+  - [ ] **In-game:** at adventure rank 19, gain enough exp to pass rank 20; the rank-up
+    banner shows rank 21 and the paimon menu shows world level 1 without a relog.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
-  hooks (the `Login` open state recheck), `summary` and `ProfileSummary`.
+  hooks (level walk, then open states), `summary` and `ProfileSummary`.
 - `notify.rs`: `notify_all`, the basic login burst.
   - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
     adventure rank and world level.
@@ -52,8 +56,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
-  skill and proud skill rows, three 7.2 weapons, the store limit constants, some 7.2 open state
-  rows, and quest evaluators fed by `finish_quest`.
+  skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level
+  lock, exp overflow and some open state rows, and quest evaluators fed by `finish_quest`.
 - `time.rs`: `Registration`, `register_time`, the `FirstLogin` hook, `set_paused`,
   `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
   - [ ] **In-game:** open the paimon menu alone in your own world; the day clock and the world

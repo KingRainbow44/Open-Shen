@@ -309,12 +309,25 @@ impl StaminaRules {
     }
 }
 
-/// Writes a `Basic` or `Feature` prop, clamped, and queues one `PlayerPropNotify` per settle.
-pub fn set_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64) {
-    write_prop(world, player, prop, value);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PropNotify {
+    Queued,
+    /// For the login walks, whose values the login burst already carries.
+    Silent,
 }
 
-pub(crate) fn write_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64) {
+/// Writes a `Basic` or `Feature` prop, clamped, and queues one `PlayerPropNotify` per settle.
+pub fn set_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64) {
+    write_prop(world, player, prop, value, PropNotify::Queued);
+}
+
+pub(crate) fn write_prop(
+    world: &mut World,
+    player: Entity,
+    prop: PlayerProp,
+    value: i64,
+    notify: PropNotify,
+) {
     if !matches!(prop.owner(), PropOwner::Basic | PropOwner::Feature) {
         warn!("refused to set {prop:?}, which player-core does not store");
         return;
@@ -341,10 +354,12 @@ pub(crate) fn write_prop(world: &mut World, player: Entity, prop: PlayerProp, va
     for (prop, _, new) in &changes {
         props.0.insert(*prop, *new);
     }
-    let mut entity = world.entity_mut(player);
-    let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
-    for (prop, old, _) in &changes {
-        pending.before.entry(*prop).or_insert(*old);
+    if notify == PropNotify::Queued {
+        let mut entity = world.entity_mut(player);
+        let mut pending = entity.entry::<PendingPropNotify>().or_default().into_mut();
+        for (prop, old, _) in &changes {
+            pending.before.entry(*prop).or_insert(*old);
+        }
     }
     for (prop, old, new) in changes {
         after_change(world, player, prop, old, new);
