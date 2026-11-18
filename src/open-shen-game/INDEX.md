@@ -36,8 +36,13 @@ The game server: world tasks, login and save, offline operations.
   refuses the start), `require_main_scene` (no scene 3 layout refuses it too), `member_levels`
   and `group_scripts` (the startup `Vm` with the group and gadget constant tables).
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an
-    anemoculus; the gadget appears as you approach (the group scripts and world-gadget are
-    preset), and the server log has no `no ScriptInputs were preset` warning.
+    anemoculus in a group without monsters; the gadget appears as you approach (the group
+    scripts and world-gadget are preset), and the server log has no `no ScriptInputs were
+    preset` warning. A group with monsters fills only around its `pos` until 017 phase 2 loads
+    the monster rows (030's Task).
+  - [ ] **In-game:** log in, change a gadget near the spawn (open a chest once 032's interact
+    handler exists, or trigger a puzzle), log out, wait for the save, log in again; login
+    completes and the gadget keeps its saved state (group and gadget save parts round trip).
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and
     monsters ahead appear as they come in range (the vision table is preset).
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops

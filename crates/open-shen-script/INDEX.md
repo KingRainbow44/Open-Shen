@@ -35,15 +35,14 @@ unbound name.
 - `src/fns/entity.rs`: `KillEntityByConfigId`, `RemoveEntityByConfigId`, `KillGroupEntity`.
   - [ ] **In-game:** finish the challenge of group 133001047; its `CHALLENGE_SUCCESS` action calls
     `KillGroupEntity` with `GROUP_KILL_MONSTER` and the group's monsters die. Waits on 047's
-    challenges, 048's builders and its quest: the group is `dynamic_load` (058 calling 046's
-    `register_dynamic_group`).
+    challenges, 049's monster builder and its quest: the group is `dynamic_load` (058 calling
+    046's `register_dynamic_group`).
 - `src/fns/group.rs`: Group variables (own and by group), suites, `RefreshGroup`, group timers,
   time axes, `GetContextGroupId`.
   - [ ] **In-game:** walk into region 47012 of group 133001047 (scene 3, near x 1724, z -1525);
     its enter region trigger runs `AddExtraGroupSuite` and the suite 2 gadgets appear. Waits on
-    the region class (046's `RegionMembers` reader, for `GetRegionEntityCount` in its condition),
-    048's builders and its quest: the group is `dynamic_load` (058 calling 046's
-    `register_dynamic_group`).
+    the region class (046's `RegionMembers` reader, for `GetRegionEntityCount` in its condition)
+    and its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
   - [ ] **In-game:** solve an open-world puzzle whose script counts progress in a group variable
     and refreshes to a reward suite (`SetGroupVariableValue`, `RefreshGroup`); the chest appears
     when the last step is done.
