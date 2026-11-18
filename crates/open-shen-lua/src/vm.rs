@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
-use mlua::{Function, HookTriggers, Lua, Table, Value, Variadic, VmState};
+use mlua::{HookTriggers, Lua, Table, Value, Variadic, VmState};
 use open_shen_types::{BlockId, GroupId, MainQuestId, SceneId};
 use serde::Deserialize;
 use tracing::warn;
@@ -60,7 +60,6 @@ pub struct Vm {
     cache: Arc<ScriptCache>,
     chunks: HashMap<ChunkKey, LoadedChunk>,
     env_meta: Table,
-    bind_require: Function,
     budget: Arc<AtomicI64>,
     limits: VmLimits,
 }
@@ -72,12 +71,11 @@ impl Vm {
         limits: VmLimits,
     ) -> Result<Self, LuaError> {
         let budget = Arc::new(AtomicI64::new(0));
-        let build = || -> mlua::Result<(Lua, Table, Function)> {
+        let build = || -> mlua::Result<(Lua, Table)> {
             let lua = sandbox::new_state(sandbox)?;
             let env_meta = lua.create_table()?;
             env_meta.raw_set("__index", lua.globals())?;
             env_meta.raw_set("__metatable", false)?;
-            let bind_require = sandbox::require_binder(&lua, cache.clone())?;
             lua.set_named_registry_value(ENVS_REGISTRY, lua.create_table()?)?;
             let hook_budget = budget.clone();
             let triggers = HookTriggers::new().every_nth_instruction(HOOK_INTERVAL);
@@ -90,9 +88,9 @@ impl Vm {
             })?;
             sandbox::guard_protected_calls(&lua, budget.clone())?;
             lua.set_memory_limit(limits.memory_bytes)?;
-            Ok((lua, env_meta, bind_require))
+            Ok((lua, env_meta))
         };
-        let (lua, env_meta, bind_require) = build().map_err(|error| LuaError::Runtime {
+        let (lua, env_meta) = build().map_err(|error| LuaError::Runtime {
             path: "sandbox".into(),
             message: error.to_string(),
         })?;
@@ -101,7 +99,6 @@ impl Vm {
             cache,
             chunks: HashMap::new(),
             env_meta,
-            bind_require,
             budget,
             limits,
         })
@@ -292,7 +289,7 @@ impl Vm {
             Failure::Syntax(message) | Failure::Other(message) => LuaError::Call {
                 key: key.clone(),
                 function: function.to_owned(),
-                message,
+                message: self.relocate(&chunk.path, message),
             },
         })
     }
@@ -301,7 +298,7 @@ impl Vm {
     fn run(&mut self, path: &str) -> Result<Table, LuaError> {
         let script = self.cache.get(path)?;
         self.reset_budget();
-        let env = sandbox::new_env(&self.lua, &self.env_meta, &self.bind_require)
+        let env = sandbox::new_env(&self.lua, &self.env_meta)
             .map_err(|error| self.load_error(&error, path))?;
         script
             .load(&self.lua, &env)
@@ -350,12 +347,20 @@ impl Vm {
             },
             Failure::Syntax(message) => LuaError::Syntax {
                 path: path.to_owned(),
-                message,
+                message: self.relocate(path, message),
             },
             Failure::Other(message) => LuaError::Runtime {
                 path: path.to_owned(),
-                message,
+                message: self.relocate(path, message),
             },
+        }
+    }
+
+    /// Points a message's chunk lines at the inlined module they came from.
+    fn relocate(&self, path: &str, message: String) -> String {
+        match self.cache.get(path) {
+            Ok(script) => script.lines.relocate(path, &message),
+            Err(_) => message,
         }
     }
 
@@ -622,7 +627,7 @@ end";
         vm.load_chunk(key.clone(), "Gadget/Lift.lua").unwrap();
         let envs: Table = vm.lua().named_registry_value(ENVS_REGISTRY).unwrap();
         let env: Table = envs.get(format!("{key:?}")).unwrap();
-        let on_timer: Function = env.get("OnTimer").unwrap();
+        let on_timer: mlua::Function = env.get("OnTimer").unwrap();
         assert_eq!(on_timer.call::<i64>(()).unwrap(), 3);
 
         vm.unload(&key);

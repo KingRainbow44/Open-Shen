@@ -5,6 +5,7 @@ mod config;
 mod context;
 mod error;
 mod extract;
+mod inline;
 mod sandbox;
 mod vm;
 
