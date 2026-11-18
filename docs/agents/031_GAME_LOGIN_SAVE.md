@@ -1383,4 +1383,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   the game only refuses a ban committed between the token exchange and its login; none run.
 - [11-18-2026] (17:21:19) Review fix: after a kick for a ban, the next login's prompt is sdk's at
   account login or the gate's `ACCOUNT_VEIRFY_ERROR`, since sdk's ban revokes the combo token; the
-  gate's `BLACK_UID` comes only from a region ban or a ban racing the token check (027).
+  gate's `BLACK_UID` comes only from a region ban, or an account ban whose token revoke has not
+  run yet or failed (027).

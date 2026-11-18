@@ -208,12 +208,13 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    never sends; 21 for a ban departs from it by the human answer, a code the client has text
    for. sdk's `Accounts::ban` and `delete` revoke every combo token of the account (023), so a
    token issued before them comes back `TOKEN_ERROR` and is answered 12; `ACCOUNT_FREEZE`, and so
-   21, reaches the gate only for a ban committed between the combo issue and this check, and a
-   region ban (step 3) is the gate's usual 21. sdk's own retcode is logged at `info!`, throttled.
-   A failure reply from sdk itself (broker `Remote`, any `FailStatus`) or one the gate cannot read
-   (`Decode`, `Envelope`) proves sdk was reached and is answered `ACCOUNT_VEIRFY_ERROR` too, like
-   the official sdk `FAIL`; a local broker fault every retry would repeat (`PayloadTooLarge`,
-   `Subject`, `InProcessNeedsBus`) is answered `FAIL` at once (agent). The official gate answers
+   21, reaches the gate only when sdk's ban has written the row but not yet revoked the tokens,
+   or its revoke failed; a region ban (step 3) is the gate's usual 21. sdk's own retcode is
+   logged at `info!`, throttled. A failure reply from sdk itself (broker `Remote`, any
+   `FailStatus`) or one the gate cannot read (`Decode`, `Envelope`) proves sdk was reached and is
+   answered `ACCOUNT_VEIRFY_ERROR` too, like the official sdk `FAIL`; a local broker fault every
+   retry would repeat (`PayloadTooLarge`, `Subject`, `InProcessNeedsBus`) is answered `FAIL` at
+   once (agent). The official gate answers
    `Retcode::TOKEN_PARAM_ERROR` (35) only when a successful check's `is_guest` or `account_type`
    differs from the request (`onAsynCheckCallback`); on an sdk HTTP error the token request goes
    on either way, and when `is_retry_when_http_error` is set the check is also retried in the
@@ -520,7 +521,8 @@ cross-server" asks for.
 
 One key on 026's `[gate]` (`GateConfig`), read into `RoutingDeps` with
 `[gate.limits] token_deadline_ms` and `[gate.kcp] idle_timeout_ms` (together the sdk retry
-window) and `login_deadline_ms`:
+window) and `login_deadline_ms`. An `idle_timeout_ms` of 1000 or less is refused at load,
+since it leaves no sdk retry window and every login would be answered `FAIL`.
 
 ```toml
 [gate]
@@ -926,3 +928,8 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   ban revokes the combo token, so the gate answers it 12; the in-game ban check says so, and 21
   from the gate stays the region ban's. Tests: `only_an_unreached_sdk_is_asked_again`,
   `the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close`; no in-game check run.
+- [11-18-2026] (17:26:36) Second review fixes on `feat/gate-ban-retcodes`: config load refuses
+  `[gate.kcp] idle_timeout_ms` of 1000 or less, which left `sdk_retry_window` at zero and failed
+  every login with sdk up. Token step 2 now says 21 reaches the gate from an account ban only
+  between sdk's ban write and its token revoke, or after a failed revoke. Test: the idle timeout
+  cases in `zero_deadlines_head_limits_bad_frame_counts_and_send_windows_are_refused`.
