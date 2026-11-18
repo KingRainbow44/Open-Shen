@@ -447,9 +447,9 @@ async fn put_setting(shared: Arc<Shared>, request: PutSettingReq) -> Reply<PutSe
     let Some(key) = SettingKey::parse(&request.key) else {
         return Ok(reply(FAIL));
     };
-    let now = UnixMillis::now();
     let settings = &shared.sdk.settings;
     let _writing = shared.setting_writes.lock().await;
+    let now = UnixMillis::now();
     if request.value_json.is_empty() {
         if !settings.delete(&key).await.map_err(internal)? {
             return Ok(reply(SUCC));
