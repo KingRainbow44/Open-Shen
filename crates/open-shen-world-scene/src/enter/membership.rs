@@ -192,11 +192,11 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
             .filter(|(_, owner, in_scene)| owner.0 == uid && in_scene.scene == presence.scene)
             .map(|(entity, _, _)| entity),
     );
+    reset_view(world, player);
     despawn_entities(world, &leaving, vision);
     for avatar in avatars {
         take_off_field(world, avatar, presence.scene);
     }
-    reset_view(world, player);
     world
         .entity_mut(player)
         .remove::<(LoadAnchor, ScenePresence)>();
@@ -312,6 +312,26 @@ mod tests {
         }
         let dungeon_scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
         assert!(team_entity(&harness.world, harness.owner, dungeon_scene).is_some());
+    }
+
+    #[test]
+    fn the_leaving_player_gets_no_disappear_for_its_old_scene() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        crate::enter::begin_transfer(
+            &mut harness.world,
+            owner,
+            dungeon(),
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        harness.clear_sent();
+
+        let vision = harness.world.get::<Entering>(owner).unwrap().vision;
+        leave_scene(&mut harness.world, owner, vision);
+
+        let gone = harness.sent::<open_shen_proto::game::SceneEntityDisappearNotify>();
+        assert!(gone.is_empty(), "{gone:?}");
     }
 
     #[test]
