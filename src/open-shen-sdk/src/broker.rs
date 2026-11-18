@@ -51,7 +51,6 @@ pub struct Sdk {
 struct Shared {
     sdk: Sdk,
     broker: Broker,
-    in_flight: Arc<Semaphore>,
     /// Held from a setting's commit to its publish, so publishes keep the commit order.
     setting_writes: Mutex<()>,
 }
@@ -93,15 +92,17 @@ pub async fn serve(
     let shared = Arc::new(Shared {
         sdk: services,
         broker: broker.clone(),
-        in_flight: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
         setting_writes: Mutex::new(()),
     });
     let mut listeners = Listeners {
         shared,
         shutdown: shutdown.clone(),
         tasks: JoinSet::new(),
+        permits: Arc::new(Semaphore::new(MAX_IN_FLIGHT)),
     };
     listeners.add(&sdk::TOKEN_VERIFY, verify_token).await?;
+    // The rest share a second bound, so writes queued on a lock cannot starve logins.
+    listeners.permits = Arc::new(Semaphore::new(MAX_IN_FLIGHT));
     listeners.add(&sdk::ACCOUNT_GET, get_account).await?;
     listeners.add(&sdk::ACCOUNT_CREATE, create_account).await?;
     listeners
@@ -127,6 +128,8 @@ struct Listeners {
     shared: Arc<Shared>,
     shutdown: CancellationToken,
     tasks: JoinSet<()>,
+    /// Taken by each rpc `add` subscribes from here on.
+    permits: Arc<Semaphore>,
 }
 
 impl Listeners {
@@ -141,7 +144,9 @@ impl Listeners {
         let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
         let service = broker.serve(&broker.route(rpc), delivery).await?;
         let (shared, shutdown) = (self.shared.clone(), self.shutdown.clone());
-        self.tasks.spawn(listen(service, shared, shutdown, handle));
+        let permits = self.permits.clone();
+        self.tasks
+            .spawn(listen(service, shared, permits, shutdown, handle));
         Ok(())
     }
 }
@@ -150,6 +155,7 @@ impl Listeners {
 async fn listen<Q, R, F, Fut>(
     mut service: Service<Q, R>,
     shared: Arc<Shared>,
+    permits: Arc<Semaphore>,
     shutdown: CancellationToken,
     handle: F,
 ) where
@@ -169,7 +175,7 @@ async fn listen<Q, R, F, Fut>(
             request = service.next() => request,
         };
         let Some(request) = request else { break };
-        let permit = shared.in_flight.clone().acquire_owned().await;
+        let permit = permits.clone().acquire_owned().await;
         let permit = permit.expect("the in-flight semaphore is never closed");
         let shared = shared.clone();
         in_flight.spawn(async move {
