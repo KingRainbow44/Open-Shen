@@ -28,4 +28,4 @@ zeroize = { workspace = true }
 base64 = { workspace = true }
 sqlx = { workspace = true, features = ["sqlite", "runtime-tokio", "migrate"] }
 toml = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }

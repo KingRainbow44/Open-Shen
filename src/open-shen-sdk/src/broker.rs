@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use open_shen_data::{AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, DataError};
 use open_shen_protobuf::Message;
@@ -20,6 +21,7 @@ use open_shen_transport::{
 use open_shen_types::{AccountId, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio::task::JoinSet;
+use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
@@ -33,6 +35,8 @@ const SUCC: i32 = Retcode::SUCC.0;
 const FAIL: i32 = Retcode::FAIL.0;
 /// Rpcs answered at once across every subject; past it a flood waits in the broker queue.
 const MAX_IN_FLIGHT: usize = 32;
+/// A hub that went away never takes the queued changes, so shutdown stops waiting for it.
+const DRAIN_FOR: Duration = Duration::from_secs(5);
 /// The store error stays in sdk's log, so a caller never sees a database detail.
 const INTERNAL_TEXT: &str = "sdk internal error";
 
@@ -575,8 +579,14 @@ async fn supervise(
             Some(changed) = changes.recv() => publisher.publish(changed).await,
         }
     }
-    while let Ok(changed) = changes.try_recv() {
-        publisher.publish(changed).await;
+    let drain = async {
+        while let Ok(changed) = changes.try_recv() {
+            publisher.publish(changed).await;
+        }
+    };
+    if timeout(DRAIN_FOR, drain).await.is_err() {
+        let lost = changes.len() + 1;
+        warn!("{lost} account changes not published: the broker took none for {DRAIN_FOR:?}");
     }
     ended
 }
@@ -636,14 +646,14 @@ fn account_info(row: &AccountRow, now: UnixMillis) -> AccountInfo {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use open_shen_bootstrap::ConfigDoc;
     use open_shen_crypto::CryptoError;
     use open_shen_data::{AccountRow, NewAccount, Store};
-    use open_shen_transport::{BrokerConfig, Identity, InProcessBus, Scope, ServerId};
+    use open_shen_transport::hub::serve_hub;
+    use open_shen_transport::{
+        BackendConfig, BrokerConfig, Identity, InProcessBus, Scope, ServerId,
+    };
     use open_shen_types::{AccountId, PermissionSet, UnixMillis};
-    use tokio::time::timeout;
 
     use super::*;
 
@@ -753,5 +763,36 @@ mod tests {
         let banned = next().await;
         assert_eq!(banned.change, proto::AccountChange::BANNED);
         assert_eq!(banned.account.unwrap().banned_until_ms, u64::MAX);
+    }
+
+    #[tokio::test]
+    async fn the_shutdown_drain_gives_up_on_a_hub_that_went_away() {
+        let name = format!("open-shen-sdk-drain-{}.sock", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let text = format!(
+            "kind = \"hub\"\n[hub]\naddress = \"unix:{}\"\nserve = true",
+            path.display()
+        );
+        let config: BrokerConfig = toml::from_str(&text).unwrap();
+        let BackendConfig::Hub { hub } = &config.backend else {
+            unreachable!("built as a hub config");
+        };
+        let running = serve_hub(hub, CancellationToken::new()).await.unwrap();
+        let identity = Identity::new(Scope::Global, ServiceKind::Sdk, ServerId::new(1).unwrap());
+        let server = Broker::connect(&config, identity.unwrap()).await.unwrap();
+        running.stop().await;
+        let (sender, changes) = mpsc::unbounded_channel();
+        // Past the hub client's command buffer, so a publish has to wait for a hub.
+        for _ in 0..3 * 2048 {
+            sender
+                .send((row(None), AccountChange::Permissions))
+                .unwrap();
+        }
+        tokio::time::pause();
+        let shutdown = CancellationToken::new();
+        shutdown.cancel();
+        let supervised = supervise(JoinSet::new(), changes, Publisher::new(&server), shutdown);
+        let ended = timeout(Duration::from_secs(60), supervised).await;
+        ended.expect("the drain waited for the hub").unwrap();
     }
 }
