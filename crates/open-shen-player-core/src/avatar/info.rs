@@ -52,16 +52,12 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     })
 }
 
-/// Avatars whose id the pack no longer has stay saved but are left out.
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
-    let data = &world.resource::<GameData>().0;
-    let avatars = &data.avatar().avatars;
     let avatar_list = world
         .get::<Roster>(player)
         .into_iter()
-        .flat_map(|roster| roster.0.iter())
-        .filter(|(avatar_id, _)| avatars.contains(**avatar_id))
-        .filter_map(|(_, avatar)| avatar_info(world, *avatar))
+        .flat_map(|roster| roster.0.values())
+        .filter_map(|avatar| avatar_info(world, *avatar))
         .collect();
     let mut notify = AvatarDataNotify {
         avatar_list,
@@ -121,9 +117,13 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::ActionReasonType;
 
+    use open_shen_protobuf::Message;
+    use open_shen_types::AvatarId;
+
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
     use crate::basic::testing::{Harness, NOW, OTHER_AVATAR};
+    use crate::proto::AvatarCompBin;
 
     fn obtain_other(harness: &mut Harness) -> Entity {
         let player = harness.player;
@@ -178,17 +178,22 @@ mod tests {
     fn an_avatar_missing_from_the_pack_is_kept_and_hidden() {
         let mut harness = Harness::spawned();
         let avatar = obtain_other(&mut harness);
-        let player = harness.player;
         let unknown = Avatar {
-            avatar_id: open_shen_types::AvatarId(42),
+            avatar_id: AvatarId(42),
         };
         harness.world.entity_mut(avatar).insert(unknown);
         let envelope = harness.snapshot();
 
-        let restored = Harness::restored(&envelope, NOW, false);
-        assert_eq!(count(&restored.world, restored.player), 1);
+        let mut restored = Harness::restored(&envelope, NOW, false);
+        assert_eq!(count(&restored.world, restored.player), 0);
+        assert_eq!(by_id(&restored.world, restored.player, AvatarId(42)), None);
         let data = avatar_data_notify(&restored.world, restored.player);
         assert!(data.avatar_list.is_empty());
-        assert_eq!(count(&harness.world, player), 1);
+
+        let resaved = restored.snapshot();
+        let blob = &resaved.components[crate::avatar::AVATARS.tag];
+        let bin = AvatarCompBin::decode(&blob.data).unwrap();
+        let ids: Vec<_> = bin.avatars.iter().map(|avatar| avatar.avatar_id).collect();
+        assert_eq!(ids, [42]);
     }
 }

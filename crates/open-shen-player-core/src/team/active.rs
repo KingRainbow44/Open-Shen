@@ -4,6 +4,7 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 use super::Teams;
+use crate::avatar;
 
 /// The field team, empty before the born avatar exists.
 pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity> {
@@ -23,7 +24,7 @@ pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotif
         .iter()
         .map(|(id, preset)| {
             let team = AvatarTeam {
-                avatar_guid_list: preset.avatars.iter().map(|guid| guid.0).collect(),
+                avatar_guid_list: shown_guids(world, player, &preset.avatars),
                 ..Default::default()
             };
             (id.0, team)
@@ -36,6 +37,14 @@ pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotif
         .map_or(0, |guid| guid.0.0);
 }
 
+fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {
+    guids
+        .iter()
+        .filter(|guid| avatar::by_guid(world, player, **guid).is_some())
+        .map(|guid| guid.0)
+        .collect()
+}
+
 /// Writes `ActiveTeam` from the selected preset; an equal team is not rewritten.
 pub(crate) fn write_active(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
@@ -46,11 +55,7 @@ pub(crate) fn write_active(world: &mut World, player: Entity) {
         .get(&teams.current)
         .cloned()
         .unwrap_or_default();
-    let resolve = |guid: Guid| {
-        world
-            .get_resource::<GuidIndex>()
-            .and_then(|index| index.get(guid))
-    };
+    let resolve = |guid: Guid| avatar::by_guid(world, player, guid);
     let avatars: Vec<Entity> = preset
         .avatars
         .iter()
@@ -117,6 +122,8 @@ fn is_avatar_of(world: &World, player: Entity, guid: Guid) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ActionReasonType;
+
+    use open_shen_types::AvatarId;
 
     use super::*;
     use crate::avatar::{self, AddNotify, by_id, obtain};
@@ -189,28 +196,58 @@ mod tests {
     fn the_preset_last_current_is_the_active_current() {
         let mut harness = Harness::spawned();
         born(&mut harness);
+        obtain_into_first_team(&mut harness, OTHER_AVATAR);
+        let player = harness.player;
+        let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars.len(), 2);
+        assert_eq!(active.current, other);
+    }
+
+    fn obtain_into_first_team(harness: &mut Harness, avatar_id: AvatarId) -> Guid {
         let player = harness.player;
         let reason = ActionReasonType::ADD_AVATAR;
         let outcome = obtain(
             &mut harness.world,
             player,
-            OTHER_AVATAR,
+            avatar_id,
             reason,
             AddNotify::Skip,
         );
-        let avatar::ObtainOutcome::Created { guid: other } = outcome else {
+        let avatar::ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
         let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
         let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
-        first.avatars.push(other);
-        first.last_current = Some(other);
+        first.avatars.push(guid);
+        first.last_current = Some(guid);
         write_active(&mut harness.world, player);
+        guid
+    }
 
-        let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
-        let active = harness.world.get::<ActiveTeam>(player).unwrap();
-        assert_eq!(active.avatars.len(), 2);
-        assert_eq!(active.current, other);
+    #[test]
+    fn an_avatar_missing_from_the_pack_is_kept_in_the_team_but_not_shown() {
+        let mut harness = Harness::spawned();
+        let traveler_guid = born(&mut harness);
+        let other_guid = obtain_into_first_team(&mut harness, OTHER_AVATAR);
+        let other = by_id(&harness.world, harness.player, OTHER_AVATAR).unwrap();
+        let unknown = Avatar {
+            avatar_id: AvatarId(42),
+        };
+        harness.world.entity_mut(other).insert(unknown);
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let (world, player) = (&restored.world, restored.player);
+        let first = &world.get::<Teams>(player).unwrap().presets[&TeamId::FIRST];
+        assert_eq!(first.avatars, [traveler_guid, other_guid]);
+        let traveler = by_id(world, player, AETHER).unwrap();
+        let active = world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars, [traveler]);
+        assert_eq!(active.current, traveler);
+        let data = avatar::avatar_data_notify(world, player);
+        let first = &data.avatar_team_map[&TeamId::FIRST.0];
+        assert_eq!(first.avatar_guid_list, [traveler_guid.0]);
     }
 
     #[test]

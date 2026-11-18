@@ -7,7 +7,8 @@ mod persist;
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{AvatarId, SkillDepotId, UnixMillis};
+use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
+use tracing::warn;
 
 pub use info::{avatar_data_notify, avatar_info, notify_all};
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
@@ -27,12 +28,19 @@ pub struct AvatarDepots {
     pub current: SkillDepotId,
 }
 
-/// Player entity, runtime only: every formal avatar by id, rebuilt on `Spawned`.
+/// Player entity, runtime only: formal avatars the pack knows, by id, rebuilt on `Spawned`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Roster(BTreeMap<AvatarId, Entity>);
 
 pub fn by_id(world: &World, player: Entity, avatar_id: AvatarId) -> Option<Entity> {
     world.get::<Roster>(player)?.0.get(&avatar_id).copied()
+}
+
+/// `None` for another player's avatar or one `Roster` hides.
+pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
+    let avatar = world.get_resource::<GuidIndex>()?.get(guid)?;
+    let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
+    by_id(world, player, avatar_id).filter(|found| *found == avatar)
 }
 
 /// Formal avatars; 0 means the born screen has not been passed yet.
@@ -48,20 +56,70 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.login_notify(LoginRank(500), notify_all);
 }
 
+/// Ids the pack lacks stay saved but hidden.
 fn on_spawned(world: &mut World, player: Entity) {
-    let children: Vec<Entity> = world
-        .get::<Children>(player)
-        .map(|children| children.iter().copied().collect())
-        .unwrap_or_default();
+    let data = world.resource::<GameData>().0.clone();
+    let loaded = loaded_avatars(world, player);
     let mut roster = Roster::default();
-    for child in children {
-        let Some(avatar) = world.get::<Avatar>(child) else {
+    for (guid, avatar_id, avatar) in loaded {
+        if !data.avatar().avatars.contains(avatar_id) {
+            warn!("avatar {guid} has id {}, which the pack lacks", avatar_id.0);
             continue;
-        };
-        if world.get::<AvatarCore>(child).is_some() {
-            roster.0.insert(avatar.avatar_id, child);
-            info::write_scene_info(world, child);
         }
+        roster.0.insert(avatar_id, avatar);
+        info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);
+}
+
+fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)> {
+    let Some(children) = world.get::<Children>(player) else {
+        return Vec::new();
+    };
+    let mut loaded = Vec::new();
+    for child in children.iter().copied() {
+        let object = world.entity(child);
+        let (Some(avatar), Some(guid), true) = (
+            object.get::<Avatar>(),
+            object.get::<ObjectGuid>(),
+            object.contains::<AvatarCore>(),
+        ) else {
+            continue;
+        };
+        loaded.push((guid.0, avatar.avatar_id, child));
+    }
+    loaded
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ActionReasonType;
+
+    use super::*;
+    use crate::basic::testing::{AETHER, Harness, UID};
+
+    #[test]
+    fn by_guid_finds_only_this_player_s_shown_avatars() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let outcome = obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let ObtainOutcome::Created { guid } = outcome else {
+            panic!("no avatar: {outcome:?}");
+        };
+        let aether = by_id(&harness.world, player, AETHER);
+        assert_eq!(by_guid(&harness.world, player, guid), aether);
+        assert_eq!(by_guid(&harness.world, player, Guid::new(UID, 9)), None);
+
+        let other = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                open_shen_types::Uid(10002),
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        assert_eq!(by_guid(&harness.world, other, guid), None);
+    }
 }
