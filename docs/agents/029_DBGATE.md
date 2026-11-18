@@ -188,7 +188,11 @@ enum SaveResult {
 }
 
 message GetPlayerUidReq { uint32 account_id = 1; }
-message GetPlayerUidRsp { int32 retcode = 1; uint32 uid = 2; bool created = 3; }
+message GetPlayerUidRsp {
+  int32 retcode = 1; uint32 uid = 2; bool created = 3;
+  uint64 banned_until_ms = 4;      // set with BLACK_UID, u64::MAX: permanent
+  string ban_reason = 5;           // set with BLACK_UID
+}
 
 message BlockData { uint32 block_id = 1; uint32 data_version = 2; bytes blob = 3; }
 
@@ -466,8 +470,10 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   `None`, `allocate_uid(account, config.first_uid, now)` and
   `created = true`. Idempotent: the store returns the existing uid on a race (014). The row's
   standing decides the retcode: an active ban (`banned_until > now`) is `BLACK_UID` with the uid
-  left 0, a set `deleted_at` is `ACCOUNT_NOT_EXIST` (agent: no 7.2 retcode for a deleted player is
-  known); the gate copies either into `GetPlayerTokenRsp` (027). Register rate limits from the
+  left 0 and the ban's `banned_until_ms` (`BAN_PERMANENT` as `u64::MAX`) and `ban_reason`, which
+  the gate sends with its 21 (human answer 027#ban-details, `convert::uid_rsp`), a set
+  `deleted_at` is `ACCOUNT_NOT_EXIST` (agent: no 7.2 retcode for a deleted player is known); the
+  gate copies either into `GetPlayerTokenRsp` (027). Register rate limits from the
   official handler are not in scope.
 - **Bans and deletion.** `ban` writes `set_uid_ban(uid, Some(until), reason)`, `unban` clears it.
   `delete` writes `mark_player_deleted(uid, now, now + delete_grace)` (`delete_grace_secs`
@@ -737,7 +743,8 @@ Unit tests:
   `an_offline_op_payload_over_64_kib_is_invalid`,
   `a_block_listed_twice_in_one_save_is_invalid`, `wire_milliseconds_become_store_seconds`,
   `a_delete_over_the_id_limit_is_invalid`, `a_dead_seq_above_upto_is_invalid`,
-  `a_dead_reason_over_1024_bytes_is_invalid`.
+  `a_dead_reason_over_1024_bytes_is_invalid`,
+  `a_uid_ban_answers_black_uid_with_its_end_and_reason`.
 - `lanes.rs`: `the_same_uid_always_maps_to_the_same_lane`,
   `jobs_for_one_uid_run_in_submit_order` (paused time, a slow first job),
   `a_full_lane_refuses_without_awaiting`, `drain_finishes_queued_jobs_before_returning`.
@@ -803,8 +810,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   different areas), log out, restart dbgate and game, log in; all three chests stay opened.
 - [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
   through both (log lines from each), log out and in; progress from the last minute is there.
-- [ ] **In-game:** region-ban a uid through the admin CLI, log in with its account; the client
-  shows the black-uid prompt. Unban it; login works.
+- [ ] **In-game:** region-ban a uid through the admin CLI with a reason, log in with its account;
+  the client shows the black-uid prompt with the ban's end date and reason. Unban it; login
+  works.
 - [ ] **In-game:** delete a player through the admin CLI, try to log in (refused), reactivate it
   and log in; the avatar spawns where it stood.
 - [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,
@@ -917,3 +925,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `MAX_BLOCK_PAGE` (30) blocks under the 10 MiB default, and fails against the old 8 MiB. The
   "load route" wording now says the raise is the broker's one cap for every route. No new
   in-game checks.
+- [11-18-2026] (18:17:57) From human answer 027#ban-details: `GetPlayerUidRsp` gains
+  `banned_until_ms` (`u64::MAX` permanent) and `ban_reason` with `BLACK_UID`;
+  `UidOutcome::Banned` carries the row's end and reason, and `convert::uid_rsp` builds the reply.
+  Built on `feat/gate-ban-details`. Test: `a_uid_ban_answers_black_uid_with_its_end_and_reason`,
+  and `a_banned_uid_is_answered_black_uid` checks the outcome's end and reason. The region ban
+  in-game check now expects the end date and reason on the prompt, unticked.

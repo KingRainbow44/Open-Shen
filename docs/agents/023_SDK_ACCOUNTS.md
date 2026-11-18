@@ -698,6 +698,8 @@ message VerifyTokenReq {      // G.sdk.token.verify, gate -> sdk
 message VerifyTokenRsp {
   int32 retcode = 1;          // SUCC, TOKEN_ERROR, ACCOUNT_NOT_EXIST, ACCOUNT_FREEZE
   AccountInfo account = 2;    // set on SUCC
+  uint64 banned_until_ms = 3; // set with ACCOUNT_FREEZE, u64::MAX: permanent
+  string ban_reason = 4;      // set with ACCOUNT_FREEZE
 }
 
 message GetAccountReq {       // G.sdk.account.get, game and admin -> sdk
@@ -857,8 +859,9 @@ text only in a `reason` field (011, human):
 
 The game caches each online player's `PermissionSet` from `GetAccountRsp` at login and replaces it
 on `AccountChangedNotify` (a cached fact; `034_GAME_COMMANDS` owns the cache), and kicks on
-`BANNED` or `DELETED` (`031_GAME_LOGIN_SAVE`). The gate needs only
-`VerifyTokenRsp.account` (`027_GATE_ROUTING`).
+`BANNED` or `DELETED` (`031_GAME_LOGIN_SAVE`). The gate needs only `VerifyTokenRsp.account`,
+and on `ACCOUNT_FREEZE` the ban's `banned_until_ms` and `ban_reason`, which it sends with its 21
+(`027_GATE_ROUTING`, human answer 027#ban-details).
 
 Each account write that publishes (permissions, replace, ban, delete) queues its change with the
 row it committed, and unban and reactivate take the same lock, so one sdk instance publishes its
@@ -1160,6 +1163,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `banning_and_deleting_revoke_authkeys`
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze`
 - `a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing`
+- `a_banned_accounts_token_check_carries_the_ban_end_and_reason`
 - `banning_an_online_account_publishes_account_changed_with_banned`
 - `a_deleted_account_is_refused_and_reactivation_restores_it`
 - `the_purge_removes_accounts_past_the_grace_period`
@@ -1220,7 +1224,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   account frozen message and stays on the login screen.
 - [ ] **In-game:** ban an account through the admin CLI while its client waits on the door screen
   with a combo token, then enter; the gate answers `BLACK_UID` and the client shows its black-uid
-  prompt; record the end time and text the prompt shows (027 open question 5).
+  prompt with the ban's end date and reason.
 - [ ] **In-game:** ban an account through the admin CLI while it is in the world; the client is
   disconnected within a second and cannot log in again.
 - [ ] **In-game:** delete an account through the admin CLI, try to log in (refused), reactivate it
@@ -1499,3 +1503,9 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   broker tests ask as game. Seen failing first: the new accounts test and four broker tests
   (`ACCOUNT_FREEZE` and `ACCOUNT_NOT_EXIST` after a ban and delete, game refused on both
   permission rpcs). One new in-game check on `src/accounts/mod.rs`, unticked.
+- [11-18-2026] (18:17:57) From human answer 027#ban-details: `VerifyTokenRsp` gains
+  `banned_until_ms` (`u64::MAX` permanent) and `ban_reason`, filled from `AccountError::Banned`
+  on an `ACCOUNT_FREEZE` reply, for the gate's 21. Built on `feat/gate-ban-details`. Test:
+  `a_banned_accounts_token_check_carries_the_ban_end_and_reason`, and the online ban broker test
+  checks the permanent end. The door screen ban in-game check now expects the end date and reason
+  on the prompt, unticked.
