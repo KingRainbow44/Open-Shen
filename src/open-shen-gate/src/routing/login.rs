@@ -326,6 +326,7 @@ mod tests {
     use crate::routing::testing::{
         GAME, Harness, UID, after_token, answer, broker, deps, game_listener, login, next_event,
     };
+    use crate::session::DriverCmd;
 
     const EPOCH: u64 = 77;
 
@@ -512,7 +513,7 @@ mod tests {
         assert_eq!(seqs, [3, 4, 5]);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn packets_before_the_login_are_dropped() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
@@ -532,7 +533,7 @@ mod tests {
         };
         assert_eq!(kind, MessageKind::PlayerLoginReq);
         let ping_reached =
-            tokio::time::timeout(std::time::Duration::from_millis(100), game.rx.recv()).await;
+            tokio::time::timeout(std::time::Duration::from_secs(1), game.rx.recv()).await;
         assert!(ping_reached.is_err());
     }
 
@@ -682,17 +683,21 @@ mod tests {
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn login_deadline_closes_with_login_unfinished() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
         assert_eq!(harness.routing.deadline(), None);
         after_token(&mut harness);
-        assert_eq!(
-            harness.routing.on_deadline(),
-            Some(CloseReason::LoginUnfinished)
-        );
+        let (_inbox, mut commands, task) = harness.spawn();
+        tokio::time::advance(std::time::Duration::from_secs(29)).await;
+        assert!(!task.is_finished());
+        task.await.unwrap();
+        let Ok(DriverCmd::Close { reason, .. }) = commands.try_recv() else {
+            panic!("no close at the login deadline");
+        };
+        assert_eq!(reason, CloseReason::LoginUnfinished);
     }
 
     #[tokio::test]

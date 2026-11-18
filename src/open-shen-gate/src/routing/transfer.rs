@@ -150,6 +150,7 @@ mod tests {
         next_event,
     };
     use crate::routing::{CachedLogin, Phase, TunnelInput};
+    use crate::session::{DriverCmd, SessionInput};
 
     const HOST: u32 = 20_002;
 
@@ -368,7 +369,7 @@ mod tests {
         assert!(told.is_err(), "the game was told {told:?}");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn transfer_to_the_same_game_reuses_its_tunnel() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
@@ -386,7 +387,7 @@ mod tests {
         ));
         let (_, replay) = replayed_login(&mut game).await;
         assert!(replay.is_transfer);
-        let another = tokio::time::timeout(Duration::from_millis(100), listener.accept()).await;
+        let another = tokio::time::timeout(Duration::from_secs(1), listener.accept()).await;
         assert!(
             another.is_err(),
             "a second tunnel was opened to the same game"
@@ -446,19 +447,26 @@ mod tests {
         assert_eq!(harness.step().await, Some(CloseReason::TransferFailed));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn transfer_deadline_closes_with_transfer_failed() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
+        let still_online = |_| (LoginOutcome::STILL_ONLINE_ELSEWHERE, GAME);
+        let (requests, _node) = node(&bus, still_online).await;
+        let mut listener = game_listener(&bus, GAME).await;
         let mut harness = Harness::new(&deps);
-        harness.routing.phase = Phase::Transferring {
-            target: to_player(HOST).target.unwrap(),
+        let _game = routed(&bus, &mut harness, &mut listener).await;
+        let (inbox, mut commands, task) = harness.spawn();
+        let started = tokio::time::Instant::now();
+        let transfer = TunnelInput::Transfer(to_player(HOST));
+        inbox.send(SessionInput::Tunnel(transfer)).await.unwrap();
+        task.await.unwrap();
+        assert!(started.elapsed() >= TRANSFER_DEADLINE);
+        assert!(requests.lock().unwrap().len() > 2);
+        let Ok(DriverCmd::Close { reason, .. }) = commands.try_recv() else {
+            panic!("no close at the transfer deadline");
         };
-        harness.routing.deadline = Some(tokio::time::Instant::now());
-        assert_eq!(
-            harness.routing.on_deadline(),
-            Some(CloseReason::TransferFailed)
-        );
+        assert_eq!(reason, CloseReason::TransferFailed);
     }
 
     #[tokio::test]

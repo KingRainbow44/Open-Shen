@@ -374,7 +374,7 @@ pub(crate) mod testing {
     use crate::config::LimitsConfig;
     use crate::session::cipher::Cipher;
     use crate::session::testing::{REGION, keys, region_pad, shared};
-    use crate::session::{DriverCmd, SessionCore};
+    use crate::session::{DriverCmd, SessionCore, SessionInput, SessionTask};
     use crate::table::SessionTable;
 
     pub const UID: u32 = 10_001;
@@ -522,6 +522,20 @@ pub(crate) mod testing {
 
         pub fn handle(&self) -> &SessionHandle {
             &self.core.handle
+        }
+
+        /// Runs the session task over this session; its inbox, the driver's end and the task.
+        pub fn spawn(
+            self,
+        ) -> (
+            mpsc::Sender<SessionInput>,
+            mpsc::Receiver<DriverCmd>,
+            JoinHandle<()>,
+        ) {
+            let (inbox, receiver) = mpsc::channel(8);
+            let task = SessionTask::new(self.core, receiver, self.routing);
+            let task = tokio::spawn(task.run(CancellationToken::new()));
+            (inbox, self.commands, task)
         }
 
         pub fn client(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
