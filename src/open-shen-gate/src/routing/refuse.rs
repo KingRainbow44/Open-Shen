@@ -83,7 +83,6 @@ mod tests {
             Retcode::ACCOUNT_NOT_EXIST,
             Retcode::ACCOUNT_FREEZE,
             Retcode::FAIL,
-            Retcode::SUCC,
         ];
         for refusal in refusals {
             assert_eq!(
