@@ -194,16 +194,28 @@ mod tests {
     }
 
     #[test]
-    fn scene_layouts_copy_the_scene_config_and_skip_a_broken_script() {
-        let scripts = vec![
+    fn scene_layouts_copy_the_scene_config_and_skip_broken_scripts() {
+        let broken: [(u32, &[u8]); 4] = [
+            (5, b"scene_config = "),
+            (6, b"error(\"boom\")"),
+            (7, b"while true do end"),
+            (8, b"blocks = {}\nblock_rects = {}\n"),
+        ];
+        let mut scripts = vec![
             ("Scene/3/scene3.lua".to_owned(), SCENE_3.as_bytes().to_vec()),
-            ("Scene/5/scene5.lua".to_owned(), b"scene_config = ".to_vec()),
             (
                 "Scene/3/scene3_block3001.lua".to_owned(),
                 b"groups = ".to_vec(),
             ),
         ];
-        let layouts = scene_layouts(scripts, VmLimits::default());
+        for (id, source) in broken {
+            scripts.push((format!("Scene/{id}/scene{id}.lua"), source.to_vec()));
+        }
+        let limits = VmLimits {
+            instructions_per_call: 100_000,
+            ..VmLimits::default()
+        };
+        let layouts = scene_layouts(scripts, limits);
         let expected = SceneLayout {
             begin: Vec2::new(-8704.0, -6656.0),
             size: Vec2::new(16384.0, 16384.0),
