@@ -108,7 +108,7 @@ fn world_rows(
         world_player_info(world).into(),
         world_data.into(),
     ];
-    // A home world does not hold the visitor's big-world scenes, so it has no list to send.
+    // Official sends the visitor's own list in a home too; that needs its big world's unlocks.
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
         rows.push(world_scene_info_list(world).into());
     }
