@@ -500,22 +500,65 @@ async fn a_deleted_player_is_answered_account_not_exist_until_reactivated() {
 }
 
 #[tokio::test]
-async fn a_reactivate_once_the_grace_has_ended_leaves_the_player_deleted() {
+async fn a_reactivate_once_the_grace_has_ended_is_refused_and_leaves_the_player_deleted() {
     let store = store().await;
     let uid = uid_for(&store, 1).await;
     ops::delete_player(&store, uid, NOW, Duration::from_secs(60))
         .await
         .unwrap();
     let ended = UnixMillis(NOW.0 + 60_000);
-    let row = ops::reactivate_player(&store, uid, ended)
-        .await
-        .unwrap()
-        .unwrap();
+    let refused = ops::reactivate_player(&store, uid, ended).await.unwrap();
+    assert_eq!(refused, None);
+    let row = store.uid_row(uid).await.unwrap().unwrap();
     assert_eq!((row.deleted_at, row.purge_after), (Some(NOW), Some(ended)));
     let outcome = ops::player_uid(&store, AccountId(1), FIRST, ended)
         .await
         .unwrap();
     assert_eq!(outcome, UidOutcome::Deleted);
+}
+
+/// Stands in for a purge committing between the grace check and the reactivate's update.
+const PURGE_BEFORE_REACTIVATE: &str = "CREATE TRIGGER purge_first \
+    BEFORE UPDATE OF deleted_at ON player_uid WHEN NEW.deleted_at IS NULL BEGIN \
+    UPDATE player_uid SET purge_after = NULL WHERE uid = OLD.uid; SELECT RAISE(IGNORE); END";
+
+#[tokio::test]
+async fn a_reactivate_that_loses_to_the_purge_is_refused() {
+    let path = std::env::temp_dir().join(format!("open-shen-dbgate-ops-{}.db", std::process::id()));
+    let url = format!("sqlite://{}", path.display());
+    let config = DatabaseConfig {
+        url: url.clone(),
+        ..DatabaseConfig::default()
+    };
+    let store = Store::connect(&config).await.unwrap();
+    let uid = uid_for(&store, 1).await;
+    ops::delete_player(&store, uid, NOW, Duration::from_secs(60))
+        .await
+        .unwrap();
+    let pool = sqlx::SqlitePool::connect(&url).await.unwrap();
+    sqlx::raw_sql(PURGE_BEFORE_REACTIVATE)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let refused = ops::reactivate_player(&store, uid, NOW).await.unwrap();
+    pool.close().await;
+    store.close().await;
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+    assert_eq!(refused, None);
+}
+
+#[tokio::test]
+async fn reactivating_a_player_that_is_not_deleted_answers_its_standing() {
+    let store = store().await;
+    let uid = uid_for(&store, 1).await;
+    let row = ops::reactivate_player(&store, uid, NOW)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((row.deleted_at, row.purge_after), (None, None));
 }
 
 #[tokio::test]
@@ -546,11 +589,10 @@ async fn a_deleted_player_is_purged_after_the_grace_and_keeps_its_uid() {
         .await
         .unwrap();
     assert_eq!(outcome, UidOutcome::Deleted);
-    let back = ops::reactivate_player(&store, uid, NOW)
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(back.deleted_at.is_some());
+    let refused = ops::reactivate_player(&store, uid, NOW).await.unwrap();
+    assert_eq!(refused, None);
+    let row = store.uid_row(uid).await.unwrap().unwrap();
+    assert!(row.deleted_at.is_some());
     assert_eq!(uid_for(&store, 2).await, Uid(uid.0 + 1));
 }
 

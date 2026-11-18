@@ -8,12 +8,13 @@ use open_shen_dbgate::{DbgateConfig, run};
 use open_shen_transport::catalogue::dbgate;
 use open_shen_transport::proto::{
     AppendOfflineOpReq, BlockData, FindPlayerRsp, GetPlayerUidReq, LoadBlocksReq, LoadPlayerReq,
-    SaveBlocksReq, SavePlayerReq, SaveResult,
+    SaveBlocksReq, SavePlayerReq, SaveResult, TrimOfflineOpsReq,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, FailStatus, Identity, InProcessBus, Region, Rpc,
     Scope, ServerId, ServiceKind,
 };
+use open_shen_types::Retcode;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -212,4 +213,37 @@ async fn two_dbgate_instances_split_requests_and_never_regress_a_save() {
     shutdown.cancel();
     first.await.unwrap().unwrap();
     second.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trim_past_the_last_issued_seq_is_answered_fail() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let served = start(&bus, 1, &db, &shutdown);
+    let client = broker(&bus, ServiceKind::Game, 1);
+    until_served(&client).await;
+
+    let trim = TrimOfflineOpsReq {
+        uid: 100_000_000,
+        upto_seq: 1,
+        ..TrimOfflineOpsReq::default()
+    };
+    let route = client.route(&dbgate::OFFLINE_OP_TRIM);
+    // `offline_op.trim` is subscribed after `player.uid`, which is all `until_served` waits for.
+    let subscribed = async {
+        loop {
+            match client.request(&route, &trim, &Context::default()).await {
+                Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
+                reply => break reply.unwrap(),
+            }
+        }
+    };
+    let reply = tokio::time::timeout(Duration::from_secs(10), subscribed)
+        .await
+        .expect("`offline_op.trim` is served");
+    assert_eq!(
+        (reply.retcode, reply.removed, reply.parked),
+        (Retcode::FAIL.0, 0, 0)
+    );
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
 }

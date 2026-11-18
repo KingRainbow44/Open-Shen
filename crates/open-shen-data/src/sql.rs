@@ -6,6 +6,7 @@ use std::num::NonZeroU64;
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 use sqlx::migrate::{Migrate, Migrator};
 use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type};
+use tracing::warn;
 
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
@@ -152,6 +153,10 @@ const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op \
     FROM (SELECT COALESCE(MAX(seq), 0) AS live, COUNT(*) AS pending, \
     COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
     FROM offline_op WHERE uid = $1) AS queue WHERE pending < $5 RETURNING seq";
+const LAST_ISSUED_OFFLINE_OP: &str = "SELECT CASE WHEN live > trimmed THEN live ELSE trimmed END \
+    AS issued FROM (SELECT COALESCE(MAX(seq), 0) AS live, \
+    COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
+    FROM offline_op WHERE uid = $1) AS queue";
 const OFFLINE_OP_BY_REQUEST: &str = "SELECT seq FROM offline_op WHERE uid = $1 AND request_id = $2";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
@@ -661,26 +666,43 @@ where
         let mut purged = Vec::with_capacity(due.len());
         for row in &due {
             let uid: i64 = row.try_get(0)?;
-            for statement in [MARK_PURGED, TRIM_OFFLINE_OPS] {
-                sqlx::query(statement)
-                    .bind(uid)
-                    .bind(i64::MAX)
-                    .execute(&self.pool)
-                    .await?;
-            }
-            for statement in DELETE_PLAYER_DATA {
-                sqlx::query(statement).bind(uid).execute(&self.pool).await?;
-            }
-            let finished = sqlx::query(FINISH_PLAYER_PURGE)
-                .bind(uid)
-                .bind(sql_millis(now))
-                .fetch_optional(&self.pool)
-                .await?;
-            if finished.is_some() {
-                purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?));
+            // Due rows come oldest first: one uid that always fails would block every later one.
+            match self.purge_player(uid, now).await {
+                Ok(true) => purged.push(Uid(read_u32("player_uid", uid, "uid", uid)?)),
+                Ok(false) => {}
+                Err(error) => warn!("purge of uid {uid} failed, retried next run: {error}"),
             }
         }
         Ok(purged)
+    }
+
+    async fn purge_player(&self, uid: i64, now: UnixMillis) -> Result<bool, DataError> {
+        let mut purge = self.pool.begin().await?;
+        for statement in [MARK_PURGED, TRIM_OFFLINE_OPS] {
+            sqlx::query(statement)
+                .bind(uid)
+                .bind(i64::MAX)
+                .execute(&mut *purge)
+                .await?;
+        }
+        for statement in DELETE_PLAYER_DATA {
+            sqlx::query(statement)
+                .bind(uid)
+                .execute(&mut *purge)
+                .await?;
+        }
+        let finished = sqlx::query(FINISH_PLAYER_PURGE)
+            .bind(uid)
+            .bind(sql_millis(now))
+            .fetch_optional(&mut *purge)
+            .await?;
+        // A reactivate or another instance's purge got there first: undo every delete.
+        if finished.is_none() {
+            purge.rollback().await?;
+            return Ok(false);
+        }
+        purge.commit().await?;
+        Ok(true)
     }
 
     pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError> {
@@ -944,6 +966,10 @@ where
         dead: &[(OfflineOpSeq, &str)],
         now: UnixMillis,
     ) -> Result<(u64, u64), DataError> {
+        let issued = self.last_issued_offline_op(uid).await?;
+        if upto > issued {
+            return Err(DataError::TrimPastIssued { uid, upto, issued });
+        }
         let mut parked = 0;
         for &(seq, reason) in dead {
             let row = sqlx::query(PARK_LIVE_OFFLINE_OP)
@@ -967,6 +993,17 @@ where
             .fetch_all(&self.pool)
             .await?;
         Ok((removed.len() as u64, parked))
+    }
+
+    /// Issued seqs only grow, so a trim checked against this stays valid without a lock.
+    async fn last_issued_offline_op(&self, uid: Uid) -> Result<OfflineOpSeq, DataError> {
+        let row = sqlx::query(LAST_ISSUED_OFFLINE_OP)
+            .bind(i64::from(uid.0))
+            .fetch_one(&self.pool)
+            .await?;
+        Columns::new(&row, "offline_op", uid)
+            .u64("issued")
+            .map(OfflineOpSeq)
     }
 
     pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError> {

@@ -43,7 +43,7 @@ collections (not planned; their requests get empty answers here).
   and its retcode mapping (the mapping is this plan's, table below), `SocialPushNotify`
   (`FriendAsked`, `FriendAdded`, `FriendRemoved`, `ChatReceived`), `ChatKey`, `ChatBody`; the
   cache name `feature_social::SocialCache` is 036's.
-- 014_DATA_STORAGE open question 1: uids below `dbgate.first_uid` (100000000) are reserved.
+- 014_DATA_STORAGE uid allocation: uids below `dbgate.first_uid` (100000000) are reserved.
 - 003_TYPES: `Uid`, `AvatarId`, `ItemId`, `UnixMillis`, `Retcode`.
 - Base messages: `FriendBrief`, `SocialDetail`, `ChatInfo`, `SocialShowAvatarInfo`,
   `FriendOnlineState`, `DealAddFriendResultType` (Starlight-Protocol `cmd_social.proto`,
