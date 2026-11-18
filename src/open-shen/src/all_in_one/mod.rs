@@ -254,8 +254,11 @@ fn force_settings(doc: &mut ConfigDoc) -> Result<(), ConfigError> {
     }
     if doc.has("game") {
         let listen = doc.set("game.tunnel.listen", MEM_TUNNEL)?;
-        if listen.is_some_and(|listen| listen.as_str() != Some(MEM_TUNNEL)) {
-            warn!("game.tunnel.listen is ignored: the all-in-one serves tunnels in memory");
+        let advertise = doc.remove("game.tunnel.advertise")?;
+        if listen.is_some_and(|listen| listen.as_str() != Some(MEM_TUNNEL)) || advertise.is_some() {
+            warn!(
+                "game.tunnel.listen and advertise are ignored: the all-in-one serves tunnels in memory"
+            );
         }
     }
     Ok(())
@@ -441,13 +444,14 @@ mod tests {
     fn all_in_one_forces_the_in_process_broker_and_the_mem_tunnel() {
         let mut forced = doc(
             "[broker]\nkind = \"hub\"\n[broker.hub]\naddress = \"tcp:127.0.0.1:4222\"\n\
-             [game.tunnel]\nlisten = \"tcp:0.0.0.0:22301\"\n",
+             [game.tunnel]\nlisten = \"tcp:0.0.0.0:22301\"\nadvertise = \"tcp:game:22301\"\n",
         );
         force_settings(&mut forced).unwrap();
         let common = CommonConfig::from_doc(&forced).unwrap();
         assert!(matches!(common.broker.backend, BackendConfig::InProcess));
         let tunnel: toml::Table = forced.section("game.tunnel").unwrap();
         assert_eq!(tunnel["listen"].as_str(), Some("mem"));
+        assert!(!forced.has("game.tunnel.advertise"));
 
         let mut bare = doc("");
         force_settings(&mut bare).unwrap();
