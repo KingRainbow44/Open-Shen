@@ -1076,3 +1076,6 @@ None.
   so there is no official value; it is a candidate if the 7.2 talents page check fails. Design
   text above: step 3 keeps reason `ADD_AVATAR`, and the proud skill id rule follows
   `findProudSkillId`.
+- [11-18-2026] (14:19:57) From 032 on `feat/game-avatar-entity-props`: the game seam now reads
+  `AvatarCore.level` and `props::fight_prop_map` for the field avatar's `SceneEntityInfo`
+  (`prop_list` and `fight_prop_list`), the same totals `avatar_info` sends; no player-core change.

@@ -1259,3 +1259,14 @@ None.
   replaces the 13:29:18 rule that only scene 3 refused; all 2340 meta scripts of the 7.2 pack
   build. Official also iterates every `SceneExcelConfigData` scene and fails on a missing script
   file; here only a missing scene 3 refuses.
+- [11-18-2026] (14:19:57) Pulled forward from 042 on `feat/game-avatar-entity-props`, so the M1
+  field avatar reaches the 7.2 client with its HP, max HP and level: `avatar.rs` registers an
+  `InfoHooks::entity` hook, `avatar_entity_props(&World, Entity, &mut SceneEntityInfo)`, which on
+  an entity with player-core's `AvatarCore` sets `prop_list` to the one `PROP_LEVEL` (4001) pair
+  and `fight_prop_list` to player-core's `fight_prop_map(PropSources)` in prop order, as official
+  `Creature::toClient` (`appendIntPropValue(PROP_LEVEL)`, then `getFightPropValueList` without the
+  ability layer); Grasscutter's `EntityAvatar.toProto` sends the same two lists. Any other entity
+  is left alone. A unit test covers the two lists and the non-avatar case; the client showing them
+  is an in-game check. No weapon hook: the field weapon has no `SceneEntityInfo` of its own, only
+  `SceneAvatarInfo.weapon`. This is a read-only snapshot with `CUR_HP` at `MAX_HP`; 042 owns live
+  fight props and replaces this hook when world-combat lands.

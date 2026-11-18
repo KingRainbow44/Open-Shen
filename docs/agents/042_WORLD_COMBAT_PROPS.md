@@ -760,3 +760,12 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (14:19:57) Pulled forward by 032 on `feat/game-avatar-entity-props`: the game
+  seam's `avatar.rs` registers an `InfoHooks::entity` hook that fills the field avatar's
+  `SceneEntityInfo.prop_list` (`PROP_LEVEL` only) and `fight_prop_list` from 056's
+  `fight_prop_map(PropSources)`, so the M1 avatar appears with HP, max HP and level. It is a
+  read-only snapshot with `CUR_HP` at `MAX_HP`; this plan later owns live fight props, and
+  `fight_prop_pairs` replaces that hook's list once world-combat exists.
