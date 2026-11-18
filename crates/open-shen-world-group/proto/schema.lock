@@ -1,0 +1,24 @@
+# open_shen.world_group; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message GroupIdList
+  field 1 groups uint32 repeated
+message GroupStateCompBin
+  field 1 suite uint32 implicit
+  field 2 target_suite uint32 implicit
+  field 3 extra_suites uint32 repeated
+  field 4 variables map<string,int64> repeated
+  field 5 dead MemberRef repeated
+  field 6 oneoff_dead OneoffRecord repeated
+  field 7 opened_chests uint32 repeated
+  field 8 gather_refresh_ms map<uint32,fixed64> repeated
+  field 9 trigger_counts map<uint32,uint32> repeated
+  field 10 last_refresh_ms fixed64 implicit
+  field 11 revise_level uint32 implicit
+  reserved 12
+message MemberRef
+  field 1 kind uint32 implicit
+  field 2 config_id uint32 implicit
+message OneoffRecord
+  field 1 member MemberRef implicit
+  field 2 version uint32 implicit
+message SceneGroupsCompBin
+  field 1 dead_groups map<uint32,GroupIdList> repeated

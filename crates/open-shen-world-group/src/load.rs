@@ -1,0 +1,1027 @@
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+use std::time::Duration;
+
+use bevy_ecs::query::QueryState;
+use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{ChunkKey, ScriptEvent};
+use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
+use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
+use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::SceneEnterDone;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
+use open_shen_world_scene::time::game_minutes;
+use tracing::{debug, error};
+
+use crate::consts::EventType;
+use crate::dynamic::{DynamicGroups, take_target};
+use crate::error::GroupError;
+use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
+use crate::group::{
+    Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
+};
+use crate::persist::{BlockStore, DeadGroups, GroupSeeds, InstanceSeeds};
+use crate::records::GroupRecords;
+use crate::scripts::{SceneGroups, SceneScripts};
+use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
+use crate::suite::{SuiteState, create, refresh_suite_index};
+use crate::tide::MonsterTides;
+use crate::timer::cancel_group_timers;
+use crate::trigger::TriggerTable;
+use crate::variable::Variables;
+use crate::vm::{ScriptVm, lua_running, with_vm};
+
+const HOURS_PER_DAY: u64 = 24;
+const MINUTES_PER_HOUR: u64 = 60;
+
+/// `[game.groups]`.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct GroupLoadConfig {
+    pub unload_delay: Duration,
+    pub max_unloads_per_pass: u32,
+    pub pass_every: Duration,
+    /// Stands in for `VISION_LEVEL_HALF_REMOTE` until recovered.
+    pub half_remote_level: VisionLevel,
+}
+
+impl Default for GroupLoadConfig {
+    fn default() -> Self {
+        Self {
+            unload_delay: Duration::from_secs(10),
+            max_unloads_per_pass: 50,
+            pass_every: Duration::from_secs(1),
+            half_remote_level: VisionLevel::Normal,
+        }
+    }
+}
+
+/// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
+#[derive(Resource, Debug, Default)]
+pub struct GroupReload(pub(crate) HashMap<Entity, SceneReload>);
+
+#[derive(Debug, Default)]
+pub struct SceneReload {
+    pub last_pos: BTreeMap<Uid, Vec2>,
+    pub requested: bool,
+    pub wanted: BTreeSet<GroupId>,
+    pub unload_at: BTreeMap<GroupId, UnixMillis>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnloadReason {
+    OutOfRange,
+    Replaced,
+    Unregistered,
+    Dead,
+}
+
+#[derive(Debug)]
+pub(crate) struct FinishUnload(pub Entity);
+
+impl Event for FinishUnload {}
+
+/// Private: a reload asked for while a Lua call ran.
+#[derive(Debug)]
+pub(crate) struct ReloadScene(pub Entity);
+
+impl Event for ReloadScene {}
+
+type MovedAnchor = (&'static PlayerUid, &'static LoadAnchor);
+
+/// Tick system, `Phase::World`, after `update_sight` (official `onPlayerEyePosChange`).
+pub fn load_around_anchors(
+    world: &mut World,
+    moved: &mut QueryState<MovedAnchor, Changed<LoadAnchor>>,
+) {
+    let mut reload: BTreeSet<Entity> = drop_departed_anchors(world);
+    let moved: Vec<(Uid, LoadAnchor)> = moved
+        .iter(world)
+        .map(|(uid, anchor)| (uid.0, *anchor))
+        .collect();
+    for (uid, anchor) in moved {
+        let Some(groups) = scene_groups(world, anchor.scene) else {
+            continue;
+        };
+        let pos = Vec2::new(anchor.pos.x, anchor.pos.z);
+        let mut reloads = world.resource_mut::<GroupReload>();
+        let record = reloads.0.entry(anchor.scene).or_default();
+        let moved_cell = record
+            .last_pos
+            .get(&uid)
+            .is_none_or(|last| groups.load_mesh.coordinate_changed(*last, pos));
+        if moved_cell || record.requested {
+            record.last_pos.insert(uid, pos);
+            reload.insert(anchor.scene);
+        }
+    }
+    for scene in reload {
+        reload_scene(world, scene);
+    }
+}
+
+/// Players whose anchor left a scene drop out of its reload record.
+fn drop_departed_anchors(world: &mut World) -> BTreeSet<Entity> {
+    let anchors: HashMap<Uid, Entity> = {
+        let mut query = world.query::<(&PlayerUid, &LoadAnchor)>();
+        query
+            .iter(world)
+            .map(|(uid, anchor)| (uid.0, anchor.scene))
+            .collect()
+    };
+    let mut changed = BTreeSet::new();
+    for (scene, record) in &mut world.resource_mut::<GroupReload>().0 {
+        let before = record.last_pos.len();
+        record
+            .last_pos
+            .retain(|uid, _| anchors.get(uid) == Some(scene));
+        if record.last_pos.len() != before {
+            changed.insert(*scene);
+        }
+    }
+    changed
+}
+
+/// Deferred to a signal while a Lua call runs.
+pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
+    if lua_running(world) {
+        emit(world, ReloadScene(scene));
+        return;
+    }
+    reload_now(world, scene);
+}
+
+/// Official `GroupsReplacementMgr::doReload`.
+fn reload_now(world: &mut World, scene: Entity) {
+    let Some(groups) = scene_groups(world, scene) else {
+        return;
+    };
+    let positions: Vec<Vec2> = {
+        let mut reloads = world.resource_mut::<GroupReload>();
+        let record = reloads.0.entry(scene).or_default();
+        record.requested = false;
+        record.last_pos.values().copied().collect()
+    };
+    let mut candidates = BTreeSet::new();
+    for pos in positions {
+        candidates.extend(groups.load_mesh.groups_at(pos));
+    }
+    let loaded: BTreeSet<GroupId> = world
+        .resource::<GroupIndex>()
+        .of_scene(scene)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let valid: BTreeSet<GroupId> = candidates
+        .into_iter()
+        .filter(|id| is_valid(world, &groups, *id))
+        .collect();
+    let wanted: BTreeSet<GroupId> = valid
+        .iter()
+        .copied()
+        .filter(|id| !is_replaced(&groups, *id, &valid, &loaded))
+        .collect();
+    if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
+        record.wanted = wanted.clone();
+    }
+    for id in wanted.difference(&loaded) {
+        let origin = match groups.entries.get(id) {
+            Some((_, entry)) if entry.dynamic_load => GroupOrigin::Dynamic,
+            _ => GroupOrigin::Block,
+        };
+        match load_group(world, scene, *id, origin) {
+            Ok(group) => unload_replaced(world, scene, &groups, group),
+            Err(error) => debug!("group {id} not loaded: {error}"),
+        }
+    }
+}
+
+pub(crate) fn on_reload_scene(world: &mut World, reload: &ReloadScene) {
+    if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&reload.0) {
+        record.requested = true;
+    }
+    reload_now(world, reload.0);
+}
+
+/// Official `SceneBlockGroupComp::isGroupValid`; a `dynamic_load` group skips the later rules.
+pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool {
+    let Some((_, entry)) = groups.entries.get(&id) else {
+        return false;
+    };
+    let scene_id = groups.scene.scene;
+    if is_dead(world, scene_id, id) {
+        return false;
+    }
+    if entry.dynamic_load {
+        return world.resource::<DynamicGroups>().holds(scene_id, id);
+    }
+    if !entry.life_cycle.is_empty() {
+        let hour = game_minutes(world) / MINUTES_PER_HOUR % HOURS_PER_DAY;
+        let alive = entry
+            .life_cycle
+            .iter()
+            .any(|(from, to)| (u64::from(*from)..u64::from(*to)).contains(&hour));
+        if !alive {
+            return false;
+        }
+    }
+    // No weather source yet; loading would show the wrong weather's content.
+    if !entry.weathers.is_empty() {
+        return false;
+    }
+    // No player holds a group vision type until vision type sets exist.
+    if entry.is_load_by_vision_type && entry.vision_type.is_some_and(|vision| vision != 0) {
+        return false;
+    }
+    entry.activity_id.is_none()
+}
+
+fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: GroupId) -> bool {
+    let owner = world.resource::<WorldOwner>().uid;
+    world
+        .resource::<PlayerIndex>()
+        .get(owner)
+        .and_then(|player| world.get::<DeadGroups>(player))
+        .is_some_and(|dead| dead.contains(scene_id, id))
+}
+
+/// Replaced while a replacing group is loaded or about to be.
+fn is_replaced(
+    groups: &SceneGroups,
+    id: GroupId,
+    valid: &BTreeSet<GroupId>,
+    loaded: &BTreeSet<GroupId>,
+) -> bool {
+    groups
+        .replaced_by
+        .get(&id)
+        .into_iter()
+        .flatten()
+        .any(|new| loaded.contains(new) || valid.contains(new))
+}
+
+fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group: Entity) {
+    let Some(new) = world.get::<Group>(group).map(|held| held.key.group) else {
+        return;
+    };
+    let Some(olds) = groups.replaces.get(&new) else {
+        return;
+    };
+    let index = world.resource::<GroupIndex>();
+    let loaded: Vec<(GroupId, Entity)> = olds
+        .iter()
+        .filter_map(|old| {
+            index
+                .get(GroupKey { scene, group: *old })
+                .map(|e| (*old, e))
+        })
+        .collect();
+    if loaded.is_empty() {
+        return;
+    }
+    for (_, old) in &loaded {
+        unload_group(world, *old, UnloadReason::Replaced);
+    }
+    let replaced = GroupsReplaced {
+        scene_id: groups.scene.scene,
+        new,
+        old: loaded.into_iter().map(|(id, _)| id).collect(),
+    };
+    emit(world, replaced);
+}
+
+pub(crate) fn scene_groups(world: &World, scene: Entity) -> Option<Arc<SceneGroups>> {
+    let scene_id = world.get::<SceneRoot>(scene)?.id;
+    world
+        .get_resource::<SceneScripts>()?
+        .0
+        .get(&scene_id)
+        .cloned()
+}
+
+/// Official `Group::init` order: spawn, restore, suite, variables, create, `GROUP_LOAD`.
+pub fn load_group(
+    world: &mut World,
+    scene: Entity,
+    group_id: GroupId,
+    origin: GroupOrigin,
+) -> Result<Entity, GroupError> {
+    let key = GroupKey {
+        scene,
+        group: group_id,
+    };
+    if let Some(loaded) = world.resource::<GroupIndex>().get(key) {
+        return Ok(loaded);
+    }
+    let groups = scene_groups(world, scene).ok_or(GroupError::NotAGroup(scene))?;
+    let scene_id = groups.scene.scene;
+    let scene_kind = world
+        .get::<SceneRoot>(scene)
+        .ok_or(GroupError::NotAGroup(scene))?
+        .kind;
+    let (block, entry) = groups
+        .entries
+        .get(&group_id)
+        .cloned()
+        .ok_or(GroupError::NoScript(group_id, scene_id))?;
+    let script = with_vm(world, |vm| vm.load_group(scene_id, group_id))?
+        .map_err(|error| GroupError::Lua(group_id, error))?;
+    warn_without_builders(world);
+    let group = world
+        .spawn((
+            Group {
+                key,
+                scene_id,
+                scene_kind,
+                block,
+                script: script.clone(),
+                entry,
+                life: GroupLife::Active,
+                handling: Handling::Running,
+                origin,
+            },
+            SuiteState::default(),
+            TriggerTable::default(),
+            Variables::default(),
+            GroupRecords::default(),
+            GroupMembers::default(),
+            GroupViewers::default(),
+            MonsterTides::default(),
+        ))
+        .id();
+    let envelope = saved_envelope(world, scene, &groups, group_id);
+    let registry = world.resource::<RegistryRef>().0.clone();
+    if let Err(error) = restore_into(
+        world,
+        registry.persist(),
+        group,
+        PersistScope::Group,
+        &envelope,
+    ) {
+        error!("group {group_id}: save not restored, group not loaded: {error}");
+        world.despawn(group);
+        return Err(error.into());
+    }
+    pick_load_suite(world, group);
+    if let Some(mut variables) = world.get_mut::<Variables>(group) {
+        variables.fill_defaults(&script);
+    }
+    let state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
+    create(world, group, state.main);
+    for extra in &state.extra {
+        create(world, group, *extra);
+    }
+    let loaded = GroupEvent::new(
+        EventType::GroupLoad,
+        GroupTarget::Group(group),
+        ScriptEvent::default(),
+    );
+    raise(world, loaded);
+    notify_suite(world, group);
+    Ok(group)
+}
+
+/// A stored suite stays; none stored (or a target) picks by `refresh_suite_index`.
+fn pick_load_suite(world: &mut World, group: Entity) {
+    let Some(held) = world.get::<Group>(group) else {
+        return;
+    };
+    let script = held.script.clone();
+    let version = held
+        .entry
+        .replaceable
+        .map_or(0, |replaceable| replaceable.version);
+    let (scene_id, group_id) = (held.scene_id, held.key.group);
+    let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
+    if let Some(target) = take_target(world, scene_id, group_id) {
+        state.target = target;
+    }
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.expire_oneoff(version);
+    }
+    if state.main != 0 && state.target == 0 {
+        return;
+    }
+    let mut rng = world.resource_mut::<WorldRng>();
+    state.main = refresh_suite_index(&script, &mut state, 0, &mut rng);
+    if let Some(mut held) = world.get_mut::<SuiteState>(group) {
+        *held = state;
+    }
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.dead.clear();
+    }
+}
+
+fn saved_envelope(
+    world: &World,
+    scene: Entity,
+    groups: &SceneGroups,
+    group_id: GroupId,
+) -> SaveEnvelope {
+    let seeded = world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| keeps_seeds(root.kind));
+    if seeded {
+        return world
+            .get::<InstanceSeeds>(scene)
+            .and_then(|seeds| seeds.0.0.get(&group_id).cloned())
+            .unwrap_or_default();
+    }
+    let Some((block, _)) = groups.entries.get(&group_id) else {
+        return SaveEnvelope::default();
+    };
+    world
+        .resource::<BlockStore>()
+        .group(*block, group_id)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Will-unload runs before anything goes; the rest waits for events already queued.
+pub fn unload_group(world: &mut World, group: Entity, reason: UnloadReason) -> bool {
+    let Some(mut held) = world.get_mut::<Group>(group) else {
+        return false;
+    };
+    if held.life == GroupLife::Unloading {
+        return false;
+    }
+    held.life = GroupLife::Unloading;
+    debug!("group {} unloading: {reason:?}", held.key.group);
+    let will_unload = GroupEvent::new(
+        EventType::GroupWillUnload,
+        GroupTarget::Group(group),
+        ScriptEvent::default(),
+    );
+    handle_now(world, will_unload);
+    cancel_group_timers(world, group);
+    emit(world, FinishUnload(group));
+    true
+}
+
+pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
+    let group = finish.0;
+    let Some(held) = world.get::<Group>(group) else {
+        return;
+    };
+    let (key, scene_id, block) = (held.key, held.scene_id, held.block);
+    let has_npcs = !held.script.npcs.is_empty();
+    if let Err(error) = store_group(world, group, block) {
+        error!("group {}: save on unload failed: {error}", key.group);
+    }
+    let members: Vec<Entity> = world
+        .get::<GroupMembers>(group)
+        .map(|members| members.0.values().copied().collect())
+        .unwrap_or_default();
+    for member in members {
+        remove_member(world, member, RemoveMode::Silent);
+    }
+    let viewers = active_viewers(world, key.scene);
+    if has_npcs && !viewers.is_empty() {
+        let notify = GroupUnloadNotify {
+            group_list: vec![key.group.0],
+            ..GroupUnloadNotify::default()
+        };
+        send(world, Recipient::Players(viewers), notify);
+    }
+    if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&key.scene) {
+        record.unload_at.remove(&key.group);
+    }
+    world.despawn(group);
+    drop_unused_chunk(world, key.group);
+    debug!("group {} of scene {scene_id} unloaded", key.group);
+    if wanted_again(world, key, scene_id) {
+        reload_scene(world, key.scene);
+    }
+}
+
+/// Checks made while it was unloading counted it as loaded, so nothing else reloads it.
+fn wanted_again(world: &World, key: GroupKey, scene_id: SceneId) -> bool {
+    let replaces = scene_groups(world, key.scene)
+        .is_some_and(|groups| groups.replaces.contains_key(&key.group));
+    let wanted = world
+        .resource::<GroupReload>()
+        .0
+        .get(&key.scene)
+        .is_some_and(|record| record.wanted.contains(&key.group));
+    replaces || wanted || world.resource::<DynamicGroups>().holds(scene_id, key.group)
+}
+
+fn drop_unused_chunk(world: &mut World, group: GroupId) {
+    if world.resource::<GroupIndex>().any_with_id(group) {
+        return;
+    }
+    if let Some(mut vm) = world.get_resource_mut::<ScriptVm>() {
+        vm.0.unload(&ChunkKey::Group(group));
+    }
+}
+
+/// Groups of a despawned scene go without Lua or notify; only a block scene's are saved.
+fn drop_orphans(world: &mut World) {
+    let orphans: Vec<(Entity, GroupId, BlockId)> = {
+        let mut query = world.query::<(Entity, &Group)>();
+        query
+            .iter(world)
+            .filter(|(_, group)| world.get::<SceneRoot>(group.key.scene).is_none())
+            .map(|(entity, group)| (entity, group.key.group, group.block))
+            .collect()
+    };
+    for (group, group_id, block) in orphans {
+        if let Err(error) = store_group(world, group, block) {
+            error!("group {group_id}: save with its despawned scene failed: {error}");
+        }
+        cancel_group_timers(world, group);
+        world.despawn(group);
+        drop_unused_chunk(world, group_id);
+        debug!("group {group_id} dropped with its despawned scene");
+    }
+    world.resource_scope(|world, mut reloads: Mut<GroupReload>| {
+        reloads
+            .0
+            .retain(|scene, _| world.get::<SceneRoot>(*scene).is_some());
+    });
+}
+
+/// Official `saveGroupToBin`: dungeon and home scenes keep no block data, the rest blocks.
+pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
+    matches!(
+        kind,
+        SceneKind::Dungeon | SceneKind::HomeWorld | SceneKind::HomeRoom
+    )
+}
+
+/// Home saves only into seeds 052 attached (official home `saveGroupToBin` is a no-op).
+pub(crate) fn store_group(
+    world: &mut World,
+    group: Entity,
+    block: BlockId,
+) -> Result<(), GroupError> {
+    let registry = world.resource::<RegistryRef>().0.clone();
+    if needs_save(world, registry.persist(), group) == SaveNeed::Clean {
+        return Ok(());
+    }
+    let Some(held) = world.get::<Group>(group) else {
+        return Ok(());
+    };
+    let (scene, group_id, kind) = (held.key.scene, held.key.group, held.scene_kind);
+    if !keeps_seeds(kind) {
+        let envelope = snapshot(world, registry.persist(), group)?.envelope;
+        world
+            .resource_mut::<BlockStore>()
+            .store(block, group_id, envelope);
+        return Ok(());
+    }
+    let seeded = world.get::<InstanceSeeds>(scene).is_some();
+    if !seeded && (kind != SceneKind::Dungeon || world.get_entity(scene).is_err()) {
+        return Ok(());
+    }
+    let envelope = snapshot(world, registry.persist(), group)?.envelope;
+    match world.get_mut::<InstanceSeeds>(scene) {
+        Some(mut seeds) => {
+            seeds.0.0.insert(group_id, envelope);
+        }
+        None => {
+            let seeds = GroupSeeds([(group_id, envelope)].into());
+            world.entity_mut(scene).insert(InstanceSeeds(seeds));
+        }
+    }
+    Ok(())
+}
+
+/// Every `pass_every`: deadlines for unwanted groups, dynamic ones too (official), then unloads.
+pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
+    drop_orphans(world);
+    let config = *world.resource::<GroupLoadConfig>();
+    let now = world.resource::<WallClock>().now();
+    let loaded: Vec<(GroupKey, Entity, bool)> = {
+        let mut query = world.query::<(Entity, &Group)>();
+        query
+            .iter(world)
+            .filter(|(_, group)| group.life == GroupLife::Active)
+            .map(|(entity, group)| (group.key, entity, group.entry.force_unload_nodelay))
+            .collect()
+    };
+    let mut due: Vec<(UnixMillis, GroupId, Entity)> = Vec::new();
+    let mut reloads = world.resource_mut::<GroupReload>();
+    for (key, entity, no_delay) in loaded {
+        let record = reloads.0.entry(key.scene).or_default();
+        if record.wanted.contains(&key.group) {
+            record.unload_at.remove(&key.group);
+            continue;
+        }
+        let delay = if no_delay {
+            Duration::ZERO
+        } else {
+            config.unload_delay
+        };
+        let at = *record
+            .unload_at
+            .entry(key.group)
+            .or_insert_with(|| now.saturating_add(delay));
+        if at <= now {
+            due.push((at, key.group, entity));
+        }
+    }
+    due.sort_unstable();
+    let cap = usize::try_from(config.max_unloads_per_pass).unwrap_or(usize::MAX);
+    for (_, _, group) in due.into_iter().take(cap) {
+        unload_group(world, group, UnloadReason::OutOfRange);
+    }
+}
+
+/// Official `notifyClientSuite`: to active viewers, and only for a group with NPCs.
+pub(crate) fn notify_suite(world: &mut World, group: Entity) {
+    let Some(held) = world
+        .get::<Group>(group)
+        .filter(|held| !held.script.npcs.is_empty())
+    else {
+        return;
+    };
+    let (scene, group_id) = (held.key.scene, held.key.group);
+    let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
+    let viewers = active_viewers(world, scene);
+    if viewers.is_empty() {
+        return;
+    }
+    let notify = GroupSuiteNotify {
+        group_map: [(group_id.0, suite)].into_iter().collect(),
+        ..GroupSuiteNotify::default()
+    };
+    send(world, Recipient::Players(viewers), notify);
+}
+
+/// Official `notifyGroupSuiteToClient` in `Player::enterSceneDone`: every NPC group at once.
+pub(crate) fn on_scene_enter_done(world: &mut World, done: &SceneEnterDone) {
+    let Some(player) = world.resource::<PlayerIndex>().get(done.uid) else {
+        return;
+    };
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+    let group_map = world
+        .resource::<GroupIndex>()
+        .of_scene(scene)
+        .into_iter()
+        .filter(|(_, group)| {
+            world
+                .get::<Group>(*group)
+                .is_some_and(|held| !held.script.npcs.is_empty())
+        })
+        .map(|(id, group)| {
+            let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
+            (id.0, suite)
+        })
+        .collect();
+    let notify = GroupSuiteNotify {
+        group_map,
+        ..GroupSuiteNotify::default()
+    };
+    send(world, Recipient::Player(done.uid), notify);
+}
+
+fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    players_in_scene(world, scene)
+        .into_iter()
+        .filter(|uid| {
+            index
+                .get(*uid)
+                .and_then(|player| world.get::<PlayerView>(player))
+                .is_some_and(|view| view.state == ViewState::Active)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+    use open_shen_world_scene::events::SceneEnterDone;
+    use open_shen_world_scene::scene::despawn_scene;
+
+    use super::*;
+    use crate::dynamic::{register_dynamic_group, unregister_dynamic_group};
+    use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+
+    const PLAIN: &str = r#"
+gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+init_config = { suite = 1 }
+suites = { { gadgets = { 1 }, rand_weight = 100 } }
+"#;
+
+    const EMPTY: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
+
+    const NPC: &str = r#"
+npcs = { { config_id = 1, npc_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { npcs = { 1 }, rand_weight = 100 } }
+"#;
+
+    const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const FAR: Vec3 = Vec3::new(1550.0, 0.0, 1550.0);
+
+    fn harness(
+        groups: &[(u32, Vec3, &str)],
+        entry_keys: &[(u32, &str)],
+        config: GroupLoadConfig,
+    ) -> (Harness, Entity) {
+        let setup = Setup {
+            groups,
+            entry_keys,
+            config,
+            replacements: "replacements = { { id = 11, replace_groups = { 10 } } }",
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        (harness, scene)
+    }
+
+    fn loaded(harness: &Harness, scene: Entity) -> Vec<u32> {
+        harness
+            .world
+            .resource::<GroupIndex>()
+            .of_scene(scene)
+            .into_iter()
+            .map(|(id, _)| id.0)
+            .collect()
+    }
+
+    fn secs(seconds: u64) -> Duration {
+        Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn a_moved_anchor_loads_the_groups_near_it() {
+        let groups = [(1, NEAR, PLAIN), (2, FAR, EMPTY)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1]);
+        harness.move_anchor(OWNER, FAR);
+        assert_eq!(loaded(&harness, scene), [1, 2]);
+    }
+
+    #[test]
+    fn a_removed_anchor_lets_its_groups_unload() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let player = harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        harness.world.entity_mut(player).remove::<LoadAnchor>();
+        harness.tick();
+        harness.advance(secs(12));
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn an_anchor_move_inside_the_same_load_cells_does_not_reload() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let last =
+            |harness: &Harness| harness.world.resource::<GroupReload>().0[&scene].last_pos[&OWNER];
+        harness.move_anchor(OWNER, Vec3::new(160.0, 0.0, 190.0));
+        assert_eq!(last(&harness), Vec2::new(150.0, 150.0));
+        harness.move_anchor(OWNER, Vec3::new(210.0, 0.0, 150.0));
+        assert_eq!(last(&harness), Vec2::new(210.0, 150.0));
+    }
+
+    #[test]
+    fn scene_enter_done_sends_one_suite_notify_with_every_npc_group() {
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.load(scene, 1);
+        harness.load(scene, 2);
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        emit(
+            &mut harness.world,
+            SceneEnterDone {
+                uid: OWNER,
+                scene_id: BIG_WORLD,
+            },
+        );
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Player(OWNER));
+        assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
+    }
+
+    #[test]
+    fn scene_enter_done_sends_an_empty_suite_notify_without_npc_groups() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        harness.load(scene, 1);
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        let done = SceneEnterDone {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut harness.world, done);
+        harness.settle();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].1.group_map.is_empty());
+    }
+
+    #[test]
+    fn a_dynamic_group_loads_only_while_registered() {
+        let groups = [(3, NEAR, PLAIN)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert!(loaded(&harness, scene).is_empty());
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [3]);
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3));
+        harness.settle();
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn a_replaced_group_unloads_when_its_replacement_loads() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [10]);
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [11]);
+        let replaced = harness.events::<GroupsReplaced>();
+        assert_eq!(replaced.len(), 1);
+        assert_eq!(
+            (replaced[0].new, replaced[0].old.clone()),
+            (GroupId(11), vec![GroupId(10)])
+        );
+    }
+
+    #[test]
+    fn a_dynamic_group_unregistered_and_registered_at_once_stays_loaded() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, PLAIN)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        harness.settle();
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3));
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), Some(1)).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [3]);
+    }
+
+    #[test]
+    fn unregistering_a_replacing_group_brings_the_replaced_one_back() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [11]);
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11));
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [10]);
+    }
+
+    #[test]
+    fn groups_out_of_range_unload_after_the_delay() {
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        harness.move_anchor(OWNER, FAR);
+        harness.sent::<GroupUnloadNotify>();
+        harness.advance(secs(10));
+        assert_eq!(loaded(&harness, scene), [1, 2]);
+        harness.advance(secs(2));
+        assert!(loaded(&harness, scene).is_empty());
+        let sent = harness.sent::<GroupUnloadNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_list, [2]);
+    }
+
+    #[test]
+    fn only_a_group_with_npcs_sends_a_suite_notify_on_load() {
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, NPC)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.sent::<GroupSuiteNotify>();
+        harness.tick();
+        let sent = harness.sent::<GroupSuiteNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.group_map, [(2, 1)].into_iter().collect());
+    }
+
+    #[test]
+    fn a_despawned_scene_drops_its_groups_without_touching_a_live_copy() {
+        const PING: &str = r#"
+triggers = {
+    { config_id = 1, name = "ping", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_ping", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "ping" }, rand_weight = 100 } }
+function action_ping(context, evt) Record(context, "ping") end
+"#;
+        let (mut harness, _) = harness(&[(7, NEAR, PING)], &[], GroupLoadConfig::default());
+        let old = harness.dungeon();
+        let orphan = harness.load(old, 7);
+        despawn_scene(&mut harness.world, old);
+        let new = harness.dungeon();
+        let group = harness.load(new, 7);
+        harness.enter(OWNER, new, NEAR);
+        harness.tick();
+        harness.advance(secs(12));
+        assert!(harness.world.get_entity(orphan).is_err());
+        harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        assert_eq!(harness.log(), ["7 ping"]);
+        assert!(!harness.world.resource::<GroupReload>().0.contains_key(&old));
+    }
+
+    #[test]
+    fn a_group_with_activity_conditions_does_not_load() {
+        let groups = [(1, NEAR, PLAIN), (4, NEAR, EMPTY)];
+        let keys = [(4, "rely_start_world_level_limit_activity_id = 5")];
+        let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1]);
+    }
+
+    #[test]
+    fn a_group_outside_its_life_cycle_does_not_load() {
+        let groups = [(1, NEAR, PLAIN), (4, NEAR, EMPTY)];
+        let keys = [
+            (1, "life_cycle = { { from = 0, to = 6 } }"),
+            (4, "life_cycle = { { from = 20, to = 24 } }"),
+        ];
+        let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1]);
+    }
+
+    #[test]
+    fn a_vision_type_group_does_not_load_while_no_player_holds_vision_types() {
+        let groups = [(1, NEAR, PLAIN), (5, NEAR, EMPTY)];
+        let keys = [(5, "vision_type = 9, is_load_by_vision_type = true")];
+        let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1]);
+    }
+
+    #[test]
+    fn a_registered_dynamic_group_unloads_out_of_range_after_the_delay() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, PLAIN)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [3]);
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(secs(12));
+        assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn unload_passes_respect_the_per_pass_cap() {
+        let config = GroupLoadConfig {
+            max_unloads_per_pass: 1,
+            ..GroupLoadConfig::default()
+        };
+        let groups = [(1, NEAR, PLAIN), (2, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(&groups, &[], config);
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(secs(11));
+        assert_eq!(loaded(&harness, scene).len(), 1);
+        harness.advance(secs(1));
+        assert!(loaded(&harness, scene).is_empty());
+    }
+}

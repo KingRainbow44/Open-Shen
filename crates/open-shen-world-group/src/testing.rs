@@ -1,0 +1,580 @@
+//! A world from the real scene and group plugins, a test member builder and Lua probes.
+
+use std::sync::Arc;
+
+use open_shen_ecs::persist::{WorldRole, restore_player};
+use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::{Table, Value};
+use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
+use open_shen_proto::Command;
+use open_shen_proto::game::VisionType;
+use open_shen_resources::{
+    ItemTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+};
+use open_shen_types::{
+    ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
+    Uid, UnixMillis, Vec2, Vec3,
+};
+use open_shen_world_scene::aoi::{
+    LoadAnchor, Visibility, VisionLevel, VisionSpec, VisionTable, activate_view, set_anchor,
+};
+use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{
+    SpawnId, SpawnSpec as SceneSpawnSpec, Transform, spawn_entities,
+};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{
+    SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+};
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+use crate::consts::{EventType, SANDBOX_TABLES};
+use crate::event::{
+    GroupEvent, GroupMonstersCleared, GroupTarget, GroupTriggerFired, GroupsReplaced,
+    PlayerEnteredRegion, raise,
+};
+use crate::group::{FromGroup, GroupIndex, GroupKey, GroupOrigin};
+use crate::load::{GroupLoadConfig, load_group};
+use crate::records::{DeathKind, on_member_died};
+use crate::scripts::{MemberLevels, RowLevel, load_scene_scripts};
+use crate::spawn::{MEET, MISS, MemberBuilders, RemoveMode, SpawnError, SpawnSource, SpawnSpec};
+use crate::vm::{CurrentCall, ScriptInputs, VmInstallers};
+
+pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+pub(crate) const DUNGEON: SceneId = SceneId(1001);
+const START: UnixMillis = UnixMillis(1_700_000_000_000);
+
+/// Scene 3: a 2 km square from the origin, one block, anchored at the origin.
+pub(crate) const SCENE_3: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 2000.0, z = 2000.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 2000.0, z = 2000.0 } } }
+";
+
+/// What Lua probes and the test builder wrote, in order.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Log(pub Vec<String>);
+
+/// On every member the test builder spawned.
+#[derive(Component, Debug)]
+pub(crate) struct TestMember;
+
+#[derive(Resource)]
+pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
+
+impl<E: Send + Sync + 'static> Default for Recorded<E> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+fn record<E: Event + Clone>(world: &mut World, event: &E) {
+    world
+        .get_resource_or_init::<Recorded<E>>()
+        .0
+        .push(event.clone());
+}
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-world-group",
+    api: 1,
+    build: |r| {
+        r.add(crate::PLUGIN);
+        r.init_world(|world, _| {
+            world.insert_resource(MemberBuilders {
+                spawn: test_spawn,
+                revert: |world, entity, gadget| {
+                    let line = format!("revert {} {entity}", gadget.config_id);
+                    world.resource_mut::<Log>().0.push(line);
+                },
+                remove: test_remove,
+            });
+        });
+        r.on_event(record::<GroupTriggerFired>);
+        r.on_event(record::<GroupMonstersCleared>);
+        r.on_event(record::<GroupsReplaced>);
+        r.on_event(record::<PlayerEnteredRegion>);
+    },
+};
+
+fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError> {
+    let (category, pos, kind) = match &spec.source {
+        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
+            (EntityCategory::Monster, script.pos, "monster")
+        }
+        SpawnSource::Gadget(script) => (EntityCategory::Gadget, script.pos, "gadget"),
+        SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos, "npc"),
+        SpawnSource::Region(script) => (EntityCategory::Region, script.pos, "region"),
+    };
+    let scene_spec = SceneSpawnSpec {
+        scene: spec.scene,
+        category,
+        transform: Transform {
+            pos,
+            rot: Vec3::ZERO,
+        },
+        visibility: Visibility::Range(VisionLevel::Normal),
+        authority: AuthorityRule::Host,
+        id: SpawnId::Allocate,
+    };
+    let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
+    world.entity_mut(spawned).insert(TestMember);
+    let line = format!("spawn {kind} {}", spec.config_id);
+    world.resource_mut::<Log>().0.push(line);
+    if category == EntityCategory::Gadget {
+        let evt = open_shen_lua::ScriptEvent {
+            param1: spec.config_id.0.into(),
+            ..Default::default()
+        };
+        let created = GroupEvent::new(EventType::GadgetCreate, GroupTarget::Group(spec.group), evt);
+        raise(world, created);
+    }
+    Ok(spawned)
+}
+
+/// Kills report the death after the despawn, the order a real death pipeline uses.
+fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
+    let line = format!("remove {mode:?} {entity}");
+    world.resource_mut::<Log>().0.push(line);
+    let from = world.get::<FromGroup>(entity).copied();
+    open_shen_world_scene::entity::despawn_entities(world, &[entity], MISS);
+    if let Some(from) = from
+        && mode == RemoveMode::Kill
+    {
+        on_member_died(world, entity, from, DeathKind::Killed);
+    }
+}
+
+/// Lua probes: `Record(context, tag)` logs `"<group> <tag>"`, `SetVar` writes a variable.
+fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
+    let lua = vm.lua();
+    let probe = |error: open_shen_lua::mlua::Error| LuaError::Runtime {
+        path: "probe".into(),
+        message: error.to_string(),
+    };
+    let record = lua
+        .create_function(|_, (context, tag): (Table, String)| {
+            let group: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                world.resource_mut::<Log>().0.push(format!("{group} {tag}"));
+            })
+        })
+        .map_err(probe)?;
+    vm.install_global("Record", Value::Function(record))?;
+    let set_var = lua
+        .create_function(|_, (context, name, value): (Table, String, i64)| {
+            host(&context, |world: &mut World| {
+                let group = world.resource::<CurrentCall>().group;
+                crate::variable::set_variable(world, group, &name, value).is_ok()
+            })
+        })
+        .map_err(probe)?;
+    vm.install_global("SetVar", Value::Function(set_var))?;
+    let refresh = lua
+        .create_function(|_, (context, suite): (Table, u32)| {
+            host(&context, |world: &mut World| {
+                let group = world.resource::<CurrentCall>().group;
+                let chest = crate::suite::ChestRecords::Keep;
+                crate::suite::set_suite(world, group, suite, chest).is_ok()
+            })
+        })
+        .map_err(probe)?;
+    vm.install_global("SetSuite", Value::Function(refresh))?;
+    let drop_extra = lua
+        .create_function(|_, (context, suite): (Table, u32)| {
+            host(&context, |world: &mut World| {
+                let group = world.resource::<CurrentCall>().group;
+                crate::suite::remove_extra_suite(world, group, suite).is_ok()
+            })
+        })
+        .map_err(probe)?;
+    vm.install_global("RemoveExtraSuite", Value::Function(drop_extra))
+}
+
+pub(crate) struct Harness {
+    pub world: World,
+    registry: Arc<Registry>,
+    tick: Schedule,
+    react: Schedule,
+    unread: Vec<Outbound>,
+}
+
+pub(crate) struct Setup<'a> {
+    pub groups: &'a [(u32, Vec3, &'a str)],
+    /// Extra keys of each block entry, by group id, as Lua text.
+    pub entry_keys: &'a [(u32, &'a str)],
+    pub replacements: &'a str,
+    pub limits: VmLimits,
+    pub config: GroupLoadConfig,
+    pub levels: MemberLevels,
+    pub world: WorldKind,
+}
+
+impl Default for Setup<'_> {
+    fn default() -> Self {
+        let mut levels = MemberLevels::default();
+        for id in 1..100 {
+            levels
+                .monsters
+                .insert(MonsterId(id), RowLevel::Level(VisionLevel::Normal));
+            levels
+                .gadgets
+                .insert(GadgetId(id), RowLevel::Level(VisionLevel::Normal));
+        }
+        Self {
+            groups: &[],
+            entry_keys: &[],
+            replacements: "replacements = {}",
+            limits: VmLimits::default(),
+            config: GroupLoadConfig::default(),
+            levels,
+            world: WorldKind::Big,
+        }
+    }
+}
+
+pub(crate) fn table() -> VisionTable {
+    let spec = |grid_width_m, range_m| VisionSpec {
+        grid_width_m,
+        range_m,
+    };
+    VisionTable::from_rows(&[
+        (VisionLevel::Normal, spec(100, 250)),
+        (VisionLevel::LittleRemote, spec(250, 500)),
+        (VisionLevel::Remote, spec(500, 1000)),
+        (VisionLevel::Super, spec(1000, 4000)),
+        (VisionLevel::Nearby, spec(20, 40)),
+        (VisionLevel::SuperNearby, spec(10, 20)),
+    ])
+    .unwrap()
+}
+
+fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    let scenes = [(BIG_WORLD, SceneType::World), (DUNGEON, SceneType::Dungeon)]
+        .map(|(id, scene_type)| SceneRow {
+            id,
+            scene_type,
+            ..SceneRow::default()
+        })
+        .into_iter()
+        .collect();
+    pack.set_scene(SceneTables {
+        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        ..SceneTables::default()
+    });
+    pack.set_item(ItemTables::default());
+    pack
+}
+
+fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {
+    let mut block = String::from("groups = {\n");
+    for (id, pos, _) in setup.groups {
+        let keys = setup
+            .entry_keys
+            .iter()
+            .filter(|(group, _)| group == id)
+            .map(|(_, keys)| format!(", {keys}"))
+            .collect::<String>();
+        block.push_str(&format!(
+            "  {{ id = {id}, pos = {{ x = {}, y = {}, z = {} }}{keys} }},\n",
+            pos.x, pos.y, pos.z
+        ));
+    }
+    block.push('}');
+    let mut files = vec![
+        ("Scene/3/scene3.lua".to_owned(), SCENE_3.to_owned()),
+        ("Scene/3/scene3_block1.lua".to_owned(), block.clone()),
+        ("Scene/1001/scene1001.lua".to_owned(), SCENE_3.to_owned()),
+        ("Scene/1001/scene1001_block1.lua".to_owned(), block),
+        (
+            "Scene/groups_replacement.lua".to_owned(),
+            setup.replacements.to_owned(),
+        ),
+    ];
+    for (id, _, source) in setup.groups {
+        for scene in [3, 1001] {
+            let path = format!("Scene/{scene}/scene{scene}_group{id}.lua");
+            files.push((path, (*source).to_owned()));
+        }
+    }
+    files
+        .into_iter()
+        .map(|(path, source)| (path, source.into_bytes()))
+        .collect()
+}
+
+impl Harness {
+    pub fn new(setup: Setup) -> Self {
+        let cache = ScriptCache::preload(sources(&setup));
+        let sandbox = SandboxSpec {
+            constants: SANDBOX_TABLES.to_vec(),
+        };
+        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
+        let scripts = load_scene_scripts(
+            &mut startup,
+            &[BIG_WORLD, DUNGEON],
+            &setup.levels,
+            &table(),
+            &setup.config,
+        );
+        let inputs = ScriptInputs {
+            cache,
+            limits: setup.limits,
+        };
+        let mut registrar = Registrar::new();
+        registrar.add(TEST_PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: setup.world,
+            seed: 7,
+            data: Arc::new(pack()),
+            now: START,
+        };
+        let config = setup.config;
+        let layout = SceneLayout {
+            begin: Vec2::new(0.0, 0.0),
+            size: Vec2::new(2000.0, 2000.0),
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: -500.0,
+        };
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(table());
+            world.insert_resource(inputs.clone());
+            world.insert_resource(scripts.clone());
+            world.insert_resource(config);
+            world.insert_resource(VmInstallers(vec![install_probes]));
+            world.insert_resource(Log::default());
+            world.insert_resource(SceneLayouts(Arc::new(
+                [(BIG_WORLD, layout), (DUNGEON, layout)].into(),
+            )));
+        });
+        let mut harness = Self {
+            world: parts.world,
+            registry,
+            tick: parts.tick,
+            react: parts.react,
+            unread: Vec::new(),
+        };
+        harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                OWNER,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        harness
+    }
+
+    pub fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+
+    pub fn big_world(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap()
+    }
+
+    pub fn dungeon(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Dungeon).unwrap()
+    }
+
+    /// Scene 1001 spawned as a room instead of a dungeon.
+    pub fn room(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::Room).unwrap()
+    }
+
+    /// Scene 1001 spawned as a home exterior; needs a `WorldKind::Home` setup.
+    pub fn home(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, DUNGEON, SceneKind::HomeWorld).unwrap()
+    }
+
+    pub fn player(&self, uid: Uid) -> Entity {
+        self.world.resource::<PlayerIndex>().get(uid).unwrap()
+    }
+
+    /// Scene membership with an active view and the load anchor at `pos`.
+    pub fn enter(&mut self, uid: Uid, scene: Entity, pos: Vec3) -> Entity {
+        let player = self.player(uid);
+        let root = *self.world.get::<SceneRoot>(scene).unwrap();
+        self.world.entity_mut(player).insert(ScenePresence {
+            scene,
+            scene_id: root.id,
+            kind: root.kind,
+        });
+        activate_view(&mut self.world, player, None);
+        set_anchor(&mut self.world, player, scene, pos);
+        player
+    }
+
+    pub fn move_anchor(&mut self, uid: Uid, pos: Vec3) {
+        let player = self.player(uid);
+        let scene = self.world.get::<LoadAnchor>(player).unwrap().scene;
+        set_anchor(&mut self.world, player, scene, pos);
+        self.tick();
+    }
+
+    /// The player's avatar, seen by everyone in the scene, standing at `pos`.
+    pub fn avatar(&mut self, uid: Uid, scene: Entity, pos: Vec3) -> Entity {
+        let player = self.player(uid);
+        let avatar = spawn_object(&mut self.world, player, Guid::new(uid, 1)).unwrap();
+        let spec = SceneSpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform {
+                pos,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let vision = open_shen_world_scene::entity::VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        let avatar =
+            spawn_entities(&mut self.world, vec![(Some(avatar), spec)], vision).unwrap()[0];
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+        self.world
+            .entity_mut(avatar)
+            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        activate_view(&mut self.world, player, None);
+        avatar
+    }
+
+    pub fn walk(&mut self, entity: Entity, pos: Vec3) {
+        self.world.get_mut::<Transform>(entity).unwrap().pos = pos;
+        self.tick();
+    }
+
+    pub fn load(&mut self, scene: Entity, group: u32) -> Entity {
+        let loaded = load_group(&mut self.world, scene, GroupId(group), GroupOrigin::Block);
+        let group = loaded.unwrap();
+        self.settle();
+        group
+    }
+
+    pub fn group(&self, scene: Entity, group: u32) -> Option<Entity> {
+        self.world.resource::<GroupIndex>().get(GroupKey {
+            scene,
+            group: GroupId(group),
+        })
+    }
+
+    pub fn member(
+        &self,
+        group: Entity,
+        kind: crate::group::MemberKind,
+        config: u32,
+    ) -> Option<Entity> {
+        crate::api::member(&self.world, group, kind, ConfigId(config))
+    }
+
+    pub fn kill(&mut self, member: Entity) {
+        let from = *self.world.get::<FromGroup>(member).unwrap();
+        open_shen_world_scene::entity::despawn_entities(&mut self.world, &[member], MISS);
+        on_member_died(&mut self.world, member, from, DeathKind::Killed);
+        self.settle();
+    }
+
+    pub fn raise(&mut self, group: Entity, kind: EventType, evt: open_shen_lua::ScriptEvent) {
+        raise(
+            &mut self.world,
+            GroupEvent::new(kind, GroupTarget::Group(group), evt),
+        );
+        self.settle();
+    }
+
+    pub fn log(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.world.resource_mut::<Log>().0)
+    }
+
+    pub fn events<E: Event + Clone>(&self) -> Vec<E> {
+        self.world
+            .get_resource::<Recorded<E>>()
+            .map(|recorded| recorded.0.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+    }
+
+    /// Moves the wall clock a second at a time, firing every due timer and settling after each.
+    pub fn advance(&mut self, by: std::time::Duration) {
+        let step = std::time::Duration::from_secs(1);
+        let mut left = by;
+        while !left.is_zero() {
+            let now = self
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(left.min(step));
+            left = left.saturating_sub(step);
+            self.world.resource_mut::<WallClock>().set(now);
+            advance_clocks(&mut self.world);
+            let registry = self.registry.clone();
+            let react = &mut self.react;
+            fire_due(&mut self.world, &mut |world| {
+                settle(world, registry.routes(), react, SettleLimits::default());
+            });
+        }
+    }
+
+    pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {
+        let pushed = self.world.resource_mut::<Outbox>().take();
+        self.unread.extend(pushed);
+        let (wanted, rest) = std::mem::take(&mut self.unread)
+            .into_iter()
+            .partition(|entry| entry.packet.kind() == M::KIND);
+        self.unread = rest;
+        wanted
+            .into_iter()
+            .map(|entry: Outbound| {
+                let message = M::try_from(entry.packet).unwrap_or_else(|_| unreachable!());
+                (entry.to, message)
+            })
+            .collect()
+    }
+
+    /// A fresh world with the owner restored from `envelope`.
+    pub fn restore_owner(&self, envelope: &SaveEnvelope) -> (World, Entity) {
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 7,
+            data: Arc::new(pack()),
+            now: START,
+        };
+        let mut world = self.registry.new_world(&init, &|_| {}).world;
+        let owner = restore_player(
+            &mut world,
+            self.registry.persist(),
+            OWNER,
+            envelope,
+            WorldRole::Owner,
+        )
+        .unwrap();
+        (world, owner)
+    }
+}

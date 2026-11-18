@@ -29,7 +29,13 @@ mod tests {
     #[test]
     fn the_stock_registry_registers_the_seam_last() {
         let registry = crate::stock_registry().unwrap();
-        let expected = ["world-scene", "player-core", "game-login", "game-seam"];
+        let expected = [
+            "world-scene",
+            "world-group",
+            "player-core",
+            "game-login",
+            "game-seam",
+        ];
         assert_eq!(registry.plugins(), expected);
     }
 

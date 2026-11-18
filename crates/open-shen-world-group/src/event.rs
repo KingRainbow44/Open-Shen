@@ -1,0 +1,281 @@
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_types::{ConfigId, GroupId, SceneId, Uid};
+use tracing::{trace, warn};
+
+use crate::consts::EventType;
+use crate::group::{Group, GroupIndex, GroupLife, Handling};
+use crate::trigger::{TriggerTable, evaluate};
+
+#[derive(Clone, Debug)]
+pub struct GroupEvent {
+    pub kind: EventType,
+    pub target: GroupTarget,
+    pub evt: ScriptEvent,
+}
+
+impl GroupEvent {
+    /// `evt.event_type` is always `kind.code()`.
+    pub fn new(kind: EventType, target: GroupTarget, mut evt: ScriptEvent) -> Self {
+        evt.event_type = kind.code().into();
+        Self { kind, target, evt }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupTarget {
+    Group(Entity),
+    /// Every active group of the scene with a trigger for the event, in ascending group id.
+    Scene(Entity),
+}
+
+/// Private: the queued half of `raise`.
+#[derive(Debug)]
+pub(crate) struct GroupDispatch(pub GroupEvent);
+
+impl Event for GroupDispatch {}
+
+/// Queued behind whatever is running; dropped for an unloading or muted group.
+pub fn raise(world: &mut World, event: GroupEvent) {
+    if let GroupTarget::Group(group) = event.target
+        && !accepts_events(world, group)
+    {
+        trace!("{:?} for {group} dropped: unloading or muted", event.kind);
+        return;
+    }
+    emit(world, GroupDispatch(event));
+}
+
+/// Runs now unless a Lua call is running, then queues; ignores the unloading and muted filter.
+pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
+    if crate::vm::lua_running(world) {
+        emit(world, GroupDispatch(event));
+    } else {
+        dispatch(world, &event);
+    }
+}
+
+pub(crate) fn on_dispatch(world: &mut World, dispatched: &GroupDispatch) {
+    dispatch(world, &dispatched.0);
+}
+
+pub(crate) fn dispatch(world: &mut World, event: &GroupEvent) {
+    let groups = match event.target {
+        GroupTarget::Group(group) => vec![group],
+        GroupTarget::Scene(scene) => scene_listeners(world, scene, event.kind),
+    };
+    for group in groups {
+        if world.get::<Group>(group).is_none() {
+            continue;
+        }
+        if let Err(error) = evaluate(world, group, event) {
+            warn!("{:?} on {group}: {error}", event.kind);
+        }
+    }
+}
+
+fn accepts_events(world: &World, group: Entity) -> bool {
+    world
+        .get::<Group>(group)
+        .is_some_and(|group| group.life == GroupLife::Active && group.handling == Handling::Running)
+}
+
+fn scene_listeners(world: &World, scene: Entity, kind: EventType) -> Vec<Entity> {
+    world
+        .resource::<GroupIndex>()
+        .of_scene(scene)
+        .into_iter()
+        .map(|(_, group)| group)
+        .filter(|group| accepts_events(world, *group))
+        .filter(|group| {
+            world
+                .get::<TriggerTable>(*group)
+                .is_some_and(|table| table.listens_to(kind))
+        })
+        .collect()
+}
+
+/// Quest content `TRIGGER_FIRE` (032 route).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupTriggerFired {
+    pub owner: Uid,
+    pub uid: Option<Uid>,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub trigger_config_id: ConfigId,
+    pub trigger_name: Arc<str>,
+}
+
+impl Event for GroupTriggerFired {}
+
+/// Quest content `CLEAR_GROUP_MONSTER`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GroupMonstersCleared {
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub uid: Option<Uid>,
+}
+
+impl Event for GroupMonstersCleared {}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupsReplaced {
+    pub scene_id: SceneId,
+    pub new: GroupId,
+    pub old: Vec<GroupId>,
+}
+
+impl Event for GroupsReplaced {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegionMove {
+    Enter,
+    Leave,
+}
+
+/// Group regions only; 032 routes it to quest facts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerEnteredRegion {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub region_config_id: ConfigId,
+    pub movement: RegionMove,
+}
+
+impl Event for PlayerEnteredRegion {}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::group::Handling;
+    use crate::load::{UnloadReason, unload_group};
+    use crate::suite::SuiteState;
+    use crate::testing::{Harness, Setup};
+
+    const GROUP: &str = r#"
+gadgets = {
+    { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, gadget_id = 2, pos = { x = 160, y = 0, z = 150 }, level = 1 },
+}
+variables = { { config_id = 1, name = "x", value = 0 } }
+triggers = {
+    { config_id = 11, name = "set", event = EventType.EVENT_TIMER_EVENT, source = "set", action = "action_set", trigger_count = 0 },
+    { config_id = 12, name = "changed", event = EventType.EVENT_VARIABLE_CHANGE, source = "x", action = "action_changed", trigger_count = 0 },
+    { config_id = 13, name = "notified", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_notified", trigger_count = 0 },
+    { config_id = 14, name = "will_unload", event = EventType.EVENT_GROUP_WILL_UNLOAD, source = "", action = "action_will_unload", trigger_count = 0 },
+    { config_id = 15, name = "will_refresh", event = EventType.EVENT_GROUP_WILL_REFRESH, source = "", action = "action_will_refresh", trigger_count = 0 },
+    { config_id = 16, name = "to_two", event = EventType.EVENT_TIMER_EVENT, source = "two", action = "action_to_two", trigger_count = 0 },
+    { config_id = 17, name = "twice", event = EventType.EVENT_TIMER_EVENT, source = "twice", action = "action_twice", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = {
+    { gadgets = { 1 }, triggers = { "set", "changed", "notified", "will_unload", "will_refresh", "to_two", "twice" }, rand_weight = 100 },
+    { gadgets = { 2 }, triggers = { "will_refresh" }, rand_weight = 100 },
+    { gadgets = { 2 }, rand_weight = 100 },
+}
+function action_set(context, evt) SetVar(context, "x", 1) Record(context, "after set") end
+function action_changed(context, evt) Record(context, "changed") end
+function action_notified(context, evt) Record(context, "notified") end
+function action_will_unload(context, evt) Record(context, "will unload") end
+function action_will_refresh(context, evt) Record(context, "will refresh") end
+function action_to_two(context, evt) SetSuite(context, 2) Record(context, "asked") end
+function action_twice(context, evt) SetSuite(context, 2) SetSuite(context, 3) end
+"#;
+
+    fn harness() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[
+                (8, Vec3::new(150.0, 0.0, 150.0), GROUP),
+                (9, Vec3::new(150.0, 0.0, 150.0), GROUP),
+            ],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 8);
+        harness.log();
+        (harness, group)
+    }
+
+    fn timer(harness: &mut Harness, group: Entity, source: &str) -> Vec<String> {
+        let evt = ScriptEvent {
+            source_name: source.to_owned(),
+            ..ScriptEvent::default()
+        };
+        harness.raise(group, EventType::TimerEvent, evt);
+        harness.log()
+    }
+
+    #[test]
+    fn events_raised_by_an_action_run_after_it() {
+        let (mut harness, group) = harness();
+        assert_eq!(
+            timer(&mut harness, group, "set"),
+            ["8 after set", "8 changed"]
+        );
+    }
+
+    #[test]
+    fn events_for_a_muted_group_are_dropped() {
+        let (mut harness, group) = harness();
+        harness.world.get_mut::<Group>(group).unwrap().handling = Handling::Muted;
+        assert!(timer(&mut harness, group, "set").is_empty());
+    }
+
+    #[test]
+    fn a_scene_target_reaches_groups_in_id_order() {
+        let (mut harness, eight) = harness();
+        let scene = harness.world.get::<Group>(eight).unwrap().key.scene;
+        unload_group(&mut harness.world, eight, UnloadReason::OutOfRange);
+        harness.settle();
+        harness.load(scene, 9);
+        harness.load(scene, 8);
+        harness.log();
+        let notify = GroupEvent::new(
+            EventType::LuaNotify,
+            GroupTarget::Scene(scene),
+            ScriptEvent::default(),
+        );
+        raise(&mut harness.world, notify);
+        harness.settle();
+        assert_eq!(harness.log(), ["8 notified", "9 notified"]);
+    }
+
+    #[test]
+    fn will_unload_is_handled_before_members_are_removed() {
+        let (mut harness, group) = harness();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let log = harness.log();
+        assert_eq!(log[0], "8 will unload");
+        assert!(log[1].starts_with("remove Silent"), "{log:?}");
+        assert!(harness.world.get_entity(group).is_err());
+    }
+
+    #[test]
+    fn a_refresh_requested_from_lua_runs_will_refresh_against_the_old_members() {
+        let (mut harness, group) = harness();
+        let log = timer(&mut harness, group, "two");
+        assert_eq!(log[..2], ["8 asked", "8 will refresh"]);
+        assert!(log[2].starts_with("remove Silent"), "{log:?}");
+        assert_eq!(log[3], "spawn gadget 2");
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+    }
+
+    #[test]
+    fn a_pending_refresh_is_replaced_by_a_later_one() {
+        let (mut harness, group) = harness();
+        let log = timer(&mut harness, group, "twice");
+        let refreshes = log
+            .iter()
+            .filter(|line| line.ends_with("will refresh"))
+            .count();
+        assert_eq!(refreshes, 1, "{log:?}");
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 3);
+    }
+}

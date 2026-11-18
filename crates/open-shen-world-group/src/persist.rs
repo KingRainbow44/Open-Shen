@@ -1,0 +1,547 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::persist::snapshot;
+use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
+use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, UnixMillis};
+
+use crate::error::GroupError;
+use crate::group::{Group, GroupIndex, MemberKind};
+use crate::load::keeps_seeds;
+use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
+use crate::records::GroupRecords;
+use crate::suite::SuiteState;
+use crate::trigger::TriggerTable;
+use crate::variable::Variables;
+
+pub const GROUP_STATE: PersistEntry = PersistEntry {
+    tag: "world-group/group",
+    scope: PersistScope::Group,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: group_state_changed,
+    save: save_group_state,
+    load: load_group_state,
+};
+
+pub const SCENE_GROUPS: PersistEntry = PersistEntry {
+    tag: "world-group/scene-groups",
+    scope: PersistScope::WorldOwner,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<DeadGroups>,
+    save: save_scene_groups,
+    load: load_scene_groups,
+};
+
+/// On the world owner: groups `SetGroupDead` killed for good, by scene.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeadGroups(pub(crate) BTreeMap<SceneId, BTreeSet<GroupId>>);
+
+impl DeadGroups {
+    pub fn contains(&self, scene: SceneId, group: GroupId) -> bool {
+        self.0
+            .get(&scene)
+            .is_some_and(|groups| groups.contains(&group))
+    }
+}
+
+/// The host's block rows; guests' blocks are never loaded.
+#[derive(Resource, Debug, Default)]
+pub struct BlockStore(BTreeMap<BlockId, BlockState>);
+
+#[derive(Debug, Default)]
+pub struct BlockState {
+    pub groups: BTreeMap<GroupId, SaveEnvelope>,
+    pub dirty: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct DirtyBlock {
+    pub block: BlockId,
+    pub groups: BTreeMap<GroupId, SaveEnvelope>,
+}
+
+impl BlockStore {
+    pub fn group(&self, block: BlockId, group: GroupId) -> Option<&SaveEnvelope> {
+        self.0.get(&block)?.groups.get(&group)
+    }
+
+    pub(crate) fn store(&mut self, block: BlockId, group: GroupId, envelope: SaveEnvelope) {
+        let state = self.0.entry(block).or_default();
+        state.groups.insert(group, envelope);
+        state.dirty = true;
+    }
+}
+
+/// 031 calls it with the owner's block rows before the first scene starts.
+pub fn insert_loaded_blocks(
+    world: &mut World,
+    blocks: Vec<(BlockId, BTreeMap<GroupId, SaveEnvelope>)>,
+) {
+    let mut store = world.resource_mut::<BlockStore>();
+    for (block, groups) in blocks {
+        store.0.insert(
+            block,
+            BlockState {
+                groups,
+                dirty: false,
+            },
+        );
+    }
+}
+
+/// Snapshots dirty loaded groups of block scenes into the store, then takes every dirty block.
+pub fn collect_dirty_blocks(world: &mut World) -> Result<Vec<DirtyBlock>, GroupError> {
+    let roots: Vec<(Entity, BlockId)> = {
+        let mut query = world.query::<(Entity, &Group)>();
+        query
+            .iter(world)
+            .filter(|(_, group)| !keeps_seeds(group.scene_kind))
+            .map(|(entity, group)| (entity, group.block))
+            .collect()
+    };
+    for (group, block) in roots {
+        crate::load::store_group(world, group, block)?;
+    }
+    let mut store = world.resource_mut::<BlockStore>();
+    let mut dirty = Vec::new();
+    for (block, state) in &mut store.0 {
+        if state.dirty {
+            state.dirty = false;
+            dirty.push(DirtyBlock {
+                block: *block,
+                groups: state.groups.clone(),
+            });
+        }
+    }
+    Ok(dirty)
+}
+
+/// After a save dbgate never acknowledged.
+pub fn mark_block_dirty(world: &mut World, block: BlockId) {
+    if let Some(state) = world.resource_mut::<BlockStore>().0.get_mut(&block) {
+        state.dirty = true;
+    }
+}
+
+/// A dungeon or home scene's groups, kept by their owner instead of the block store.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GroupSeeds(pub BTreeMap<GroupId, SaveEnvelope>);
+
+/// On an instance scene: the seeds `load_group` restores from, updated on unload.
+#[derive(Component, Clone, Debug, Default)]
+pub struct InstanceSeeds(pub GroupSeeds);
+
+/// Every group root of the scene, over the seeds of groups not loaded now.
+pub fn snapshot_groups(world: &mut World, scene: Entity) -> Result<GroupSeeds, GroupError> {
+    let mut seeds = world
+        .get::<InstanceSeeds>(scene)
+        .map(|held| held.0.clone())
+        .unwrap_or_default();
+    let registry = world.resource::<RegistryRef>().0.clone();
+    for (group_id, group) in world.resource::<GroupIndex>().of_scene(scene) {
+        let envelope = snapshot(world, registry.persist(), group)?.envelope;
+        seeds.0.insert(group_id, envelope);
+    }
+    Ok(seeds)
+}
+
+/// The seeds take the place of the block store for that scene's groups.
+pub fn load_instance_groups(world: &mut World, scene: Entity, seeds: &GroupSeeds) {
+    world.entity_mut(scene).insert(InstanceSeeds(seeds.clone()));
+}
+
+fn group_state_changed(cx: &DirtyCx) -> bool {
+    changed_on_root::<SuiteState>(cx)
+        || changed_on_root::<Variables>(cx)
+        || changed_on_root::<GroupRecords>(cx)
+        || changed_on_root::<TriggerTable>(cx)
+}
+
+fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let root = cx.root();
+    let state = root.get::<SuiteState>().cloned().unwrap_or_default();
+    let records = root.get::<GroupRecords>().cloned().unwrap_or_default();
+    let mut trigger_counts = records.trigger_counts.clone();
+    if let Some(table) = root.get::<TriggerTable>() {
+        trigger_counts.extend(table.counts());
+    }
+    let mut variables = BTreeMap::new();
+    if let (Some(held), Some(group)) = (root.get::<Variables>(), root.get::<Group>()) {
+        for (name, value) in &held.0 {
+            let declared = group
+                .script
+                .variables
+                .iter()
+                .find(|variable| &variable.name == name)
+                .map(|variable| variable.value);
+            if declared != Some(*value) {
+                variables.insert(name.clone(), *value);
+            }
+        }
+    }
+    let bin = GroupStateCompBin {
+        suite: state.main,
+        target_suite: state.target,
+        extra_suites: state.extra.iter().copied().collect(),
+        variables: variables.into_iter().collect(),
+        dead: records.dead.iter().map(|key| member_ref(*key)).collect(),
+        oneoff_dead: records
+            .oneoff_dead
+            .iter()
+            .map(|(key, version)| OneoffRecord {
+                member: Some(member_ref(*key)),
+                version: *version,
+                ..OneoffRecord::default()
+            })
+            .collect(),
+        opened_chests: records.opened_chests.iter().map(|id| id.0).collect(),
+        gather_refresh_ms: records
+            .gather_refresh
+            .iter()
+            .map(|(id, at)| (id.0, at.0))
+            .collect(),
+        trigger_counts: trigger_counts
+            .iter()
+            .map(|(id, count)| (id.0, *count))
+            .collect(),
+        last_refresh_ms: records.last_refresh.0,
+        revise_level: records.revise_level,
+        ..GroupStateCompBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = GroupStateCompBin::decode(bytes)?;
+    let state = SuiteState {
+        main: bin.suite,
+        target: bin.target_suite,
+        extra: bin.extra_suites.iter().copied().collect(),
+    };
+    let records = GroupRecords {
+        dead: bin.dead.iter().filter_map(member_key).collect(),
+        oneoff_dead: bin
+            .oneoff_dead
+            .iter()
+            .filter_map(|record| Some((member_key(record.member.as_ref()?)?, record.version)))
+            .collect(),
+        opened_chests: bin.opened_chests.iter().copied().map(ConfigId).collect(),
+        gather_refresh: bin
+            .gather_refresh_ms
+            .iter()
+            .map(|(id, at)| (ConfigId(*id), UnixMillis(*at)))
+            .collect(),
+        trigger_counts: bin
+            .trigger_counts
+            .iter()
+            .map(|(id, count)| (ConfigId(*id), *count))
+            .collect(),
+        last_refresh: UnixMillis(bin.last_refresh_ms),
+        revise_level: bin.revise_level,
+    };
+    let variables = Variables(bin.variables.into_iter().collect());
+    let root = cx.root();
+    cx.world()
+        .entity_mut(root)
+        .insert((state, records, variables));
+    Ok(())
+}
+
+fn save_scene_groups(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let dead = cx.root().get::<DeadGroups>().cloned().unwrap_or_default();
+    let bin = SceneGroupsCompBin {
+        dead_groups: dead
+            .0
+            .iter()
+            .map(|(scene, groups)| {
+                let list = GroupIdList {
+                    groups: groups.iter().map(|group| group.0).collect(),
+                    ..GroupIdList::default()
+                };
+                (scene.0, list)
+            })
+            .collect(),
+        ..SceneGroupsCompBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+fn load_scene_groups(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = SceneGroupsCompBin::decode(bytes)?;
+    let dead = DeadGroups(
+        bin.dead_groups
+            .into_iter()
+            .map(|(scene, list)| {
+                let groups = list.groups.into_iter().map(GroupId).collect();
+                (SceneId(scene), groups)
+            })
+            .collect(),
+    );
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(dead);
+    Ok(())
+}
+
+fn member_ref((kind, config): (MemberKind, ConfigId)) -> MemberRef {
+    let kind = match kind {
+        MemberKind::Monster => 1,
+        MemberKind::Gadget => 2,
+        MemberKind::Npc => 3,
+        MemberKind::Region => 0,
+    };
+    MemberRef {
+        kind,
+        config_id: config.0,
+        ..MemberRef::default()
+    }
+}
+
+fn member_key(member: &MemberRef) -> Option<(MemberKind, ConfigId)> {
+    let kind = match member.kind {
+        1 => MemberKind::Monster,
+        2 => MemberKind::Gadget,
+        3 => MemberKind::Npc,
+        _ => return None,
+    };
+    Some((kind, ConfigId(member.config_id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::time::Duration;
+
+    use open_shen_types::Vec3;
+    use open_shen_world_scene::scene::despawn_scene;
+
+    use super::*;
+    use crate::api::set_group_dead;
+    use crate::load::{UnloadReason, unload_group};
+    use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+    use crate::variable::{set_variable, variable};
+
+    const GROUP: &str = r#"
+variables = { { config_id = 1, name = "x", value = 0 }, { config_id = 2, name = "y", value = 4 } }
+triggers = {
+    { config_id = 11, name = "once", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_once", trigger_count = 2 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "once" }, rand_weight = 100 }, { rand_weight = 100 } }
+function action_once(context, evt) Record(context, "once") end
+"#;
+
+    fn harness() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        (harness, scene)
+    }
+
+    fn home_harness() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            world: WorldKind::Home,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let home = harness.home();
+        (harness, home)
+    }
+
+    fn unload(harness: &mut Harness, group: Entity) {
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+    }
+
+    #[test]
+    fn schema_matches_the_lock_file() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
+        open_shen_protobuf_compiler::lock::check(&path, crate::proto::SCHEMA_LOCK);
+    }
+
+    #[test]
+    fn a_group_round_trips_through_the_block_store() {
+        let (mut harness, scene) = harness();
+        let group = harness.load(scene, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        crate::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        harness.raise(
+            group,
+            crate::consts::EventType::TimerEvent,
+            Default::default(),
+        );
+        unload(&mut harness, group);
+        let saved = harness
+            .world
+            .resource::<BlockStore>()
+            .group(BlockId(1), GroupId(7));
+        assert!(saved.is_some());
+
+        let group = harness.load(scene, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+        assert_eq!(variable(&harness.world, group, "y"), Some(4));
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        assert_eq!(
+            (state.main, state.extra.iter().copied().collect::<Vec<_>>()),
+            (1, vec![2])
+        );
+        let table = harness.world.get::<TriggerTable>(group).unwrap();
+        assert_eq!(table.slot("once").unwrap().count, 1);
+    }
+
+    #[test]
+    fn unloading_a_changed_group_marks_its_block_dirty() {
+        let (mut harness, scene) = harness();
+        let group = harness.load(scene, 7);
+        collect_dirty_blocks(&mut harness.world).unwrap();
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        assert!(harness.world.resource::<BlockStore>().0[&BlockId(1)].dirty);
+    }
+
+    #[test]
+    fn collect_dirty_blocks_returns_each_dirty_block_once() {
+        let (mut harness, scene) = harness();
+        let group = harness.load(scene, 7);
+        let first = collect_dirty_blocks(&mut harness.world).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].block, BlockId(1));
+        assert!(collect_dirty_blocks(&mut harness.world).unwrap().is_empty());
+        set_variable(&mut harness.world, group, "x", 5).unwrap();
+        let again = collect_dirty_blocks(&mut harness.world).unwrap();
+        assert_eq!(again.len(), 1);
+    }
+
+    #[test]
+    fn instance_groups_round_trip_through_group_seeds() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        load_instance_groups(&mut harness.world, dungeon, &GroupSeeds::default());
+        let group = harness.load(dungeon, 7);
+        set_variable(&mut harness.world, group, "x", 8).unwrap();
+        let seeds = snapshot_groups(&mut harness.world, dungeon).unwrap();
+        assert!(seeds.0.contains_key(&GroupId(7)));
+        unload(&mut harness, group);
+        assert!(harness.world.resource::<BlockStore>().0.is_empty());
+
+        let (mut other, _) = self::harness();
+        let dungeon = other.dungeon();
+        load_instance_groups(&mut other.world, dungeon, &seeds);
+        let group = other.load(dungeon, 7);
+        assert_eq!(variable(&other.world, group, "x"), Some(8));
+    }
+
+    #[test]
+    fn a_dungeon_group_without_seeds_never_dirties_a_block() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        assert!(collect_dirty_blocks(&mut harness.world).unwrap().is_empty());
+        unload(&mut harness, group);
+        assert!(harness.world.resource::<BlockStore>().0.is_empty());
+    }
+
+    #[test]
+    fn a_dungeon_group_keeps_its_state_while_the_dungeon_lives() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let group = harness.load(dungeon, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_room_group_keeps_its_state_through_the_block_store() {
+        let (mut harness, _) = harness();
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+        assert_eq!(collect_dirty_blocks(&mut harness.world).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_room_group_keeps_its_state_after_the_room_despawns() {
+        let (mut harness, _) = harness();
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        despawn_scene(&mut harness.world, room);
+        harness.advance(Duration::from_secs(1));
+        assert!(harness.world.get_entity(group).is_err());
+        let dirty = collect_dirty_blocks(&mut harness.world).unwrap();
+        assert_eq!(dirty.len(), 1);
+        assert!(dirty[0].groups.contains_key(&GroupId(7)));
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_room_group_unloading_when_the_room_despawns_still_saves() {
+        let (mut harness, _) = harness();
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        despawn_scene(&mut harness.world, room);
+        harness.settle();
+        assert!(harness.world.get_entity(group).is_err());
+        let room = harness.room();
+        let group = harness.load(room, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_home_group_without_seeds_resets_after_an_unload() {
+        let (mut harness, home) = home_harness();
+        let group = harness.load(home, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        assert!(harness.world.get::<InstanceSeeds>(home).is_none());
+        assert!(harness.world.resource::<BlockStore>().0.is_empty());
+        let group = harness.load(home, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+    }
+
+    #[test]
+    fn a_home_group_with_attached_seeds_keeps_its_state() {
+        let (mut harness, home) = home_harness();
+        load_instance_groups(&mut harness.world, home, &GroupSeeds::default());
+        let group = harness.load(home, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let group = harness.load(home, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_dead_group_stays_dead_on_the_owner_save() {
+        let (mut harness, scene) = harness();
+        let group = harness.load(scene, 7);
+        set_group_dead(&mut harness.world, scene, GroupId(7));
+        harness.settle();
+        assert!(harness.world.get_entity(group).is_err());
+        let owner = harness.player(OWNER);
+        let registry = harness.registry().clone();
+        let envelope = registry
+            .snapshot_player(&mut harness.world, owner)
+            .unwrap()
+            .envelope;
+        let (world, owner) = harness.restore_owner(&envelope);
+        let dead = world.get::<DeadGroups>(owner).unwrap();
+        assert!(dead.contains(BIG_WORLD, GroupId(7)));
+    }
+}

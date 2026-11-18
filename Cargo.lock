@@ -2188,6 +2188,7 @@ dependencies = [
  "open-shen-resources",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-group",
  "open-shen-world-scene",
  "rand 0.10.4",
  "reqwest",
@@ -2509,6 +2510,23 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "open-shen-world-group"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

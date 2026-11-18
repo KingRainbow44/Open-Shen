@@ -1,0 +1,688 @@
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, RegionScript, SceneScript, Vm};
+use open_shen_types::{BlockId, GadgetId, GroupId, MonsterId, SceneId, Vec2, Vec3};
+use open_shen_world_scene::aoi::{Cell, VisionLevel, VisionTable};
+use tracing::warn;
+
+use crate::consts::RegionShape;
+use crate::load::GroupLoadConfig;
+
+/// Official `rewriteGridMapBeginPosAndSize` snaps the mesh origin in steps of this.
+const MESH_UNIT_M: f32 = 1000.0;
+
+/// The levels with a load mesh, in mesh order; Nearby and SuperNearby have none.
+const MESH_LEVELS: [VisionLevel; 4] = [
+    VisionLevel::Normal,
+    VisionLevel::LittleRemote,
+    VisionLevel::Remote,
+    VisionLevel::Super,
+];
+
+/// Every scene's groups, filled by the game at startup; a world clones the handle map.
+#[derive(Resource, Clone, Default)]
+pub struct SceneScripts(pub Arc<HashMap<SceneId, Arc<SceneGroups>>>);
+
+pub struct SceneGroups {
+    pub scene: SceneScript,
+    pub entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
+    pub load_mesh: GroupLoadMesh,
+    /// From `groups_replacement.lua`: each group and the groups it replaces, cycles dropped.
+    pub replaces: HashMap<GroupId, Vec<GroupId>>,
+    /// The same edges seen from the replaced group.
+    pub replaced_by: HashMap<GroupId, Vec<GroupId>>,
+}
+
+/// A member row's `visionLevel`; 7.2 gadget rows also name one `VisionLevel` lacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowLevel {
+    Level(VisionLevel),
+    HalfRemote,
+}
+
+/// `MonsterExcelConfigData` and `GadgetExcelConfigData` levels; a row without one is Normal.
+#[derive(Clone, Debug, Default)]
+pub struct MemberLevels {
+    pub monsters: HashMap<MonsterId, RowLevel>,
+    pub gadgets: HashMap<GadgetId, RowLevel>,
+}
+
+/// Official `static_group_load_mesh_vec`: per mesh level, the groups to load around each cell.
+#[derive(Clone, Debug)]
+pub struct GroupLoadMesh {
+    origin: Vec2,
+    size: Vec2,
+    widths: [u32; 4],
+    cells: [HashMap<Cell, Vec<GroupId>>; 4],
+}
+
+impl GroupLoadMesh {
+    /// Official `rewriteGridMapBeginPosAndSize`, `initStaticGroupLoadMesh`, `calGroupLoadGrid`.
+    pub fn build(
+        scene: &SceneScript,
+        groups: &[(BlockGroupEntry, Arc<GroupScript>)],
+        levels: &MemberLevels,
+        table: &VisionTable,
+        config: &GroupLoadConfig,
+    ) -> Self {
+        let origin = Vec2::new(
+            snap(scene.begin_pos.x, scene.vision_anchor.x),
+            snap(scene.begin_pos.y, scene.vision_anchor.y),
+        );
+        let size = Vec2::new(
+            scene.size.x + scene.begin_pos.x - origin.x,
+            scene.size.y + scene.begin_pos.y - origin.y,
+        );
+        let mut mesh = Self {
+            origin,
+            size,
+            widths: MESH_LEVELS.map(|level| table.get(level).grid_width_m.max(1)),
+            cells: Default::default(),
+        };
+        for (entry, script) in groups {
+            mesh.fill(entry, script, levels, table, config);
+        }
+        mesh
+    }
+
+    /// Official `getCoordinate`: (pos - origin) / width, truncated toward zero.
+    pub fn coordinate(&self, mesh: usize, pos: Vec2) -> Cell {
+        let width = self.widths[mesh] as f32;
+        Cell {
+            x: ((pos.x - self.origin.x) / width).trunc() as i32,
+            z: ((pos.y - self.origin.y) / width).trunc() as i32,
+        }
+    }
+
+    /// Official `getLoadGroupIdVecFromPos`; may repeat an id across levels.
+    pub fn groups_at(&self, pos: Vec2) -> Vec<GroupId> {
+        let mut groups = Vec::new();
+        for mesh in 0..MESH_LEVELS.len() {
+            let cell = self.coordinate(mesh, pos);
+            if let Some(ids) = self.cells[mesh]
+                .get(&cell)
+                .filter(|_| self.in_map(mesh, cell))
+            {
+                groups.extend_from_slice(ids);
+            }
+        }
+        groups
+    }
+
+    /// Official `isCoordinateChanged`: Normal and LittleRemote coordinates only.
+    pub fn coordinate_changed(&self, last: Vec2, new: Vec2) -> bool {
+        (0..2).any(|mesh| self.coordinate(mesh, last) != self.coordinate(mesh, new))
+    }
+
+    /// Official `Mesh::getGrid`: `ceil(size / width)` cells per axis from the origin.
+    fn in_map(&self, mesh: usize, cell: Cell) -> bool {
+        let width = self.widths[mesh] as f32;
+        let columns = (self.size.x / width).ceil() as i32;
+        let rows = (self.size.y / width).ceil() as i32;
+        (0..columns).contains(&cell.x) && (0..rows).contains(&cell.z)
+    }
+
+    /// Official `fillGroupToLoadMesh`; every scripted group sits in the Normal mesh (no pools).
+    fn fill(
+        &mut self,
+        entry: &BlockGroupEntry,
+        script: &GroupScript,
+        levels: &MemberLevels,
+        table: &VisionTable,
+        config: &GroupLoadConfig,
+    ) {
+        const MESH: usize = 0;
+        let width = self.widths[MESH];
+        let mut cells = BTreeSet::new();
+        self.square(MESH, plane(entry.pos), 1, &mut cells);
+        let normal = load_range(table, VisionLevel::Normal, width) + 1;
+        let members_filled = (|| {
+            for monster in &script.monsters {
+                let level = resolve(*levels.monsters.get(&monster.monster_id)?, config);
+                let radius = load_range(table, level, width) + 1;
+                self.square(MESH, plane(monster.pos), radius, &mut cells);
+            }
+            for npc in &script.npcs {
+                self.square(MESH, plane(npc.pos), normal, &mut cells);
+            }
+            for gadget in &script.gadgets {
+                let level = match gadget.vision_level.and_then(VisionLevel::from_code) {
+                    Some(level) => level,
+                    None => resolve(*levels.gadgets.get(&gadget.gadget_id)?, config),
+                };
+                let radius = load_range(table, level, width) + 1;
+                self.square(MESH, plane(gadget.pos), radius, &mut cells);
+            }
+            Some(())
+        })();
+        if members_filled.is_some() {
+            for region in &script.regions {
+                self.region_cells(MESH, region, &mut cells);
+            }
+        }
+        for cell in cells {
+            self.cells[MESH].entry(cell).or_default().push(entry.id);
+        }
+    }
+
+    fn square(&self, mesh: usize, pos: Vec2, radius: i32, cells: &mut BTreeSet<Cell>) {
+        let center = self.coordinate(mesh, pos);
+        self.rect(mesh, center, center, radius, cells);
+    }
+
+    /// Official `calGroupLoadGrid` for a region: its bounds plus 1 m, then one cell around.
+    fn region_cells(&self, mesh: usize, region: &RegionScript, cells: &mut BTreeSet<Cell>) {
+        let Some((center, half)) = region_bounds(region) else {
+            return;
+        };
+        let min = self.coordinate(
+            mesh,
+            Vec2::new(center.x - half.x - 1.0, center.y - half.y - 1.0),
+        );
+        let max = self.coordinate(
+            mesh,
+            Vec2::new(center.x + half.x + 1.0, center.y + half.y + 1.0),
+        );
+        self.rect(mesh, min, max, 1, cells);
+    }
+
+    fn rect(&self, mesh: usize, min: Cell, max: Cell, radius: i32, cells: &mut BTreeSet<Cell>) {
+        for x in min.x.saturating_sub(radius)..=max.x.saturating_add(radius) {
+            for z in min.z.saturating_sub(radius)..=max.z.saturating_add(radius) {
+                let cell = Cell { x, z };
+                if self.in_map(mesh, cell) {
+                    cells.insert(cell);
+                }
+            }
+        }
+    }
+}
+
+/// Official `rewriteGridMapBeginPosAndSize` on one axis.
+fn snap(begin: f32, anchor: f32) -> f32 {
+    let origin = anchor + ((begin - anchor) / MESH_UNIT_M).trunc() * MESH_UNIT_M;
+    if origin > begin {
+        origin - MESH_UNIT_M
+    } else {
+        origin
+    }
+}
+
+/// Official `getGridLoadRange`: the level's range over the mesh width, rounded down, at least 1.
+fn load_range(table: &VisionTable, level: VisionLevel, mesh_width: u32) -> i32 {
+    let range = table.get(level).range_m / mesh_width.max(1);
+    i32::try_from(range).unwrap_or(i32::MAX).max(1)
+}
+
+/// The startup `Vm` loads every scene, block and group script once; failures skip that part.
+pub fn load_scene_scripts(
+    vm: &mut Vm,
+    scenes: &[SceneId],
+    levels: &MemberLevels,
+    table: &VisionTable,
+    config: &GroupLoadConfig,
+) -> SceneScripts {
+    let replacements = vm.load_replacements().unwrap_or_default();
+    let mut loaded = HashMap::new();
+    for scene_id in scenes {
+        let Ok(scene) = vm.load_scene(*scene_id) else {
+            continue;
+        };
+        let mut entries = HashMap::new();
+        let mut groups = Vec::new();
+        for block in &scene.blocks {
+            let Ok(block_script) = vm.load_block(*scene_id, *block) else {
+                continue;
+            };
+            for entry in block_script.groups {
+                if let Ok(script) = vm.load_group(*scene_id, entry.id) {
+                    vm.unload(&ChunkKey::Group(entry.id));
+                    groups.push((entry.clone(), script));
+                }
+                entries.insert(entry.id, (*block, entry));
+            }
+        }
+        let load_mesh = GroupLoadMesh::build(&scene, &groups, levels, table, config);
+        let (replaces, replaced_by) = replacement_edges(&replacements, &entries);
+        let scene_groups = SceneGroups {
+            scene,
+            entries,
+            load_mesh,
+            replaces,
+            replaced_by,
+        };
+        loaded.insert(*scene_id, Arc::new(scene_groups));
+    }
+    SceneScripts(Arc::new(loaded))
+}
+
+type Edges = HashMap<GroupId, Vec<GroupId>>;
+
+/// Edges between this scene's groups; an edge closing a cycle is logged and dropped.
+fn replacement_edges(
+    replacements: &[(GroupId, Vec<GroupId>)],
+    entries: &HashMap<GroupId, (BlockId, BlockGroupEntry)>,
+) -> (Edges, Edges) {
+    let mut replaces: Edges = HashMap::new();
+    let mut sorted: Vec<&(GroupId, Vec<GroupId>)> = replacements
+        .iter()
+        .filter(|(new, _)| entries.contains_key(new))
+        .collect();
+    sorted.sort_by_key(|(new, _)| *new);
+    for (new, olds) in sorted {
+        for old in olds.iter().filter(|old| entries.contains_key(old)) {
+            if reaches(&replaces, *old, *new) {
+                warn!("groups {new} and {old} replace each other, both load");
+                continue;
+            }
+            replaces.entry(*new).or_default().push(*old);
+        }
+    }
+    let mut replaced_by: Edges = HashMap::new();
+    for (new, olds) in &replaces {
+        for old in olds {
+            replaced_by.entry(*old).or_default().push(*new);
+        }
+    }
+    (replaces, replaced_by)
+}
+
+fn reaches(edges: &Edges, from: GroupId, to: GroupId) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![from];
+    while let Some(at) = stack.pop() {
+        if at == to {
+            return true;
+        }
+        if seen.insert(at) {
+            stack.extend(edges.get(&at).into_iter().flatten().copied());
+        }
+    }
+    false
+}
+
+/// The first `VISION_LEVEL_HALF_REMOTE` row logs once per process.
+fn resolve(level: RowLevel, config: &GroupLoadConfig) -> VisionLevel {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    match level {
+        RowLevel::Level(level) => level,
+        RowLevel::HalfRemote => {
+            if !WARNED.swap(true, Ordering::Relaxed) {
+                warn!(
+                    "VISION_LEVEL_HALF_REMOTE is not recovered, loading those gadgets as {:?}",
+                    config.half_remote_level
+                );
+            }
+            config.half_remote_level
+        }
+    }
+}
+
+fn plane(pos: Vec3) -> Vec2 {
+    Vec2::new(pos.x, pos.z)
+}
+
+/// Half the region's extent on the plane, and its center there.
+fn region_bounds(region: &RegionScript) -> Option<(Vec2, Vec2)> {
+    let half = match RegionShape::from_code(region.shape)? {
+        RegionShape::None => return None,
+        RegionShape::Sphere | RegionShape::Cylinder => {
+            let radius = region.radius.unwrap_or_default();
+            Vec2::new(radius, radius)
+        }
+        RegionShape::Cubic => {
+            let size = region.size.unwrap_or_default();
+            Vec2::new(size.x / 2.0, size.z / 2.0)
+        }
+        RegionShape::Polygon => {
+            let (min, max) = bounding_box(&region.point_array)?;
+            let center = Vec2::new((min.x + max.x) / 2.0, (min.y + max.y) / 2.0);
+            return Some((
+                center,
+                Vec2::new((max.x - min.x) / 2.0, (max.y - min.y) / 2.0),
+            ));
+        }
+    };
+    Some((plane(region.pos), half))
+}
+
+fn bounding_box(points: &[Vec2]) -> Option<(Vec2, Vec2)> {
+    let first = *points.first()?;
+    let mut min = first;
+    let mut max = first;
+    for point in points {
+        min = Vec2::new(min.x.min(point.x), min.y.min(point.y));
+        max = Vec2::new(max.x.max(point.x), max.y.max(point.y));
+    }
+    Some((min, max))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_lua::{GadgetScript, NpcScript, SandboxSpec, ScriptCache, VmLimits};
+    use open_shen_types::ConfigId;
+    use open_shen_world_scene::aoi::VisionSpec;
+
+    use super::*;
+    use crate::consts::SANDBOX_TABLES;
+
+    pub(crate) fn table() -> VisionTable {
+        let spec = |grid_width_m, range_m| VisionSpec {
+            grid_width_m,
+            range_m,
+        };
+        VisionTable::from_rows(&[
+            (VisionLevel::Normal, spec(100, 250)),
+            (VisionLevel::LittleRemote, spec(250, 500)),
+            (VisionLevel::Remote, spec(500, 1000)),
+            (VisionLevel::Super, spec(1000, 4000)),
+            (VisionLevel::Nearby, spec(20, 40)),
+            (VisionLevel::SuperNearby, spec(10, 20)),
+        ])
+        .unwrap()
+    }
+
+    fn config() -> GroupLoadConfig {
+        GroupLoadConfig {
+            unload_delay: Duration::from_secs(10),
+            max_unloads_per_pass: 50,
+            pass_every: Duration::from_secs(1),
+            half_remote_level: VisionLevel::Normal,
+        }
+    }
+
+    pub(crate) fn scene(begin: Vec2, size: Vec2, anchor: Vec2) -> SceneScript {
+        SceneScript {
+            scene: SceneId(3),
+            begin_pos: begin,
+            size,
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: 0.0,
+            vision_anchor: anchor,
+            blocks: Vec::new(),
+            block_rects: Vec::new(),
+        }
+    }
+
+    pub(crate) fn entry(id: u32, pos: Vec3) -> BlockGroupEntry {
+        BlockGroupEntry {
+            id: GroupId(id),
+            pos,
+            area: None,
+            refresh_id: None,
+            dynamic_load: false,
+            replaceable: None,
+            business_type: None,
+            vision_type: None,
+            load_strategy: None,
+            life_cycle: Vec::new(),
+            weathers: Vec::new(),
+            activity_id: None,
+            force_unload_nodelay: false,
+            unload_when_disconnect: false,
+            is_ignore_world_level_revise: false,
+            is_load_by_vision_type: false,
+        }
+    }
+
+    pub(crate) fn empty_group(id: u32) -> GroupScript {
+        GroupScript {
+            id: GroupId(id),
+            monsters: Vec::new(),
+            npcs: Vec::new(),
+            gadgets: Vec::new(),
+            regions: Vec::new(),
+            points: Vec::new(),
+            triggers: Vec::new(),
+            variables: Vec::new(),
+            suites: Vec::new(),
+            init_config: Default::default(),
+            garbage_gadgets: Vec::new(),
+        }
+    }
+
+    /// Parsed, not built: a struct literal breaks whenever the Lua crate adds a field.
+    fn parse_group(source: &str) -> GroupScript {
+        let path = "Scene/3/scene3_group1.lua".to_owned();
+        let cache = ScriptCache::preload([(path, source.as_bytes().to_vec())]);
+        let sandbox = SandboxSpec {
+            constants: SANDBOX_TABLES.to_vec(),
+        };
+        let mut vm = Vm::new(cache, &sandbox, VmLimits::default()).unwrap();
+        (*vm.load_group(SceneId(3), GroupId(1)).unwrap()).clone()
+    }
+
+    pub(crate) fn gadget(config: u32, gadget: u32, pos: Vec3) -> GadgetScript {
+        GadgetScript {
+            config_id: ConfigId(config),
+            gadget_id: GadgetId(gadget),
+            pos,
+            rot: Vec3::ZERO,
+            level: 1,
+            state: None,
+            area_id: None,
+            drop_tag: None,
+            drop_id: None,
+            chest_drop_id: None,
+            drop_count: None,
+            route_id: None,
+            start_route: false,
+            point_type: None,
+            interact_id: None,
+            owner: None,
+            explore: None,
+            is_oneoff: false,
+            persistent: false,
+            showcutscene: false,
+            is_use_point_array: false,
+            mark_flag: None,
+            vision_level: None,
+            is_enable_interact: None,
+        }
+    }
+
+    fn npc(config: u32, pos: Vec3) -> NpcScript {
+        NpcScript {
+            config_id: ConfigId(config),
+            npc_id: open_shen_types::NpcId(1),
+            pos,
+            rot: Vec3::ZERO,
+            area_id: None,
+        }
+    }
+
+    fn origin_scene() -> SceneScript {
+        scene(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(2000.0, 2000.0),
+            Vec2::new(0.0, 0.0),
+        )
+    }
+
+    fn mesh(groups: Vec<(BlockGroupEntry, GroupScript)>, levels: &MemberLevels) -> GroupLoadMesh {
+        let groups: Vec<_> = groups
+            .into_iter()
+            .map(|(entry, script)| (entry, Arc::new(script)))
+            .collect();
+        GroupLoadMesh::build(&origin_scene(), &groups, levels, &table(), &config())
+    }
+
+    /// The Normal mesh cells holding `group`.
+    fn cells_of(mesh: &GroupLoadMesh, group: u32) -> BTreeSet<(i32, i32)> {
+        mesh.cells[0]
+            .iter()
+            .filter(|(_, ids)| ids.contains(&GroupId(group)))
+            .map(|(cell, _)| (cell.x, cell.z))
+            .collect()
+    }
+
+    fn square(x: i32, z: i32, radius: i32) -> BTreeSet<(i32, i32)> {
+        let mut cells = BTreeSet::new();
+        for dx in -radius..=radius {
+            for dz in -radius..=radius {
+                if (0..20).contains(&(x + dx)) && (0..20).contains(&(z + dz)) {
+                    cells.insert((x + dx, z + dz));
+                }
+            }
+        }
+        cells
+    }
+
+    #[test]
+    fn the_mesh_origin_snaps_to_the_vision_anchor_in_1000_m_steps() {
+        let scene = scene(
+            Vec2::new(-4300.0, 2700.0),
+            Vec2::new(8000.0, 6000.0),
+            Vec2::new(250.0, -50.0),
+        );
+        let mesh = GroupLoadMesh::build(&scene, &[], &MemberLevels::default(), &table(), &config());
+        assert_eq!(mesh.origin, Vec2::new(-4750.0, 1950.0));
+        assert_eq!(mesh.size, Vec2::new(8450.0, 6750.0));
+    }
+
+    #[test]
+    fn a_coordinate_truncates_toward_zero() {
+        let scene = scene(
+            Vec2::new(0.0, 0.0),
+            Vec2::new(500.0, 500.0),
+            Vec2::new(0.0, 0.0),
+        );
+        let mesh = GroupLoadMesh::build(&scene, &[], &MemberLevels::default(), &table(), &config());
+        assert_eq!(
+            mesh.coordinate(0, Vec2::new(250.0, 99.0)),
+            Cell { x: 2, z: 0 }
+        );
+        assert_eq!(
+            mesh.coordinate(0, Vec2::new(-50.0, -150.0)),
+            Cell { x: 0, z: -1 }
+        );
+        assert_eq!(
+            mesh.coordinate(1, Vec2::new(260.0, 0.0)),
+            Cell { x: 1, z: 0 }
+        );
+    }
+
+    #[test]
+    fn load_range_rounds_down_and_is_never_below_one() {
+        let table = table();
+        assert_eq!(load_range(&table, VisionLevel::Normal, 100), 2);
+        assert_eq!(load_range(&table, VisionLevel::Super, 100), 40);
+        assert_eq!(load_range(&table, VisionLevel::Nearby, 100), 1);
+    }
+
+    #[test]
+    fn a_monster_fills_its_load_range_plus_one_cells() {
+        let script = parse_group(
+            "monsters = { { config_id = 1, monster_id = 7, level = 1,
+                pos = { x = 1050, y = 0, z = 1050 } } }",
+        );
+        let mut levels = MemberLevels::default();
+        levels
+            .monsters
+            .insert(MonsterId(7), RowLevel::Level(VisionLevel::Normal));
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
+            &levels,
+        );
+        let mut expected = square(1, 1, 1);
+        expected.extend(square(10, 10, 3));
+        assert_eq!(cells_of(&mesh, 1), expected);
+    }
+
+    #[test]
+    fn a_region_fills_its_bounding_cells_plus_one() {
+        let script = parse_group(
+            "regions = { { config_id = 1, shape = RegionShape.CUBIC,
+                pos = { x = 1000, y = 0, z = 1000 }, size = { x = 398, y = 10, z = 10 } } }",
+        );
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
+            &levels_none(),
+        );
+        let mut expected = square(1, 1, 1);
+        for x in 7..=13 {
+            for z in 8..=11 {
+                expected.insert((x, z));
+            }
+        }
+        assert_eq!(cells_of(&mesh, 1), expected);
+    }
+
+    fn levels_none() -> MemberLevels {
+        MemberLevels::default()
+    }
+
+    #[test]
+    fn a_missing_monster_row_ends_the_fill() {
+        let mut script = parse_group(
+            "monsters = { { config_id = 1, monster_id = 404, level = 1,
+                pos = { x = 1050, y = 0, z = 1050 } } }",
+        );
+        script.npcs.push(npc(2, Vec3::new(1550.0, 0.0, 1550.0)));
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
+            &levels_none(),
+        );
+        assert_eq!(cells_of(&mesh, 1), square(1, 1, 1));
+    }
+
+    #[test]
+    fn cells_outside_the_map_are_skipped() {
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(10.0, 0.0, 1990.0)), empty_group(1))],
+            &levels_none(),
+        );
+        assert_eq!(
+            cells_of(&mesh, 1),
+            BTreeSet::from([(0, 18), (0, 19), (1, 18), (1, 19)])
+        );
+        assert!(mesh.groups_at(Vec2::new(2500.0, 5.0)).is_empty());
+    }
+
+    #[test]
+    fn groups_at_reads_one_cell_of_each_of_the_four_meshes() {
+        let mut built = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), empty_group(1))],
+            &levels_none(),
+        );
+        built.cells[3].insert(Cell { x: 0, z: 0 }, vec![GroupId(9), GroupId(1)]);
+        assert_eq!(
+            built.groups_at(Vec2::new(120.0, 120.0)),
+            [GroupId(1), GroupId(9), GroupId(1)]
+        );
+        assert!(built.groups_at(Vec2::new(1500.0, 1500.0)).is_empty());
+    }
+
+    #[test]
+    fn only_normal_and_little_remote_cells_count_as_a_coordinate_change() {
+        let mesh = mesh(Vec::new(), &levels_none());
+        assert!(!mesh.coordinate_changed(Vec2::new(10.0, 10.0), Vec2::new(90.0, 90.0)));
+        assert!(mesh.coordinate_changed(Vec2::new(10.0, 10.0), Vec2::new(110.0, 10.0)));
+        assert!(mesh.coordinate_changed(Vec2::new(10.0, 10.0), Vec2::new(10.0, 260.0)));
+    }
+
+    #[test]
+    fn a_half_remote_gadget_fills_with_the_configured_level() {
+        let mut script = empty_group(1);
+        script
+            .gadgets
+            .push(gadget(1, 70, Vec3::new(1050.0, 0.0, 1050.0)));
+        let mut levels = MemberLevels::default();
+        levels.gadgets.insert(GadgetId(70), RowLevel::HalfRemote);
+        let groups = vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), Arc::new(script))];
+        let remote = GroupLoadConfig {
+            half_remote_level: VisionLevel::Remote,
+            ..config()
+        };
+        let mesh = GroupLoadMesh::build(&origin_scene(), &groups, &levels, &table(), &remote);
+        let mut expected = square(1, 1, 1);
+        expected.extend(square(10, 10, 11));
+        assert_eq!(cells_of(&mesh, 1), expected);
+    }
+}
