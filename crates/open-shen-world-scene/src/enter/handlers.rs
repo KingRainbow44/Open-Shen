@@ -356,7 +356,6 @@ mod tests {
         harness.give_team(harness.owner);
         let login = crate::enter::LoginEnter {
             kind: crate::enter::LoginEnterKind::Fresh,
-            first_enter: crate::enter::FirstEnter::No,
         };
         let token = crate::enter::begin_login_enter(&mut harness.world, owner, login).unwrap();
         let ctx = harness.ctx(harness.owner);

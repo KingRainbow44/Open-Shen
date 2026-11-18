@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::PlayerEnterSceneNotify;
 use open_shen_types::{SceneId, Uid};
 
-use crate::enter::transfer::{Entering, FirstEnter, Origin};
+use crate::enter::transfer::{Entering, LastEnterToken, Origin};
 use crate::world::WorldState;
 
 /// Grasscutter's `world_type` values, unverified against the 7.2 client.
@@ -22,8 +22,8 @@ pub(crate) fn scene_transaction(
 /// Scene tags stay empty until 039 resolves the active tags of a scene.
 pub(crate) fn player_enter_scene_notify(
     world: &mut World,
+    player: Entity,
     entering: &Entering,
-    first_enter: FirstEnter,
 ) -> PlayerEnterSceneNotify {
     let owner = world.resource::<WorldState>().owner;
     let now = world.resource::<WallClock>().now();
@@ -48,7 +48,8 @@ pub(crate) fn player_enter_scene_notify(
         enter_scene_token: entering.token.0,
         scene_begin_time: now.0,
         scene_transaction: scene_transaction(dest.scene_id, owner, now.0 / 1000, n),
-        is_first_login_enter_scene: first_enter == FirstEnter::Yes,
+        // Official `!old_token`: no entry yet since the player was loaded.
+        is_first_login_enter_scene: world.get::<LastEnterToken>(player).is_none(),
         dungeon_id: dest.dungeon.map_or(0, |dungeon| dungeon.0),
         world_type,
         ..PlayerEnterSceneNotify::default()

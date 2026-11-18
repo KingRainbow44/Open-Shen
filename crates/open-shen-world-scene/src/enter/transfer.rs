@@ -67,19 +67,12 @@ pub enum TransferStart {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoginEnter {
     pub kind: LoginEnterKind,
-    pub first_enter: FirstEnter,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoginEnterKind {
     Fresh,
     Relogin,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FirstEnter {
-    Yes,
-    No,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -130,7 +123,7 @@ pub fn begin_transfer(
         pos,
         same_scene,
     };
-    let token = start(world, player, dest, reason, origin, FirstEnter::No);
+    let token = start(world, player, dest, reason, origin);
     Ok(TransferStart::Started(token))
 }
 
@@ -141,13 +134,12 @@ fn begin_entry(
     dest: &TransferDest,
     reason: TransferReason,
     origin: Origin,
-    first_enter: FirstEnter,
 ) -> Result<EnterToken, Retcode> {
     if is_entering(world, player) {
         return Err(Retcode::IN_TRANSFER);
     }
     match resolve(world, player, dest)? {
-        Resolved::Here(dest) => Ok(start(world, player, dest, reason, origin, first_enter)),
+        Resolved::Here(dest) => Ok(start(world, player, dest, reason, origin)),
         Resolved::OtherWorld(cross) => {
             debug!("{player} cannot enter {:?} from this world", cross.dest);
             Err(Retcode::FAIL)
@@ -167,14 +159,7 @@ pub fn begin_login_enter(
     }
     let origin = Origin::Login(login.kind);
     let reason = TransferReason::Login;
-    begin_entry(
-        world,
-        player,
-        &TransferDest::Resume,
-        reason,
-        origin,
-        login.first_enter,
-    )
+    begin_entry(world, player, &TransferDest::Resume, reason, origin)
 }
 
 /// 033's arrival in this world after a cross-world move.
@@ -184,14 +169,7 @@ pub fn begin_arrival(
     arrival: Arrival,
 ) -> Result<EnterToken, Retcode> {
     let origin = Origin::Arrival;
-    begin_entry(
-        world,
-        player,
-        &arrival.dest,
-        arrival.reason,
-        origin,
-        FirstEnter::No,
-    )
+    begin_entry(world, player, &arrival.dest, arrival.reason, origin)
 }
 
 /// Re-enters the current scene where the player stands; None when skipped mid-entry.
@@ -282,7 +260,6 @@ fn start(
     dest: Destination,
     reason: TransferReason,
     origin: Origin,
-    first_enter: FirstEnter,
 ) -> EnterToken {
     let previous = world.get::<LastEnterToken>(player).map(|last| last.0);
     let token = EnterToken::generate(&mut world.resource_mut::<WorldRng>(), previous);
@@ -298,7 +275,7 @@ fn start(
             param: 0,
         },
     };
-    let notify = player_enter_scene_notify(world, &entering, first_enter);
+    let notify = player_enter_scene_notify(world, player, &entering);
     world
         .entity_mut(player)
         .insert((entering, LastEnterToken(token)));
@@ -464,7 +441,6 @@ mod tests {
         assert!(!is_entering(&harness.world, owner));
         let login = LoginEnter {
             kind: LoginEnterKind::Fresh,
-            first_enter: FirstEnter::No,
         };
         harness.set_layout(SceneId(3), testing::layout());
         begin_login_enter(&mut harness.world, owner, login).unwrap();
@@ -494,7 +470,6 @@ mod tests {
         let old = harness.world.get::<Entering>(owner).unwrap().token;
         let relogin = LoginEnter {
             kind: LoginEnterKind::Relogin,
-            first_enter: FirstEnter::No,
         };
 
         let token = begin_login_enter(&mut harness.world, owner, relogin).unwrap();
@@ -507,6 +482,38 @@ mod tests {
         harness.done_and_post(harness.owner);
         let presence = harness.world.get::<ScenePresence>(owner).unwrap();
         assert_eq!(presence.scene_id, SceneId(3));
+    }
+
+    #[test]
+    fn only_the_first_entry_of_a_session_is_a_first_login_enter() {
+        let mut harness = testing::harness();
+        harness.initialized_owner();
+        let first = harness.sent::<PlayerEnterSceneNotify>();
+        assert!(first[0].1.is_first_login_enter_scene);
+        harness.done_and_post(harness.owner);
+        let owner = harness.player(harness.owner);
+        harness.clear_sent();
+
+        begin_transfer(
+            &mut harness.world,
+            owner,
+            waypoint(),
+            TransferReason::TransPoint,
+        )
+        .unwrap();
+        harness.world.entity_mut(owner).remove::<Entering>();
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+        begin_login_enter(&mut harness.world, owner, relogin).unwrap();
+
+        let later = harness.sent::<PlayerEnterSceneNotify>();
+        assert_eq!(later.len(), 2);
+        assert!(
+            later
+                .iter()
+                .all(|(_, notify)| !notify.is_first_login_enter_scene)
+        );
     }
 
     #[test]

@@ -27,7 +27,7 @@ use crate::enter::handlers::{
 };
 use crate::enter::membership::reserve_weapon_ids;
 use crate::enter::{
-    Arrival, FirstEnter, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
+    Arrival, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
     begin_arrival, begin_login_enter, begin_transfer,
 };
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
@@ -378,7 +378,6 @@ impl Harness {
         let player = self.player(uid);
         let login = LoginEnter {
             kind: LoginEnterKind::Fresh,
-            first_enter: FirstEnter::No,
         };
         begin_login_enter(&mut self.world, player, login).unwrap();
         self.ready_and_init(uid);
