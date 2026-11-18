@@ -157,6 +157,8 @@ message GetPlayerUidRsp
   field 1 retcode int32 implicit
   field 2 uid uint32 implicit
   field 3 created bool implicit
+  field 4 banned_until_ms uint64 implicit
+  field 5 ban_reason string implicit
 message HoldLoginsReq
   field 1 uid uint32 implicit
   field 2 hold_ms uint32 implicit
@@ -495,6 +497,8 @@ message VerifyTokenReq
 message VerifyTokenRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
+  field 3 banned_until_ms uint64 implicit
+  field 4 ban_reason string implicit
 enum AccountChange
   value 0 ACCOUNT_CHANGE_NONE
   value 1 ACCOUNT_CHANGE_PERMISSIONS
