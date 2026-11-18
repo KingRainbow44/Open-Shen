@@ -18,7 +18,7 @@ node bookkeeping, kicks, ping and the client language.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
   response.
-  - [ ] **In-game:** log in on a new account; the character choice screen appears; pick a
+  - [x] **In-game:** log in on a new account; the character choice screen appears; pick a
     traveler and a name; the intro plays to its end and the avatar spawns in the world with that
     name, without a reconnect and without the intro being cut short.
   - [ ] **In-game:** on the born screen enter a name with a control character; the client shows
@@ -34,7 +34,7 @@ node bookkeeping, kicks, ping and the client language.
   avatar, else the burst and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`,
   both on the world task; `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`,
   `LoginKind`, `ClientToken`.
-  - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
+  - [x] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
     relogin prompt and the second spawns where the first stood.

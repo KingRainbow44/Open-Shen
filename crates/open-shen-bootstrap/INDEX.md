@@ -36,7 +36,7 @@ generic `main` every server binary calls.
   `text` (the default), multi-line `pretty` or `json` to stdout.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
   `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`.
-  - [ ] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
+  - [x] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
     game's online player gauge reads 1 and its input counter rises between two fetches while the
     avatar walks.
 - `src/shutdown.rs`: `ShutdownSignal`: SIGINT or SIGTERM (Ctrl-C on Windows) cancels its token, a

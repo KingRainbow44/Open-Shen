@@ -14,12 +14,12 @@ and the registration page.
   per account and per address (IPv6 per /64) over the 15-minute `LOGIN_WINDOW`; `per_host`.
 - `src/accounts/mod.rs`: `Accounts` (password, session and combo logins, auto-create, create,
   permissions, bans, delete and reactivate, authkeys), `AccountError`, `AccountChange`.
-  - [ ] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name
+  - [x] **In-game:** with `sdk.auto_create = true`, log in from the 7.2 client with a new name
     and password; the client passes the login screen, and the sdk log shows
     `auto-created account`.
   - [ ] **In-game:** with `sdk.auto_create = false`, log in with a name that does not exist; the
     client shows a wrong account or password message and stays on the login screen.
-  - [ ] **In-game:** log in once, quit, start the client again; it logs in without asking for the
+  - [x] **In-game:** log in once, quit, start the client again; it logs in without asking for the
     password (cached session token accepted).
   - [ ] **In-game:** after entering the world, disconnect the network for a minute and
     reconnect; the client reconnects without returning to the login screen (the combo token is
@@ -85,7 +85,7 @@ and the registration page.
     answers keep coming (debug log).
 - `src/http/passport.rs`: `POST {P}/account/ma-passport/api/appLoginByPassword` (both fields RSA)
   and `POST {P}/account/ma-passport/token/verifySToken` (`token` and `tokens` both sent).
-  - [ ] **In-game:** log in with username and password; the client passes the account screen and
+  - [x] **In-game:** log in with username and password; the client passes the account screen and
     reaches the server select or door screen without an error dialog.
   - [ ] **In-game:** restart the client; it logs in through the cached token without the password
     screen. Record from the debug log whether the client sent a numeric `mid`, and whether it

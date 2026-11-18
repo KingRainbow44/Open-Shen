@@ -20,7 +20,7 @@ random source (RSA padding and blinding, salts, random seeds).
 - `lib.rs`: Re-exports only.
 - `mt64.rs`: `Mt19937_64` (std::mt19937_64), the login seeds and `session_pad`, the big-endian
   session pad.
-  - [ ] **In-game:** log in fresh; the gate log shows the first frame after `GetPlayerTokenRsp`
+  - [x] **In-game:** log in fresh; the gate log shows the first frame after `GetPlayerTokenRsp`
     decoding under the session pad, and the avatar spawns.
 - `pad.rs`: `XorPad`, the 4096-byte XOR pad applied to every frame, offset reset per message.
 - `password.rs`: Argon2id `hash_password` and `verify_password` over PHC strings.
@@ -29,7 +29,7 @@ random source (RSA padding and blinding, salts, random seeds).
   - [ ] **In-game:** with `[gate] strict_seed_exchange = true`, log in fresh; the login gets past
     `GetPlayerTokenRsp` and the avatar spawns (this checks whether the 7.2 client sends one
     block and an 8-byte seed).
-  - [ ] **In-game:** with the default `keys_dir` and the patched 7.2 client, start the client
+  - [x] **In-game:** with the default `keys_dir` and the patched 7.2 client, start the client
     against dispatch; the region list loads and the login screen offers the region (the client
     accepted the Ec2b blob and the signed region payload).
   - [ ] **In-game:** register an account through the sdk page, log out, log in with the same

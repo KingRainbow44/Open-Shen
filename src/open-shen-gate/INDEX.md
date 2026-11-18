@@ -75,7 +75,7 @@ detection, the per-version decode and encode, limits and the operator protocol c
   session, sdk's `G.sdk.token.verify` (an unreachable sdk answered `TOKEN_PARAM_ERROR`, open
   question 4), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
   repeats answered from the cached response.
-  - [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
+  - [x] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
     database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
@@ -95,13 +95,13 @@ detection, the per-version decode and encode, limits and the operator protocol c
     in the host's world and the gate log shows the transfer reusing the tunnel.
 - `src/session/cipher.rs`: `Cipher`: the region pad both ways until the switch; then outbound
   `Current` on the session pad, inbound too from the first frame that opens under it.
-  - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the first frame under
+  - [x] **In-game:** log in fresh with the 7.2 client; the gate log shows the first frame under
     the session pad after `GetPlayerTokenRsp`, and the avatar spawns.
   - [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under
     the region Ec2b dispatch handed out.
 - `src/session/detect.rs`: `detect_version`: the first frame under each candidate version, the
   signed ticket verified for this region, the cmd id fallback.
-  - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows `V72` detected by
+  - [x] **In-game:** log in fresh with the 7.2 client; the gate log shows `V72` detected by
     `Ticket` (by `CmdId` while the client sends no ticket).
 - `src/session/frame.rs`: The client frame codec (`0x4567`, cmd id, head and body lengths,
   `0x89AB`), `FrameError`, golden bytes.

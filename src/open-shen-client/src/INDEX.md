@@ -73,7 +73,7 @@ for Windows.
     embedded keys and the client starts as before.
 - `win/security.rs`: `ServerKeyLoad` register stub swapping the 268-byte server key body, the
   `SignCheck` detour reporting valid, the `SdkRsaEncrypt` detour passing our SDK key XML.
-  - [ ] **In-game:** log in with an account and its password; sdk decrypts the password with the
+  - [x] **In-game:** log in with an account and its password; sdk decrypts the password with the
     committed `password.der`, `GetPlayerTokenRsp` is accepted and the avatar spawns.
 - `win/winhttp.rs`: `WinHttpConnect`, `WinHttpOpenRequest` and `WinHttpCloseHandle` detours: a
   redirected domain connects to the origin, with the secure flag cleared for an http origin.
