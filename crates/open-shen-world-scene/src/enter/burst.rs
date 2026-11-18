@@ -116,7 +116,7 @@ fn world_rows(
     if let Some(scene_time) = scene_time_notify(world, presence.scene) {
         rows.push(scene_time.into());
     }
-    rows.push(game_time_notify(world, owner).into());
+    rows.push(game_time_notify(world).into());
     rows.push(player_enter_scene_info(world, player).into());
     rows.into_iter().map(|row| (me.clone(), row)).collect()
 }

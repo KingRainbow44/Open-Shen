@@ -264,10 +264,11 @@ fn game_lock(world: &World) -> TimeLock {
     owned_world(world).map_or(TimeLock::Running, |owned| owned.game_lock)
 }
 
-pub(crate) fn game_time_notify(world: &World, uid: Uid) -> PlayerGameTimeNotify {
+/// Carries the world owner's uid for every receiver, as official `notifyGameTime`.
+pub(crate) fn game_time_notify(world: &World) -> PlayerGameTimeNotify {
     PlayerGameTimeNotify {
         is_home: world.resource::<WorldOwner>().kind == WorldKind::Home,
-        uid: uid.0,
+        uid: world.resource::<WorldState>().owner.0,
         game_time: u32::try_from(game_minutes(world)).unwrap_or(u32::MAX),
         ..PlayerGameTimeNotify::default()
     }
@@ -281,7 +282,7 @@ fn notify_game_time(world: &mut World) {
         .collect();
     uids.sort();
     for uid in uids {
-        let notify = game_time_notify(world, uid);
+        let notify = game_time_notify(world);
         send(world, Recipient::Player(uid), notify);
     }
 }
@@ -414,6 +415,27 @@ mod tests {
         assert_eq!(sent[1].1.uid, 1);
         harness.settle();
         assert_eq!(harness.events::<GameTimeChanged>().len(), 2);
+    }
+
+    #[test]
+    fn a_guest_receives_the_game_time_with_the_owners_uid() {
+        let mut harness = testing::harness();
+        harness.add_player(Uid(20));
+        harness.sent::<PlayerGameTimeNotify>();
+
+        set_game_time(&mut harness.world, 600, 0);
+        advance(&mut harness.world, TIME_SYNC_PERIOD.as_millis() as u64);
+        let sent = harness.sent::<PlayerGameTimeNotify>();
+        let to_guest: Vec<u32> = sent
+            .iter()
+            .filter(|(to, _)| *to == Recipient::Player(Uid(20)))
+            .map(|(_, notify)| notify.uid)
+            .collect();
+        assert_eq!(to_guest, [testing::OWNER.0, testing::OWNER.0]);
+        assert!(
+            sent.iter()
+                .all(|(_, notify)| notify.uid == testing::OWNER.0)
+        );
     }
 
     #[test]

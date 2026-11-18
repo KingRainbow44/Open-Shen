@@ -146,6 +146,8 @@ and its speed check, game time and the two save parts.
   `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync.
   - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
+  - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
+    too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
 - `src/weather.rs`: `WeatherLock` and `lock_weather`.
 - `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
   `set_mode`.
