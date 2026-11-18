@@ -90,7 +90,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
         (Err(PersistError::LeaveAborted { player, source }), OnAbort::Reenter) => {
-            return reenter(cx, uid, player, &source);
+            return reenter(cx, uid, player, reason, &source);
         }
         (Err(PersistError::LeaveAborted { source, .. }), OnAbort::RetryOnce) => {
             warn!("player {} could not leave, retrying once: {source}", uid.0);
@@ -130,7 +130,13 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
 }
 
 /// The `Leaving` hooks ran but nothing was taken out; a failed entry is not retried, so no loop.
-fn reenter(cx: &mut WorldCx<'_>, uid: Uid, player: Entity, source: &PersistError) {
+fn reenter(
+    cx: &mut WorldCx<'_>,
+    uid: Uid,
+    player: Entity,
+    reason: LeaveReason,
+    source: &PersistError,
+) {
     error!("player {} could not leave and stays: {source}", uid.0);
     let world_scene = open_shen_world_scene::PLUGIN.name;
     let in_scene = cx.registry.plugins().contains(&world_scene);
@@ -138,6 +144,9 @@ fn reenter(cx: &mut WorldCx<'_>, uid: Uid, player: Entity, source: &PersistError
     if in_scene && let Err(error) = assign_peer(cx.world, player) {
         error!("player {} got no peer back: {error}", uid.0);
         return;
+    }
+    if matches!(reason, LeaveReason::GraceExpired | LeaveReason::Disconnect(_)) {
+        return detach_and_hold(cx, uid);
     }
     if !in_scene {
         return;
@@ -201,14 +210,22 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
 
 /// The official reconnect hold: saved at once, kept in the world until the grace runs out.
 fn hold(cx: &mut WorldCx<'_>, uid: Uid) {
-    cx.detach(uid);
     save_now(cx, uid);
+    detach_and_hold(cx, uid);
+    debug!("player {} disconnected, held for reconnect", uid.0);
+}
+
+/// Left again once the grace runs out; with no grace, present until a relogin or the world stops.
+fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
+    cx.detach(uid);
     let login = cx.env().login.clone();
     login.locator.set_session(uid, None);
+    if login.config.reconnect_grace().is_zero() {
+        return;
+    }
     if let Some(world) = login.locator.world_of(uid) {
         login.hold(uid, world);
     }
-    debug!("player {} disconnected, held for reconnect", uid.0);
 }
 
 fn close_session(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
@@ -543,6 +560,25 @@ mod tests {
         };
         assert_eq!(harness.world(UID).run(entered).await.unwrap(), (true, true));
         assert!(harness.env.login.waits.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_held_player_whose_leave_aborts_is_held_for_another_grace() {
+        let config = LoginSaveConfig {
+            reconnect_grace_ms: 2_000,
+            ..LoginSaveConfig::default()
+        };
+        let mut harness = Harness::new(aborting(aborts_once), config).await;
+        harness.log_in_new(7, UID).await;
+        let from = Instant::now();
+        close(&harness, 7);
+        assert_eq!(written(harness.dbgate.next_save().await).await, 1);
+        let save_wait = harness.node.next_status().await;
+        assert_eq!(save_wait.presence, PlayerPresence::SAVE_WAIT);
+        assert!(from.elapsed() >= Duration::from_secs(4), "{:?}", from.elapsed());
+        assert_eq!(written(harness.dbgate.next_save().await).await, 2);
+        let offline = harness.node.next_status().await;
+        assert_eq!(offline.presence, PlayerPresence::OFFLINE);
     }
 
     #[tokio::test(start_paused = true)]
