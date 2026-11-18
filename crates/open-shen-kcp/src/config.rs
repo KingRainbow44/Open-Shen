@@ -3,7 +3,7 @@ use std::time::Duration;
 /// Defaults: the 7.2 client's value where it has one, else official 3.4, else AstaPS.
 #[derive(Clone, Debug)]
 pub struct KcpConfig {
-    /// Keep at the 7.2 client's own MTU, 1200.
+    /// The default, 1200, is the 7.2 client's own MTU.
     pub mtu: usize,
     pub send_window: u16,
     /// Also caps a message at `receive_window - 1` fragments.
