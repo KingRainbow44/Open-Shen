@@ -141,11 +141,12 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
 A pack without `Server/VisionLevel.json`, or with a bad one (an unknown level name, a missing
-level, a zero width), starts with the seed values above compiled into the game, whole, and one
-`warn!` naming why (human). A malformed file (bad JSON, a duplicate level, an unknown field)
-still fails the pack load in `open-shen-resources`, so that part of the answer is not built yet
-(see Tasks). A world without a table (tests only) logs a warning at creation and never shows a
-ranged entity, while `Always` entities still work.
+level, a zero width), starts with the seed values above compiled into the game, whole, and a
+seed `warn!` naming why (a missing file also gets the pack's optional-table warning) (human). A
+malformed file (bad JSON, a duplicate level, an unknown field) still fails the pack load in
+`open-shen-resources`, so that part of the answer is not built yet (see Tasks). A world without a
+table (tests only) logs a warning at creation and never shows a ranged entity, while `Always`
+entities still work.
 
 ```rust
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -774,3 +775,5 @@ None.
   `open-shen-resources`, which this change does not touch.
 - [11-18-2026] (18:27:14) Review fixes: the empty overlay warning now reads true for a missing and
   an empty file, and the malformed file gap is a Tasks item, not yet built.
+- [11-18-2026] (18:31:18) Review fixes: a missing overlay logs two warnings (the pack's
+  optional-table one, then the seed one), so the design text and `vision_table` no longer say one.
