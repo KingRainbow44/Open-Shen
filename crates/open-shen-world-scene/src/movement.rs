@@ -150,6 +150,20 @@ impl Sample {
     }
 }
 
+/// 041 calls this on every scene entry and transfer: location, last valid and samples restart.
+pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3, rot: Vec3) {
+    let location = PlayerLocation {
+        pos,
+        rot,
+        last_valid_pos: pos,
+        last_valid_rot: rot,
+        last_valid_scene: Some(scene),
+    };
+    let mut player = world.entity_mut(player);
+    player.insert((location, LastValidTimer::default()));
+    player.remove::<SpeedSamples>();
+}
+
 pub(crate) fn on_entity_move(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -286,6 +300,13 @@ fn drag_back(world: &mut World, ctx: &InvokeCtx, avatar: Entity) {
         .get::<PlayerLocation>(ctx.player)
         .copied()
         .unwrap_or_default();
+    if location.last_valid_scene != Some(ctx.scene) {
+        debug!(
+            "{} has no last valid position in this scene, not dragged",
+            ctx.uid
+        );
+        return;
+    }
     let scene_time = world
         .get::<PausableClock>(ctx.scene)
         .map_or(0, |clock| u32::try_from(clock.now_ms()).unwrap_or(u32::MAX));
@@ -326,7 +347,7 @@ fn check_speed(
         .unwrap_or_default();
     let move_type = match speed_step(state) {
         SpeedStep::Reset => {
-            world.entity_mut(ctx.player).insert(SpeedSamples::default());
+            world.entity_mut(ctx.player).remove::<SpeedSamples>();
             return Ok(());
         }
         SpeedStep::Check(move_type) => move_type,
@@ -387,6 +408,7 @@ fn follow_current_avatar(
     } else if now_ms > timer.0 + LAST_VALID_DELAY_MS {
         location.last_valid_pos = pos;
         location.last_valid_rot = rot;
+        location.last_valid_scene = Some(ctx.scene);
         timer.0 = now_ms;
     }
     player.insert((location, timer));
@@ -630,6 +652,64 @@ mod tests {
     }
 
     #[test]
+    fn an_out_of_bounds_move_never_drags_to_an_unset_or_foreign_last_valid() {
+        let mut harness = testing::harness();
+        with_bounds(&mut harness);
+        let scene = harness.big_world();
+        let dungeon = harness.scene(testing::DUNGEON, crate::kind::SceneKind::Dungeon);
+        let avatar = harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        let player = harness.player(harness.owner);
+
+        for last_valid_scene in [None, Some(dungeon)] {
+            harness
+                .world
+                .get_mut::<PlayerLocation>(player)
+                .unwrap()
+                .last_valid_scene = last_valid_scene;
+            harness.walk(
+                harness.owner,
+                avatar,
+                Vec3::new(5000.0, 0.0, 0.0),
+                MotionState::RUN,
+            );
+            assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+            assert_eq!(
+                harness.world.get::<Transform>(avatar).unwrap().pos,
+                Vec3::ZERO
+            );
+        }
+    }
+
+    #[test]
+    fn placing_the_player_restarts_location_last_valid_and_samples() {
+        let mut harness = enforcing();
+        let (avatar, far) = fast_owner(&mut harness);
+        let player = harness.player(harness.owner);
+        let scene = harness.world.get::<InScene>(avatar).unwrap().scene;
+        let rot = Vec3::new(0.0, 30.0, 0.0);
+
+        place_player(&mut harness.world, player, scene, far, rot);
+        let location = *harness.world.get::<PlayerLocation>(player).unwrap();
+        assert_eq!(
+            location,
+            PlayerLocation {
+                pos: far,
+                rot,
+                last_valid_pos: far,
+                last_valid_rot: rot,
+                last_valid_scene: Some(scene),
+            }
+        );
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(Transform { pos: far, rot });
+        harness.walk(harness.owner, avatar, far, MotionState::RUN);
+        assert_eq!(harness.world.get::<Transform>(avatar).unwrap().pos, far);
+        assert!(harness.sent::<ForceDragAvatarNotify>().is_empty());
+    }
+
+    #[test]
     fn motion_notify_moves_are_applied_but_not_forwarded() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
@@ -851,6 +931,18 @@ mod tests {
         sample.fastest = MoveType::SkiffDash;
         assert_eq!(MoveType::SkiffDash.limit(&limits), 10.0);
         assert_eq!(over_limit(&limits, &sample, 12_000, pos), None);
+    }
+
+    fn enforcing() -> Harness {
+        let mut harness = testing::harness();
+        harness.world.insert_resource(WorldSceneConfig {
+            speed_check: SpeedCheckConfig {
+                enforce: true,
+                kick: false,
+            },
+            ..WorldSceneConfig::default()
+        });
+        harness
     }
 
     fn fast_owner(harness: &mut Harness) -> (Entity, Vec3) {

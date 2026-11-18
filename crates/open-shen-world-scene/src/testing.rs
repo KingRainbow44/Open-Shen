@@ -22,7 +22,7 @@ use crate::events::{
 };
 use crate::ids::InScene;
 use crate::kind::SceneKind;
-use crate::location::PlayerLocation;
+use crate::movement::place_player;
 use crate::scene::{SceneRoot, get_or_spawn_scene_of_kind};
 
 pub(crate) const OWNER: Uid = Uid(1);
@@ -190,17 +190,11 @@ impl Harness {
             },
             AvatarSceneInfo(info),
         ));
-        self.world.entity_mut(player).insert((
-            ActiveTeam {
-                avatars: vec![avatar],
-                current: avatar,
-            },
-            PlayerLocation {
-                pos,
-                last_valid_pos: pos,
-                ..PlayerLocation::default()
-            },
-        ));
+        self.world.entity_mut(player).insert(ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        });
+        place_player(&mut self.world, player, scene, pos, Vec3::ZERO);
         self.spawn(
             Some(avatar),
             scene,
