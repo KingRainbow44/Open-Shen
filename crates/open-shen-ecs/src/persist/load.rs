@@ -286,9 +286,8 @@ fn finish_root(
                  rule; treating it as gone"
             ),
             None if part_not_loaded => {
-                warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
-                // One under a gone object's non-object child went with that despawn.
                 if let Ok(mut object) = world.get_entity_mut(entity) {
+                    warn!("{tag} mentions object {guid}, which no loaded tag claims; disabling it");
                     object.insert(Disabled);
                 }
                 continue;
@@ -331,14 +330,25 @@ fn finish_root(
     });
 }
 
-/// Objects a `load` parented under a gone one go back under the root, not with it.
+/// Objects a `load` parented under a gone one, at any depth, go back under the root.
 fn move_nested_to_root(world: &mut World, root: Entity, gone: &HashMap<Entity, Guid>) {
-    let nested: Vec<Entity> = gone
-        .keys()
-        .filter_map(|parent| world.get::<Children>(*parent))
-        .flat_map(|children| children.iter().copied())
-        .filter(|child| !gone.contains_key(child) && world.get::<ObjectGuid>(*child).is_some())
-        .collect();
+    let mut nested = Vec::new();
+    let mut walk: Vec<Entity> = gone.keys().copied().collect();
+    while let Some(parent) = walk.pop() {
+        let Some(children) = world.get::<Children>(parent) else {
+            continue;
+        };
+        for &child in children.iter() {
+            if gone.contains_key(&child) {
+                continue;
+            }
+            if world.get::<ObjectGuid>(child).is_some() {
+                nested.push(child);
+            } else {
+                walk.push(child);
+            }
+        }
+    }
     for child in nested {
         world.entity_mut(child).insert(ChildOf(root));
     }
@@ -733,6 +743,33 @@ mod tests {
         assert_eq!(
             &*outcome.envelope.components["test/tint"].data,
             bag_bytes(&[(10, 4)])
+        );
+    }
+
+    #[test]
+    fn an_object_under_a_gone_ones_non_object_child_moves_back_under_the_root() {
+        let mut world = world();
+        let registry = registry(&[BAG, DEEP_NEST, GIFT, LINKS]);
+        let mut gift = links_bytes(&[7]);
+        gift.extend(links_bytes(&[3]));
+        let saved = envelope(&[
+            ("test/bag", 1, bag_bytes(&[(10, 100)])),
+            ("test/deep-nest", 1, links_bytes(&[10, 3])),
+            ("test/gift", 1, gift),
+            ("test/links", 1, links_bytes(&[3])),
+        ]);
+        let player = restore(&mut world, &registry, &saved).unwrap();
+        let index = world.resource::<GuidIndex>();
+        assert!(index.get(guid(3)).is_none());
+        let nested = index.get(guid(10)).unwrap();
+        assert_eq!(world.get::<ChildOf>(nested).unwrap().parent(), player);
+        assert_eq!(world.get::<Item>(nested), Some(&Item(100)));
+
+        mark_dirty(&mut world, player);
+        let outcome = snapshot(&mut world, &registry, player).unwrap();
+        assert_eq!(
+            &*outcome.envelope.components["test/bag"].data,
+            bag_bytes(&[(10, 100)])
         );
     }
 
