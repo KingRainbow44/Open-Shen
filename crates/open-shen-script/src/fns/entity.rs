@@ -73,7 +73,7 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// `{group_id = 0, kill_policy = NONE, monsters, gadgets, npcs}`; lists are read without a policy.
+/// A policy kills HP-less gadgets too (official skips non-`LIFE_ALIVE`); no policy reads the lists.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
@@ -108,7 +108,7 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     Ok(0)
 }
 
-/// Official kills monsters and gadgets but only removes an NPC from sight.
+/// Kills monsters and gadgets, removes an NPC from sight; 046 has no kill-if-alive mode yet.
 fn kill_mode(kind: MemberKind) -> RemoveMode {
     if kind == MemberKind::Npc {
         RemoveMode::Silent
@@ -201,6 +201,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         assert_eq!(log, ["remove Silent 2", "7 0", "7 -1", "7 -1"]);
     }
 
+    // Pins today's divergence: official leaves the HP-less gadgets 1 and 2 alone.
     #[test]
     fn kill_group_entity_kills_creatures_and_removes_npcs_by_policy() {
         let log = run(
