@@ -13,4 +13,4 @@ tracing = { workspace = true }
 xxhash-rust = { workspace = true }
 
 [dev-dependencies]
-ys-kcp = { version = "1.2.2", features = ["byte-check"] }
+ys-kcp = { workspace = true }

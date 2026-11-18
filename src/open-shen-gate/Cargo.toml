@@ -23,4 +23,4 @@ tracing = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
-ys-kcp = { version = "1.2.2", features = ["byte-check"] }
+ys-kcp = { workspace = true }
