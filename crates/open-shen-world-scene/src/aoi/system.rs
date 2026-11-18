@@ -158,7 +158,7 @@ fn sync_view(world: &mut World, player: Entity, uid: Uid) {
     apply_diff(world, player, uid, diff, MEET, MISS);
 }
 
-/// Each active viewer of `scene` gains or loses `entities` by `can_see` now against its view.
+/// Each active viewer of `scene` gains or loses `entities` and their sight groups by `can_see`.
 pub(crate) fn refresh_entities(
     world: &mut World,
     scene: Entity,
@@ -166,8 +166,15 @@ pub(crate) fn refresh_entities(
     gained: VisionContext,
     lost: VisionContext,
 ) {
+    let mut entities = entities.to_vec();
+    if let Some(sight) = world.get::<SceneSight>(scene) {
+        let owners = entities.len();
+        for at in 0..owners {
+            entities.extend(sight.followers_of(entities[at]).iter().copied());
+        }
+    }
     for (player, uid) in active_views(world, Some(scene)) {
-        let diff = entity_diff(world, player, uid, scene, entities);
+        let diff = entity_diff(world, player, uid, scene, &entities);
         apply_diff(world, player, uid, diff, gained, lost);
     }
 }
@@ -409,9 +416,7 @@ pub(crate) fn on_entity_move_room(
     let Some(_) = sight.move_room(entity, notify.dest_room_id) else {
         return;
     };
-    let mut moved = vec![entity];
-    moved.extend(sight.followers_of(entity).iter().copied());
-    refresh_entities(world, presence.scene, &moved, MEET, MISS);
+    refresh_entities(world, presence.scene, &[entity], MEET, MISS);
 }
 
 #[cfg(test)]
@@ -774,6 +779,59 @@ mod tests {
         let moves = harness.sent::<SceneEntityMoveNotify>();
         assert_eq!(moves.len(), 1);
         assert_eq!(moves[0].1.entity_id, id_of(&harness, monster));
+    }
+
+    fn spawn_member(harness: &mut Harness, scene: Entity, owner: Entity) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Gadget,
+            transform: Transform::default(),
+            visibility: Visibility::WithOwner(owner),
+            authority: AuthorityRule::Host,
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut harness.world, vec![(None, spec)], MEET).unwrap()[0]
+    }
+
+    #[test]
+    fn sight_group_members_follow_their_owner_in_and_out_of_view() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
+        let hidden = harness.spawn_in(scene, EntityCategory::Monster, at(0.0, 0.0));
+        set_visibility(&mut harness.world, hidden, Visibility::Hidden, MISS);
+        let shield = spawn_member(&mut harness, scene, hidden);
+        drain(&mut harness);
+
+        let range = Visibility::Range(VisionLevel::Normal);
+        set_visibility(&mut harness.world, hidden, range, MEET);
+        assert_eq!(
+            appeared(&mut harness, testing::OWNER),
+            [id_of(&harness, hidden), id_of(&harness, shield)]
+        );
+
+        set_visibility(&mut harness.world, hidden, Visibility::Hidden, MISS);
+        assert_eq!(
+            disappeared(&mut harness, testing::OWNER),
+            [id_of(&harness, hidden), id_of(&harness, shield)]
+        );
+    }
+
+    #[test]
+    fn a_despawned_owner_takes_its_sight_group_out_of_view() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, at(0.0, 0.0));
+        let shield = spawn_member(&mut harness, scene, monster);
+        let shield_id = id_of(&harness, shield);
+        assert_eq!(viewers_of(&harness.world, shield), [harness.owner]);
+        drain(&mut harness);
+
+        crate::entity::despawn_entities(&mut harness.world, &[monster], MISS);
+
+        assert!(disappeared(&mut harness, testing::OWNER).contains(&shield_id));
+        assert!(viewers_of(&harness.world, shield).is_empty());
     }
 
     #[test]
