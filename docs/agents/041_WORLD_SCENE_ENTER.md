@@ -325,8 +325,11 @@ pub fn set_return_location(world: &mut World, player: Entity, scene_id: SceneId,
 
 `begin_login_enter` and `begin_arrival` skip step 1 (the player is in no scene yet) and use
 `Origin::Login` or `Origin::Arrival`; `begin_login_enter` resolves `Resume`. A player who has
-`Entering` or `LeavingWorld` already gets `IN_TRANSFER`, except on a relogin: that drops both and
-starts over, as official `beginEnterScene` only warns "beginEnterScene with last one not finish".
+`Entering` or `LeavingWorld` already gets `IN_TRANSFER`, except on a relogin: that starts over, as
+official `beginEnterScene` only warns "beginEnterScene with last one not finish". The new `Resume`
+entry is resolved and its scene spawned first; only once it starts does it replace both, and the
+scene the old entry headed for then goes under the `WhileOccupied` rule below. A refused relogin
+keeps the old entry.
 
 `jump_in_place` is official `PlayerSceneComp::jumpInplace`, which 033 calls for the host when the
 first guest arrives and the world turns multiplayer. Without `ScenePresence` it is
@@ -348,7 +351,8 @@ extra check.
 `getSceneTransaction`, one pair per scene instance, set when it spawns),
 `scene_tag_id_list = active_scene_tags(dest)`, `is_first_login_enter_scene` (official
 `!old_token`: the player has no previous token since it was loaded, so a fresh login's first
-entry only), `dungeon_id`, `world_type` 1 for big worlds and 2 for homes (official
+entry only; `LastEnterToken` is per world task, so the flag also needs `Origin::Login`, as an
+arrival's player keeps its official token across the move), `dungeon_id`, `world_type` 1 for big worlds and 2 for homes (official
 `PlayerWorld::getWorldType` and `HomeWorld::getWorldType`). `scene_transaction` is
 `"{scene_id}-{owner_uid}-{unix_seconds}-{n}"` with `n` a random five-digit number (official's
 shape; its last part is a counter). 7.2 field masks are applied by the codec, not here.
@@ -428,8 +432,9 @@ pub fn leave_world(world: &mut World, player: Entity);
 `leave_scene`:
 
 1. `reset_view`, so the leaver gets no disappear for its old scene; `DelTeamEntityNotify {
-   scene_id, del_entity_id_list: [team entity] }` to the remaining players (official
-   `delAvatarTeamEntity`).
+   scene_id, del_entity_id_list: [team entity] }` to every player of the scene, the leaver
+   included, even when alone (official `delAvatarTeamEntity` and `notifyDelTeamEntity`, which
+   tells the whole scene before `playerLeave` drops the leaver).
 2. Despawn from sight, with `vision`, every on-field avatar (disappear to current viewers of the
    current one), every `PlayerOwned(uid)` entity of the scene, and the team entity; avatars only
    lose `InScene`, `OnField`, `CurrentAvatar`. Remove `LoadAnchor` and `ScenePresence`.
@@ -483,8 +488,9 @@ Then subscribers of `SceneInitFinished` push theirs, then `SceneInitFinishRsp`. 
 transfer sends rows 11 to 14 only (above). Row 4 follows official
 `fillPlayerWorldSceneInfoListNotify`: every `SCENE_WORLD` row of the scene table, ascending, locked
 unless it is the world's main scene (official `PlayerWorld::init` unlocks scene 3) or in the
-owner's `SceneUnlockFacts.unlocked_scenes`, tags from `active_scene_tags`; a home world sends no
-row 4, as it does not hold the visitor's big-world scenes. `SceneAreaWeatherNotify`, AstaPS's row
+owner's `SceneUnlockFacts.unlocked_scenes`, tags from `active_scene_tags`. Official `HomeWorld::notifyWorldData` also
+sends row 4 in a home world, with the visitor's own big-world list; that is not built, since the
+home world task needs the visitor's scene unlocks from its big world (033 and 052 seam). `SceneAreaWeatherNotify`, AstaPS's row
 between 10 and 11, goes at `EnterSceneDoneReq` instead, where official `notifyCurrentWeather`
 sends it. The 7.2 `SceneDataNotify` has no scene id field, so AstaPS's `scene_id` is not sent.
 AstaPS sends two team counter notifies (`TeamMoonPhaseChangeNotify`,
@@ -608,8 +614,10 @@ pub(crate) fn on_join_world(world: &mut World, player: Entity);   // from 039's 
 /// a distance from server config that is not in the data). Refusals log the distance for tuning.
 pub const POINT_REACH: f32 = 20.0;
 
-/// The player's `ScenePresence` is `scene_id` and the point exists there, is a SceneTransPoint or VirtualTransPoint, and the
-/// current avatar is within POINT_REACH of its `pos`; POINT_TOO_FAR or NOT_FOUND_CONFIG else.
+/// The point exists, is a SceneTransPoint or VirtualTransPoint, and the current avatar is within
+/// POINT_REACH of its `pos`; POINT_TOO_FAR or NOT_FOUND_CONFIG else. Official
+/// `onUnlockTransPointReq` checks only that distance; `[game.world] strict_point_scene` (off by
+/// default) also requires `ScenePresence.scene_id == scene_id`.
 pub fn check_point_reach(world: &World, player: Entity, scene_id: SceneId, point_id: PointId)
     -> Result<(), Retcode>;
 /// Emits TransPointUnlocked; 032's UnlockTransPointReq transaction calls it after its checks.
@@ -746,7 +754,8 @@ done:             own avatar appear, MEET notify, SceneAreaWeatherNotify, [locat
                   [SceneEnterDone subscribers], EnterSceneDoneRsp
 post:             [team fit after the entry], [EnteredScene subscribers],
                   [GuestPostEnterSceneNotify to owner], PostEnterSceneRsp
-leave:            DelTeamEntityNotify, [disappears], ScenePlayerInfoNotify (remaining players)
+leave:            DelTeamEntityNotify (whole scene), [disappears],
+                  ScenePlayerInfoNotify (remaining players)
 switch:           disappear (replace), appear (replace), ChangeAvatarRsp
 team change:      SceneTeamUpdateNotify, [disappear (replace), appear (replace)],
                   SetUpAvatarTeamRsp
@@ -788,7 +797,9 @@ Unit tests:
   `begin_transfer_pushes_player_enter_scene_notify_with_the_new_token`,
   `a_cross_world_destination_emits_once_and_holds_off_another_transfer`,
   `a_relogin_mid_entry_replaces_the_old_entry_and_finishes`,
+  `a_refused_relogin_keeps_the_old_entry`,
   `only_the_first_entry_of_a_session_is_a_first_login_enter`,
+  `an_arrival_is_not_a_first_login_enter`,
   `entries_into_one_scene_share_its_begin_time_and_transaction`,
   `the_enter_notify_names_the_active_tags_of_the_destination`,
   `scene_transaction_has_four_dash_separated_parts`,
@@ -817,7 +828,8 @@ Unit tests:
   `a_dungeon_stays_while_a_player_is_on_the_way_in`,
   `a_same_scene_entry_refits_the_field_to_the_player_count`,
   `a_team_change_late_in_an_entry_lands_once_the_entry_ends`,
-  `leaving_tells_the_others_to_drop_the_team_entity`.
+  `leaving_tells_the_others_to_drop_the_team_entity`,
+  `a_player_alone_is_told_to_drop_its_own_team_entity`.
 - `team/mod.rs`: `allowed_avatars_matches_the_official_table`,
   `field_avatars_keeps_the_current_avatar_when_truncating`,
   `switching_sends_replace_disappear_then_appear_with_the_old_id`,
@@ -829,7 +841,7 @@ Unit tests:
 - `players.rs`: `world_player_info_lists_players_in_peer_order`,
   `scene_player_info_lists_only_that_scene`.
 - `points.rs`: `nearest_point_breaks_ties_by_lower_id`, `check_point_reach_refuses_far_points`,
-  `a_point_of_another_scene_is_out_of_reach_wherever_the_avatar_stands`,
+  `a_point_of_another_scene_is_refused_only_with_strict_point_scene`,
   `revive_prefers_the_scene_override`, `revive_uses_the_nearest_unlocked_trans_point`,
   `a_drowned_team_revives_at_its_last_valid_position`,
   `a_last_valid_position_at_the_current_position_falls_through`,
@@ -1015,3 +1027,12 @@ None.
   `jump_in_place` mid-entry stays skipped (official `jumpInplace` only logs), and client
   `is_force_set` and the silent locked `setGameTime` stay. The 7.2 `SceneDataNotify` has no scene
   id field. New in-game checks: weather after login, the scene list lock, relogin mid-loading.
+- [11-18-2026] (12:31:40) Second review round on `feat/world-scene-enter`, official 3.4 checked:
+  a relogin replaces the old entry only once the new one starts (a refusal keeps it) and then
+  despawns the scene the old entry headed for if unused; `is_first_login_enter_scene` also needs
+  `Origin::Login`, so arrivals send false; every `isDefaultValid` scene tag is on, cond or not
+  (official `isSceneTagValid`); `DelTeamEntityNotify` on leave goes to the whole scene, the leaver
+  included; the trans point scene check is behind `strict_point_scene`, off by default, as official
+  checks only the distance. Skipped: row 4 in a home world (official sends the visitor's own list;
+  needs its big world's unlocks, 033 and 052). Report to 022 and 030: map `[game.world]
+  strict_point_scene` to `WorldSceneConfig.strict_point_scene`.

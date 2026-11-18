@@ -861,7 +861,7 @@ pub enum TagOp { Add, Remove, Reload }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneTagOp { pub tag: SceneTagId, pub op: TagOp }
 
-/// Defaults (isDefaultValid, no cond) with the ops applied in order, ascending.
+/// isDefaultValid rows, cond unread (official isSceneTagValid), with the ops applied, ascending.
 pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId>;
 pub(crate) fn apply_tag_ops(defaults: &[SceneTagId], ops: &[SceneTagOp]) -> Vec<SceneTagId>;
 pub fn set_scene_tag(world: &mut World, scene_id: SceneId, op: SceneTagOp)
@@ -1270,3 +1270,6 @@ None.
   transaction, one per instance). Still 039's and not built: `set_scene_tag`, `change_level_tag`,
   `PlayerWeather` and `set_weather_area` (041 sends an empty `SceneAreaWeatherNotify` at done
   until then), and the react system that resends the scene list on `Changed<SceneUnlockFacts>`.
+- [11-18-2026] (12:31:40) `active_scene_tags` on `feat/world-scene-enter` now keeps every
+  `isDefaultValid` row, cond or not, as official `isSceneTagValid` and `getActiveSceneTagList`
+  do, so 7.2 tag 102 is on by default; the Interfaces line above says so.
