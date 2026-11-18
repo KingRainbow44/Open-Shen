@@ -168,6 +168,11 @@ pub(crate) fn schedule_game_hour(world: &mut World) {
 
 fn on_game_hour(world: &mut World, _: Fired) {
     advance_clocks(world);
+    let game_ms = game_clock(world).now_ms();
+    // The running clock never dirties the save on its own.
+    if let Some(mut owned) = owned_world_mut(world) {
+        owned.game_ms = game_ms;
+    }
     let hours = game_minutes(world) / 60;
     let hour = u32::try_from(hours % 24).expect("an hour of the day fits u32");
     let owner = world.resource::<WorldState>().owner;
@@ -329,6 +334,16 @@ mod tests {
         advance(&mut harness.world, 600_900);
         set_game_time(&mut harness.world, 600, 0).unwrap();
         assert_eq!(game_clock(&harness.world).now_ms(), 600_900);
+    }
+
+    #[test]
+    fn each_game_hour_writes_the_clock_into_the_owned_world() {
+        let mut harness = testing::harness();
+        advance(&mut harness.world, 59_000);
+        assert_eq!(crate::world::owned_world(&harness.world).unwrap().game_ms, 0);
+        advance(&mut harness.world, 1_000);
+        let owned = crate::world::owned_world(&harness.world).unwrap();
+        assert_eq!(owned.game_ms, GAME_HOUR_MS);
     }
 
     #[test]
