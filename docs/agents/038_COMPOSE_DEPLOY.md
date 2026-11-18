@@ -577,6 +577,7 @@ services:
   node:    open-shen-node,   id 1
   dbgate:  open-shen-dbgate, id 1, after db and node healthy
   game-1:  open-shen-game,   id 1, /pack mounted,
+           OPEN_SHEN__GAME__TUNNEL__LISTEN: tcp:0.0.0.0:22301,
            OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301,
            networks: { region: { aliases: ["${REGION}-game-1"] }, open-shen: {} }
   gate-1:  open-shen-gate,   id 1, ports "${GATE_1_PORT:-22102}:22102/udp",
@@ -1008,5 +1009,8 @@ since a name is never bound.
   `save_drain_timeout_ms` plus the 10 s world stop margin when a game is planned, built in 022's
   `configure`. The 90 s default stays above the 60 s drain and its margin.
 - [11-18-2026] (18:21:44) Open question 2 answered (human): `013_TRANSPORT_TUNNEL` resolves host
-  names, so the region file's `tcp:${REGION}-game-1:22301` advertise is valid. The dev stack's
-  Unix socket tunnel is unchanged; moving it to `tcp:` is this plan's call.
+  names, so the region file's `tcp:${REGION}-game-1:22301` advertise is valid. The region sketch's
+  `game-1` now sets `OPEN_SHEN__GAME__TUNNEL__LISTEN: tcp:0.0.0.0:22301`, since `[game.tunnel]`
+  has no default and a name advertise needs a `tcp:` listen. The dev stack's Unix socket tunnel
+  is unchanged; moving it to `tcp:` is this plan's call. The comment above the game's tunnel
+  `LISTEN` in `dev-compose.yml` still says a `tcp:` endpoint takes only an IP; it is now false.

@@ -293,11 +293,13 @@ it has no handler for anyway (030), and a gate cannot encode an unknown command 
 
 Frames are capped at 8 MiB (agent, accepted), exported as `tunnel::MAX_FRAME`, the largest
 `frame_len`. `OutFrame::fits(receivers)` says whether a body fits the frame `OutboundBatch` builds
-for that many sessions on one tunnel: a `Data` frame for one, a `DataFanout` frame listing up to
-65535 for more. The game checks it before batching and drops a message that does not fit, kicking
-only its receivers on that tunnel (030, human); the tunnel stays open. Anything that still writes a
-frame past the cap loses the tunnel at the peer with `LostReason::Protocol`. `026_GATE_SESSION`
-logs the largest message seen so the cap can be checked.
+for that many sessions on one tunnel: a `Data` frame from `frames` for one, a `DataFanout` frame
+from `fanout` listing up to 65535 for more. A one-session `fanout` carries a 6-byte list `fits(1)`
+does not count, so a single receiver goes through `frames`. The game checks it before batching
+and drops a message that does not fit, kicking only its receivers on that tunnel (030, human); the
+tunnel stays open. Anything that still writes a frame past the cap loses the tunnel at the peer
+with `LostReason::Protocol`. `026_GATE_SESSION` logs the largest message seen so the cap can be
+checked.
 
 Session control bodies (fields beyond these belong to `027_GATE_ROUTING` and
 `031_GAME_LOGIN_SAVE`, who add them in `tunnel.proto`):
@@ -389,7 +391,7 @@ pub const MAX_FRAME: u32 = 8 * 1024 * 1024;
 
 impl OutFrame {
     pub fn encode(packet: &Packet, client_seq: ClientSeq) -> Self; // Packet::encode_base
-    /// Whether the frame for `receivers` sessions on one tunnel stays within `MAX_FRAME`.
+    /// Whether `frames` (one receiver) or `fanout` (two or more) stays within `MAX_FRAME`.
     pub fn fits(&self, receivers: usize) -> bool;
 }
 
@@ -845,3 +847,7 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   Oversize frames (030's open question 4): `tunnel::MAX_FRAME` is public and `OutFrame::fits`
   checks a body against it for a receiver count, so the game drops the frame and kicks its
   receivers instead of losing the tunnel. Tests seen failing on `todo!()` stubs first.
+- [11-18-2026] (18:29:35) Review fixes: `OutFrame::fits` documents that it models `frames` for one
+  receiver and `fanout` for more, since a one-session `fanout` is 6 bytes over what `fits(1)`
+  counts. The host name end-to-end test retries its freed port on `AddrInUse` instead of racing
+  parallel tests for it.
