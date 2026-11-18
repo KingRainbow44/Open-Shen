@@ -19,6 +19,8 @@ The game server: world tasks, login and save, offline operations.
   heartbeat), the `[game.*]` section structs with their owners' defaults, `LoginSaveConfig`,
   `load_config` (which also refuses a `[game.audit]` url that is not http or https and a zero
   `timeout_ms`).
+- `src/console/`: Admin command specs, registry, argument parsing and the region's command
+  table, indexed in `src/console/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table and scene layout load, the world preset, saver, tunnel
   listener, presence, accept loop, then the shutdown order: logins, worlds, save flush with the
   audit `POST`s in flight up to the same deadline, readers), `GameError` and `stock_registry`,

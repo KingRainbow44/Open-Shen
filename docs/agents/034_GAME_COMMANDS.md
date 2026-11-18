@@ -183,15 +183,18 @@ pub enum Builtin { Help, Target }
 `CommandRegistry` is built once by `GameBuilder::build` from the stock list plus every
 `GameBuilder::command` call and stored in `RuntimeEnv` (030 addition) and in a world resource for
 the executor. Building fails with `BuildError::Command(CommandError)` on a duplicate name or
-alias, a name that is not `[a-z0-9_-]`, a node that does not parse or is negated, or a `Custom`
-spec whose target is `TargetRule::None`, since a custom command runs on its target's world
-(agent).
+alias, a name that is not `[a-z0-9_-]`, an alias that is neither that nor one ASCII punctuation
+mark other than `/`, `!`, `@`, `"` and `-` (so `help`'s `?` passes), a node that does not parse,
+is negated or is a wildcard (003's `allows` refuses a wildcard requirement, so the command could
+never run), a node over 56 bytes (`-<node>.others` must still fit 003's 64-byte node), or a
+`Custom` spec whose target is `TargetRule::None`, since a custom command runs on
+its target's world (agent).
 
 ```rust
 pub struct CommandRegistry { specs: Vec<CommandSpec>, by_name: HashMap<&'static str, usize> }
 impl CommandRegistry {
     pub fn get(&self, name: &str) -> Option<&CommandSpec>;          // name or alias, any case
-    pub fn custom(&self, name: &str) -> Option<CustomExec>;
+    pub fn custom(&self, name: &str) -> Option<CustomExec>;        // name only, any case
     pub fn visible_to(&self, allowed: impl Fn(&str) -> bool) -> impl Iterator<Item = &CommandSpec>;
 }
 
@@ -254,7 +257,7 @@ Other plans' permission nodes, checked by their own code and listed by `help` un
 /// Splits on ASCII whitespace; "double quotes" group, \" escapes a quote.
 pub fn tokenize(line: &str) -> Result<Vec<String>, ArgError>;
 
-pub struct ArgReader<'a> { args: &'a [String], at: usize }
+pub struct ArgReader<'a> { args: Vec<&'a str>, at: usize }   // a Vec, so `flag` can remove
 impl<'a> ArgReader<'a> {
     pub fn u32(&mut self, what: &'static str) -> Result<u32, ArgError>;
     pub fn opt_u32(&mut self, what: &'static str, default: u32, range: RangeInclusive<u32>)
@@ -266,9 +269,9 @@ impl<'a> ArgReader<'a> {
         -> Result<u32, ArgError>;
     /// A sub quest id, or a quest name taken to its main's first sub quest (finish refuses it).
     pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError>;
-    /// Removes `--<name>` wherever it stands; true when it was present.
+    /// Removes `--<name>` wherever it stands among the unread args; true when it was present.
     pub fn flag(&mut self, name: &'static str) -> bool;
-    pub fn rest(&mut self) -> &'a [String];
+    pub fn rest(&mut self) -> &[&'a str];
     pub fn finish(self) -> Result<(), ArgError>;  // TrailingArgs when anything is left
 }
 
@@ -419,14 +422,20 @@ use open_shen_transport::proto::{CommandInfo, CommandTargetRule};
 
 /// `None` travels as `COMMAND_TARGET_RULE_SERVER`; `COMMAND_TARGET_RULE_NONE` (0) is unset (010).
 impl From<TargetRule> for CommandTargetRule { /* None -> SERVER, Player, Online */ }
-/// An unset or unknown rule is an error, and that row is skipped with `warn!`.
+/// An unset or unknown rule is an error; `from_listing` skips that row, and a `SERVER` row, with
+/// `warn!`, since a custom command runs on its target's world.
 impl TryFrom<CommandTargetRule> for TargetRule { /* .. */ }
 
 pub fn command_info(spec: &CommandSpec) -> CommandInfo;
 
-pub struct RemoteCommands { by_name: HashMap<String, (CommandInfo, BTreeSet<ServerId>)> }
+/// Rows keyed by name and alias in any case; a name always beats another row's alias, and on an
+/// alias clash between two rows the first row wins.
+pub struct RemoteCommands { rows: Vec<RemoteCommand>, by_name: HashMap<String, usize> }
+struct RemoteCommand { info: CommandInfo, target: TargetRule, servers: BTreeSet<ServerId> }
 impl RemoteCommands {
-    pub fn get(&self, name: &str) -> Option<(&CommandInfo, &BTreeSet<ServerId>)>;
+    /// A non-zero retcode is refused, so a failed refresh keeps the previous table.
+    pub fn from_listing(listing: ListCommandsRsp) -> Result<Self, Retcode>;
+    pub fn get(&self, name: &str) -> Option<(&CommandInfo, TargetRule, &BTreeSet<ServerId>)>;
     pub fn registered_on(&self, name: &str, server: ServerId) -> bool;
 }
 ```
@@ -437,11 +446,16 @@ impl RemoteCommands {
   know (agent).
 - `run_line` finds a name in the local registry first, then in `RemoteCommands`. A remote name
   parses into `AdminOp::Custom { name, args }` with the info's node and target rule, checked as
-  any spec is.
+  any spec is. `name` is the matched row's canonical `CommandInfo.name` (lowercase, as the game's
+  registry guarantees), never the typed token, since node's `command.servers` compares names and
+  aliases case-sensitively.
 - 035's router sends a `Custom` op to the target's game only if node lists the name for that
   game; otherwise it answers `AdminError::UnknownCommand("<name> is not registered on game
   <id>")` without sending. A game that receives a `Custom` it does not know (the table was
-  stale) answers the same error.
+  stale) answers the same error. A game executes a received `Custom` by canonical name only
+  (`CommandRegistry::custom` skips aliases), so a name that is another row's alias on that game
+  answers `UnknownCommand` and never runs that row's command. Node's `command.servers` must
+  likewise match names only for a `Custom` route (035/028).
 - `RunCommandReq` from the gRPC API arrives on `R.game.{id}.admin.run` of the one game 035's
   router picked from `R.node.command.servers` (the target's game when it registered the command,
   else the lowest id), which parses it with its registry plus `RemoteCommands`.
@@ -551,7 +565,7 @@ changes nothing:
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
 | `Heal` | `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` per `team::active_avatars` entity | `healed 4 avatars` |
 | `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })` or `Card` | `granted product 2 to 100000001` |
-| `Custom { name, args }` | the registry's `CustomExec`; a name this game does not have is `AdminError::UnknownCommand` | its lines |
+| `Custom { name, args }` | the registry's `CustomExec`, by canonical name only; a name this game does not have, or has only as an alias, is `AdminError::UnknownCommand` | its lines |
 | anything else (`QuestReport` never reaches `exec`) | none | `WrongServer` |
 
 `prop` takes any `PlayerProp` name `PlayerProp::from_name` knows, the full table, not a short list.
@@ -643,6 +657,7 @@ Unit tests:
 - `registry.rs`: `a_command_is_found_by_any_alias_in_any_case`,
   `a_duplicate_alias_fails_the_build`, `a_command_with_an_unparsable_node_fails_the_build`,
   `a_custom_command_without_a_target_fails_the_build`,
+  `a_custom_command_runs_by_its_name_in_any_case_but_never_by_alias`,
   `help_lists_only_commands_the_caller_may_run`.
 - `frontend.rs`: `a_leading_slash_or_bang_is_ignored`, `an_at_uid_anywhere_sets_the_target`,
   `a_player_without_a_target_targets_themselves`, `a_remembered_target_is_used_until_target_off`,
@@ -665,7 +680,8 @@ Unit tests:
   `finishing_by_quest_name_lists_the_sub_quests`.
 - `remote.rs`: `a_custom_command_is_registered_only_on_the_servers_that_reported_it`,
   `a_refresh_replaces_the_table`, `target_rule_none_travels_as_server`,
-  `an_unset_target_rule_row_is_skipped`.
+  `a_row_without_a_player_target_is_skipped`, `a_name_beats_another_rows_alias`,
+  `a_refused_listing_is_an_error`.
 - `chat.rs`: `long_output_is_split_into_500_character_messages`,
   `output_past_ten_messages_is_truncated`, `the_contact_profile_is_filled_from_config`,
   `a_contact_message_with_chat_off_is_ignored`.
@@ -740,9 +756,13 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: `QuestTables::subs_of` for 058.
-- [ ] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
+- [x] Report to the lead: `QuestTables::subs_of` for 058.
+- [x] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
   implement; then the name tests over a test index and `ArgReader::id`.
+- [ ] `args.rs`, after 058's `QuestTables`: `ArgReader::quest`, `Names.quests`,
+  `ArgError::MainQuestName` and `ArgError::UnknownChoice`, with
+  `a_quest_name_accepts_the_first_sub_quest_of_its_main` and
+  `finishing_by_quest_name_lists_the_sub_quests`.
 - [ ] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
 - [ ] `commands.rs` and `frontend.rs`: `run_line` and parser tests against 035's `AdminOp`, then
@@ -759,4 +779,38 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
 ## Open questions
 
-None.
+- How do the stock `help` and `target` specs, listed with node "none", pass the registry's node
+  check? Treating `none` as a real node is wrong: only `*` would grant it, so ordinary players
+  would lose `help`. Options:
+  - `node: Option<&'static str>`, `None` allowed only for `SpecKind::Builtin`, and skipped by
+    `visible_to` and `required` (recommended: the type says it).
+  - An empty `node` allowed only for `SpecKind::Builtin`, skipped the same way.
+
+## Progress
+
+- [11-18-2026] (13:51:52) M2 slice, pure layers only: `console/args.rs` (`tokenize`, `ArgReader`
+  with `id` over the pack's `NameIndex`, `ArgError`, `Names` without `quests`), `mod.rs`
+  (`CommandSpec`, `TargetRule`, `SpecKind::{Custom, Builtin}`, `CustomExec`, `Builtin`),
+  `registry.rs` (`CommandRegistry`, the build checks, `CommandError`) and `remote.rs`
+  (`RemoteCommands::from_listing`, `command_info`, the target rule conversions), with the
+  corrections above. Blocked and not built: everything on 035's `AdminOp`, `AdminRouter`,
+  `Caller` and `admin::audit` (none of it is on main), so `SpecKind::{Op, Account}`,
+  `AccountCall`, `SpecKind::Local` (its one spec, `quest-report`, also needs 058), `commands.rs` and its stock specs, `frontend.rs` and `required`, `exec.rs`,
+  `serve.rs`, `stdin.rs`, `ConsoleHandle` and `GameServer::console`; `GameBuilder::command` and
+  `BuildError::Command` (022's `GameBuilder` is not on main either), hence also reporting custom
+  specs through `Presence::start` and the node fetch and 30 s refresh of `RemoteCommands`, which
+  `ConsoleHandle` owns; `chat.rs` and `CONSOLE_UID` (066's contact is not on main);
+  `ArgReader::quest`, `ArgError::MainQuestName` and `Names.quests` (058's `QuestTables` is not
+  on main); `ArgError::UnknownChoice` until a parser reads a choice; `[game.console]`. No
+  in-game check applies to this slice; `console/INDEX.md` holds none yet. Undecided for the
+  `commands.rs` slice: how `help` and `target`, which need no node, pass the registry's node
+  check (see Open questions).
+- [11-18-2026] (14:02:31) Review fixes: `RemoteCommands::from_listing` returns
+  `Result<Self, Retcode>` and refuses a non-zero retcode, skips `SERVER` rows like unset ones, and
+  indexes every name before any alias, so a name beats another row's alias. The registry refuses a
+  node over 56 bytes. `run_line` must put the canonical name into `AdminOp::Custom`. The args.rs
+  task is split: the quest name part waits on 058. The help/target node question moved to Open
+  questions.
+- [11-18-2026] (14:10:10) Review fixes: `CommandRegistry::custom` matches a canonical name only,
+  never an alias, so a received `Custom` whose name is another row's alias answers
+  `UnknownCommand`. Node's `command.servers` still matches aliases; reported to 035/028.

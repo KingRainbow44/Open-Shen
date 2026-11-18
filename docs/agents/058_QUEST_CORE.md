@@ -850,3 +850,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (14:02:31) From 034_GAME_COMMANDS: 034's quest name lookup assumes
+  `QuestTables::subs_of(MainQuestId) -> &[QuestId]` as designed above, public, returning the
+  `by_main` list sorted by `order`. 034's `ArgReader::quest` waits on it.
