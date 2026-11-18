@@ -6,22 +6,20 @@ use tracing::error;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GuidSeq(pub(crate) u32);
 
-/// `(uid << 32) | seq` from seq 1, the official `genGuid`; never wraps back onto a used seq.
-pub fn next_guid(world: &mut World, player: Entity) -> Guid {
+/// `(uid << 32) | seq` from seq 1, the official `genGuid`; `None` once every seq is used.
+pub fn next_guid(world: &mut World, player: Entity) -> Option<Guid> {
     let uid = world
         .get::<PlayerUid>(player)
         .map(|uid| uid.0)
         .unwrap_or_default();
     let mut entity = world.entity_mut(player);
     let mut seq = entity.entry::<GuidSeq>().or_default().into_mut();
-    match seq.0.checked_add(1) {
-        Some(next) => seq.0 = next,
-        None => error!(
-            "player {uid} ran out of guids; seq {} is handed out again",
-            seq.0
-        ),
-    }
-    Guid::new(uid, seq.0)
+    let Some(next) = seq.0.checked_add(1) else {
+        error!("player {uid} ran out of guids");
+        return None;
+    };
+    seq.0 = next;
+    Some(Guid::new(uid, next))
 }
 
 #[cfg(test)]
@@ -38,10 +36,19 @@ mod tests {
 
         let first = next_guid(&mut world, player);
         let second = next_guid(&mut world, player);
-        assert_eq!(first, Guid(0x0000_2711_0000_0001));
-        assert_eq!(second, Guid::new(Uid(10001), 2));
+        assert_eq!(first, Some(Guid(0x0000_2711_0000_0001)));
+        assert_eq!(second, Some(Guid::new(Uid(10001), 2)));
+    }
 
-        world.entity_mut(player).insert(GuidSeq(u32::MAX));
-        assert_eq!(next_guid(&mut world, player).seq(), u32::MAX);
+    #[test]
+    fn the_last_seq_is_handed_out_once_and_then_none() {
+        let mut world = World::new();
+        let player = spawn_player(&mut world, Uid(10001)).unwrap();
+        world.entity_mut(player).insert(GuidSeq(u32::MAX - 1));
+
+        let last = next_guid(&mut world, player);
+        assert_eq!(last, Some(Guid::new(Uid(10001), u32::MAX)));
+        assert_eq!(next_guid(&mut world, player), None);
+        assert_eq!(world.get::<GuidSeq>(player), Some(&GuidSeq(u32::MAX)));
     }
 }
