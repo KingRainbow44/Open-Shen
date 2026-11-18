@@ -1,5 +1,6 @@
 //! The moderation callout: audited nicknames and signatures as JSON `POST`s.
 
+use std::error::Error as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -191,9 +192,7 @@ pub(crate) async fn submit(http: &Client, callout: &AuditCallout, request: &Audi
         debug!("audit for {} with the audit off, not sent", request.uid);
         return;
     };
-    if let Err(failure) = post(http, url, callout.timeout, request).await {
-        counted(failure, request);
-    }
+    let _ = post(http, url, callout.timeout, request).await;
 }
 
 /// The born nickname's word filter action; `None` on any failure, which passes as unchecked.
@@ -217,22 +216,21 @@ pub async fn born_action(
         signature: String::new(),
         other_pending: String::new(),
     };
-    let response = match post(http, url, callout.timeout, &request).await {
-        Ok(response) => response,
-        Err(failure) => {
-            counted(failure, &request);
-            return None;
-        }
-    };
+    let response = post(http, url, callout.timeout, &request).await.ok()?;
     match response.json::<BornReply>().await {
         Ok(reply) => reply.action,
         Err(error) => {
-            debug!("born audit reply for {} unreadable: {error}", born.uid);
+            let cause = causes(&error);
+            warn!(
+                "born audit reply for {} unreadable: {error}{cause}",
+                born.uid
+            );
             None
         }
     }
 }
 
+/// Logs and counts each failure, never with the text: it is what the service is there to judge.
 async fn post(
     http: &Client,
     url: &str,
@@ -245,28 +243,36 @@ async fn post(
         .json(&body(request))
         .send()
         .await;
-    let response = sent.map_err(|error| {
-        if error.is_timeout() {
-            PostFailure::Timeout
-        } else {
-            PostFailure::Transport
-        }
-    })?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(PostFailure::Status(status.as_u16()));
-    }
-    Ok(response)
-}
-
-/// Never logs the text: it is what the moderation service is there to judge.
-fn counted(failure: PostFailure, request: &AuditRequest) {
+    let (failure, cause) = match sent {
+        Ok(response) if response.status().is_success() => return Ok(response),
+        Ok(response) => (
+            PostFailure::Status(response.status().as_u16()),
+            String::new(),
+        ),
+        Err(error) if error.is_timeout() => (PostFailure::Timeout, String::new()),
+        Err(error) => (
+            PostFailure::Transport,
+            format!(": {error}{}", causes(&error)),
+        ),
+    };
     warn!(
-        "{:?} audit callout for {} failed: {failure:?}",
+        "{:?} audit callout for {} failed: {failure:?}{cause}",
         request.queue, request.uid
     );
     counter!("open_shen_game_audit_submit_failures_total", "reason" => failure.label())
         .increment(1);
+    Err(failure)
+}
+
+/// reqwest's own message stops at "error sending request"; the reason is down the source chain.
+fn causes(error: &reqwest::Error) -> String {
+    let mut causes = String::new();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        causes.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    causes
 }
 
 pub(crate) fn describe_metrics() {
