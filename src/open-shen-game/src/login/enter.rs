@@ -3,6 +3,7 @@
 use std::num::NonZeroU64;
 use std::sync::Arc;
 
+use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, SaveEnvelope, WallClock,
     WorldRole,
@@ -91,7 +92,8 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(),
         return Ok(());
     }
     cx.registry.run_login_burst(cx.world, player);
-    respond(cx, &input, player, login_rsp(0, input.is_new, false));
+    let rsp = login_rsp(0, input.is_new, false, input.versions.player);
+    respond(cx, &input, player, rsp);
     Ok(())
 }
 
@@ -132,7 +134,17 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
     cx.registry.run_login_burst(cx.world, player);
-    respond(cx, &input, player, login_rsp(0, false, is_relogin));
+    let version = cx
+        .world
+        .get::<SaveVersions>(player)
+        .copied()
+        .unwrap_or_default();
+    respond(
+        cx,
+        &input,
+        player,
+        login_rsp(0, false, is_relogin, version.player),
+    );
     Ok(())
 }
 
@@ -173,11 +185,17 @@ fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, rsp: Player
 }
 
 /// Version and resource fields stay default until the region's version config reaches the game.
-pub(crate) fn login_rsp(retcode: i32, is_new: bool, is_relogin: bool) -> PlayerLoginRsp {
+pub(crate) fn login_rsp(
+    retcode: i32,
+    is_new: bool,
+    is_relogin: bool,
+    data_version: DataVersion,
+) -> PlayerLoginRsp {
     PlayerLoginRsp {
         retcode,
         is_new_player: is_new,
         is_relogin,
+        player_data_version: data_version.0,
         ..PlayerLoginRsp::default()
     }
 }

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use metrics::counter;
+use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{PersistError, WorldKind};
 use open_shen_proto::Packet;
 use open_shen_proto::game::PlayerLoginReq;
@@ -306,7 +307,7 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
         _ => CloseReason::ServerKick,
     };
     if let (Some(retcode), Some(seq)) = (error.retcode(), req_seq) {
-        let rsp: Packet = login_rsp(retcode.0, false, false).into();
+        let rsp: Packet = login_rsp(retcode.0, false, false, DataVersion(0)).into();
         let mut batch = OutboundBatch::default();
         batch.frames(session.key.session, &[OutFrame::encode(&rsp, seq)]);
         if let Err(error) = session.tunnel.send(batch) {
@@ -436,7 +437,7 @@ mod tests {
         harness.start_login(7, 10001);
         harness.node.commit().await;
         let (rsp, _) = harness.gate.login_rsp(7).await;
-        assert!(!rsp.is_new_player);
+        assert_eq!((rsp.is_new_player, rsp.player_data_version), (false, 4));
         assert!(harness.env.login.waits.get(Uid(10001)).is_none());
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "dbgate was not asked");

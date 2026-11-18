@@ -264,7 +264,7 @@ mod tests {
         harness.start_login(8, UID);
         harness.node.commit().await;
         let (rsp, _) = harness.gate.login_rsp(8).await;
-        assert!(!rsp.is_new_player);
+        assert_eq!((rsp.is_new_player, rsp.player_data_version), (false, 1));
         let online = harness.env.login.locator.get(Uid(UID)).unwrap();
         assert_eq!(online.session.unwrap().key, harness.gate.key(8));
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
