@@ -8,7 +8,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Outbox, PlayerIndex, SettleReport, SignalQueue, WallClock, WorldInit, WorldParts,
+    Mut, Outbox, PlayerIndex, SettleReport, SignalQueue, WallClock, WorldInit, WorldParts,
     advance_clocks, fire_due, next_deadline, settle,
 };
 use open_shen_transport::tunnel::CloseReason;
@@ -285,18 +285,23 @@ impl WorldTask {
 
     /// Runs `body`; a panic clears the signals, rebuilds both schedules and counts toward the limit.
     fn guarded<T>(&mut self, wake: &str, body: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        let deferred = self.deferred().map_or(0, |mut calls| calls.len());
         let payload = match catch_unwind(AssertUnwindSafe(|| body(self))) {
             Ok(value) => return Some(value),
             Err(payload) => payload,
         };
-        self.recover(wake, &*payload);
+        self.recover(wake, &*payload, deferred);
         None
     }
 
-    fn recover(&mut self, wake: &str, payload: &(dyn Any + Send)) {
+    /// Drops the signals and the deferred calls the panicking body left, keeping older calls.
+    fn recover(&mut self, wake: &str, payload: &(dyn Any + Send), deferred: usize) {
         error!("panic in {wake}: {}", panic_message(payload));
         self.stats.panic();
         self.parts.world.resource_mut::<SignalQueue>().clear();
+        if let Some(mut calls) = self.deferred() {
+            calls.truncate(deferred);
+        }
         // bevy keeps a system's completed bit when it unwinds, so a reused schedule skips it.
         self.parts.tick = self.env.registry.build_tick();
         self.parts.react = self.env.registry.build_react();
@@ -334,7 +339,11 @@ impl WorldTask {
     }
 
     fn next_deferred(&mut self) -> Option<WorldCall> {
-        self.parts.world.get_resource_mut::<Deferred>()?.pop()
+        self.deferred()?.pop()
+    }
+
+    fn deferred(&mut self) -> Option<Mut<'_, Deferred>> {
+        self.parts.world.get_resource_mut::<Deferred>()
     }
 
     fn stop(&mut self) {
@@ -623,6 +632,23 @@ mod tests {
         let stats = world.run(|cx| cx.stats().clone()).await.unwrap();
         assert_eq!(stats.guard_trips, 1);
         assert_eq!(stats.signals, 5);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_closure_deferred_by_a_panicking_call_never_runs() {
+        let env = env(empty_registry());
+        let world = env.directory.get_or_start(big(1), &env);
+        let ran = Arc::new(Mutex::new(false));
+        let flag = ran.clone();
+        let panicked = world
+            .run(move |cx| {
+                defer(cx.world, move |_| *flag.lock().unwrap() = true);
+                panic!("call");
+            })
+            .await;
+        assert!(panicked.is_err());
+        world.run(|_| ()).await.unwrap();
+        assert!(!*ran.lock().unwrap());
     }
 
     #[tokio::test(start_paused = true)]

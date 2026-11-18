@@ -88,6 +88,14 @@ impl Deferred {
         self.calls().pop_front()
     }
 
+    pub(crate) fn len(&mut self) -> usize {
+        self.calls().len()
+    }
+
+    pub(crate) fn truncate(&mut self, len: usize) {
+        self.calls().truncate(len);
+    }
+
     fn calls(&mut self) -> &mut VecDeque<WorldCall> {
         self.0.get_mut().unwrap_or_else(PoisonError::into_inner)
     }
