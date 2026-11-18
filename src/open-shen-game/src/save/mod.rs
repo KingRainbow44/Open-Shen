@@ -19,6 +19,7 @@ use open_shen_transport::proto::{PlayerPresence, PlayerStatus};
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
+use open_shen_world_scene::peer::assign_peer;
 use tracing::{debug, error, info, warn};
 
 pub use state::Backoff;
@@ -132,7 +133,13 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
 fn reenter(cx: &mut WorldCx<'_>, uid: Uid, player: Entity, source: &PersistError) {
     error!("player {} could not leave and stays: {source}", uid.0);
     let world_scene = open_shen_world_scene::PLUGIN.name;
-    if !cx.registry.plugins().contains(&world_scene) {
+    let in_scene = cx.registry.plugins().contains(&world_scene);
+    // world-scene's `Leaving` hook freed the peer, and its `Spawned` hook will not run again.
+    if in_scene && let Err(error) = assign_peer(cx.world, player) {
+        error!("player {} got no peer back: {error}", uid.0);
+        return;
+    }
+    if !in_scene {
         return;
     }
     let relogin = LoginEnter {
@@ -530,8 +537,11 @@ mod tests {
             .send_packet(7, PlayerLogoutReq::default().into(), 3);
         let last = MessageKind::PlayerEnterSceneNotify;
         harness.gate.packets_until(7, last).await;
-        let present = |cx: &mut WorldCx<'_>| cx.is_attached(Uid(UID));
-        assert!(harness.world(UID).run(present).await.unwrap());
+        let entered = |cx: &mut WorldCx<'_>| {
+            let peer = open_shen_world_scene::peer::peer_of(cx.world, Uid(UID));
+            (cx.is_attached(Uid(UID)), peer.is_some())
+        };
+        assert_eq!(harness.world(UID).run(entered).await.unwrap(), (true, true));
         assert!(harness.env.login.waits.is_empty());
     }
 
