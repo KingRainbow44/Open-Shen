@@ -54,9 +54,10 @@ admin CLI (`035_ADMIN`), the resource pack's contents and its build (`018_RESOUR
   Unix socket), the NATS server version floor (2.2 for no-responders; this plan pins 2.15), the
   10 MiB payload limit (`011_TRANSPORT_BROKER`). The hub's secret authenticates both ends but does
   not encrypt the traffic.
-- `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. The tunnel runs TLS with a
+- `013_TRANSPORT_TUNNEL`: `[game.tunnel] listen` and `advertise`. A `tcp:` tunnel runs TLS with a
   single-use token and needs no certificate file: each game process generates its own
-  certificate at start and the gate pins it through `tunnel.open`.
+  certificate at start and the gate pins it through `tunnel.open`. A `unix:` tunnel, the dev
+  stack's, stays plaintext, guarded by who can reach its volume.
 - `014_DATA_STORAGE`: `[sdk.database]` and `[dbgate.database]` `url`, one SQLite file per role.
 - `022_SERVER_FACADE` and `030_GAME_RUNTIME`: every server's Prometheus `/metrics` endpoint, from
   the bootstrap crate, under `[metrics]` (`enabled`, default true; `metrics.listen`, env
@@ -107,10 +108,17 @@ files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
   stack has no `multi`, `admin` or `cli` service, the image no `/admin-tls` folder, and the three
   admin tests wait with them.
 - Waits for `[sdk] pack_path`: sdk refuses the key today, so its pack mount stays out.
+- Left out: `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, since `002_ROADMAP`'s M1
+  line names only the dev compose and the published image.
 - The dev game's tunnel is `unix:/run/open-shen/game-1.sock` on the `hub` volume, which the gate
   mounts too: `TunnelEndpoint` reads `tcp:` as an IP and port, so `tcp:game:22301` is refused at
   start (open question 2 covers the region file).
 - sdk and dispatch wait for node to be healthy, since both connect to its hub.
+- sdk and dispatch trust no proxy in the dev stack (its network's subnet is not pinned), so both
+  see Caddy's address as every client's, and dispatch's per-address `query_cur_region` limit is
+  shared by every client of one dev stack (agent).
+- No health check sets `start_interval`: it needs Docker Engine 25 or later, and the files keep
+  to what any Compose 2 release reads (Depends on).
 - The game's health check has `start_period: 60s`: its ping answers only once the pack is loaded.
 - The dockerignore also drops `data/` and `pack/`, the example config's SQLite and pack folders,
   so a pack inside the checkout never enters the build context.
@@ -207,7 +215,7 @@ ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
 | `/usr/share/open-shen/keys` | the committed community set, the default `keys_dir` | in the image |
 | `/keys` | private keys in 004's layout, optional | bind of `${OPEN_SHEN_KEYS}` from `keys-override.yml` |
 | `/data` | SQLite files | named volume `data` |
-| `/run/open-shen` | `hub.sock` (dev only) | named volume `hub` |
+| `/run/open-shen` | `hub.sock` and the game's tunnel `game-1.sock` (dev only) | named volume `hub` |
 | `/run/secrets/hub_secret` | the hub's shared secret, only when the hub is on TCP | Compose secret from `${HUB_SECRET_FILE}` |
 | `/run/secrets/turnstile_secret` | sdk's Turnstile secret, only with registration open | Compose secret from `${TURNSTILE_SECRET_FILE}` in `registration-override.yml` |
 | `/admin-tls` | the admin server's `cert.pem` and `key.pem`; read-only in `cli` | named volume `admin-tls` |
@@ -795,8 +803,9 @@ tests in `src/open-shen/tests/deploy_files.rs` (`rust.md`: pin cross-file consta
 - `the_image_workflow_builds_resources_dockerfile_on_version_tags`
 
 M1 builds all but the NATS test and the three admin tests (M1 slice above). With no YAML parser
-in the workspace, the tests read each compose service as the lines under its name, so health
-checks are written out per service rather than merged from an anchor (agent).
+in the workspace, the tests read each compose service as the lines under its name, so each
+service writes its own health check `test:` line; only the timings merge from the `x-health`
+anchor (agent).
 
 CI step (a task below, not a Rust test): `docker compose -f <file> config -q` for every compose
 file, with dummy values for the required variables, so a YAML or interpolation error fails CI.
@@ -865,8 +874,10 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
    the stages that run before `World` and its drain.
 2. `region-compose.yml` advertises the game's tunnel as `tcp:${REGION}-game-1:22301`, but
    `TunnelEndpoint` takes an IP and port, not a host name. Should the region network pin a subnet
-   and give each game a fixed address, or should `013_TRANSPORT_TUNNEL` resolve a name in
-   `advertise`? Due before M6.
+   and give each game a fixed address, should `013_TRANSPORT_TUNNEL` resolve a name in
+   `advertise`, or should each game listen on `unix:` in a volume its region's gates share, as
+   the dev stack does? The socket needs no address but keeps a game and its gates on one host,
+   and the tunnel stays plaintext there (013). Due before M6.
 
 ## Progress
 
