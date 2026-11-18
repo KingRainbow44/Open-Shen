@@ -58,6 +58,9 @@ impl Routing {
             return None;
         };
         overwrite_session_fields(&mut request, &issued.response, out.handle());
+        if self.deps.zero_fresh_transfer_fields {
+            zero_transfer_fields(&mut request);
+        }
         let deps = self.deps.clone();
         let uid = logged_in_uid(out.handle());
         let session = out.handle().id;
@@ -228,6 +231,13 @@ fn overwrite_session_fields(
     request.is_editor = false;
     request.client_token = handle.kcp_token.get().map_or(0, |token| token.get());
     request.client_port = u32::from(handle.peer().port());
+}
+
+/// The official game reads `target_home_owner_uid` on fresh logins, so a client can name a home.
+fn zero_transfer_fields(request: &mut PlayerLoginReq) {
+    request.is_transfer = false;
+    request.target_home_owner_uid = 0;
+    request.target_home_param = 0;
 }
 
 pub(super) fn grant(answer: &LoginBeginRsp) -> Option<Grant> {
@@ -907,6 +917,50 @@ mod tests {
             ..PlayerLoginReq::default()
         };
         assert_eq!(**cached, expected);
+    }
+
+    /// The login the gate caches for a client that set every transfer field itself.
+    fn cached_forged_login(deps: &Arc<RoutingDeps>) -> Box<PlayerLoginReq> {
+        let mut harness = Harness::new(deps);
+        after_token(&mut harness);
+        let forged = PlayerLoginReq {
+            token: "combo".into(),
+            is_transfer: true,
+            target_home_owner_uid: 555,
+            target_home_param: 9,
+            ..PlayerLoginReq::default()
+        };
+        let packet = Packet::PlayerLoginReq(Box::new(forged));
+        assert_eq!(harness.client(packet, ClientSeq(3)), None);
+        harness.routing.login.take().unwrap().request
+    }
+
+    #[tokio::test]
+    async fn fresh_login_keeps_the_clients_transfer_fields_by_default() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let cached = cached_forged_login(&deps);
+        let fields = (
+            cached.is_transfer,
+            cached.target_home_owner_uid,
+            cached.target_home_param,
+        );
+        assert_eq!(fields, (true, 555, 9));
+    }
+
+    #[tokio::test]
+    async fn the_switch_zeroes_a_fresh_logins_transfer_fields() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let mut deps = Arc::into_inner(deps).expect("the only reference");
+        deps.zero_fresh_transfer_fields = true;
+        let cached = cached_forged_login(&Arc::new(deps));
+        let fields = (
+            cached.is_transfer,
+            cached.target_home_owner_uid,
+            cached.target_home_param,
+        );
+        assert_eq!(fields, (false, 0, 0));
     }
 
     #[tokio::test]

@@ -7,7 +7,7 @@ use open_shen_crypto::{KeyId, ServerSeed, SessionSeed, session_pad};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp};
 use open_shen_transport::catalogue::{dbgate, sdk};
-use open_shen_transport::proto::{GetPlayerUidReq, VerifyTokenReq};
+use open_shen_transport::proto::{GetPlayerUidReq, VerifyTokenReq, VerifyTokenRsp};
 use open_shen_transport::{BrokerError, Context};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid};
 use tokio::time::Instant;
@@ -26,6 +26,8 @@ pub(crate) const CLIENT_VERSION_RANDOM_KEY: &str = "c25-314dd05b0b5f";
 pub(crate) const COUNTRY_CODE: &str = "US";
 /// How long a refused client has to ack the refusal before KCP drops it.
 pub(crate) const REFUSAL_GRACE: Duration = Duration::from_secs(10);
+/// The pause before sdk is asked again; no responders fails at once.
+pub(crate) const SDK_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const MAX_ACCOUNT_UID: usize = 64;
 const MAX_ACCOUNT_TOKEN: usize = 512;
 const MAX_CLIENT_RAND_KEY: usize = 1024;
@@ -219,14 +221,19 @@ fn check_request(request: &GetPlayerTokenReq) -> Result<AccountId, Retcode> {
     }
 }
 
-/// sdk's combo token check: the account it verified, or the retcode the client is answered.
+/// Ends a retry before KCP's idle close, which a client silently waiting on sdk hits first.
+pub(crate) fn sdk_retry_window(token_deadline: Duration, idle_timeout: Duration) -> Duration {
+    token_deadline.min(idle_timeout.saturating_sub(SDK_RETRY_INTERVAL))
+}
+
+/// sdk's combo token check, asked again while sdk is unreached, `FAIL` when the window ends.
 async fn verify_token(
     deps: &RoutingDeps,
     account: AccountId,
     token: &str,
 ) -> Result<AccountId, Retcode> {
     static FAILED: Throttle = Throttle::new();
-    static REFUSED: Throttle = Throttle::new();
+    static GAVE_UP: Throttle = Throttle::new();
     let request = VerifyTokenReq {
         account_id: account.0,
         combo_token: token.into(),
@@ -234,13 +241,35 @@ async fn verify_token(
     };
     let route = deps.broker.route(&sdk::TOKEN_VERIFY);
     let context = Context::new_trace();
-    let response = match deps.broker.request(&route, &request, &context).await {
-        Ok(response) => response,
-        Err(error) => {
-            broker_failed(&FAILED, &error);
-            return Err(refuse::sdk_failure(&error));
+    let until_reached = async {
+        loop {
+            match deps.broker.request(&route, &request, &context).await {
+                Ok(response) => return verified_account(response, account),
+                Err(error) => {
+                    broker_failed(&FAILED, &error);
+                    if let Some(refused) = refuse::sdk_failure(&error) {
+                        return Err(refused);
+                    }
+                }
+            }
+            tokio::time::sleep(SDK_RETRY_INTERVAL).await;
         }
     };
+    let deadline = Instant::now() + deps.sdk_retry_window;
+    let verified = tokio::time::timeout_at(deadline, until_reached).await;
+    verified.unwrap_or_else(|_| {
+        if let Some(count) = GAVE_UP.hit() {
+            warn!(
+                "sdk unreached for account {account} until the retry window ended ({count} so far)"
+            );
+        }
+        Err(Retcode::FAIL)
+    })
+}
+
+/// The account sdk verified, or the retcode the client is answered.
+fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<AccountId, Retcode> {
+    static REFUSED: Throttle = Throttle::new();
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         if let Some(count) = REFUSED.hit() {
@@ -275,7 +304,7 @@ async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Retcode
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         info!("dbgate refused account {account}: {retcode:?}");
-        return Err(retcode);
+        return Err(refuse::uid_refusal(retcode));
     }
     match response.uid {
         0 => Err(Retcode::FAIL),
@@ -459,8 +488,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn banned_account_is_refused_with_account_verify_error() {
+    async fn banned_account_is_refused_with_black_uid() {
         let refused = sdk_refused(Retcode::ACCOUNT_FREEZE, 7).await;
+        assert_eq!(refused, Retcode::BLACK_UID);
+    }
+
+    #[tokio::test]
+    async fn deleted_account_is_refused_with_account_verify_error() {
+        let refused = sdk_refused(Retcode::ACCOUNT_NOT_EXIST, 7).await;
         assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
@@ -470,18 +505,55 @@ mod tests {
         assert_eq!(refused, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
-    #[tokio::test]
-    async fn unreachable_sdk_is_refused_with_token_param_error() {
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_sdk_is_refused_with_fail_when_the_retry_window_ends() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let mut harness = Harness::new(&deps);
+        let asked = Instant::now();
         assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
-        assert_eq!(harness.step().await, None);
-        let (retcode, reason, _) = refusal(&mut harness).await;
-        assert_eq!(
-            (retcode, reason),
-            (Retcode::TOKEN_PARAM_ERROR, CloseReason::ServerKick)
+        let step = harness.routing.next_step().await;
+        let waited = asked.elapsed();
+        assert!(
+            waited >= deps.sdk_retry_window && waited < deps.sdk_retry_window + SDK_RETRY_INTERVAL,
+            "{waited:?}"
         );
+        assert_eq!(harness.step_with(step), None);
+        let (retcode, reason, _) = refusal(&mut harness).await;
+        assert_eq!((retcode, reason), (Retcode::FAIL, CloseReason::ServerKick));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_sdk_reached_before_the_deadline_is_asked_again_and_verifies() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let late = bus.clone();
+        let late_sdk = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            sdk(&late, Retcode::SUCC, 7).await.await
+        });
+        let mut harness = Harness::new(&deps);
+        let asked = Instant::now();
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        let step = harness.routing.next_step().await;
+        assert!(asked.elapsed() >= Duration::from_secs(3));
+        assert!(asked.elapsed() < deps.sdk_retry_window);
+        assert_eq!(harness.step_with(step), None);
+        let step = harness.routing.next_step().await;
+        assert_eq!(harness.step_with(step), None);
+        let (response, _) = only_response(harness.packets().await);
+        assert_eq!((response.retcode, response.uid), (0, UID));
+        late_sdk.abort();
+    }
+
+    #[test]
+    fn the_sdk_retry_window_ends_a_retry_before_the_kcp_idle_close() {
+        let secs = Duration::from_secs;
+        assert_eq!(sdk_retry_window(secs(30), secs(30)), secs(29));
+        assert_eq!(sdk_retry_window(secs(30), secs(5)), secs(4));
+        assert_eq!(sdk_retry_window(secs(10), secs(30)), secs(10));
+        assert_eq!(sdk_retry_window(secs(30), secs(1)), Duration::ZERO);
     }
 
     #[tokio::test]
@@ -529,14 +601,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn deleted_player_is_refused_with_account_not_exist() {
+    async fn deleted_player_is_refused_with_account_verify_error() {
         let bus = InProcessBus::new();
         let (deps, _events) = deps(&bus);
         let _dbgate = dbgate(&bus, Retcode::ACCOUNT_NOT_EXIST).await;
         let mut harness = Harness::new(&deps);
         assert_eq!(token_flow(&mut harness, request("combo")).await, None);
         let (retcode, _, _) = refusal(&mut harness).await;
-        assert_eq!(retcode, Retcode::ACCOUNT_NOT_EXIST);
+        assert_eq!(retcode, Retcode::ACCOUNT_VEIRFY_ERROR);
     }
 
     #[tokio::test]

@@ -5,16 +5,36 @@ use open_shen_transport::BrokerError;
 use open_shen_transport::proto::LoginOutcome;
 use open_shen_types::{CloseReason, Retcode};
 
-/// Official `converToProtoRetcode` answers 26 only for sdk's -108, which this sdk never sends.
-pub(crate) fn sdk_refusal(_sdk: Retcode) -> Retcode {
-    Retcode::ACCOUNT_VEIRFY_ERROR
+/// A ban is `BLACK_UID`, anything else 12; the client has a prompt for both.
+pub(crate) fn sdk_refusal(sdk: Retcode) -> Retcode {
+    match sdk {
+        Retcode::ACCOUNT_FREEZE => Retcode::BLACK_UID,
+        _ => Retcode::ACCOUNT_VEIRFY_ERROR,
+    }
 }
 
-/// sdk's own failure reply is a refusal; an unreached sdk keeps open question 4's placeholder.
-pub(crate) fn sdk_failure(error: &BrokerError) -> Retcode {
+/// Dbgate's code is copied, but a deleted player gets 12 like a deleted account.
+pub(crate) fn uid_refusal(dbgate: Retcode) -> Retcode {
+    match dbgate {
+        Retcode::ACCOUNT_NOT_EXIST => Retcode::ACCOUNT_VEIRFY_ERROR,
+        refused => refused,
+    }
+}
+
+/// `None` when sdk was not reached and is asked again; an error every retry would repeat refuses.
+pub(crate) fn sdk_failure(error: &BrokerError) -> Option<Retcode> {
     match error {
-        BrokerError::Remote { .. } => Retcode::ACCOUNT_VEIRFY_ERROR,
-        _ => Retcode::TOKEN_PARAM_ERROR,
+        BrokerError::NoResponders { .. }
+        | BrokerError::Timeout { .. }
+        | BrokerError::Closed
+        | BrokerError::Connect(_)
+        | BrokerError::Backend(_) => None,
+        BrokerError::Remote { .. } | BrokerError::Decode { .. } | BrokerError::Envelope { .. } => {
+            Some(Retcode::ACCOUNT_VEIRFY_ERROR)
+        }
+        BrokerError::PayloadTooLarge { .. }
+        | BrokerError::Subject(_)
+        | BrokerError::InProcessNeedsBus => Some(Retcode::FAIL),
     }
 }
 
@@ -58,6 +78,10 @@ pub(crate) fn retcode_label(retcode: Retcode) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use open_shen_transport::{BackendError, EnvelopeError, FailStatus, Subject};
+
     use super::*;
 
     #[test]
@@ -77,19 +101,72 @@ mod tests {
     }
 
     #[test]
-    fn sdk_refusals_map_to_account_verify_error() {
+    fn a_banned_account_is_black_uid_and_other_sdk_refusals_account_verify_error() {
         let refusals = [
-            Retcode::TOKEN_ERROR,
-            Retcode::ACCOUNT_NOT_EXIST,
-            Retcode::ACCOUNT_FREEZE,
-            Retcode::FAIL,
+            (Retcode::ACCOUNT_FREEZE, Retcode::BLACK_UID),
+            (Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_VEIRFY_ERROR),
+            (Retcode::TOKEN_ERROR, Retcode::ACCOUNT_VEIRFY_ERROR),
+            (Retcode::FAIL, Retcode::ACCOUNT_VEIRFY_ERROR),
+            (Retcode::SUCC, Retcode::ACCOUNT_VEIRFY_ERROR),
         ];
-        for refusal in refusals {
-            assert_eq!(
-                sdk_refusal(refusal),
-                Retcode::ACCOUNT_VEIRFY_ERROR,
-                "{refusal:?}"
-            );
+        for (refusal, answered) in refusals {
+            assert_eq!(sdk_refusal(refusal), answered, "{refusal:?}");
+        }
+    }
+
+    #[test]
+    fn a_deleted_player_is_account_verify_error_and_other_uid_refusals_are_copied() {
+        let refusals = [
+            (Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_VEIRFY_ERROR),
+            (Retcode::BLACK_UID, Retcode::BLACK_UID),
+            (Retcode::FAIL, Retcode::FAIL),
+        ];
+        for (refusal, answered) in refusals {
+            assert_eq!(uid_refusal(refusal), answered, "{refusal:?}");
+        }
+    }
+
+    #[test]
+    fn only_an_unreached_sdk_is_asked_again() {
+        let subject = || Subject::parse("global.sdk.token.verify").unwrap();
+        let answered = [
+            BrokerError::Remote {
+                subject: subject(),
+                status: FailStatus::Internal,
+                error: "internal error".into(),
+            },
+            BrokerError::Envelope {
+                subject: subject(),
+                source: EnvelopeError::Truncated,
+            },
+        ];
+        for error in answered {
+            let refused = sdk_failure(&error);
+            assert_eq!(refused, Some(Retcode::ACCOUNT_VEIRFY_ERROR), "{error}");
+        }
+        let local = [
+            BrokerError::PayloadTooLarge {
+                subject: subject(),
+                size: 2,
+                limit: 1,
+            },
+            BrokerError::InProcessNeedsBus,
+        ];
+        for error in local {
+            assert_eq!(sdk_failure(&error), Some(Retcode::FAIL), "{error}");
+        }
+        let unreached = [
+            BrokerError::NoResponders { subject: subject() },
+            BrokerError::Timeout {
+                subject: subject(),
+                timeout: Duration::from_secs(5),
+            },
+            BrokerError::Closed,
+            BrokerError::Connect("refused".into()),
+            BrokerError::Backend(BackendError::Closed),
+        ];
+        for error in unreached {
+            assert_eq!(sdk_failure(&error), None, "{error}");
         }
     }
 

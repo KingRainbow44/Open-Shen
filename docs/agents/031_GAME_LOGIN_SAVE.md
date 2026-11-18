@@ -220,8 +220,9 @@ together with the save-wait cache.
 Opened   --PlayerLoginReq--> Checking   (asks sdk for the account's standing)
 Opened   --other frame--> Opened        (dropped at debug!)
 Opened   --10 s, no PlayerLoginReq--> close LoginUnfinished, node abort
-Checking --sdk: closed or refused--> PlayerLoginRsp{ACCOUNT_VEIRFY_ERROR}, close ServerKick,
-         node abort, kick the account's players here
+Checking --sdk: banned--> PlayerLoginRsp{BLACK_UID}, close ServerKick, node abort, kick the
+         account's players here
+Checking --sdk: deleted--> as banned, with PlayerLoginRsp{ACCOUNT_VEIRFY_ERROR}
 Checking --else--> Locked               (waits for the per-uid login lock)
 Locked   --uid online here--> Rebinding --entered--> InWorld
 Locked   --else--> Committing
@@ -272,11 +273,15 @@ current.
 
 0. Before the uid lock, so a hung sdk never holds it, `G.sdk.account.get` (5 s). An account
    whose `banned_until_ms` is above now, one with `deleted_at_ms` set, and an `ACCOUNT_NOT_EXIST`
-   or `ACCOUNT_FREEZE` reply from sdk itself are refused: answered `ACCOUNT_VEIRFY_ERROR`, as the
-   gate answers every sdk refusal (027, after the official `converToProtoRetcode`; open question
-   3), closed `ServerKick`, aborted at node, and every player of the account here is kicked as a
-   ban notify would. sdk's own retcode is logged. A broker failure, no answer or any other reply
-   logs `warn!` and the login goes on unchecked, with an empty permission set (open question 4).
+   or `ACCOUNT_FREEZE` reply from sdk itself are refused, closed `ServerKick`, aborted at node,
+   and every player of the account here is kicked as a ban notify would. A ban (sdk's
+   `ACCOUNT_FREEZE`) is answered `BLACK_UID` (21), a delete (`ACCOUNT_NOT_EXIST`)
+   `ACCOUNT_VEIRFY_ERROR` (12), the codes the gate answers for them (027), mapped by
+   `account::client_retcode` (human answer 031#ban-retcode: codes the client has text for).
+   sdk's own retcode is logged. A broker failure, no answer or any other reply fails open (human
+   answer 031#sdk-unreachable): one `warn!` for that login and it goes on unchecked, with an
+   empty permission set; the gate already checked the token with sdk, and a ban sdk commits later
+   still kicks through `G.sdk.account.changed`.
    On by default, no switch (agent): the official gameserver checks no standing here, since its
    bans stop at token exchange, but a banned account never playing is official behaviour, and
    this only closes the gap between the gate's check and the commit with this server's own sdk.
@@ -604,9 +609,9 @@ present player gets `world.run(leave_world(Kick(reason)))`. `AccountChangedNotif
 (023's in-game check); not built, since nothing here holds permissions yet (034). With `BANNED`
 or `DELETED` every login attempt of that account is cancelled and its session closed, and every
 present uid of the account gets `world.run(leave_world(Kick(CloseReason::ServerKick)))` (agent:
-003 has no ban close reason, and the client's prompt comes from the next login's refusal, sdk's at
-account login or the gate's `ACCOUNT_VEIRFY_ERROR`). Sessions not yet in a game are the gate's to
-close (027).
+003 has no ban close reason, and the client's prompt comes from the next login's refusal: sdk's at
+account login, or the gate's `ACCOUNT_VEIRFY_ERROR` for the combo token the ban revoked).
+Sessions not yet in a game are the gate's to close (027).
 
 ```rust
 /// What 034's chat commands check; runtime only, set at enter and on AccountChangedNotify.
@@ -1007,7 +1012,9 @@ Unit tests:
   `no_login_request_within_ten_seconds_closes_the_session`.
 - `login/account.rs` (in-process broker, fake node, dbgate and sdk services):
   `an_active_ban_is_refused_with_account_freeze`, `a_ban_that_ended_is_not_refused`,
-  `a_deleted_account_is_refused_with_account_not_exist`, `only_bans_and_deletes_close_an_account`,
+  `a_deleted_account_is_refused_with_account_not_exist`,
+  `a_ban_answers_black_uid_and_a_delete_account_verify_error`,
+  `only_bans_and_deletes_close_an_account`,
   `an_account_ban_notify_kicks_every_online_uid_of_the_account` (several uids of one account),
   `an_account_ban_notify_cancels_a_login_waiting_for_its_request`,
   `an_account_ban_notify_cancels_a_login_waiting_for_sdk`,
@@ -1174,17 +1181,6 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
    keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
    reserved fields with the plan's defaults.
-3. Which retcode does the game answer a login sdk shows closed? The official gameserver checks no
-   standing at `PlayerLoginReq`, so it has no answer. Recommended: `ACCOUNT_VEIRFY_ERROR` (12), what
-   the gate answers every sdk refusal after the official `converToProtoRetcode`, so the client
-   sees one prompt for a ban wherever it is caught (built, agent). Alternative: sdk's own
-   `ACCOUNT_FREEZE` (13) or `ACCOUNT_NOT_EXIST` (17), if the 7.2 client shows a clearer prompt
-   for them.
-4. What does the login do when sdk cannot be reached or does not answer the account check?
-   Recommended: go on unchecked (built, agent), as the official gameserver never asks; the gate
-   already checked the token with sdk, and a ban sdk commits later still kicks through
-   `G.sdk.account.changed`. Alternative: refuse the login, which turns an sdk outage into a login
-   outage for every game.
 
 ## Progress
 
@@ -1374,3 +1370,18 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `fresh_and_relogin_map_to_login_enter_and_a_transfer_to_its_arrival`, which needs 033's
   transfer; `born_data_without_an_audit_url_enters_at_once` is dropped, since
   `born_data_sends_the_burst_and_the_scene_entry_before_its_response` runs without an audit url.
+- [11-18-2026] (16:56:43) Design from the human answers 031#ban-retcode and 031#sdk-unreachable;
+  open questions 3 and 4 move into the design (Commit, then load, step 0). `refusal` keeps sdk's
+  own codes for the log; `account::client_retcode` maps `ACCOUNT_FREEZE` to `BLACK_UID` and every
+  other refusal to `ACCOUNT_VEIRFY_ERROR`, and `LoginError::AccountClosed` answers through it, so
+  a ban reads the same prompt here as at the gate (027). The fail-open path is unchanged: one
+  `warn!` per unchecked login. Tests: `a_ban_answers_black_uid_and_a_delete_account_verify_error`;
+  the driver's ban refusals assert `BLACK_UID` and its delete refusals `ACCOUNT_VEIRFY_ERROR`.
+- [11-18-2026] (17:03:43) Built as designed above on `feat/gate-ban-retcodes`:
+  `account::client_retcode` and `LoginError::AccountClosed` answering through it; the fail-open
+  path needed no change. In-game: the prompts for 21 and 12 are checked at the gate (027), since
+  the game only refuses a ban committed between the token exchange and its login; none run.
+- [11-18-2026] (17:21:19) Review fix: after a kick for a ban, the next login's prompt is sdk's at
+  account login or the gate's `ACCOUNT_VEIRFY_ERROR`, since sdk's ban revokes the combo token; the
+  gate's `BLACK_UID` comes only from a region ban, or an account ban whose token revoke has not
+  run yet or failed (027).

@@ -36,7 +36,10 @@ pub(crate) struct RoutingDeps {
     pub connector: TunnelConnector,
     pub keys: RsaKeys,
     pub seed_rules: SeedRules,
+    /// How long a token request waits for an unreached sdk before it is answered `FAIL`.
+    pub sdk_retry_window: Duration,
     pub login_deadline: Duration,
+    pub zero_fresh_transfer_fields: bool,
     tunnels: Mutex<HashMap<ServerId, Reached>>,
 }
 
@@ -55,14 +58,18 @@ impl RoutingDeps {
         connector: TunnelConnector,
         keys: RsaKeys,
         seed_rules: SeedRules,
+        sdk_retry_window: Duration,
         login_deadline: Duration,
+        zero_fresh_transfer_fields: bool,
     ) -> Self {
         Self {
             broker,
             connector,
             keys,
             seed_rules,
+            sdk_retry_window,
             login_deadline,
+            zero_fresh_transfer_fields,
             tunnels: Mutex::default(),
         }
     }
@@ -437,6 +444,8 @@ pub(crate) mod testing {
             keys(),
             SeedRules::Official,
             Duration::from_millis(30_000),
+            Duration::from_millis(30_000),
+            false,
         );
         (Arc::new(deps), events)
     }

@@ -34,7 +34,7 @@ pub use table::{SessionHandle, SessionTable};
 
 use crate::metrics::Peaks;
 use crate::routing::router::Router;
-use crate::routing::{Routing, RoutingDeps, kick, report};
+use crate::routing::{Routing, RoutingDeps, kick, report, token};
 use crate::session::{GateShared, SessionCore, SessionTask};
 use crate::udp::{NewSession, UdpDriver};
 
@@ -129,13 +129,19 @@ async fn listen_and_serve(
     } else {
         SeedRules::Official
     };
+    let sdk_retry_window = token::sdk_retry_window(
+        Duration::from_millis(config.limits.token_deadline_ms),
+        Duration::from_millis(config.kcp.idle_timeout_ms),
+    );
     let login_deadline = Duration::from_millis(config.limits.login_deadline_ms);
     let deps = Arc::new(RoutingDeps::new(
         broker.clone(),
         connector,
         keys,
         seed_rules,
+        sdk_retry_window,
         login_deadline,
+        config.zero_fresh_transfer_fields,
     ));
     let changes = broker
         .subscribe(&broker.topic(&node::SERVER_CHANGED), Delivery::Fanout)

@@ -52,7 +52,7 @@ pub enum LoginError {
     Closed(CloseReason),
     #[error("login timed out")]
     Timeout,
-    /// sdk's own retcode, logged; the client gets the gate's `ACCOUNT_VEIRFY_ERROR`.
+    /// sdk's own retcode, logged; the client gets `account::client_retcode` of it.
     #[error("sdk refused the account with retcode {}", .0.0)]
     AccountClosed(Retcode),
 }
@@ -65,7 +65,7 @@ impl LoginError {
             Self::Decode(_) | Self::DecodeTask | Self::Restore(_) | Self::World(_) => {
                 Some(Retcode::LOGIN_INIT_FAIL)
             }
-            Self::AccountClosed(_) => Some(Retcode::ACCOUNT_VEIRFY_ERROR),
+            Self::AccountClosed(sdk) => Some(account::client_retcode(*sdk)),
             Self::Superseded(_) | Self::NotHere | Self::Closed(_) | Self::Timeout => None,
         }
     }
@@ -421,10 +421,10 @@ mod tests {
         }
     }
 
-    /// Refused with the gate's `ACCOUNT_VEIRFY_ERROR` and `ServerKick`, aborted, never committed.
-    async fn refused_before_commit(harness: &mut Harness) {
+    /// Refused with `retcode` and `ServerKick`, aborted, never committed.
+    async fn refused_before_commit(harness: &mut Harness, retcode: Retcode) {
         let (rsp, seq) = harness.gate.login_rsp(7).await;
-        assert_eq!((rsp.retcode, seq), (Retcode::ACCOUNT_VEIRFY_ERROR.0, 1));
+        assert_eq!((rsp.retcode, seq), (retcode.0, 1));
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
         let abort = harness.node.next_abort().await;
         assert_eq!((abort.uid, abort.login_epoch), (10001, 7));
@@ -439,7 +439,7 @@ mod tests {
         let mut sdk = harness.sdk().await;
         harness.start_login(7, 10001);
         assert_eq!(sdk.answer(standing(u64::MAX, 0)).await, 10001);
-        refused_before_commit(&mut harness).await;
+        refused_before_commit(&mut harness, Retcode::BLACK_UID).await;
         harness.shutdown().await;
     }
 
@@ -449,18 +449,22 @@ mod tests {
         let mut sdk = harness.sdk().await;
         harness.start_login(7, 10001);
         sdk.answer(standing(0, 5)).await;
-        refused_before_commit(&mut harness).await;
+        refused_before_commit(&mut harness, Retcode::ACCOUNT_VEIRFY_ERROR).await;
         harness.shutdown().await;
     }
 
     #[tokio::test(start_paused = true)]
     async fn an_account_sdk_refuses_is_refused_before_the_commit() {
-        for refusal in [Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_FREEZE] {
+        let refusals = [
+            (Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_VEIRFY_ERROR),
+            (Retcode::ACCOUNT_FREEZE, Retcode::BLACK_UID),
+        ];
+        for (refusal, answered) in refusals {
             let mut harness = harness().await;
             let mut sdk = harness.sdk().await;
             harness.start_login(7, 10001);
             sdk.refuse(refusal).await;
-            refused_before_commit(&mut harness).await;
+            refused_before_commit(&mut harness, answered).await;
             harness.shutdown().await;
         }
     }
@@ -477,7 +481,7 @@ mod tests {
         harness.start_login(7, 10001);
         sdk.answer(standing(u64::MAX, 0)).await;
         let (rsp, _) = harness.gate.login_rsp(7).await;
-        assert_eq!(rsp.retcode, Retcode::ACCOUNT_VEIRFY_ERROR.0);
+        assert_eq!(rsp.retcode, Retcode::BLACK_UID.0);
         assert_eq!(harness.gate.closed(8).await, CloseReason::ServerKick);
         until(|| harness.env.login.locator.get(Uid(10001)).is_none()).await;
         harness.shutdown().await;

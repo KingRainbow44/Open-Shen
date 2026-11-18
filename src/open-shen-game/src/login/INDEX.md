@@ -9,8 +9,9 @@ node bookkeeping, kicks, ping and the client language.
 
 ---
 
-- `account.rs`: sdk's `account.get` ban and delete check at login, refused
-  `ACCOUNT_VEIRFY_ERROR`; `kick_account` and the `AccountChangedNotify` ban and delete kicks.
+- `account.rs`: sdk's `account.get` ban and delete check at login (a ban refused `BLACK_UID`, a
+  delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked); `kick_account` and the
+  `AccountChangedNotify` ban and delete kicks.
   - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
     disconnected, and a login attempt afterwards is refused at the login screen.
   - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading

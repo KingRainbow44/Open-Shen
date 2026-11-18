@@ -9,10 +9,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
 
 ---
 
-- `src/config.rs`: `[gate]` (`GateConfig`), `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`),
-  `[gate.limits]` (`LimitsConfig`), `max_message_bytes`, `kcp_endpoint` (the advertised `kcp`
-  address, port 0 refused) and `load_config` with its checks; `heartbeat_interval` from
-  `[broker] heartbeat_interval_ms`.
+- `src/config.rs`: `[gate]` (`GateConfig`, `zero_fresh_transfer_fields` off by default),
+  `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`), `[gate.limits]` (`LimitsConfig`),
+  `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
+  `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
   down watcher, sdk account change watcher, load report, encode drop reader and node presence,
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
@@ -45,9 +45,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
     shows a disconnect; if the client drops the connection at its `FAIL` prompt, record that
     instead.
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
-  overwritten (the client's transfer fields still pass, open question 2), node's `login.begin`,
-  the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer address, the
-  login, then parked packets), `LoginAbortNotify` and the unreachable report on a failed tunnel.
+  overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
+  `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch and current peer
+  address, the login, then parked packets), `LoginAbortNotify` and the unreachable report on a
+  failed tunnel.
   - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
     `FAIL` and the client shows a prompt (record which), and logging in again after starting the
     game server works.
@@ -57,9 +58,10 @@ detection, the per-version decode and encode, limits and the operator protocol c
   or transfer deadline, the cached token response and login, parked packets), `RoutingDeps`
   (broker, connector, keys, every tunnel handed out per game until its own `Lost`, the last lost
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
-- `src/routing/refuse.rs`: sdk refusals and sdk's own failure replies to `ACCOUNT_VEIRFY_ERROR`,
-  an unreached sdk to `TOKEN_PARAM_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close
-  causes to the reason the game is told, metric labels.
+- `src/routing/refuse.rs`: sdk's ban to `BLACK_UID` and its other refusals, failure and unreadable
+  replies to `ACCOUNT_VEIRFY_ERROR`, which broker errors are retried, dbgate's deleted player to
+  `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
+  reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
@@ -72,19 +74,26 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** while logged in, kill the game process; the client shows a disconnect
     within 20 s, and a new login lands on another running game server.
 - `src/routing/token.rs`: `GetPlayerTokenReq`: field checks, the claimed account set on the
-  session, sdk's `G.sdk.token.verify` (an unreachable sdk answered `TOKEN_PARAM_ERROR`, open
-  question 4), dbgate's uid, the seed exchange or plain seed, the response, the key switch,
-  repeats answered from the cached response.
+  session, sdk's `G.sdk.token.verify` (an unreached sdk asked again every second, `FAIL` once
+  the retry window ends, before KCP's idle close), dbgate's uid, the seed exchange or plain
+  seed, the response, the key switch, repeats answered from the cached response.
   - [x] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
     database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
     returns to the title screen.
   - [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-    login with its banned message, and a client reusing a still-valid combo token gets
-    `ACCOUNT_VEIRFY_ERROR` from the gate; both stay on the title screen.
+    login with its banned message, and a client reusing its pre-ban combo token gets
+    `ACCOUNT_VEIRFY_ERROR` from the gate, since the ban revoked it; both stay on the title screen.
+  - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
+    token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
+    (record which) and stays on the title screen.
   - [ ] **In-game:** region-ban the uid through the admin CLI and log in; the client shows the
     black-uid prompt.
+  - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on
+    the title screen, the gate log shows the sdk request failing about once a second, and after
+    about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with
+    sdk started again within that time, the login goes through.
 - `src/routing/transfer.rs`: `SessionTransfer`: node's `login.begin` for the host or home owner
   (a fresh login back to one's own uid) retried while the old game is still online, the open on
   the target game with the cached login replayed, `TransferFailed` at 30 s.
