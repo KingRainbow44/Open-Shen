@@ -2186,6 +2186,7 @@ dependencies = [
  "open-shen-resources",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-group",
  "open-shen-world-scene",
  "rand 0.10.4",
  "reqwest",

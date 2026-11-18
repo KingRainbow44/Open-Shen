@@ -169,6 +169,7 @@ impl GameServer {
 pub fn stock_registry() -> Result<Registry, RegistryError> {
     let mut registrar = Registrar::new();
     registrar.add(open_shen_world_scene::PLUGIN);
+    registrar.add(open_shen_world_group::PLUGIN);
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.add(login::plugin());
     registrar.add(seam::PLUGIN);
