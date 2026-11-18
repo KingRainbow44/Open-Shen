@@ -1,0 +1,286 @@
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ServerTimeNotify;
+use open_shen_types::UnixMillis;
+use tracing::error;
+
+use super::audit;
+use super::resin::ResinRecord;
+use crate::event::{PlayerEventKind, emit_player};
+
+/// The last reset boundary the player passed; 0 before the first.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DailyReset {
+    pub last_boundary: UnixMillis,
+}
+
+/// Runtime only: this login passed a reset boundary.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FirstLoginToday;
+
+/// From `[game.daily]`; one value per region, so all its players roll over together.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DailyRules {
+    pub reset_hour: u8,
+    pub utc_offset_minutes: i16,
+}
+
+impl Default for DailyRules {
+    fn default() -> Self {
+        Self {
+            reset_hour: 4,
+            utc_offset_minutes: 0,
+        }
+    }
+}
+
+const DAY_MS: i64 = 86_400_000;
+
+/// The first reset boundary strictly after `now`.
+pub fn next_boundary(now: UnixMillis, rules: DailyRules) -> UnixMillis {
+    let day = boundary_day(now, rules) + 1;
+    let local = day * DAY_MS + reset_ms(rules);
+    UnixMillis((local - offset_ms(rules)).max(0) as u64)
+}
+
+/// Whole boundaries crossed in `(last, now]`.
+pub fn boundaries_crossed(last: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
+    let crossed = boundary_day(now, rules) - boundary_day(last, rules);
+    crossed.clamp(0, i64::from(u32::MAX)) as u32
+}
+
+/// Calendar month, `year * 12 + month`, of the local date at `at`.
+pub(crate) fn local_month(at: UnixMillis, rules: DailyRules) -> u32 {
+    let days = (at.0 as i64 + offset_ms(rules)).div_euclid(DAY_MS);
+    let (year, month) = civil_year_month(days);
+    (year * 12 + i64::from(month)).max(0) as u32
+}
+
+/// Index of the last boundary at or before `at`, counted in local days.
+fn boundary_day(at: UnixMillis, rules: DailyRules) -> i64 {
+    (at.0 as i64 + offset_ms(rules) - reset_ms(rules)).div_euclid(DAY_MS)
+}
+
+fn offset_ms(rules: DailyRules) -> i64 {
+    i64::from(rules.utc_offset_minutes) * 60_000
+}
+
+fn reset_ms(rules: DailyRules) -> i64 {
+    i64::from(rules.reset_hour) * 3_600_000
+}
+
+/// Howard Hinnant's `civil_from_days`, year and month only.
+fn civil_year_month(days: i64) -> (i64, u32) {
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month as u32)
+}
+
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    if refresh(world, player) > 0 {
+        world.entity_mut(player).insert(FirstLoginToday);
+    }
+    schedule_next(world, player);
+}
+
+/// The reset itself; a save that never passed a boundary counts as one crossed.
+fn refresh(world: &mut World, player: Entity) -> u32 {
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let Some(reset) = world.get::<DailyReset>(player).copied() else {
+        return 0;
+    };
+    let boundaries = match reset.last_boundary {
+        UnixMillis(0) => 1,
+        last => boundaries_crossed(last, now, rules),
+    };
+    if boundaries == 0 {
+        return 0;
+    }
+    let last_boundary = UnixMillis(next_boundary(now, rules).0.saturating_sub(DAY_MS as u64));
+    let mut entity = world.entity_mut(player);
+    entity.insert(DailyReset { last_boundary });
+    if let Some(mut resin) = entity.get_mut::<ResinRecord>() {
+        resin.bought_today = 0;
+    }
+    audit::monthly_refresh(world, player, local_month(last_boundary, rules));
+    emit_player(world, player, PlayerEventKind::DailyRefresh { boundaries });
+    boundaries
+}
+
+fn schedule_next(world: &mut World, player: Entity) {
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: next_boundary(now, rules).saturating_since(now),
+        repeat: Repeat::Once,
+        owner: player,
+        callback: on_boundary,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        error!("daily reset timer for {player} not scheduled: {error}");
+    }
+}
+
+fn on_boundary(world: &mut World, fired: Fired) {
+    let player = fired.owner;
+    if refresh(world, player) > 0
+        && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)
+    {
+        let server_time = world.resource::<WallClock>().now().0;
+        let notify = ServerTimeNotify {
+            server_time,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+    schedule_next(world, player);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::basic::testing::{Harness, NOW};
+
+    const HOUR: u64 = 3_600_000;
+    /// 2026-11-18 00:00 UTC.
+    const MIDNIGHT: UnixMillis = UnixMillis(NOW.0 - 12 * HOUR);
+
+    fn hours(base: UnixMillis, hours: i64) -> UnixMillis {
+        UnixMillis(base.0.checked_add_signed(hours * HOUR as i64).unwrap())
+    }
+
+    #[test]
+    fn next_boundary_is_four_in_the_morning_at_the_configured_offset() {
+        let utc = DailyRules::default();
+        assert_eq!(next_boundary(MIDNIGHT, utc), hours(MIDNIGHT, 4));
+        assert_eq!(next_boundary(hours(MIDNIGHT, 4), utc), hours(MIDNIGHT, 28));
+        assert_eq!(next_boundary(NOW, utc), hours(MIDNIGHT, 28));
+
+        let asia = DailyRules {
+            reset_hour: 4,
+            utc_offset_minutes: 8 * 60,
+        };
+        assert_eq!(next_boundary(MIDNIGHT, asia), hours(MIDNIGHT, 20));
+        let america = DailyRules {
+            reset_hour: 4,
+            utc_offset_minutes: -5 * 60,
+        };
+        assert_eq!(next_boundary(MIDNIGHT, america), hours(MIDNIGHT, 9));
+    }
+
+    #[test]
+    fn a_week_offline_crosses_seven_boundaries_and_emits_one_refresh() {
+        let rules = DailyRules::default();
+        let last = hours(MIDNIGHT, 4 - 7 * 24);
+        assert_eq!(boundaries_crossed(last, NOW, rules), 7);
+
+        let mut harness = Harness::spawned();
+        harness.settle();
+        let envelope = harness.snapshot();
+        let week_later = hours(NOW, 7 * 24);
+        let mut harness = Harness::restored(&envelope, week_later, false);
+        harness.settle();
+        assert_eq!(
+            harness
+                .events()
+                .iter()
+                .filter(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
+                .cloned()
+                .collect::<Vec<_>>(),
+            [PlayerEventKind::DailyRefresh { boundaries: 7 }]
+        );
+        assert!(
+            harness
+                .world
+                .get::<FirstLoginToday>(harness.player)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_login_on_the_same_day_crosses_nothing() {
+        let rules = DailyRules::default();
+        assert_eq!(boundaries_crossed(hours(MIDNIGHT, 4), NOW, rules), 0);
+        assert_eq!(boundaries_crossed(hours(MIDNIGHT, 3), NOW, rules), 1);
+
+        let mut harness = Harness::spawned();
+        let envelope = harness.snapshot();
+        let mut harness = Harness::restored(&envelope, hours(NOW, 2), false);
+        harness.settle();
+        assert!(
+            !harness
+                .events()
+                .iter()
+                .any(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
+        );
+        assert!(
+            harness
+                .world
+                .get::<FirstLoginToday>(harness.player)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_first_login_counts_as_one_boundary() {
+        let mut harness = Harness::spawned();
+        harness.settle();
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::DailyRefresh { boundaries: 1 })
+        );
+        let reset = harness.world.get::<DailyReset>(harness.player).unwrap();
+        assert_eq!(reset.last_boundary, hours(MIDNIGHT, 4));
+    }
+
+    #[test]
+    fn the_boundary_timer_refreshes_a_player_who_stays_online() {
+        let mut harness = Harness::spawned();
+        harness.settle();
+        harness.sent();
+        harness.set_now(hours(MIDNIGHT, 28));
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+
+        let refreshes = harness
+            .events()
+            .into_iter()
+            .filter(|kind| matches!(kind, PlayerEventKind::DailyRefresh { .. }))
+            .count();
+        assert_eq!(refreshes, 2);
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].kind(),
+            open_shen_proto::MessageKind::ServerTimeNotify
+        );
+        assert!(next_deadline(&harness.world) == Some(hours(MIDNIGHT, 52)));
+    }
+
+    #[test]
+    fn local_month_follows_the_offset() {
+        let utc = DailyRules::default();
+        assert_eq!(local_month(NOW, utc), 2026 * 12 + 11);
+        let new_year_utc = UnixMillis(1_798_761_600_000);
+        assert_eq!(local_month(new_year_utc, utc), 2027 * 12 + 1);
+        let behind = DailyRules {
+            reset_hour: 4,
+            utc_offset_minutes: -60,
+        };
+        assert_eq!(local_month(new_year_utc, behind), 2026 * 12 + 12);
+    }
+}

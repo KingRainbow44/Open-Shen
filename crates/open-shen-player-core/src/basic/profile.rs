@@ -1,0 +1,491 @@
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    GetAllUnlockNameCardReq, GetAllUnlockNameCardRsp, MpSettingType, OnlinePlayerInfo,
+    PlayerNicknameNotify, PlayerSignatureNotify, ProfilePicture, Retcode, SetNameCardReq,
+    SetNameCardRsp, SetPlayerBirthdayReq, SetPlayerBirthdayRsp, SetPlayerNameReq, SetPlayerNameRsp,
+    SetPlayerSignatureReq, SetPlayerSignatureRsp, UnlockNameCardNotify,
+};
+use open_shen_resources::ConstValues;
+use open_shen_types::{AvatarId, ItemId};
+
+use super::audit::{self, AuditKind};
+use super::props::{self, PlayerProp};
+use crate::event::{PlayerEventKind, ProfileField, emit_player};
+
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct Profile {
+    pub nickname: String,
+    pub signature: String,
+    pub head_image: HeadImage,
+    pub name_card: ItemId,
+    pub birthday: Option<Birthday>,
+    pub name_cards: BTreeSet<ItemId>,
+    pub pictures: BTreeSet<ProfilePictureId>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeadImage {
+    pub avatar_id: AvatarId,
+    pub costume_id: u32,
+    pub picture: ProfilePictureId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Birthday {
+    month: u8,
+    day: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProfilePictureId(pub u32);
+
+/// `CONST_VALUE_NICKNAME_MAX_LENGTH`: characters, then digits.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NameLimits {
+    pub max_chars: usize,
+    pub max_digits: usize,
+}
+
+/// Grasscutter's limit; the 7.2 data has no constant for it.
+const SIGNATURE_MAX_CHARS: usize = 50;
+const NICKNAME_MAX_LENGTH: &str = "CONST_VALUE_NICKNAME_MAX_LENGTH";
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ProfileError {
+    #[error("nickname is empty")]
+    EmptyName,
+    #[error("nickname has {0} characters, over the limit")]
+    NameTooLong(usize),
+    #[error("nickname has {0} digits, over the limit")]
+    NameTooManyDigits(usize),
+    #[error("nickname contains a control character")]
+    NameControlChar,
+    #[error("signature has {0} characters, over 50")]
+    SignatureTooLong(usize),
+    #[error("signature contains a control character")]
+    SignatureControlChar,
+    #[error("birthday {month}/{day} is not a date")]
+    BadBirthday { month: u32, day: u32 },
+}
+
+impl Default for NameLimits {
+    fn default() -> Self {
+        Self {
+            max_chars: 14,
+            max_digits: 6,
+        }
+    }
+}
+
+impl NameLimits {
+    pub fn from_consts(consts: &ConstValues) -> Option<Self> {
+        Some(Self {
+            max_chars: consts.u32_at(NICKNAME_MAX_LENGTH, 0)? as usize,
+            max_digits: consts.u32_at(NICKNAME_MAX_LENGTH, 1)? as usize,
+        })
+    }
+}
+
+impl Birthday {
+    /// Rejects month 0, day 0 and days past the month, with February 29 allowed.
+    pub fn new(month: u32, day: u32) -> Result<Self, ProfileError> {
+        let days = match month {
+            2 => 29,
+            4 | 6 | 9 | 11 => 30,
+            1..=12 => 31,
+            _ => 0,
+        };
+        if day == 0 || day > days {
+            return Err(ProfileError::BadBirthday { month, day });
+        }
+        Ok(Self {
+            month: month as u8,
+            day: day as u8,
+        })
+    }
+
+    pub fn month(self) -> u32 {
+        u32::from(self.month)
+    }
+
+    pub fn day(self) -> u32 {
+        u32::from(self.day)
+    }
+}
+
+impl ProfileError {
+    pub fn retcode(&self) -> Retcode {
+        match self {
+            Self::EmptyName => Retcode::NICKNAME_IS_EMPTY,
+            Self::NameTooLong(_) => Retcode::NICKNAME_TOO_LONG,
+            Self::NameTooManyDigits(_) => Retcode::NICKNAME_TOO_MANY_DIGITS,
+            Self::NameControlChar => Retcode::NICKNAME_WORD_ILLEGAL,
+            Self::SignatureTooLong(_) | Self::SignatureControlChar => Retcode::SIGNATURE_ILLEGAL,
+            Self::BadBirthday { .. } => Retcode::BIRTHDAY_FORMAT_ERROR,
+        }
+    }
+}
+
+/// The official `checkNickName` on the trimmed name, plus a control character check.
+pub fn check_nickname(name: &str, limits: NameLimits) -> Result<(), ProfileError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(ProfileError::EmptyName);
+    }
+    if name.chars().any(char::is_control) {
+        return Err(ProfileError::NameControlChar);
+    }
+    let chars = name.chars().count();
+    if chars > limits.max_chars {
+        return Err(ProfileError::NameTooLong(chars));
+    }
+    let digits = name.chars().filter(char::is_ascii_digit).count();
+    if digits > limits.max_digits {
+        return Err(ProfileError::NameTooManyDigits(digits));
+    }
+    Ok(())
+}
+
+pub fn check_signature(text: &str) -> Result<(), ProfileError> {
+    if text.chars().any(char::is_control) {
+        return Err(ProfileError::SignatureControlChar);
+    }
+    let chars = text.chars().count();
+    if chars > SIGNATURE_MAX_CHARS {
+        return Err(ProfileError::SignatureTooLong(chars));
+    }
+    Ok(())
+}
+
+/// Called by the item map when a name card item is gained.
+pub fn unlock_name_card(world: &mut World, player: Entity, card: ItemId) {
+    let Some(mut profile) = world.get_mut::<Profile>(player) else {
+        return;
+    };
+    if !profile.name_cards.insert(card) {
+        return;
+    }
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    send(
+        world,
+        Recipient::Player(uid),
+        UnlockNameCardNotify {
+            name_card_id: card.0,
+            ..Default::default()
+        },
+    );
+}
+
+pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePictureId) {
+    if let Some(mut profile) = world.get_mut::<Profile>(player) {
+        profile.pictures.insert(picture);
+    }
+}
+
+/// Sets an audited text, rebuilds the card and tells the client.
+pub(crate) fn set_text(world: &mut World, player: Entity, kind: AuditKind, text: &str) {
+    let Some(mut profile) = world.get_mut::<Profile>(player) else {
+        return;
+    };
+    let field = match kind {
+        AuditKind::Nickname => {
+            profile.nickname = text.to_owned();
+            ProfileField::Nickname
+        }
+        AuditKind::Signature => {
+            profile.signature = text.to_owned();
+            ProfileField::Signature
+        }
+    };
+    rebuild_shared(world, player);
+    emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let to = Recipient::Player(uid);
+    match kind {
+        AuditKind::Nickname => send(
+            world,
+            to,
+            PlayerNicknameNotify {
+                nickname: text.to_owned(),
+                ..Default::default()
+            },
+        ),
+        AuditKind::Signature => send(
+            world,
+            to,
+            PlayerSignatureNotify {
+                signature: text.to_owned(),
+                ..Default::default()
+            },
+        ),
+    }
+}
+
+/// `PlayerLevel`, `WorldLevel` and `PlayerCard` from the props and profile.
+pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let level = props::level(world, player);
+    let world_level = props::prop(world, player, PlayerProp::WorldLevel).max(0) as u32;
+    let mp_setting = props::prop(world, player, PlayerProp::MpSettingType) as i32;
+    let profile = world.get::<Profile>(player).cloned().unwrap_or_default();
+    let mut card = world
+        .get::<PlayerCard>(player)
+        .map(|card| card.0.clone())
+        .unwrap_or_default();
+    card = OnlinePlayerInfo {
+        uid: uid.0,
+        nickname: profile.nickname,
+        player_level: level,
+        avatar_id: profile.head_image.avatar_id.0,
+        mp_setting_type: MpSettingType(mp_setting),
+        world_level,
+        name_card_id: profile.name_card.0,
+        signature: profile.signature,
+        profile_picture: Some(ProfilePicture {
+            avatar_id: profile.head_image.avatar_id.0,
+            costume_id: profile.head_image.costume_id,
+            picture_id: profile.head_image.picture.0,
+            ..Default::default()
+        }),
+        ..card
+    };
+    let mut entity = world.entity_mut(player);
+    insert_if_changed(&mut entity, PlayerLevel(level));
+    insert_if_changed(&mut entity, WorldLevel(world_level));
+    insert_if_changed(&mut entity, PlayerCard(card));
+}
+
+/// Bridges watch these with `Changed`, so an equal value is not written back.
+fn insert_if_changed<C: Component + PartialEq>(entity: &mut EntityWorldMut, value: C) {
+    if entity.get::<C>() != Some(&value) {
+        entity.insert(value);
+    }
+}
+
+pub(crate) fn register(registrar: &mut Registrar) {
+    registrar.on_request(on_set_name);
+    registrar.on_request(on_set_signature);
+    registrar.on_request(on_set_name_card);
+    registrar.on_request(on_set_birthday);
+    registrar.on_request(on_get_all_name_cards);
+}
+
+fn on_set_name(world: &mut World, ctx: &HandlerCtx, req: SetPlayerNameReq) -> SetPlayerNameRsp {
+    let now = world.resource::<WallClock>().now();
+    let result = audit::submit(world, ctx.player, AuditKind::Nickname, &req.nick_name, now);
+    SetPlayerNameRsp {
+        nick_name: req.nick_name,
+        retcode: result.err().unwrap_or(Retcode::SUCC).0,
+        ..Default::default()
+    }
+}
+
+fn on_set_signature(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetPlayerSignatureReq,
+) -> SetPlayerSignatureRsp {
+    let now = world.resource::<WallClock>().now();
+    let result = audit::submit(world, ctx.player, AuditKind::Signature, &req.signature, now);
+    SetPlayerSignatureRsp {
+        signature: req.signature,
+        retcode: result.err().unwrap_or(Retcode::SUCC).0,
+        ..Default::default()
+    }
+}
+
+fn on_set_name_card(world: &mut World, ctx: &HandlerCtx, req: SetNameCardReq) -> SetNameCardRsp {
+    let card = ItemId(req.name_card_id);
+    let retcode = set_name_card(world, ctx.player, card)
+        .err()
+        .unwrap_or(Retcode::SUCC);
+    SetNameCardRsp {
+        retcode: retcode.0,
+        name_card_id: req.name_card_id,
+        ..Default::default()
+    }
+}
+
+fn set_name_card(world: &mut World, player: Entity, card: ItemId) -> Result<(), Retcode> {
+    let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
+    if !profile.name_cards.contains(&card) {
+        return Err(Retcode::NAME_CARD_NOT_UNLOCKED);
+    }
+    profile.name_card = card;
+    rebuild_shared(world, player);
+    let field = ProfileField::NameCard;
+    emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+    Ok(())
+}
+
+fn on_set_birthday(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetPlayerBirthdayReq,
+) -> SetPlayerBirthdayRsp {
+    let wanted = req.birthday.unwrap_or_default();
+    let result = set_birthday(world, ctx.player, wanted.month, wanted.day);
+    SetPlayerBirthdayRsp {
+        birthday: result.is_ok().then_some(wanted),
+        retcode: result.err().unwrap_or(Retcode::SUCC).0,
+        ..Default::default()
+    }
+}
+
+fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Result<(), Retcode> {
+    let birthday = Birthday::new(month, day).map_err(|error| error.retcode())?;
+    let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
+    if profile.birthday.is_some() {
+        return Err(Retcode::BIRTHDAY_CANNOT_BE_SET_TWICE);
+    }
+    profile.birthday = Some(birthday);
+    let field = ProfileField::Birthday;
+    emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+    Ok(())
+}
+
+fn on_get_all_name_cards(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GetAllUnlockNameCardReq,
+) -> GetAllUnlockNameCardRsp {
+    let cards = world
+        .get::<Profile>(ctx.player)
+        .map(|profile| profile.name_cards.iter().map(|card| card.0).collect())
+        .unwrap_or_default();
+    GetAllUnlockNameCardRsp {
+        name_card_list: cards,
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::Birthday as BirthdayMessage;
+
+    use super::*;
+    use crate::basic::testing::Harness;
+
+    fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
+        BirthdayMessage {
+            month,
+            day,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_nickname_of_fourteen_characters_is_accepted_and_fifteen_is_rejected() {
+        let limits = NameLimits::default();
+        assert_eq!(
+            check_nickname("旅行者旅行者旅行者旅行者旅行", limits),
+            Ok(())
+        );
+        assert_eq!(
+            check_nickname("旅行者旅行者旅行者旅行者旅行者", limits),
+            Err(ProfileError::NameTooLong(15))
+        );
+        assert_eq!(check_nickname("  Traveler  ", limits), Ok(()));
+    }
+
+    #[test]
+    fn an_empty_nickname_is_rejected_with_nickname_is_empty() {
+        let error = check_nickname(" \t ", NameLimits::default()).unwrap_err();
+        assert_eq!(error, ProfileError::EmptyName);
+        assert_eq!(error.retcode(), Retcode::NICKNAME_IS_EMPTY);
+    }
+
+    #[test]
+    fn a_nickname_with_more_than_six_digits_is_rejected() {
+        let limits = NameLimits::default();
+        assert_eq!(check_nickname("Lumine123456", limits), Ok(()));
+        let error = check_nickname("Lumine1234567", limits).unwrap_err();
+        assert_eq!(error, ProfileError::NameTooManyDigits(7));
+        assert_eq!(error.retcode(), Retcode::NICKNAME_TOO_MANY_DIGITS);
+    }
+
+    #[test]
+    fn control_characters_are_refused_in_names_and_signatures() {
+        let limits = NameLimits::default();
+        assert_eq!(
+            check_nickname("Ae\u{0}ther", limits),
+            Err(ProfileError::NameControlChar)
+        );
+        assert_eq!(
+            check_signature("hello\u{7}"),
+            Err(ProfileError::SignatureControlChar)
+        );
+        assert_eq!(check_signature(&"x".repeat(50)), Ok(()));
+        assert_eq!(
+            check_signature(&"x".repeat(51)),
+            Err(ProfileError::SignatureTooLong(51))
+        );
+    }
+
+    #[test]
+    fn february_twenty_ninth_is_a_valid_birthday_and_april_thirty_first_is_not() {
+        assert_eq!(
+            Birthday::new(2, 29).map(|day| (day.month(), day.day())),
+            Ok((2, 29))
+        );
+        assert_eq!(
+            Birthday::new(4, 31),
+            Err(ProfileError::BadBirthday { month: 4, day: 31 })
+        );
+        assert!(Birthday::new(0, 1).is_err());
+        assert!(Birthday::new(1, 0).is_err());
+        assert!(Birthday::new(13, 1).is_err());
+        assert!(Birthday::new(12, 31).is_ok());
+    }
+
+    #[test]
+    fn a_birthday_cannot_be_set_twice() {
+        let mut harness = Harness::spawned();
+        let ctx = harness.ctx();
+        let first = on_set_birthday(
+            &mut harness.world,
+            &ctx,
+            SetPlayerBirthdayReq {
+                birthday: Some(birthday_message(9, 28)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(first.retcode, Retcode::SUCC.0);
+        assert_eq!(first.birthday, Some(birthday_message(9, 28)));
+
+        let second = on_set_birthday(
+            &mut harness.world,
+            &ctx,
+            SetPlayerBirthdayReq {
+                birthday: Some(birthday_message(1, 1)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(second.retcode, Retcode::BIRTHDAY_CANNOT_BE_SET_TWICE.0);
+        let profile = harness.world.get::<Profile>(harness.player).unwrap();
+        assert_eq!(profile.birthday, Birthday::new(9, 28).ok());
+    }
+
+    #[test]
+    fn a_name_card_must_be_unlocked_before_it_is_worn() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let card = ItemId(210_001);
+        assert_eq!(
+            set_name_card(&mut harness.world, player, card),
+            Err(Retcode::NAME_CARD_NOT_UNLOCKED)
+        );
+        unlock_name_card(&mut harness.world, player, card);
+        assert_eq!(set_name_card(&mut harness.world, player, card), Ok(()));
+        let card_info = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        assert_eq!(card_info.name_card_id, 210_001);
+    }
+}
