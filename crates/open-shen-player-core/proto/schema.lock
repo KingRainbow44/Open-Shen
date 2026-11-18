@@ -9,7 +9,6 @@ message BasicCompBin
   field 7 player_time_ms uint64 implicit
   field 8 guid_seq uint32 implicit
   field 9 pending_level_rewards uint32 repeated
-  field 10 world_level_adjust_cd_ms fixed64 implicit
   field 11 register_time_ms fixed64 implicit
   field 12 nickname_audit ContentAuditBin implicit
   field 13 signature_audit ContentAuditBin implicit

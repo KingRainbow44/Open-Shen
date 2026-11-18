@@ -14,7 +14,6 @@ message BasicCompBin {
   uint64 player_time_ms = 7;
   uint32 guid_seq = 8;
   repeated uint32 pending_level_rewards = 9;
-  fixed64 world_level_adjust_cd_ms = 10;
   fixed64 register_time_ms = 11;
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
