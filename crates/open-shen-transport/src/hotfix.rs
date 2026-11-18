@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-/// The resource and data version fields of `RegionInfo` for one exact client version.
+/// The resource and version fields of `RegionInfo` and `PlayerLoginRsp` for one client version.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HotfixConfig {
