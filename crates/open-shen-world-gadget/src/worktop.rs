@@ -16,7 +16,7 @@ use crate::error::GadgetError;
 use crate::gadget::Gadget;
 use crate::interact::is_guest;
 
-/// Starts empty: the gadget config's initial options are not in the pack.
+/// Starts empty: 019's `GadgetScript` lacks the script's `worktop_config.init_options`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Worktop {
     pub options: BTreeSet<u32>,

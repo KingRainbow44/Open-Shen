@@ -36,7 +36,7 @@ impl Gather {
     }
 }
 
-/// `[game.world.gather]`: no 7.2 gather `refreshId` names a `RefreshPolicyExcelConfigData` row.
+/// `[game.world.gather]`: one flat period until the save type refresh policies are built.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct GatherConfig {
     pub respawn_after: Duration,
