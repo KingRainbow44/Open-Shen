@@ -6,7 +6,7 @@ use open_shen_proto::game::{
     PlayerSignatureAuditDataNotify, Retcode,
 };
 use open_shen_types::{Uid, UnixMillis};
-use tracing::info;
+use tracing::debug;
 
 use super::profile::{self, NameLimits, Profile};
 use crate::intent::SubmitAudit;
@@ -246,7 +246,7 @@ pub fn born_verdict(action: Option<u32>) -> Result<(), Retcode> {
     match action {
         Some(0) => Ok(()),
         Some(ACTION_UNCHECKED) | None => {
-            info!("born nickname passed unchecked (word filter action {action:?})");
+            debug!("born nickname passed unchecked (word filter action {action:?})");
             Ok(())
         }
         Some(_) => Err(Retcode::NICKNAME_WORD_ILLEGAL),
