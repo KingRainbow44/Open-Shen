@@ -2005,6 +2005,7 @@ name = "open-shen-bootstrap"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "ipnet",
  "metrics",
  "metrics-exporter-prometheus",
  "open-shen-bootstrap",
@@ -2354,7 +2355,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "ipnet",
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-data",

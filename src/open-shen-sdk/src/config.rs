@@ -1,17 +1,13 @@
 use std::collections::HashSet;
-use std::net::SocketAddr;
-use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig};
+use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
 use open_shen_crypto::PasswordKey;
 use open_shen_data::DatabaseConfig;
 use open_shen_transport::Region;
 use open_shen_types::PermissionSet;
 use serde::Deserialize;
 use zeroize::Zeroizing;
-
-use crate::http::client_ip::ProxyRange;
 
 const PASSWORD_KEY_FILES: [&str; 2] = ["password.pem", "password.der"];
 
@@ -47,7 +43,7 @@ pub struct SdkConfig {
     pub audit_keep_days: u32,
     /// Required when `registration = "open"`.
     pub turnstile: Option<TurnstileConfig>,
-    pub http: SdkHttpConfig,
+    pub http: HttpConfig,
     pub database: DatabaseConfig,
 }
 
@@ -57,21 +53,6 @@ pub struct TurnstileConfig {
     pub site_key: String,
     /// The secret is the file's text minus one trailing `\n`, then one `\r`; never inline.
     pub secret_file: PathBuf,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SdkHttpConfig {
-    pub listen: SocketAddr,
-    /// Peers whose forwarding headers are believed; empty believes none.
-    #[serde(default)]
-    pub trusted_proxies: Vec<ProxyRange>,
-    /// Hops the trusted proxies append to `X-Forwarded-For`; the client sits this far from the end.
-    #[serde(default = "defaults::trusted_proxy_count")]
-    pub trusted_proxy_count: NonZeroU32,
-    /// Only with Cloudflare really in front: anyone else reaching a trusted proxy can forge it.
-    #[serde(default)]
-    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -215,10 +196,6 @@ mod defaults {
 
     pub(super) fn audit_keep_days() -> u32 {
         365
-    }
-
-    pub(super) fn trusted_proxy_count() -> super::NonZeroU32 {
-        super::NonZeroU32::MIN
     }
 }
 

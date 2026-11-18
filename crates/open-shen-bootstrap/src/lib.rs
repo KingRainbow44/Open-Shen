@@ -1,6 +1,8 @@
 //! Config, logging and shutdown plumbing every server process shares.
 
 mod args;
+#[cfg(feature = "http")]
+mod client_ip;
 mod common;
 mod doc;
 mod entry;
@@ -12,6 +14,8 @@ mod metrics;
 mod shutdown;
 
 pub use args::{ArgsError, RunMode, ServerArgs, parse_args};
+#[cfg(feature = "http")]
+pub use client_ip::{HttpConfig, ProxyRange, ProxyRangeError};
 pub use common::{CommonConfig, CryptoConfig, LogFormat, LoggingConfig, ServerSection};
 pub use doc::{ConfigDoc, ConfigError, ConfigSource};
 pub use entry::{Exit, main};

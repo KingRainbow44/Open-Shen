@@ -8,6 +8,7 @@ use axum::extract::{ConnectInfo, Form, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Html;
 use axum::routing::get;
+use open_shen_bootstrap::HttpConfig;
 use open_shen_types::UnixMillis;
 use serde::Deserialize;
 use tracing::{debug, warn};
@@ -15,8 +16,6 @@ use tracing::{debug, warn};
 use crate::accounts::{
     AccountError, Accounts, CreateAccount, NameError, NewAccountSource, per_host,
 };
-use crate::config::SdkHttpConfig;
-use crate::http::client_ip::client_ip;
 use crate::http::turnstile::{Turnstile, TurnstileError};
 
 const PAGE: &str = include_str!("../../static/register.html");
@@ -45,7 +44,7 @@ pub struct Register {
     accounts: Accounts,
     turnstile: Option<Turnstile>,
     limiter: Arc<RegisterLimiter>,
-    http: Arc<SdkHttpConfig>,
+    http: Arc<HttpConfig>,
     page: Arc<str>,
 }
 
@@ -72,7 +71,7 @@ impl RegisterLimiter {
 }
 
 impl Register {
-    pub fn new(accounts: Accounts, turnstile: Option<Turnstile>, http: SdkHttpConfig) -> Self {
+    pub fn new(accounts: Accounts, turnstile: Option<Turnstile>, http: HttpConfig) -> Self {
         Self {
             accounts,
             turnstile,
@@ -140,7 +139,7 @@ async fn attempt(
     headers: &HeaderMap,
     form: RegisterForm,
 ) -> (StatusCode, &'static str) {
-    let ip = client_ip(peer.ip(), headers, &register.http);
+    let ip = register.http.client_ip(peer.ip(), headers);
     let now = UnixMillis::now();
     if !register.limiter.admit(ip, now) {
         debug!("registration from {ip} over the hourly limit");

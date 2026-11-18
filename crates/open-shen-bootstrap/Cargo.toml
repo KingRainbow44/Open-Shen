@@ -6,10 +6,11 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-http = ["dep:axum", "tokio/net"]
+http = ["dep:axum", "dep:ipnet", "tokio/net"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
+ipnet = { workspace = true, optional = true }
 metrics = { workspace = true }
 metrics-exporter-prometheus = { workspace = true }
 open-shen-transport = { workspace = true }

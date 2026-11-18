@@ -11,6 +11,10 @@ generic `main` every server binary calls.
 ---
 
 - `src/args.rs`: `parse_args` for `--config <path>`, `--health`, `--help`, `--version`.
+- `src/client_ip.rs`: Feature `http`: `HttpConfig` (`listen` and the trusted proxy keys sdk and
+  dispatch share), `ProxyRange`, `HttpConfig::client_ip`: `CF-Connecting-IP` when switched on,
+  the counted `X-Forwarded-For` hop (a port allowed), then the peer; headers only from a trusted
+  proxy.
 - `src/common.rs`: `[server]` (`ServerSection`), `CommonConfig` and the server's `Identity`,
   `[logging]` (`LoggingConfig`, `LogFormat`) and `[crypto]` (`CryptoConfig`).
 - `src/doc.rs`: `ConfigDoc` (file resolution, `section`, `section_or_default`), `ConfigSource`,
