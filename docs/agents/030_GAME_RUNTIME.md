@@ -50,9 +50,9 @@ tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and proc
   `advance_clocks`, `fire_due`, `next_deadline`, `PlayerIndex`, `WorldKind`, `WorldInit`,
   `WorldParts`, `GameData(Arc<ResourcePack>)`, `Registry::new_world(self: &Arc<Self>,
   &WorldInit)` (inserts `RegistryRef`), `Registry::restore_player`, `Registry::extract_player`.
-- 013_TRANSPORT_TUNNEL: `Tunnel`, `TunnelRx`, `TunnelTx::send(OutboundBatch)`, `OutboundBatch`
-  (`frames`, `fanout`, `session_close`), `OutFrame::encode(&Packet, ClientSeq)`, `TunnelEvent`
-  (`Opened`, `Frame`, `Closed`, `GoAway`, `Lost`), `TunnelSessionOpen`, `SessionId`,
+- 013_TRANSPORT_TUNNEL: `Tunnel`, `TunnelRx`, `TunnelTx::send(OutboundBatch)`, `TunnelTx::close`,
+  `OutboundBatch` (`frames`, `fanout`, `session_close`), `OutFrame::encode(&Packet, ClientSeq)`,
+  `TunnelEvent` (`Opened`, `Frame`, `Closed`, `GoAway`, `Lost`), `TunnelSessionOpen`, `SessionId`,
   `SessionKey`, `ClientSeq`, `CloseReason`, `TunnelError`, `TunnelListener::accept`, and its
   ordering rules O1 to O6. `TunnelIdentity::generate()` and `TunnelListener::start(&Broker,
   &TunnelListenConfig, TunnelIdentity, CancellationToken)`. A `Frame` event always carries a
@@ -143,6 +143,8 @@ pub struct RuntimeConfig {
 impl RuntimeConfig {
     /// `home_idle_unload` for a `Home` world, `idle_unload` for every other kind.
     pub fn idle_unload(&self, kind: WorldKind) -> Duration;   // and slow_input(), panic_window()
+    pub fn tick_period(&self) -> Duration;                     // 1 s / tick_hz
+    pub fn settle_limits(&self) -> SettleLimits;               // max_signals, max_rounds
 }
 ```
 
@@ -179,21 +181,25 @@ pub struct GameSections {
     pub groups: GroupsSection,           // [game.groups] -> GroupLoadConfig 046
     pub audit: AuditSection,             // [game.audit] -> AuditRules 054, 032's audit callout
     pub daily: DailySection,             // [game.daily] -> DailyRules, 054
-    pub player: PlayerSection,           // [game.player.bag] -> BagLimits, 055
+    pub player: PlayerSection,           // [game.player.bag] -> BagLimits 055, .teams 057
     pub shop: ShopSection,               // [game.shop], 064
     pub gcg: GcgSection,                 // [game.gcg], 074
     pub home: HomeSection,               // [game.home], 052 075
     pub exploration: ExplorationSection, // [game.exploration] -> TribalRules, 069
+    pub coop: CoopSection,               // [game.coop], 033
     pub mail: MailSection,               // [game.mail] -> MailSettings, 065, added later
 }
 
 /// Reads `[game]` (needs `[game.tunnel]`) and `[resources]`; checks `tick_hz` in 1..=60 and a
-/// non-zero `inbox_capacity`.
+/// non-zero `inbox_capacity`, `idle_unload_ms`, `panic_limit`, `max_signals` and `max_rounds`.
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError>;
 ```
 
 `login_save` and `console` land with the plans that own their types (031, 034). `mail` waits on
 065: its `overflow` key has no TOML form in 065, and `ActionReason` and `MailContent` are 065's.
+Until then the three fields are an `UnbuiltSection`, an empty `deny_unknown_fields` struct, so
+022's sample config with its empty `[game.login_save]`, `[game.console]` and `[game.mail]` tables
+loads and any key in them is refused (agent).
 049's `SpawnTableMode` is defined by no plan, so `[game.groups]` carries only `GroupLoadConfig`
 until 049 defines it.
 
@@ -219,6 +225,8 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
 | `[game.exploration]` | `tribal_open_when_unresolved = true` (069's `TribalRules`) | 069 |
+| `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`) | 057 |
+| `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 20000` (until the 7.2 client's value is recovered), `enter_ttl_ms = 60000` | 033 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
 
 ```rust
@@ -329,9 +337,13 @@ spawns is owned by a `JoinSet` (022 rule 3).
 
 The M1 slice loads the pack and skips the script preload: its only consumer is 046's
 `ScriptInputs` in the preset, and compiling every script at startup for nobody is waste (agent).
-On `shutdown`, or when the listener ends on its own, it cancels the runtime's child token (every
-world task watches it), drains the listener, waits for the directory's `TaskTracker`, then joins
-the readers.
+On `shutdown`, or when the listener ends on its own, it drains the listener, cancels the worlds'
+token (`RuntimeEnv::shutdown`, which every world task watches), waits for the directory's
+`TaskTracker`, then cancels the readers' token and joins the readers. Both tokens are `run`'s own,
+not children of the process token, so a signal cannot stop a world before the drain or a reader
+before the worlds have queued their `ServerShutdown` kicks. A reader whose token is cancelled
+calls `TunnelTx::close` and keeps reading until `Lost`: dropping its `TunnelRx` would end the
+connection before the writer has sent those kicks (agent).
 
 ### Identity and the directory
 
@@ -391,7 +403,7 @@ pub struct RuntimeEnv {
     pub scripts: Arc<ScriptCache>,       // 019, added with the preset
     pub preset: Arc<WorldPreset>,        // inserted into every new world, added with it
     pub http: reqwest::Client,           // 032's audit callout, built once by run, added by 032
-    pub shutdown: CancellationToken,     // the runtime's child of the process token
+    pub shutdown: CancellationToken,     // the worlds' token; `run` cancels it after the drain
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -411,7 +423,9 @@ pub enum InboundError {
 }
 ```
 
-`get_or_start` builds the new task's world with `env.registry.new_world(&WorldInit { owner, kind,
+`get_or_start` only spawns the task and inserts its handle; the task builds its world on its
+first poll, inside `supervise`'s guard, so a slow `init_world` holds no lock and a panicking one
+stops only that world (agent). It builds it with `env.registry.new_world(&WorldInit { owner, kind,
 seed, data: env.data.clone(), now }, &|w| env.preset.insert(w))` (020), which wraps the pack in
 `GameData`, clones the registry `Arc` into `RegistryRef` and inserts the preset before any
 plugin's `init_world`. The directory is a `std::sync::Mutex`, never held across an
@@ -425,7 +439,7 @@ carries its `WorldTaskId`. The M1 `RuntimeEnv` holds `registry`, `data`, `config
 
 ```rust
 /// Std lock, never across an await. Each entry keeps the session's `SessionRef` (so a kick can
-/// close it on its gate) and the id of the reader that opened it.
+/// close it on its gate), which names the reader that opened it.
 pub struct SessionTable { entries: RwLock<HashMap<SessionKey, Entry>>, next_reader: AtomicU64 }
 
 impl SessionTable {
@@ -435,6 +449,8 @@ impl SessionTable {
     pub fn session(&self, key: SessionKey) -> Option<SessionRef>;
     /// Sends `session_close` and forgets the entry; the gate sends no `Closed` back.
     pub fn kick(&self, key: SessionKey, reason: CloseReason) -> Option<Route>;
+    /// `kick`, only while the entry is still `session` (same key and reader).
+    pub(crate) fn kick_session(&self, session: &SessionRef, reason: CloseReason) -> Option<Route>;
 }
 
 #[derive(Clone)]
@@ -444,8 +460,10 @@ pub enum Route {
     Transferring { uid: Uid },
 }
 
+/// `close(reason)`; `same_session` compares key and reader, since a restarted gate counts its
+/// session ids from 1 again on a new tunnel.
 #[derive(Clone)]
-pub struct SessionRef { pub key: SessionKey, pub tunnel: TunnelTx }   // close(reason)
+pub struct SessionRef { pub key: SessionKey, pub tunnel: TunnelTx, pub(crate) reader: ReaderId }
 
 pub struct InboundPacket {
     pub uid: Uid,
@@ -455,8 +473,8 @@ pub struct InboundPacket {
     pub received: Instant,
 }
 
-/// One per accepted tunnel; ends with the tunnel.
-pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv);
+/// One per accepted tunnel; ends with the tunnel, which `stop` closes once its queue is written.
+pub async fn run_tunnel_reader(tunnel: Tunnel, env: RuntimeEnv, stop: CancellationToken);
 ```
 
 The game's `TunnelListener::accept` loop (lib.rs) spawns one reader per tunnel and keeps its
@@ -482,11 +500,13 @@ The game's `TunnelListener::accept` loop (lib.rs) spawns one reader per tunnel a
 
 M1, before 031 (agent): `Opened` inserts `Route::Login` and stops there, and a `Login` frame is
 dropped at `debug!`; 031 adds its three calls. The leave path is a `WorldHandle::run` that
-detaches the uid, only while the world still holds that same `SessionKey` for it (a newer
-session of the player stays), spawned on a `JoinSet` the reader owns so the reader never awaits
-it; 031 swaps the body for `save::leave_world`. `Lost` closes only the entries this reader
-opened, so a replacement tunnel from the same gate keeps its own sessions. An `Opened` for a
-key still in the table treats the stale entry as closed first.
+detaches the uid, only while the world still holds that same session (key and reader) for it (a
+newer session of the player stays), spawned on a `JoinSet` the reader owns so the reader never
+awaits it; 031 swaps the body for `save::leave_world`. An entry belongs to the reader that
+opened it: `Frame`, `Closed` and `Lost` act only on this reader's entries, so a replacement
+tunnel from the same gate keeps its own sessions. An `Opened` for a key still in the table, from
+any reader, treats the stale entry as closed first. `WorldCx::kick` and the full-inbox kick go
+through `kick_session`, so a stale kick leaves the newer session under the key open.
 
 The reader never awaits anything slow (013 backpressure rule): `try_packet` and the table lock are
 the only work per frame. A gate's frames for one session ride one tunnel and one reader, so
@@ -501,9 +521,11 @@ checked-in lock file test (010) exists to stop. It is never client input.
 ### World task
 
 ```rust
+pub type WorldCall = Box<dyn FnOnce(&mut WorldCx) + Send>;
+
 pub enum WorldInput {
     Packet(InboundPacket),
-    Run(Box<dyn FnOnce(&mut WorldCx) + Send>),
+    Run(WorldCall),
     Shutdown,
 }
 
@@ -511,6 +533,7 @@ pub struct WorldCx<'a> {
     pub world: &'a mut World,
     pub registry: &'a Registry,
     sessions: &'a mut HashMap<Uid, SessionRef>,
+    stats: &'a WorldStats,
     key: WorldKey,
     env: &'a RuntimeEnv,
 }
@@ -518,8 +541,13 @@ pub struct WorldCx<'a> {
 impl WorldCx<'_> {
     pub fn key(&self) -> WorldKey;
     pub fn env(&self) -> &RuntimeEnv;
+    pub fn stats(&self) -> &WorldStats;
     pub fn attach(&mut self, uid: Uid, session: SessionRef);
     pub fn detach(&mut self, uid: Uid) -> Option<SessionRef>;
+    pub fn session(&self, uid: Uid) -> Option<&SessionRef>;
+    pub fn is_attached(&self, uid: Uid) -> bool;
+    /// Closes the session on its gate (`kick_session`) and detaches it; the player stays.
+    pub fn kick(&mut self, uid: Uid, reason: CloseReason);
     /// Players present in `PlayerIndex`, attached or held for reconnect (031).
     pub fn players(&self) -> usize;
 }
@@ -562,7 +590,9 @@ Stopping: run save::leave_world for every present uid, attached or not, wait for
 ```
 
 Until 031 lands, `Stopping` kicks every attached session (`ServerShutdown` on process shutdown,
-`ServerKick` otherwise) and removes the directory entry (agent).
+`ServerKick` otherwise) and removes the directory entry (agent). It closes the inbox first, so
+`get_or_start` sees the handle as stopped and starts a fresh task instead of handing it out; a
+call that still lands in the closed inbox answers `WorldError::Gone` (agent).
 
 `Sleeping` runs no tick schedule and fires no timers; only inputs wake it. A world with no players
 has nobody to send to and no player clock to advance, so nothing is lost; wall timers that came due
@@ -577,12 +607,16 @@ The loop, one `tokio::select!` with `biased;` in this order:
 1. `env.shutdown.cancelled()`, then `Stopping`.
 2. `sleep_until(next timer deadline)`, if `Running` and a deadline exists: timer wake.
 3. `tick.tick()`, if `Running`: tick wake. `interval(1 s / tick_hz)` with
-   `MissedTickBehavior::Delay`, so a slow tick shifts the next one instead of bursting.
-4. `sleep_until(since + idle_unload(key.kind))`, if `Sleeping`: `Stopping`.
+   `MissedTickBehavior::Delay`, so a slow tick shifts the next one instead of bursting. After the
+   tick, the inputs queued at that moment run, at most that many: a tick that overran its period
+   is due again at once and would otherwise win every turn and starve the inbox (agent).
+4. `sleep_until(since + idle_unload(key.kind))`, if `Sleeping`: `Stopping`, unless an input is
+   already queued; that input runs and the deadline comes round again (agent).
 5. `rx.recv()`: input wake; `None` means every handle dropped, then `Stopping`.
 
 Timers and ticks come before inputs so a packet flood cannot starve them; inputs cannot starve
-ticks either, since ticks are rare. After each wake the state follows `players()`.
+ticks either, since ticks are rare and the batch after a tick is bounded. After each wake the
+state follows `players()`.
 
 ### What each wake does
 
@@ -636,23 +670,26 @@ pub(crate) struct Resolved { pub entry: Outbound, pub receivers: Vec<Uid> }
 
 pub(crate) fn resolve(attached: &HashMap<Uid, SessionRef>, to: &Recipient) -> Vec<Uid>;
 
-/// One per gate: each outbox entry once, with the sessions on that gate it reaches.
+/// One per tunnel: each outbox entry once, with the sessions on that tunnel it reaches.
 pub(crate) struct GateBatch {
     pub gate: ServerId,
+    pub reader: ReaderId,
     pub tunnel: TunnelTx,
     pub entries: Vec<(OutFrame, Vec<SessionId>)>,
 }
 
-/// One batch per gate, entries in outbox order, each encoded once.
+/// One batch per tunnel, entries in outbox order, each encoded once.
 pub(crate) fn group(attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>)
     -> Vec<GateBatch>;
-/// One `TunnelTx::send` per gate; returns the frames sent.
+/// One `TunnelTx::send` per tunnel; returns the frames sent.
 pub(crate) fn send(batches: Vec<GateBatch>) -> u64;
 ```
 
 `resolve` takes the `World` back with 039: until `players_in_scene` exists, a `Scene` recipient
-reaches nobody (dropped at `debug!`). Batches are grouped by the session key's gate id, one
-tunnel per gate at a time.
+reaches nobody (dropped at `debug!`). Batches are grouped by the `SessionRef`'s reader, one per
+tunnel: while a gate's replacement tunnel takes over, the old tunnel's sessions and the new one's
+share a gate id, and grouping by it sent the new sessions' frames down the dead tunnel (agent).
+A fan-out frame carries no `client_seq`; only responses set one, and they name one player.
 
 1. `Outbox::take()`.
 2. Resolve each entry: `Player` and `Players` as given; `Scene { scene, except }` through
@@ -676,7 +713,8 @@ world never sees a client version.
 Every wake body runs inside `std::panic::catch_unwind(AssertUnwindSafe(..))`. On a panic:
 
 1. `error!` with the world key, the input kind or wake type, and the panic message.
-2. `SignalQueue::clear()`: the chain that panicked does not continue.
+2. `SignalQueue::clear()`: the chain that panicked does not continue. The calls the panicking body
+   `defer`red are dropped with it; calls queued before it still run (agent).
 3. Flush what is already in the outbox (agent): those packets describe changes that did happen; no
    response is sent for a panicked request. If the input was a request of a scene-entry or login
    step (`PlayerLoginReq`, `EnterSceneReadyReq`, `SceneInitFinishReq`, `EnterSceneDoneReq`,
@@ -783,6 +821,7 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_world_recipient_reaches_every_attached_player_once`,
   `an_entry_for_a_detached_player_is_dropped`, `an_entry_is_encoded_once_for_all_receivers`,
   `receivers_on_two_gates_get_one_batch_per_tunnel`,
+  `a_replacement_tunnel_from_the_same_gate_gets_its_own_batch`,
   `an_entry_for_several_receivers_on_one_gate_becomes_one_fanout_frame`.
 - `runtime/dispatch.rs`: `a_response_is_flushed_after_the_notifies_its_request_caused`,
   `a_response_carries_its_request_client_seq`, `a_packet_for_a_player_not_in_the_world_is_dropped`,
@@ -793,7 +832,10 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `an_empty_world_stops_after_the_unload_delay`,
   `an_empty_home_world_runs_until_600_seconds_without_a_player`,
   `attaching_a_player_wakes_a_sleeping_world`,
-  `a_guard_trip_is_counted_and_the_world_keeps_running`.
+  `a_guard_trip_is_counted_and_the_world_keeps_running`,
+  `a_tick_that_overruns_its_period_still_lets_inputs_through`,
+  `a_call_queued_at_the_unload_deadline_is_answered`,
+  `a_closure_deferred_by_a_panicking_call_never_runs`.
 - `runtime/guard.rs`: `a_panicking_handler_does_not_stop_the_world`,
   `signals_left_by_a_panic_are_cleared`, `the_tick_schedule_runs_every_system_after_a_panic`,
   `three_panics_within_a_minute_stop_the_world`, `a_panicking_run_call_returns_panicked`,
@@ -805,11 +847,16 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `a_frame_for_a_transferring_session_is_dropped`, `a_closed_session_leaves_its_world` (M1:
   `a_closed_session_is_detached_from_its_world`; 031 makes it leave),
   `a_lost_tunnel_closes_every_session_of_that_gate`,
-  `the_same_session_id_on_two_gates_routes_to_two_players`.
+  `the_same_session_id_on_two_gates_routes_to_two_players`,
+  `an_old_tunnel_neither_closes_nor_feeds_the_session_that_replaced_its_own`,
+  `a_world_kicking_an_old_session_leaves_the_replacement_with_the_same_key_open`,
+  `a_stale_leave_keeps_the_newer_session_with_the_same_key_attached`,
+  `a_reader_outlives_the_worlds_until_its_own_token`.
 - `runtime/directory.rs`: `get_or_start_returns_the_running_world_for_a_key`,
   `a_stopped_world_is_replaced_by_a_fresh_task`,
   `a_new_world_holds_the_registry_and_the_pack`,
-  `a_stopping_task_does_not_remove_its_successor_entry`, `a_call_on_a_stopped_world_is_gone`.
+  `a_stopping_task_does_not_remove_its_successor_entry`, `a_call_on_a_stopped_world_is_gone`,
+  `a_world_whose_init_panics_stops_without_failing_the_caller`.
 - `runtime/config.rs`: `no_profile_sets_panic_abort` (reads the root `Cargo.toml`),
   `an_empty_runtime_section_loads_the_defaults`, `an_unknown_runtime_key_is_rejected`.
 - `config.rs`: `a_game_table_with_only_the_tunnel_loads_every_section_default`,
@@ -819,7 +866,11 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `the_interact_log_defaults_to_one_line_per_minute`,
   `tribal_open_when_unresolved_defaults_to_true`,
   `half_remote_level_reads_a_vision_level_script_name`,
-  `the_home_pools_default_to_astaps_resource_rows`, `a_bag_override_replaces_only_its_own_store`.
+  `the_home_pools_default_to_astaps_resource_rows`, `a_bag_override_replaces_only_its_own_store`,
+  `a_zero_unload_delay_panic_limit_or_settle_limit_is_a_config_error`,
+  `the_coop_section_defaults_to_the_official_windows`,
+  `the_team_section_defaults_to_four_presets_of_twenty_teams`,
+  `the_sections_of_unbuilt_owners_load_only_while_empty`.
 - `runtime/clock.rs`: `now_follows_paused_tokio_time`, `instant_at_is_when_now_reaches_that_time`.
 - `preset.rs` (with the preset): `two_worlds_share_one_quest_exec_failures_table`,
   `a_new_world_holds_script_inputs_with_the_lua_section_limits`,
@@ -832,8 +883,10 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
 - `runtime/sessions.rs` also (with 031): `a_closed_login_session_reaches_on_session_closed`.
 
 The in-process tunnel pair is a game `TunnelListener` on `listen = "mem"` and a gate
-`TunnelConnector` on one `InProcessBus` (`runtime/testing.rs`). The full-inbox test runs on real
-time over four workers, since the world it blocks holds one of them.
+`TunnelConnector` on one `InProcessBus` (`runtime/testing.rs`); two `Link`s give two tunnels
+from the same gate id without the listener replacing the first. The full-inbox test runs on real
+time over four workers, since the world it blocks holds one of them, and so does the overrun
+tick test, whose tick blocks its worker past the period.
 
 In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime/INDEX.md`:
 
@@ -894,8 +947,33 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 
 ## Open questions
 
-None. Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human); the game's
+Answered: 1. Every server exposes `/metrics` through the bootstrap crate (human); the game's
 `main.rs` goes through `open_shen_bootstrap::main`.
+
+2. How long may `run` wait for the worlds to stop at shutdown? `WorldDirectory::wait` has no
+   bound, so one wedged world (a handler that never returns) holds the process until it is
+   killed, and no plan states a timeout for it. Recommended: bound the wait with 031's save drain
+   timeout (`[game.login_save] save_drain_timeout_ms`, 60 s) when 031 lands, log the worlds still
+   running at `error!`, then stop the readers anyway. Alternative: a `[game.runtime]` key of its
+   own now, or leave it to the orchestrator's kill (038's `stop_grace_period`).
+3. Rebuilding both schedules after a panic (Panic isolation, step 4) also resets every system's
+   `Local` state and its change ticks, so the first run after it sees every component as
+   `Added` and `Changed`. Keep the rebuild and accept that resync burst? Recommended: keep it;
+   panics are rare, a reused schedule skips systems, and the burst is the same full sync a
+   reconnect gets. Alternative: keep the schedules and clear only the executor's completed bits,
+   which bevy 0.20.1 has no API for.
+4. One message over 013's 8 MiB frame cap ends the whole gate tunnel, as 013 accepts, and so does
+   a flush that would pass the 32 MiB queued-bytes budget. Should the flush drop such a frame,
+   count it and kick only its receivers' sessions, and split a flush so no batch passes the
+   budget? Recommended: yes for the oversize frame, which needs 013 to export its cap; no for the
+   split, since split batches queue the same bytes before the writer drains any. Alternative:
+   keep 013's rule and rely on 026 logging the largest message.
+5. A deferred closure that defers itself again, or a timer callback that schedules a zero-delay
+   timer each time, keeps its world busy forever: a deferred closure's own `defer` runs in the
+   same drain (World task, above), and timer wakes come first in the loop. Cap the drain per wake?
+   Recommended: cap it at `max_signals` calls per wake and wake again at once for the rest; leave
+   timers to 020's watermark, which already defers a callback's timer to the next pass.
+   Alternative: keep both unbounded and treat a self-requeueing plugin as a bug.
 
 ## Progress
 
@@ -914,3 +992,14 @@ None. Answered: 1. Every server exposes `/metrics` through the bootstrap crate (
   preload, 031's login and leave calls and `[game.login_save]` (where 031 renames
   `shutdown_timeout_ms` to `save_drain_timeout_ms`), 034's console, 039's scene recipients, 040's
   AOI deltas, 065's `[game.mail]`, 049's `SpawnTableMode`.
+- [11-17-2026] (22:56:48) Review fixes on the M1 slice: readers take their own token and `run`
+  drains the listener, stops the worlds, then the readers; a new world is built on its task under
+  `supervise`; inputs queued after an overrun tick run before the next turn; an input queued
+  behind the idle deadline wins and a stopping world closes its inbox first; `SessionRef` carries
+  its reader, so flushes group by tunnel and `Frame`, `Closed`, leaves and kicks act only on the
+  same session; the panicking wake's deferred calls are dropped; the `timers` count and the
+  `flush` span; `[game.coop]`, `[game.player.teams]` and empty unbuilt sections in the config;
+  zero unload delay, panic and settle limits refused. Not changed, by this plan's or 013's rules:
+  the full-inbox kick hits the session whose frame found it full, and `Gone` drops the frame
+  without a kick. A listener ending on its own needs no error: the bootstrap already exits
+  non-zero when `run` returns `Ok` before shutdown. Open questions 2 to 5 added.
