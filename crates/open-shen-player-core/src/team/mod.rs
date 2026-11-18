@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_types::Guid;
+use tracing::warn;
 
 pub use active::{active_avatars, fill_avatar_data};
 pub use persist::TEAMS;
@@ -48,8 +49,18 @@ impl Default for TeamRules {
     }
 }
 
-/// Presets 1 to `default_teams`, the first holding `main` and selected.
+/// Presets 1 to `default_teams`, the first holding `main` and selected; never over a team.
 pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
+    let has_team = world.get::<Teams>(player).is_some_and(|teams| {
+        teams
+            .presets
+            .values()
+            .any(|preset| !preset.avatars.is_empty())
+    });
+    if has_team {
+        warn!("{player} already has a team; the first team is not written over it");
+        return;
+    }
     let rules = *world.resource::<TeamRules>();
     let mut presets: BTreeMap<_, _> = (1..=rules.default_teams)
         .map(|id| (TeamId(id), TeamPreset::default()))
@@ -111,5 +122,15 @@ mod tests {
         let active = harness.world.get::<ActiveTeam>(harness.player).unwrap();
         assert_eq!(active.avatars, [traveler]);
         assert_eq!(active.current, traveler);
+    }
+
+    #[test]
+    fn the_first_team_is_not_written_over_an_existing_team() {
+        let mut harness = Harness::spawned();
+        let guid = born(&mut harness);
+        let player = harness.player;
+        let saved = harness.world.get::<Teams>(player).unwrap().clone();
+        init_first_team(&mut harness.world, player, Guid(guid.0 + 1));
+        assert_eq!(harness.world.get::<Teams>(player), Some(&saved));
     }
 }
