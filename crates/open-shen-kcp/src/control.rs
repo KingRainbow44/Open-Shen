@@ -924,16 +924,16 @@ mod tests {
         let (_, mut server) = pair();
         server.send(b"reply").unwrap();
         flushed(&mut server);
-        let wrong = with_wrong_check(push_with(0, 7, 1, b"bad"));
-        let datagram = [push(1, b"next"), wrong].concat();
+        let wrong = with_wrong_check(push_with(2, 9, 1, b"bad"));
+        let datagram = [push(1, b"next"), wrong, push_with(0, 7, 0, b"first")].concat();
         assert_eq!(server.input(&datagram), Ok(()));
-        assert_eq!(server.acks, [(1, 0)]);
+        assert_eq!(server.acks, [(1, 0), (0, 0)]);
         assert_eq!(server.take_check_code_mismatches(), 1);
         assert_eq!(server.take_check_code_mismatches(), 0);
         assert_eq!(server.rmt_wnd, 7);
         assert!(server.snd_buf.is_empty());
-        assert_eq!(server.rcv_buf.len(), 1);
-        assert_eq!(server.recv(), None);
+        assert!(server.rcv_buf.is_empty());
+        assert_eq!(received(&mut server), [b"first".to_vec(), b"next".to_vec()]);
     }
 
     #[test]
