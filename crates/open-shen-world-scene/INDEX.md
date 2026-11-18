@@ -163,7 +163,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
 - `src/weather.rs`: `PlayerWeather`, `ClimateType`, `set_weather_area`, `lock_weather` and the
   `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
-  - [ ] **In-game:** with a player's weather area set to a rainy area of its scene (a quest or an
-    admin command through `set_weather_area`), rain starts at once without a reload.
+  - [ ] **In-game:** with a rainy weather area of the player's scene opened (a quest or an admin
+    command through `set_weather_area`), rain starts at once without a reload; closing it again
+    stops the rain.
 - `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
   `set_mode`.
