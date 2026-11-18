@@ -192,7 +192,7 @@ pub struct SdkConfig {
     #[serde(default = "defaults::audit_keep_days")]
     pub audit_keep_days: u32,
     pub turnstile: Option<TurnstileConfig>,
-    // 024's keys: country, geoip, static_dir, announcements, gacha_history_days
+    // 024's keys: country, geoip, static_dir, announcements, gacha_history_days, pack_path
     pub http: HttpConfig,                       // bootstrap's, the same `[*.http]` dispatch reads
     pub database: DatabaseConfig,
 }
@@ -277,9 +277,6 @@ impl HttpConfig {
 The helper lives in `open-shen-bootstrap` beside `serve_http` (human: one helper and one config
 shape for sdk and dispatch), behind its `http` feature, which adds `ipnet`. 001 lists bootstrap
 as depending on transport only, and no new workspace crate is needed for it.
-
-```rust
-```
 
 ### Health (`http/mod.rs`)
 
@@ -1335,3 +1332,7 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   as `AddressLimiter` (limit and window given, time as `now_ms`), which dispatch reuses; the
   login limiter now takes `per_host` from there. No behaviour change in sdk; its tests moved with
   the code.
+- [11-17-2026] (21:33:46) From 025's fix round: `SdkConfig`'s note of 024's keys names
+  `pack_path`; an empty code block after the client address helper is gone. Bootstrap's
+  `AddressLimiter` now remembers at most 65,536 attempts (the oldest forgotten first);
+  registration's 5 an hour is unchanged below that.

@@ -733,7 +733,7 @@ G.sdk.setting.put              rpc    Q    admin -> sdk           PutSettingReq 
 G.sdk.setting.changed          topic  F    sdk -> dispatch        SettingChangedNotify     023
 G.sdk.audit.append             rpc    Q    admin,game -> sdk      AppendAuditReq           023
 G.sdk.audit.list               rpc    Q    admin -> sdk           ListAuditReq             023
-G.dispatch.gate.heartbeat      topic  F    gate -> dispatch       GateHeartbeatNotify      025
+G.dispatch.gate.heartbeat      topic  F    retired                GateHeartbeatNotify      025
 
 R.node.server.register         rpc    Q    any -> node            RegisterServerReq        028
 R.node.server.heartbeat        rpc    Q    any -> node            ServerHeartbeatReq       028
@@ -1089,3 +1089,6 @@ None.
 - [11-17-2026] (19:30:52) From 023's branch: the `/healthz` task is split, since sdk serves its
   `health()` nowhere yet; `PingRsp.uptime` in `common.proto` now carries its unit as a field
   comment (the lock pins no comments, so no rebless).
+- [11-17-2026] (21:33:46) From 025's fix round: `G.dispatch.gate.heartbeat` is marked retired
+  (human answer 025#6: dispatch reads `R.node.server.list`). Its constant and message in
+  `open-shen-transport` are left for the transport owner to remove.

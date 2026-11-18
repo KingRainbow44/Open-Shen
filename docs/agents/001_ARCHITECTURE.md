@@ -269,7 +269,7 @@ no other feature: `open-shen-feature-activity`, `-gacha`, `-shop`, `-mail`, `-so
 | `crates/open-shen-script` | `ScriptLib` core: the binding layer, stubs, the gadget and ability Lua call executors, the bindings of the crates it depends on | lua, ecs, world-scene, world-combat, world-ability, world-group, player-core |
 | `crates/open-shen-script-<provider>` | `ScriptLib` bindings for one provider: world-gadget, world-dungeon, world-play, world-home, player-quest, feature-exploration, feature-activity, feature-widget | open-shen-script, that provider |
 | `crates/open-shen-gcg-engine` | Card duel simulation and AI, hosted by `multi` | types, resources |
-| `crates/open-shen-bootstrap` | Config loading, logging, shutdown and the `main` helper every server shares | transport |
+| `crates/open-shen-bootstrap` | Config loading, logging, shutdown and the `main` helper every server shares; the HTTP client address and address limiter helpers sdk and dispatch share | transport |
 | `crates/open-shen-admin-api` | gRPC schema and tonic types shared by `admin` and `cli` | none |
 | `src/open-shen-game` | World tasks, packet handlers, event and intent routing, seam bridges, login, save, transfer, console | everything above |
 | `src/open-shen-gate`, `-node`, `-dbgate`, `-multi`, `-dispatch`, `-sdk`, `-admin` | One server each | foundation only |

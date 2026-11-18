@@ -122,6 +122,7 @@ crates/open-shen-transport/proto/dispatch.proto   GateHeartbeatNotify, no longer
 [dispatch]
 public_url = "https://play.example.org"   # optional; else from the request (below)
 cur_region_limit_per_minute = 30          # per client address (IPv6 per /64); 0: no limit
+cur_region_max_in_flight = 64             # sealing at once, all clients; 503 past it; 0: no cap
 client_custom_config = '{"sdkenv":"2"}'   # JSON text, region list; default below
 [dispatch.http]                           # bootstrap's HttpConfig, the same keys as [sdk.http]
 listen = "0.0.0.0:8081"
@@ -317,13 +318,17 @@ Rules (agent unless marked):
 
 1. `gate_list.rs` runs one task per configured region. At start and then every 5 s it asks
    `R.node.server.list { kind: Gate }` in that region. A `SUCC` answer replaces the region's
-   entries; a failed request or another retcode clears the region, so its clients get "No gate
-   available" until node answers again. Both log a throttled `warn!`.
+   entries. A failed request or another retcode keeps the last `SUCC` list until it is 15 s old
+   (node's default `server_ttl_ms`, 028, pinned by a test; dispatch does not read node's config),
+   then clears the region, so its clients get "No gate available" until node answers again
+   (agent, open question 7). Failures log a power-of-two `warn!` per region and kind (node
+   failures, skipped gates); the count resets on recovery, which is logged once.
 2. An entry is skipped (throttled `warn!`) when its server id is 0, it has no `kcp` endpoint, or
    that endpoint is not `host:port` with a port above 0. An IP literal (`10.0.0.1:22101`,
    `[2001:db8::1]:22101`) is sent as `gateserver_ip`; anything else (`gate.example.org:22101`) as
-   `gateserver_domain_name` with `use_gateserver_domain_name`. A bare IPv6 without brackets is
-   skipped.
+   `gateserver_domain_name` with `use_gateserver_domain_name`. A bare IPv6 splits on its last `:`
+   (`2001:db8::1:8080` is port 8080), so brackets are preferred (027, 028). A name holds only
+   letters, digits, `-`, `.` and `_`; anything else is skipped.
 3. `choose`: candidates are entries with `state == Live` and `max == 0 || online < max` (human:
    the cap checks `online` only). Take those with the least `online + pending`, order them by
    `ServerId`, take `pick(len)`, then increment its `pending`. None left: `None`.
@@ -333,6 +338,9 @@ between two lists spreads over the gates instead of all landing on the one that 
 at the last list. It orders only, so unauthenticated calls cannot make a capped gate look full
 (human). The official chooser's two load thresholds are dropped; least loaded with random ties
 gives the same spread for our gate counts (agent).
+
+Between two lists `online` is up to one poll stale and `pending` never counts against `max`, so
+a burst of logins inside one poll can send a gate a few past its cap (accepted, human).
 
 A gate that stops is out of the table within node's `server_ttl_ms` (15 s) plus one poll (5 s).
 The table sits in a `std::sync::Mutex` shared by the poll tasks and the HTTP handlers, never
@@ -362,8 +370,12 @@ sub_channel_id=`), body `text/plain`, standard base64 of `QueryRegionListHttpRsp
    `major_minor()`, in name order: `name`, `title`, `type = kind`, `dispatch_url` (config, else
    `{base}/query_cur_region/{name}`); `client_secret_key`, `client_custom_config_encrypted`,
    `enable_login_pc = true`, `retcode = SUCC`. An empty list is still `SUCC` (agent).
-3. `{base}` is `public_url`; else `X-Forwarded-Proto` and `X-Forwarded-Host` when the peer is
-   in `http.trusted_proxies` (`HttpConfig::trusts`); else `http://` plus `Host`.
+3. `{base}` is `public_url`; else `X-Forwarded-Proto` (`http` or `https`) and
+   `X-Forwarded-Host` when the peer is in `http.trusted_proxies` (`HttpConfig::trusts`), each
+   the last value across lines and commas, the one the proxy appended; else `http://` plus
+   `Host`; else `http://` plus `http.listen`. A host is used only when it holds letters, digits
+   and `-._:[]` (agent): a client's own `Host` only shapes its own answer, but a cache in front
+   must not store a URL it bent.
 
 Cur region (`GET /query_cur_region/{region}?version=&lang=&platform=&binary=&time=&channel_id=&
 sub_channel_id=&account_type=&dispatchSeed=&key_id=&aid=`):
@@ -595,15 +607,24 @@ bootstrap's `AddressLimiter` (sdk's registration limiter, shared), a sliding win
 instance. Default 30 (agent): a client asks once per login attempt, so a household or a LAN
 party behind one address never meets it, while a flood is held to 60 RSA private key operations
 a minute per address. Over the limit: HTTP 429, empty body, before any decision or sealing.
-`0` switches it off. The region list is not limited (no private key operation).
+`0` switches it off. The region list is not limited (no private key operation). The limiter
+remembers at most 65,536 attempts across addresses, the oldest forgotten first, so a flood from
+rotating addresses costs it O(1) a request and bounded memory (agent).
+
+Address rotation still reaches sealing at full rate, so sealing also takes a permit of
+`cur_region_max_in_flight` (default 64, agent: sealing is two RSA private key operations, so 64
+waiting is well under a second of work and keeps the unbounded blocking pool from filling). No
+permit free: HTTP 503, empty body, at once. `0` switches the cap off.
 
 ```rust
 #[derive(Debug, thiserror::Error)]
 pub enum DispatchError {
-    #[error("broker: {0}")]
-    Broker(#[from] BrokerError),
     #[error("keys: {0}")]
     Crypto(#[from] CryptoError),
+    #[error("encode: {0}")]
+    Proto(#[from] ProtoError),
+    #[error("http: {0}")]
+    Http(Box<HttpServeError<DispatchError>>),
 }
 ```
 
@@ -648,7 +669,11 @@ Unit tests:
   `a_new_list_replaces_the_region_and_forgets_pending_picks`, `a_cleared_region_has_no_gate`,
   `choose_takes_the_least_loaded_live_gate`, `choose_skips_draining_and_full_gates`,
   `pending_picks_order_gates_but_never_make_one_look_full`,
-  `choose_in_an_empty_or_unlisted_region_returns_none`.
+  `choose_in_an_empty_or_unlisted_region_returns_none`,
+  `a_bare_ipv6_kcp_address_takes_its_port_after_the_last_colon`.
+- `gate_list.rs`: `node_server_ttl_matches_the_default_in_node_config`.
+- `http.rs`: `query_cur_region_answers_503_while_sealing_is_at_its_cap`,
+  `a_zero_cap_leaves_sealing_unbounded`.
 - `maintenance.rs`: `a_runtime_window_replaces_the_config_window`,
   `an_empty_setting_falls_back_to_the_config_window`,
   `an_unparsable_or_inverted_setting_is_skipped`, `reload_replaces_every_entry`,
@@ -666,6 +691,8 @@ Unit tests:
   `the_response_ticket_names_the_request_version_and_region`.
 - `region_list.rs`: `the_region_list_offers_only_regions_accepting_the_client_version`,
   `the_dispatch_url_uses_public_url_then_forwarded_headers_then_host`,
+  `the_value_a_trusted_proxy_appends_wins_over_the_client_value`,
+  `host_values_that_would_bend_the_url_are_refused`,
   `a_region_list_without_a_version_is_retcode_fail_only`,
   `region_list_golden_bytes_match_for_a_fixed_ec2b` (one region, fixed secret, pinned base64).
 - `seal.rs` (test keys under `tests/fixtures/`):
@@ -686,12 +713,12 @@ Unit tests:
   `default_custom_configs_carry_the_agreed_code_and_cover_switches`.
 - Integration, `tests/dispatch.rs` on the in-process broker: a fake node lists a gate,
   `GET /query_cur_region/dev` returns it, node stops listing it, and after the next poll (paused
-  time) the same request answers `FAIL`; a node that fails the list request leaves the region
-  without a gate; a stop window admits the address a trusted proxy forwards and refuses the same
-  address sent straight; the third request a minute from one address answers 429 under a limit
-  of 2. A second test runs a fake sdk: a
-  `maintenance/dev` setting published on `G.sdk.setting.changed` turns the next answer into
-  `STOP_SERVER`, and with sdk not answering at start dispatch still serves on the config windows.
+  time) the same request answers `FAIL`; a node that fails the list request keeps the last list
+  for 15 s, then leaves the region without a gate; a stop window admits the address a trusted
+  proxy forwards and refuses the same address sent straight; the third request a minute from one
+  address answers 429 under a limit of 2. A second test runs a fake sdk: a `maintenance/dev`
+  setting published on `G.sdk.setting.changed` turns the next answer into `STOP_SERVER`, and with
+  sdk not answering at start dispatch still serves on the config windows.
   A third registers two regions and checks that each region's fake node receives one
   `R.node.server.register` from dispatch.
 
@@ -811,6 +838,10 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
    Built: `cur_region_limit_per_minute`, default 30.
 6. Answered (human): dispatch reads node's gate list and drops `GateHeartbeatNotify` and its own
    expiry. Built against `R.node.server.list`.
+7. Agent choice, open to the human: when node fails a list request, dispatch keeps the region's
+   last `SUCC` list until it is 15 s old (node's default `server_ttl_ms`) instead of clearing it
+   at once, so one blip does not fail every login of the region for a poll. The cost: a gate that
+   died just before the last list can be offered for up to 15 s more. Keep it, or clear at once?
 
 ## Progress
 
@@ -884,3 +915,19 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
     limiter runs on `Shared::uptime_ms`. Left to other owners: dropping `GateHeartbeatNotify`,
     `GateState` and `catalogue::dispatch::GATE_HEARTBEAT` from `open-shen-transport`, and the
     gate's sender from 027.
+- [11-17-2026] (21:33:46) Review fixes.
+  - `AddressLimiter` (bootstrap): one arrival-ordered queue and a count per address replace the
+    per-call sweep, so `admit` is amortised O(1); at most 65,536 attempts are remembered, the
+    oldest forgotten first. sdk's registration limit behaves as before below that.
+  - `cur_region_max_in_flight` (default 64, 0 off): a semaphore before `spawn_blocking`; 503 past
+    it.
+  - A failed node list keeps the last good one for 15 s (rule 1, open question 7); warnings are
+    throttled per region and kind and reset on recovery.
+  - `base_url` takes the proxy's own (last) forwarded values, checks the proto and host, and
+    falls back to `http.listen` for a missing or bad `Host` (Responses rule 3).
+  - Bare IPv6 `kcp` addresses split on the last `:`; names are checked (rule 2).
+  - `DispatchError::Broker` was never built and is gone; it returns with the maintenance
+    subscription. `start` stays `async` (rejected review point): 022's facade gives sdk and
+    dispatch one `async fn start`, and the maintenance subscription it is planned to start awaits
+    the broker.
+  - Noted: a stale `online` may let a burst exceed the cap (accepted, human).

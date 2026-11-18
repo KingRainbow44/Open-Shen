@@ -27,7 +27,7 @@ what the gate does with tunnel traffic. Covers the `GetPlayerTokenReq` flow (sdk
 dbgate uid lookup or creation, the seed exchange), login arbitration through node on
 `PlayerLoginReq`, opening the session on the chosen game's tunnel, forwarding both ways,
 per-receiver re-encoding for mixed-version worlds, kicks and disconnects in both directions,
-re-pointing a live session to another game for co-op and homes, load reports to node and dispatch,
+re-pointing a live session to another game for co-op and homes, load reports to node,
 and what happens when a game or a tunnel dies.
 
 Left to other plans: the session task, codec, keys and limits (026_GATE_SESSION); tunnel framing
@@ -66,7 +66,7 @@ deleted account or player is refused.
   `Endpoint`.
 - 011_TRANSPORT_BROKER: `Broker`, `Context::for_player`, catalogue entries `G.sdk.token.verify`,
   `R.dbgate.player.uid`, `R.node.login.begin`, `R.node.login.abort`, `R.node.server.changed`,
-  `G.sdk.account.changed` (the gate subscribes too), `G.dispatch.gate.heartbeat`.
+  `G.sdk.account.changed` (the gate subscribes too).
 - 004_CRYPTO: `RsaKeys::{exchange_seed, has_key}`, `KeyId`, `ServerSeed`, `SessionSeed`,
   `SeedRules`, `session_pad`.
 - 003_TYPES: `Uid`, `AccountId`, `Retcode`, `CloseReason`, `ClientSeq`; this plan adds
@@ -83,10 +83,9 @@ deleted account or player is refused.
   `ACCOUNT_NOT_EXIST` for a deleted account; `AccountChangedNotify { account, change }`.
 - 029_DBGATE: `GetPlayerUidReq { account_id }`, `GetPlayerUidRsp { retcode, uid, created }`, with
   `BLACK_UID` for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player.
-- 025_DISPATCH: `GateHeartbeatNotify { host, port, domain, online_sessions, max_sessions,
-  state: GateState, interval_ms }`, sent at start, every `interval_ms` and once `DRAINING` at
-  shutdown. It carries no Ec2b (field 7 is reserved), because dispatch derives the region's key
-  itself with `Ec2b::for_region` (004).
+- 025_DISPATCH: reads this gate's `kcp` endpoint, load and state from node's
+  `R.node.server.list`; the gate sends dispatch nothing (`GateHeartbeatNotify` is retired, human
+  answer 025#6). Dispatch derives the region's key itself with `Ec2b::for_region` (004).
 - 012_TRANSPORT_BACKENDS: `[broker] heartbeat_interval_ms`, the heartbeat period.
 - Assumed, not yet stated by their owners:
   - 030, 031, 033: the game forgets a session when it sends `SessionTransfer`, so a later
@@ -107,7 +106,7 @@ src/open-shen-gate/src/routing/
   router.rs     the tunnel router task, fan-out per version
   transfer.rs   re-pointing a session
   kick.rs       account ban and delete kicks before routing, game down handling
-  report.rs     presence and dispatch heartbeats, drain
+  report.rs     presence, drain
   refuse.rs     pure mappings from refusals to retcodes and close reasons
 ```
 
@@ -386,24 +385,22 @@ cross-server" asks for.
 
 - Node: `Presence::start(broker, region, vec![Endpoint { name: "kcp", address }], vec![], load,
   5 s)`, with `region` the gate's own (`[server] region`, the broker's region), `address` the
-  advertised host (or domain) and port, and
+  advertised host (or domain) and port as `ip:port`, `[v6]:port` (bracketed IPv6 preferred; dispatch
+  splits a bare one on its last `:`) or `name:port` (letters, digits, `-`, `.`, `_`), and
   `LoadReport { load: Load { current: table.len(), max: max_sessions }, state }`, updated
   through the `watch` channel whenever a session opens or closes. `PresenceEvent::Superseded`:
   `error!` and shut the gate down (028).
-- Dispatch: publish `GateHeartbeatNotify` on `G.dispatch.gate.heartbeat` at start and every
-  `[broker] heartbeat_interval_ms` (5000 by default, 012; sent as `interval_ms`) with the advertise
-  keys, `online_sessions`, `max_sessions` and `state`; field 7, once this gate's Ec2b, is reserved
-  and never filled. Dispatch picks a gate per region from these
-  (025); the client secret it hands out is the region Ec2b that dispatch and every gate derive
-  from the client-internal region id (004), so no key travels and a gate restart changes nothing.
-  A publish failure is a throttled `warn!`; the next beat retries.
+- Dispatch: nothing is published. Dispatch picks a gate per region from node's
+  `R.node.server.list` (025); the client secret it hands out is the region Ec2b that dispatch and
+  every gate derive from the client-internal region id (004), so no key travels and a gate
+  restart changes nothing.
 - Encode drops: once a second, for each `Version::ALL`, read `version.encode_drops()` and set
   `open_shen_gate_encode_drops_total` with `Counter::absolute`, `kind` `raw_entry` from
   `raw_entries` and `entity_id` from `entity_ids`. When `entity_ids` rose since the last read, a
   `warn!` names the version and the increase: server indexes stay at or below `ENTITY_MAX_INDEX`,
   so it is an allocation bug or a client-allocated id forwarded to a narrower version (007).
-- Drain on shutdown: `KcpServer::set_accepting(No)` (005), state `Draining` in both reports and an
-  immediate beat, every session closed `ServerShutdown` with `session_close` sent to its game,
+- Drain on shutdown: `KcpServer::set_accepting(No)` (005), state `Draining` in the presence
+  report, every session closed `ServerShutdown` with `session_close` sent to its game,
   `go_away` on every tunnel, `Presence::stop`, then 026's 5 s wait.
 
 ### When a game or tunnel dies
@@ -512,7 +509,7 @@ Unit tests:
   `account_ban_leaves_routed_sessions_to_their_game`,
   `a_permissions_change_closes_nothing`, `node_down_for_a_game_closes_its_sessions`,
   `a_game_kick_closes_after_flush_with_a_five_second_deadline`.
-- `report.rs`: `heartbeat_reports_session_count_and_capacity`, `heartbeat_carries_no_ec2b`,
+- `report.rs`: `the_load_report_carries_session_count_and_capacity`,
   `drain_marks_draining_and_closes_every_session_with_server_shutdown` (paused time).
 - `forward.rs`: `raw_invoke_payloads_are_counted_per_argument`.
 
@@ -592,7 +589,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [ ] `router.rs`: routing and fan-out tests, then the task.
 - [ ] `kick.rs` and the close table: tests, then code.
 - [ ] `transfer.rs`: retry and reuse tests on paused time, then the flow.
-- [ ] `report.rs`: presence, dispatch heartbeat and drain, tests first; the encode drop reader
+- [ ] `report.rs`: presence and drain, tests first; the encode drop reader
   and the metrics above.
 - [ ] Record the in-game checks in `src/open-shen-gate/INDEX.md`; run the full gate.
 
@@ -604,3 +601,7 @@ None.
 
 - [11-16-2026] (13:31:58) From 004: step 4 passes `SeedRules` to `exchange_seed`, `Strict` only
   when 026's `[gate] strict_seed_exchange` is on.
+- [11-17-2026] (21:33:46) From 025's fix round: `GateHeartbeatNotify` is retired (human answer
+  025#6), so the gate publishes nothing to dispatch; the dependency, `report.rs` rule, drain step,
+  tests and task drop it. The `kcp` address contract (bracketed IPv6 preferred) is written beside
+  `Presence::start`.

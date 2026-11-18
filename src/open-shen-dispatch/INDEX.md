@@ -10,7 +10,8 @@ region answer with its signed gate ticket.
 ---
 
 - `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `HotfixConfig`,
-  `ResVersionConfigToml`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and its checks, the default custom configs.
+  `ResVersionConfigToml`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and its
+  checks, the default custom configs.
 - `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
   `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
   - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
@@ -67,8 +68,7 @@ region answer with its signed gate ticket.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
 - `tests/dispatch.rs`: A fake node on the in-process broker lists a gate, which is served until
   node stops listing it or fails for 15 s (paused time); trusted proxy addresses, the cur region
-  limit, and the
-  region list, security file and health routes through the router.
+  limit, and the region list, security file and health routes through the router.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
 - `tests/fixtures/region_list.b64`: The pinned base64 region list of
