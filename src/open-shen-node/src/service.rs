@@ -866,6 +866,7 @@ fn answer(sent: Result<(), BrokerError>) {
 mod tests {
     use std::time::Duration;
 
+    use open_shen_common::proto::PingRsp;
     use open_shen_transport::catalogue::{game, node};
     use open_shen_transport::proto::{
         AnnouncedHomeBody, KickOutcome, KickPlayerReq, ListServersReq, LoginBeginReq, LoginOutcome,
@@ -1148,6 +1149,43 @@ mod tests {
         node.stop().await;
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_lower_incarnation_register_and_reannounce_get_succ_and_are_ignored() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let newer = broker(&bus, ServiceKind::Game, 1);
+        let lower = Incarnation::new(newer.identity().incarnation.get() - 1).unwrap();
+        let older = Identity {
+            incarnation: lower,
+            ..newer.identity().clone()
+        };
+        let config = toml::from_str("kind = \"in_process\"").unwrap();
+        let older = Broker::in_process(&bus, older, &config);
+        register(&newer).await;
+
+        let route = node::SERVER_REGISTER.to(&dev()).unwrap();
+        let registered = older
+            .request(&route, &RegisterServerReq::default(), &Context::default())
+            .await
+            .unwrap();
+        let reannounced = reannounce(&older, 7, 10).await;
+        let request = LocatePlayersReq {
+            uids: vec![7],
+            ..LocatePlayersReq::default()
+        };
+        let route = older.route(&node::PLAYER_LOCATE);
+        let located = older
+            .request(&route, &request, &Context::default())
+            .await
+            .unwrap();
+
+        assert_eq!(registered.retcode, Retcode::SUCC.0);
+        assert_eq!(reannounced.retcode, Retcode::SUCC.0);
+        assert!(reannounced.conflicting_uids.is_empty());
+        assert!(located.players.is_empty());
+        node.stop().await;
+    }
+
     async fn reannounce_home(game_server: &Broker, owner: u32, epoch: u64) {
         let home = AnnouncedHomeBody {
             owner_uid: owner,
@@ -1362,6 +1400,27 @@ mod tests {
         assert_eq!((server.server_id, server.incarnation), (1, incarnation));
         assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
         assert!(listed(&gate).await.is_empty());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unreachable_report_with_incarnation_zero_for_an_unregistered_server_starts_no_probe() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = server::PING
+            .to(&dev(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        let mut pings: Service<PingReq, PingRsp> =
+            game_server.serve(&ping, Delivery::Fanout).await.unwrap();
+
+        report_unreachable_as(&gate, &game_server, 0).await;
+        let pinged = tokio::time::timeout(PROBE_WAIT, pings.next()).await;
+
+        assert!(pinged.is_err());
         node.stop().await;
     }
 
