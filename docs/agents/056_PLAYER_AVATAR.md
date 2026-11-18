@@ -1077,5 +1077,6 @@ None.
   text above: step 3 keeps reason `ADD_AVATAR`, and the proud skill id rule follows
   `findProudSkillId`.
 - [11-18-2026] (14:19:57) From 032 on `feat/game-avatar-entity-props`: the game seam now reads
-  `AvatarCore.level` and `props::fight_prop_map` for the field avatar's `SceneEntityInfo`
-  (`prop_list` and `fight_prop_list`), the same totals `avatar_info` sends; no player-core change.
+  `level_prop_pair` and `props::fight_prop_map` for the field avatar's `SceneEntityInfo`
+  (`prop_list` and `fight_prop_list`), the same values `avatar_info` sends. `info.rs` gains
+  `pub fn level_prop_pair(&AvatarCore) -> PropPair`, built on the private `AvatarProp::Level`.

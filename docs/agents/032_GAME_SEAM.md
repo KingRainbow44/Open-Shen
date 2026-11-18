@@ -1269,4 +1269,10 @@ None.
   is left alone. A unit test covers the two lists and the non-avatar case; the client showing them
   is an in-game check. No weapon hook: the field weapon has no `SceneEntityInfo` of its own, only
   `SceneAvatarInfo.weapon`. This is a read-only snapshot with `CUR_HP` at `MAX_HP`; 042 owns live
-  fight props and replaces this hook when world-combat lands.
+  fight props. When world-combat lands, its own `InfoHooks::entity` hook takes over
+  `fight_prop_list` and this hook keeps only the `PROP_LEVEL` pair, so one writer fills the list.
+- [11-18-2026] (16:28:34) Review fixes on `feat/game-avatar-entity-props`: the `PROP_LEVEL` pair
+  now comes from player-core's new `level_prop_pair(&AvatarCore) -> PropPair`, built on the same
+  `AvatarProp::Level` as `AvatarInfo.prop_map`, so the seam holds no prop id of its own. The two
+  in-game checks on `avatar.rs` now name what the hook changes on screen (the field HP bar's
+  numbers, the co-op party list HP bar) instead of a gate log or the party bar level.

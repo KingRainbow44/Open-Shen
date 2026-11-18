@@ -767,5 +767,8 @@ None.
   seam's `avatar.rs` registers an `InfoHooks::entity` hook that fills the field avatar's
   `SceneEntityInfo.prop_list` (`PROP_LEVEL` only) and `fight_prop_list` from 056's
   `fight_prop_map(PropSources)`, so the M1 avatar appears with HP, max HP and level. It is a
-  read-only snapshot with `CUR_HP` at `MAX_HP`; this plan later owns live fight props, and
-  `fight_prop_pairs` replaces that hook's list once world-combat exists.
+  read-only snapshot with `CUR_HP` at `MAX_HP`; this plan later owns live fight props. This
+  plan's `InfoHooks::entity` hook takes over `fight_prop_list` (`fight_prop_pairs`), and the same
+  change deletes the `fight_prop_list` half of the seam's `avatar_entity_props`, which keeps only
+  the `PROP_LEVEL` pair. The seam's hooks run after world-combat's, so leaving both writers would
+  overwrite the live `CUR_HP` with the full-HP snapshot.
