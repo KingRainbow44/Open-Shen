@@ -88,8 +88,13 @@ impl Routing {
                 return self.refuse_login(Retcode::FAIL, out);
             }
         };
-        count_login(refuse::outcome_label(answer.outcome));
-        match grant(&answer) {
+        let granted = grant(&answer);
+        if granted.is_none() && answer.outcome == LoginOutcome::GRANTED {
+            count_login("malformed_grant");
+        } else {
+            count_login(refuse::outcome_label(answer.outcome));
+        }
+        match granted {
             Some(grant) => {
                 self.open_tunnel(grant, None, out.handle());
                 None
@@ -343,6 +348,7 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
+    use crate::metrics::testing::Counters;
     use crate::routing::Phase;
     use crate::routing::testing::{
         GAME, Harness, KCP_TOKEN, UID, after_token, answer, broker, deps, game_listener, login,
@@ -738,13 +744,18 @@ mod tests {
         let mut harness = Harness::new(&deps);
         after_token(&mut harness);
         assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
-        assert_eq!(harness.step().await, None);
+        let step = harness.routing.next_step().await;
+        let counters = Counters::default();
+        let closed = metrics::with_local_recorder(&counters, || harness.step_with(step));
+        assert_eq!(closed, None);
         assert_eq!(
             login_retcode(harness.packets().await),
             (Retcode::FAIL, ClientSeq(3))
         );
         let abort = next_message(&mut aborts).await.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
+        assert_eq!(counters.get(LOGINS, &[("outcome", "granted")]), 0);
+        assert_eq!(counters.get(LOGINS, &[("outcome", "malformed_grant")]), 1);
     }
 
     #[tokio::test]
