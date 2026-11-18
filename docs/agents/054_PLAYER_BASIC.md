@@ -216,8 +216,12 @@ refusal; `SetPlayerSignatureRsp.signature` is the stored signature, empty only w
 refused the text (official handlers). A birthday can be set once
 (`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
 holds, 056 `avatar::by_id`; official `PlayerSocialComp::onSetPlayerHeadImage`, else
-`CAN_NOT_FIND_AVATAR`), with that avatar's costume and the picture kept; base
-`SetPlayerHeadImageReq` carries only the avatar id, so no picture is checked here. Any profile
+`CAN_NOT_FIND_AVATAR`; an avatar 056 hides counts as not owned), with that avatar's costume and
+the picture kept; base `SetPlayerHeadImageReq` carries only the avatar id (the official 3.4 field),
+so no picture is checked here. The modern request carries only `profile_picture_id`
+(Starlight-Protocol V70: command 1163, field 4); the 7.2 request's command id and field number are
+unrecovered, and base has no `profile_picture_id` field, so that path waits on the protocol
+repository. Any profile
 change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
@@ -724,9 +728,15 @@ has an avatar is `REPEAT_SET_PLAYER_BORN_DATA`, then the length and control-char
 `set_born_data` runs `check_born_data` again, sets the nickname without an audit (the official
 `Player::setPlayerBornData` calls `setNickName` directly), and calls 056
 `avatar::obtain(.., ActionReason::INIT_AVATAR, AddNotify::Skip)` (the official `setBornAvatar`
-sends no `AvatarAddNotify`) and 057's `team::init_first_team` with the new guid, before the
-nickname, as official. `CONST_VALUE_INIT_TEAM_AVATAR` is not read. No head image is set at born:
-the official born path sets none.
+sends no `AvatarAddNotify`), stores the new guid as 056's `ChooseAvatar` (official
+`setChooseAvatarGuid`), and calls 057's `team::init_first_team` with it, before the nickname, as
+official. Any obtain failure answers `AVATAR_ID_ERROR` (115), as official `setPlayerBornData` does
+for any `setBornAvatar` failure. It also writes `SPRING_AUTO_USE_PERCENT` (10005) to 50 without a
+notify, as official `setBornAvatar` sets `spring_auto_use_percent_`; its
+`last_backgroud_avatar_recover_time_` is world-combat's background HP recovery and is not stored
+here. `CONST_VALUE_INIT_TEAM_AVATAR` is not read. The born path sets no head image itself, but the
+`PlayerCard` rebuild copies official `fillBasicBriefData`: a head image still at avatar 0 takes
+the `ChooseAvatar`'s avatar id with costume 0, so the born traveler becomes the head image.
 
 ### Events (`event.rs`)
 
@@ -1236,4 +1246,14 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   harmless, like `GetAllUnlockNameCardReq`). The born in-game check is recorded unticked on
   `born.rs` in `src/basic/INDEX.md`; no head image check is recorded, since the 7.2 client cannot
   send this request.
-
+- [11-18-2026] (04:29:59) Review fixes, written into the design above. Correction to the entry above: the
+  maintainer-supplied 7.2 version dump names `SetPlayerHeadImageRsp` (command 8692) but not the
+  request, so the 7.2 request's command id is unrecovered, not absent from the client; Starlight
+  (kitkat-multiverse)'s 7.0 protocol has it as command 1163 with only `profile_picture_id` (field
+  4). Base `SetPlayerHeadImageReq` has no such field, so the picture path (official
+  `setProfilePicture`) is a protocol repository follow-up and the 3.4 avatar id path stays. Built:
+  `set_born_data` stores `ChooseAvatar` and writes `SPRING_AUTO_USE_PERCENT` 50 silently; the
+  `PlayerCard` rebuild fills an unset head image from `ChooseAvatar` (official
+  `fillBasicBriefData`); `Spawned` raises `GuidSeq` past every loaded object. Not built: the
+  background avatar recover time, which belongs to world-combat's HP recovery. In-game check
+  recorded unticked on `profile.rs` in `src/basic/INDEX.md`.

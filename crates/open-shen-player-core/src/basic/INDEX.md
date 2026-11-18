@@ -15,14 +15,14 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** with `[game.audit]` pointing at a test service, rename the player; the profile
     shows the name under review, and after `player audit-result <uid> nickname <name> pass`
     through the admin API the new name shows without relog.
-- `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, its first
-  team, the nickname set without an audit.
+- `born.rs`: `check_born_data` and `set_born_data`: the born avatar from the hero rows, kept as
+  `ChooseAvatar`, its first team, the spring auto use percent, the nickname set without an audit.
   - [ ] **In-game:** log in with a fresh account and finish the born screen with a nickname; the
     paimon menu shows that nickname, adventure rank 1 and world level 0.
 - `cond.rs`: `CondKind`, `CondKey`, `CondTable`, `register_cond`, `eval`.
 - `daily.rs`: `DailyReset`, `DailyRules`, `FirstLoginToday`, `next_boundary`,
   `boundaries_crossed`, the `Spawned` check and the wall timer at each boundary.
-- `guid.rs`: `GuidSeq`, `next_guid`.
+- `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects`.
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks, `summary` and `ProfileSummary`.
@@ -32,8 +32,11 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `set`.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
-  signature checks, name cards, the `PlayerCard` rebuild and the profile handlers, the head image
-  (`SetPlayerHeadImageReq`, which has no 7.2 command id) among them.
+  signature checks, name cards, the `PlayerCard` rebuild with the default head image and the
+  profile handlers, the head image (`SetPlayerHeadImageReq`, whose 7.2 command id is unrecovered)
+  among them.
+  - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
+    menu show the chosen traveler as the head image.
   - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
