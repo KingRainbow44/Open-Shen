@@ -55,12 +55,8 @@ impl GameServer {
         runtime::describe_metrics();
         login::describe_metrics();
         let stop = shutdown.child_token();
-        let ping = broker.serve_ping(stop.clone()).await?;
         let served = self.serve(config, &broker, stop.clone()).await;
         stop.cancel();
-        if let Err(error) = ping.await {
-            error!("game ping task failed: {error}");
-        }
         served
     }
 
@@ -99,6 +95,9 @@ impl GameServer {
         let endpoint = listener.endpoint().to_string();
         let presence =
             login::start_presence(&env, endpoint, config.heartbeat_interval, stop.clone()).await?;
+        // Last: the all-in-one starts gate once the game answers, so a ping means ready.
+        let ping_stop = stop.child_token();
+        let ping = broker.serve_ping(ping_stop.clone()).await?;
         let mut readers = JoinSet::new();
         loop {
             tokio::select! {
@@ -113,6 +112,10 @@ impl GameServer {
                 },
                 Some(finished) = readers.join_next() => log_reader_exit(finished),
             }
+        }
+        ping_stop.cancel();
+        if let Err(error) = ping.await {
+            error!("game ping task failed: {error}");
         }
         listener.drain();
         presence.drain();
