@@ -13,6 +13,7 @@ use crate::error::{LoadError, PackError};
 use crate::index::PathHashIndex;
 use crate::names::NameIndex;
 use crate::pack::PackDir;
+use crate::quest::QuestTables;
 
 #[derive(Debug)]
 pub struct ResourcePack {
@@ -26,6 +27,7 @@ pub struct ResourcePack {
     monster: Option<MonsterTables>,
     npc: Option<NpcTables>,
     drop: Option<DropTables>,
+    quest: Option<QuestTables>,
     names: Option<NameIndex>,
 }
 
@@ -43,7 +45,7 @@ impl ResourcePack {
         let started = Instant::now();
         let wants = |area| areas.contains(&area);
         let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
-        let (path_hashes, avatar, weapon, item, scene, gadget, monster, npc, drop, names) =
+        let (path_hashes, avatar, weapon, item, scene, gadget, monster, npc, drop, quest, names) =
             thread::scope(|scope| {
                 let path_hashes = needs_path_hashes.then(|| {
                     scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error]))
@@ -57,6 +59,7 @@ impl ResourcePack {
                     wants(Area::Monster).then(|| scope.spawn(|| MonsterTables::load(pack)));
                 let npc = wants(Area::Npc).then(|| scope.spawn(|| NpcTables::load(pack)));
                 let drop = wants(Area::Drop).then(|| scope.spawn(|| DropTables::load(pack)));
+                let quest = wants(Area::Quest).then(|| scope.spawn(|| QuestTables::load(pack)));
                 let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
                 (
                     join(path_hashes),
@@ -68,6 +71,7 @@ impl ResourcePack {
                     join(monster),
                     join(npc),
                     join(drop),
+                    join(quest),
                     join(names),
                 )
             });
@@ -83,6 +87,7 @@ impl ResourcePack {
             monster: collect(monster, &mut errors),
             npc: collect(npc, &mut errors),
             drop: collect(drop, &mut errors),
+            quest: collect(quest, &mut errors),
             names: collect(names, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
@@ -118,6 +123,7 @@ impl ResourcePack {
             monster: None,
             npc: None,
             drop: None,
+            quest: None,
             names: None,
         }
     }
@@ -156,6 +162,10 @@ impl ResourcePack {
 
     pub fn set_drops(&mut self, tables: DropTables) {
         self.drop = Some(tables);
+    }
+
+    pub fn set_quest(&mut self, tables: QuestTables) {
+        self.quest = Some(tables);
     }
 
     pub fn set_names(&mut self, names: NameIndex) {
@@ -216,6 +226,12 @@ impl ResourcePack {
         self.drop
             .as_ref()
             .expect("drop tables requested at startup")
+    }
+
+    pub fn quest(&self) -> &QuestTables {
+        self.quest
+            .as_ref()
+            .expect("quest tables requested at startup")
     }
 
     pub fn names(&self) -> &NameIndex {
@@ -283,6 +299,9 @@ impl ResourcePack {
         }
         if let Some(drop) = &self.drop {
             counts.extend(drop.row_counts());
+        }
+        if let Some(quest) = &self.quest {
+            counts.extend(quest.row_counts());
         }
         if let Some(names) = &self.names {
             counts.push(names.len());

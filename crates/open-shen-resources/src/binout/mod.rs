@@ -1,5 +1,6 @@
 use open_shen_types::SceneId;
 
+pub(crate) mod quest;
 pub(crate) mod scene_point;
 pub(crate) mod world_area;
 

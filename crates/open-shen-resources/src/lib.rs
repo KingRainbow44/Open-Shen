@@ -13,6 +13,7 @@ mod load;
 mod manifest;
 mod names;
 mod pack;
+mod quest;
 mod server;
 mod table;
 
@@ -20,6 +21,7 @@ pub use area::{
     Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
     SceneTables, WeaponTables,
 };
+pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
@@ -43,6 +45,11 @@ pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
 };
+pub use excel::quest::{
+    ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
+    QuestExec, QuestGlobalVarRow,
+};
+pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::scene::{
     LevelTagRow, SceneRow, SceneTagCond, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
@@ -55,7 +62,9 @@ pub use load::ResourcePack;
 pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::{PackDir, SceneMetaScript};
+pub use quest::QuestTables;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::drop::{CountRange, DropEntry, DropRow};
+pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};

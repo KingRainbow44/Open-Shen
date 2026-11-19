@@ -1,0 +1,374 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_types::{ChapterId, MainQuestId, QuestId};
+use serde::de::DeserializeOwned;
+use tracing::warn;
+
+use crate::binout::quest::{QuestFile, SubQuestRow};
+use crate::error::PackError;
+use crate::excel::quest::{ChapterRow, MainQuestRow, QuestGlobalVarRow};
+use crate::excel::quest_type::QuestCondType;
+use crate::json::{Presence, read_dir, read_rows};
+use crate::pack::PackDir;
+use crate::server::quest_accept::QuestAcceptRow;
+use crate::table::{Row, Table};
+
+const MAIN_QUEST_EXCEL: &str = "ExcelBinOutput/MainQuestExcelConfigData.json";
+const CHAPTER_EXCEL: &str = "ExcelBinOutput/ChapterExcelConfigData.json";
+const GLOBAL_VAR_EXCEL: &str = "ExcelBinOutput/QuestGlobalVarConfigData.json";
+const QUEST_DIR: &str = "BinOutput/Quest";
+const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
+
+/// The quest area: rows plus the lookups the official `QuestExcelConfigMgr` builds at load.
+#[derive(Debug, Default)]
+pub struct QuestTables {
+    pub mains: Table<MainQuestRow>,
+    pub subs: Table<SubQuestRow>,
+    pub chapters: Table<ChapterRow>,
+    pub global_vars: Table<QuestGlobalVarRow>,
+    by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
+    by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
+    post_quests: BTreeMap<QuestId, Vec<QuestId>>,
+    chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
+    chapter_ended_by: BTreeMap<QuestId, ChapterId>,
+}
+
+impl QuestTables {
+    /// Builds every lookup from the rows; sub quests carry their accept data already.
+    pub fn new(
+        mains: Table<MainQuestRow>,
+        subs: Table<SubQuestRow>,
+        chapters: Table<ChapterRow>,
+        global_vars: Table<QuestGlobalVarRow>,
+    ) -> Self {
+        let mut tables = Self {
+            mains,
+            subs,
+            chapters,
+            global_vars,
+            ..Self::default()
+        };
+        tables.index_subs();
+        tables.index_chapters();
+        tables
+    }
+
+    /// The main's sub quests, lowest `order` first; empty for an unknown main.
+    pub fn subs_of(&self, main: MainQuestId) -> &[QuestId] {
+        self.by_main.get(&main).map_or(&[], Vec::as_slice)
+    }
+
+    /// Official `findAcceptCondQuestSet`: sub quests with an accept cond of `kind` on `param`.
+    pub fn accept_candidates(&self, kind: QuestCondType, param: i64) -> &[QuestId] {
+        self.by_accept_cond
+            .get(&(kind, param))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Official `findPostQuestSet`: sub quests whose accept cond reads `quest`'s state.
+    pub fn post_quests(&self, quest: QuestId) -> &[QuestId] {
+        self.post_quests.get(&quest).map_or(&[], Vec::as_slice)
+    }
+
+    /// The chapter whose `beginQuestId` belongs to `main`.
+    pub fn chapter_begun_by(&self, main: MainQuestId) -> Option<ChapterId> {
+        self.chapter_begun_by.get(&main).copied()
+    }
+
+    pub fn chapter_ended_by(&self, quest: QuestId) -> Option<ChapterId> {
+        self.chapter_ended_by.get(&quest).copied()
+    }
+
+    /// Official `QuestExcelConfigMgr` load: a post quest needs a state cond with two params.
+    fn index_subs(&mut self) {
+        let mut by_main: BTreeMap<MainQuestId, Vec<(u32, QuestId)>> = BTreeMap::new();
+        for sub in self.subs.iter() {
+            by_main
+                .entry(sub.main)
+                .or_default()
+                .push((sub.order, sub.id));
+            let Some(accept) = &sub.accept else {
+                continue;
+            };
+            for cond in &accept.conds {
+                let Some(kind) = cond.kind.known() else {
+                    continue;
+                };
+                let first = cond.params.first().copied().unwrap_or(0);
+                self.by_accept_cond
+                    .entry((kind, first))
+                    .or_default()
+                    .push(sub.id);
+
+                let reads_state = matches!(
+                    kind,
+                    QuestCondType::StateEqual | QuestCondType::StateNotEqual
+                );
+                let Ok(before) = u32::try_from(first) else {
+                    continue;
+                };
+                if reads_state && cond.params.len() > 1 && self.subs.contains(QuestId(before)) {
+                    self.post_quests
+                        .entry(QuestId(before))
+                        .or_default()
+                        .push(sub.id);
+                }
+            }
+        }
+
+        for (main, mut subs) in by_main {
+            subs.sort_unstable();
+            self.by_main
+                .insert(main, subs.into_iter().map(|(_, id)| id).collect());
+        }
+        for list in self
+            .by_accept_cond
+            .values_mut()
+            .chain(self.post_quests.values_mut())
+        {
+            list.dedup();
+        }
+    }
+
+    fn index_chapters(&mut self) {
+        for chapter in self.chapters.iter() {
+            if let Some(begin) = self.subs.get(chapter.begin_quest_id) {
+                self.chapter_begun_by.insert(begin.main, chapter.id);
+            }
+            if chapter.end_quest_id.0 != 0 {
+                self.chapter_ended_by
+                    .insert(chapter.end_quest_id, chapter.id);
+            }
+        }
+    }
+
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut errors = Vec::new();
+        let mains = read_table(pack, MAIN_QUEST_EXCEL, &mut errors);
+        let chapters = read_table(pack, CHAPTER_EXCEL, &mut errors);
+        let global_vars = read_table(pack, GLOBAL_VAR_EXCEL, &mut errors);
+
+        let mut subs = Vec::new();
+        match read_dir::<QuestFile>(pack, QUEST_DIR) {
+            Ok(files) => subs.extend(files.into_iter().flat_map(|(_, file)| file.sub_quests)),
+            Err(dir_errors) => errors.extend(dir_errors),
+        }
+        match read_rows(pack, ACCEPT_OVERLAY, Presence::Optional) {
+            Ok(rows) => {
+                if let Err(error) = attach_accept(&mut subs, rows) {
+                    errors.push(error);
+                }
+            }
+            Err(error) => errors.push(error),
+        }
+        let subs = Table::from_rows(QUEST_DIR, subs).unwrap_or_else(|error| {
+            errors.push(error);
+            Table::default()
+        });
+
+        if errors.is_empty() {
+            Ok(Self::new(mains, subs, chapters, global_vars))
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.mains.len(),
+            self.subs.len(),
+            self.chapters.len(),
+            self.global_vars.len(),
+        ]
+    }
+}
+
+fn read_table<R: Row + DeserializeOwned>(
+    pack: &PackDir,
+    path: &str,
+    errors: &mut Vec<PackError>,
+) -> Table<R> {
+    read_rows(pack, path, Presence::Required)
+        .and_then(|rows| Table::from_rows(path, rows))
+        .unwrap_or_else(|error| {
+            errors.push(error);
+            Table::default()
+        })
+}
+
+/// A repeated `subId` fails the load; a row for a sub quest the binout lacks only warns.
+fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<(), PackError> {
+    let mut by_id: BTreeMap<QuestId, usize> = BTreeMap::new();
+    for (index, sub) in subs.iter().enumerate() {
+        by_id.insert(sub.id, index);
+    }
+
+    let mut seen = BTreeSet::new();
+    let mut orphans = 0;
+    for (row, accept) in rows.into_iter().enumerate() {
+        let (id, data) = accept.into_data();
+        if !seen.insert(id) {
+            return Err(PackError::DuplicateKey {
+                path: ACCEPT_OVERLAY.to_owned(),
+                row,
+                key: id.to_string(),
+            });
+        }
+        match by_id.get(&id) {
+            Some(&index) => subs[index].accept = Some(data),
+            None => orphans += 1,
+        }
+    }
+    if orphans > 0 {
+        warn!("{ACCEPT_OVERLAY}: {orphans} rows name sub quests the binout lacks");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::QuestId;
+
+    use super::*;
+    use crate::excel::quest::QuestCond;
+    use crate::excel::quest_type::TypeName;
+    use crate::server::quest_accept::{AcceptData, OverlaySource};
+
+    fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
+        QuestCond {
+            kind: TypeName::Known(kind),
+            params: params.to_vec(),
+            ..QuestCond::default()
+        }
+    }
+
+    fn sub(id: u32, main: u32, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
+        SubQuestRow {
+            id: QuestId(id),
+            main: MainQuestId(main),
+            order,
+            accept: Some(AcceptData {
+                cond_comb: Default::default(),
+                conds,
+                begin_exec: Vec::new(),
+                source: OverlaySource::FanSeed,
+            }),
+            ..SubQuestRow::default()
+        }
+    }
+
+    fn tables(subs: Vec<SubQuestRow>, chapters: Vec<ChapterRow>) -> QuestTables {
+        QuestTables::new(
+            Table::default(),
+            Table::from_rows("subs", subs).unwrap(),
+            Table::from_rows("chapters", chapters).unwrap(),
+            Table::default(),
+        )
+    }
+
+    #[test]
+    fn subs_of_lists_a_main_by_order() {
+        let tables = tables(
+            vec![
+                sub(35101, 351, 4, vec![]),
+                sub(35104, 351, 1, vec![]),
+                sub(35100, 351, 2, vec![]),
+                sub(35200, 352, 1, vec![]),
+            ],
+            vec![],
+        );
+
+        assert_eq!(
+            tables.subs_of(MainQuestId(351)),
+            [QuestId(35104), QuestId(35100), QuestId(35101)]
+        );
+        assert!(tables.subs_of(MainQuestId(999)).is_empty());
+    }
+
+    #[test]
+    fn post_quest_index_lists_quests_waiting_on_a_state_equal() {
+        let tables = tables(
+            vec![
+                sub(
+                    100,
+                    1,
+                    1,
+                    vec![cond(QuestCondType::PlayerLevelEqualGreater, &[1])],
+                ),
+                sub(101, 1, 2, vec![cond(QuestCondType::StateEqual, &[100, 3])]),
+                sub(
+                    102,
+                    1,
+                    3,
+                    vec![cond(QuestCondType::StateNotEqual, &[100, 2])],
+                ),
+                sub(103, 1, 4, vec![cond(QuestCondType::StateEqual, &[100])]),
+                sub(104, 1, 5, vec![cond(QuestCondType::StateEqual, &[999, 3])]),
+            ],
+            vec![],
+        );
+
+        assert_eq!(
+            tables.post_quests(QuestId(100)),
+            [QuestId(101), QuestId(102)]
+        );
+        assert!(tables.post_quests(QuestId(999)).is_empty());
+        assert_eq!(
+            tables.accept_candidates(QuestCondType::StateEqual, 100),
+            [QuestId(101), QuestId(103)]
+        );
+        assert_eq!(
+            tables.accept_candidates(QuestCondType::PlayerLevelEqualGreater, 1),
+            [QuestId(100)]
+        );
+    }
+
+    #[test]
+    fn chapters_are_found_by_their_begin_main_and_end_quest() {
+        let chapter = ChapterRow {
+            id: ChapterId(1001),
+            begin_quest_id: QuestId(35104),
+            end_quest_id: QuestId(35200),
+            need_player_level: 0,
+        };
+        let tables = tables(
+            vec![sub(35104, 351, 1, vec![]), sub(35200, 352, 1, vec![])],
+            vec![chapter],
+        );
+
+        assert_eq!(
+            tables.chapter_begun_by(MainQuestId(351)),
+            Some(ChapterId(1001))
+        );
+        assert_eq!(tables.chapter_begun_by(MainQuestId(352)), None);
+        assert_eq!(
+            tables.chapter_ended_by(QuestId(35200)),
+            Some(ChapterId(1001))
+        );
+        assert_eq!(tables.chapter_ended_by(QuestId(35104)), None);
+    }
+
+    #[test]
+    fn an_accept_row_attaches_to_its_sub_quest_and_a_repeat_fails() {
+        let row = |sub_id| QuestAcceptRow {
+            sub_id: QuestId(sub_id),
+            accept_cond_comb: Default::default(),
+            accept_cond: vec![cond(QuestCondType::StateEqual, &[1, 3])],
+            begin_exec: Vec::new(),
+            source: OverlaySource::FanSeed,
+        };
+        let mut subs = vec![SubQuestRow {
+            id: QuestId(2),
+            ..SubQuestRow::default()
+        }];
+
+        attach_accept(&mut subs, vec![row(2), row(3)]).unwrap();
+        assert_eq!(subs[0].accept.as_ref().unwrap().conds[0].params, [1, 3]);
+
+        let error = attach_accept(&mut subs, vec![row(2), row(2)]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Server/QuestAccept.json: row 1: duplicate key 2"
+        );
+    }
+}

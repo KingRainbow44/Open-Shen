@@ -5,13 +5,14 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AnimalEntity, Area, CountRange, DropEntry, Lang, NameKind, NameMatch, OpenStateCondType,
-    PackDir, PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind,
-    SpecialFurnitureType, WorldAreaType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
+    QuestContentType, ResourcePack, ResourcesConfig, ScenePointKind, SpecialFurnitureType,
+    TypeName, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
-    MainQuestId, MonsterId, NpcId, PointId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
-    Vec3,
+    AvatarId, ChapterId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId,
+    ItemType, MainQuestId, MonsterId, NpcId, PointId, QuestId, RewardId, SceneId, SceneType,
+    SkillDepotId, SkillId, Vec3,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -206,6 +207,46 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_weapon_rows(resources);
     assert_fixture_monster_rows(resources);
     assert_fixture_item_and_drop_rows(resources);
+    assert_fixture_quest_rows(resources);
+}
+
+fn assert_fixture_quest_rows(resources: &ResourcePack) {
+    let quest = resources.quest();
+    let main = quest.mains.get(MainQuestId(901)).unwrap();
+    assert_eq!(main.active_mode, PlayMode::Single);
+    assert_eq!(main.reward_id_list, [RewardId(900901)]);
+    assert_eq!(
+        quest.subs_of(MainQuestId(901)),
+        [QuestId(90101), QuestId(90102)]
+    );
+    let accept = quest
+        .subs
+        .get(QuestId(90101))
+        .unwrap()
+        .accept
+        .as_ref()
+        .unwrap();
+    assert_eq!(accept.source, OverlaySource::FanSeed);
+    assert_eq!(
+        quest.accept_candidates(QuestCondType::PlayerLevelEqualGreater, 1),
+        [QuestId(90101)]
+    );
+    assert_eq!(quest.post_quests(QuestId(90101)), [QuestId(90102)]);
+    assert_eq!(
+        quest.chapter_begun_by(MainQuestId(901)),
+        Some(ChapterId(9001))
+    );
+    assert_eq!(
+        quest.chapter_ended_by(QuestId(90102)),
+        Some(ChapterId(9001))
+    );
+    assert_eq!(quest.global_vars.get(9002).unwrap().default_value, 1);
+    let later = &quest.subs.get(QuestId(90201)).unwrap().finish_cond[0].kind;
+    assert_eq!(
+        later,
+        &TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into())
+    );
+    assert!(quest.subs.get(QuestId(90201)).unwrap().accept.is_none());
 }
 
 fn assert_fixture_monster_rows(resources: &ResourcePack) {
@@ -443,6 +484,18 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
 }
 
 #[test]
+fn a_pack_without_the_quest_accept_overlay_loads_quests_without_accept_data() {
+    let pack = TempPack::new("no-accept", &[("Server/QuestAccept.json", None)]);
+
+    let resources = pack.load_areas(&[Area::Quest]).unwrap();
+
+    let quest = resources.quest();
+    assert_eq!(quest.subs.len(), 3);
+    assert!(quest.subs.iter().all(|sub| sub.accept.is_none()));
+    assert!(quest.post_quests(QuestId(90101)).is_empty());
+}
+
+#[test]
 fn a_drop_id_in_both_overlays_fails_the_load() {
     let twice = r#"[{"id": 9000000, "randomType": 1, "dropVec": []}]"#;
     let pack = TempPack::new("drop-twice", &[("Server/DropSubTable.json", Some(twice))]);
@@ -669,6 +722,40 @@ fn the_real_pack_loads_without_errors() {
         Some("BinOutput/Quest/7022.json")
     );
     assert!(!scripts.is_empty());
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_quest_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Quest]).unwrap();
+
+    let quest = resources.quest();
+    assert_eq!(quest.mains.len(), 4543);
+    assert_eq!(quest.subs.len(), 34249);
+    assert_eq!(quest.chapters.len(), 436);
+    assert_eq!(quest.global_vars.len(), 1510);
+    assert_eq!(
+        quest.mains.get(MainQuestId(351)).unwrap().active_mode,
+        PlayMode::Single
+    );
+    assert_eq!(quest.subs_of(MainQuestId(351))[0], QuestId(35104));
+    let first = quest.subs.get(QuestId(35100)).unwrap();
+    assert!(first.is_rewind);
+    assert_eq!(
+        first.finish_cond[0].kind,
+        TypeName::Known(QuestContentType::FinishPlot)
+    );
+    assert_eq!(
+        quest.chapter_begun_by(MainQuestId(363)),
+        Some(ChapterId(1001))
+    );
+    assert_eq!(
+        quest.chapter_ended_by(QuestId(31101)),
+        Some(ChapterId(1001))
+    );
 }
 
 #[test]

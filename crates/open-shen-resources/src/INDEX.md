@@ -14,6 +14,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
   `DropTables`) with their loaders, which collect every error of the area.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
+- `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
+  `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
@@ -39,6 +41,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
+- `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
+  `activeMode` the 7.2 binout omits), `ChapterRow`, `QuestGlobalVarRow`, `QuestCond`,
+  `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
+  `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
+- `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
+  with its client code; `TypeName`, a known variant or the raw string.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
   `WorldLevelRow` keyed by world level.
@@ -74,12 +82,17 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
   `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`), file reads and listings that refuse paths leaving the pack root.
+- `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`, `post_quests`
+  (official `findPostQuestSet`), `chapter_begun_by`, `chapter_ended_by`.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, the `Server/ChestDrop.json` chest drop
   tag overlay by tag and `minLevel`, with `find` at the highest `minLevel` not above a level;
   optional, and a repeated tag and level or a tag not starting at level 1 fails the load.
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
+- `server/quest_accept.rs`: `AcceptData` and `OverlaySource`, the optional
+  `Server/QuestAccept.json` overlay of accept conds and begin execs; a repeated `subId` fails the
+  load.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json` and
   `Server/ReliquarySubStatWeight.json` overlays, written onto the main prop and affix rows; a
   weight for an id the excel lacks, or one id weighted twice, fails the load.

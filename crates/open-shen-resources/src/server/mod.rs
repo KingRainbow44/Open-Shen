@@ -1,4 +1,5 @@
 pub(crate) mod chest_drop;
 pub(crate) mod drop;
+pub(crate) mod quest_accept;
 pub(crate) mod reliquary_weight;
 pub(crate) mod vision;

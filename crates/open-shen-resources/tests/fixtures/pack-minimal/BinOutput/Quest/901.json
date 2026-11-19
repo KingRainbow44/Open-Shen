@@ -1,0 +1,7 @@
+{"id": 901, "subQuests": [
+  {"finishCond": [{"BGHPAKBEPND": "", "param": [90101, 0], "type": "QUEST_CONTENT_FINISH_PLOT"}],
+   "isRewind": true, "mainId": 901, "order": 1, "subId": 90101},
+  {"finishCond": [{"BGHPAKBEPND": "", "param": [9001, 0], "type": "QUEST_CONTENT_TRIGGER_FIRE"}],
+   "finishExec": [{"param": ["9001", "1"], "type": "QUEST_EXEC_SET_QUEST_GLOBAL_VAR"}],
+   "finishParent": true, "mainId": 901, "order": 2, "subId": 90102}
+]}
