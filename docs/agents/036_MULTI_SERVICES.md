@@ -589,7 +589,7 @@ message SendMailReq {
   uint32 to_uid = 1; open_shen.common.MailBody mail = 2;
   uint64 from_offline_op_seq = 3;      // 0: a plain send; else the 065 SendMail op it applies
 }
-// MAIL_FULL, PLAYER_NOT_EXIST, or SUCC
+// MAIL_FULL (MAIL_MAX_NUM), PLAYER_NOT_EXIST, or SUCC
 message SendMailRsp { int32 retcode = 1; uint32 mail_id = 2; bool duplicate = 3; }
 // partition 0; created_before_ms 0 is the send time (035 fills it in when the operator gives none)
 message SendGlobalMailReq {
@@ -670,6 +670,45 @@ instead of a write per player and applies the same filter:
   global delivery to the next of those.
 - `R.multi.{part}.mail.global.revoke` (partition 0) deletes it, and mailboxes that already hold a
   copy keep it, as an official mail already delivered stays.
+
+Mail slice shapes and picks (agent, from slice B):
+
+- One mail is `open_shen.common.MailBin`, in common because `store.proto` stores it and
+  transport's replies and `NewMailNotify` carry it: `{ id, MailBody body, sent_at_ms,
+  expire_at_ms, read, MailAttachmentState attachment, fixed64 claim_request, collect_state (the
+  client's MailCollectState), MailSource source, global_id }`; the star is `body.importance`.
+  `MailboxBin { next_id, global_cursor, repeated globals_above_cursor, applied_op_seq,
+  repeated MailBin mails }` is multi's.
+- `multi.proto`: `GetMailsReq { uid, created_ms }` to `{ retcode, mails }`;
+  `UpdateMailsReq { uid, created_ms, MailUpdateOp op, mail_ids }` to `{ retcode, mail_ids,
+  mails }` (the ids changed or deleted, and the changed mails as now stored);
+  `ClaimMailsReq { uid, created_ms, mail_ids }` to `{ retcode, claimed, seq, op }` (the highest
+  seq this claim settled and its op; `apply_through` fetches lower ones);
+  `NewMailNotify { uid, mails }`, `GlobalMailNotify { id }`, `GlobalMailChangedNotify { id }`.
+- "`MAIL_FULL`" is `Retcode::MAIL_MAX_NUM` (1302); the 7.2 retcodes have no `MAIL_FULL`.
+  `PLAYER_NOT_EXIST` (7002) comes from dbgate's `player.find` by uid, asked only when the mailbox
+  was never stored.
+- A `Claiming` mail is never removed by expiry or to make room, so a refused append can still
+  put it back.
+- Every mail is `NotCollectible` for now: the 7.2 `MailExcelConfigData` collectible flag is under
+  an unrecovered field name. The caps are the 7.2 `CONST_VALUE_MAIL_MAX_NUM` values (1000, 1000)
+  and template `expireDays` is not read, since multi loads no pack yet; a mail without
+  `expire_days` lives `mail.default_expire_days`.
+- A global mail whose window has not opened stays pending: `global_cursor` only passes settled
+  ids and `globals_above_cursor` holds the settled ones above it, so a newer mail delivered first
+  never makes the older one skip. Global ids are `max(highest seen + 1, unix seconds at send)`,
+  since revoke deletes the record and a reused id would be skipped.
+- The global list is loaded on first need and dropped on `mail.global.changed`, not loaded at
+  start; a failed load answers `Unavailable` and the next call retries.
+- A claim first resends the pending claims among its ids with their stored request ids, then
+  claims the rest under a fresh one. A claim is put back only on a definite "not appended":
+  `NO_SUCH_PLAYER`, `QUEUE_FULL`, an op over the broker's payload limit, or a `BadRequest` from
+  dbgate. Anything else keeps it `Claiming` for the retry task.
+- One mail service per process, shared by its partitions (slots are keyed by uid). Store
+  failures answer `Unavailable` when dbgate was unreachable, `Internal` otherwise. A plain send
+  and a global mail delivered during an update or claim push `NewMailNotify`; a list does not.
+- In-flight requests are dropped on shutdown, not drained: a claim cut short stays `Claiming`
+  in the store and the retry task settles it after the restart.
 
 ### Social service
 
