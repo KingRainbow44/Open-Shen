@@ -233,6 +233,8 @@ fn request_error(error: RequestError, size: usize, limit: usize) -> BackendError
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use crate::config::BackendConfig;
     use crate::identity::{Region, Scope, ServerId, ServiceKind};
 
@@ -369,7 +371,14 @@ mod tests {
             let backend = connect(&url, &scope).await;
             let last = Bytes::from_static(b"last words");
             backend.publish(&subject, last).await.unwrap();
+
+            let started = Instant::now();
             backend.close().await;
+            let took = started.elapsed();
+            assert!(
+                took < Duration::from_secs(2),
+                "close sat out its limit: {took:?}"
+            );
         });
         drop(sender);
 
