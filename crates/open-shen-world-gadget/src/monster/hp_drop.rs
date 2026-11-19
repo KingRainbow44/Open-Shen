@@ -52,12 +52,11 @@ pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged)
     ) else {
         return;
     };
-    let max = props.max_hp();
-    if max < f32::EPSILON {
+    if props.max_hp() < f32::EPSILON {
         return;
     }
     let kind = state.kind.code();
-    let new = (props.cur_hp() * FULL / max) as u32;
+    let new = percent(changed.ratio);
     let old = world
         .get::<LastHpPercent>(monster)
         .map_or(FULL as u32, |last| last.0);
@@ -80,6 +79,11 @@ pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged)
         world,
         GroupEvent::new(EventType::SpecificMonsterHpChange, target, evt),
     );
+}
+
+/// Official `cur * 100 / max`, truncated; the slack stops f32 `0.53` reading as 52.
+fn percent(ratio: f32) -> u32 {
+    (f64::from(ratio) * f64::from(FULL) + 1e-5) as u32
 }
 
 /// World-combat's `HpRatioChanged` subscriber.
@@ -186,24 +190,33 @@ mod tests {
     }
 
     fn hit(harness: &mut Harness, monster: Entity, damage: f32) {
+        hits(harness, monster, &[damage]);
+    }
+
+    /// One `CombatInvocationsNotify` with a hit for each of `damages`.
+    fn hits(harness: &mut Harness, monster: Entity, damages: &[f32]) {
         let player = harness.player(OWNER);
         let avatar = current_avatar(&harness.world, player).unwrap();
-        let attack = AttackResult {
-            attacker_id: harness.entity_id(avatar).raw(),
-            defense_id: harness.entity_id(monster).raw(),
-            damage,
-            ..AttackResult::default()
-        };
-        let entry = CombatInvokeEntry {
+        let (attacker_id, defense_id) = (
+            harness.entity_id(avatar).raw(),
+            harness.entity_id(monster).raw(),
+        );
+        let entry = |damage| CombatInvokeEntry {
             combat_data: CombatData::EvtBeingHit(EvtBeingHitInfo {
-                attack_result: Some(attack),
+                attack_result: Some(AttackResult {
+                    attacker_id,
+                    defense_id,
+                    damage,
+                    ..AttackResult::default()
+                }),
                 ..EvtBeingHitInfo::default()
             }),
             forward_type: ForwardType::TO_ALL,
             ..CombatInvokeEntry::default()
         };
+
         let hits = CombatInvocationsNotify {
-            invoke_list: vec![entry],
+            invoke_list: damages.iter().copied().map(entry).collect(),
             ..CombatInvocationsNotify::default()
         };
         harness.notify(OWNER, hits);
@@ -288,5 +301,41 @@ mod tests {
             harness.log(),
             ["7 hp 1 100 95 1", "7 hp 1 90 89 1", "7 hp 1 89 0 1"]
         );
+    }
+
+    #[test]
+    fn hits_batched_in_one_notify_each_raise_their_own_hp_change() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"hp\", \
+               event = EventType.EVENT_SPECIFIC_MONSTER_HP_CHANGE, source = \"1\", \
+               action = \"action_hp\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"hp\" }}, rand_weight = 100 }} }}\n\
+             function action_hp(context, evt) \
+               Record(context, \"hp \" .. evt.param2 .. \" \" .. evt.param3) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.log();
+
+        hits(&mut harness, monster, &[15.0, 10.0, 6.0]);
+
+        assert_eq!(harness.log(), ["7 hp 100 85", "7 hp 85 75", "7 hp 75 69"]);
+    }
+
+    #[test]
+    fn the_percent_matches_official_cur_times_100_over_max() {
+        for max in [100.0_f32, 37.0, 1000.0, 1234.0, 2563.0] {
+            for cur in (0..=max as u32).map(|cur| cur as f32) {
+                let official = (cur * FULL / max) as u32;
+                assert_eq!(percent(cur / max), official, "{cur} of {max}");
+            }
+        }
     }
 }
