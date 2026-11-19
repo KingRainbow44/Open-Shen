@@ -33,7 +33,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ReliquaryMainPropRow` and `ReliquaryAffixRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
-- `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `MonsterCurveRow`,
+- `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
+  `flat_props` (official base prop map order), `MonsterCurveRow`,
   `MonsterDescribeRow`, `MonsterAffixRow`, `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
 - `excel/npc.rs`: `NpcRow`, the id alone.
@@ -47,7 +48,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
   `reachable_items`, every item a drop can give.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
-  promote rows.
+  promote rows, `monster_base_props` from the monster curves.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main
     character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
   - [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on

@@ -29,6 +29,8 @@ pub struct AvatarRow {
     pub avatar_promote_reward_level_list: Vec<u32>,
     pub avatar_promote_reward_id_list: Vec<RewardId>,
     pub combat_config_hash: PathHash,
+    /// Stamina points regained per second; every 7.2 row says 25.
+    pub stamina_recover_speed: f32,
 }
 
 /// `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star.
@@ -272,6 +274,10 @@ mod tests {
         assert_eq!(row.weapon_type, WeaponType::Pole);
         assert_eq!(row.combat_config_hash, PathHash(17_000_000_000_000_000_001));
         assert_eq!(row.defense_base, 0.0);
+        assert_eq!(row.stamina_recover_speed, 0.0);
+        let row: AvatarRow =
+            serde_json::from_str(r#"{"id": 10000002, "staminaRecoverSpeed": 25.0}"#).unwrap();
+        assert_eq!(row.stamina_recover_speed, 25.0);
         assert_eq!(row.skill_depot_id, SkillDepotId(0));
         assert!(row.prop_grow_curves.is_empty());
 
