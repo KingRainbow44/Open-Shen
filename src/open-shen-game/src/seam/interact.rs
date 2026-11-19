@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{
-    ActionReason, Cost, check_cost, check_loose, classify, grant, pay,
+    ActionReason, Cost, check_cost, check_grant, check_loose, classify, grant, pay,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
@@ -59,7 +59,12 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     };
     let items = reward_items(world, player, &plan.reward)?;
     let reason = ActionReason::new(reward_reason(plan.kind));
-    check_loose(world, player, &items, reason)?;
+    // Official `GatherComp` checks strictly; chests take the loose world pickup check (human).
+    if plan.kind == InteractKind::Gather {
+        check_grant(world, player, &items, reason)?;
+    } else {
+        check_loose(world, player, &items, reason)?;
+    }
     if let Some(token) = token {
         pay(world, token);
     }
