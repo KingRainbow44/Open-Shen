@@ -351,7 +351,7 @@ for &index in &changed {
 REMAP.publish(::std::sync::Arc::new(REFLECT::LoadedSchema { set, cmd_ids }), &changed);
 Ok(())"#;
 
-/// The entry points over a runtime-loaded schema's cmd ids, falling back to the compiled tables.
+/// The entry points over a runtime-loaded schema's cmd ids, falling back to compiled pairs it left alone.
 const LOADED: &str = r#"/// Publishes a runtime-loaded schema; messages it numbers differently take the reflective path.
 pub fn install_schema(schema: RT::reflect::LoadedSchema) {
     let mut changed: ::std::vec::Vec<u32> = ::std::vec::Vec::new();
@@ -376,22 +376,33 @@ fn base_numbering() -> RT::reflect::Numbering<'static> {
     RT::reflect::Numbering { set: &BASE::DESCRIPTORS, entity_id_shift: ::core::option::Option::None, origin: 0 }
 }
 pub fn kind(cmd_id: RT::CmdId) -> ::core::option::Option<BASE::MessageKind> {
-    if let ::core::option::Option::Some(schema) = REMAP.current() && let ::core::option::Option::Some(index) = loaded_index(&schema, cmd_id) {
+    let ::core::option::Option::Some(schema) = REMAP.current() else {
+        return compiled_kind(cmd_id);
+    };
+    if let ::core::option::Option::Some(index) = loaded_index(&schema, cmd_id) {
         return loaded_kind(&schema, index);
     }
-    compiled_kind(cmd_id)
+    // A kind the loaded table gives another id no longer answers on its compiled one.
+    compiled_kind(cmd_id).filter(|&kind| loaded_entry(&schema, kind).is_none())
 }
 pub fn cmd_id(kind: BASE::MessageKind) -> ::core::option::Option<RT::CmdId> {
-    if let ::core::option::Option::Some(schema) = REMAP.current() && let ::core::option::Option::Some((_, cmd_id)) = loaded_entry(&schema, kind) {
+    let ::core::option::Option::Some(schema) = REMAP.current() else {
+        return compiled_cmd_id(kind);
+    };
+    if let ::core::option::Option::Some((_, cmd_id)) = loaded_entry(&schema, kind) {
         return ::core::option::Option::Some(RT::CmdId(cmd_id));
     }
-    compiled_cmd_id(kind)
+    // A compiled id the loaded table gives another kind is that kind's now.
+    compiled_cmd_id(kind).filter(|&cmd_id| loaded_index(&schema, cmd_id).is_none())
 }
 pub fn decode(cmd_id: RT::CmdId, body: &[u8]) -> ::core::result::Result<BASE::Packet, BASE::ProtoError> {
     let ::core::option::Option::Some(schema) = REMAP.current() else {
         return compiled_decode(cmd_id, body);
     };
     let ::core::option::Option::Some(index) = loaded_index(&schema, cmd_id) else {
+        if kind(cmd_id).is_none() {
+            return ::core::result::Result::Err(BASE::ProtoError::UnknownCmdId { version: NAME, cmd_id });
+        }
         return compiled_decode(cmd_id, body);
     };
     let ::core::option::Option::Some(kind) = loaded_kind(&schema, index) else {
@@ -415,6 +426,9 @@ pub fn encode(packet: &BASE::Packet, out: &mut ::std::vec::Vec<u8>) -> ::core::r
         return compiled_encode(packet, out);
     };
     let ::core::option::Option::Some((index, cmd_id)) = loaded_entry(&schema, packet.kind()) else {
+        if cmd_id(packet.kind()).is_none() {
+            return ::core::result::Result::Err(BASE::ProtoError::NotInVersion { version: NAME, message: packet.kind().name() });
+        }
         return compiled_encode(packet, out);
     };
     if compiled_cmd_id(packet.kind()).is_some() {

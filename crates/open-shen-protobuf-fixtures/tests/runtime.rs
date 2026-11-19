@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use open_shen_protobuf::CmdId;
 use open_shen_protobuf_compiler::DiagnosticKind;
 use open_shen_protobuf_compiler::runtime::{CompiledVersion, LoadError, load_version_schema};
-use open_shen_protobuf_fixtures::game::{EnterSceneDoneRsp, OnlyInV99Req, PingReq};
+use open_shen_protobuf_fixtures::game::{EnterSceneDoneRsp, OnlyInV99Req, PingReq, PingRsp};
 use open_shen_protobuf_fixtures::{
     DESCRIPTORS, MessageKind, Packet, ProtoError, SHARED_FILES, Version,
 };
@@ -204,6 +204,64 @@ fn installed_schema_keeps_compiled_numbers_for_a_command_it_omits() {
         encode(Version::V99, ping()),
         (CmdId(101), vec![0x20, 0x96, 0x01])
     );
+}
+
+#[test]
+fn installed_schema_moves_a_compiled_command_to_a_new_cmd_id_until_cleared() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "moved", |text| {
+        text.replace("(open_shen.cmd_id) = 101;", "(open_shen.cmd_id) = 150;")
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    assert_eq!(Version::V99.cmd_id(MessageKind::PingReq), Some(CmdId(150)));
+    assert_eq!(Version::V99.kind(CmdId(150)), Some(MessageKind::PingReq));
+    assert_eq!(Version::V99.kind(CmdId(101)), None);
+    assert_eq!(
+        encode(Version::V99, ping()),
+        (CmdId(150), vec![0x20, 0x96, 0x01])
+    );
+    let decoded = Version::V99.decode(CmdId(150), &[0x20, 0x96, 0x01]);
+    assert_eq!(decoded.unwrap(), ping().into());
+
+    Version::V99.clear_remaps();
+    assert_eq!(Version::V99.cmd_id(MessageKind::PingReq), Some(CmdId(101)));
+    assert_eq!(Version::V99.kind(CmdId(150)), None);
+    assert_eq!(encode(Version::V99, ping()).0, CmdId(101));
+}
+
+#[test]
+fn installed_cmd_table_hides_compiled_ids_it_moved_or_dropped() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "reassigned", |text| {
+        text.replace("  option (open_shen.cmd_id) = 102;\n", "")
+            .replace("(open_shen.cmd_id) = 104;", "(open_shen.cmd_id) = 102;")
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    assert_eq!(
+        Version::V99.kind(CmdId(102)),
+        Some(MessageKind::EnterSceneDoneRsp)
+    );
+    assert_eq!(Version::V99.kind(CmdId(104)), None);
+    assert!(matches!(
+        Version::V99.decode(CmdId(104), &[0x28, 0x01]),
+        Err(ProtoError::UnknownCmdId { .. })
+    ));
+    assert_eq!(Version::V99.cmd_id(MessageKind::PingRsp), None);
+    let mut out = Vec::new();
+    assert!(matches!(
+        Version::V99.encode(&PingRsp::default().into(), &mut out),
+        Err(ProtoError::NotInVersion { .. })
+    ));
+    let done = EnterSceneDoneRsp {
+        retcode: 1,
+        ..EnterSceneDoneRsp::default()
+    };
+    assert_eq!(
+        encode(Version::V99, done.clone()),
+        (CmdId(102), vec![0x28, 0x01])
+    );
+    let decoded = Version::V99.decode(CmdId(102), &[0x28, 0x01]).unwrap();
+    assert_eq!(decoded, done.into());
 }
 
 #[test]
