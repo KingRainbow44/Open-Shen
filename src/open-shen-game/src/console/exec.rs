@@ -1,14 +1,19 @@
 //! `exec`: one admin op on a player entity, handed to the crate that owns it.
 
-use open_shen_ecs::prelude::{Entity, PlayerUid, World};
-use open_shen_player_core::basic::props::{PlayerProp, PropOwner, set_prop};
-use open_shen_player_core::item::{ActionReason, check_grant, grant};
-use open_shen_proto::game::{ActionReasonType, GadgetBornType, MonsterBornType, VisionType};
+use open_shen_ecs::prelude::{Entity, PlayerUid, StaminaValue, World};
+use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop};
+use open_shen_player_core::item::{
+    ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
+};
+use open_shen_proto::game::{
+    ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
+};
 use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
     admin_op,
 };
 use open_shen_types::{GadgetId, ItemCount, MonsterId, Retcode, SceneId, Vec3};
+use open_shen_world_combat::{StaminaReason, change_stamina, set_temporary_stamina};
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
 };
@@ -35,8 +40,6 @@ pub enum ExecError {
     },
     #[error("no prop is called {0}")]
     UnknownProp(String),
-    #[error("{0} is not set through props")]
-    NotSettable(&'static str),
     #[error("op does not run on a game server")]
     WrongServer,
     /// `spawned` came before the failure and were despawned; `error` names the cause.
@@ -215,10 +218,7 @@ fn spawn_one(
 fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>, ExecError> {
     let prop =
         PlayerProp::from_name(&op.prop).ok_or_else(|| ExecError::UnknownProp(op.prop.clone()))?;
-    if !settable(prop) {
-        return Err(ExecError::NotSettable(prop.name()));
-    }
-    if let Some((min, max)) = prop.bounds()
+    if let Some((min, max)) = settable_bounds(prop)
         && !(min..=max).contains(&op.value)
     {
         return Err(ExecError::OutOfBounds {
@@ -227,14 +227,77 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
             max,
         });
     }
-    set_prop(world, player, prop, op.value);
 
-    Ok(vec![format!("set PROP_{} to {}", prop.name(), op.value)])
+    match prop.owner() {
+        PropOwner::Basic | PropOwner::Feature => set_prop(world, player, prop, op.value),
+        PropOwner::Currency => set_currency(world, player, prop, stored(op.value))?,
+        PropOwner::Stamina => set_stamina(world, player, prop, stored(op.value)),
+    }
+
+    let value = props::prop(world, player, prop);
+    Ok(vec![format!("set PROP_{} to {value}", prop.name())])
 }
 
-/// Currency props live in the bag and stamina in its component, so `set_prop` skips them.
-pub(super) fn settable(prop: PlayerProp) -> bool {
-    matches!(prop.owner(), PropOwner::Basic | PropOwner::Feature)
+/// Currency and stamina props are `u32` counts where the prop table names no bounds.
+fn settable_bounds(prop: PlayerProp) -> Option<(i64, i64)> {
+    match prop.owner() {
+        PropOwner::Currency | PropOwner::Stamina => {
+            Some(prop.bounds().unwrap_or((0, i64::from(u32::MAX))))
+        }
+        PropOwner::Basic | PropOwner::Feature => prop.bounds(),
+    }
+}
+
+fn stored(value: i64) -> u32 {
+    u32::try_from(value).expect("checked against `settable_bounds`")
+}
+
+/// Up through the GM grant, which repays a debt first, down through a payment; a debt prop is set.
+fn set_currency(
+    world: &mut World,
+    player: Entity,
+    prop: PlayerProp,
+    value: u32,
+) -> Result<(), ExecError> {
+    if let Some(currency) = Currency::from_debt_prop(prop) {
+        set_debt(world, player, currency, value);
+        return Ok(());
+    }
+    let currency = Currency::from_prop(prop).expect("a currency prop names a currency or a debt");
+    let item = currency.item_id();
+    let held = count(world, player, item);
+    let rejected = |retcode: ProtoRetcode| ExecError::Rejected(Retcode(retcode.0));
+
+    if value > held {
+        let items = [ItemCount {
+            item,
+            count: value - held,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        check_grant(world, player, &items, reason).map_err(rejected)?;
+        grant(world, player, &items, reason);
+    } else if value < held {
+        let cost = Cost(vec![ItemCount {
+            item,
+            count: held - value,
+        }]);
+        let token = check_cost(world, player, &cost, ActionReasonType::GM).map_err(rejected)?;
+        pay(world, token);
+    }
+
+    Ok(())
+}
+
+/// Persist stamina moves as official GM `STAMINA` does, under the limit; nothing caps temporary.
+fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) {
+    if prop == PlayerProp::CurTemporaryStamina {
+        set_temporary_stamina(world, player, StaminaValue(value));
+        return;
+    }
+    let held = props::prop(world, player, prop);
+    let delta = (i64::from(value) - held).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
+    let delta = i32::try_from(delta).expect("clamped to the i32 range");
+    change_stamina(world, player, delta, StaminaReason::Gm);
 }
 
 /// By canonical name only: on this game the name may be another command's alias.
@@ -263,8 +326,13 @@ impl From<ExecError> for AdminError {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
-    use open_shen_types::{ItemId, Uid};
+    use open_shen_ecs::prelude::{
+        GameData, Outbox, PlayerIndex, SignalQueue, Stamina, StaminaValue, WallClock, spawn_player,
+    };
+    use open_shen_player_core::basic::resin::ResinRules;
+    use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
+    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_world_combat::StaminaRecovery;
 
     use super::*;
     use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
@@ -384,19 +452,102 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_prop_another_crate_stores_is_not_settable() {
+    fn bag_world() -> (World, Entity) {
         let (mut world, player) = world();
-        let mora = op(admin_op::Op::SetProp(SetPropOp {
-            prop: "PLAYER_SCOIN".to_owned(),
-            value: 10,
-            ..SetPropOp::default()
-        }));
+        world.insert_resource(BagLimits::default());
+        world.insert_resource(LegendaryKeyLimit::default());
+        world.insert_resource(ResinRules::default());
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        (world, player)
+    }
 
-        assert_eq!(
-            exec(&mut world, player, &mora),
-            Err(ExecError::NotSettable("PLAYER_SCOIN"))
-        );
+    fn set_to(prop: &str, value: i64) -> AdminOp {
+        op(admin_op::Op::SetProp(SetPropOp {
+            prop: prop.to_owned(),
+            value,
+            ..SetPropOp::default()
+        }))
+    }
+
+    fn reply(line: &str) -> Result<Vec<String>, ExecError> {
+        Ok(vec![line.to_owned()])
+    }
+
+    #[test]
+    fn a_currency_prop_grants_or_pays_the_difference() {
+        let (mut world, player) = bag_world();
+
+        let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 500));
+        let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 200));
+
+        assert_eq!(raised, reply("set PROP_PLAYER_SCOIN to 500"));
+        assert_eq!(lowered, reply("set PROP_PLAYER_SCOIN to 200"));
+        let mora = open_shen_player_core::item::count(&world, player, ItemId(202));
+        assert_eq!(mora, 200);
+    }
+
+    #[test]
+    fn a_debt_prop_sets_the_debt_that_a_later_raise_repays_first() {
+        let (mut world, player) = bag_world();
+
+        let owed = exec(&mut world, player, &set_to("PLAYER_WAIT_SUB_SCOIN", 70));
+        let lowered = exec(&mut world, player, &set_to("PLAYER_SCOIN", 0));
+        let raised = exec(&mut world, player, &set_to("PLAYER_SCOIN", 100));
+
+        assert_eq!(owed, reply("set PROP_PLAYER_WAIT_SUB_SCOIN to 70"));
+        assert_eq!(lowered, reply("set PROP_PLAYER_SCOIN to 0"));
+        assert_eq!(raised, reply("set PROP_PLAYER_SCOIN to 30"));
+        let debt = props::prop(&world, player, PlayerProp::WaitSubScoin);
+        assert_eq!(debt, 0);
+    }
+
+    #[test]
+    fn a_currency_the_bag_or_the_wallet_refuses_is_rejected_unchanged() {
+        let (mut world, player) = bag_world();
+        exec(&mut world, player, &set_to("PLAYER_SCOIN", 50)).unwrap();
+        exec(&mut world, player, &set_to("PLAYER_WAIT_SUB_SCOIN", 5)).unwrap();
+
+        let in_debt = exec(&mut world, player, &set_to("PLAYER_SCOIN", 10));
+        let genesis = exec(&mut world, player, &set_to("PLAYER_MCOIN", 10));
+        let resin = exec(&mut world, player, &set_to("PLAYER_RESIN", 2001));
+
+        let short = Retcode(open_shen_proto::game::Retcode::SCOIN_NOT_ENOUGH.0);
+        assert_eq!(in_debt, Err(ExecError::Rejected(short)));
+        assert_eq!(genesis, Err(ExecError::Rejected(Retcode::FAIL)));
+        let bound = ExecError::OutOfBounds {
+            what: "PLAYER_RESIN",
+            min: 0,
+            max: 2000,
+        };
+        assert_eq!(resin, Err(bound));
+        let mora = open_shen_player_core::item::count(&world, player, ItemId(202));
+        assert_eq!(mora, 50);
+    }
+
+    #[test]
+    fn persist_stamina_moves_under_its_limit_and_temporary_is_written_as_given() {
+        let (mut world, player) = bag_world();
+        let stamina = Stamina {
+            cur_persist: StaminaValue(5_000),
+            cur_temporary: StaminaValue(0),
+        };
+        let recovery = StaminaRecovery {
+            limit: StaminaValue(10_000),
+            ..StaminaRecovery::default()
+        };
+        world.entity_mut(player).insert((stamina, recovery));
+
+        let lowered = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 3_000));
+        let capped = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 12_000));
+        let temporary = exec(&mut world, player, &set_to("CUR_TEMPORARY_STAMINA", 300));
+
+        assert_eq!(lowered, reply("set PROP_CUR_PERSIST_STAMINA to 3000"));
+        assert_eq!(capped, reply("set PROP_CUR_PERSIST_STAMINA to 10000"));
+        assert_eq!(temporary, reply("set PROP_CUR_TEMPORARY_STAMINA to 300"));
+        let stamina = *world.get::<Stamina>(player).unwrap();
+        assert_eq!(stamina.cur_persist, StaminaValue(10_000));
     }
 
     #[test]
