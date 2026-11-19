@@ -44,8 +44,8 @@ pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen,
-    PropGrowCurve, ProudSkillRow, QualityType,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, CurveInfo,
+    InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType,
 };
 pub use excel::dungeon::DungeonChallengeRow;
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};

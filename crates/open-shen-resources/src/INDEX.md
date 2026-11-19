@@ -55,7 +55,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
-  level caps), costume, proud skill and talent rows; `QualityType`, `InherentProudSkillOpen`,
+  level caps), costume, proud skill, talent and 7.2 trace effect rows; `QualityType`, `InherentProudSkillOpen`,
   `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.

@@ -1351,6 +1351,9 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         extra_level: 3,
     };
     assert_eq!(third, [extra]);
+    assert_eq!(avatar.trace_effects.len(), 25);
+    let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
+    assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar
         .skill_depots
         .iter()

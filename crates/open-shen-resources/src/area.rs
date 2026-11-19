@@ -15,7 +15,8 @@ use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, ProudSkillRow,
+    QualityType,
 };
 use crate::excel::dungeon::DungeonChallengeRow;
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
@@ -113,6 +114,7 @@ const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelCon
 const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
 const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
+const AVATAR_TRACE_EFFECT_EXCEL: &str = "ExcelBinOutput/AvatarTraceEffectExcelConfigData.json";
 const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
@@ -183,6 +185,7 @@ pub struct AvatarTables {
     /// Keyed by level.
     pub levels: Table<AvatarLevelRow>,
     pub open_configs: OpenConfigTable,
+    pub trace_effects: Table<AvatarTraceEffectRow>,
 }
 
 #[derive(Debug, Default)]
@@ -434,6 +437,7 @@ impl AvatarTables {
                 load.errors.append(&mut errors);
                 OpenConfigTable::default()
             }),
+            trace_effects: load.read_table(AVATAR_TRACE_EFFECT_EXCEL),
         };
         load.finish(tables)
     }
@@ -456,6 +460,7 @@ impl AvatarTables {
             self.talents.len(),
             self.levels.len(),
             self.open_configs.len(),
+            self.trace_effects.len(),
         ]
     }
 }

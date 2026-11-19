@@ -181,6 +181,14 @@ pub struct AvatarCostumeRow {
     pub is_default: bool,
 }
 
+/// A 7.2 trace effect; its id is the `itemId` that unlocks it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarTraceEffectRow {
+    pub item_id: ItemId,
+    pub avatar_id: AvatarId,
+}
+
 /// One level of a proud skill group; the official map is keyed by `proudSkillId`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -264,6 +272,13 @@ impl Row for AvatarCostumeRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.skin_id
+    }
+}
+
+impl Row for AvatarTraceEffectRow {
+    type Key = ItemId;
+    fn key(&self) -> ItemId {
+        self.item_id
     }
 }
 
