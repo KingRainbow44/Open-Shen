@@ -16,7 +16,7 @@ worktops and the group save part.
   record that outranks script and saved state, and the opened chest cleanup once its group
   unloads.
   - [ ] **In-game:** open a common chest; it plays the open animation and its items reach the
-    bag. Blocked until 017's drop tables and 032's `GadgetInteractReq` handler exist.
+    bag. Needs a pack with the drop overlay seeded; a chest with only a `drop_tag` still refuses.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
   - [ ] **In-game:** open a chest whose group a script then refreshes keeping chest records
@@ -38,9 +38,8 @@ worktops and the group save part.
     and vanish once out of range.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, the gather check and pick, and the
   respawn timer.
-  - [ ] **In-game:** pick a Windwheel Aster; it disappears and a script watching
-    `ANY_GADGET_DIE` reacts. Item delivery is blocked until 017's material rows and 032's handler
-    exist.
+  - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
+    script watching `ANY_GADGET_DIE` reacts.
   - [ ] **In-game:** pick a plant, wait past `respawn_after` and return to its group; the plant
     is back within `check_every` (60 s) of the group loading, not at once.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
