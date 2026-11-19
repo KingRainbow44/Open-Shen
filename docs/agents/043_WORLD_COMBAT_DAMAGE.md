@@ -1008,3 +1008,8 @@ None.
   through the game seam. Still not built: `CreatureBuffComp`, the `AddServerBuff` and
   `DelServerBuff` intent executors (nothing requests them), 044's `META_MODIFIER_CHANGE` call to
   `record_modifier_added`, the login `AvatarInfo` satiation props and `FullSatiationEvent`.
+- [11-19-2026] (07:18:32) Server buff review fixes: a leave scene team buff now leaves every
+  avatar's copy (041 takes the avatars off the field before `LeftScene`), the pending modifier set
+  is saved and restored as official `onadded_avatars_list` (field 3 of `ServerBuffBin`), a loaded
+  satiation decays from the first scene entry as official `Avatar::init` and is saved refreshed,
+  and the combat state is encoded again on every snapshot while a buff or satiation time runs.
