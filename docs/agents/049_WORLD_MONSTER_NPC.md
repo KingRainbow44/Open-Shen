@@ -362,9 +362,11 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
 2. Clear `MonsterAlert`.
 3. Drop owners: `engaged_players`, or the killer alone when the list is empty, or the world owner
    when there is no killer (agent). Emit `MonsterDied` (below): quest, watcher and the drop route
-   (official sends the kill events, then `Monster::dropDie`). The seam route rolls `drop_id`, else
-   `drop_tag` through the overlay monster mapping (018's `Server/MonsterDropTag`), else
-   `kill_drop`, splits it (048 `split_drops`, built) and spawns world drops at the death position
+   (official sends the kill events, then `Monster::dropDie`). The seam route rolls the script
+   drop, official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the
+   `drop_tag` row of 018's `Server/MonsterDropTag` at the monster's level (`dropId`, rolled
+   `dropCount` times), else none; then the excel `kill_drop` on top, as official rolls both. It
+   splits each (048 `split_drops`, built) and spawns world drops at the death position
    (048 `drop_origin` gives every monster `MONSTER_DIE`; once 042's `Life` exists it must read
    `Life.state == Alive` for `MONSTER_HIT`, else an HP-threshold drop sets `origin.born` itself;
    `spawn_world_drops` one owner at a time) for the
@@ -517,9 +519,10 @@ is not saved (an unloaded group respawns living monsters at full HP, as official
 
 Published (mechanism 1), types in this crate:
 
-- `MonsterDied { scene: Entity, pos: Vec3, killer: Option<Uid>, monster_id, group_id,
-  config_id, drop: Option<DropId>, drop_tag: Option<Arc<str>>, owners: Vec<Uid>, kind:
-  MonsterKind }` (M2 without `drop` and `drop_tag`, which M3 adds with the drop route): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
+- `MonsterDied { scene: Entity, entity_id, pos: Vec3, rot: Vec3, killer: Option<Uid>,
+  monster_id, group_id, config_id, owners: Vec<Uid>, kind: MonsterKind, drop: Option<DropId>,
+  drop_tag: Option<String>, level: u32, kill_drop: Option<DropId> }` (M2 without `drop`, `drop_tag` and
+  `level`, which M3 adds with the drop route; `drop_tag` is read at `level` only without `drop`): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
   `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
   This is the kill event 059 calls `KillMonster`; there is no event of that name.
 - `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
@@ -556,8 +559,11 @@ Present in animegamedata2 at 7.2:
   `CaptureExcelConfigData` (151, partly obfuscated), `EnvAnimalGatherExcelConfigData` (64),
   `EnvAnimalWeightExcelConfigData` (15).
 - `BinOutput/Monster` configs through 018's path index (abilities, AI config).
-- Overlay (018's tables): `Server/MonsterDropTag` and `Server/DropTable` (AstaPS-Resource seeds
-  from `MonsterMapping` and `DropTableExcelConfigData`, fan-made) for `drop_tag`. Blocked without
+- Overlay (018's tables): `Server/MonsterDropTag` by `dropTag` and `minLevel` (official
+  `findMonsterDropConfig`, the same shape as `ChestDrop`; seeded from AstaPS
+  `src/main/resources/defaults/data/MonsterDrop.json`, fan-made, whose 46 tags cover every 7.2
+  script tag) and `Server/DropTable` for `drop_tag`. Not used: AstaPS-Resource
+  `MonsterMapping`, which names configs, not tags. Blocked without
   them: monster drops by tag. `Server/WorldSpawns` (018; seed from Grasscutter's `Spawns.json`
   and `GadgetSpawns.json`, fan-made): read only with `world_spawns` on.
 - Blocked: scene env animal zones beyond the 7.1-era set (see the env animal section); capture
@@ -830,3 +836,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `LifeStateChangeNotify` dead before it leaves; `SceneMonsterInfo` sends the script's
   `ai_config_id` (7.2 sets it only in the monster pool) and `level_route_id` 0, which nothing in
   official 3.4 sets. Tests seen failing first; in-game checks on the index, not run.
+- [11-19-2026] (04:44:35) Drop tags on `feat/world-combat-gadget-hp-drop-tags`: `Monster` keeps the
+  script `drop_tag`; `MonsterDied` carries it with the monster's level. The seam resolves `drop_id`
+  once, else the tag's `Server/MonsterDropTag` row at that level with its `dropCount`, as official
+  `findDropIdCountByFallbackDropIdOrDropTag`, then the excel `kill_drop_id` on top. The poly-drop
+  overload (`getCurrentMonsterDropTag` through `MonsterRelationship`) is not built. Each owner's
+  roll now takes `check_loose` first. Pack overlay seeded with 1,150 rows over 46 tags.

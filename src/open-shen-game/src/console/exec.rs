@@ -205,6 +205,7 @@ fn spawn_one(
                 interact: Interactable::Enabled,
                 owner: None,
                 script: None,
+                level: op.level,
             };
             spawn_gadget(world, gadget)
         }

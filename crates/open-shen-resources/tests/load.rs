@@ -218,7 +218,23 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_weapon_rows(resources);
     assert_fixture_monster_rows(resources);
     assert_fixture_item_and_drop_rows(resources);
+    assert_fixture_gadget_rows(resources);
     assert_fixture_quest_rows(resources);
+}
+
+fn assert_fixture_gadget_rows(resources: &ResourcePack) {
+    let gadget = resources.gadget();
+    let leaves = gadget.gadgets.get(GadgetId(70220001)).unwrap();
+    assert_eq!(leaves.json_name, "Fixture_Leaves");
+    let prop = gadget.props.get(GadgetId(70220001)).unwrap();
+    assert_eq!((prop.hp, prop.attack, prop.defense), (100.0, 0.0, 500.0));
+    assert_eq!(gadget.curves.len(), 2);
+    let hp = gadget.curves.get(2).unwrap().info("GROW_CURVE_HP").unwrap();
+    assert_eq!((hp.arith.as_str(), hp.value), ("ARITH_MULTI", 3.0));
+    assert_eq!(gadget.configs.len(), 2);
+    let chest = gadget.configs.property("Fixture_Chest").unwrap();
+    assert!(chest.is_lock_hp && chest.hp == 99999.0);
+    assert!(gadget.configs.property("Fixture_Plain").is_none());
 }
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
@@ -375,6 +391,15 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     let at_level_6 = chest_drops.find("puzzle low", 6).unwrap();
     assert_eq!(
         (at_level_6.drop_id, at_level_6.drop_count),
+        (DropId(9000100), 2)
+    );
+    let monster_tags = &resources.drops().monster_drop_tags;
+    assert_eq!(monster_tags.len(), 2);
+    let at_level_4 = monster_tags.find("hilichurl", 4).unwrap();
+    assert_eq!(at_level_4.drop_id, DropId(9000000));
+    let at_level_90 = monster_tags.find("hilichurl", 90).unwrap();
+    assert_eq!(
+        (at_level_90.drop_id, at_level_90.drop_count),
         (DropId(9000100), 2)
     );
 }
@@ -567,7 +592,8 @@ fn a_pack_without_scene_routes_loads_them_empty() {
 #[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     let monster = "BinOutput/Monster/ConfigMonster_Fixture.json";
-    let pack = TempPack::new("no-ability", &[(monster, None)]);
+    let gadget = "BinOutput/Gadget/ConfigGadget_Fixture.json";
+    let pack = TempPack::new("no-ability", &[(monster, None), (gadget, None)]);
 
     let resources = pack.load_areas(&[Area::Ability]).unwrap();
 
@@ -697,6 +723,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
             ("Server/DropTable.json", None),
             ("Server/DropSubTable.json", None),
             ("Server/ChestDrop.json", None),
+            ("Server/MonsterDropTag.json", None),
         ],
     );
 
@@ -705,6 +732,20 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
     assert!(resources.drops().drops.is_empty());
     assert!(resources.drops().chest_drops.is_empty());
     assert!(resources.drops().chest_drop_fixes.is_empty());
+    assert!(resources.drops().monster_drop_tags.is_empty());
+}
+
+#[test]
+fn a_pack_without_gadget_configs_loads_them_empty() {
+    let pack = TempPack::new(
+        "no-gadget-configs",
+        &[("BinOutput/Gadget/ConfigGadget_Fixture.json", None)],
+    );
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    assert!(resources.gadget().configs.is_empty());
+    assert_eq!(resources.gadget().props.len(), 1);
 }
 
 #[test]
@@ -1335,6 +1376,24 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         gadget.interacts.get(1).unwrap().action_list[0].param,
         [201, 0]
     );
+    assert_eq!(gadget.props.len(), 327);
+    let leaves = gadget.props.get(GadgetId(70220001)).unwrap();
+    assert_eq!(
+        (leaves.hp, leaves.hp_curve.as_str()),
+        (1358.4, "GROW_CURVE_HP")
+    );
+    assert_eq!(gadget.curves.len(), 200);
+    let level_1 = gadget.curves.get(1).unwrap().info("GROW_CURVE_HP").unwrap();
+    assert_eq!(
+        (level_1.arith.as_str(), level_1.value),
+        ("ARITH_MULTI", 5.367859)
+    );
+    assert_eq!(gadget.configs.len(), 12396);
+    let ore = gadget.gadgets.get(GadgetId(70520001)).unwrap();
+    assert_eq!(ore.json_name, "SceneObj_Gather_Default_Ore");
+    let ore = gadget.configs.property(&ore.json_name).unwrap();
+    assert_eq!(ore.hp, 99999.0);
+    assert!(!ore.is_lock_hp && !ore.use_creator_property);
 }
 
 #[test]
@@ -1820,6 +1879,13 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
     assert!(drops.drops.get(puzzle.drop_id).is_some());
     assert!(drops.chest_drop_fixes.is_empty());
+    assert_eq!(drops.monster_drop_tags.len(), 1150);
+    let hilichurl = drops.monster_drop_tags.find("丘丘人", 1).unwrap();
+    assert_eq!(
+        (hilichurl.drop_id, hilichurl.drop_count),
+        (DropId(304000000), 1)
+    );
+    assert!(drops.drops.get(hilichurl.drop_id).is_some());
 }
 
 #[test]

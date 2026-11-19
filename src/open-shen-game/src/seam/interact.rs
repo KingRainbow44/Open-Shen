@@ -166,7 +166,7 @@ fn land(
 }
 
 /// A ground or shown line `classify` refuses skips the check: pickup refuses it, `grant` drops it.
-fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCount> {
+pub(super) fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCount> {
     drops
         .iter()
         .filter(|drop| drop.landing == Landing::Bag || classify(data, drop.item.item).is_some())

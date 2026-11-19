@@ -18,6 +18,45 @@ pub struct GadgetRow {
     pub has_move: bool,
 }
 
+/// A base of 0 gets no prop; each curve is a `GadgetCurveExcelConfigData` type name.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GadgetPropRow {
+    pub id: GadgetId,
+    pub hp: f32,
+    pub hp_curve: String,
+    pub attack: f32,
+    pub attack_curve: String,
+    pub defense: f32,
+    pub defense_curve: String,
+}
+
+/// One level of every gadget grow curve.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GadgetCurveRow {
+    pub level: u32,
+    pub curve_infos: Vec<GadgetCurveInfo>,
+}
+
+/// `{"type": "GROW_CURVE_HP", "arith": "ARITH_MULTI", "value": 5.367859}`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GadgetCurveInfo {
+    #[serde(rename = "type")]
+    pub grow_curve: String,
+    pub arith: String,
+    pub value: f32,
+}
+
+impl GadgetCurveRow {
+    pub fn info(&self, grow_curve: &str) -> Option<&GadgetCurveInfo> {
+        self.curve_infos
+            .iter()
+            .find(|info| info.grow_curve == grow_curve)
+    }
+}
+
 /// Keyed by `pointType`, the key official `findGatherExcelConfig` looks up.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -87,6 +126,20 @@ impl Row for GadgetRow {
     }
 }
 
+impl Row for GadgetPropRow {
+    type Key = GadgetId;
+    fn key(&self) -> GadgetId {
+        self.id
+    }
+}
+
+impl Row for GadgetCurveRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.level
+    }
+}
+
 impl Row for GatherRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -116,10 +169,49 @@ mod tests {
         assert_eq!(rows[0].id, GadgetId(70210101));
         assert_eq!(rows[0].gadget_type, "Chest");
         assert_eq!(rows[0].vision_level, "VISION_LEVEL_LITTLE_REMOTE");
+        assert_eq!(rows[0].json_name, "SceneObj_Chest_Default_Lv1");
         assert_eq!(
             (rows[1].gadget_type.as_str(), rows[1].vision_level.as_str()),
             ("", "")
         );
+        assert_eq!(rows[1].json_name, "");
+    }
+
+    #[test]
+    fn a_gadget_prop_row_reads_its_bases_and_curves() {
+        let rows: Vec<GadgetPropRow> = serde_json::from_str(
+            r#"[{"attack": 12.56, "attackCurve": "GROW_CURVE_ATTACK", "defense": 500.0,
+                 "defenseCurve": "GROW_CURVE_DEFENSE", "hp": 1358.4,
+                 "hpCurve": "GROW_CURVE_HP", "id": 70220001}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.key(), GadgetId(70220001));
+        assert_eq!((row.hp, row.hp_curve.as_str()), (1358.4, "GROW_CURVE_HP"));
+        assert_eq!(
+            (row.attack, row.attack_curve.as_str()),
+            (12.56, "GROW_CURVE_ATTACK")
+        );
+        assert_eq!(
+            (row.defense, row.defense_curve.as_str()),
+            (500.0, "GROW_CURVE_DEFENSE")
+        );
+    }
+
+    #[test]
+    fn a_gadget_curve_row_finds_a_curve_by_its_type() {
+        let rows: Vec<GadgetCurveRow> = serde_json::from_str(
+            r#"[{"curveInfos": [{"arith": "ARITH_MULTI", "type": "GROW_CURVE_HP", "value": 5.367859},
+                                {"arith": "ARITH_ADD", "type": "GROW_CURVE_ATTACK", "value": 2.0}],
+                 "level": 1}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.key(), 1);
+        let hp = row.info("GROW_CURVE_HP").unwrap();
+        assert_eq!((hp.arith.as_str(), hp.value), ("ARITH_MULTI", 5.367859));
+        assert_eq!(row.info("GROW_CURVE_ATTACK").unwrap().arith, "ARITH_ADD");
+        assert!(row.info("GROW_CURVE_DEFENSE").is_none());
     }
 
     #[test]

@@ -96,10 +96,15 @@ and info hooks, and the moderation callout.
     and the response carries retcode 0 (its heal is 0 HP).
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
-  the script `drop_id` then the excel `kill_drop_id`, each rolled with `drop::roll` at the
-  owner's level, split, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the
-  rest landed by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber,
-  official `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`.
+  the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
+  level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with `drop::roll` at
+  the owner's level, split, refused whole by a failed `check_loose`, bag lines granted under
+  `MONSTER_DIE` with `flush_item_notifies`, the rest landed by `spawn_world_drops` around the
+  monster. The `MonsterHpDropped` subscriber, official `dropChangeHp`: the same per owner, under
+  `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script
+  `drop_id` once at each owner's level under `GADGET_DIE`, the same way.
+  - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
+    Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
     around where it died, picking the Mora and masks adds them to the bag, and picking the
     particles fills the burst bars.

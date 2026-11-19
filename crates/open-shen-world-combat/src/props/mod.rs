@@ -1,6 +1,7 @@
 //! Fight property storage: the summed source layers, derived values and current values.
 
 pub mod formula;
+pub mod gadget;
 pub mod init;
 pub mod notify;
 pub mod recalc;

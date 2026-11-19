@@ -49,6 +49,8 @@ pub enum GroupError {
     },
     #[error("group {group} has no config {config}")]
     NoSuchConfig { group: GroupId, config: ConfigId },
+    #[error("group {group} config {config} is a dead one-off")]
+    OneoffDead { group: GroupId, config: ConfigId },
     #[error("{0:?} is not a group entity")]
     NotAGroup(Entity),
     #[error(transparent)]

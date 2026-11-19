@@ -1,0 +1,3 @@
+[
+  { "id": 70220001, "hp": 100.0, "hpCurve": "GROW_CURVE_HP", "attack": 0.0, "attackCurve": "GROW_CURVE_ATTACK", "defense": 500.0, "defenseCurve": "GROW_CURVE_DEFENSE" }
+]

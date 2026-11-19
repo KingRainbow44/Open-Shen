@@ -1,0 +1,5 @@
+{
+  "Fixture_Chest": { "combat": { "property": { "hp": 99999.0, "isLockHP": true } }, "hasModel": true },
+  "Fixture_Ore": { "combat": { "property": { "hp": 99999.0, "weight": 50.0 } } },
+  "Fixture_Plain": { "hasModel": true }
+}

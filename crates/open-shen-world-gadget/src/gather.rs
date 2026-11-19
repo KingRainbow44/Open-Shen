@@ -133,7 +133,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
     }
     leave_dead(world, gadget);
     if let Some(from) = from {
-        report_death(world, gadget, from, source_eid);
+        report_death(world, gadget, from, source_eid, None);
         let evt = ScriptEvent {
             param1: from.config_id.0.into(),
             source_eid,

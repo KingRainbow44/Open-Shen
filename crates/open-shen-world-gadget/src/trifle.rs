@@ -528,6 +528,7 @@ mod tests {
             special_name_id: 0,
             ai_config_id: 0,
             drop: None,
+            drop_tag: None,
             weapons: Vec::new(),
         };
         let in_scene = InScene {

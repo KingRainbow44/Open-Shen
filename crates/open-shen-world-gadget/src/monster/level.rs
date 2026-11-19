@@ -1,4 +1,4 @@
-//! The monster spawn level, as official `Group::getAdjustedLevel`.
+//! The monster and gadget spawn level, as official `Group::getAdjustedLevel`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_world_combat::adjust_monster_level;

@@ -502,7 +502,9 @@ pub fn refresh_mp_props(world: &mut World, monster: Entity, mp: MpScale);
 pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u32) -> u32;
 
 pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, level: u32);
-struct GadgetCombat { hp: f32, attack: f32, defense: f32, lock_hp: bool, invincible: bool }
+/// Pure: what official `Gadget::assignProp` gives the gadget at `level`.
+pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> GadgetCombat;
+pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pub invincible: bool }
 ```
 
 - Avatar: the saved `AvatarCombatState` (below) restores `cur_hp`, energy and life after the first
@@ -526,9 +528,27 @@ struct GadgetCombat { hp: f32, attack: f32, defense: f32, lock_hp: bool, invinci
   through `Group::refreshMonsterMpProp`): it swaps the `PropSource::Extra` percents for the new
   count, recalculates, keeps the HP ratio (`cur_hp = max_hp * old_ratio`, 1 if that is below
   1e-7) and sends `MAX_HP`, `CUR_ATTACK` and `CUR_HP` in `EntityFightPropUpdateNotify`.
-- Gadget: only gadgets whose config (found through the row's `jsonName`) has a `combat` block
-  get props, read into `GadgetCombat` with HP scaled by `GadgetCurveExcelConfigData` at `level`;
-  others get no `FightProps` and `change_hp` reports `NotACreature`.
+- Gadget (official 3.4 `Gadget::assignProp`, corrected from this plan's first text, which read
+  every gadget's HP from its config): a `GadgetPropExcelConfigData` row by gadget id gives each
+  of `BASE_HP`, `BASE_ATTACK` and `BASE_DEFENSE` whose base is not 0 as the base times (or plus,
+  for `ARITH_ADD`) its `GadgetCurveExcelConfigData` curve at `level`. A gadget with no such row
+  reads its config's `combat.property` (the config named by the row's `jsonName` in
+  `BinOutput/Gadget`): without `useCreatorProperty` the flat `hp`, `attack` and `defense`, none
+  when all three are 0. Every gadget with a config takes `isLockHP` and `isInvincible` into its
+  `HpGuards` piles. With `base` empty the gadget gets no `FightProps` and `change_hp` reports
+  `NotACreature`; otherwise it gets `PropSource::Base`, `FightProps` at full HP, `CreatureLevel`
+  and `HpGuards`, and `Life` alive only when its HP is at least 0.01 (official `Gadget::init`).
+  The level is the caller's: a group gadget's script `level` lifted by the owner's world level
+  through 049's `group_spawn_level` (official `Group::createGadget` passes the script level plus
+  the group's and scene's revise levels to `getAdjustedLevel`, as for monsters; neither revise
+  level is kept),
+  a console spawn's level. Not built: a creator's props
+  (`useCreatorProperty` or a gadget with neither row nor property, which official copies from
+  its owner, and the obfuscated `useCreatorPropertyPartly`) and the Mechanicus attack and
+  mastery dynamic values, so those gadgets get no props. Agent: a prop row whose curve has no
+  row at `level` gives no props with a warning, where official refuses to create the gadget. With
+  the world level adjustment that is in practice level 0: a level-less gadget (574 lines of the
+  7.1-era scripts) at world level 0, in a dungeon or in a group that ignores the world level.
 
 ### Persistence of avatar combat state (`persist.rs`)
 
@@ -634,7 +654,8 @@ Handled: `SceneAvatarStaminaStepReq` (stamina.rs) and the `ENTITY_MOVE` combat i
 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData` | `init_monster_props`; this plan adds the flat prop fields to `MonsterRow` | present |
 | `GadgetCurveExcelConfigData` | gadget HP by level for combat gadgets | present (200 rows) |
 | `ConstValueExcelConfigData` | energy ratios, stamina costs, die invincible | present (1,027 rows) |
-| `BinOutput/Gadget` combat block | `GadgetCombat` (hp, lock HP, invincible) | present |
+| `GadgetPropExcelConfigData` | gadget base HP, attack, defense and their curves | present (327 rows) |
+| `BinOutput/Gadget` combat block | `GadgetCombat` (flat props, lock HP, invincible) | present (15,805 configs) |
 | `MonsterMultiPlayerExcelConfigData` | co-op HP and ATK percents | present (5 rows) |
 | `WorldLevelExcelConfigData` | `adjust_monster_level` | present |
 
@@ -692,7 +713,10 @@ Unit tests:
   `a_two_player_monster_gets_the_first_mp_percent_column`,
   `refresh_mp_props_rescales_and_keeps_the_hp_ratio`,
   `refresh_mp_props_ignores_a_monster_without_an_mp_row`,
-  `a_gadget_without_a_combat_block_gets_no_props`.
+  `a_gadget_without_a_combat_block_gets_no_props`, `a_prop_row_scales_each_base_by_its_curve`,
+  `a_config_property_gives_flat_props`, `a_creator_property_gadget_gets_no_props`,
+  `a_prop_row_without_a_curve_at_the_level_gives_no_props`,
+  `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`.
 - `persist.rs`: `avatar_combat_state_round_trips_hp_energy_and_life`,
   `avatars_are_saved_in_ascending_guid_order`, `stamina_round_trips_both_values`.
 
@@ -777,11 +801,11 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `props/notify.rs`: diff tests, then `diff`, `send_diff`, `fight_prop_pairs`.
 - [x] `guard.rs` and `hp.rs`: tests, then `change_hp`, `heal`, `set_hp_ratio`.
 - [x] `life.rs`: tests, then the state machine.
-- [ ] 017 additions: `ConstValueRow`, `GadgetCurveRow`, monster flat props; accessor tests.
+- [x] 017 additions: `ConstValueRow`, `GadgetCurveRow`, monster flat props; accessor tests.
 - [x] `energy.rs`: formula tests, then `add_energy`, `clear_energy`.
 - [x] `stamina.rs`: tests, then `StaminaRecovery`, `change_stamina`, `drain_stamina`, the limit
   clamp; the `world-combat/stamina` part in `persist.rs`.
-- [ ] `props/init.rs`: tests, then the init functions.
+- [x] `props/init.rs`: tests, then the init functions (the gadget init lives in `props/gadget.rs`).
 - [x] M6: `refresh_mp_props` tests, then the function; tell 049 it is ready.
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry; register it.
 - [x] Write `crates/open-shen-world-combat/INDEX.md` with the in-game items; run the full gate.
@@ -892,3 +916,11 @@ None.
   `a_monster_config_lock_and_invincible_set_the_base_slots` and
   `an_entity_with_a_creature_level_shows_it_as_prop_level`; the name plate is an in-game check.
 - [11-19-2026] (04:50:56) The monster config guards and `PROP_LEVEL` are built as designed above.
+- [11-19-2026] (04:44:35) Gadget props on `feat/world-combat-gadget-hp-drop-tags`: `props/gadget.rs`
+  `gadget_combat` and `init_gadget_props` as designed above; 017 reads `GadgetPropExcelConfigData`,
+  `GadgetCurveExcelConfigData` and the `BinOutput/Gadget` property blocks (12,396 configs) into
+  `GadgetTables`. 048 calls the init from `spawn_gadget`, so gadgets with HP take damage and die
+  through `kill`, and 047's `GuardHp` reads their HP. Tests seen failing on `todo!()` stubs first.
+- [11-19-2026] (05:15:00) Review fixes on `feat/world-combat-gadget-hp-drop-tags`: 048 now passes a
+  group gadget's world level adjusted level to `init_gadget_props` (Gadget above), so guarded
+  gadgets get their official curve HP; the 017 additions and init tasks are ticked.

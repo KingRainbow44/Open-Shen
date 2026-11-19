@@ -1093,6 +1093,12 @@ In-game checks:
   `Scripts/Scene`), and `WeatherRow` reads `maxHeightStr` as `max_height` (empty is none, anything
   else not a number fails the load). Fixture and 7.2.0 real-pack tests: 85 scenes, 348 areas in
   scene 3, 151 of them `isAccurateBorder`.
+- [11-19-2026] (04:44:35) On `feat/world-combat-gadget-hp-drop-tags`: `GadgetTables` gains `props`
+  (`GadgetPropRow`), `curves` (`GadgetCurveRow` by level) and `configs` (`GadgetConfigs`,
+  `BinOutput/Gadget` property blocks), `GadgetRow` gains `json_name`, and `DropTables` gains
+  `monster_drop_tags` from the optional `Server/MonsterDropTag.json` (`ChestDrops` rows). Real-pack
+  test: 327 prop rows, 200 curve levels, 12,396 configs, 1,150 tag rows. Parse tests seen failing on
+  `todo!()` stubs.
 - [11-19-2026] (05:59:57) Scene point fields for the team revive (`feat/world-combat-revive`):
   `ScenePoint` reads `type` as `point_type: ScenePointType` (`Normal`, `Tower`, `Portal`,
   `Other`) and `unlocked`, and `ScenePointKind::is_trans_point` is true for `SceneTransPoint`,

@@ -91,7 +91,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   drop_origin, spawn_world_drops, DropConfig, Trifle}`, `spawn_at_avatar`, `set_state`,
   `respawn_weapon_gadget` (react system),
   events `ChestOpened`, `Gathered`, `GadgetStateChanged`, `GadgetDied`, `WorktopSelected`,
-  `GadgetInteracted`; `GadgetDied` carries the gadget's `drop_count` (asked of 048).
+  `GadgetInteracted`.
 - 049 world-gadget monsters: events `MonsterDied`, `MonsterHpDropped`, `MonsterCaptured`,
   `BossKilledByHate`.
 - 050 world-dungeon: `EnterPlan`, `check_enter`, `enter`, `quit(world, player, QuitReason)`,
@@ -178,7 +178,7 @@ src/open-shen-game/src/seam/
   bridges.rs    bridge systems (mechanism 4)
   txn.rs        transact, Rejected (mechanism 5)
   facts.rs      fact cache writers (mechanism 6)
-  drops.rs      drop route: roll with 017, spawn with 048
+  monster_drop.rs  death and HP drop routes: roll with 017, spawn with 048
   scene.rs      crossing: player scene state, map_dest, map_reason, the teleport handlers
   avatar.rs     crossing: avatar as creature, team handlers, AvatarUpgradeReq, the info hooks
   revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
@@ -208,7 +208,7 @@ fn build(r: &mut Registrar) {
     equip::register(r);
     item::register(r);
     interact::register(r);
-    drops::register(r);
+    monster_drop::register(r);
     #[cfg(feature = "player-quest")]
     if r.has(open_shen_player_quest::PLUGIN.name) { quest::register(r); }
     #[cfg(feature = "world-dungeon")]
@@ -273,18 +273,19 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `ChallengeFinished { scene_id, group_id, index, challenge_id, result, .. }` (world-group, 047):
   quest, watcher.
 - `MonsterDied { scene, pos, killer, monster_id, group_id, config_id, drop, drop_tag, owners,
-  kind }` (world-gadget, 049): `drops::on_monster_died`, quest `KillMonster` trigger, watcher,
-  069 hunting (the bounty monster) and routine (a kill in a routine group). No codex row: the
-  codex counts kills from `BossKilledByHate` only.
-- `MonsterHpDropped { scene, pos, drop, owners }` (049): `drops::roll_and_spawn`.
+  kind }` (world-gadget, 049): `monster_drop::on_monster_died`, quest `KillMonster` trigger,
+  watcher, 069 hunting (the bounty monster) and routine (a kill in a routine group). No codex
+  row: the codex counts kills from `BossKilledByHate` only.
+- `MonsterHpDropped { origin, monster_id, drop, owners }` (049):
+  `monster_drop::on_monster_hp_dropped`, once per owner at that owner's level.
 - `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
 - `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
   (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
   uid in `uids`, each on that player's entity (official
   `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
-- `GadgetDied { scene, pos, gadget_id, group_id, config_id, killer, drop, drop_count, owners }`
-  (048): `drops::roll_and_spawn` when `drop` is set, with the gadget's `drop_count` and the scene
-  owner's level, quest `DESTROY_GADGET`.
+- `GadgetDied { scene, entity_id, pos, rot, killer, gadget_id, group_id, config_id, owners,
+  drop }` (048): `monster_drop::on_gadget_died` when `drop` is set, once per owner at that
+  owner's `PlayerLevel` with a count of 1 under `GADGET_DIE`; quest `DESTROY_GADGET`.
 - `ChestOpened { uid, gadget_id, chest_kind, group_id, config_id }` (048): quest `OpenChest`
   trigger, watcher, 069 blossom (`ChestKind::Blossom`) and `explore::on_explore_event`.
 - `Gathered { uid, gadget, gadget_id, group_id, config_id, item }` (048): quest content,
@@ -355,30 +356,28 @@ fn monster_died_to_quest(world: &mut World, event: &MonsterDied);
 pub(crate) fn kill_trigger(event: &MonsterDied) -> Option<QuestTrigger>;   // pure, tested
 ```
 
-The drop route (`drops.rs`) rolls with 017 and spawns with 048. As the official
-`Entity::dropItemsForPlayers`, the drop is rolled once per owner:
+The death and HP drop routes (`monster_drop.rs`) roll with 017 and spawn with 048. As the official
+`Entity::dropItemsForPlayers`, each drop is rolled once per owner at that owner's `PlayerLevel`
+(official `processDropNode` reads the receiving player's level):
 
 ```rust
-/// Where a roll's player level comes from.
-pub(crate) enum DropLevel { EachOwner, SceneOwner }
-
-/// Per owner: `drop::roll(&data.0, drop, count, level, &mut |n| rng.below(n))`, then 048's
-/// `split_drops`, 055's `check_loose` for that owner, `grant` of `bag_items` and
-/// `spawn_world_drops` of the rest from a `DropOrigin` at `pos`.
-fn roll_and_spawn(world: &mut World, scene: Entity, pos: Vec3, drop: DropId, count: u32,
-    level: DropLevel, owners: &[Uid]);
+/// Official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the tag's level row.
+fn script_drop(data: &ResourcePack, drop: Option<DropId>, drop_tag: Option<&str>, level: u32)
+    -> Option<(DropId, u32)>;   // pure, tested
+/// Per owner: `drop::roll(&data, drop, count, level, ..)`, 048's `split_drops`, 055's
+/// `check_loose` on the bag-checked lines, `grant` of `bag_items`, `spawn_world_drops` of the rest.
+fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, level: u32);
 ```
 
-`level` is each owner's `PlayerLevel` for monster and HP drops, and the scene owner's for a
-gadget death (the official `Gadget::dropDie` takes `Scene::getOwnPlayer`). `count` is the
-source's: a monster death with a `drop` passes 1, one resolved from its `drop_tag` passes the
-monster drop row's `dropCount` (the row for the tag and the monster's level, 018's
-`Server/MonsterDropTag`), as the official `Monster::findDropIdCountByFallbackDropIdOrDropTag`
-returns them; an HP drop passes 1 (the official caller passes 1); a gadget death passes the
-event's `drop_count`, the gadget's (1 when the script gives none, 048). World drops are world
-pickups: a refused `check_loose` drops that owner's roll with the full-bag notice 055 sends
-(`is_drop`), and the other owners still get theirs. Chests and gathering roll in the interaction
-transaction instead (worked example below).
+`count` is the source's: a `MonsterDied` with a `drop` passes 1, one resolved from its `drop_tag`
+passes the monster drop row's `dropCount` (the row for the tag at the monster's `level`, 018's
+`Server/MonsterDropTag`), and the excel `kill_drop_id` follows with 1, under `MONSTER_DIE`. A
+`GadgetDied` passes its `drop` with 1 (official `Gadget::dropDie`; the script's `drop_count`
+plays no part) under `GADGET_DIE`. An HP drop (049's `MonsterHpDropped`) passes 1 (the
+official caller passes 1) under its origin's `MONSTER_CHANGE_HP`. World drops are world pickups:
+a refused `check_loose` drops that owner's roll with the full-bag notice 055 sends (`is_drop`),
+and the other owners still get theirs. Chests and gathering roll in the interaction transaction instead
+(worked example below).
 
 ### Mechanism 2: intent executors (`intents.rs`)
 
@@ -1034,11 +1033,10 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `candidate_team_started_reaches_on_team_started`,
   `home_level_changed_reaches_the_owner_in_another_world`,
   `world_joins_and_leaves_update_match_facts_before_the_member_calls`.
-- `drops.rs`: `a_drop_is_rolled_once_per_owner_with_that_owners_level`,
+- `monster_drop.rs`: `a_script_drop_id_wins_over_the_tag_and_rolls_once`,
   `a_tag_resolved_monster_drop_passes_the_row_drop_count`,
-  `an_hp_drop_rolls_with_count_one`,
-  `a_gadget_death_rolls_its_drop_count_at_the_scene_owner_level`,
-  `a_world_drop_refused_by_check_loose_spawns_nothing_for_that_owner`.
+  `an_unknown_or_missing_tag_drops_nothing_from_the_script`. The per-owner rolls, `check_loose`
+  and the spawn are wiring over tested 017, 048 and 055 calls, checked in-game.
 - `scene.rs`: `map_dest_covers_every_player_core_destination`,
   `map_reason_covers_every_player_core_reason`, `revive_passes_the_team_death_from_combat`.
 - `intents.rs` mappings: `map_suite_keeps_the_candidate_list_of_a_random_refresh`,
@@ -1156,9 +1154,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
 - [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
-- [ ] `drops.rs`: the drop route tests, then per-owner rolls with the source's level and count,
-  `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
-  `spawn_world_drops`.
+- [ ] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
+  count, `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
+  `spawn_world_drops`. The monster death, gadget death and HP drop routes are built.
 - [ ] `avatar.rs`: team handlers, `AvatarUpgradeReq` and the info hooks, after 056 and 057.
   `AvatarDieAnimationEndReq` is in `revive.rs`.
   - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
@@ -1431,6 +1429,11 @@ None.
   `a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst` check it).
   The `entity_id` half is not built. In-game check recorded unticked on `avatar.rs` in the seam
   index; not run.
+- [11-19-2026] (04:44:35) Drop route on `feat/world-combat-gadget-hp-drop-tags`: `monster_drop.rs`
+  gains the tag fallback (`script_drop`, pure, 3 tests seen failing on a `todo!()` stub),
+  `check_loose` per owner on the bag-checked lines (`interact.rs`'s `bag_checked`, shared), and the
+  `GadgetDied` route: count 1, scene owner's level, `GADGET_DIE`, born `GADGET`. No `drops.rs` or
+  `DropLevel`; the two routes stay in `monster_drop.rs`.
 - [11-19-2026] (04:51:14) Revive crossing built on `feat/world-combat-revive` in `seam/revive.rs`:
   `WorldPlayerReviveReq` (7.2 id 21369, recovered from the 7.2 client) through `rebornTeam`;
   `AvatarDieAnimationEndReq` through 043's `after_die_animation`, then for a dead team outside a
@@ -1439,6 +1442,10 @@ None.
   an all-dead entry. Waiting on 057: `is_point_unlocked` (the seam passes `|_| false`, so the team
   revives at the born point) and `switch_current` (a death with others alive does not switch).
   Not built: dungeon deaths (050), `TeamDeadEvent`. Not run in-game.
+- [11-19-2026] (05:15:00) Review fixes on `feat/world-combat-gadget-hp-drop-tags`: the `GadgetDied`
+  route rolls at each owner's level, not the scene owner's (official `dropItemsForPlayers` reads
+  the receiving player's level), correcting the line above. The drop route design, layout, tests
+  and task now name the built `monster_drop.rs`.
 - [11-19-2026] (05:43:31) Revive review fixes: `WorldPlayerDieNotify` names the murderer 043 now resolves as
   official `getDieInfoFromAttacker` (a gadget's owner), and the revive point is any official trans
   point class of type `NORMAL` or `TOWER` in every scene kind (041). Also waiting on 057: the

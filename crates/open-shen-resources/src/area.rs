@@ -6,6 +6,7 @@ use open_shen_types::{
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
+use crate::binout::gadget::GadgetConfigs;
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
@@ -23,7 +24,9 @@ use crate::excel::craft::{
     ForgeUpdateRow,
 };
 use crate::excel::dungeon::DungeonChallengeRow;
-use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
+use crate::excel::gadget::{
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
+};
 use crate::excel::item::{
     ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
     ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
@@ -132,6 +135,8 @@ const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
+const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
+const GADGET_CURVE_EXCEL: &str = "ExcelBinOutput/GadgetCurveExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
@@ -178,6 +183,7 @@ const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
+const MONSTER_DROP_TAG_OVERLAY: &str = "Server/MonsterDropTag.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
@@ -247,6 +253,8 @@ pub struct DropTables {
     pub chest_drops: ChestDrops,
     /// Community drops for chests their script left without one; empty when the pack has none.
     pub chest_drop_fixes: ChestDropFixes,
+    /// Monster drop tags, official `findMonsterDropConfig`; empty when the pack has none.
+    pub monster_drop_tags: ChestDrops,
 }
 
 #[derive(Debug, Default)]
@@ -254,6 +262,11 @@ pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
     pub interacts: Table<GadgetInteractRow>,
+    pub props: Table<GadgetPropRow>,
+    /// Keyed by level.
+    pub curves: Table<GadgetCurveRow>,
+    /// Empty when the pack has no `BinOutput/Gadget`.
+    pub configs: GadgetConfigs,
     /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
     pub controllers: Table<GadgetControllerRow>,
 }
@@ -631,10 +644,17 @@ impl DropTables {
                 load.errors.push(error);
                 ChestDropFixes::default()
             });
+        let monster_drop_tags = read_rows(pack, MONSTER_DROP_TAG_OVERLAY, Presence::Optional)
+            .and_then(|rows| ChestDrops::from_rows(MONSTER_DROP_TAG_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ChestDrops::default()
+            });
         load.finish(Self {
             drops,
             chest_drops,
             chest_drop_fixes,
+            monster_drop_tags,
         })
     }
 
@@ -643,6 +663,7 @@ impl DropTables {
             self.drops.len(),
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
+            self.monster_drop_tags.len(),
         ]
     }
 }
@@ -650,10 +671,17 @@ impl DropTables {
 impl GadgetTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let configs = GadgetConfigs::load(pack).unwrap_or_else(|mut errors| {
+            load.errors.append(&mut errors);
+            GadgetConfigs::default()
+        });
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
             interacts: load.read_table(GADGET_INTERACT_EXCEL),
+            props: load.read_table(GADGET_PROP_EXCEL),
+            curves: load.read_table(GADGET_CURVE_EXCEL),
+            configs,
             controllers: read_rows(pack, GADGET_CONTROLLER_OVERLAY, Presence::Optional)
                 .and_then(|rows| Table::from_rows(GADGET_CONTROLLER_OVERLAY, rows))
                 .unwrap_or_else(|error| {
@@ -669,6 +697,9 @@ impl GadgetTables {
             self.gadgets.len(),
             self.gathers.len(),
             self.interacts.len(),
+            self.props.len(),
+            self.curves.len(),
+            self.configs.len(),
             self.controllers.len(),
         ]
     }

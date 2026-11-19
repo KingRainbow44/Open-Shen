@@ -14,6 +14,7 @@ use crate::load::{
     unload_group,
 };
 use crate::persist::DeadGroups;
+use crate::records::GroupRecords;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
@@ -41,6 +42,16 @@ pub fn spawn_by_config(
         .ok_or(GroupError::NotAGroup(group))?;
     let script = held.script.clone();
     let (scene, group_id) = (held.key.scene, held.key.group);
+    // Official `createMonster` and `createGadget` refuse a dead one-off.
+    let oneoff_dead = world
+        .get::<GroupRecords>(group)
+        .is_some_and(|records| records.oneoff_dead.contains_key(&(kind, config)));
+    if oneoff_dead {
+        return Err(GroupError::OneoffDead {
+            group: group_id,
+            config,
+        });
+    }
     let vision_type = held.entry.vision_type.unwrap_or_default();
     let no_config = GroupError::NoSuchConfig {
         group: group_id,

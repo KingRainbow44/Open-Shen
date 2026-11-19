@@ -33,6 +33,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
   (`CombatProperty`) and its `move` type (`ConfigMove`).
+- `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
+  attack, defense, lock HP, invincible, creator property) of each `BinOutput/Gadget` config by
+  name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
   names (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` is `None` while the pack
   lacks the key).
@@ -69,8 +72,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
-- `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow` keyed by `pointType` (point location),
-  `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
+- `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
+  keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
+  `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
+  `GadgetCurveRow` by level with `GadgetCurveInfo`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
@@ -136,9 +141,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`, `post_quests`
   (official `findPostQuestSet`), `entrances_of` (official `findParentQuestEntrance`),
   `chapter_begun_by`, `chapter_ended_by`.
-- `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, the `Server/ChestDrop.json` chest drop
-  tag overlay by tag and `minLevel`, with `find` at the highest `minLevel` not above a level;
-  optional, and a repeated tag and level or a tag not starting at level 1 fails the load.
+- `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
+  (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
+  the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
+  starting at level 1 fails the load.
 - `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.

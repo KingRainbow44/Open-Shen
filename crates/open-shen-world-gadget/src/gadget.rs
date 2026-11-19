@@ -7,13 +7,17 @@ use open_shen_proto::game::{
     VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::ChestDropFixRow;
-use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
+use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
+use open_shen_world_combat::{HpOutcome, HpReason, init_gadget_props, kill};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
-use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
+use open_shen_world_group::member;
+use open_shen_world_group::records::{
+    DeathKind, GroupRecords, on_member_died, record_oneoff_death,
+};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
@@ -26,10 +30,12 @@ use open_shen_world_scene::scene::SceneRoot;
 
 use crate::chest::{Chest, opened_start};
 use crate::consts::{GadgetState, GadgetType};
+use crate::death::DieDrop;
 use crate::env_animal;
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
+use crate::monster::level::group_spawn_level;
 use crate::persist::SavedGadgets;
 use crate::platform::{
     Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
@@ -95,6 +101,8 @@ pub struct GadgetSpawn<'a> {
     pub interact: Interactable,
     pub owner: Option<Entity>,
     pub script: Option<&'a GadgetScript>,
+    /// Scales the gadget's prop row; official adds the group's revise level, not kept here.
+    pub level: u32,
 }
 
 pub(crate) const BORN: VisionContext = VisionContext {
@@ -202,6 +210,11 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         spawn.gadget_id,
         spawn.script,
     );
+    init_gadget_props(world, entity, row, spawn.level);
+    let drop = spawn.script.and_then(|script| script.drop_id);
+    if let Some(drop) = drop.filter(|drop| *drop != 0 && kind != GadgetType::Chest) {
+        world.entity_mut(entity).insert(DieDrop(DropId(drop)));
+    }
     init_gadget_abilities(world, entity, spawn.gadget_id);
     let spec = SpawnSpec {
         scene: spawn.scene,
@@ -367,6 +380,7 @@ pub(crate) fn build_member(
         interact,
         owner: None,
         script: Some(script),
+        level: group_spawn_level(world, spec.group, spec.level),
     };
     let gadget = spawn_gadget(world, spawn)?;
     let evt = ScriptEvent {
@@ -379,19 +393,23 @@ pub(crate) fn build_member(
     Ok(gadget)
 }
 
-/// `MemberBuilders::remove`: an HP-less kill only leaves with `VISION_DIE`, as official.
+/// `MemberBuilders::remove`: a kill takes a living gadget's HP to zero, else only leaves dying.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
-    let from = world.get::<FromGroup>(entity).copied();
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);
         return;
     }
-    let alive = crate::is_alive(world, entity);
-    let source_eid = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
-    despawn_entities(world, &[entity], DIE);
-    if alive && let Some(from) = from {
-        report_death(world, entity, from, source_eid);
+    if crate::is_alive(world, entity) {
+        let outcome = kill(world, entity, HpReason::SubScript, None);
+        // Its group already let it go, so a blocked kill must not leave it behind.
+        if matches!(outcome, HpOutcome::Killed { .. }) {
+            if let Some(from) = world.get::<FromGroup>(entity).copied() {
+                record_oneoff_death(world, from);
+            }
+            return;
+        }
     }
+    despawn_entities(world, &[entity], DIE);
 }
 
 /// Out of its group and dead until a refresh, as official `Group::delEntity`, with no event.
@@ -405,17 +423,28 @@ pub(crate) fn record_left(world: &mut World, entity: Entity) {
     }
 }
 
-/// Records the death and raises `ANY_GADGET_DIE`; the entity may already be gone.
+/// Records the death and raises `ANY_GADGET_DIE` naming `killer`; the entity may be gone.
 pub(crate) fn report_death(
     world: &mut World,
     entity: Entity,
     from: FromGroup,
     source_eid: Option<EntityId>,
+    killer: Option<Uid>,
 ) {
-    on_member_died(world, entity, from, DeathKind::Killed);
+    // A script kill settles after its action, so a create in that action may hold the slot.
+    let refilled =
+        member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != entity);
+    let death = if refilled {
+        DeathKind::Removed
+    } else {
+        DeathKind::Killed
+    };
+    on_member_died(world, entity, from, death);
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid,
+        uid: killer,
         ..ScriptEvent::default()
     };
     raise(
@@ -740,6 +769,7 @@ mod tests {
             interact: Interactable::Enabled,
             owner: None,
             script: None,
+            level: 1,
         };
         let worktop = spawn_gadget(&mut harness.world, spawn).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[3, 1]).unwrap();
@@ -773,6 +803,7 @@ mod tests {
             interact: Interactable::Enabled,
             owner: None,
             script: None,
+            level: 1,
         };
         let chest = spawn_gadget(&mut harness.world, spawn).unwrap();
         let synced = AbilitySyncStateInfo {
@@ -806,6 +837,7 @@ mod tests {
             interact: Interactable::Enabled,
             owner: None,
             script: None,
+            level: 1,
         };
         let error = spawn_gadget(&mut harness.world, spawn).unwrap_err();
         assert!(matches!(error, SpawnError::UnknownGadget(GadgetId(1))));

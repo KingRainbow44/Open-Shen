@@ -57,6 +57,15 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
+- `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
+  drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+  gadget killed through its HP: the event, a gather point's refresh time, `VISION_DIE`, then
+  `ANY_GADGET_DIE` naming the killer.
+  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+    disappears, and a group trigger on its death fires.
+  - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
+    disappears and its ore drops. Needs the ability branch: the 7.2 vein has 99999 HP and breaks
+    when its `Gather_Ore` shield runs `KillSelf`, and the ore is a `DropSubfield` drop.
 - `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
@@ -82,11 +91,12 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (with world-ability's
-  `init_gadget_abilities`), 046's spawn and remove builders, `report_death`, `record_left`,
-  `leave_dead` and `leave_dead_as` (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE`
-  or the given disappear), the `SceneGadgetInfo` hook (with `gadget_talk_state`) and the
-  `KillHooks::gadget_owner` hook.
+  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (props from world-combat's
+  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
+  046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
+  gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
+  (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
+  `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` hook.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -145,12 +155,12 @@ monster weapons and the monster death pipeline.
     ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
     "ability KillSelf not implemented" line.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
-  dispatch by kind, `is_alive` (monsters live until killed).
-- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill counts before the
-  despawn), `MonsterDied`
-  (script `drop`, excel `kill_drop`, drop owners: engaged players, else the killer, else the
-  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber; its
-  `kill_self_type` is `ANY_MONSTER_DIE`'s `param2`.
+  dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill
+  counts before the despawn), `MonsterDied` (script `drop` and `drop_tag`, monster level, excel
+  `kill_drop`, drop owners: engaged players, else the killer, else the world owner) and
+  `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
+  `ANY_MONSTER_DIE`'s `param2`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
@@ -178,9 +188,9 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
-  monster's script level through world-combat's `adjust_monster_level` at the world owner's
-  `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is in a
-  dungeon scene.
+  monster's or gadget's script level through world-combat's `adjust_monster_level` at the world
+  owner's `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is
+  in a dungeon scene.
   - [ ] **In-game:** count the normal attacks the same hilichurl in a Mondstadt camp takes on an
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.

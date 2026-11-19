@@ -119,7 +119,7 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
         let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
-        report_death(world, gadget, from, source_eid);
+        report_death(world, gadget, from, source_eid, None);
     }
 
     let opened = ChestOpened {

@@ -34,6 +34,9 @@ pub struct MonsterDied {
     pub kind: MonsterKind,
     /// The script's `drop_id`.
     pub drop: Option<DropId>,
+    /// The script's `drop_tag`, read at `level` only without `drop`.
+    pub drop_tag: Option<String>,
+    pub level: u32,
     /// The excel `killDropId`, dropped on top of `drop`.
     pub kill_drop: Option<DropId>,
 }
@@ -71,6 +74,8 @@ fn kill_monster_as(
         owners: drop_owners(world, monster, killer),
         kind: state.kind,
         drop: state.drop,
+        drop_tag: state.drop_tag.clone(),
+        level: state.level,
         kill_drop: kill_drop(world, state.monster_id),
     };
     emit(world, died);
@@ -250,6 +255,30 @@ mod tests {
             (HILI, GroupId(7), ConfigId(1))
         );
         assert_eq!(died[0].pos, AT);
+    }
+
+    #[test]
+    fn the_kill_event_names_the_script_drop_tag_at_the_monster_level() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 3, drop_tag = \"丘丘人\" }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        let level = harness.world.get::<Monster>(monster).unwrap().level;
+
+        kill_monster(&mut harness.world, monster, Some(OWNER));
+        harness.settle();
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(died[0].drop, None);
+        assert_eq!(died[0].drop_tag.as_deref(), Some("丘丘人"));
+        assert_eq!(died[0].level, level);
     }
 
     #[test]
