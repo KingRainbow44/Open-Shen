@@ -4,7 +4,6 @@ use open_shen_proto::game::{
     ClientScriptEventNotify, ExecuteGroupTriggerReq, ExecuteGroupTriggerRsp, Retcode,
 };
 use open_shen_types::EntityId;
-use open_shen_world_scene::aoi::PlayerView;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
@@ -35,7 +34,7 @@ pub(crate) fn on_execute_group_trigger(
     }
 }
 
-/// Raises `CLIENT_EXECUTE` on the group of a member the sender can see.
+/// Raises `CLIENT_EXECUTE` on the group of a member of the sender's scene.
 fn execute_group_trigger(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -46,13 +45,8 @@ fn execute_group_trigger(
     };
 
     let source = EntityId::from_raw(req.source_entity_id);
-    let member = entity_by_id(world, presence.scene, source).filter(|member| {
-        world
-            .get::<PlayerView>(ctx.player)
-            .is_some_and(|view| view.visible.contains_key(member))
-    });
-    let Some(member) = member else {
-        debug!("{}: execute trigger on unseen entity {source:?}", ctx.uid);
+    let Some(member) = entity_by_id(world, presence.scene, source) else {
+        debug!("{}: execute trigger on unknown entity {source:?}", ctx.uid);
         return Retcode::ENTITY_NOT_EXIST;
     };
     let Some(group) = world.get::<FromGroup>(member).map(|from| from.group) else {
@@ -222,20 +216,9 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
         Retcode(rsp.retcode)
     }
 
-    /// The test world runs no view updates, so the sender is shown the gadget by hand.
-    fn seen(harness: &mut Harness, gadget: EntityId) {
-        let player = harness.player(OWNER);
-        let scene = harness.world.get::<ScenePresence>(player).unwrap().scene;
-        let member = entity_by_id(&harness.world, scene, gadget).unwrap();
-        let mut entity = harness.world.entity_mut(player);
-        let mut view = entity.entry::<PlayerView>().or_default().into_mut();
-        view.visible.insert(member, gadget);
-    }
-
     #[test]
-    fn an_execute_group_trigger_req_raises_client_execute_and_answers_succ() {
+    fn an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ() {
         let (mut harness, gadget) = harness();
-        seen(&mut harness, gadget);
         assert_eq!(execute(&mut harness, gadget), Retcode::SUCC);
         assert_eq!(harness.log(), ["7 client 4 5 6 77"]);
     }
@@ -243,7 +226,6 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
     #[test]
     fn a_members_second_request_within_five_seconds_is_frequent() {
         let (mut harness, gadget) = harness();
-        seen(&mut harness, gadget);
         execute(&mut harness, gadget);
         harness.log();
 
