@@ -76,14 +76,44 @@ pub(super) fn affix_depot(pack: &ResourcePack, depot: u32) -> Vec<&ReliquaryAffi
 
 /// False when the pack's weights cannot roll a new one, so it is refused before anything rolls.
 pub(super) fn rollable(pack: &ResourcePack, row: &ReliquaryRow) -> bool {
-    let weighed_main = main_depot(pack, row.main_prop_depot_id)
-        .iter()
-        .any(|prop| prop.weight > 0);
-    let weighed_appends = row.append_prop_num == 0
-        || affix_depot(pack, row.append_prop_depot_id)
-            .iter()
-            .any(|affix| affix.weight > 0);
-    weighed_main && weighed_appends
+    let main = main_depot(pack, row.main_prop_depot_id);
+    let affixes = affix_depot(pack, row.append_prop_depot_id);
+    depots_rollable(&main, &affixes, row.append_prop_num)
+}
+
+/// True when `roll_new` succeeds whichever weighted main prop and sub stats it draws.
+fn depots_rollable(
+    main: &[&ReliquaryMainPropRow],
+    affixes: &[&ReliquaryAffixRow],
+    append_prop_num: u32,
+) -> bool {
+    let new_rolls = (append_prop_num as usize).min(MAX_NEW_STATS + 1);
+    let upgrades = append_prop_num as usize > new_rolls;
+    let mut weighed = main.iter().filter(|prop| prop.weight > 0).peekable();
+    if weighed.peek().is_none() {
+        return false;
+    }
+    weighed.all(|prop| {
+        let new_groups = rollable_groups(affixes, prop.prop_type, |affix| affix.weight);
+        let upgradable = rollable_groups(affixes, prop.prop_type, |affix| affix.upgrade_weight);
+        // Four groups drawn with no upgrade weight between them leave the fifth roll nothing.
+        let stuck = upgrades && new_groups.difference(&upgradable).count() >= new_rolls;
+        new_groups.len() >= new_rolls && !stuck
+    })
+}
+
+fn rollable_groups(
+    affixes: &[&ReliquaryAffixRow],
+    main_type: FightProp,
+    weight: fn(&ReliquaryAffixRow) -> u32,
+) -> BTreeSet<u32> {
+    let mut groups = BTreeSet::new();
+    for affix in affixes {
+        if affix.prop_type != main_type && weight(affix) > 0 {
+            groups.insert(affix.group_id);
+        }
+    }
+    groups
 }
 
 /// Official `Reliquary::init` on first create: the main prop, then `appendPropNum` sub stats.
@@ -240,6 +270,44 @@ mod tests {
         let rolled = roll_append(&depot, FightProp::HpPercent, &held, &mut below);
         assert_eq!(rolled, None);
         assert!(bounds.borrow().is_empty());
+    }
+
+    #[test]
+    fn depots_roll_only_with_append_prop_num_weighted_groups_besides_each_main_type() {
+        let mains = [
+            main_prop(10002, FightProp::HpPercent, 1),
+            main_prop(10004, FightProp::DefensePercent, 0),
+        ];
+        let main: Vec<_> = mains.iter().collect();
+        let rows = sub_stats();
+        let depot: Vec<_> = rows.iter().collect();
+        assert!(depots_rollable(&main, &depot, 3));
+        assert!(!depots_rollable(&main, &depot, 4));
+        assert!(depots_rollable(&main, &[], 0));
+        assert!(!depots_rollable(&main[1..], &depot, 0));
+
+        let partial: Vec<_> = rows.iter().filter(|row| row.group_id == 2).collect();
+        assert!(!depots_rollable(&main, &partial, 2));
+        let same_type = [main_prop(10001, FightProp::Hp, 1)];
+        let same_type: Vec<_> = same_type.iter().collect();
+        assert!(!depots_rollable(&same_type, &partial, 1));
+        assert!(depots_rollable(&main, &partial, 1));
+    }
+
+    #[test]
+    fn past_four_sub_stats_every_four_groups_drawn_need_an_upgrade_weight() {
+        let mains = [main_prop(10004, FightProp::DefensePercent, 1)];
+        let main: Vec<_> = mains.iter().collect();
+        let mut rows = sub_stats();
+        let depot: Vec<_> = rows.iter().collect();
+        assert!(depots_rollable(&main, &depot, 5));
+
+        for row in &mut rows {
+            row.upgrade_weight = 0;
+        }
+        let depot: Vec<_> = rows.iter().collect();
+        assert!(depots_rollable(&main, &depot, 4));
+        assert!(!depots_rollable(&main, &depot, 5));
     }
 
     #[test]
