@@ -9,6 +9,7 @@ use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Uid, UnixMi
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
 use open_shen_world_scene::ids::InScene;
 
+use crate::energy::zero_energy;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
@@ -137,6 +138,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
             killer: change.source,
         };
         emit(world, died);
+        zero_energy(world, entity);
     }
 }
 
@@ -210,6 +212,7 @@ pub fn is_die_invincible(world: &World, player: Entity) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{ChangeEnergyReason, EntityFightPropChangeReasonNotify};
     use open_shen_types::{FightProp, LifeState};
 
     use super::*;
@@ -313,6 +316,28 @@ mod tests {
                 killer: None,
             }]
         );
+    }
+
+    #[test]
+    fn an_avatar_death_clears_its_energy() {
+        let mut scene = Scene::new();
+        let mut charged =
+            with_base(&[(FightProp::BaseHp, 100.0), (FightProp::MaxFireEnergy, 60.0)]);
+        charged.set_cur(FightProp::CurFireEnergy, 60.0);
+        let avatar = scene.avatar(charged);
+        scene.show(avatar);
+
+        kill(&mut scene.world, avatar, HpReason::SubMonster, None);
+
+        let props = scene.world.get::<FightProps>(avatar).unwrap();
+        assert_eq!(props.energy().unwrap().1, 0.0);
+        let reasons = scene.sent::<EntityFightPropChangeReasonNotify>();
+        let energy = reasons
+            .iter()
+            .find(|(_, notify)| notify.prop_type == FightProp::CurFireEnergy.code())
+            .unwrap();
+        assert_eq!(energy.1.change_energy_reason, ChangeEnergyReason::NONE);
+        assert_eq!(energy.1.prop_delta, -60.0);
     }
 
     #[test]
