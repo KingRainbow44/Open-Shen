@@ -24,7 +24,7 @@ use tracing::{debug, warn};
 use super::queue::AfterAck;
 use crate::login::LoginError;
 use crate::proto::OfflineOpCursorBin;
-use crate::runtime::{RuntimeEnv, WorldCx, defer};
+use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, defer};
 
 /// Byte cap on the reason a parked op carries to dbgate.
 const MAX_PARK_REASON: usize = 1024;
@@ -333,12 +333,28 @@ fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         .filter(|row| row.seq >= parked.seq)
         .collect();
     driver.parking = true;
-    let env = cx.env().clone();
-    cx.env().login.spawn(park(env, uid, parked, reason));
+    // After the flush, so a login parks once it is attached and has answered.
+    defer(cx.world, move |cx| {
+        let here = cx.env().directory.get(cx.key());
+        let Some(world) = here.filter(|world| world.id() == cx.id()) else {
+            return debug!("offline op park of {uid} dropped, its world is stopping");
+        };
+        let env = cx.env().clone();
+        cx.env()
+            .login
+            .spawn(park(env, world, player, uid, parked, reason));
+    });
 }
 
 /// Off the world task; the cursor moves past the op only once dbgate holds it.
-async fn park(env: RuntimeEnv, uid: Uid, row: OfflineOpRow, reason: String) {
+async fn park(
+    env: RuntimeEnv,
+    world: WorldHandle,
+    player: Entity,
+    uid: Uid,
+    row: OfflineOpRow,
+    reason: String,
+) {
     let request = ParkOfflineOpReq {
         uid: uid.0,
         seq: row.seq.0,
@@ -368,23 +384,27 @@ async fn park(env: RuntimeEnv, uid: Uid, row: OfflineOpRow, reason: String) {
             false
         }
     };
-    let Some(world) = env.login.locator.world_of(uid) else {
-        debug!("{uid} left before its park answered; its next login lists the op again");
-        return;
-    };
     let (seq, kind) = (row.seq, row.kind);
     if let Err(error) = world
-        .run(move |cx| after_park(cx, uid, seq, kind, parked))
+        .run(move |cx| after_park(cx, player, uid, seq, kind, parked))
         .await
     {
         debug!("park answer for {uid} dropped: {error}");
     }
 }
 
-fn after_park(cx: &mut WorldCx<'_>, uid: Uid, seq: OfflineOpSeq, kind: u32, parked: bool) {
-    let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
-        return;
-    };
+/// `player` is the session that parked; a later login of the uid runs its own park.
+fn after_park(
+    cx: &mut WorldCx<'_>,
+    player: Entity,
+    uid: Uid,
+    seq: OfflineOpSeq,
+    kind: u32,
+    parked: bool,
+) {
+    if cx.world.resource::<PlayerIndex>().get(uid) != Some(player) {
+        return debug!("{uid} left before its park answered; its next login lists the op again");
+    }
     let mut driver = driver_mut(cx.world, player);
     driver.parking = false;
     if !parked {
@@ -585,11 +605,14 @@ mod tests {
     use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
     use open_shen_resources::ResourcePack;
     use open_shen_transport::proto::{GrantItems, ParkOfflineOpRsp};
-    use open_shen_types::ItemId;
+    use open_shen_types::{CloseReason, ItemId};
 
     use super::*;
     use crate::config::LoginSaveConfig;
+    use crate::login::born::tests::saved_offline;
+    use crate::runtime::WorldHandle;
     use crate::runtime::testing::{Harness, fixture_pack, login_registry, test_pack, within};
+    use crate::save::{LeaveReason, leave_world};
 
     const UID: u32 = 10001;
     /// The test grant handler refuses a grant logged under this reason.
@@ -854,8 +877,11 @@ mod tests {
 
     /// The test grant total and the cursor of the logged-in player.
     async fn state(harness: &Harness) -> (u32, OfflineOpSeq) {
-        harness
-            .world(UID)
+        state_in(&harness.world(UID)).await
+    }
+
+    async fn state_in(world: &WorldHandle) -> (u32, OfflineOpSeq) {
+        world
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
                 let granted = cx
@@ -928,6 +954,13 @@ mod tests {
 
     async fn answer_park(harness: &mut Harness, retcode: Retcode) -> ParkOfflineOpReq {
         let request = harness.dbgate.next_park().await;
+        reply_park(request, retcode).await
+    }
+
+    async fn reply_park(
+        request: open_shen_transport::Request<ParkOfflineOpReq, ParkOfflineOpRsp>,
+        retcode: Retcode,
+    ) -> ParkOfflineOpReq {
         let park = request.message.clone();
         let reply = ParkOfflineOpRsp {
             retcode: retcode.0,
@@ -935,6 +968,21 @@ mod tests {
         };
         request.reply(&reply).await.unwrap();
         park
+    }
+
+    async fn leave_and_save(harness: &mut Harness) -> (Vec<u8>, u32) {
+        let leave = |cx: &mut WorldCx<'_>| {
+            leave_world(cx, Uid(UID), LeaveReason::Kick(CloseReason::ServerKick));
+        };
+        harness.world(UID).run(leave).await.unwrap();
+        saved_offline(harness).await
+    }
+
+    async fn log_in_saved(harness: &mut Harness, (blob, version): (Vec<u8>, u32)) {
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        harness.answer_load(Some(blob), version).await;
+        harness.gate.login_rsp(8).await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -1005,17 +1053,63 @@ mod tests {
         harness.shutdown().await;
     }
 
+    async fn retry_scheduled(harness: &Harness) {
+        let scheduled = |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            let driver = cx.world.get::<OfflineOpDriver>(player);
+            driver.is_some_and(|driver| driver.retry.is_some())
+        };
+        within(async {
+            while !harness.world(UID).run(scheduled).await.unwrap() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+    }
+
     #[tokio::test(start_paused = true)]
     async fn the_retry_timer_stops_when_the_player_leaves() {
         let mut harness = harness(&[row(1, &grant_op(4, REFUSED))]).await;
         answer_park(&mut harness, Retcode::FAIL).await;
-        let leave = |cx: &mut WorldCx<'_>| {
-            let reason = crate::save::LeaveReason::Kick(open_shen_types::CloseReason::ServerKick);
-            crate::save::leave_world(cx, Uid(UID), reason);
-        };
-        harness.world(UID).run(leave).await.unwrap();
+        retry_scheduled(&harness).await;
+        let saved = leave_and_save(&mut harness).await;
+        // Back inside the world's idle unload, so a leaked retry would still fire at 60 s.
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        log_in_saved(&mut harness, saved).await;
+        answer_park(&mut harness, Retcode::FAIL).await;
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        harness.dbgate.no_park().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_park_answer_for_a_session_that_left_is_dropped() {
+        let mut harness = harness(&[row(1, &grant_op(4, REFUSED))]).await;
+        let first = harness.dbgate.next_park().await;
+        let saved = leave_and_save(&mut harness).await;
+        log_in_saved(&mut harness, saved).await;
+        let _second = harness.dbgate.next_park().await;
+        reply_park(first, Retcode::FAIL).await;
         tokio::time::sleep(Duration::from_secs(61)).await;
         harness.dbgate.no_park().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_park_answered_before_the_player_is_in_the_locator_still_moves_the_cursor() {
+        let ops = [row(1, &grant_op(4, REFUSED)), row(2, &grant_op(3, 0))];
+        let mut harness = harness(&ops).await;
+        let world = harness.world(UID);
+        // As between the login's restore and its attach.
+        let locator = &harness.env.login.locator;
+        locator.remove_from(Uid(UID), world.id());
+        answer_park(&mut harness, Retcode::SUCC).await;
+        within(async {
+            while state_in(&world).await != (3, OfflineOpSeq(2)) {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
         harness.shutdown().await;
     }
 
