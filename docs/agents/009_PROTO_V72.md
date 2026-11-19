@@ -453,6 +453,7 @@ tokens):
 - `v72_get_player_token_req_reads_lang_at_793_and_account_type_at_15`
 - `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`
 - `v72_change_avatar_req_takes_the_client_numbering`
+- `v72_monster_alert_change_notify_takes_the_client_numbering`
 - `v72_store_weight_limit_notify_carries_every_count_limit`
 - `v72_player_enter_scene_notify_carries_the_first_login_flag_at_12_and_skip_ui_at_1345`
 - `v72_player_enter_scene_notify_masks_the_prev_scene_id_at_5`, and one each for
@@ -488,6 +489,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   exactly when `move_pos` is.
 - [ ] **In-game:** once M4 grants trace effects, open an avatar's trail picker; every granted
   trace effect is listed as owned, which needs `AvatarDataNotify.owned_trails_list` read at 14.
+- [ ] **In-game:** once M3's alert handler is built, walk up to a hilichurl until it notices the
+  avatar; the gate trace shows `MonsterAlertChangeNotify` on 1568 with the hilichurl in
+  `monster_entity_list`, `is_alert` 1 and the avatar's entity id.
 - [ ] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured
   material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
 - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
@@ -770,3 +774,5 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `AvatarEnterElementViewNotify.avatar_entity_id` has) and `is_alert` at 10, as AstaPS numbers
   them; all four values are `overrides.json` entries with a golden test, seen failing first.
   Gap summary: 1187 base fields absent, 598 commands without a cmd id.
+- [11-19-2026] (00:03:13) The design lists now name the `MonsterAlertChangeNotify` golden test
+  and its unticked in-game check, as `v72/INDEX.md` words it.
