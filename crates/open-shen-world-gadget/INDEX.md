@@ -112,7 +112,11 @@ monster weapons and the monster death pipeline.
   distance check.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
-  with its `kill_self_type`, an HP-less gadget leaves with `VISION_DIE`.
+  with its `kill_self_type`, then `KillSelfLeave`, queued behind the death pipeline, takes any
+  target still in its scene out with `VISION_DIE`.
+  - [ ] **In-game:** start a kill challenge on a group whose monster ends itself with `KillSelf`
+    (a cicin bursting, or a self-destructing slime); the challenge counter counts it, its drop
+    appears, and after a relog no copy of it lingers in the scene.
   - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
     ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
     "ability KillSelf not implemented" line.

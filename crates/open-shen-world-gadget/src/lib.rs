@@ -64,6 +64,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
+    r.on_event(kill_self::on_leave);
     r.persist(persist::GADGET_PARTS);
 }
 

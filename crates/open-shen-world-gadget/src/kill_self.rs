@@ -10,9 +10,11 @@ use open_shen_world_combat::{FightProps, HpChange, HpReason, Life, change_hp};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
 use open_shen_world_scene::entity::despawn_entities;
+use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
-use crate::gadget::DIE;
+use crate::gadget::{DIE, record_left};
+use crate::monster::{Monster, with_weapons};
 
 /// Official `killSelfHandler`: at once, or after `duration` on a wall timer owned by the target.
 pub(crate) fn kill_self(
@@ -53,27 +55,50 @@ fn on_timer(world: &mut World, fired: Fired) {
     kill_now(world, fired.owner, kill_self_type);
 }
 
-/// A creature dies through its HP; an HP-less one leaves with `VISION_DIE`, official `leaveScene`.
+/// Queued behind `CreatureDied`, so the death pipeline runs before the target leaves.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KillSelfLeave(Entity);
+
+impl Event for KillSelfLeave {}
+
+/// A living creature loses its HP, then the target leaves either way, as official.
 fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType) {
     if world.get_entity(target).is_err() {
         return;
     }
-    match world.get::<Life>(target).map(|life| life.state) {
-        Some(LifeState::Alive) => {
-            let hp = world
-                .get::<FightProps>(target)
-                .map_or(0.0, FightProps::cur_hp);
-            let change = HpChange {
-                kill_self_type,
-                ..HpChange::new(-hp, HpReason::SubKillSelf)
-            };
-            change_hp(world, target, change);
-        }
-        Some(_) => {}
-        None if world.get::<FromGroup>(target).is_some() => {
-            remove_member(world, target, RemoveMode::Kill);
-        }
-        None => despawn_entities(world, &[target], DIE),
+
+    if world
+        .get::<Life>(target)
+        .is_some_and(|life| life.state == LifeState::Alive)
+    {
+        let hp = world
+            .get::<FightProps>(target)
+            .map_or(0.0, FightProps::cur_hp);
+        let change = HpChange {
+            kill_self_type,
+            ..HpChange::new(-hp, HpReason::SubKillSelf)
+        };
+        change_hp(world, target, change);
+    }
+
+    emit(world, KillSelfLeave(target));
+}
+
+/// Official `leaveScene(VISION_DIE)`; a monster still here leaves as `Group::delEntity` does.
+pub(crate) fn on_leave(world: &mut World, leave: &KillSelfLeave) {
+    let target = leave.0;
+    if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
+        return;
+    }
+
+    if world.get::<Monster>(target).is_some() {
+        record_left(world, target);
+        let leaving = with_weapons(world, target);
+        despawn_entities(world, &leaving, DIE);
+    } else if world.get::<FromGroup>(target).is_some() {
+        remove_member(world, target, RemoveMode::Kill);
+    } else {
+        despawn_entities(world, &[target], DIE);
     }
 }
 
@@ -175,6 +200,35 @@ mod tests {
         harness.advance(Duration::from_millis(1));
         assert_eq!(harness.monster(group, 1), None);
         assert_eq!(harness.log(), ["7 died 1 0"]);
+    }
+
+    #[test]
+    fn kill_self_removes_a_gadget_killed_through_its_hp() {
+        let (mut harness, group, _, gadget) = loaded();
+        harness.give_hp(gadget, 50.0);
+        let id = harness.entity_id(gadget);
+
+        run(&mut harness, gadget, KillSelfParams::default());
+
+        assert_eq!(harness.gadget(group, 2), None);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn kill_self_removes_a_dead_monster_without_a_second_death() {
+        let (mut harness, group, monster, _) = loaded();
+        harness.world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
+
+        run(&mut harness, monster, KillSelfParams::default());
+
+        assert_eq!(harness.monster(group, 1), None);
+        assert!(harness.events::<MonsterDied>().is_empty());
+        assert!(harness.log().is_empty());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
     }
 
     #[test]
