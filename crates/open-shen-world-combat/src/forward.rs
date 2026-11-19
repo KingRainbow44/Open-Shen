@@ -1,0 +1,451 @@
+//! Combat notifies the server only forwards, as official `FightHandler`, about the entity named.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::Command;
+use open_shen_proto::game::{
+    EvtAnimatorParameterNotify, EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify,
+    EvtAvatarExitFocusNotify, EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify,
+    EvtBulletHitNotify, EvtBulletMoveNotify, EvtDoSkillSuccNotify, EvtEntityStartDieEndNotify,
+    EvtFaceToDirNotify, EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify,
+    ForwardType, Vector,
+};
+use open_shen_types::{EntityCategory, EntityId, PeerId};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::ids::entity_by_id;
+use open_shen_world_scene::invoke::recipients;
+use tracing::debug;
+
+/// A notify forwarded whole: what it is about, and the vectors official checks before that.
+trait Forwarded: Command {
+    fn forward_type(&self) -> ForwardType;
+
+    fn entity_id(&self) -> u32;
+
+    /// Official answers 201 and forwards nothing when one of these is not finite.
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        Vec::new()
+    }
+
+    fn forward_peer(&self) -> u32 {
+        0
+    }
+}
+
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_notify(on_do_skill_succ);
+    r.on_notify(on_forwarded::<EvtAnimatorParameterNotify>);
+    r.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
+    r.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
+    r.on_notify(on_forwarded::<EvtAvatarExitFocusNotify>);
+    r.on_notify(on_forwarded::<EvtAvatarUpdateFocusNotify>);
+    r.on_notify(on_forwarded::<EvtBulletDeactiveNotify>);
+    r.on_notify(on_forwarded::<EvtBulletHitNotify>);
+    r.on_notify(on_forwarded::<EvtBulletMoveNotify>);
+    r.on_notify(on_forwarded::<EvtEntityStartDieEndNotify>);
+    r.on_notify(on_forwarded::<EvtFaceToDirNotify>);
+    r.on_notify(on_forwarded::<EvtFaceToEntityNotify>);
+    r.on_notify(on_forwarded::<EvtRushMoveNotify>);
+    r.on_notify(on_forwarded::<EvtSetAttackTargetNotify>);
+}
+
+fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
+    if !msg.vectors().into_iter().flatten().all(is_finite) {
+        debug!(
+            "{:?} from {} has a non-finite vector, dropped",
+            M::KIND,
+            ctx.uid
+        );
+        return;
+    }
+
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let about = entity_by_id(world, scene, EntityId::from_raw(msg.entity_id()));
+    let peers: Vec<PeerId> = match msg.forward_peer() {
+        0 => Vec::new(),
+        peer => vec![PeerId(peer)],
+    };
+
+    forward_send(world, ctx, about, msg.forward_type(), &peers, msg);
+}
+
+/// Official `onEvtDoSkillSuccNotify`: about the caster only when it is an avatar.
+fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNotify) {
+    if !msg.forward.as_ref().is_none_or(is_finite) {
+        debug!(
+            "skill notify from {} has a non-finite forward, dropped",
+            ctx.uid
+        );
+        return;
+    }
+
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let caster = entity_by_id(world, scene, EntityId::from_raw(msg.caster_id));
+    let about = caster.filter(|caster| {
+        world.get::<EntityKind>(*caster) == Some(&EntityKind(EntityCategory::Avatar))
+    });
+
+    forward_send(world, ctx, about, msg.forward_type, &[], msg);
+}
+
+/// Official `forwardSendPacket` with `should_be_authority` false.
+fn forward_send<M: Command>(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    about: Option<Entity>,
+    forward: ForwardType,
+    peers: &[PeerId],
+    msg: M,
+) {
+    let receivers = recipients(world, ctx.uid, about, forward, peers);
+    if !receivers.is_empty() {
+        send(world, Recipient::Players(receivers), msg);
+    }
+}
+
+/// Official `Vector3::isValid`.
+fn is_finite(vector: &Vector) -> bool {
+    vector.x.is_finite() && vector.y.is_finite() && vector.z.is_finite()
+}
+
+impl Forwarded for EvtAnimatorParameterNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.animator_param_info
+            .as_ref()
+            .map_or(0, |info| info.entity_id)
+    }
+}
+
+impl Forwarded for EvtFaceToDirNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.evt_face_to_dir_info
+            .as_ref()
+            .map_or(0, |info| info.entity_id)
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        let info = self.evt_face_to_dir_info.as_ref();
+        vec![info.and_then(|info| info.face_dir.as_ref())]
+    }
+}
+
+impl Forwarded for EvtFaceToEntityNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+}
+
+impl Forwarded for EvtSetAttackTargetNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        let info = self.evt_set_attack_target_info.as_ref();
+        info.map_or(0, |info| info.entity_id)
+    }
+}
+
+impl Forwarded for EvtAnimatorStateChangedNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        let info = self.evt_animator_state_changed_info.as_ref();
+        info.map_or(0, |info| info.entity_id)
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        let info = self.evt_animator_state_changed_info.as_ref();
+        vec![info.and_then(|info| info.pos.as_ref())]
+    }
+}
+
+impl Forwarded for EvtRushMoveNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.evt_rush_move_info
+            .as_ref()
+            .map_or(0, |info| info.entity_id)
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        let Some(info) = self.evt_rush_move_info.as_ref() else {
+            return Vec::new();
+        };
+        vec![
+            info.velocity.as_ref(),
+            info.pos.as_ref(),
+            info.rush_attack_target_pos.as_ref(),
+            info.rush_to_pos.as_ref(),
+        ]
+    }
+}
+
+impl Forwarded for EvtBulletHitNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        vec![self.hit_point.as_ref(), self.hit_normal.as_ref()]
+    }
+
+    fn forward_peer(&self) -> u32 {
+        self.forward_peer
+    }
+}
+
+impl Forwarded for EvtBulletDeactiveNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        vec![self.disappear_pos.as_ref()]
+    }
+}
+
+impl Forwarded for EvtBulletMoveNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+}
+
+impl Forwarded for EvtAvatarEnterFocusNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        vec![self.focus_forward.as_ref()]
+    }
+}
+
+impl Forwarded for EvtAvatarUpdateFocusNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        vec![self.focus_forward.as_ref()]
+    }
+}
+
+impl Forwarded for EvtAvatarExitFocusNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+
+    fn vectors(&self) -> Vec<Option<&Vector>> {
+        vec![self.finish_forward.as_ref()]
+    }
+}
+
+impl Forwarded for EvtEntityStartDieEndNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::FightProp;
+    use open_shen_world_scene::peer::{Peers, assign_peer};
+    use open_shen_world_scene::world::{WorldMode, WorldState};
+
+    use super::*;
+    use crate::props::testing::with_base;
+    use crate::testing::{GUEST, OWNER, Scene};
+
+    fn setup() -> (Scene, HandlerCtx) {
+        let mut scene = Scene::new();
+        let guest = scene.guest();
+        let player = scene.player;
+        let state = WorldState {
+            owner: OWNER,
+            mode: WorldMode::Multi,
+            main_scene: None,
+            root: scene.scene,
+            owner_pause: ClockState::Running,
+        };
+        scene.world.insert_resource(state);
+        scene.world.init_resource::<Peers>();
+        assign_peer(&mut scene.world, player).unwrap();
+        assign_peer(&mut scene.world, guest).unwrap();
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        (scene, ctx)
+    }
+
+    fn monster(scene: &mut Scene) -> Entity {
+        scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]))
+    }
+
+    fn finite(x: f32) -> Option<Vector> {
+        Some(Vector {
+            x,
+            y: 0.0,
+            z: 0.0,
+            ..Vector::default()
+        })
+    }
+
+    #[test]
+    fn a_forwarded_notify_goes_by_its_type_to_the_viewers_of_its_entity() {
+        let (mut scene, ctx) = setup();
+        let (seen, unseen) = (monster(&mut scene), monster(&mut scene));
+        scene.show(seen);
+        let face = |scene: &Scene, entity| EvtFaceToEntityNotify {
+            entity_id: scene.entity_id(entity),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..EvtFaceToEntityNotify::default()
+        };
+
+        let (to_seen, to_unseen) = (face(&scene, seen), face(&scene, unseen));
+        on_forwarded(&mut scene.world, &ctx, to_seen);
+        on_forwarded(&mut scene.world, &ctx, to_unseen);
+
+        let sent = scene.sent::<EvtFaceToEntityNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![GUEST]));
+        assert_eq!(sent[0].1.entity_id, scene.entity_id(seen));
+    }
+
+    #[test]
+    fn a_notify_with_a_non_finite_vector_is_not_forwarded() {
+        let (mut scene, ctx) = setup();
+        let rush = |to: f32| EvtRushMoveNotify {
+            evt_rush_move_info: Some(open_shen_proto::game::EvtRushMoveInfo {
+                velocity: finite(1.0),
+                rush_to_pos: finite(to),
+                ..Default::default()
+            }),
+            forward_type: ForwardType::TO_ALL,
+            ..EvtRushMoveNotify::default()
+        };
+
+        on_forwarded(&mut scene.world, &ctx, rush(f32::NAN));
+        on_forwarded(&mut scene.world, &ctx, rush(f32::INFINITY));
+        assert!(scene.sent::<EvtRushMoveNotify>().is_empty());
+
+        on_forwarded(&mut scene.world, &ctx, rush(2.0));
+        assert_eq!(scene.sent::<EvtRushMoveNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_bullet_hit_for_a_peer_goes_to_that_peer_alone() {
+        let (mut scene, ctx) = setup();
+        let hit = EvtBulletHitNotify {
+            forward_type: ForwardType::TO_PEER,
+            forward_peer: 2,
+            hit_point: finite(3.0),
+            ..EvtBulletHitNotify::default()
+        };
+
+        on_forwarded(&mut scene.world, &ctx, hit);
+
+        let sent = scene.sent::<EvtBulletHitNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![GUEST]));
+    }
+
+    #[test]
+    fn a_skill_notify_is_about_its_caster_only_when_the_caster_is_an_avatar() {
+        let (mut scene, ctx) = setup();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let unseen = monster(&mut scene);
+        let skill = |scene: &Scene, caster| EvtDoSkillSuccNotify {
+            caster_id: scene.entity_id(caster),
+            forward_type: ForwardType::TO_ALL,
+            skill_id: 10_024,
+            ..EvtDoSkillSuccNotify::default()
+        };
+
+        let (by_avatar, by_monster) = (skill(&scene, avatar), skill(&scene, unseen));
+        on_do_skill_succ(&mut scene.world, &ctx, by_avatar.clone());
+        assert!(scene.sent::<EvtDoSkillSuccNotify>().is_empty());
+
+        scene.show(avatar);
+        on_do_skill_succ(&mut scene.world, &ctx, by_avatar.clone());
+        on_do_skill_succ(&mut scene.world, &ctx, by_monster);
+        let sent = scene.sent::<EvtDoSkillSuccNotify>();
+        assert_eq!(sent.len(), 2);
+        assert!(
+            sent.iter()
+                .all(|(to, _)| *to == Recipient::Players(vec![OWNER, GUEST]))
+        );
+
+        let mut bad = by_avatar;
+        bad.forward = finite(f32::NAN);
+        on_do_skill_succ(&mut scene.world, &ctx, bad);
+        assert!(scene.sent::<EvtDoSkillSuccNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_forwarded_notify_from_a_player_outside_any_scene_is_dropped() {
+        let (mut scene, ctx) = setup();
+        let player = scene.player;
+        scene.world.entity_mut(player).remove::<ScenePresence>();
+        let die = EvtEntityStartDieEndNotify {
+            forward_type: ForwardType::TO_ALL,
+            ..EvtEntityStartDieEndNotify::default()
+        };
+
+        on_forwarded(&mut scene.world, &ctx, die);
+
+        assert!(scene.sent::<EvtEntityStartDieEndNotify>().is_empty());
+    }
+}
