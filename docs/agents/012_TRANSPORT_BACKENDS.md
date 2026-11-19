@@ -505,7 +505,7 @@ op    name        direction  fields
 0x0B  CHALLENGE   h -> c     nonce:bytes (32)
 0x01  HELLO       c -> h     version:u16 (=1)  name:string  inbox:string  client_nonce:bytes (32)
                              proof:bytes (32, or empty without a secret)
-0x02  HELLO_OK    h -> c     version:u16  hub_incarnation:u64  max_payload:u32
+0x02  HELLO_OK    h -> c     version:u16  hub_incarnation:u64 (never 0)  max_payload:u32
                              proof:bytes (32, or empty without a secret)
 0x03  SUB         c -> h     sid:u32  subject:string  group:string (empty = fan-out)
 0x04  UNSUB       c -> h     sid:u32
@@ -679,7 +679,8 @@ Unit tests:
 - `hub/auth.rs`: `proofs_match_the_golden_hmac_sha256_values`,
   `a_secret_shorter_than_32_bytes_is_refused`, `a_trailing_newline_is_not_part_of_the_secret`.
 - `hub/client.rs`: `client_refuses_a_hello_ok_whose_proof_does_not_match`,
-  `client_with_a_secret_refuses_a_hub_without_one`.
+  `client_with_a_secret_refuses_a_hub_without_one`,
+  `client_refuses_a_hello_ok_whose_hub_incarnation_is_zero`.
 - `conformance.rs`: `s1_publish_without_subscribers_succeeds` through
   `s11_subscriptions_survive_a_reconnect`, one per rule, each for every backend.
 - `hub/server.rs`: `two_regions_share_one_hub` (servers of two regions and a global one on one

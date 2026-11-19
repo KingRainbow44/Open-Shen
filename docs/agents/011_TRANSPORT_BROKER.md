@@ -347,7 +347,9 @@ OpenTelemetry later changes the envelope.
 
 A handler that receives a message with a trace id enters `info_span!("rpc", trace = %trace)`
 (plus `uid` when set) and passes the same `Context` on every message it sends in response, so one
-login reads as one trace across gate, node, dbgate and game.
+login reads as one trace across gate, node, dbgate and game. `Context::span` builds that span,
+leaving an unset field empty, and each server's handler loop instruments its handling with it
+(agent).
 
 ### Typed subjects
 
@@ -506,12 +508,14 @@ message PingRsp {
 
 `serve_ping` serves `PING` on the broker's own scope, kind and id with `Delivery::Fanout`,
 answers every request with its incarnation and `uptime`, and ends when `shutdown` is cancelled.
+The start instant is process-wide, fixed by the first `Broker` the process builds, so the
+all-in-one's brokers all report one uptime (agent).
 A global kind has no instance subject, so `serve_ping` returns `BrokerError::Subject` for it.
 Global servers answer no broker ping (human): sdk and dispatch serve HTTP `GET /healthz` instead
 (023, 025), and 022's `run` skips `serve_ping` for them.
 
-The hub handshake refuses a `HELLO_OK` whose `hub_incarnation` is 0, like the envelope's sender
-incarnation (human; the frame is 012's).
+The hub handshake refuses a `HELLO_OK` whose `hub_incarnation` is 0 with
+`HubError::ZeroIncarnation`, like the envelope's sender incarnation (human; the frame is 012's).
 
 Backend contract, implemented by every `Backend` variant in `012_TRANSPORT_BACKENDS`:
 
@@ -603,6 +607,9 @@ pub enum FailStatus {
     Unknown(i32),   // a reply status this build does not know (human)
 }
 ```
+
+`FailStatus::from_reply` maps every status this build does not name to `Unknown` with its raw
+value, and `fail(Unknown(n))` sends status `n` unchanged (agent).
 
 `fail` is for the broker-level statuses above. A handler's business failure is an OK reply whose
 body carries the retcode (010's `retcode = 1`); a response message that needs text carries it in
@@ -944,6 +951,7 @@ Behaviour tests run against every backend through the conformance suite of
 `012_TRANSPORT_BACKENDS` (S1 to S11), plus these broker-level ones on the in-process backend:
 
 - `reply_with_an_error_status_surfaces_as_a_remote_error`
+- `reply_with_an_unknown_status_surfaces_as_unknown_with_its_value`
 - `undecodable_request_is_answered_with_bad_request`
 - `subscription_skips_a_message_whose_body_fails_to_decode`
 - `request_over_the_payload_limit_fails_before_sending`
@@ -952,6 +960,7 @@ Behaviour tests run against every backend through the conformance suite of
 - `serve_ping_answers_on_the_instance_ping_subject` (paused time; two pings past an unread
   member of the kind's queue group, so a serve that is not `Fanout` fails it)
 - `serve_ping_fails_for_a_global_kind`
+- `serve_ping_reports_the_milliseconds_since_the_process_start` (paused time)
 - `failed_requests_are_counted_by_reason` (a local `metrics` recorder)
 
 In-game checks: none of its own. The broker is exercised by the login checks recorded under
