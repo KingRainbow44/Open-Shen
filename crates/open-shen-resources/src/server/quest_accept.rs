@@ -1,0 +1,82 @@
+use open_shen_types::QuestId;
+use serde::Deserialize;
+
+use crate::excel::quest::{LogicType, QuestCond, QuestExec, drop_padding};
+
+/// Where an accept row came from; `Curated` rows replace seeded ones once checked in-game.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum OverlaySource {
+    Official,
+    FanSeed,
+    Curated,
+}
+
+/// The server-only fields of one sub quest, which the client data never carries.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AcceptData {
+    pub cond_comb: LogicType,
+    pub conds: Vec<QuestCond>,
+    pub begin_exec: Vec<QuestExec>,
+    pub source: OverlaySource,
+}
+
+/// `{"subId": 35104, "acceptCond": [..], "beginExec": [..], "source": "FanSeed"}`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct QuestAcceptRow {
+    pub sub_id: QuestId,
+    #[serde(default)]
+    pub accept_cond_comb: LogicType,
+    #[serde(default, deserialize_with = "drop_padding")]
+    pub accept_cond: Vec<QuestCond>,
+    #[serde(default, deserialize_with = "drop_padding")]
+    pub begin_exec: Vec<QuestExec>,
+    pub source: OverlaySource,
+}
+
+impl QuestAcceptRow {
+    pub(crate) fn into_data(self) -> (QuestId, AcceptData) {
+        let data = AcceptData {
+            cond_comb: self.accept_cond_comb,
+            conds: self.accept_cond,
+            begin_exec: self.begin_exec,
+            source: self.source,
+        };
+        (self.sub_id, data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::excel::quest_type::{QuestCondType, TypeName};
+
+    #[test]
+    fn an_accept_row_parses_and_drops_begin_exec_padding() {
+        let rows: Vec<QuestAcceptRow> = serde_json::from_str(
+            r#"[{"subId": 7722201, "acceptCond": [{"type": "QUEST_COND_STATE_EQUAL",
+                  "param": [0, 3], "param_str": ""}],
+                 "beginExec": [{"param": [], "param_str": ""}], "source": "FanSeed"},
+                {"subId": 35104, "acceptCondComb": "LOGIC_OR", "source": "Curated"}]"#,
+        )
+        .unwrap();
+
+        let (id, data) = rows.into_iter().next().unwrap().into_data();
+        assert_eq!(id, QuestId(7722201));
+        assert_eq!(data.cond_comb, LogicType::None);
+        assert_eq!(
+            data.conds[0].kind,
+            TypeName::Known(QuestCondType::StateEqual)
+        );
+        assert_eq!(data.conds[0].params, [0, 3]);
+        assert!(data.begin_exec.is_empty());
+        assert_eq!(data.source, OverlaySource::FanSeed);
+    }
+
+    #[test]
+    fn an_accept_row_without_a_source_is_refused() {
+        let parsed = serde_json::from_str::<Vec<QuestAcceptRow>>(r#"[{"subId": 1}]"#);
+
+        assert!(parsed.is_err());
+    }
+}

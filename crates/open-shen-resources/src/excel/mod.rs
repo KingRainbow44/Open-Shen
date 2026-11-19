@@ -4,6 +4,8 @@ pub(crate) mod item;
 pub(crate) mod monster;
 pub(crate) mod npc;
 pub(crate) mod player;
+pub(crate) mod quest;
+pub(crate) mod quest_type;
 pub(crate) mod scene;
 pub(crate) mod weapon;
 

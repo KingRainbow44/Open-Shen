@@ -1,0 +1,4 @@
+{"id": 902, "subQuests": [
+  {"finishCond": [{"param": [1], "type": "QUEST_CONTENT_FROM_A_LATER_CLIENT"}],
+   "mainId": 902, "order": 1, "subId": 90201}
+]}

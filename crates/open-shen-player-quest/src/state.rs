@@ -1,0 +1,234 @@
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{ChapterId, MainQuestId, QuestId};
+
+/// Official `ParentQuest`'s fixed `quest_var_list_` length.
+pub const QUEST_VAR_COUNT: usize = 5;
+
+/// Wire values: proto `QuestState`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum QuestState {
+    #[default]
+    None = 0,
+    Unstarted = 1,
+    Unfinished = 2,
+    Finished = 3,
+    Failed = 4,
+}
+
+/// Wire values: `ParentQuest.parent_quest_state`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum ParentQuestState {
+    #[default]
+    None = 0,
+    Finished = 1,
+    Failed = 2,
+    Canceled = 3,
+}
+
+/// Wire values: proto `ChapterState`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum ChapterState {
+    #[default]
+    Invalid = 0,
+    UnableToBegin = 1,
+    Begin = 2,
+    End = 3,
+}
+
+macro_rules! from_code {
+    ($name:ident { $($variant:ident),* }) => {
+        impl $name {
+            pub const fn code(self) -> u32 {
+                self as u32
+            }
+
+            pub fn from_code(code: u32) -> Option<Self> {
+                [$(Self::$variant),*].into_iter().find(|state| state.code() == code)
+            }
+        }
+    };
+}
+
+from_code!(QuestState {
+    None,
+    Unstarted,
+    Unfinished,
+    Finished,
+    Failed
+});
+from_code!(ParentQuestState {
+    None,
+    Finished,
+    Failed,
+    Canceled
+});
+from_code!(ChapterState {
+    Invalid,
+    UnableToBegin,
+    Begin,
+    End
+});
+
+/// Whether a chapter's current state reached the client yet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Notified {
+    #[default]
+    No,
+    Yes,
+}
+
+/// A live sub quest: accepted, and its parent not ended yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SubQuest {
+    pub id: QuestId,
+    pub main: MainQuestId,
+    pub state: QuestState,
+    /// One counter per finish content, in data order.
+    pub finish_progress: Vec<u32>,
+    pub fail_progress: Vec<u32>,
+    pub accept_time_secs: u32,
+    pub start_time_secs: u32,
+    pub start_game_minutes: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParentQuest {
+    pub id: MainQuestId,
+    pub state: ParentQuestState,
+    /// Each child's last state, recorded when the parent finished.
+    pub children: BTreeMap<QuestId, QuestState>,
+    pub quest_vars: [i32; QUEST_VAR_COUNT],
+    /// Bumped on every server var write; the client sends it back with its own writes.
+    pub quest_var_seq: u32,
+    pub reward_index: u32,
+    pub total_finish_count: u32,
+    pub today_finish_count: u32,
+    pub last_finish_time_secs: u32,
+    pub accept_time_secs: u32,
+}
+
+impl ParentQuest {
+    pub fn new(id: MainQuestId) -> Self {
+        Self {
+            id,
+            state: ParentQuestState::None,
+            children: BTreeMap::new(),
+            quest_vars: [0; QUEST_VAR_COUNT],
+            quest_var_seq: 0,
+            reward_index: 0,
+            total_finish_count: 0,
+            today_finish_count: 0,
+            last_finish_time_secs: 0,
+            accept_time_secs: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Chapter {
+    pub id: ChapterId,
+    pub state: ChapterState,
+    pub notified: Notified,
+}
+
+/// The player's quests; a finished parent stays for ever, a failed or cancelled one is dropped.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct QuestBook {
+    pub(crate) quests: BTreeMap<QuestId, SubQuest>,
+    pub(crate) parents: BTreeMap<MainQuestId, ParentQuest>,
+    pub(crate) chapters: BTreeMap<ChapterId, Chapter>,
+    /// Only values that differ from the row default.
+    pub(crate) global_vars: BTreeMap<u32, i32>,
+}
+
+impl QuestBook {
+    /// The live quest first, then the state its ended parent recorded, else `None`.
+    pub fn state(&self, quest: QuestId, main: MainQuestId) -> QuestState {
+        if let Some(live) = self.quests.get(&quest) {
+            return live.state;
+        }
+        self.parents
+            .get(&main)
+            .and_then(|parent| parent.children.get(&quest))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn quest(&self, quest: QuestId) -> Option<&SubQuest> {
+        self.quests.get(&quest)
+    }
+
+    pub fn parent(&self, main: MainQuestId) -> Option<&ParentQuest> {
+        self.parents.get(&main)
+    }
+
+    pub fn chapter(&self, chapter: ChapterId) -> Option<&Chapter> {
+        self.chapters.get(&chapter)
+    }
+
+    pub fn quests(&self) -> impl Iterator<Item = &SubQuest> {
+        self.quests.values()
+    }
+
+    pub fn parents(&self) -> impl Iterator<Item = &ParentQuest> {
+        self.parents.values()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_reads_a_removed_child_from_its_parent() {
+        let mut book = QuestBook::default();
+        let mut parent = ParentQuest::new(MainQuestId(351));
+        parent.children.insert(QuestId(35100), QuestState::Finished);
+        book.parents.insert(parent.id, parent);
+        book.quests.insert(
+            QuestId(35101),
+            SubQuest {
+                id: QuestId(35101),
+                main: MainQuestId(351),
+                state: QuestState::Unfinished,
+                ..SubQuest::default()
+            },
+        );
+
+        assert_eq!(
+            book.state(QuestId(35100), MainQuestId(351)),
+            QuestState::Finished
+        );
+        assert_eq!(
+            book.state(QuestId(35101), MainQuestId(351)),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_quest_without_a_parent_record_reads_as_none() {
+        let book = QuestBook::default();
+
+        assert_eq!(
+            book.state(QuestId(35100), MainQuestId(351)),
+            QuestState::None
+        );
+    }
+
+    #[test]
+    fn state_codes_round_trip_and_reject_values_outside_the_enum() {
+        assert_eq!(QuestState::from_code(3), Some(QuestState::Finished));
+        assert_eq!(QuestState::from_code(5), None);
+        assert_eq!(
+            ParentQuestState::from_code(3),
+            Some(ParentQuestState::Canceled)
+        );
+        assert_eq!(ChapterState::from_code(2), Some(ChapterState::Begin));
+        assert_eq!(ChapterState::End.code(), 3);
+    }
+}

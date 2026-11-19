@@ -16,10 +16,12 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   tables, scene 3's points and level 1 area polygon, `Index/PathHash.json` with the two binout
   files it names, `Index/Names/EN.json`, a two-row `Server/VisionLevel.json`, one row each in
   `Server/DropTable.json`, `Server/DropSubTable.json`, `Server/DropMaterial.json` and the two
-  reliquary weight overlays, and two in `Server/ChestDrop.json`; no copied game data.
+  reliquary weight overlays, two in `Server/ChestDrop.json`, two main quests with three sub
+  quests, a chapter, two quest global vars and two rows in `Server/QuestAccept.json`; no copied
+  game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, player, scene, avatar and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
-  furniture rows, the vision, drop and drop material overlay seeds), skipped unless
-  `OPEN_SHEN_TEST_PACK` names a pack.
+  furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows), skipped
+  unless `OPEN_SHEN_TEST_PACK` names a pack.

@@ -1,0 +1,201 @@
+//! Quest packet builders and the quest part of the login burst.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game as wire;
+use open_shen_types::{MainQuestId, QuestId, Uid};
+
+use crate::state::{ParentQuest, QuestBook, SubQuest};
+
+/// Official `Quest::toClient`; `quest_config_id` is the quest's own id outside random quests.
+pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
+    wire::Quest {
+        quest_id: quest.id.0,
+        state: u32::from(quest.state as u8),
+        start_time: quest.start_time_secs,
+        parent_quest_id: quest.main.0,
+        quest_config_id: quest.id.0,
+        start_game_time: quest.start_game_minutes,
+        accept_time: quest.accept_time_secs,
+        finish_progress_list: quest.finish_progress.clone(),
+        fail_progress_list: quest.fail_progress.clone(),
+        ..Default::default()
+    }
+}
+
+/// Official `ParentQuest::toClient`: `is_finished` means some child state was recorded.
+pub fn parent_proto(parent: &ParentQuest) -> wire::ParentQuest {
+    let child_quest_list = parent
+        .children
+        .iter()
+        .map(|(id, state)| wire::ChildQuest {
+            quest_id: id.0,
+            quest_config_id: id.0,
+            state: state.code(),
+            ..Default::default()
+        })
+        .collect();
+
+    wire::ParentQuest {
+        parent_quest_id: parent.id.0,
+        parent_quest_state: parent.state.code(),
+        is_finished: !parent.children.is_empty(),
+        child_quest_list,
+        quest_var: parent.quest_vars.to_vec(),
+        quest_var_seq: parent.quest_var_seq,
+        ..Default::default()
+    }
+}
+
+/// Set while the `Login` refresh runs, official `refreshQuestComp(is_notify = false)`.
+#[derive(Component, Debug)]
+pub(crate) struct Refreshing;
+
+pub(crate) fn uid(world: &World, player: Entity) -> Option<Uid> {
+    world.get::<PlayerUid>(player).map(|uid| uid.0)
+}
+
+/// Whom a quest notify goes to; nobody during the `Login` refresh, the burst carries the state.
+pub(crate) fn audience(world: &World, player: Entity) -> Option<Uid> {
+    if world.get::<Refreshing>(player).is_some() {
+        return None;
+    }
+    uid(world, player)
+}
+
+pub(crate) fn send_list_update(world: &mut World, player: Entity, quest: QuestId) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let Some(quest) = book(world, player).and_then(|book| book.quest(quest)) else {
+        return;
+    };
+    let notify = wire::QuestListUpdateNotify {
+        quest_list: vec![quest_proto(quest)],
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+pub(crate) fn send_del(world: &mut World, player: Entity, quest: QuestId) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let notify = wire::QuestDelNotify {
+        quest_id: quest.0,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQuestId) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let Some(parent) = book(world, player).and_then(|book| book.parent(main)) else {
+        return;
+    };
+    let notify = wire::FinishedParentQuestUpdateNotify {
+        parent_quest_list: vec![parent_proto(parent)],
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyCancelFinishParentQuest`.
+pub(crate) fn send_cancel_finished(world: &mut World, player: Entity, main: MainQuestId) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let notify = wire::CancelFinishParentQuestNotify {
+        parent_quest_id: main.0,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyAllData` then `tryNotifyAllBeginChapter`, at the quest rank.
+pub fn notify_all(world: &mut World, player: Entity) {
+    let Some(uid) = uid(world, player) else {
+        return;
+    };
+    let Some(book) = book(world, player) else {
+        return;
+    };
+    let to = Recipient::Player(uid);
+    let parents = wire::FinishedParentQuestNotify {
+        parent_quest_list: book.parents().map(parent_proto).collect(),
+        ..Default::default()
+    };
+    let quests = wire::QuestListNotify {
+        quest_list: book.quests().map(quest_proto).collect(),
+        ..Default::default()
+    };
+
+    send(world, to.clone(), parents);
+    send(world, to, quests);
+    crate::vars::send_all_global_vars(world, player);
+    crate::chapter::notify_unsent(world, player);
+}
+
+fn book(world: &World, player: Entity) -> Option<&QuestBook> {
+    world.get::<QuestBook>(player)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::state::{ParentQuestState, QuestState};
+
+    #[test]
+    fn a_quest_reaches_the_client_with_its_progress_and_times() {
+        let quest = SubQuest {
+            id: QuestId(35100),
+            main: MainQuestId(351),
+            state: QuestState::Unfinished,
+            finish_progress: vec![1, 0],
+            fail_progress: vec![0],
+            accept_time_secs: 1_795_003_200,
+            start_time_secs: 1_795_003_201,
+            start_game_minutes: 480,
+        };
+
+        let wire = quest_proto(&quest);
+
+        assert_eq!((wire.quest_id, wire.quest_config_id), (35100, 35100));
+        assert_eq!((wire.state, wire.parent_quest_id), (2, 351));
+        assert_eq!(
+            (wire.accept_time, wire.start_time),
+            (1_795_003_200, 1_795_003_201)
+        );
+        assert_eq!(wire.start_game_time, 480);
+        assert_eq!(wire.finish_progress_list, [1, 0]);
+        assert_eq!(wire.fail_progress_list, [0]);
+    }
+
+    #[test]
+    fn a_parent_reports_finished_once_it_recorded_children() {
+        let mut parent = ParentQuest::new(MainQuestId(351));
+        parent.quest_vars[1] = 7;
+        parent.quest_var_seq = 3;
+
+        let open = parent_proto(&parent);
+        assert!(!open.is_finished);
+        assert!(open.child_quest_list.is_empty());
+        assert_eq!(open.quest_var, [0, 7, 0, 0, 0]);
+        assert_eq!(open.quest_var_seq, 3);
+
+        parent.state = ParentQuestState::Finished;
+        parent.children = BTreeMap::from([(QuestId(35100), QuestState::Finished)]);
+        let done = parent_proto(&parent);
+        assert!(done.is_finished);
+        assert_eq!(done.parent_quest_state, 1);
+        assert_eq!(done.parent_quest_id, 351);
+        let child = &done.child_quest_list[0];
+        assert_eq!(
+            (child.quest_id, child.quest_config_id, child.state),
+            (35100, 35100, 3)
+        );
+    }
+}

@@ -1,0 +1,143 @@
+//! What other crates call: accepts, GM paths and state reads.
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{MainQuestId, QuestId, Retcode};
+use tracing::warn;
+
+use crate::error::QuestError;
+use crate::gate::{Gate, Startability, startability_with};
+use crate::handler::Handlers;
+use crate::lifecycle::check_accept;
+use crate::ops::{AcceptSource, QuestOp, push};
+use crate::state::{ParentQuestState, QuestBook, QuestState};
+use crate::{plugins, tables};
+
+/// Checks now, then queues the accept, which checks again when it runs.
+pub fn accept(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    source: AcceptSource,
+) -> Result<(), QuestError> {
+    check_accept(world, player, quest, source, Gate::Honour)?;
+    push(
+        world,
+        player,
+        QuestOp::Accept {
+            quest,
+            source,
+            gate: Gate::Honour,
+        },
+    );
+    Ok(())
+}
+
+/// The GM accept: skips the accept conds, and the gate too when told to, with one warn.
+pub fn force_accept(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    gate: Gate,
+) -> Result<(), QuestError> {
+    if gate == Gate::Skip
+        && let Some(row) = tables(world).quest().subs.get(quest)
+        && let Startability::Blocked(reasons) = startability_with(
+            tables(world).quest(),
+            row.main,
+            &plugins(world),
+            &Handlers::of(world),
+        )
+    {
+        warn!("quest {quest} accepted past its gate: {reasons:?}");
+    }
+    check_accept(world, player, quest, AcceptSource::Gm, gate)?;
+    push(
+        world,
+        player,
+        QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate,
+        },
+    );
+    Ok(())
+}
+
+pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
+    live(world, player, quest)?;
+    push(world, player, QuestOp::Finish { quest });
+    Ok(())
+}
+
+pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
+    live(world, player, quest)?;
+    push(world, player, QuestOp::Fail { quest });
+    Ok(())
+}
+
+/// Official `cancelParentQuest`; a finished parent is cancelled too, and its record dropped.
+pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
+    if parent_state(world, player, main).is_none() {
+        return Err(Retcode::QUEST_NOT_EXIST);
+    }
+    push(world, player, QuestOp::CancelParent { main });
+    Ok(())
+}
+
+/// Finishes or fails a live quest whose counters say so, finish first.
+pub fn check_state(world: &mut World, player: Entity, quest: QuestId) {
+    crate::lifecycle::check_state(world, player, quest);
+}
+
+/// Official `rollbackParentQuest`: later steps removed, a rewind `to` accepted again.
+pub fn rollback_parent(
+    world: &mut World,
+    player: Entity,
+    main: MainQuestId,
+    to: QuestId,
+) -> Result<(), Retcode> {
+    if parent_state(world, player, main) != Some(ParentQuestState::None) {
+        return Err(Retcode::QUEST_NOT_EXIST);
+    }
+    push(world, player, QuestOp::RollbackParent { main, to });
+    Ok(())
+}
+
+/// `None` for a quest with no row as for one never accepted.
+pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState {
+    let Some(row) = tables(world).quest().subs.get(quest).map(|row| row.main) else {
+        return QuestState::None;
+    };
+    world
+        .get::<QuestBook>(player)
+        .map_or(QuestState::None, |book| book.state(quest, row))
+}
+
+pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool {
+    state(world, player, quest) == QuestState::Finished
+}
+
+pub fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState> {
+    let parent = world.get::<QuestBook>(player)?.parent(main)?;
+    Some(parent.state)
+}
+
+fn live(world: &World, player: Entity, quest: QuestId) -> Result<(), Retcode> {
+    let live = world
+        .get::<QuestBook>(player)
+        .is_some_and(|book| book.quest(quest).is_some());
+    if live {
+        Ok(())
+    } else {
+        Err(Retcode::QUEST_NOT_EXIST)
+    }
+}
+
+/// Player-core's evaluators for `OPEN_STATE_COND_QUEST` and `OPEN_STATE_COND_PARENT_QUEST`.
+pub(crate) fn quest_finished_cond(world: &World, player: Entity, params: [u32; 2]) -> bool {
+    is_quest_finished(world, player, QuestId(params[0]))
+}
+
+pub(crate) fn main_quest_finished_cond(world: &World, player: Entity, params: [u32; 2]) -> bool {
+    parent_state(world, player, MainQuestId(params[0])) == Some(ParentQuestState::Finished)
+}

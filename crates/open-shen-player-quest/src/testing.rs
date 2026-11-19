@@ -1,0 +1,534 @@
+//! Test-only `Harness`: one restored player over a hand-built quest pack and test handlers.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_proto::{MessageKind, Packet};
+use open_shen_resources::{
+    AcceptData, AvatarTables, ChapterRow, ItemTables, LogicType, MainQuestRow, OverlaySource,
+    PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
+    QuestGlobalVarRow, QuestTables, ResourcePack, SubQuestRow, Table, TypeName, WeaponTables,
+};
+use open_shen_types::{ChapterId, ClientSeq, MainQuestId, QuestId, SceneId, Uid, UnixMillis};
+
+use crate::cond::{CondCx, CondHandler};
+use crate::content::ContentHandler;
+use crate::event::{ParentQuestStateChanged, QuestStateChanged};
+use crate::exec::{ExecCx, ExecError, ExecHandler};
+use crate::gate::Gate;
+use crate::handler::{Handlers, Needs, Provenance};
+use crate::ops::{AcceptSource, QuestOp, push};
+use crate::state::{ParentQuestState, QuestBook, QuestState};
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+/// Made up, as is every quest id below: two steps, a chapter from the first to the last.
+pub(crate) const MAIN: MainQuestId = MainQuestId(901);
+pub(crate) const QUEST: QuestId = QuestId(90101);
+/// Accepted once `QUEST` is finished; finishes the parent.
+pub(crate) const NEXT: QuestId = QuestId(90102);
+pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
+pub(crate) const SINGLE: MainQuestId = MainQuestId(903);
+pub(crate) const SINGLE_QUEST: QuestId = QuestId(90301);
+/// Its finish content is a type this build cannot parse.
+pub(crate) const BLOCKED_QUEST: QuestId = QuestId(90401);
+/// In `MAIN`, accepted once `QUEST` has failed.
+pub(crate) const AFTER_FAIL: QuestId = QuestId(90103);
+/// A rewind step with a begin exec, and the step after it.
+pub(crate) const REWIND_MAIN: MainQuestId = MainQuestId(905);
+pub(crate) const REWIND: QuestId = QuestId(90501);
+pub(crate) const REWIND_NEXT: QuestId = QuestId(90502);
+/// Begins `HIGH_CHAPTER`, which needs adventure rank `HIGH_LEVEL`.
+pub(crate) const HIGH_QUEST: QuestId = QuestId(90601);
+const HIGH_MAIN: MainQuestId = MainQuestId(906);
+pub(crate) const HIGH_CHAPTER: ChapterId = ChapterId(9002);
+pub(crate) const HIGH_LEVEL: u32 = 30;
+/// Repeatable; `STEP` finishes it, `PARALLEL` waits on `STEP` being unfinished.
+pub(crate) const REPEAT_MAIN: MainQuestId = MainQuestId(907);
+pub(crate) const STEP: QuestId = QuestId(90701);
+pub(crate) const PARALLEL: QuestId = QuestId(90702);
+/// `ENTRANCE` waits on another main; `MIDDLE` holds on a fresh account but is no entrance.
+const ENTRANCE_MAIN: MainQuestId = MainQuestId(908);
+pub(crate) const ENTRANCE: QuestId = QuestId(90801);
+pub(crate) const MIDDLE: QuestId = QuestId(90802);
+/// Wait on `SINGLE_QUEST` and `REWIND_NEXT` not being unfinished, so a removal can accept them.
+const WATCH_MAIN: MainQuestId = MainQuestId(909);
+pub(crate) const WATCH_SINGLE: QuestId = QuestId(90901);
+pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TestHandlers {
+    Accept,
+    Refuse,
+}
+
+fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
+    QuestCond {
+        kind: TypeName::Known(kind),
+        params: params.to_vec(),
+        ..QuestCond::default()
+    }
+}
+
+fn content(kind: TypeName<QuestContentType>) -> QuestContent {
+    QuestContent {
+        kind,
+        ..QuestContent::default()
+    }
+}
+
+fn sub(id: QuestId, main: MainQuestId, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
+    SubQuestRow {
+        id,
+        main,
+        order,
+        accept: Some(AcceptData {
+            cond_comb: LogicType::None,
+            conds,
+            begin_exec: Vec::new(),
+            source: OverlaySource::Curated,
+        }),
+        finish_cond: vec![content(TypeName::Known(QuestContentType::FinishPlot))],
+        ..SubQuestRow::default()
+    }
+}
+
+fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
+    let chapter_id = match id {
+        MAIN => Some(CHAPTER),
+        HIGH_MAIN => Some(HIGH_CHAPTER),
+        _ => None,
+    };
+    MainQuestRow {
+        id,
+        active_mode,
+        chapter_id,
+        ..MainQuestRow::default()
+    }
+}
+
+pub(crate) fn test_tables() -> QuestTables {
+    let level = || vec![cond(QuestCondType::PlayerLevelEqualGreater, &[1])];
+    let state = |quest: QuestId, state: QuestState| {
+        vec![cond(
+            QuestCondType::StateEqual,
+            &[i64::from(quest.0), i64::from(state.code())],
+        )]
+    };
+    let set_global = |key: &str, value: &str| QuestExec {
+        kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
+        params: vec![key.into(), value.into()],
+    };
+
+    let mut first = sub(QUEST, MAIN, 1, level());
+    first.fail_cond = vec![content(TypeName::Known(QuestContentType::TeamDead))];
+    first.finish_exec = vec![set_global("9002", "5")];
+    first.fail_parent = true;
+    first.is_rewind = true;
+    let mut last = sub(NEXT, MAIN, 2, state(QUEST, QuestState::Finished));
+    last.finish_parent = true;
+    let after_fail = sub(AFTER_FAIL, MAIN, 3, state(QUEST, QuestState::Failed));
+
+    let mut blocked = sub(BLOCKED_QUEST, MainQuestId(904), 1, level());
+    blocked.finish_cond = vec![content(TypeName::Unknown("QUEST_CONTENT_LATER".into()))];
+
+    let mut rewind = sub(REWIND, REWIND_MAIN, 1, level());
+    rewind.is_rewind = true;
+    if let Some(accept) = &mut rewind.accept {
+        accept.begin_exec = vec![set_global("9001", "7")];
+    }
+    let rewind_next = sub(
+        REWIND_NEXT,
+        REWIND_MAIN,
+        2,
+        state(REWIND, QuestState::Finished),
+    );
+
+    let mut step = sub(STEP, REPEAT_MAIN, 1, level());
+    step.finish_parent = true;
+    let parallel = sub(
+        PARALLEL,
+        REPEAT_MAIN,
+        2,
+        state(STEP, QuestState::Unfinished),
+    );
+
+    let not_state = |quest: QuestId, state: QuestState| {
+        vec![cond(
+            QuestCondType::StateNotEqual,
+            &[i64::from(quest.0), i64::from(state.code())],
+        )]
+    };
+    let subs = vec![
+        first,
+        last,
+        after_fail,
+        sub(SINGLE_QUEST, SINGLE, 1, level()),
+        blocked,
+        rewind,
+        rewind_next,
+        sub(HIGH_QUEST, HIGH_MAIN, 1, level()),
+        step,
+        parallel,
+        sub(
+            ENTRANCE,
+            ENTRANCE_MAIN,
+            1,
+            state(BLOCKED_QUEST, QuestState::Finished),
+        ),
+        sub(
+            MIDDLE,
+            ENTRANCE_MAIN,
+            2,
+            not_state(ENTRANCE, QuestState::Finished),
+        ),
+        sub(
+            WATCH_SINGLE,
+            WATCH_MAIN,
+            1,
+            not_state(SINGLE_QUEST, QuestState::Unfinished),
+        ),
+        sub(
+            WATCH_REWIND,
+            WATCH_MAIN,
+            2,
+            not_state(REWIND_NEXT, QuestState::Unfinished),
+        ),
+    ];
+    let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
+    repeat.repeatable = true;
+    let mains = vec![
+        main_row(MAIN, PlayMode::All),
+        main_row(SINGLE, PlayMode::Single),
+        main_row(MainQuestId(904), PlayMode::All),
+        main_row(REWIND_MAIN, PlayMode::All),
+        main_row(HIGH_MAIN, PlayMode::All),
+        repeat,
+        main_row(ENTRANCE_MAIN, PlayMode::All),
+        main_row(WATCH_MAIN, PlayMode::All),
+    ];
+    let chapters = vec![
+        ChapterRow {
+            id: CHAPTER,
+            begin_quest_id: QUEST,
+            end_quest_id: NEXT,
+            need_player_level: 1,
+        },
+        ChapterRow {
+            id: HIGH_CHAPTER,
+            begin_quest_id: HIGH_QUEST,
+            end_quest_id: QuestId(0),
+            need_player_level: HIGH_LEVEL,
+        },
+    ];
+    let global_vars = vec![
+        QuestGlobalVarRow {
+            id: 9001,
+            default_value: 0,
+        },
+        QuestGlobalVarRow {
+            id: 9002,
+            default_value: 1,
+        },
+    ];
+    QuestTables::new(
+        Table::from_rows("mains", mains).unwrap(),
+        Table::from_rows("subs", subs).unwrap(),
+        Table::from_rows("chapters", chapters).unwrap(),
+        Table::from_rows("global vars", global_vars).unwrap(),
+    )
+}
+
+fn test_pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_item(ItemTables::default());
+    pack.set_quest(test_tables());
+    pack
+}
+
+fn level_holds(_: &CondCx, _: &QuestCond) -> bool {
+    true
+}
+
+fn level_refused(_: &CondCx, _: &QuestCond) -> bool {
+    false
+}
+
+fn state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    let [quest, state] = cond.params[..] else {
+        return false;
+    };
+    let quest = QuestId(u32::try_from(quest).unwrap());
+    crate::api::state(cx.world, cx.player, quest).code() == u32::try_from(state).unwrap()
+}
+
+fn state_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    !state_equal(cx, cond)
+}
+
+fn set_global(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let key = exec.params[0].parse().unwrap();
+    let value = exec.params[1].parse().unwrap();
+    crate::vars::set_global_var(cx.world, cx.player, key, value);
+    Ok(())
+}
+
+const fn cond_entry(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        eval,
+    }
+}
+
+const fn content_entry(kind: QuestContentType) -> ContentHandler {
+    ContentHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+    }
+}
+
+static ACCEPT_CONDS: &[CondHandler] = &[
+    cond_entry(QuestCondType::StateEqual, state_equal),
+    cond_entry(QuestCondType::StateNotEqual, state_not_equal),
+    cond_entry(QuestCondType::PlayerLevelEqualGreater, level_holds),
+];
+
+static REFUSE_CONDS: &[CondHandler] = &[
+    cond_entry(QuestCondType::StateEqual, state_equal),
+    cond_entry(QuestCondType::StateNotEqual, state_not_equal),
+    cond_entry(QuestCondType::PlayerLevelEqualGreater, level_refused),
+];
+
+static CONTENTS: &[ContentHandler] = &[
+    content_entry(QuestContentType::FinishPlot),
+    content_entry(QuestContentType::TeamDead),
+];
+
+static EXECS: &[ExecHandler] = &[ExecHandler {
+    kind: QuestExecType::SetQuestGlobalVar,
+    needs: Needs::Core,
+    provenance: Provenance::Official,
+    run: set_global,
+}];
+
+#[derive(Resource, Default)]
+struct StateLog {
+    quests: Vec<(QuestId, QuestState)>,
+    parents: Vec<(MainQuestId, ParentQuestState)>,
+}
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-quest-log",
+    api: 1,
+    build: |registrar| {
+        registrar.add(crate::PLUGIN);
+        registrar.on_event::<QuestStateChanged>(|world, event| {
+            let entry = (event.quest_id, event.state);
+            world.get_resource_or_init::<StateLog>().quests.push(entry);
+        });
+        registrar.on_event::<ParentQuestStateChanged>(|world, event| {
+            let entry = (event.main_id, event.state);
+            world.get_resource_or_init::<StateLog>().parents.push(entry);
+        });
+    },
+};
+
+pub(crate) struct Harness {
+    pub registry: Arc<Registry>,
+    pub world: World,
+    pub react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A first login with an empty save, settled, packets dropped, the test handlers in place.
+    pub fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(TEST_PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        harness.handlers(TestHandlers::Accept);
+        harness.settle();
+        harness.sent();
+        harness.clear_events();
+        harness
+    }
+
+    /// `QUEST` accepted and started, its packets and events dropped.
+    pub fn with_live_quest() -> Self {
+        let mut harness = Self::new();
+        harness.push(QuestOp::Accept {
+            quest: QUEST,
+            source: AcceptSource::Cond,
+            gate: Gate::Honour,
+        });
+        harness.sent();
+        harness.clear_events();
+        harness
+    }
+
+    /// Both steps of `MAIN` finished, so the parent is.
+    pub fn with_finished_parent() -> Self {
+        let mut harness = Self::with_live_quest();
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.push(QuestOp::Finish { quest: NEXT });
+        harness.sent();
+        harness.clear_events();
+        harness
+    }
+
+    pub fn handlers(&mut self, handlers: TestHandlers) {
+        let conds = match handlers {
+            TestHandlers::Accept => ACCEPT_CONDS,
+            TestHandlers::Refuse => REFUSE_CONDS,
+        };
+        self.world.insert_resource(Handlers {
+            conds,
+            contents: CONTENTS,
+            execs: EXECS,
+        });
+    }
+
+    pub fn push(&mut self, op: QuestOp) {
+        push(&mut self.world, self.player, op);
+        self.settle();
+    }
+
+    pub fn login(&mut self) {
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, self.player);
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub fn set_players(&mut self, players: u32) {
+        self.world.entity_mut(self.player).insert(WorldFacts {
+            scene_id: SceneId(3),
+            players,
+            in_own_world: true,
+            is_host: true,
+            in_dungeon: false,
+        });
+    }
+
+    pub fn set_level(&mut self, level: u32) {
+        set_prop(
+            &mut self.world,
+            self.player,
+            PlayerProp::PlayerLevel,
+            i64::from(level),
+        );
+    }
+
+    pub fn book(&self) -> &QuestBook {
+        self.world.get::<QuestBook>(self.player).unwrap()
+    }
+
+    pub fn data(&self) -> Arc<ResourcePack> {
+        crate::tables(&self.world)
+    }
+
+    pub fn now_secs(&self) -> u32 {
+        (NOW.0 / 1000) as u32
+    }
+
+    pub fn ctx(&self) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        }
+    }
+
+    /// Everything sent since the last call.
+    pub fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    /// The one packet sent since the last call, decoded.
+    pub fn only_sent<M: TryFrom<Packet>>(&mut self) -> M {
+        let sent = self.sent();
+        assert_eq!(sent.len(), 1, "{:?}", kinds(&sent));
+        decode(sent[0].clone())
+    }
+
+    pub fn last_sent<M: TryFrom<Packet>>(&mut self) -> M {
+        let sent = self.sent();
+        decode(sent.last().expect("something was sent").clone())
+    }
+
+    pub fn clear_events(&mut self) {
+        self.world.insert_resource(StateLog::default());
+    }
+
+    pub fn quest_states(&self) -> Vec<(QuestId, QuestState)> {
+        self.world.resource::<StateLog>().quests.clone()
+    }
+
+    pub fn parent_states(&self) -> Vec<(MainQuestId, ParentQuestState)> {
+        self.world.resource::<StateLog>().parents.clone()
+    }
+}
+
+pub(crate) fn kinds(sent: &[Packet]) -> Vec<MessageKind> {
+    sent.iter().map(Packet::kind).collect()
+}
+
+/// Every packet of `M`'s kind, in send order.
+pub(crate) fn of<M: TryFrom<Packet>>(sent: &[Packet]) -> Vec<M> {
+    sent.iter()
+        .filter_map(|packet| M::try_from(packet.clone()).ok())
+        .collect()
+}
+
+fn decode<M: TryFrom<Packet>>(packet: Packet) -> M {
+    let kind = packet.kind();
+    M::try_from(packet).unwrap_or_else(|_| panic!("a {kind:?} of another type"))
+}

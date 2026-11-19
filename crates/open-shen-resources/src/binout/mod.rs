@@ -3,6 +3,7 @@ use open_shen_types::SceneId;
 pub(crate) mod ability;
 pub(crate) mod entity;
 pub(crate) mod global_combat;
+pub(crate) mod quest;
 pub(crate) mod scene_point;
 pub(crate) mod scene_point_array;
 pub(crate) mod world_area;

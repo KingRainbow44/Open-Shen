@@ -2196,6 +2196,7 @@ dependencies = [
  "open-shen-feature-social",
  "open-shen-lua",
  "open-shen-player-core",
+ "open-shen-player-quest",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
@@ -2293,6 +2294,22 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "open-shen-player-quest"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",

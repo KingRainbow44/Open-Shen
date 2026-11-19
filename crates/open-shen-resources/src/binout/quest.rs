@@ -1,0 +1,96 @@
+use open_shen_types::{MainQuestId, QuestId};
+use serde::Deserialize;
+
+use crate::excel::quest::{LogicType, QuestContent, QuestExec, drop_padding};
+use crate::server::quest_accept::AcceptData;
+use crate::table::Row;
+
+/// `BinOutput/Quest/<main id>.json`; only the sub quests are read, the main comes from the excel.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct QuestFile {
+    pub id: MainQuestId,
+    pub sub_quests: Vec<SubQuestRow>,
+}
+
+/// One step of a main quest; `accept` is the `Server/QuestAccept.json` row, which 7.2 lacks.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SubQuestRow {
+    #[serde(rename = "subId")]
+    pub id: QuestId,
+    #[serde(rename = "mainId")]
+    pub main: MainQuestId,
+    pub order: u32,
+    #[serde(skip)]
+    pub accept: Option<AcceptData>,
+    /// Absent from every 7.2 binout row; older dumps name it.
+    pub finish_cond_comb: LogicType,
+    #[serde(deserialize_with = "drop_padding")]
+    pub finish_cond: Vec<QuestContent>,
+    pub fail_cond_comb: LogicType,
+    #[serde(deserialize_with = "drop_padding")]
+    pub fail_cond: Vec<QuestContent>,
+    #[serde(deserialize_with = "drop_padding")]
+    pub finish_exec: Vec<QuestExec>,
+    #[serde(deserialize_with = "drop_padding")]
+    pub fail_exec: Vec<QuestExec>,
+    pub finish_parent: bool,
+    pub fail_parent: bool,
+    pub is_rewind: bool,
+    pub is_mp_block: bool,
+}
+
+impl Row for SubQuestRow {
+    type Key = QuestId;
+    fn key(&self) -> QuestId {
+        self.id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::excel::quest_type::{QuestContentType, QuestExecType, TypeName};
+
+    #[test]
+    fn a_7_2_quest_file_parses_its_sub_quests() {
+        let file: QuestFile = serde_json::from_str(
+            r#"{"AKONMKIPINN": "", "id": 351, "luaPath": "Actor/Quest/AQ351", "subQuests": [
+                {"BKEKBPAKKJD": "", "finishCond": [
+                    {"BGHPAKBEPND": "", "param": [35100, 0], "type": "QUEST_CONTENT_FINISH_PLOT"},
+                    {"BGHPAKBEPND": "", "param": [1053, 0], "type": "QUEST_CONTENT_TRIGGER_FIRE"}],
+                 "isRewind": true, "mainId": 351, "order": 2, "subId": 35100},
+                {"failCond": [{"BGHPAKBEPND": "", "param": [0, 0],
+                               "type": "QUEST_CONTENT_TEAM_DEAD"}],
+                 "failExec": [{"param": ["35100"], "type": "QUEST_EXEC_ROLLBACK_QUEST"}],
+                 "finishCond": [{"BGHPAKBEPND": "", "param": [1100, 0],
+                                 "type": "QUEST_CONTENT_TRIGGER_FIRE"}],
+                 "finishParent": true, "isMpBlock": true, "mainId": 351, "order": 4,
+                 "subId": 35101}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(file.id, MainQuestId(351));
+        let [first, second] = &file.sub_quests[..] else {
+            panic!("two sub quests");
+        };
+        assert_eq!(
+            (first.id, first.main, first.order),
+            (QuestId(35100), file.id, 2)
+        );
+        assert!(first.is_rewind && !first.finish_parent);
+        assert_eq!(first.finish_cond_comb, LogicType::None);
+        assert_eq!(
+            first.finish_cond[1].kind,
+            TypeName::Known(QuestContentType::TriggerFire)
+        );
+        assert_eq!(first.finish_cond[0].params, [35100, 0]);
+        assert!(second.finish_parent && second.is_mp_block);
+        assert_eq!(
+            second.fail_exec[0].kind,
+            TypeName::Known(QuestExecType::RollbackQuest)
+        );
+        assert!(second.accept.is_none());
+    }
+}

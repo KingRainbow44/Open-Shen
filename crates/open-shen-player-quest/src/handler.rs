@@ -1,0 +1,75 @@
+//! What every handler table entry shares, and the lookup over a table sorted by kind.
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{QuestCondType, QuestContentType, QuestExecType};
+
+use crate::cond::{CONDS, CondHandler};
+use crate::content::{CONTENTS, ContentHandler};
+use crate::exec::{EXECS, ExecHandler};
+use crate::gate::HandlerKind;
+
+/// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    Core,
+    Plugin(&'static str),
+}
+
+/// Official: transcribed from the 3.4 code. Recovered: a post-3.4 type, read off the 7.2 client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provenance {
+    Official,
+    Recovered,
+}
+
+/// The tables the world reads; tests insert their own, the game never does.
+#[derive(Resource, Clone, Copy)]
+pub(crate) struct Handlers {
+    pub conds: &'static [CondHandler],
+    pub contents: &'static [ContentHandler],
+    pub execs: &'static [ExecHandler],
+}
+
+impl Handlers {
+    pub(crate) const BUILT: Self = Self {
+        conds: CONDS,
+        contents: CONTENTS,
+        execs: EXECS,
+    };
+
+    pub(crate) fn of(world: &World) -> Self {
+        world.get_resource::<Self>().copied().unwrap_or(Self::BUILT)
+    }
+
+    pub(crate) fn cond(&self, kind: QuestCondType) -> Option<&'static CondHandler> {
+        find(self.conds, kind, |handler| handler.kind)
+    }
+
+    pub(crate) fn content(&self, kind: QuestContentType) -> Option<&'static ContentHandler> {
+        find(self.contents, kind, |handler| handler.kind)
+    }
+
+    pub(crate) fn exec(&self, kind: QuestExecType) -> Option<&'static ExecHandler> {
+        find(self.execs, kind, |handler| handler.kind)
+    }
+
+    /// What the handler of `kind` needs, `None` when it has none.
+    pub(crate) fn needs(&self, kind: HandlerKind) -> Option<Needs> {
+        match kind {
+            HandlerKind::Cond(kind) => self.cond(kind).map(|handler| handler.needs),
+            HandlerKind::Content(kind) => self.content(kind).map(|handler| handler.needs),
+            HandlerKind::Exec(kind) => self.exec(kind).map(|handler| handler.needs),
+        }
+    }
+}
+
+/// Binary search; each table keeps a test that it is sorted with no repeated kind.
+fn find<H, K: Ord>(table: &'static [H], kind: K, key: fn(&H) -> K) -> Option<&'static H> {
+    let index = table.binary_search_by(|entry| key(entry).cmp(&kind)).ok()?;
+    Some(&table[index])
+}
+
+#[cfg(test)]
+pub(crate) fn is_sorted_without_repeats<H, K: Ord>(table: &[H], key: fn(&H) -> K) -> bool {
+    table.windows(2).all(|pair| key(&pair[0]) < key(&pair[1]))
+}

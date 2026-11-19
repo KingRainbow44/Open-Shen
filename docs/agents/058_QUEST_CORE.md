@@ -146,7 +146,7 @@ pub struct ParentQuest {
     pub id: MainQuestId,
     pub state: ParentQuestState,
     pub children: BTreeMap<QuestId, QuestState>, // child_quest_state_list
-    pub quest_vars: Vec<i32>,                    // fixed length from MainQuestRow.quest_var_count
+    pub quest_vars: [i32; 5],                    // official ParentQuest ctor: always five
     pub quest_var_seq: u32,                      // bumped on every var write
     pub time_vars_secs: BTreeMap<u32, u32>,      // index -> unix time
     pub reward_index: u32,
@@ -218,25 +218,36 @@ Each step names the official function it follows. "Notify" means push to the out
 player; "emit" means 020 `emit`.
 
 Accept (`internalAcceptQuest`):
-1. Refuse when the quest exists, has no row, the parent is not startable (gate below), the parent
-   is finished and not repeatable, the world has other players and the main quest's
-   `activeMode` is single (official `isSingleModeQuest` with `PlayerMpComp::isInMpMode`), or
-   060's hangout check refuses (`canAcceptCoopPointNormalQuest`). Except for `AcceptSource::Gm`,
-   also refuse unless `checkCond(acceptCondComb, acceptCond)` holds (059).
+1. Refuse when the quest exists, has no row, the parent is not startable (gate below), the main is
+   not repeatable and its parent finished at least once (`total_finish_count > 0`), the world has
+   other players and the main quest's `activeMode` is single (official `isSingleModeQuest` with
+   `PlayerMpComp::isInMpMode`), or 060's hangout check refuses (`canAcceptCoopPointNormalQuest`).
+   Except for `AcceptSource::Gm`, also refuse unless `checkCond(acceptCondComb, acceptCond)` holds
+   (059).
 2. Create the sub quest `Unstarted` with `accept_time_secs = now`; emit `QuestStateChanged`.
 3. Create the parent if absent (`ParentQuest::onAccept`: vars zeroed, `accept_time_secs`, the
-   random roll for a random main and the inference pages, both below); if the
-   main quest begins a chapter, set the chapter `Begin` or `UnableToBegin` (`canStartParentQuest`)
-   and notify `ChapterStateNotify`.
-4. Clear any stale child state of this quest in the parent; insert; push `Start`.
+   random roll for a random main and the inference pages, both below); when the new parent's main
+   begins its chapter (`isChapterBeginMainQuest`) and `canStartParentQuest` refuses, set the
+   chapter `UnableToBegin` and notify `ChapterStateNotify`. A repeatable parent that begins again
+   drops its child states and, when there were any, notifies `FinishedParentQuestUpdateNotify`
+   (`clearChildQuestState`).
+4. Clear any stale child state of this quest in the parent; insert and notify
+   `QuestListUpdateNotify` with the `Unstarted` quest (`emplaceQuest`); start it at once (official
+   `internalAcceptQuest` calls `internalStartQuest` directly, no op is queued).
 
-Start (`Quest::onStart`), only from `Unstarted`:
+Start (`internalStartQuest`, then `Quest::onStart`), only from `Unstarted`; while the main's
+chapter (`MainQuestRow.chapter_id`) needs a higher adventure rank (`canStartQuest`), the quest stays
+`Unstarted` and the login start pass and every level-up (official `onPlayerLevelup`) try it
+again:
 1. `state = Unfinished`, `start_time_secs`, `start_game_minutes`.
 2. Notify `QuestListUpdateNotify { quest }`.
 3. Run `beginExec` in data order (059).
 4. Emit `QuestStateChanged`.
 5. Register the quest's scene ranges (059 intent `RegisterQuestSceneRange`).
 6. Push `Refresh` so state-driven contents (quest state, vars, items held) are evaluated at once.
+7. If the quest is its chapter's `beginQuestId`, set the chapter `Begin` (`isChapterBeginQuest`).
+8. If the quest is still `Unfinished`, push the post quest accepts (`triggerPostQuest`), so a step
+   waiting on this one being unfinished is accepted at once.
 
 Update (`internalUpdateQuestContentProgress`): 059 matches a `ContentUpdate` against every
 `Unfinished` quest listening for its content type and param (an index kept in `QuestIndex`, the
@@ -253,19 +264,27 @@ Finish (`Quest::finish`, then `PlayerQuestComp::internalFinishQuest`):
    `QuestTables::post_quests(quest)`, the index of accept conds that name this quest.
 6. 054 `open_state::recheck(CondKind::QuestFinished)`.
 
-Fail mirrors finish with `failExec`, `failParent`, and no chapter step.
+Fail mirrors finish with `failExec`, `failParent`, and no chapter step, except that the post quests
+are pushed before `FailParent` (official `internalFailQuest`).
 
-Parent finish (`internalFinishParentQuest`): state `Finished`; move children; grant the reward
-(`reward.rs`): `reward::items(MainQuestRow.reward_id_list[reward_index])` (index 0 unless exec
-`UPDATE_PARENT_QUEST_REWARD_INDEX` moved it; agent, verify `ParentQuest::setRewardIndex` users),
-through 055 `item::grant` with `ActionReason::QUEST_REWARD`; bump `total_finish_count`,
-`today_finish_count`, `last_finish_time_secs`; clear the inference pages; notify
-`FinishedParentQuestUpdateNotify { parent_quest_list: [parent] }`; emit `ParentQuestStateChanged`;
-unlock the team if this parent locked it (057 `team::unlock(TeamLockBy::Quest(main))`); recheck
-`CondKind::MainQuestFinished` through 054's `open_state::recheck`, which also reruns 054's level
-walk with no gain (official `tryLevelUp` after the limits change), so adventure exp stored at a
-quest-locked cap levels the player up as soon as the ascension quest's parent finishes. Parent
-fail and cancel set their state, move children, notify, emit, grant nothing.
+Parent finish (`internalFinishParentQuest`, only from state `None`): state `Finished`; bump
+`total_finish_count`, `today_finish_count` and `last_finish_time_secs`; record the children;
+clear the inference pages; zero the quest vars; notify `FinishedParentQuestUpdateNotify {
+parent_quest_list: [parent] }`, then grant the reward (official `ParentQuest::finish` notifies
+before `grantReward`): `reward::items(MainQuestRow.reward_id_list[reward_index])` (index 0
+unless exec `UPDATE_PARENT_QUEST_REWARD_INDEX` moved it; agent, verify
+`ParentQuest::setRewardIndex` users), through 055 `item::grant` with
+`ActionReason::QUEST_REWARD`; emit `ParentQuestStateChanged`; unlock the team if this parent
+locked it (057 `team::unlock(TeamLockBy::Quest(main))`); recheck `CondKind::MainQuestFinished`
+through 054's `open_state::recheck`, which also reruns 054's level walk with no gain (official
+`tryLevelUp` after the limits change), so adventure exp stored at a quest-locked cap levels the
+player up as soon as the ascension quest's parent finishes. The children then leave `quests` as
+silent remove ops (official `removeQuest(child, .., is_notify = false)`). Parent fail and
+cancel (`internalFailParentQuest`, `internalCancelParentQuest`) record no child states: they set
+the state, notify `FinishedParentQuestUpdateNotify`, emit, grant nothing, remove every child with
+`QuestDelNotify`, then drop the parent record (`removeParentQuest`), so the main can be accepted
+again. Cancelling a finished parent notifies `CancelFinishParentQuestNotify` instead and drops it
+too.
 
 Lent avatars: a quest that lends avatars (the first mirror users, M5, through 059's recovered
 mirror team execs) takes frozen copies with 056's `mirror::snapshot(world, player, source,
@@ -276,14 +295,19 @@ released with `mirror::remove_kind`, so no lent avatar outlives its quest. The q
 is a 7.2 value recovered with those execs (056 lists only the 3.4 activity kinds).
 
 Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refused while the world
-has other players and the main quest is single mode. Every child after the target in `order`
-whose quest is live is removed (`QuestDelNotify`), the target is reset to `Unstarted` and
-accepted again, quest vars return to the rewind snapshot in `QuestScripts` when one exists, and
-when the share config names a rewind position the player is moved there with
-`TransferPlayer { reason: Quest }` (official `movePosAfterRollbackQuest`).
+has other players and the main quest is single mode, and when the target is not `isRewind`. Live
+children are removed (`QuestDelNotify`) from the highest `order` down until the target is reached,
+so every live child goes when the target was never accepted. A live target that is not `Unstarted`
+is then removed and accepted again through the normal accept checks, or, when it has no
+`beginExec`, only has its counters zeroed in place (official `resetProgress`; its
+`QuestProgressUpdateNotify` has no 7.2 fail list, so a `QuestListUpdateNotify` carries both).
+Quest vars return to the rewind snapshot in `QuestScripts` when one exists, and when the share
+config names a rewind position the player is moved there with `TransferPlayer { reason: Quest }`
+(official `movePosAfterRollbackQuest`). A rollback's removals push no post quests.
 
-Remove (`internalRemoveQuest`): drop from `quests`, unregister its scene ranges, notify
-`QuestDelNotify { quest_id }`.
+Remove (`internalRemoveQuest`): drop from `quests`, unregister its scene ranges, push the post
+quest accepts unless a rollback removes it, notify `QuestDelNotify { quest_id }` unless a parent
+finish removes it.
 
 ### Login and daily refresh
 
@@ -293,30 +317,42 @@ Remove (`internalRemoveQuest`): drop from `quests`, unregister its scene ranges,
 - `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
   state-driven contents; roll back every unfinished parent whose current child has `isRewind`
   (official `tryRollbackAllParentQuest`, the checkpoint return players see after logging out
-  mid-quest); accept every quest whose accept conds hold with no event
-  (`tryAcceptQuestByCond(QUEST_COND_NONE)`), which is how a new pack's quests reach old saves;
-  start every `Unstarted` quest.
+  mid-quest); accept with no event (`tryAcceptQuestByCond(QUEST_COND_NONE)`) the entrances of
+  every main with no parent (`QuestTables::entrances_of`, official `findParentQuestEntrance`) and
+  every child of the others, skipping finished non-repeatable parents, with every check run
+  before the first accept (`QuestOperatorGuard`), which is how a new pack's quests reach old saves;
+  start every `Unstarted` quest. The refresh runs with `is_notify = false`: the `Refreshing`
+  marker silences every quest notify, and the burst below carries the state.
 - Login burst, rank 700 (031 lists three of these; the cond-meet and chapter notifies are added
-  here): `FinishedParentQuestNotify` (finished parents with children), `QuestListNotify` (every live
+  here): `FinishedParentQuestNotify` (every parent, official `notifyAllFinishedParentQuest` has no
+  filter; `is_finished` is "some child state recorded"), `QuestListNotify` (every live
   quest), `ServerCondMeetQuestListUpdateNotify` (060, talk-accepted quests whose server conds hold),
   `QuestGlobalVarNotify` (every key with a row, default or stored), then one `ChapterStateNotify`
-  per chapter with `notified = No`, which then becomes `Yes`. This is `notifyAllData` followed by
-  `tryNotifyAllBeginChapter`.
+  per `Begin` chapter with `notified = No`, which then becomes `Yes`. This is `notifyAllData`
+  followed by `tryNotifyAllBeginChapter`.
 - `r.on_event::<PlayerEvent>` matching `PlayerEventKind::DailyRefresh` (054):
-  `today_finish_count = 0` on every parent.
+  `today_finish_count = 0` on every parent. On `PlayerEventKind::LevelUp`, official
+  `onPlayerLevelup`: start every `Unstarted` quest with notifies (`tryStartAllQuest`); its
+  `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` accept and `QUEST_CONTENT_PLAYER_LEVEL_UP` update are
+  059's.
 
 ### Variables (`vars.rs`)
 
 - Quest vars: `ParentQuest::quest_vars`, length from the main quest row. Writes come from execs
-  (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every write bumps
-  `quest_var_seq`, notifies `QuestUpdateQuestVarNotify { parent_quest_id, quest_var,
-  parent_quest_var_seq }`, and runs 059 `refresh(RefreshKey::QuestVar(main))`, which re-evaluates
-  that parent's `QUEST_VAR_*` contents and the `QUEST_COND_QUEST_VAR_*` accept checks.
+  (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every server write
+  (execs, talk execs) bumps `quest_var_seq` once per call, notifies
+  `QuestUpdateQuestVarNotify { parent_quest_id, quest_var, parent_quest_var_seq }`, and runs 059
+  `refresh(RefreshKey::QuestVar(main))`, which re-evaluates that parent's `QUEST_VAR_*` contents
+  and the `QUEST_COND_QUEST_VAR_*` accept checks. A server write (`updateQuestVarByServer`) bumps
+  the sequence once per call, however many vars it sets; an add wraps like the official `int32_t`
+  sum.
 - `QuestUpdateQuestVarReq { quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list }`:
-  rejected with `Retcode::QUEST_NOT_EXIST` when the parent is not live;
-  a stale `parent_quest_var_seq` is rejected with the same code (agent, verify
-  `updateQuestVarByClient`); each `QuestVarOp { index, value, is_add }` out of range rejects the
-  whole request. Response `QuestUpdateQuestVarRsp { retcode, .. }` after the notify.
+  official `onQuestUpdateQuestVarReq` answers `Retcode::FAIL` (-1) when the parent is not live or
+  `quest_id` names no quest, and when `parent_quest_var_seq` is stale; each
+  `QuestVarOp { index, value, is_add }` out of range rejects the whole request. A client write
+  (`updateQuestVarByClient`) moves neither the sequence nor sends a notify, and each `is_add` op
+  adds to the var as it stood before the request, so two adds to one index count once. Response
+  `QuestUpdateQuestVarRsp { retcode, .. }` echoes the request's ids and sequence.
 - Global vars: `set_global_var(world, player, key, value)` notifies
   `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, runs
   `refresh(RefreshKey::GlobalVar)`.
@@ -429,7 +465,7 @@ Every field below is read by this plan or 059; the pack fills them, the server n
 ```rust
 // open-shen-resources excel/quest.rs, binout/quest.rs, server/quest_accept.rs
 pub struct QuestTables {
-    pub mains: Table<MainQuestRow>,           // BinOutput/Quest/<id>.json top level
+    pub mains: Table<MainQuestRow>,           // ExcelBinOutput/MainQuestExcelConfigData
     pub subs: Table<SubQuestRow>,             // its subQuests, merged with the accept overlay
     pub chapters: Table<ChapterRow>,          // ChapterExcelConfigData
     pub global_vars: Table<QuestGlobalVarRow>,// QuestGlobalVarConfigData
@@ -437,7 +473,8 @@ pub struct QuestTables {
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,          // sorted by order
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>, // first param, the official
                                                            // findAcceptCondQuestSet
-    post_quests: BTreeMap<QuestId, Vec<QuestId>>,          // accept STATE_EQUAL on this quest
+    post_quests: BTreeMap<QuestId, Vec<QuestId>>,          // accept STATE_EQUAL or STATE_NOT_EQUAL
+                                                           // with two params on this quest
 }
 
 impl QuestTables {
@@ -449,7 +486,7 @@ pub struct MainQuestRow {
     pub id: MainQuestId, pub kind: MainQuestType,          // AQ FQ LQ EQ DQ IQ VQ WQ
     pub active_mode: PlayMode,                             // PLAY_MODE_SINGLE / _ALL / ...
     pub repeatable: bool, pub chapter_id: Option<ChapterId>,
-    pub reward_id_list: Vec<RewardId>, pub quest_var_count: u32,  // agent: from the share config
+    pub reward_id_list: Vec<RewardId>,
     pub lua_path: Option<Box<str>>, pub series: u32,
 }
 
@@ -469,7 +506,7 @@ pub struct AcceptData {
     pub source: OverlaySource,                             // Official, FanSeed, Curated
 }
 
-pub struct QuestCond { pub kind: TypeName<QuestCondType>, pub params: Vec<Box<str>>,
+pub struct QuestCond { pub kind: TypeName<QuestCondType>, pub params: Vec<i64>,
                        pub param_str: Box<str>, pub count: u32 }
 pub struct QuestContent { pub kind: TypeName<QuestContentType>, pub params: Vec<i64>,
                           pub param_str: Box<str>, pub count: u32 }
@@ -486,8 +523,8 @@ pub enum LogicType { None, And, Or, Not, AAndEtcOr, AAndBAndEtcOr, AOrEtcAnd, AO
 7.2 enums (059 lists them), parsed from the excel strings; they live in `open-shen-resources`
 because rows carry them (017's ownership rule) and 059 attaches behaviour.
 
-`LogicType` evaluation (`CommonMiscs::evaluateLogicComb`): `None` reads as `And` (agent, from
-`checkCond`); an empty list holds. `AAndEtcOr` is item 0 and any of the rest; `AAndBAndEtcOr` is
+`LogicType` evaluation (`CommonMiscs::evaluateLogicComb`): `None`, `And` and `Not` read as `And`
+(official's default branch; nothing is negated); an empty list holds. `AAndEtcOr` is item 0 and any of the rest; `AAndBAndEtcOr` is
 items 0 and 1 and any of the rest; `AOrEtcAnd` is item 0 or all of the rest; `AOrBOrEtcAnd` is
 item 0 or 1 or all of the rest; `AAndBOrEtcAnd` is (items 0 and 1) or all of the rest. A content
 holds when its counter reaches `max(count, 1)` (agent, verify `Quest::isFinishable`).
@@ -503,7 +540,9 @@ pub enum QuestError {
     #[error("quest {0} is not live")] NotLive(QuestId),
     #[error("accept conds of {0} do not hold")] CondsNotMet(QuestId),
     #[error("single-mode quest {0} refused in multiplayer")] SingleMode(QuestId),
+    #[error("parent {0} is not live")] ParentNotLive(MainQuestId),
     #[error("parent {0} is finished and not repeatable")] ParentDone(MainQuestId),
+    #[error("quest {0} is not a rewind step")] NotRewind(QuestId),
 }
 impl QuestError { pub fn retcode(&self) -> Retcode; }   // QUEST_NOT_EXIST, FAIL, ...
 ```
@@ -516,7 +555,7 @@ pub const PLUGIN: Plugin = Plugin { name: "player-quest", api: 1, build };
 pub fn accept(world: &mut World, player: Entity, quest: QuestId, source: AcceptSource)
     -> Result<(), QuestError>;
 pub fn force_accept(world: &mut World, player: Entity, quest: QuestId, gate: Gate)
-    -> Result<(), Retcode>;
+    -> Result<(), QuestError>;
 pub fn force_finish(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode>;
 pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(), Retcode>;
 pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode>;
@@ -527,7 +566,7 @@ pub fn lua_notify(world: &mut World, player: Entity, key: &str);
 pub fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState>;
 pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool;
 pub fn quest_global_var(world: &World, player: Entity, key: u32) -> i32;
-pub fn quest_var(world: &World, player: Entity, main: MainQuestId, index: u32) -> Option<i32>;
+pub fn quest_var(world: &World, player: Entity, main: MainQuestId, index: usize) -> Option<i32>;
 pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32);
 ```
 
@@ -538,14 +577,14 @@ pub enum Gate { Honour, Skip }
 ```
 
 `force_*` are the GM paths 034 names: they skip the accept conds. `force_accept` honours the
-startability gate (a blocked main answers `Retcode::FAIL` with the block reasons in the command
-output), because a blocked quest stalls on its first unsupported step. 034's
-`quest accept <id> --force` passes `Gate::Skip`; the flag needs its own permission node,
-`command.quest.force`, beside `command.quest`, so a permission set can grant the command and deny
-the bypass with the negated node `-command.quest.force` (003). A skipped gate logs one `warn!`
-naming the quest and its block reasons; unsupported steps then do nothing, as `run_execs` and
-`eval_conds` already treat them. `quest_global_var` returns the row default for an unset key and 0
-for a key with no row.
+startability gate (a blocked main answers `QuestError::Blocked` with the block reasons for the
+command output; its `retcode()` is `Retcode::FAIL`), because a blocked quest stalls on its first
+unsupported step. 034's `quest accept <id> --force` passes `Gate::Skip`; the flag needs its own
+permission node, `command.quest.force`, beside `command.quest`, so a permission set can grant the
+command and deny the bypass with the negated node `-command.quest.force` (003). A skipped gate logs
+one `warn!` naming the quest and its block reasons; unsupported steps then do nothing, as
+`run_execs` and `eval_conds` already treat them. `quest_global_var` returns the row default for an
+unset key and 0 for a key with no row.
 
 ### Random parent quests (`random.rs`)
 
@@ -631,7 +670,7 @@ Every other quest request that needs the world (`QuestCreateEntityReq`, `QuestDe
 Within one settle: `QuestListUpdateNotify` for a quest comes after the notifies its execs caused
 and before the notifies of quests its effects accept (post quests run as later ops);
 `QuestProgressUpdateNotify` precedes the `QuestListUpdateNotify` that finishes the same quest;
-reward item notifies precede `FinishedParentQuestUpdateNotify`; `ChapterStateNotify` follows the
+`FinishedParentQuestUpdateNotify` precedes the reward item notifies (official order); `ChapterStateNotify` follows the
 `QuestListUpdateNotify` of the quest that changed the chapter. Group effects of execs are intents
 that run in the same settle (the ruling 032 records), so their appear notifies follow the quest
 notifies in the same batch.
@@ -696,9 +735,10 @@ rollback positions. 054 cond evaluators registered at `init_world`: `QuestFinish
 ## Packets
 
 Sent: `QuestListNotify`, `QuestListUpdateNotify`, `QuestDelNotify`, `QuestProgressUpdateNotify`,
-`FinishedParentQuestNotify`, `FinishedParentQuestUpdateNotify`, `ChapterStateNotify`,
-`QuestGlobalVarNotify`, `QuestUpdateQuestVarNotify`, `QuestUpdateQuestTimeVarNotify`,
-`ServerCondMeetQuestListUpdateNotify` (060 decides its content), `ParentQuestInferenceDataNotify`.
+`FinishedParentQuestNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify`,
+`ChapterStateNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestVarNotify`,
+`QuestUpdateQuestTimeVarNotify`, `ServerCondMeetQuestListUpdateNotify` (060 decides its content),
+`ParentQuestInferenceDataNotify`.
 Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInferenceWordReq`,
 `AssociateInferenceWordReq`, `SubmitInferenceWordReq`. `Quest` fields filled: `quest_id`, `state`,
 `start_time`, `parent_quest_id`, `quest_config_id` (= `quest_id`, random quests aside),
@@ -744,9 +784,10 @@ Unit tests:
   `rollback_removes_later_children_and_restarts_the_target`,
   `rollback_is_refused_in_multiplayer_for_single_mode_quests`.
 - `chapter.rs`: `the_end_quest_moves_its_chapter_to_end`,
-  `begin_chapter_notifies_are_sent_once_at_login`.
-- `vars.rs`: `every_quest_var_write_bumps_the_sequence`,
-  `a_client_var_request_with_a_stale_sequence_changes_nothing`,
+  `begin_chapter_notifies_are_sent_once_at_login`,
+  `an_unsent_chapter_that_is_not_begun_stays_silent_at_login`.
+- `vars.rs`: `a_server_var_write_bumps_the_sequence_once`,
+  `a_client_var_request_moves_neither_the_sequence_nor_the_client`,
   `an_unset_global_var_reads_its_row_default`,
   `the_time_var_timer_targets_the_earliest_deadline`.
 - `gate.rs`: `a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked`,
@@ -780,6 +821,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   shows in the quest log and its objective text appears on the HUD.
 - [ ] **In-game:** talk through the first quest step; the objective advances and the next step's
   marker appears on the map without relogging.
+- [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; the chapter
+  card shows the rank lock and the quest waits; reach the rank and relog, and the quest starts.
+- [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at once,
+  and after a relog it can be accepted again.
 - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
   appear in the bag.
 - [ ] **In-game:** log out in the middle of a quest step marked as rewind, log back in; the quest is
@@ -826,26 +871,29 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 
 ## Tasks
 
-- [ ] Resources: quest rows, `TypeName`, `LogicType` with its truth-table tests, `QuestTables`
+- [x] Resources: quest rows, `TypeName`, `LogicType` with its truth-table tests, `QuestTables`
   indexes, the `Server/QuestAccept.json` reader; ask 018 for the overlay and seed import.
-- [ ] Crate skeleton: `Cargo.toml`, `lib.rs`, `PLUGIN`, workspace member in sorted position,
+- [x] Crate skeleton: `Cargo.toml`, `lib.rs`, `PLUGIN`, workspace member in sorted position,
   `INDEX.md` for the crate folder.
-- [ ] `state.rs` and `ops.rs`: tests, then types and the drain.
-- [ ] `lifecycle.rs`: tests for accept, start, finish, fail, parent end, rollback; then the code,
+- [x] `state.rs` and `ops.rs`: tests, then types and the drain.
+- [x] `lifecycle.rs`: tests for accept, start, finish, fail, parent end, rollback; then the code,
   with 059's cond and exec calls stubbed by `todo!()` until 059 lands.
-- [ ] `vars.rs`, `chapter.rs`, `reward.rs`: tests, then code.
+- [x] `vars.rs`, `chapter.rs`: tests, then code.
+- [ ] `reward.rs`: tests, then code.
 - [ ] `random.rs`, `inference.rs`: resource rows for both table groups, tests, then code and the
   three inference handlers.
 - [ ] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
   binary (ask 022 or 030 for the subcommand slot); `report_live` with 059's counters, the
   `quest-report --live` console command (034) and the `quest.report` admin op (035).
-- [ ] `force_accept` with `Gate`; ask 034 for `--force` and the `command.quest.force` node.
-- [ ] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
-- [ ] `notify.rs` and the rank 700 burst hook; `Spawned`, `Login` hooks and the `DailyRefresh`
-  event subscriber.
+- [x] `force_accept` with `Gate`.
+- [ ] Ask 034 for `--force` and the `command.quest.force` node.
+- [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
+- [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
+  subscriber.
+- [ ] The `Spawned` hook: `QuestIndex`, dynamic group re-registration and the time-var timers.
 - [ ] `handlers.rs`: tests, then registration.
 - [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
-- [ ] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
+- [x] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
 
 ## Open questions
 
@@ -856,3 +904,50 @@ None.
 - [11-18-2026] (14:02:31) From 034_GAME_COMMANDS: 034's quest name lookup assumes
   `QuestTables::subs_of(MainQuestId) -> &[QuestId]` as designed above, public, returning the
   `by_main` list sorted by `order`. 034's `ArgReader::quest` waits on it.
+- [11-19-2026] (01:01:19) Built, test-first: the quest rows in `open-shen-resources`
+  (`QuestTables` with `subs_of`, `accept_candidates`, `post_quests`, `chapter_begun_by`,
+  `chapter_ended_by`; `LogicType::eval` with the official truth table; every 7.2 cond, content and
+  exec name with its client code; `Server/QuestAccept.json`, optional), and the
+  `open-shen-player-quest` crate: state, op queue with the 2000 cap, accept, start, finish, fail,
+  remove, parent finish, fail and cancel, rollback (no rewind vars or position yet), `settle` and
+  `check_state`, chapters, quest and global vars with `QuestUpdateQuestVarReq`, the gate, the
+  handler table types with empty tables for 059, the notifies and the rank 700 burst, the `Login`
+  refresh, the daily reset of `today_finish_count`, the save part, and `PLUGIN` in the game's stock
+  list. With no handler entries every main quest is blocked, so nothing is accepted until 059.
+- [11-19-2026] (01:01:19) Deviations from the text above, each official 3.4 or 7.2 data: main
+  rows come from `MainQuestExcelConfigData` (the 7.2 binout writes no `activeMode` on its 2,531
+  single-mode mains; the excel writes `PLAY_MODE_SINGLE` and omits the default `ALL`); the content
+  `param_str` is read from the 7.2 binout's scrambled key, whose values match the fan seed's;
+  `finishCondComb` and `failCondComb` are absent from every 7.2 binout row and read as `None` (11
+  fan seed rows say `LOGIC_OR`); `quest_var_count` is dropped (always five); `TypeName` carries
+  unknown strings, so the type enums have no `Unknown` variant; `QuestError` gains
+  `ParentNotLive`; `Retcode::QUEST_NOT_EXIST` (401) added to `open-shen-types`.
+- [11-19-2026] (01:01:19) Not built yet, by reason. Needs 017's reward table (`RewardExcelConfigData`
+  rows and `reward::items`): `reward.rs`. Needs 059's types (`QuestTrigger`, `RefreshKey`,
+  `ContentUpdate`, `QuestIndex`, the handler entries and `CondHandler.on`, `ContentMode`,
+  `CondCx.raised`, `QuestExecFailures`): content updates, `QuestProgressUpdateNotify`, state-driven
+  refresh on start and login, `AddQuestContentProgressReq`, `report_live`, scene ranges. Needs the
+  v72 mapping of `QuestUpdateQuestTimeVarNotify` and `QuestProgressUpdateNotify.fail_progress_list`,
+  which the 7.2 dump lacks: time vars. Needs 032's seam and 039's clock: `QuestFacts`,
+  `start_game_minutes` (written 0). Needs 057's team lock and 056's mirrors: `TeamLock`, lent
+  avatars. Needs `QuestScripts` from the game crate: rollback rewind vars and position, and the
+  login rollback (`tryRollbackAllParentQuest`, whose rule is not verified). Not started: random
+  parent quests, inference pages, `report.rs` and the `quest-report` subcommand, dynamic group
+  re-registration, `ServerCondMeetQuestListUpdateNotify` (060), the chapter `needBeginTimeStr`
+  check, `exclusiveNpcList` and `exclusivePlaceList` (scrambled 7.2 keys), `TalkExecType` (060).
+- [11-19-2026] (01:36:41) Review fixes, each official 3.4: a failed or cancelled parent is dropped
+  after its children leave with `QuestDelNotify`, and a non-repeatable main is refused only once
+  its parent finished; cancelling a finished parent sends `CancelFinishParentQuestNotify`; a
+  started step and every non-rollback removal push their post quests, a fail before `FailParent`;
+  a step stays `Unstarted` under its chapter's level, which only goes `UnableToBegin` at parent
+  creation and `Begin` when its begin quest starts; rollback needs a rewind target and accepts it
+  again through the checks; the login accept reads `entrances_of` and checks before accepting,
+  silent like every quest notify during the refresh; chapters may move back and only begun ones
+  reach the burst; client var writes move no sequence, server writes bump it once, failures
+  answer `Retcode::FAIL`. Not built: hidden chapters (`chapterShowType` has no 7.2 key).
+- [11-19-2026] (01:57:25) Second review fixes, each official 3.4: a level-up starts every waiting
+  `Unstarted` quest at once (`onPlayerLevelup` calls `tryStartAllQuest`), so no relog is needed;
+  a client var request resolves every add against the vars from before it; tests pin the post
+  quests of a non-rollback removal and their absence on a rollback. Not built: the
+  `UNABLE_TO_BEGIN` notify's `need_player_level` and `need_begin_time`, which the v72
+  `ChapterStateNotify` mapping lacks, so the client hears the state but not the rank it needs.

@@ -1,0 +1,41 @@
+syntax = "proto3";
+package open_shen.player_quest;
+
+// The `player-quest/quests` part.
+message QuestCompBin {
+  repeated SubQuestBin quests = 1;
+  repeated ParentQuestBin parents = 2;
+  repeated ChapterBin chapters = 3;
+  // Only keys whose value differs from the row default.
+  map<uint32, sint32> global_vars = 4;
+}
+
+message SubQuestBin {
+  uint32 quest_id = 1;
+  uint32 state = 2;
+  repeated uint32 finish_progress = 3;
+  repeated uint32 fail_progress = 4;
+  uint32 accept_time_secs = 5;
+  uint32 start_time_secs = 6;
+  uint32 start_game_minutes = 7;
+}
+
+message ParentQuestBin {
+  uint32 main_id = 1;
+  uint32 state = 2;
+  // Child quest id to its last `QuestState`, recorded when the parent ended.
+  map<uint32, uint32> children = 3;
+  repeated sint32 quest_vars = 4;
+  uint32 quest_var_seq = 5;
+  uint32 reward_index = 7;
+  uint32 total_finish_count = 8;
+  uint32 today_finish_count = 9;
+  uint32 last_finish_time_secs = 10;
+  uint32 accept_time_secs = 11;
+}
+
+message ChapterBin {
+  uint32 chapter_id = 1;
+  uint32 state = 2;
+  bool notified = 3;
+}
