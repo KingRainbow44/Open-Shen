@@ -246,6 +246,7 @@ fn pack() -> ResourcePack {
         add_scene_tag_id_list: add.iter().map(|tag| tag.0).collect(),
         remove_scene_tag_id_list: remove.iter().map(|tag| tag.0).collect(),
         load_dynamic_group_list: vec![GroupId(133_003_001)],
+        ..LevelTagRow::default()
     };
     let level_tags = vec![
         level_tag(NIGHT, &[OPTIONAL_TAG], &[DEFAULT_TAG]),

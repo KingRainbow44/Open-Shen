@@ -76,6 +76,7 @@ pub struct LevelTagRow {
     pub add_scene_tag_id_list: Vec<u32>,
     pub remove_scene_tag_id_list: Vec<u32>,
     pub load_dynamic_group_list: Vec<GroupId>,
+    pub level_tag_name: String,
 }
 
 /// `TriggerExcelConfigData`: the id a quest `TRIGGER_FIRE` content names a group trigger by.
