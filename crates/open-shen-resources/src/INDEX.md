@@ -88,8 +88,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
   `GadgetCurveRow` by level with `GadgetCurveInfo`.
-- `excel/giving.rs`: `GivingRow` (`GivingMethod`, exact items without padding, groups, the
-  scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
+  groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.

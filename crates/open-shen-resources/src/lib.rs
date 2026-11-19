@@ -61,7 +61,7 @@ pub use excel::gadget::{
     GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
     InteractAction, InteractCond,
 };
-pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables};
+pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,

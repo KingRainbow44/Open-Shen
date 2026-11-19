@@ -10,6 +10,7 @@ use crate::table::{Row, Table};
 pub struct GivingRow {
     pub id: u32,
     pub giving_method: GivingMethod,
+    pub giving_type: GivingType,
     #[serde(deserialize_with = "item_counts")]
     pub exact_items: Vec<ItemCount>,
     pub giving_group_ids: Vec<u32>,
@@ -35,6 +36,15 @@ pub enum GivingMethod {
     /// 7.2's `GIVING_METHOD_FAST` and anything else 3.4 lacks.
     #[serde(other)]
     Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum GivingType {
+    #[default]
+    #[serde(rename = "GIVING_TYPE_QUEST")]
+    Quest,
+    #[serde(rename = "GIVING_TYPE_GADGET")]
+    Gadget,
 }
 
 /// `GivingGroupExcelConfigData`.
@@ -73,13 +83,15 @@ mod tests {
     #[test]
     fn a_giving_row_reads_its_method_items_and_the_scrambled_reset_flag() {
         let json = r#"{"id": 2401301, "givingMethod": "GIVING_METHOD_VAGUE_GROUP",
-            "exactItems": [{"count": 5, "id": 100001}, {}, {}], "givingGroupCount": 1,
-            "givingGroupIds": [240130101, 240130102], "isRemoveItem": true, "isRepeatable": true,
+            "givingType": "GIVING_TYPE_QUEST", "exactItems": [{"count": 5, "id": 100001}, {}, {}],
+            "givingGroupCount": 1, "givingGroupIds": [240130101, 240130102],
+            "isRemoveItem": true, "isRepeatable": true,
             "LNHJCHKAFID": true, "PHEBMEIHLID": true, "tab": "TAB_MATERIAL"}"#;
 
         let row: GivingRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.giving_method, GivingMethod::VagueGroup);
+        assert_eq!(row.giving_type, GivingType::Quest);
         assert_eq!(
             row.exact_items,
             [ItemCount {
@@ -93,10 +105,14 @@ mod tests {
 
     #[test]
     fn a_method_3_4_lacks_reads_as_unknown() {
-        let row: GivingRow =
-            serde_json::from_str(r#"{"id": 1, "givingMethod": "GIVING_METHOD_FAST"}"#).unwrap();
+        let row: GivingRow = serde_json::from_str(
+            r#"{"id": 1, "givingMethod": "GIVING_METHOD_FAST",
+            "givingType": "GIVING_TYPE_GADGET"}"#,
+        )
+        .unwrap();
 
         assert_eq!(row.giving_method, GivingMethod::Unknown);
+        assert_eq!(row.giving_type, GivingType::Gadget);
         assert!(!row.is_reset);
     }
 }
