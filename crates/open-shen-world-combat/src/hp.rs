@@ -7,7 +7,7 @@ use open_shen_proto::game::{self, EntityFightPropChangeReasonNotify, PropChangeR
 use open_shen_resources::KillSelfType;
 use open_shen_types::{EntityCategory, FightProp, LifeState, PlayerDieType};
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::entity::{EntityKind, Motion};
 use open_shen_world_scene::ids::InScene;
 
 use crate::config::CombatConfig;
@@ -90,17 +90,6 @@ impl HpChange {
     }
 }
 
-impl From<&HpChange> for DieInfo {
-    fn from(change: &HpChange) -> Self {
-        Self {
-            killer: change.source,
-            die_type: change.die_type,
-            attack_tag: change.attack_tag.clone(),
-            move_reliable_seq: 0,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HpOutcome {
     Unchanged(Blocked),
@@ -156,11 +145,29 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
         die_type: die_type(world, entity, &change),
         ..change
     };
+    let info = die_info(world, entity, &change);
     // A creature with no `Life` was refused above, so the state change cannot fail.
-    let _ = set_life_state(world, entity, LifeState::Dead, DieInfo::from(&change));
+    let _ = set_life_state(world, entity, LifeState::Dead, info);
     on_killed(world, entity, &change);
 
     HpOutcome::Killed { real_delta }
+}
+
+/// Official `changeLifeState` sends the dying creature's last move seq plus this.
+const DIE_MOVE_SEQ_LEAD: u32 = 50;
+
+/// A fall carries the landing's seq, not official's previous one: world-scene stores it first.
+fn die_info(world: &World, entity: Entity, change: &HpChange) -> DieInfo {
+    let last_seq = world
+        .get::<Motion>(entity)
+        .map_or(0, |motion| motion.last_reliable_seq);
+
+    DieInfo {
+        killer: change.source,
+        die_type: change.die_type,
+        attack_tag: change.attack_tag.clone(),
+        move_reliable_seq: last_seq.wrapping_add(DIE_MOVE_SEQ_LEAD),
+    }
 }
 
 /// Official `changeCurHp`, then `Avatar::onDie` for an avatar.
@@ -571,6 +578,47 @@ mod tests {
         assert_eq!(life.die_type, PlayerDieType::KillByMonster);
         let changed = scene.events::<LifeStateChanged>();
         assert_eq!(changed[0].killer, Some(monster));
+    }
+
+    #[test]
+    fn a_death_carries_the_dead_creatures_last_move_seq_plus_fifty() {
+        let mut scene = Scene::new();
+        let (avatar, monster) = creature(&mut scene);
+        let moved = |seq| Motion {
+            last_reliable_seq: seq,
+            ..Motion::default()
+        };
+        scene.world.entity_mut(avatar).insert(moved(7));
+        scene.world.entity_mut(monster).insert(moved(u32::MAX - 9));
+
+        damage(&mut scene, avatar, MAX, HpReason::SubFall);
+        damage(&mut scene, monster, MAX, HpReason::SubAvatar);
+
+        let sent = scene.sent::<game::LifeStateChangeNotify>();
+        let seqs: Vec<u32> = sent
+            .iter()
+            .map(|(_, died)| died.move_reliable_seq)
+            .collect();
+        assert_eq!(seqs, [57, 40]);
+        let [(_, own)] = scene
+            .sent::<game::AvatarLifeStateChangeNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(own.move_reliable_seq, 57);
+    }
+
+    #[test]
+    fn a_creature_that_never_moved_dies_with_seq_fifty() {
+        let mut scene = Scene::new();
+        let (_, monster) = creature(&mut scene);
+
+        damage(&mut scene, monster, MAX, HpReason::SubAvatar);
+
+        let [(_, died)] = scene
+            .sent::<game::LifeStateChangeNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(died.move_reliable_seq, 50);
     }
 
     #[test]

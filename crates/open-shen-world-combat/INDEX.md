@@ -74,8 +74,8 @@ elemental energy and in-scene stamina.
   - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
     not move and the server log warns of hits over the limit.
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
-  `change_hp` with the official limbo rules and `Avatar::onDie` die types, `heal`, `set_hp_ratio`,
-  the HP reason notify.
+  `change_hp` with the official limbo rules, `Avatar::onDie` die types and the death's move seq
+  (last move seq plus 50), `heal`, `set_hp_ratio`, the HP reason notify.
   - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
