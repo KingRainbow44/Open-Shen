@@ -1,6 +1,7 @@
 //! Elemental energy: particles, orbs, items and skill costs.
 
 use std::collections::BTreeMap;
+use std::str::FromStr;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
@@ -187,21 +188,28 @@ fn add_team_energy(
 
 /// Official `internalUseItem`'s energy ops times `count`; None for another op or a bad param.
 pub fn item_energy(item_use: &ItemUse, count: u32) -> Option<EnergyGain> {
-    let param = |index: usize| item_use.use_param.get(index)?.trim().parse::<f32>().ok();
+    let params = &item_use.use_param;
     let count = count as f32;
 
     match item_use.use_op {
-        ItemUseOp::AddElemEnergy => {
-            let code = item_use.use_param.first()?.trim().parse().ok()?;
-            Some(EnergyGain::Ball {
-                element: ElementType::from_code(code)?,
-                same: param(1)? * count,
-                other: param(2)? * count,
-            })
-        }
-        ItemUseOp::AddAllEnergy => Some(EnergyGain::All(param(0)? * count)),
+        ItemUseOp::AddElemEnergy => Some(EnergyGain::Ball {
+            element: ElementType::from_code(use_param(params, 0)?)?,
+            same: use_param::<f32>(params, 1)? * count,
+            other: use_param::<f32>(params, 2)? * count,
+        }),
+        ItemUseOp::AddAllEnergy => Some(EnergyGain::All(use_param::<f32>(params, 0)? * count)),
         _ => None,
     }
+}
+
+/// Official `strVecToNum`: an empty param reads as 0, only a missing or non-numeric one fails.
+fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T> {
+    let param = params.get(index)?.trim();
+    if param.is_empty() {
+        return Some(T::default());
+    }
+
+    param.parse().ok()
 }
 
 /// A used or picked energy item on the player's scene team; false when `row` adds no energy.
@@ -455,7 +463,23 @@ mod tests {
         };
         assert_eq!(item_energy(&particle, 2), Some(gain));
 
-        let short = item_use(ItemUseOp::AddElemEnergy, &["1", "50", ""]);
+        let food = item_use(ItemUseOp::AddElemEnergy, &["1", "50", "", "", ""]);
+        let gain = EnergyGain::Ball {
+            element: ElementType::Fire,
+            same: 50.0,
+            other: 0.0,
+        };
+        assert_eq!(item_energy(&food, 1), Some(gain));
+
+        let clear = item_use(ItemUseOp::AddElemEnergy, &["", "2", "2"]);
+        let gain = EnergyGain::Ball {
+            element: ElementType::None,
+            same: 2.0,
+            other: 2.0,
+        };
+        assert_eq!(item_energy(&clear, 1), Some(gain));
+
+        let short = item_use(ItemUseOp::AddElemEnergy, &["1", "50"]);
         assert_eq!(item_energy(&short, 1), None);
     }
 
