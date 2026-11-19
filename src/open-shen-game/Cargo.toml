@@ -12,6 +12,8 @@ world-ability = []
 world-gadget = ["world-group"]
 player-quest = []
 feature-craft = ["dep:open-shen-feature-craft"]
+# Links the crate either way: the mail glue sends overflow mails with or without the plugin.
+feature-mail = []
 feature-social = ["dep:open-shen-feature-social"]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
@@ -22,9 +24,11 @@ bevy_ecs = { workspace = true }
 bytes = { workspace = true }
 metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
+open-shen-common = { workspace = true }
 open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-feature-craft = { workspace = true, optional = true }
+open-shen-feature-mail = { workspace = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-lua = { workspace = true }
 open-shen-player-core = { workspace = true }

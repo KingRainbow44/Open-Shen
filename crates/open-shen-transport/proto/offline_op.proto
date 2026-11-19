@@ -9,16 +9,22 @@ message OfflineOp {
   // Field numbers are the game's `OfflineOpKind` numbers.
   oneof op {
     GrantItems grant_items = 1;
+    SendMail send_mail = 4;
     AuditResult audit_result = 5;
     ChargeBack charge_back = 6;
   }
-  // 2 to 4 wait for gcg_settle, furniture_make_help and send_mail; `reserved` retires them.
+  // 2 and 3 wait for gcg_settle and furniture_make_help; `reserved` retires them.
 }
 
 message GrantItems {
   repeated open_shen.common.ItemCount items = 1;
   // The `ActionReasonType` the grant is logged under.
   uint32 reason = 2;
+}
+
+// An item-carrying system mail; multi inserts it once per seq when the recipient's game relays it.
+message SendMail {
+  open_shen.common.MailBody mail = 1;
 }
 
 enum AuditKind {

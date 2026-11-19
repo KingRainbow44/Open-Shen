@@ -88,11 +88,17 @@ multi's push raced the session.
 Two paths, chosen by the executor from the mail itself:
 
 - **No items: best effort.** Straight to `R.multi.mail.send`; a failure is logged at `warn!`
-  with the uid and title and dropped.
+  with the uid and title and dropped. A recipient in this world in its first session
+  (`LoginInfo.is_new`, since a submitted save may not land) or never saved (`SaveVersions` player
+  version 0) gets every mail on the durable path instead, under a request id hashed from its
+  order and body, so the first-login mails a repeated first login sends again are `DUPLICATE`
+  (agent).
 - **Items: durable.** The executor appends `OfflineOp { send_mail: SendMail { mail } }` to the
   recipient's queue straight through dbgate (`R.dbgate.offline_op.append`, a random request id
-  reused on retry), not through multi, so a multi outage cannot lose it. The op is applied by
-  multi, through the recipient's game: when that game runs the queue (031, at login, on
+  reused on retry, through about a minute and a half of timeouts, missing responders or
+  `Unavailable` and `Internal` answers, cut to one last try once the game starts shutting down),
+  not through multi, so a multi outage cannot lose it.
+  The op is applied by multi, through the recipient's game: when that game runs the queue (031, at login, on
   `OfflineOpNotify`, or at once when the recipient is in this world), 015's runner stops before
   a `SendMail` row (`OpOutcome::Handoff`; the kind has no synchronous `OfflineOpHandler`), and the
   game glue sends `SendMailReq { to_uid, mail, from_offline_op_seq: seq }` to the recipient's
@@ -102,8 +108,9 @@ Two paths, chosen by the executor from the mail itself:
   - Multi unreachable or timing out: the cursor stays before the op and the run ends; it retries
     on the next push, the next login or 015's 60 s world timer. Later ops wait behind it, which
     keeps their order.
-  - Definite refusal (`MAIL_FULL` with nothing removable, `PLAYER_NOT_EXIST`): the op is parked
+  - Definite refusal (`MAIL_FULL` with nothing removable, an item or text cap): the op is parked
     in 015's dead-letter list with the retcode as its reason, for an operator to replay.
+    `PLAYER_NOT_EXIST` holds instead: the queue's owner is logged in here, only not saved yet.
 
 ```proto
 // offline_op.proto, field 4 of OfflineOp (015 allocates the kind): SendMail send_mail = 4
@@ -124,6 +131,7 @@ pub struct MailboxCache {
     waiting: Vec<Waiting>,                  // requests that arrived before the first fetch
     claiming: BTreeSet<u32>,                // mail ids with a claim in flight
     next_transaction: u32,
+    fetch_gen: u32,                         // the latest fetch; an older one's reply is dropped
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CacheState { #[default] Empty, Loading, Ready, Failed }
@@ -150,12 +158,15 @@ write (agent).
 Lifecycle: `PlayerPhase::Spawned` sets `Loading` and pushes `FetchMailbox { uid }`. The reply
 replaces the cache (`Ready`) or sets `Failed`; either way every `waiting` entry is answered, with
 `SVR_ERROR` on failure. A request that finds `Failed` or `Empty` pushes `FetchMailbox` again and
-waits. On `Ready` the crate sends `ClientNewMailNotify { not_got_attachment_num, not_read_num }`.
+waits; past eight waiting it is answered `SVR_ERROR` at once (agent). Each fetch carries a new
+`generation` and only the latest one's reply is taken; a push, update or claim that lands while a
+fetch is in flight fetches again, since the one in flight may predate it. On `Ready` the crate
+sends `ClientNewMailNotify { not_got_attachment_num, not_read_num }`.
 
 ### Intents and replies
 
 ```rust
-#[derive(Clone, Debug)] pub struct FetchMailbox { pub uid: Uid }
+#[derive(Clone, Debug)] pub struct FetchMailbox { pub uid: Uid, pub generation: u32 }
 #[derive(Clone, Debug)] pub struct UpdateMails { pub uid: Uid, pub op: MailOp, pub ids: Vec<u32>,
                                                  pub ctx: Option<HandlerCtx> }
 #[derive(Clone, Debug)] pub struct ClaimMails { pub uid: Uid, pub ids: Vec<u32>,
@@ -163,7 +174,7 @@ waits. On `Ready` the crate sends `ClientNewMailNotify { not_got_attachment_num,
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MailOp { MarkRead, Star, Unstar, Delete }   // 036 MailUpdate
 
-pub fn on_mailbox_fetched(world: &mut World, player: Entity,
+pub fn on_mailbox_fetched(world: &mut World, player: Entity, generation: u32,
     result: Result<Vec<MailData>, Retcode>);
 pub fn on_mails_updated(world: &mut World, player: Entity, op: MailOp, ctx: Option<HandlerCtx>,
     result: Result<Vec<MailData>, Retcode>);        // the changed mails as multi now holds them
@@ -176,8 +187,9 @@ pub struct Claimed { pub mails: Vec<MailData>, pub items: Vec<MailAttachment> }
 
 The game glue (036) turns multi's `Mail` into `MailData` (`mail_text_content`, `item_list`,
 times in seconds, `importance` 1 when starred, `is_read`, `is_attachment_got`,
-`collect_state`) and broker failures into `Retcode::SVR_ERROR`. A reply for a player who left
-the world is dropped by the glue.
+`collect_state`) and broker failures into `Retcode::SVR_ERROR`; after a lost update or claim
+reply it refetches the mailbox, and after a lost claim lists the offline ops too, since multi may
+have applied it. A reply for a player who left the world is dropped by the glue.
 
 ### Handlers
 
@@ -225,7 +237,7 @@ pub struct MailSettings {
     pub overflow_by_reason: BTreeMap<ActionReason, MailContent>,
     pub overflow_expire_days: u32,
 }
-/// Chunks of at most 50 attachments, in input order, equal item ids merged first.
+/// Chunks of at most 50 attachments, in input order, equal item ids merged up to `u32::MAX`.
 pub(crate) fn split_items(items: &[ItemCount], max: usize) -> Vec<Vec<MailAttachment>>;
 /// The game's `SendOverflowMail` executor sends each of these like a `SendMail`.
 pub fn overflow_mails(settings: &MailSettings, items: &[ItemCount], reason: ActionReason)
@@ -247,8 +259,10 @@ overflow_expire_days = 30
 # items = [{ item = 201, count = 1600 }]
 ```
 
-- `PlayerPhase::FirstLogin`: push one `SendMail` per `first_login` entry, in order; entries with
-  items take the durable path.
+- `PlayerPhase::FirstLogin`: push one `SendMail` per `first_login` entry, in order; the player
+  was never saved, so every one takes the durable path under a repeatable request id (above).
+  A text longer than multi's caps (title 300, content 3000, sender 60 bytes) fails the config
+  check.
 - 055's `SendOverflowMail { uid, items, reason }` is an intent, so the game executes it. `items`
   is the whole reward batch `grant_or_mail` refused to split, not a remainder, so the mails carry
   every item of it: `overflow_mails` makes one mail per `split_items(items, 50)` chunk with the
@@ -329,7 +343,8 @@ Unit tests:
   `multi_down_leaves_the_op_queued_and_the_retry_inserts_it_once`,
   `a_full_mailbox_parks_the_op_with_its_retcode`.
 
-In-game checks, on `crates/open-shen-feature-mail/INDEX.md`:
+In-game checks, on `crates/open-shen-feature-mail/INDEX.md` (the two bag overflow ones on the
+`src/multi/` entry of `src/open-shen-game/INDEX.md`, where their executor lives):
 
 - [ ] **In-game:** with one first-login mail configured, create a new account; after the first
   login the mail icon shows a badge and the mail with its items is in the inbox.
@@ -361,16 +376,56 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: the executor table for 036's glue; for 015 and 031, `OpOutcome::Handoff`
+- [x] Report to the lead: the executor table for 036's glue; for 015 and 031, `OpOutcome::Handoff`
   for `SendMail` rows, which the game hands to multi, waiting for the reply before the cursor
   passes them.
-- [ ] `cache.rs`: tests with `todo!()` bodies, then implementation.
-- [ ] `intent.rs`, `reply.rs`; handler tests on an in-process world, then `handlers.rs`.
-- [ ] `system.rs`: tests, then first-login and overflow mails.
-- [ ] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
+- [x] `cache.rs`: tests with `todo!()` bodies, then implementation.
+- [x] `intent.rs`, `reply.rs`; handler tests on an in-process world, then `handlers.rs`.
+- [x] `system.rs`: tests, then first-login and overflow mails.
+- [x] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
   the `SendMail` handoff in the run, tests first.
-- [ ] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
+- [x] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (16:34:05) Built `crates/open-shen-feature-mail` (cache, intents, replies,
+  handlers, first-login and overflow mails, 23 tests), `SendMail send_mail = 4` with its lock lines
+  and golden test, retcodes `MAIL_ITEM_NOT_GET` (616), `ITEM_EXCEED_LIMIT` (617) and
+  `MAIL_EXPIRED` (628), and the game's sending glue in `src/open-shen-game/src/multi/`: the
+  `SendMail` and `SendOverflowMail` executors, the durable append to dbgate and the offline op
+  relay (`OpOutcome::Handoff`, `OfflineOpKind::is_handoff`, `RunStop::Relay`), with `[game.mail]`
+  read into `MailSettings`. Glue tests were seen failing on `todo!()` first; the two run tests in
+  `save/offline.rs` were written with the code.
+  - Picks the plan left open: multi's update answer is `reply::Updated { ids, mails }`;
+    `on_mails_claimed` takes the asked ids so `claiming` clears whatever multi answers; an empty
+    claim answers `MAIL_ITEM_NOT_GET`; the badge after a fetch is sent only when a count is
+    nonzero, as official `sendClientNewMailNotify`; the default overflow text is "Bag full" from
+    "System"; transactions are a decimal counter, pages hold 100 mails.
+  - Addressing: no `ServerCalls` yet, so each send asks node's `server.list` for the partition
+    (`multi::partition_of`). The append to dbgate tries three times a second apart, then logs the
+    lost items at `error`.
+  - `[game.mail]`: `overflow_expire_days`, `overflow` (text), `overflow_by_reason` (reason name to
+    template id), `[[game.mail.first_login]]` with `text` or `template`, `items` and
+    `expire_days`; unknown reason names and more than 50 item lines fail the config check.
+  - Not built (036's glue task): `ServerCalls`, the `FetchMailbox`, `UpdateMails` and `ClaimMails`
+    executors, the `MailBin` to `MailData` conversion and the `push.mail` and `mail.global`
+    subscriptions. Until then a mailbox stays loading and the client gets no mailbox answers. A
+    recipient on another game gets an appended `SendMail` op at its next login, not at once.
+  - In-game checks recorded unticked in the crate's `INDEX.md`; none run.
+- [11-19-2026] (17:07:27) Review fixes: the `FetchMailbox`, `UpdateMails` and `ClaimMails`
+  executors (`src/open-shen-game/src/multi/mailbox.rs`, `MailBin` to `MailData`, the claim's
+  grant through `apply_through` first) so the mailbox answers; fetch generations; at most eight
+  waiting requests; first-login mails durable under repeatable request ids; a relayed
+  `PLAYER_NOT_EXIST` holds and multi skips its player lookup for an op's send; the append retries
+  about a minute and a half; `split_items` keeps counts above `u32::MAX`; `[game.mail]` text caps
+  checked. The push subscriptions and `ServerCalls` stay 036's.
+- [11-19-2026] (17:19:21) Second review fixes: a new player's whole first session takes the
+  durable path (`LoginInfo.is_new`), not just until its first save is submitted; the append's
+  retries stop at one last try once the game shuts down (`LoginService::stopping`); a claim or
+  update whose reply is lost refetches the mailbox, and a lost claim lists the offline ops. New
+  tests were seen failing first. One in-game check added on `src/multi/` for a claim's grant,
+  unrun.

@@ -2150,6 +2150,7 @@ dependencies = [
  "open-shen-dispatch",
  "open-shen-ecs",
  "open-shen-feature-craft",
+ "open-shen-feature-mail",
  "open-shen-feature-social",
  "open-shen-game",
  "open-shen-gate",
@@ -2323,6 +2324,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-mail"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-types",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-feature-social"
 version = "0.1.0"
 dependencies = [
@@ -2341,9 +2355,11 @@ dependencies = [
  "libc",
  "metrics",
  "open-shen-bootstrap",
+ "open-shen-common",
  "open-shen-data",
  "open-shen-ecs",
  "open-shen-feature-craft",
+ "open-shen-feature-mail",
  "open-shen-feature-social",
  "open-shen-lua",
  "open-shen-player-core",

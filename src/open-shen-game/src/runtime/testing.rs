@@ -1,6 +1,7 @@
 //! Test environments and in-process gate tunnels for the runtime's tests.
 
 use std::collections::{BTreeMap, HashMap};
+use std::num::NonZeroU16;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -16,14 +17,16 @@ use open_shen_resources::{
     Area, AvatarTables, ItemTables, NameIndex, PackDir, ResourcePack, ResourcesConfig, SceneTables,
 };
 use open_shen_transport::catalogue::{self, dbgate};
+use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    AccountChangedNotify, AccountInfo, BlockData, BlockSaveResult, CommitOutcome, GetAccountReq,
-    GetAccountRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
-    LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, OfflineOpData,
-    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, SaveBlocksReq,
-    SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult, TrimOfflineOpsReq, TrimOfflineOpsRsp,
-    TunnelSessionOpen,
+    AccountChangedNotify, AccountInfo, AppendOfflineOpReq, AppendOfflineOpRsp, BlockData,
+    BlockSaveResult, ClaimMailsReq, ClaimMailsRsp, CommitOutcome, GetAccountReq, GetAccountRsp,
+    GetMailsReq, GetMailsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp,
+    LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq,
+    LoginCommitRsp, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
+    PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
+    SendMailReq, SendMailRsp, ServerInfo, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -216,6 +219,7 @@ pub(crate) struct Dbgate {
     loads: Service<LoadPlayerReq, LoadPlayerRsp>,
     parks: Service<ParkOfflineOpReq, ParkOfflineOpRsp>,
     trims: Service<TrimOfflineOpsReq, TrimOfflineOpsRsp>,
+    appends: Service<AppendOfflineOpReq, AppendOfflineOpRsp>,
     /// Answered at once from here, so every login lists an empty queue unless a test adds ops.
     offline_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     /// Joins `offline_ops` once the next list is answered.
@@ -240,6 +244,7 @@ impl Dbgate {
         let loads = dbgate.route(&dbgate::PLAYER_LOAD);
         let parks = dbgate.route(&dbgate::OFFLINE_OP_PARK);
         let trims = dbgate.route(&dbgate::OFFLINE_OP_TRIM);
+        let appends = dbgate.route(&dbgate::OFFLINE_OP_APPEND);
         let lists = dbgate.route(&dbgate::OFFLINE_OP_LIST);
         let lists = dbgate.serve(&lists, group()).await.unwrap();
         let offline_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
@@ -269,6 +274,7 @@ impl Dbgate {
             loads: dbgate.serve(&loads, group()).await.unwrap(),
             parks: dbgate.serve(&parks, group()).await.unwrap(),
             trims: dbgate.serve(&trims, group()).await.unwrap(),
+            appends: dbgate.serve(&appends, group()).await.unwrap(),
             offline_ops,
             late_ops,
             lists: listed,
@@ -328,6 +334,16 @@ impl Dbgate {
 
     pub(crate) async fn next_trim(&mut self) -> Request<TrimOfflineOpsReq, TrimOfflineOpsRsp> {
         within(self.trims.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_append(&mut self) -> Request<AppendOfflineOpReq, AppendOfflineOpRsp> {
+        within(self.appends.next()).await.unwrap()
+    }
+
+    /// Fails the test if an append arrives within 100 ms.
+    pub(crate) async fn no_append(&mut self) {
+        let next = timeout(Duration::from_millis(100), self.appends.next()).await;
+        assert!(next.is_err(), "an append arrived");
     }
 
     /// Fails the test if a trim arrives within 100 ms.
@@ -466,11 +482,36 @@ async fn answer_lists(
     }
 }
 
-/// Serves node's login and status routes on `bus`.
+/// Serves node's login and status routes on `bus`, and a server list naming one multi partition.
 pub(crate) struct Node {
     commits: Service<LoginCommitReq, LoginCommitRsp>,
     aborts: Subscription<LoginAbortNotify>,
     statuses: Subscription<PlayerStatusNotify>,
+    lister: JoinHandle<()>,
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        self.lister.abort();
+    }
+}
+
+async fn answer_server_lists(mut lists: Service<ListServersReq, ListServersRsp>) {
+    let partitions = PartitionMap::new(NonZeroU16::MIN).endpoint(&[Partition(0)]);
+    let multi = ServerInfo {
+        kind: u32::from(ServiceKind::Multi as u8),
+        server_id: 1,
+        endpoints: vec![partitions],
+        ..ServerInfo::default()
+    };
+    while let Some(request) = lists.next().await {
+        let reply = ListServersRsp {
+            retcode: Retcode::SUCC.0,
+            servers: vec![multi.clone()],
+            ..ListServersRsp::default()
+        };
+        let _ = request.reply(&reply).await;
+    }
 }
 
 impl Node {
@@ -480,10 +521,13 @@ impl Node {
         let commits = node.route(&catalogue::node::LOGIN_COMMIT);
         let aborts = node.topic(&catalogue::node::LOGIN_ABORT);
         let statuses = node.topic(&catalogue::node::PLAYER_STATUS);
+        let lists = node.route(&catalogue::node::SERVER_LIST);
+        let lists = node.serve(&lists, group()).await.unwrap();
         Self {
             commits: node.serve(&commits, group()).await.unwrap(),
             aborts: node.subscribe(&aborts, group()).await.unwrap(),
             statuses: node.subscribe(&statuses, group()).await.unwrap(),
+            lister: tokio::spawn(answer_server_lists(lists)),
         }
     }
 
@@ -512,6 +556,46 @@ impl Node {
         let notify = within(self.statuses.next()).await.unwrap().message;
         let [status] = <[PlayerStatus; 1]>::try_from(notify.players).unwrap();
         status
+    }
+}
+
+/// Serves partition 0's `mail.send`, `mail.list` and `mail.claim` on `bus`, answered by the test.
+pub(crate) struct Multi {
+    sends: Service<SendMailReq, SendMailRsp>,
+    lists: Service<GetMailsReq, GetMailsRsp>,
+    claims: Service<ClaimMailsReq, ClaimMailsRsp>,
+}
+
+impl Multi {
+    pub(crate) async fn serve(bus: &InProcessBus) -> Self {
+        let multi = broker(bus, ServiceKind::Multi, 1);
+        let sends = multi.route_part(&catalogue::multi::MAIL_SEND, 0);
+        let lists = multi.route_part(&catalogue::multi::MAIL_LIST, 0);
+        let claims = multi.route_part(&catalogue::multi::MAIL_CLAIM, 0);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        Self {
+            sends: multi.serve(&sends, group()).await.unwrap(),
+            lists: multi.serve(&lists, group()).await.unwrap(),
+            claims: multi.serve(&claims, group()).await.unwrap(),
+        }
+    }
+
+    pub(crate) async fn next_list(&mut self) -> Request<GetMailsReq, GetMailsRsp> {
+        within(self.lists.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_claim(&mut self) -> Request<ClaimMailsReq, ClaimMailsRsp> {
+        within(self.claims.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_send(&mut self) -> Request<SendMailReq, SendMailRsp> {
+        within(self.sends.next()).await.unwrap()
+    }
+
+    /// Fails the test if a send arrives within 100 ms.
+    pub(crate) async fn no_send(&mut self) {
+        let next = timeout(Duration::from_millis(100), self.sends.next()).await;
+        assert!(next.is_err(), "a mail send arrived");
     }
 }
 
@@ -689,6 +773,10 @@ impl Harness {
 
     pub(crate) async fn sdk(&self) -> Sdk {
         Sdk::serve(&self.bus).await
+    }
+
+    pub(crate) async fn multi(&self) -> Multi {
+        Multi::serve(&self.bus).await
     }
 
     /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.

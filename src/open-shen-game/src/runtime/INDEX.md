@@ -47,7 +47,9 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, `fixture_pack` (the resources
   crate's `pack-minimal`), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
   `Dbgate` (offline op lists answered from its queue, rows held until the next list answered,
-  parks and trims left to the test, block rows written at once unless held and loaded a row a
-  page, `block.load` requests counted), `Node` and `Sdk` services, the login `Harness` (`with_world`
-  for real plugins, `with_offline_ops` for a handler table, `start` for both) and the `LEVEL`
-  saved test component.
+  parks, trims and appends left to the test, block rows written at once unless held and loaded a
+  row a page, `block.load` requests counted), `Node` (a server list naming one multi partition),
+  `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and `mail.claim`, answered by the
+  test) services, the login
+  `Harness` (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for
+  both, `multi` for the fake multi) and the `LEVEL` saved test component.

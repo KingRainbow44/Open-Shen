@@ -24,6 +24,7 @@ use tracing::{debug, warn};
 use super::queue::AfterAck;
 use crate::login::LoginError;
 use crate::login::born::AwaitingBornData;
+use crate::multi::mail::Relayed;
 use crate::proto::OfflineOpCursorBin;
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, defer};
 
@@ -59,9 +60,15 @@ impl OfflineOpKind {
         Self::ALL.into_iter().find(|kind| *kind as u32 == raw)
     }
 
+    /// Applied by another server, so no `OfflineOpHandler`; true for `SendMail` only.
+    pub const fn is_handoff(self) -> bool {
+        matches!(self, Self::SendMail)
+    }
+
     pub const fn of(op: &offline_op::Op) -> Self {
         match op {
             offline_op::Op::GrantItems(_) => Self::GrantItems,
+            offline_op::Op::SendMail(_) => Self::SendMail,
             offline_op::Op::AuditResult(_) => Self::AuditResult,
             offline_op::Op::ChargeBack(_) => Self::ChargeBack,
         }
@@ -135,10 +142,14 @@ pub enum OfflineApplyError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpOutcome {
     Applied,
-    Rejected { reason: String },
+    Rejected {
+        reason: String,
+    },
+    /// Another server applies it, so the run stops before it like a rejection.
+    Handoff,
 }
 
-/// Why a run stopped: every pending op applied, or an op to park before the cursor passes it.
+/// Why a run stopped: every pending op applied, an op to park, or a handed-off op to relay.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RunStop<'a> {
     Done,
@@ -146,6 +157,7 @@ pub enum RunStop<'a> {
         op: &'a OfflineOpRow,
         reason: String,
     },
+    Relay(&'a OfflineOpRow),
 }
 
 /// Ops past the cursor in rising seq order; a seq at or below one already yielded is skipped.
@@ -162,7 +174,7 @@ pub fn pending(
     })
 }
 
-/// Applies ops past the cursor as it moves, until one is rejected; the cursor never passes it.
+/// Applies ops past the cursor as it moves, until one leaves the world task; the cursor stays.
 pub fn run<'a>(
     mut cursor: OfflineOpSeq,
     rows: &'a [OfflineOpRow],
@@ -175,6 +187,7 @@ pub fn run<'a>(
                 reason.truncate(reason.floor_char_boundary(MAX_PARK_REASON));
                 return (cursor, RunStop::Park { op, reason });
             }
+            OpOutcome::Handoff => return (cursor, RunStop::Relay(op)),
         }
     }
     (cursor, RunStop::Done)
@@ -189,6 +202,9 @@ pub fn apply(
 ) -> OpOutcome {
     let rejected = |reason: String| OpOutcome::Rejected { reason };
     let kind = OfflineOpKind::from_raw(row.kind);
+    if kind.is_some_and(OfflineOpKind::is_handoff) {
+        return OpOutcome::Handoff;
+    }
     let Some(handler) = kind.and_then(|kind| table.get(&kind)) else {
         return rejected(format!("no handler for kind {}", row.kind));
     };
@@ -209,10 +225,11 @@ pub fn apply(
     }
 }
 
-/// Runtime only: the ops queued behind a park, and what the driver has in flight.
+/// Runtime only: the ops queued behind a park or relay, and what the driver has in flight.
 #[derive(Component, Debug, Default)]
 pub(crate) struct OfflineOpDriver {
     rows: Vec<OfflineOpRow>,
+    /// A park or a mail relay is in flight.
     parking: bool,
     retry: Option<TimerId>,
     /// The highest cursor dbgate confirmed a trim up to.
@@ -302,7 +319,7 @@ fn driver_mut(world: &mut World, player: Entity) -> Mut<'_, OfflineOpDriver> {
         .expect("inserted above")
 }
 
-/// Applies the backlog until it empties or an op has to park; one park in flight per player.
+/// Applies the backlog until it empties or an op leaves the world task; one stop at a time.
 pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -327,28 +344,50 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
         outcome
     });
     set_cursor(cx.world, player, cursor);
-    let RunStop::Park { op, reason } = stop else {
-        return;
+    let (stopped, step) = match stop {
+        RunStop::Done => return,
+        RunStop::Park { op, reason } => {
+            warn!("offline op {} of {uid} parks: {reason}", op.seq.0);
+            (op.clone(), Stop::Park(reason))
+        }
+        RunStop::Relay(op) => (op.clone(), Stop::Relay),
     };
-    warn!("offline op {} of {uid} parks: {reason}", op.seq.0);
-    let parked = op.clone();
     let mut driver = driver_mut(cx.world, player);
     driver.rows = rows
         .into_iter()
-        .filter(|row| row.seq >= parked.seq)
+        .filter(|row| row.seq >= stopped.seq)
         .collect();
     driver.parking = true;
-    // After the flush, so a login parks once it is attached and has answered.
+    // After the flush, so a login parks or relays once it is attached and has answered.
     defer(cx.world, move |cx| {
         let here = cx.env().directory.get(cx.key());
         let Some(world) = here.filter(|world| world.id() == cx.id()) else {
-            return debug!("offline op park of {uid} dropped, its world is stopping");
+            return debug!("offline op stop of {uid} dropped, its world is stopping");
         };
         let env = cx.env().clone();
-        cx.env()
-            .login
-            .spawn(park(env, world, player, uid, parked, reason));
+        let task = async move {
+            match step {
+                Stop::Park(reason) => park(env, world, player, uid, stopped, reason).await,
+                Stop::Relay => relay(env, world, player, uid, stopped).await,
+            }
+        };
+        cx.env().login.spawn(task);
     });
+}
+
+/// What finishes a stopped run off the world task.
+enum Stop {
+    Park(String),
+    Relay,
+}
+
+/// How a stop settled once its answer is back on the world task.
+#[derive(Clone, Copy, Debug)]
+enum Settled {
+    Parked,
+    Relayed,
+    /// The named step failed; the cursor holds until a retry settles the op.
+    Held(&'static str),
 }
 
 /// Off the world task; the cursor moves past the op only once dbgate holds it.
@@ -389,40 +428,81 @@ async fn park(
             false
         }
     };
+    let settled = if parked {
+        Settled::Parked
+    } else {
+        Settled::Held("park")
+    };
     let (seq, kind) = (row.seq, row.kind);
     if let Err(error) = world
-        .run(move |cx| after_park(cx, player, uid, seq, kind, parked))
+        .run(move |cx| after_stop(cx, player, uid, seq, kind, settled))
         .await
     {
         debug!("park answer for {uid} dropped: {error}");
     }
 }
 
-/// `player` is the session that parked; a later login of the uid runs its own park.
-fn after_park(
+/// Off the world task; multi inserts a mail once per seq, so a resend after a lost reply is safe.
+async fn relay(env: RuntimeEnv, world: WorldHandle, player: Entity, uid: Uid, row: OfflineOpRow) {
+    let settled = match crate::multi::mail::relay(&env.broker, uid, &row).await {
+        Relayed::Inserted => Settled::Relayed,
+        Relayed::Refused(reason) => {
+            warn!("offline op {} of {uid} parks: {reason}", row.seq.0);
+            return park(env, world, player, uid, row, reason).await;
+        }
+        Relayed::Held(reason) => {
+            warn!(
+                "mail relay of offline op {} of {uid} failed: {reason}",
+                row.seq.0
+            );
+            Settled::Held("relay")
+        }
+    };
+    let (seq, kind) = (row.seq, row.kind);
+    if let Err(error) = world
+        .run(move |cx| after_stop(cx, player, uid, seq, kind, settled))
+        .await
+    {
+        debug!("relay answer for {uid} dropped: {error}");
+    }
+}
+
+/// `player` is the session that stopped; a later login of the uid runs its own stop.
+fn after_stop(
     cx: &mut WorldCx<'_>,
     player: Entity,
     uid: Uid,
     seq: OfflineOpSeq,
     kind: u32,
-    parked: bool,
+    settled: Settled,
 ) {
     if cx.world.resource::<PlayerIndex>().get(uid) != Some(player) {
-        return debug!("{uid} left before its park answered; its next login lists the op again");
+        return debug!("{uid} left before its stop answered; its next login lists the op again");
     }
-    let mut driver = driver_mut(cx.world, player);
-    driver.parking = false;
-    if !parked {
-        counter!("open_shen_game_offline_op_holds_total", "step" => "park").increment(1);
-        warn!(
-            "offline op {} of {uid} holds the cursor until a retry parks it",
-            seq.0
-        );
-        schedule_retry(cx.world, player);
-        return;
+    driver_mut(cx.world, player).parking = false;
+    let kind = kind_label(kind);
+    match settled {
+        Settled::Held(step) => {
+            counter!("open_shen_game_offline_op_holds_total", "step" => step).increment(1);
+            warn!(
+                "offline op {} of {uid} holds the cursor until a retry settles it",
+                seq.0
+            );
+            schedule_retry(cx.world, player);
+            return;
+        }
+        Settled::Parked => {
+            counter!("open_shen_game_offline_ops_parked_total", "kind" => kind).increment(1);
+        }
+        Settled::Relayed => {
+            counter!("open_shen_game_offline_ops_applied_total", "kind" => kind).increment(1);
+            crate::multi::mail::refetch_here(cx.world, uid);
+        }
     }
-    counter!("open_shen_game_offline_ops_parked_total", "kind" => kind_label(kind)).increment(1);
-    driver.rows.retain(|row| row.seq > seq);
+
+    driver_mut(cx.world, player)
+        .rows
+        .retain(|row| row.seq > seq);
     set_cursor(cx.world, player, seq);
     resume(cx, uid);
 }
@@ -512,7 +592,7 @@ pub async fn deliver_offline_ops(env: RuntimeEnv, uid: Uid, seq: OfflineOpSeq) {
     }
 }
 
-/// Lists past the cursor once attached: a push before the attach found no player and was dropped.
+/// Lists past the cursor for ops no push delivered, like one pushed before the attach.
 pub(crate) fn catch_up(cx: &WorldCx<'_>, uid: Uid) {
     // No push carries seq MAX, so this always reports a gap and lists.
     let delivery = deliver_offline_ops(cx.env().clone(), uid, OfflineOpSeq(u64::MAX));
@@ -788,11 +868,26 @@ pub(crate) mod tests {
         assert_eq!((cursor, stop), (OfflineOpSeq(6), RunStop::Done));
     }
 
+    #[test]
+    fn a_handoff_outcome_stops_the_run_before_the_op_for_relay() {
+        let rows = [op(1), op(2), op(3)];
+        let mut applied = Vec::new();
+        let (cursor, stop) = run(OfflineOpSeq(0), &rows, |op| {
+            applied.push(op.seq.0);
+            match op.seq.0 {
+                2 => OpOutcome::Handoff,
+                _ => OpOutcome::Applied,
+            }
+        });
+        assert_eq!(applied, [1, 2]);
+        assert_eq!((cursor, stop), (OfflineOpSeq(1), RunStop::Relay(&rows[1])));
+    }
+
     fn parked_reason(reason: &str) -> String {
         let rows = [op(1)];
         match run(OfflineOpSeq(0), &rows, |_| rejected(reason)) {
             (_, RunStop::Park { reason, .. }) => reason,
-            (_, RunStop::Done) => panic!("a rejected op should stop the run"),
+            (_, stop) => panic!("a rejected op should park, got {stop:?}"),
         }
     }
 
@@ -812,6 +907,7 @@ pub(crate) mod tests {
     fn offline_op_kind_numbers_match_the_oneof_field_numbers() {
         let ops = [
             offline_op::Op::GrantItems(GrantItems::default()),
+            offline_op::Op::SendMail(Default::default()),
             offline_op::Op::AuditResult(Default::default()),
             offline_op::Op::ChargeBack(Default::default()),
         ];
@@ -854,6 +950,20 @@ pub(crate) mod tests {
             panic!("an op without a handler parks, got {stop:?}");
         };
         assert_eq!(reason, "no handler for kind 6");
+    }
+
+    #[test]
+    fn a_handoff_kind_without_a_handler_is_not_parked() {
+        let (mut world, player) = world_with_player();
+        let mut mail = row(1, &grant_op(1, 0));
+        mail.kind = OfflineOpKind::SendMail as u32;
+        let outcome = apply(&mut world, player, &grant_table(), &mail);
+        assert_eq!(outcome, OpOutcome::Handoff);
+        assert!(OfflineOpKind::SendMail.is_handoff());
+        let others = OfflineOpKind::ALL
+            .into_iter()
+            .filter(|kind| kind.is_handoff());
+        assert_eq!(others.count(), 1);
     }
 
     #[test]

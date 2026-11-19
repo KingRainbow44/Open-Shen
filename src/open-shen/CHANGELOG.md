@@ -76,6 +76,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `max_inflight`, the three numbers refused at 0, and broker subjects
   `R.multi.p<n>.<service>.alive`, `R.dbgate.multi.load`, `R.dbgate.multi.save` and
   `R.dbgate.multi.delete`.
+- The `feature-mail` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::mail`. `[game.mail]` with `overflow_expire_days` (30), `overflow` (the
+  bag overflow mail's `title`, `content` and `sender`), `overflow_by_reason` (`ActionReasonType`
+  name to `MailExcelConfigData` id; an unknown name exits 2) and `[[game.mail.first_login]]`
+  (`text` or `template`, `items`, `expire_days`; none by default, more than 50 items exits 2); a
+  mail `title` over 300 bytes, `content` over 3000 or `sender` over 60 exits 2. The mailbox is
+  read, starred, deleted and claimed through multi's `mail.list`, `mail.update` and `mail.claim`.
+- The `SendMail` offline op (kind 4): the game relays it to multi's `mail.send` and counts it in
+  `open_shen_game_offline_ops_applied_total`; a failed relay holds under the `step` label `relay`.
 
 ### Removed
 

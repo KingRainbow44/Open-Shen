@@ -1,0 +1,567 @@
+//! The client's mail requests; every answer may wait on multi, so all register as notifies.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::item::{ActionReason, check_grant};
+use open_shen_proto::game::{
+    ActionReasonType, ChangeMailStarNotify, DelMailReq, GetAllMailNotify, GetAllMailReq,
+    GetMailItemReq, ReadMailNotify,
+};
+use open_shen_types::{ItemCount, ItemId, Retcode, UnixMillis};
+
+use crate::cache::{CacheState, Collected, MailboxCache, Waiting, has_unclaimed_items, is_expired};
+use crate::intent::{ClaimMails, MailOp, UpdateMails};
+use crate::reply::{answer, cache_mut, fetch, refuse};
+
+const MAX_WAITING: usize = 8;
+
+pub(crate) fn on_get_all_mail(world: &mut World, ctx: &HandlerCtx, req: GetAllMailReq) {
+    let collected = Collected::from_flag(req.is_collected);
+    answer_or_wait(world, ctx.player, Waiting::AllMailReq(*ctx, collected));
+}
+
+/// The paged form the 7.x client sends.
+pub(crate) fn on_get_all_mail_notify(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: GetAllMailNotify,
+) {
+    let collected = Collected::from_flag(notify.is_collected);
+    answer_or_wait(world, ctx.player, Waiting::AllMailNotify(collected));
+}
+
+pub(crate) fn on_read_mail(world: &mut World, ctx: &HandlerCtx, notify: ReadMailNotify) {
+    update_known(world, ctx, MailOp::MarkRead, &notify.mail_id_list);
+}
+
+pub(crate) fn on_change_mail_star(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    notify: ChangeMailStarNotify,
+) {
+    let op = if notify.is_star {
+        MailOp::Star
+    } else {
+        MailOp::Unstar
+    };
+    update_known(world, ctx, op, &notify.mail_id_list);
+}
+
+/// Multi skips unclaimed and starred mails, so the reply names what actually went.
+pub(crate) fn on_del_mail(world: &mut World, ctx: &HandlerCtx, req: DelMailReq) {
+    let update = UpdateMails {
+        uid: ctx.uid,
+        op: MailOp::Delete,
+        ids: req.mail_id_list,
+        ctx: Some(*ctx),
+    };
+    request(world, update);
+}
+
+pub(crate) fn on_get_mail_item(world: &mut World, ctx: &HandlerCtx, req: GetMailItemReq) {
+    let now = world.resource::<WallClock>().now();
+    let Some(cache) = world.entity_mut(ctx.player).take::<MailboxCache>() else {
+        return refuse(world, ctx, Retcode::MAIL_ITEM_NOT_GET);
+    };
+    let reason = ActionReason::new(ActionReasonType::MAIL_ATTACHMENT);
+    let mut fits = |items: &[ItemCount]| check_grant(world, ctx.player, items, reason).is_ok();
+    let checked = check_claim(&cache, &req.mail_id_list, now, &mut fits);
+    world.entity_mut(ctx.player).insert(cache);
+
+    let ids = match checked {
+        Ok(ids) => ids,
+        Err(retcode) => return refuse(world, ctx, retcode),
+    };
+    cache_mut(world, ctx.player)
+        .claiming
+        .extend(ids.iter().copied());
+    let claim = ClaimMails {
+        uid: ctx.uid,
+        ids,
+        ctx: *ctx,
+    };
+    request(world, claim);
+}
+
+/// Ids that may be claimed now, or the retcode when none may.
+pub(crate) fn check_claim(
+    cache: &MailboxCache,
+    ids: &[u32],
+    now: UnixMillis,
+    fits: &mut dyn FnMut(&[ItemCount]) -> bool,
+) -> Result<Vec<u32>, Retcode> {
+    let mut asked = ids.to_vec();
+    asked.sort_unstable();
+    asked.dedup();
+
+    let mut kept = Vec::new();
+    let mut expired = 0;
+    let mut items: Vec<ItemCount> = Vec::new();
+    for id in &asked {
+        let Some(mail) = cache.get(*id) else {
+            continue;
+        };
+        if !has_unclaimed_items(mail) || cache.claiming.contains(id) {
+            continue;
+        }
+        if is_expired(mail, now) {
+            expired += 1;
+            continue;
+        }
+        kept.push(*id);
+        items.extend(mail.item_list.iter().filter_map(|item| {
+            let param = item.equip_param.as_ref()?;
+            Some(ItemCount {
+                item: ItemId(param.item_id),
+                count: param.item_num,
+            })
+        }));
+    }
+
+    if kept.is_empty() && expired > 0 && expired == asked.len() {
+        return Err(Retcode::MAIL_EXPIRED);
+    }
+    if kept.is_empty() {
+        return Err(Retcode::MAIL_ITEM_NOT_GET);
+    }
+    // Official `checkTakeAttachment` refuses the whole claim rather than mail the spill.
+    if !fits(&items) {
+        return Err(Retcode::ITEM_EXCEED_LIMIT);
+    }
+
+    Ok(kept)
+}
+
+/// A client that keeps asking while multi is silent gets `SVR_ERROR`, not a growing queue.
+fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
+    let cache = cache_mut(world, player);
+    if cache.state == CacheState::Ready {
+        return answer(world, player, request, true);
+    }
+    if cache.waiting.len() >= MAX_WAITING {
+        return answer(world, player, request, false);
+    }
+
+    cache_mut(world, player).waiting.push(request);
+    fetch(world, player);
+}
+
+/// Ids the cache lacks are dropped, as official drops ids it has no mail for.
+fn update_known(world: &mut World, ctx: &HandlerCtx, op: MailOp, ids: &[u32]) {
+    let cache = cache_mut(world, ctx.player);
+    let known: Vec<u32> = ids
+        .iter()
+        .copied()
+        .filter(|id| cache.get(*id).is_some())
+        .collect();
+    if known.is_empty() {
+        return;
+    }
+
+    let update = UpdateMails {
+        uid: ctx.uid,
+        op,
+        ids: known,
+        ctx: None,
+    };
+    request(world, update);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        ClientNewMailNotify, GetAllMailResultNotify, GetMailItemRsp, MailChangeNotify,
+    };
+    use open_shen_proto::{Command, MessageKind, Packet};
+
+    use super::*;
+    use crate::cache::CacheState;
+    use crate::cache::tests::{NOW, expired, mail, with_items};
+    use crate::reply::{self, Claimed, Updated};
+    use crate::testing::{Harness, ORE, packets};
+
+    fn kinds(sent: &[Outbound]) -> Vec<MessageKind> {
+        sent.iter().map(|outbound| outbound.packet.kind()).collect()
+    }
+
+    fn unread_with_items(id: u32) -> open_shen_proto::game::MailData {
+        with_items(mail(id), &[(ORE.0, 2)])
+    }
+
+    fn claim(harness: &mut Harness, ids: &[u32]) -> Vec<Outbound> {
+        let ctx = harness.ctx(7);
+        let req = GetMailItemReq {
+            mail_id_list: ids.to_vec(),
+            ..GetMailItemReq::default()
+        };
+        harness.run(|world, _| on_get_mail_item(world, &ctx, req))
+    }
+
+    fn claim_refused(sent: &[Outbound]) -> i32 {
+        let [Packet::GetMailItemRsp(rsp)] = packets(sent)[..] else {
+            panic!("one GetMailItemRsp expected, got {sent:?}");
+        };
+        assert!(rsp.mail_id_list.is_empty() && rsp.item_list.is_empty());
+        rsp.retcode
+    }
+
+    #[test]
+    fn a_mail_request_before_the_first_fetch_is_answered_when_the_fetch_returns() {
+        let mut harness = Harness::new();
+        assert_eq!(harness.pushed().fetches.len(), 1);
+        let ctx = harness.ctx(5);
+
+        let waited = harness.run(|world, _| {
+            on_get_all_mail(world, &ctx, GetAllMailReq::default());
+            on_get_all_mail_notify(world, &ctx, GetAllMailNotify::default());
+        });
+        assert!(waited.is_empty());
+        assert!(harness.pushed().fetches.is_empty());
+
+        let mails = vec![mail(1), unread_with_items(2)];
+        let generation = harness.generation();
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, generation, Ok(mails));
+        });
+
+        let [rsp, page, badge] = &sent[..] else {
+            panic!("response, page and badge expected, got {sent:?}");
+        };
+        let Packet::GetAllMailRsp(rsp_body) = &rsp.packet else {
+            panic!("{rsp:?}");
+        };
+        assert_eq!(rsp.client_seq, Some(ctx.client_seq));
+        assert_eq!(rsp_body.mail_list.len(), 2);
+        assert!(!rsp_body.is_truncated);
+        let Packet::GetAllMailResultNotify(page) = &page.packet else {
+            panic!("{page:?}");
+        };
+        assert_eq!((page.page_index, page.total_page_count), (1, 1));
+        assert_eq!(page.mail_list.len(), 2);
+        let Packet::ClientNewMailNotify(badge) = &badge.packet else {
+            panic!("{badge:?}");
+        };
+        assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (1, 2));
+    }
+
+    #[test]
+    fn a_failed_fetch_answers_waiting_requests_with_svr_error() {
+        let mut harness = Harness::new();
+        harness.pushed();
+        let ctx = harness.ctx(5);
+        harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
+
+        let generation = harness.generation();
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, generation, Err(Retcode::SVR_ERROR));
+        });
+
+        let [Packet::GetAllMailRsp(rsp)] = packets(&sent)[..] else {
+            panic!("one GetAllMailRsp expected, got {sent:?}");
+        };
+        assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert_eq!(cache.state(), CacheState::Failed);
+
+        harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
+        assert_eq!(harness.pushed().fetches.len(), 1);
+    }
+
+    #[test]
+    fn the_paged_mailbox_sends_pages_of_one_hundred_under_one_transaction() {
+        let mut harness = Harness::new();
+        harness.ready((1..=150).map(mail).collect());
+        let ctx = harness.ctx(5);
+        let notify = GetAllMailNotify::default();
+
+        let first = harness.run(|world, _| on_get_all_mail_notify(world, &ctx, notify.clone()));
+        let second = harness.run(|world, _| on_get_all_mail_notify(world, &ctx, notify));
+
+        let pages: Vec<&GetAllMailResultNotify> = packets(&first)
+            .into_iter()
+            .map(|packet| match packet {
+                Packet::GetAllMailResultNotify(page) => &**page,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let shape: Vec<_> = pages
+            .iter()
+            .map(|page| (page.page_index, page.total_page_count, page.mail_list.len()))
+            .collect();
+        assert_eq!(shape, [(1, 2, 100), (2, 2, 50)]);
+        assert_eq!(pages[0].transaction, pages[1].transaction);
+        let Packet::GetAllMailResultNotify(next) = &second[0].packet else {
+            panic!("{second:?}");
+        };
+        assert_ne!(next.transaction, pages[0].transaction);
+    }
+
+    #[test]
+    fn read_marks_drop_ids_the_cache_lacks_and_the_reply_moves_the_badge() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1), mail(2)]);
+        let ctx = harness.ctx(5);
+        let notify = ReadMailNotify {
+            mail_id_list: vec![1, 9],
+            ..ReadMailNotify::default()
+        };
+
+        harness.run(|world, _| on_read_mail(world, &ctx, notify));
+        let [update] = &harness.pushed().updates[..] else {
+            panic!("one update expected");
+        };
+        assert_eq!(
+            (update.op, update.ids.as_slice()),
+            (MailOp::MarkRead, &[1][..])
+        );
+        assert!(update.ctx.is_none());
+
+        let mut read = mail(1);
+        read.is_read = true;
+        let updated = Updated {
+            ids: vec![1],
+            mails: vec![read],
+        };
+        let sent = harness.run(|world, player| {
+            reply::on_mails_updated(world, player, MailOp::MarkRead, None, Ok(updated));
+        });
+
+        assert_eq!(
+            kinds(&sent),
+            [MailChangeNotify::KIND, ClientNewMailNotify::KIND]
+        );
+        let Packet::ClientNewMailNotify(badge) = &sent[1].packet else {
+            unreachable!();
+        };
+        assert_eq!(badge.not_read_num, 1);
+    }
+
+    #[test]
+    fn a_delete_answers_only_the_ids_multi_deleted() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1), unread_with_items(2), mail(3)]);
+        let ctx = harness.ctx(5);
+        let req = DelMailReq {
+            mail_id_list: vec![1, 2, 3],
+            ..DelMailReq::default()
+        };
+
+        harness.run(|world, _| on_del_mail(world, &ctx, req));
+        let [update] = &harness.pushed().updates[..] else {
+            panic!("one update expected");
+        };
+        assert_eq!(update.op, MailOp::Delete);
+        assert_eq!(update.ctx.map(|ctx| ctx.client_seq), Some(ctx.client_seq));
+
+        let updated = Updated {
+            ids: vec![1, 3],
+            mails: Vec::new(),
+        };
+        let sent = harness.run(|world, player| {
+            reply::on_mails_updated(world, player, MailOp::Delete, Some(ctx), Ok(updated));
+        });
+
+        let change = sent.iter().find_map(|sent| match &sent.packet {
+            Packet::MailChangeNotify(change) => Some(change),
+            _ => None,
+        });
+        assert_eq!(change.unwrap().del_mail_id_list, [1, 3]);
+        let rsp = sent.last().unwrap();
+        let Packet::DelMailRsp(rsp_body) = &rsp.packet else {
+            panic!("DelMailRsp last expected, got {sent:?}");
+        };
+        assert_eq!(rsp_body.mail_id_list, [1, 3]);
+        assert_eq!(rsp.client_seq, Some(ctx.client_seq));
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert!(cache.get(1).is_none() && cache.get(2).is_some() && cache.get(3).is_none());
+    }
+
+    #[test]
+    fn claiming_an_expired_mail_fails_with_mail_expired() {
+        let mut harness = Harness::new();
+        harness.ready(vec![expired(unread_with_items(1)), mail(2)]);
+
+        assert_eq!(
+            claim_refused(&claim(&mut harness, &[1])),
+            Retcode::MAIL_EXPIRED.0
+        );
+        assert_eq!(
+            claim_refused(&claim(&mut harness, &[1, 2])),
+            Retcode::MAIL_ITEM_NOT_GET.0
+        );
+        assert!(harness.pushed().claims.is_empty());
+    }
+
+    #[test]
+    fn claiming_a_mail_already_in_flight_is_refused() {
+        let mut harness = Harness::new();
+        harness.ready(vec![unread_with_items(1)]);
+
+        assert!(claim(&mut harness, &[1]).is_empty());
+        let [first] = &harness.pushed().claims[..] else {
+            panic!("one claim expected");
+        };
+        assert_eq!(first.ids, [1]);
+
+        let again = claim(&mut harness, &[1]);
+        assert_eq!(claim_refused(&again), Retcode::MAIL_ITEM_NOT_GET.0);
+        assert!(harness.pushed().claims.is_empty());
+    }
+
+    #[test]
+    fn a_claim_that_does_not_fit_the_bag_claims_nothing() {
+        let mut harness = Harness::new();
+        let too_many = with_items(mail(1), &[(ORE.0, 6)]);
+        harness.ready(vec![too_many.clone(), with_items(mail(2), &[(ORE.0, 6)])]);
+
+        let sent = claim(&mut harness, &[1, 2]);
+        let refused = sent.iter().find_map(|sent| match &sent.packet {
+            Packet::GetMailItemRsp(rsp) => Some(rsp.retcode),
+            _ => None,
+        });
+        assert_eq!(refused, Some(Retcode::ITEM_EXCEED_LIMIT.0));
+        assert!(harness.pushed().claims.is_empty());
+
+        assert!(claim(&mut harness, &[1]).is_empty());
+        assert_eq!(harness.pushed().claims[0].ids, [1]);
+    }
+
+    #[test]
+    fn a_claim_reply_sends_change_then_badge_then_response() {
+        let mut harness = Harness::new();
+        harness.ready(vec![unread_with_items(1), unread_with_items(2)]);
+        claim(&mut harness, &[1]);
+        let ctx = harness.pushed().claims[0].ctx;
+
+        let mut claimed = unread_with_items(1);
+        claimed.is_attachment_got = true;
+        claimed.is_read = true;
+        let attachment = open_shen_player_core::intent::MailAttachment {
+            item: ORE,
+            count: 2,
+            level: 0,
+            promote_level: 0,
+        };
+        let reply = Claimed {
+            mails: vec![claimed],
+            items: vec![attachment],
+        };
+        let sent = harness.run(|world, player| {
+            reply::on_mails_claimed(world, player, &[1], ctx, Ok(reply));
+        });
+
+        assert_eq!(
+            kinds(&sent),
+            [
+                MailChangeNotify::KIND,
+                ClientNewMailNotify::KIND,
+                GetMailItemRsp::KIND
+            ]
+        );
+        let Packet::ClientNewMailNotify(badge) = &sent[1].packet else {
+            unreachable!();
+        };
+        assert_eq!((badge.not_got_attachment_num, badge.not_read_num), (1, 1));
+        let Packet::GetMailItemRsp(rsp) = &sent[2].packet else {
+            unreachable!();
+        };
+        assert_eq!(rsp.mail_id_list, [1]);
+        let item = &rsp.item_list[0];
+        assert_eq!((item.item_id, item.item_num), (ORE.0, 2));
+        assert_eq!(sent[2].client_seq, Some(ctx.client_seq));
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert!(cache.claiming.is_empty());
+    }
+
+    #[test]
+    fn an_empty_claim_reply_answers_mail_item_not_get_and_frees_the_mail() {
+        let mut harness = Harness::new();
+        harness.ready(vec![unread_with_items(1)]);
+        claim(&mut harness, &[1]);
+        let ctx = harness.pushed().claims[0].ctx;
+
+        let sent = harness.run(|world, player| {
+            reply::on_mails_claimed(world, player, &[1], ctx, Ok(Claimed::default()));
+        });
+
+        assert_eq!(claim_refused(&sent), Retcode::MAIL_ITEM_NOT_GET.0);
+        assert!(claim(&mut harness, &[1]).is_empty());
+    }
+
+    #[test]
+    fn a_new_mail_push_reaches_the_open_mailbox_and_the_badge() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1)]);
+
+        let sent = harness.run(|world, player| {
+            reply::on_new_mail(world, player, vec![unread_with_items(2)]);
+        });
+
+        assert_eq!(
+            kinds(&sent),
+            [MailChangeNotify::KIND, ClientNewMailNotify::KIND]
+        );
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert_eq!(cache.counts(NOW), (1, 2));
+    }
+
+    #[test]
+    fn a_global_mail_refetches_every_mailbox_in_the_world() {
+        let mut harness = Harness::new();
+        harness.ready(vec![mail(1)]);
+
+        harness.run(|world, _| reply::on_global_mail(world));
+
+        assert_eq!(harness.pushed().fetches.len(), 1);
+    }
+
+    #[test]
+    fn an_older_fetch_answering_last_is_dropped() {
+        let mut harness = Harness::new();
+        let older = harness.pushed().fetches.remove(0).generation;
+        harness.run(reply::refetch);
+        let newer = harness.pushed().fetches.remove(0).generation;
+        assert_ne!(older, newer);
+
+        harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, newer, Ok(vec![mail(1), mail(2)]));
+        });
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, older, Ok(vec![mail(1)]));
+        });
+
+        assert!(sent.is_empty());
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert!(cache.get(2).is_some());
+    }
+
+    #[test]
+    fn a_new_mail_while_a_fetch_is_in_flight_fetches_again() {
+        let mut harness = Harness::new();
+        harness.pushed();
+
+        harness.run(|world, player| reply::on_new_mail(world, player, vec![mail(2)]));
+
+        let [fetch] = &harness.pushed().fetches[..] else {
+            panic!("one fetch expected");
+        };
+        assert_eq!(fetch.generation, harness.generation());
+    }
+
+    #[test]
+    fn a_mailbox_request_past_eight_waiting_is_refused_at_once() {
+        let mut harness = Harness::new();
+        let ctx = harness.ctx(5);
+        for _ in 0..8 {
+            harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
+        }
+
+        let sent = harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
+
+        let [Packet::GetAllMailRsp(rsp)] = packets(&sent)[..] else {
+            panic!("one GetAllMailRsp expected, got {sent:?}");
+        };
+        assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert_eq!(cache.waiting.len(), 8);
+    }
+}

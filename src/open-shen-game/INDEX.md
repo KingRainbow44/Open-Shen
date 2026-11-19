@@ -23,7 +23,9 @@ The game server: world tasks, login and save, offline operations.
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
-  `[game.combat] max_hit_damage` that is not a positive number, and an empty or duplicate hotfix
+  `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
+  no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
+  exactly one of text and template or with more than 50 items, and an empty or duplicate hotfix
   `version`), `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
   `reply_timeout_ms`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
@@ -42,12 +44,20 @@ The game server: world tasks, login and save, offline operations.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
+- `src/multi/`: The game's side of multi: `partition_of` and `request_part` (`mod.rs`), the mail
+  executors, durable append and offline op relay (`mail.rs`), the mailbox executors (`mailbox.rs`).
+  - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
+    overflow mail arrives carrying the weapon.
+  - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
+    within a minute the overflow mail arrives once, carrying the weapon.
+  - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
+    mail still shows claimed.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
-  `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`, `[game]
-  region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
-  and, with `feature-social`, the `[game.console]` contact profile and chat switch as world
-  resources, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
-  `QuestExecFailures` cloned into every world),
+  `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
+  `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
+  store overrides as `BagOverrides`, `legendary_key_limit`) and, with `feature-social`, the
+  `[game.console]` contact profile and chat switch as world resources, `SceneLayouts`,
+  `VisionTable`, `GroupScripts`, the process's one `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

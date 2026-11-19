@@ -20,6 +20,8 @@ in `src/`.
   timers, RNG, seam components, plugin contract, persistence and player moves.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
   forge points, combine and conversion.
+- `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
+  first-login and bag overflow mails.
 - `open-shen-feature-social/`: Social: in M2 the server contact in every friend list, private
   chat to it and its history.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.

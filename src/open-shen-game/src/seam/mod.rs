@@ -29,6 +29,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_core::PLUGIN);
     routes::register(r);
     intents::register(r);
+    crate::multi::mail::register(r);
     avatar::register(r);
     equip::register(r);
     scene::register(r);
@@ -87,6 +88,8 @@ mod tests {
             "player-watcher",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
+            #[cfg(feature = "feature-mail")]
+            "feature-mail",
             #[cfg(feature = "feature-social")]
             "feature-social",
             "game-login",

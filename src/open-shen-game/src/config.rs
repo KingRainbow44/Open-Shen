@@ -1,8 +1,10 @@
 //! `[game]` and its sections; logic crates get their values through world resources, not serde.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_lua::VmLimits;
 use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
@@ -67,7 +69,7 @@ pub struct GameSections {
     #[serde(default)]
     pub console: ConsoleConfig,
     #[serde(default)]
-    pub mail: UnbuiltSection,
+    pub mail: MailSection,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -478,10 +480,54 @@ impl ConsoleConfig {
     }
 }
 
-/// A section whose owner is not built yet: its empty table loads, any key is refused.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// `[game.mail]`, read into feature-mail's `MailSettings`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MailSection {
+    pub overflow_expire_days: u32,
+    /// `None` keeps feature-mail's own overflow text.
+    pub overflow: Option<MailTextSection>,
+    /// `ActionReasonType` name to `MailExcelConfigData` id.
+    pub overflow_by_reason: BTreeMap<String, u32>,
+    pub first_login: Vec<FirstLoginMail>,
+}
+
+impl Default for MailSection {
+    fn default() -> Self {
+        Self {
+            overflow_expire_days: 30,
+            overflow: None,
+            overflow_by_reason: BTreeMap::new(),
+            first_login: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct UnbuiltSection {}
+pub struct MailTextSection {
+    pub title: String,
+    pub content: String,
+    pub sender: String,
+}
+
+/// Exactly one of `text` and `template` (a `MailExcelConfigData` id).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FirstLoginMail {
+    pub text: Option<MailTextSection>,
+    pub template: Option<u32>,
+    #[serde(default)]
+    pub items: Vec<MailItemLine>,
+    pub expire_days: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailItemLine {
+    pub item: u32,
+    pub count: u32,
+}
 
 /// `[game.login_save]`; the official values where 3.4 has one.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -615,6 +661,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     check_groups(&game.groups)?;
     check_audit(&game.audit)?;
     check_console(&game.console)?;
+    check_mail(&game.mail)?;
     let resources = doc.section("resources")?;
     let broker: BrokerConfig = doc.section("broker")?;
     Ok(GameConfig {
@@ -713,6 +760,59 @@ fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
     if section.reply_timeout_ms == 0 {
         return Err(invalid("reply_timeout_ms", "must be at least 1".into()));
     }
+    Ok(())
+}
+
+fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
+    let invalid = |key, detail| ConfigError::Invalid {
+        path: "game.mail".into(),
+        key,
+        detail,
+    };
+    if let Some(name) = section
+        .overflow_by_reason
+        .keys()
+        .find(|name| crate::multi::mail::reason_named(name).is_none())
+    {
+        let detail = format!("{name} is not an ActionReasonType name");
+        return Err(invalid("overflow_by_reason", detail));
+    }
+
+    if let Some(text) = &section.overflow {
+        check_mail_text(text).map_err(|detail| invalid("overflow", detail))?;
+    }
+
+    for (index, mail) in section.first_login.iter().enumerate() {
+        if let Some(text) = &mail.text {
+            let detail = |detail| format!("entry {index}: {detail}");
+            check_mail_text(text).map_err(|error| invalid("first_login", detail(error)))?;
+        }
+        if mail.text.is_some() == mail.template.is_some() {
+            let detail = format!("entry {index} needs exactly one of text and template");
+            return Err(invalid("first_login", detail));
+        }
+        if mail.items.len() > open_shen_feature_mail::system::MAX_ATTACHMENTS {
+            let detail = format!("entry {index} carries {} items, over 50", mail.items.len());
+            return Err(invalid("first_login", detail));
+        }
+    }
+
+    Ok(())
+}
+
+/// Multi refuses a longer mail, which would drop or park every one sent with this text.
+fn check_mail_text(text: &MailTextSection) -> Result<(), String> {
+    let limits = [
+        ("title", &text.title, MAIL_TITLE_MAX_BYTES),
+        ("content", &text.content, MAIL_CONTENT_MAX_BYTES),
+        ("sender", &text.sender, MAIL_SENDER_MAX_BYTES),
+    ];
+    for (name, value, max) in limits {
+        if value.len() > max {
+            return Err(format!("{name} is {} bytes, over {max}", value.len()));
+        }
+    }
+
     Ok(())
 }
 
@@ -1063,9 +1163,62 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_sections_of_unbuilt_owners_load_only_while_empty() {
-        assert!(load("[game.console]\n[game.mail]\n").is_ok());
-        assert!(load("[game.mail]\noverflow = \"drop\"\n").is_err());
+    fn the_stock_mail_section_sends_no_first_login_mails() {
+        let mail = load("[game.mail]\n").unwrap().game.mail;
+        assert!(mail.first_login.is_empty());
+        assert!(mail.overflow.is_none() && mail.overflow_by_reason.is_empty());
+        assert_eq!(mail.overflow_expire_days, 30);
+    }
+
+    #[test]
+    fn the_mail_section_reads_first_login_mails_and_overflow_templates() {
+        let mail = load(
+            "[game.mail]\noverflow_by_reason = { GACHA = 1001 }\n\
+             [[game.mail.first_login]]\ntext = { title = \"Hi\", content = \"\", sender = \"P\" }\n\
+             items = [{ item = 201, count = 1600 }]\n\
+             [[game.mail.first_login]]\ntemplate = 1002\n",
+        )
+        .unwrap()
+        .game
+        .mail;
+        assert_eq!(mail.overflow_by_reason["GACHA"], 1001);
+        assert_eq!(mail.first_login.len(), 2);
+        assert_eq!(mail.first_login[0].items[0].count, 1600);
+        assert_eq!(mail.first_login[1].template, Some(1002));
+    }
+
+    #[test]
+    fn the_mail_section_refuses_an_unknown_reason_or_a_mail_without_one_content() {
+        assert!(load("[game.mail]\noverflow_by_reason = { NOT_A_REASON = 1 }\n").is_err());
+        assert!(load("[[game.mail.first_login]]\nitems = []\n").is_err());
+        let both = "[[game.mail.first_login]]\ntemplate = 1\n\
+                    text = { title = \"\", content = \"\", sender = \"\" }\n";
+        assert!(load(both).is_err());
+        let items: Vec<String> = (1..=51)
+            .map(|id| format!("{{ item = {id}, count = 1 }}"))
+            .collect();
+        let many = format!(
+            "[[game.mail.first_login]]\ntemplate = 1\nitems = [{}]\n",
+            items.join(", ")
+        );
+        assert!(load(&many).is_err());
+    }
+
+    #[test]
+    fn the_mail_section_refuses_text_over_the_limits_multi_enforces() {
+        let text = |title: usize, content: usize, sender: usize| {
+            let (title, content, sender) =
+                ("t".repeat(title), "c".repeat(content), "s".repeat(sender));
+            format!("{{ title = \"{title}\", content = \"{content}\", sender = \"{sender}\" }}")
+        };
+        let overflow = |text: String| format!("[game.mail]\noverflow = {text}\n");
+        let first_login = |text: String| format!("[[game.mail.first_login]]\ntext = {text}\n");
+
+        assert!(load(&overflow(text(300, 3000, 60))).is_ok());
+        assert!(load(&first_login(text(300, 3000, 60))).is_ok());
+        assert!(load(&overflow(text(301, 1, 1))).is_err());
+        assert!(load(&first_login(text(1, 3001, 1))).is_err());
+        assert!(load(&first_login(text(1, 1, 61))).is_err());
     }
 
     #[test]

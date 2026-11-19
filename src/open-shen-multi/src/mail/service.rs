@@ -221,7 +221,9 @@ impl MailService {
 
         let mut guard = self.lock(uid).await?;
         let stored = guard.state.as_ref().expect("a locked slot is loaded");
-        if stored.version == DataVersion(0) && !self.player_exists(uid).await? {
+        // An op's append already found the uid's `player_uid` row, there before any save.
+        let unchecked = stored.version == DataVersion(0) && request.from_offline_op_seq == 0;
+        if unchecked && !self.player_exists(uid).await? {
             return Ok(retcode(Retcode::PLAYER_NOT_EXIST));
         }
 
@@ -748,6 +750,19 @@ mod tests {
             .unwrap();
         assert_eq!(Retcode(sent.retcode), Retcode::PLAYER_NOT_EXIST);
         assert!(fixture.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_offline_op_send_needs_no_player_row_since_its_append_checked_the_uid() {
+        let fixture = Fixture::new().await;
+
+        let sent = fixture
+            .service
+            .send(send_request(8, 3), fixture.game())
+            .await
+            .unwrap();
+
+        assert_eq!((sent.retcode, sent.mail_id), (0, 1));
     }
 
     #[tokio::test(start_paused = true)]

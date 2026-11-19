@@ -1,0 +1,17 @@
+[package]
+name = "open-shen-feature-mail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_ecs = { workspace = true }
+open-shen-ecs = { workspace = true }
+open-shen-player-core = { workspace = true }
+open-shen-proto = { workspace = true }
+open-shen-types = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+open-shen-resources = { workspace = true }

@@ -1,0 +1,547 @@
+//! The mailbox executors: `FetchMailbox`, `UpdateMails` and `ClaimMails` against multi.
+
+use std::future::Future;
+
+use open_shen_common::proto::{
+    MailAttachment as AttachmentBin, MailAttachmentState, MailBin, MailImportance as ImportanceBin,
+    mail_body,
+};
+use open_shen_data::OfflineOpSeq;
+use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World};
+use open_shen_feature_mail::intent::{ClaimMails, FetchMailbox, MailOp, UpdateMails};
+use open_shen_feature_mail::reply::{self, Claimed, Updated};
+use open_shen_player_core::intent::MailAttachment;
+use open_shen_proto::game::{EquipParam, MailCollectState, MailData, MailItem, MailTextContent};
+use open_shen_transport::catalogue::multi;
+use open_shen_transport::proto::{ClaimMailsReq, GetMailsReq, MailUpdateOp, UpdateMailsReq};
+use open_shen_types::{ItemCount, Retcode, Uid};
+use tracing::{debug, warn};
+
+use super::request_part;
+use crate::login::language::PlayerCreatedAt;
+use crate::runtime::{RuntimeEnv, WorldCx, defer};
+use crate::save::offline::{OfflineApplyError, apply_through, catch_up, deliver_offline_ops};
+
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_intent(fetch_mailbox);
+    r.on_intent(update_mails);
+    r.on_intent(claim_mails);
+}
+
+fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
+    let FetchMailbox { uid, generation } = intent;
+    let Some((player, created_ms)) = caller(world, uid) else {
+        return;
+    };
+    let request = GetMailsReq {
+        uid: uid.0,
+        created_ms,
+        ..GetMailsReq::default()
+    };
+
+    spawn(world, move |env| async move {
+        let listed = request_part(&env.broker, uid, &multi::MAIL_LIST, &request).await;
+        let mails = answered(uid, "list", listed, |rsp| rsp.retcode)
+            .map(|rsp| rsp.mails.into_iter().map(mail_data).collect());
+        on_player(&env, uid, player, move |cx| {
+            reply::on_mailbox_fetched(cx.world, player, generation, mails);
+        })
+        .await;
+    });
+}
+
+fn update_mails(world: &mut World, intent: UpdateMails) {
+    let UpdateMails { uid, op, ids, ctx } = intent;
+    let Some((player, created_ms)) = caller(world, uid) else {
+        return;
+    };
+    let request = UpdateMailsReq {
+        uid: uid.0,
+        created_ms,
+        op: update_op(op),
+        mail_ids: ids,
+        ..UpdateMailsReq::default()
+    };
+
+    spawn(world, move |env| async move {
+        let changed = request_part(&env.broker, uid, &multi::MAIL_UPDATE, &request).await;
+        let lost = changed.is_err();
+        let updated = answered(uid, "update", changed, |rsp| rsp.retcode).map(|rsp| Updated {
+            ids: rsp.mail_ids,
+            mails: rsp.mails.into_iter().map(mail_data).collect(),
+        });
+
+        on_player(&env, uid, player, move |cx| {
+            reply::on_mails_updated(cx.world, player, op, ctx, updated);
+            if lost {
+                reply::refetch(cx.world, player);
+            }
+        })
+        .await;
+    });
+}
+
+/// The claim's grant is applied before the mailbox hears of it, so the items show first.
+fn claim_mails(world: &mut World, intent: ClaimMails) {
+    let ClaimMails { uid, ids, ctx } = intent;
+    let Some((player, created_ms)) = caller(world, uid) else {
+        return;
+    };
+    let request = ClaimMailsReq {
+        uid: uid.0,
+        created_ms,
+        mail_ids: ids.clone(),
+        ..ClaimMailsReq::default()
+    };
+
+    spawn(world, move |env| async move {
+        let claimed = request_part(&env.broker, uid, &multi::MAIL_CLAIM, &request).await;
+        let lost = claimed.is_err();
+        let claimed = answered(uid, "claim", claimed, |rsp| rsp.retcode);
+        let grant = match &claimed {
+            Ok(rsp) if rsp.seq != 0 => rsp.op.clone().map(|op| (OfflineOpSeq(rsp.seq), op)),
+            _ => None,
+        };
+        if let Some((seq, op)) = grant {
+            let pushed = Some((seq, op));
+            let applied = on_player(&env, uid, player, move |cx| {
+                apply_through(cx, uid, seq, pushed)
+            })
+            .await;
+            if let Some(Err(OfflineApplyError::Gap { .. })) = applied {
+                deliver_offline_ops(env.clone(), uid, seq).await;
+            }
+        }
+
+        let claimed = claimed.map(|rsp| Claimed {
+            items: rsp.claimed.iter().flat_map(attachments).collect(),
+            mails: rsp.claimed.into_iter().map(mail_data).collect(),
+        });
+        on_player(&env, uid, player, move |cx| {
+            reply::on_mails_claimed(cx.world, player, &ids, ctx, claimed);
+            // Multi may have claimed anyway, so its mailbox and grant are fetched again.
+            if lost {
+                reply::refetch(cx.world, player);
+                catch_up(cx, uid);
+            }
+        })
+        .await;
+    });
+}
+
+/// The player a mailbox call answers, and their creation time, which global mail filters on.
+fn caller(world: &World, uid: Uid) -> Option<(Entity, u64)> {
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    let Some(created) = world.get::<PlayerCreatedAt>(player) else {
+        warn!("mailbox call for {uid} dropped, the player has no creation time here");
+        return None;
+    };
+    Some((player, created.0.0))
+}
+
+/// Runs `task` off the world task, after the current flush.
+fn spawn<F, T>(world: &mut World, task: T)
+where
+    F: Future<Output = ()> + Send + 'static,
+    T: FnOnce(RuntimeEnv) -> F + Send + 'static,
+{
+    defer(world, move |cx| {
+        let env = cx.env().clone();
+        cx.env().login.spawn(task(env));
+    });
+}
+
+/// `then` on `uid`'s world, only while `player` is still the uid's entity there.
+async fn on_player<T: Send + 'static>(
+    env: &RuntimeEnv,
+    uid: Uid,
+    player: Entity,
+    then: impl FnOnce(&mut WorldCx<'_>) -> T + Send + 'static,
+) -> Option<T> {
+    let Some(world) = env.login.locator.world_of(uid) else {
+        debug!("mailbox reply for {uid}, who left, dropped");
+        return None;
+    };
+    let ran = world
+        .run(move |cx| {
+            let here = cx.world.resource::<PlayerIndex>().get(uid) == Some(player);
+            here.then(|| then(cx))
+        })
+        .await;
+    match ran {
+        Ok(Some(value)) => Some(value),
+        Ok(None) => {
+            debug!("mailbox reply for {uid}, who left, dropped");
+            None
+        }
+        Err(error) => {
+            debug!("mailbox reply for {uid} dropped: {error}");
+            None
+        }
+    }
+}
+
+/// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
+fn answered<R>(
+    uid: Uid,
+    call: &str,
+    reply: Result<R, String>,
+    retcode: impl FnOnce(&R) -> i32,
+) -> Result<R, Retcode> {
+    let rsp = reply.map_err(|error| {
+        warn!("mailbox {call} for {uid} failed: {error}");
+        Retcode::SVR_ERROR
+    })?;
+    match Retcode(retcode(&rsp)) {
+        Retcode::SUCC => Ok(rsp),
+        refused => Err(refused),
+    }
+}
+
+fn update_op(op: MailOp) -> MailUpdateOp {
+    match op {
+        MailOp::MarkRead => MailUpdateOp::MARK_READ,
+        MailOp::Star => MailUpdateOp::STAR,
+        MailOp::Unstar => MailUpdateOp::UNSTAR,
+        MailOp::Delete => MailUpdateOp::DELETE,
+    }
+}
+
+/// Multi's stored mail in the client's shape; times go to seconds, a star is importance 1.
+pub(crate) fn mail_data(bin: MailBin) -> MailData {
+    let seconds = |ms: u64| u32::try_from(ms / 1000).unwrap_or(u32::MAX);
+    let body = bin.body.unwrap_or_default();
+    let mut data = MailData {
+        mail_id: bin.id,
+        item_list: body.items.iter().map(mail_item).collect(),
+        send_time: seconds(bin.sent_at_ms),
+        expire_time: seconds(bin.expire_at_ms),
+        importance: u32::from(body.importance == ImportanceBin::STARRED),
+        is_read: bin.read,
+        is_attachment_got: bin.attachment == MailAttachmentState::CLAIMED,
+        collect_state: MailCollectState(i32::try_from(bin.collect_state).unwrap_or_default()),
+        ..MailData::default()
+    };
+    match body.content {
+        Some(mail_body::Content::Text(text)) => {
+            data.mail_text_content = Some(MailTextContent {
+                title: text.title,
+                content: text.content,
+                sender: text.sender,
+                ..MailTextContent::default()
+            });
+        }
+        Some(mail_body::Content::Template(template)) => {
+            data.config_id = template.config_id;
+            data.argument_list = template.arguments;
+        }
+        None => {}
+    }
+
+    data
+}
+
+fn mail_item(attachment: &AttachmentBin) -> MailItem {
+    let count = ItemCount::from(attachment.item.clone().unwrap_or_default());
+    let param = EquipParam {
+        item_id: count.item.0,
+        item_num: count.count,
+        item_level: attachment.level,
+        promote_level: attachment.promote_level,
+        ..EquipParam::default()
+    };
+    MailItem {
+        equip_param: Some(param),
+        ..MailItem::default()
+    }
+}
+
+fn attachments(bin: &MailBin) -> Vec<MailAttachment> {
+    let items = bin.body.as_ref().map(|body| body.items.as_slice());
+    items
+        .unwrap_or_default()
+        .iter()
+        .map(|attachment| {
+            let count = ItemCount::from(attachment.item.clone().unwrap_or_default());
+            MailAttachment {
+                item: count.item,
+                count: count.count,
+                level: attachment.level,
+                promote_level: attachment.promote_level,
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_common::proto::{ItemCount as CountBin, MailBody, MailTemplate, MailText};
+    use open_shen_ecs::prelude::{HandlerCtx, Intent, Plugin, Registry, request};
+    use open_shen_feature_mail::cache::{CacheState, MailboxCache};
+    use open_shen_transport::proto::{ClaimMailsRsp, GetMailsRsp};
+    use open_shen_types::ClientSeq;
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::testing::{Harness, Multi, until, within};
+    use crate::save::offline::tests::{UID, grant_op, grant_table, state};
+
+    const MAILBOX_GLUE: Plugin = Plugin {
+        name: "test-mailbox-glue",
+        api: 1,
+        build: register,
+    };
+
+    fn mailbox_registry() -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(MAILBOX_GLUE);
+        registrar.finish().unwrap()
+    }
+
+    async fn logged_in() -> (Harness, Multi) {
+        let login_save = LoginSaveConfig::default();
+        let mut harness =
+            Harness::with_offline_ops(mailbox_registry(), login_save, grant_table()).await;
+        let multi = harness.multi().await;
+        harness.log_in_new(7, UID).await;
+        until(|| harness.dbgate.lists() == 2).await;
+        (harness, multi)
+    }
+
+    async fn push(harness: &Harness, intent: impl Intent) {
+        let pushed = move |cx: &mut WorldCx<'_>| request(cx.world, intent);
+        harness.world(UID).run(pushed).await.unwrap();
+    }
+
+    async fn ctx(harness: &Harness) -> HandlerCtx {
+        let player = harness
+            .world(UID)
+            .run(|cx| cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap())
+            .await
+            .unwrap();
+        HandlerCtx {
+            uid: Uid(UID),
+            player,
+            client_seq: ClientSeq(9),
+            sent_ms: None,
+        }
+    }
+
+    /// The cache state and whether mail `id` is in it with its items got.
+    async fn cached(harness: &Harness, id: u32) -> (Option<CacheState>, Option<bool>) {
+        harness
+            .world(UID)
+            .run(move |cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID));
+                let cache = player.and_then(|player| cx.world.get::<MailboxCache>(player));
+                let got = cache
+                    .and_then(|cache| cache.get(id))
+                    .map(|mail| mail.is_attachment_got);
+                (cache.map(MailboxCache::state), got)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn settles(harness: &Harness, id: u32, expected: (Option<CacheState>, Option<bool>)) {
+        within(async {
+            while cached(harness, id).await != expected {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+    }
+
+    fn bin(id: u32, attachment: MailAttachmentState) -> MailBin {
+        let text = MailText {
+            title: "Welcome".to_owned(),
+            content: "Hi".to_owned(),
+            sender: "Paimon".to_owned(),
+            ..MailText::default()
+        };
+        let item = CountBin {
+            item: 104_001,
+            count: 3,
+            ..CountBin::default()
+        };
+        let attachment_bin = AttachmentBin {
+            item: Some(item),
+            level: 2,
+            promote_level: 1,
+            ..AttachmentBin::default()
+        };
+        let body = MailBody {
+            content: Some(mail_body::Content::Text(text)),
+            items: vec![attachment_bin],
+            importance: ImportanceBin::STARRED,
+            ..MailBody::default()
+        };
+        MailBin {
+            id,
+            body: Some(body),
+            sent_at_ms: 1_795_003_200_999,
+            expire_at_ms: 1_797_595_200_000,
+            read: true,
+            attachment,
+            collect_state: 1,
+            ..MailBin::default()
+        }
+    }
+
+    #[test]
+    fn a_mail_bin_becomes_the_client_mail_data() {
+        let data = mail_data(bin(4, MailAttachmentState::CLAIMED));
+
+        assert_eq!(data.mail_id, 4);
+        let text = data.mail_text_content.unwrap();
+        assert_eq!(
+            (text.title.as_str(), text.sender.as_str()),
+            ("Welcome", "Paimon")
+        );
+        let item = data.item_list[0].equip_param.clone().unwrap();
+        assert_eq!(
+            (
+                item.item_id,
+                item.item_num,
+                item.item_level,
+                item.promote_level
+            ),
+            (104_001, 3, 2, 1)
+        );
+        assert_eq!(
+            (data.send_time, data.expire_time),
+            (1_795_003_200, 1_797_595_200)
+        );
+        assert_eq!(data.importance, 1);
+        assert!(data.is_read && data.is_attachment_got);
+        assert_eq!(data.collect_state, MailCollectState::NOT_COLLECTIBLE);
+
+        let claiming = mail_data(bin(5, MailAttachmentState::CLAIMING));
+        assert!(!claiming.is_attachment_got);
+
+        let template = MailTemplate {
+            config_id: 1001,
+            arguments: vec!["7".to_owned()],
+            ..MailTemplate::default()
+        };
+        let mut templated = bin(6, MailAttachmentState::NONE);
+        let body = templated.body.as_mut().unwrap();
+        body.content = Some(mail_body::Content::Template(template));
+        body.importance = ImportanceBin::NORMAL;
+        let data = mail_data(templated);
+        assert_eq!(
+            (data.config_id, data.argument_list),
+            (1001, vec!["7".to_owned()])
+        );
+        assert!(data.mail_text_content.is_none());
+        assert_eq!(data.importance, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_sends_the_creation_time_and_fills_the_cache() {
+        let (harness, mut multi) = logged_in().await;
+        let fetch = FetchMailbox {
+            uid: Uid(UID),
+            generation: 0,
+        };
+
+        push(&harness, fetch).await;
+
+        let list = multi.next_list().await;
+        assert_eq!((list.message.uid, list.message.created_ms), (UID, 42));
+        let listed = GetMailsRsp {
+            mails: vec![bin(4, MailAttachmentState::UNCLAIMED)],
+            ..GetMailsRsp::default()
+        };
+        list.reply(&listed).await.unwrap();
+        settles(&harness, 4, (Some(CacheState::Ready), Some(false))).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fetch_multi_does_not_answer_fails_the_cache() {
+        let (harness, multi) = logged_in().await;
+        drop(multi);
+        let fetch = FetchMailbox {
+            uid: Uid(UID),
+            generation: 0,
+        };
+
+        push(&harness, fetch).await;
+
+        settles(&harness, 4, (Some(CacheState::Failed), None)).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_applies_its_grant_and_then_marks_the_mail_claimed() {
+        let (harness, mut multi) = logged_in().await;
+        let claim = ClaimMails {
+            uid: Uid(UID),
+            ids: vec![4],
+            ctx: ctx(&harness).await,
+        };
+
+        push(&harness, claim).await;
+
+        let asked = multi.next_claim().await;
+        assert_eq!(
+            (
+                asked.message.uid,
+                asked.message.created_ms,
+                asked.message.mail_ids.clone()
+            ),
+            (UID, 42, vec![4])
+        );
+        let claimed = ClaimMailsRsp {
+            claimed: vec![bin(4, MailAttachmentState::CLAIMED)],
+            seq: 1,
+            op: Some(grant_op(3, 0)),
+            ..ClaimMailsRsp::default()
+        };
+        asked.reply(&claimed).await.unwrap();
+        settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
+        assert_eq!(state(&harness).await, (3, OfflineOpSeq(1)));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_whose_reply_is_lost_refetches_and_lists_the_offline_ops() {
+        let (harness, mut multi) = logged_in().await;
+        let claim = ClaimMails {
+            uid: Uid(UID),
+            ids: vec![4],
+            ctx: ctx(&harness).await,
+        };
+
+        push(&harness, claim).await;
+
+        drop(multi.next_claim().await);
+        // Past the broker's request timeout, which `next_list`'s own wait would race.
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        let list = multi.next_list().await;
+        assert_eq!(list.message.uid, UID);
+        until(|| harness.dbgate.lists() == 3).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_multi_never_answers_refetches_the_mailbox() {
+        let (harness, mut multi) = logged_in().await;
+        let update = UpdateMails {
+            uid: Uid(UID),
+            op: MailOp::MarkRead,
+            ids: vec![4],
+            ctx: None,
+        };
+
+        push(&harness, update).await;
+
+        let list = multi.next_list().await;
+        assert_eq!(list.message.uid, UID);
+        harness.shutdown().await;
+    }
+}
