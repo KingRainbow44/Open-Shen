@@ -1049,7 +1049,8 @@ lists `LevelRewardsTaken`.
 Tag `player-core/basic`, scope `Player`, schema 1, `changed` true when
 any saved component above changed on the root (`changed_on_root` per component), except the
 `PausableClock`, which moves every tick (agent). `TickPivot` counts: a pivot moved alone would
-otherwise keep the cached blob and never reach the save.
+otherwise keep the cached blob and never reach the save. With 031's ping checks on, `TickPivot`
+moves on every ping, so a pinging player is saved every `save_interval`.
 
 ```proto
 // crates/open-shen-player-core/proto/save.proto, package open_shen.player_core

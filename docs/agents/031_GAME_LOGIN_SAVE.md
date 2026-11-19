@@ -424,6 +424,8 @@ Human: "Build it: shared config home." 025's `HotfixConfig`, `ResVersionConfigTo
   `is_audit`, `register_cps`, `is_enable_client_hash_debug`.
 - `total_tick_time` is set by `enter.rs`'s `respond` on every login and rebind, from the
   player's `TickPivot.total_tick_secs`, as official `fillLoginRsp` sends `getClientTotalTickTime`.
+  The value is tracked only while `[game.login_save] ping_checks` is on, so with the default
+  config login sends 0 (agent; official `onPingReq` always tracks it, open question 4).
 - Tests (`login/hotfix.rs`): `a_hotfix_entry_fills_every_version_field_of_a_successful_login`,
   `the_response_fields_win_over_the_hotfix_fields`,
   `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`,
@@ -1307,6 +1309,10 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
    and `report_lost`, as a stopping world's retry does. Alternative: unbounded, one leave per
    grace while the snapshot keeps failing, each rerunning the `Leaving` hooks and pinning the
    world.
+4. Should the highest `total_tick_time` be tracked on every ping, as official `onPingReq` does,
+   instead of only while `ping_checks` is on? Tracking it always sends the real value at login,
+   at the cost of a basic-part save every `save_interval` for every pinging player, since
+   `TickPivot` moves on every ping. Recommended: keep it gated (built, agent).
 
 ## Progress
 
