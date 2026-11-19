@@ -27,11 +27,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(progress) = cx.root().get::<SceneProgress>() else {
         return Ok(());
     };
-    let scenes = &cx.world().resource::<GameData>().0.scene().scenes;
+    let data = &cx.world().resource::<GameData>().0;
     let kept = |scene: &SceneId| {
-        !scenes
-            .get(*scene)
-            .is_some_and(SceneRow::is_transient_dungeon)
+        let row = data.scene().scenes.get(*scene);
+        !row.is_some_and(SceneRow::is_transient_dungeon)
     };
 
     SceneProgressCompBin {
