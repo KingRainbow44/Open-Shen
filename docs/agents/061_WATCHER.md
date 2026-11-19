@@ -1005,5 +1005,6 @@ None.
   watchers, so they move once 062 adds them.
 - [11-19-2026] (11:28:41) Correction to the line above: the 7.2 rows of both types are 14
   achievements (82053 to 82174, nearly all of them `AND`), so they move once 067 adds
-  achievements; the rest are battle pass mission 75608 (064) and activity watchers 1200525 to
-  1200527 (062). The game seam's in-game checks now wait on 067.
+  achievements; the rest are battle pass mission 75608 (064), activity watchers 1200525 to
+  1200527 and H5 activity watchers 5001012 to 5001015, 5003018, 5009013 and 5009014 (062), 25
+  rows in all. The game seam's in-game checks now wait on 067.
