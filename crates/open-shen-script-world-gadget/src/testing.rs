@@ -443,8 +443,7 @@ function OnTimer(context, now)
 end
 ";
 
-/// Group 7: `PLAIN` 1 with arguments `{4, 5}`, `GEAR` 2, `WORKTOP` 3 on a function-less
-/// controller and `FLOWER` 4 with none; `action_call` runs `action` on `EVENT_LUA_NOTIFY`.
+/// Group 7: `PLAIN` 1 (arguments 4, 5), `GEAR` 2, `WORKTOP` 3 (no functions), `FLOWER` 4 (none).
 pub(crate) fn controller_harness(action: &str) -> (Harness, Entity) {
     let group = format!(
         "gadgets = {{\n\

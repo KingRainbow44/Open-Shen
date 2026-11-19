@@ -1,5 +1,4 @@
-//! Gadget controller callers: the client request, the ability action, the gear timer and
-//! `ExecuteGadgetLua`.
+//! Gadget controller callers: client request, ability action, gear timer, `ExecuteGadgetLua`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, FromLuaMulti, Lua, MultiValue, Table, Value};
@@ -22,8 +21,7 @@ use crate::gadget::find_gadget;
 const ON_CLIENT_EXECUTE_REQ: &str = "OnClientExecuteReq";
 const ON_TIMER: &str = "OnTimer";
 
-/// The gadget's call from 017's `GadgetController` row; `None` without one, official's
-/// "getScript failed".
+/// The call from 017's `GadgetController` row; `None` is official's "getScript failed".
 pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
     let gadget_id = world.get::<Gadget>(gadget)?.gadget_id;
     let scene = world.get::<InScene>(gadget)?.scene;
