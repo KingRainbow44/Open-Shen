@@ -9,6 +9,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 
 ---
 
+- `examples/missing_quest_accept.rs`: Writes `docs/wiki/missing-resources/quest-accept.md` from a
+  pack: every main quest with sub quests that have no `Server/QuestAccept.json` row.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
   gadget, gather, interact, material, reliquary, reliquary main prop, affix, level and set, equip
@@ -23,5 +25,6 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, player, scene, avatar and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
-  furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows), skipped
+  furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows with the
+  quest accept seed), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.
