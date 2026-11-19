@@ -9,15 +9,16 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
 
 ---
 
-- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks.
+- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks
+  (it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
   ways, the uid lookup reply with a ban's end and reason.
 - `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
   `SupersedeTable`.
 - `src/lib.rs`: `run` (node presence once every subject is served), `DbgateError` and the
   `load_config` re-export.
-  - [ ] **In-game:** start the region and log in; `server list --kind dbgate` through the admin
-    CLI lists the dbgate. Stop dbgate; the entry is gone from the list.
+  - [ ] **In-game:** start the region and log in; node's `/metrics` reads
+    `open_shen_node_servers{kind="dbgate",state="live"} 1`. Stop dbgate; it reads 0.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
   verification, offline ops, find, import, bans, deletes, wish history.

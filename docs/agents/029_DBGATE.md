@@ -506,7 +506,9 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   several round trips at login, so the number of pages each login took is logged at `debug!` and
   counted (`open_shen_dbgate_login_block_pages`) to tune `block_page` from real saves. A login
   runs from its `player.load` to the `block.load` page answering `next_block_id = 0` on the same
-  instance (agent); one still open 60 s later is forgotten, as its last page went elsewhere.
+  instance (agent). Only logins seen whole are recorded: a page whose `after_block_id` is not the
+  cursor the last page answered (a page served elsewhere, or a retry), or one arriving 60 s or
+  more after the `player.load`, forgets the login.
   `next_block_id` is the last id returned
   when exactly `block_page` came back, else 0. A sealed block is at most 256 KiB (015) and a
   player blob at most 896 KiB, so a full reply at the default 16 stays under 5 MiB. At the largest
@@ -546,8 +548,8 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
 - **Block delete.** Refused unless the uid is held offline: dbgate first sends
   `R.node.player.hold { uid, hold_ms: 30000 }` (028), which succeeds only for a uid with no
   online, save-wait or pending entry and leaves it held. `ANOTHER_LOGIN` answers
-  `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable is
-  `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)` removes the listed blocks of that uid
+  `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable, or silent for 1 s
+  (the hold waits on the player's lane, agent), is `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)` removes the listed blocks of that uid
   and returns the count; ids it does not hold count 0, so a retry is harmless. Only the admin
   import calls it (035), for the blocks the database holds and the export does not, so an import
   replaces the whole player.
@@ -764,7 +766,9 @@ Unit tests:
 - `paging.rs` login pages: `a_login_whose_first_page_is_short_takes_one_page`,
   `a_login_counts_each_block_page_until_the_short_one`,
   `a_new_login_restarts_the_count_of_an_unfinished_one`,
-  `a_login_left_unfinished_is_forgotten_once_another_starts_later`.
+  `a_login_with_a_page_served_elsewhere_is_forgotten`, `a_repeated_page_forgets_the_login`,
+  `a_login_left_unfinished_is_forgotten_once_another_starts_later`,
+  `a_page_after_the_forget_age_is_not_counted`.
 
 Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 
@@ -814,6 +818,7 @@ Service tests in `tests/service.rs`, in-process broker, paused time:
 - `block_delete_for_an_online_uid_is_refused_with_another_login` (stub node)
 - `block_delete_takes_the_hold_before_deleting` (stub node)
 - `block_delete_without_a_node_is_unavailable_and_deletes_nothing`
+- `block_delete_gives_up_on_a_slow_node_before_the_caller_times_out` (stub node)
 - `dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown` (stub node)
 - `a_superseded_dbgate_shuts_down` (stub node)
 - `a_trim_past_the_last_issued_seq_is_answered_fail`
@@ -838,8 +843,8 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   list shows the op with its reason, and discarding it empties the list.
 - [ ] **In-game:** export a logged-out player, log in and open a chest in a new area, log out,
   import the export; logging in shows the chest closed again (its block was deleted).
-- [ ] **In-game:** start the region and log in; `server list --kind dbgate` through the admin CLI
-  lists the dbgate. Stop dbgate; the entry is gone from the list.
+- [ ] **In-game:** start the region and log in; node's `/metrics` reads
+  `open_shen_node_servers{kind="dbgate",state="live"} 1`. Stop dbgate; it reads 0.
 
 ## References
 
@@ -879,7 +884,7 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
 - [ ] `ops.rs`: the integration suite red, then each operation until green.
 - [ ] `purge.rs`: purge tests on paused time, then the task.
 - [x] `service.rs` and `run`: service tests on the in-process broker, then the serve loop,
-  presence, drain and the metrics.
+  presence, drain and the metrics (except `R.dbgate.multi.*`, waiting on 036).
 - [x] `load_config` and the three-line `main.rs` (022).
 - [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
 - [x] `paging.rs`: the cap test builds a full page of `MAX_BLOCK_PAGE` (30) blocks instead of
@@ -958,6 +963,12 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `TooManyBlocks` guard deletes and block saves; `MAX_BLOCKS_PER_SAVE = 1000`, the same as
   `MAX_BLOCKS_PER_DELETE`, is an agent pick banked for the human.
   `open_shen_dbgate_login_block_pages` is recorded and logged at `debug!` per instance; admin
-  exports page the same way and count too.
+  exports page the same way and count too. `R.dbgate.multi.*` is still not served (036).
   Tests seen failing first: the convert, login page and service tests listed above. New in-game
   check, unticked: node's server list shows the dbgate.
+- [11-18-2026] (19:58:52) Review fixes: the block delete's node hold gives up after 1 s
+  (`FailStatus::Unavailable`) so a slow node cannot stall the player's lane for the broker's
+  5 s; the login page count forgets a login whose next page skips or repeats the cursor or comes
+  60 s after its `player.load`; the dbgate presence in-game check reads node's
+  `open_shen_node_servers` gauge, since the admin CLI is M6. Tests seen failing first:
+  `block_delete_gives_up_on_a_slow_node_before_the_caller_times_out` and the login page tests.
