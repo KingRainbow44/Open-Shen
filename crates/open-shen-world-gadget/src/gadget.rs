@@ -30,6 +30,7 @@ use crate::death::DieDrop;
 use crate::env_animal;
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
+use crate::monster::level::group_spawn_level;
 use crate::persist::SavedGadgets;
 use crate::platform::{Platform, PlatformPart, platform_info};
 use crate::trifle::Trifle;
@@ -326,7 +327,7 @@ pub(crate) fn build_member(
         interact,
         owner: None,
         script: Some(script),
-        level: script.level,
+        level: group_spawn_level(world, spec.group, spec.level),
     };
     let gadget = spawn_gadget(world, spawn)?;
     let evt = ScriptEvent {

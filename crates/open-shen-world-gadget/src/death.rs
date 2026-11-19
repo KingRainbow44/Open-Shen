@@ -198,6 +198,24 @@ mod tests {
     }
 
     #[test]
+    fn a_group_gadget_spawns_at_the_world_level_adjusted_level() {
+        let source = source(&crate_with_drop());
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let player = harness.player(OWNER);
+        harness.world.entity_mut(player).insert(WorldLevel(8));
+        let scene = harness.big_world();
+
+        harness.enter(OWNER, scene, AT);
+
+        let group = harness.group(scene, 7).unwrap();
+        let gadget = harness.gadget(group, 1).unwrap();
+        assert_eq!(
+            harness.world.get::<CreatureLevel>(gadget),
+            Some(&CreatureLevel(75))
+        );
+    }
+
+    #[test]
     fn a_chest_killed_through_its_hp_names_no_drop() {
         let (mut harness, _, gadget) =
             loaded(&format!("gadget_id = {HP_CHEST}, drop_id = 1000200"));

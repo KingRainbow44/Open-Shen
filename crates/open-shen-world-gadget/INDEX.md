@@ -77,8 +77,9 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
-  `spawn_gadget` (props from world-combat's `init_gadget_props` at the script level, `DieDrop`),
-  046's spawn and remove builders (a kill takes a living gadget's HP to zero), `report_death`,
+  `spawn_gadget` (props from world-combat's `init_gadget_props` at its level, `DieDrop`), 046's
+  spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living gadget's
+  HP to zero), `report_death`,
   `record_left`, `leave_dead` and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE`
   or the given disappear) and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
@@ -144,9 +145,9 @@ monster weapons and the monster death pipeline.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
   `engaged_players`, the hate list less players outside the monster's scene.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
-  monster's script level through world-combat's `adjust_monster_level` at the world owner's
-  `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is in a
-  dungeon scene.
+  monster's or gadget's script level through world-combat's `adjust_monster_level` at the world
+  owner's `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is
+  in a dungeon scene.
   - [ ] **In-game:** count the normal attacks the same hilichurl in a Mondstadt camp takes on an
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.
