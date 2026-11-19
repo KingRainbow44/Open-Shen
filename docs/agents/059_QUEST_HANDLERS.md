@@ -1055,8 +1055,9 @@ None.
     `ExecError::MissingParam`, extra params are ignored, a blank value reads 0 and a padded one is
     refused (official `strToNum` compares the parse end with the untrimmed length), a number
     must fit its type whole (`u32`, `i32`, `f32`), a flag is 0 or 1, and
-    `list(index, separators)` splits on every listed separator, trims each piece and reads an
-    empty one as 0.
+    `list(index, separators)` splits on every listed separator and reads each piece as a scalar
+    (blank 0, padding refused); `trimmed_list` trims each piece first, used only where official
+    passes `auto_trim` (`REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM`, `NOTIFY_GROUP_LUA`).
   - Quest execs (`exec/quest.rs`): `ADD_QUEST_PROGRESS` queues `ContentEvent::AddProgress`, which
     the `ADD_QUEST_PROGRESS` content adds by its count when `params[0]` is the id; the quest and
     global var execs read the current value and write it back (`INC` and `DEC` wrap as `int32`);
@@ -1118,13 +1119,18 @@ None.
   the group pick. `SetGameTime` has no extra days. Official ignores `SET_QUEST_VAR`'s third param
   (169 uses in 7.2), and so does this build.
 - [11-19-2026] (11:09:23) Slice B review fixes: a padded scalar exec param is refused as official
-  `strToNum`, list pieces stay trimmed; a `LEAVE_SCENE_RANGE` centre may carry a rotation that is
+  `strToNum`; a `LEAVE_SCENE_RANGE` centre may carry a rotation that is
   ignored (210 of 1,004 uses), so only the named point form is blocked; `SET_WEATHER_GADGET` and
   `MODIFY_WEATHER_AREA` are unbuilt (scene-level weather area open/close missing in
   world-scene), leaving 29 execs in `EXECS` and 32 in `M5_EXECS_WAITING`; the rollback move is
-  an open task of 058. Post-3.4 execs considered and not recovered, no 7.2 client analysis having
+  a follow-up in 058's Progress. Post-3.4 execs considered and not recovered, no 7.2 client analysis having
   been done on this branch: `SET_OPEN_STATE_V2`, `BATCH_SET_OPEN_STATE`, `BATCH_SET_QUEST_VAR`,
   `SET_IS_GAME_TIME_LOCKED_V2`, `UNIQUE_RANDOM_QUEST_VAR`, `CLEAR_INFERENCE_PAGE_DATA` and
   `CHANGE_CURRENT_AVATAR` (the data shapes alone do not say what changed from the 3.4 sibling),
   `UNLOCK_AVATAR_TEAM_V2`, `LOCK_AVATAR_TEAM_V2` and the `GRANT_TRIAL_AVATAR_*_V2` pair (also
   no team lock or trial avatar target on main).
+- [11-19-2026] (11:20:00) Final review fixes: `ExecParams` trims list pieces only where official
+  passes `auto_trim` (`trimmed_list`, the group suite and Lua notify execs); a padded piece in
+  `UNLOCK_POINT`, `UNLOCK_AREA`, `DEL_PACK_ITEM_BATCH` or `DEL_ALL_SPECIFIC_PACK_ITEM` is refused.
+  The rollback move moved from 058's task list to a follow-up in its Progress, with no in-game
+  item until it is built.
