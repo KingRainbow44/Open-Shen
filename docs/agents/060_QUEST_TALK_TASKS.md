@@ -486,11 +486,11 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 ## Tasks
 
 - [ ] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
-- [ ] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; seam handler task
+- [x] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; seam handler task
   for 032.
-- [ ] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
-- [ ] `giving.rs`: `check_offer` tests, then the request handlers.
-- [ ] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
+- [x] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
+- [x] `giving.rs`: `check_offer` tests, then the request handlers.
+- [x] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
 - [ ] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
 - [ ] `coop.rs`: state machine tests, then handlers.
 - [ ] `personal_line.rs`, `rand_task.rs`: tests, then code.
@@ -579,3 +579,24 @@ None.
     `check_offer` per method; activate and deactivate; one `offer` test per branch; save round
     trips. In-game: talk finishing a step, a talk-offered quest, giving and bargain (blocked on the
     unmapped requests).
+- [11-19-2026] (11:44:47) Slice A built on `feat/player-quest-talk`, as designed above except:
+  - `talk.rs`, `cond_meet.rs`, `giving.rs`, `bargain.rs` and `persist_tasks.rs` in
+    `open-shen-player-quest`; the talk, giving and bargain rows in `QuestTables`; retcodes 404, 405,
+    609, 631, 632, 633 in `open-shen-types`; `RANK_TALK` (800) and `RANK_GIVING` (2000) in the
+    game's burst table.
+  - The cond-meet check is `QuestOp::CondMeet`, queued after the accepts it follows so it reads
+    their result. Accepting a talk quest can send two deletes (the talk's accept round, then the
+    new parent's quest var round); official runs both rounds too.
+  - The cond-meet set also skips a quest whose main the gate blocks, as the plan text asks; official
+    has no gate.
+  - The post-3.4 talk execs: none recovered; the evidence is the design entry above.
+  - The recovery of the three execs is ticked as done with that outcome; no in-game item follows.
+  - 059 slice B reached main during this build and is not merged here. The merge must: move
+    `ActiveItemGiving`, `DeactiveItemGiving`, `StartBargain` and `StopBargain` into main's sorted
+    `EXECS`; swap `talk::param` for `ExecParams` (it needs a constructor from a param slice, as
+    `TalkExec` is not a `QuestExec`); keep `QuestId(91301)`/`MainQuestId(913)` for 059's
+    `PROGRESS_*` (this branch uses 931 to 935); and rebuild `cond.rs`'s M5 lists from both sides.
+  - Then, as follow-ups: the talk `NOTIFY_GROUP_LUA` (quest id, then groups; event by that quest's
+    state) and `SET_GAME_TIME` (float hours) onto 059's `NotifyGroupLua` and `SetGameTime` intents.
+  - Left for slice B: daily commissions, rand tasks, coop and personal lines, with their resources,
+    saves and burst hooks.
