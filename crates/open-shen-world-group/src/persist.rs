@@ -9,7 +9,7 @@ use tracing::debug;
 use crate::api::spawn_by_config;
 use crate::error::GroupError;
 use crate::group::{Group, GroupIndex, GroupMembers, MemberKind};
-use crate::load::keeps_seeds;
+use crate::load::{UnregisterCleared, keeps_seeds};
 use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
 use crate::records::GroupRecords;
 use crate::suite::{SuiteState, suite_script};
@@ -152,6 +152,9 @@ pub fn snapshot_groups(world: &mut World, scene: Entity) -> Result<GroupSeeds, G
         .unwrap_or_default();
     let registry = world.resource::<RegistryRef>().0.clone();
     for (group_id, group) in world.resource::<GroupIndex>().of_scene(scene) {
+        if world.get::<UnregisterCleared>(group).is_some() {
+            continue;
+        }
         let envelope = snapshot(world, registry.persist(), group)?.envelope;
         seeds.0.insert(group_id, envelope);
     }
@@ -644,6 +647,17 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         load_instance_groups(&mut other.world, dungeon, &seeds);
         let group = other.load(dungeon, 7);
         assert_eq!(variable(&other.world, group, "x"), Some(8));
+    }
+
+    #[test]
+    fn a_dungeon_snapshot_leaves_out_a_group_its_unregister_cleared() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        load_instance_groups(&mut harness.world, dungeon, &GroupSeeds::default());
+        let group = harness.load(dungeon, 7);
+        harness.world.entity_mut(group).insert(UnregisterCleared);
+        let seeds = snapshot_groups(&mut harness.world, dungeon).unwrap();
+        assert!(!seeds.0.contains_key(&GroupId(7)));
     }
 
     #[test]
