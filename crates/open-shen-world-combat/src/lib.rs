@@ -6,6 +6,7 @@ pub mod energy;
 pub mod error;
 pub mod events;
 mod evt;
+pub mod fall;
 pub mod guard;
 pub mod hit;
 pub mod hp;
@@ -107,6 +108,10 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack lacks a stamina cost constant, using the 7.2 costs");
         StaminaCosts::default()
     });
+    let fall_hurt = fall::FallHurt::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_FALL_HURT, using the 7.2 one");
+        fall::FallHurt::default()
+    });
     let window = DieInvincibleWindow::from_consts(consts).unwrap_or_else(|| {
         error!("the pack has no usable CONST_VALUE_DIE_INVINCIBLE_CONFIG, using the 7.2 one");
         DieInvincibleWindow::default()
@@ -114,17 +119,16 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
+    world.insert_resource(fall_hurt);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
     world.init_resource::<hit::PendingHits>();
 
     world.resource_mut::<InfoHooks>().entity.push(entity_info);
-    world
-        .resource_mut::<CombatInvokeRoutes>()
-        .add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
-    world
-        .resource_mut::<CombatInvokeRoutes>()
-        .add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
+    let mut routes = world.resource_mut::<CombatInvokeRoutes>();
+    routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
+    routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+    routes.add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
 
     let spec = TimerSpec {
         clock: Clock::Wall,
