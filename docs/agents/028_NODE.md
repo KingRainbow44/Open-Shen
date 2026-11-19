@@ -1082,3 +1082,8 @@ In-game checks, recorded on `src/open-shen-node/INDEX.md` under `online.rs`, `st
 - [11-18-2026] (01:38:15) 031 review knock-on: `LoginEpoch` stays node-internal. The game no longer links this
   crate (001 section 3: a server never links another server's code) and carries the epoch as a
   plain non-zero `u64`, as the gate does.
+- [11-18-2026] (23:52:07) From 034 and 035's M2 slice: `CommandServersReq` carries `bool
+  names_only = 2`, and `command_servers(name, CommandMatch)` matches aliases only for
+  `CommandMatch::NameOrAlias`. 035's router sets it for a `Custom` route, since a game runs a
+  received custom command by its name alone; `run_command` keeps matching aliases.
+

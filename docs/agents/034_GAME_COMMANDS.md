@@ -146,7 +146,7 @@ pub struct CommandSpec {
     pub aliases: &'static [&'static str],
     pub usage: &'static str,                // "give <item_id> [count]"
     pub summary: &'static str,
-    pub node: &'static str,                 // PermissionNode, checked at registration
+    pub node: Option<&'static str>,         // PermissionNode, checked; None only for a Builtin
     pub target: TargetRule,
     pub kind: SpecKind,
 }
@@ -160,7 +160,7 @@ pub enum TargetRule {
 
 pub enum SpecKind {
     /// Parsed here into a stock op that AdminRouter sends wherever its owner is.
-    Op(fn(&mut ArgReader) -> Result<AdminOp, ArgError>),
+    Op(fn(&mut ArgReader, &Names) -> Result<AdminOp, ArgError>),
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
     /// Runs on the game process that read the line, with no target: quest-report.
@@ -215,8 +215,8 @@ pub enum CommandError {
 
 | Command | Aliases | Usage | Node | Target | Op | Runs in |
 |---|---|---|---|---|---|---|
-| `help` | `?` | `help [command]` | none | None | builtin | frontend |
-| `target` | `t` | `target <uid> \| target off` | none | None | builtin | frontend |
+| `help` | `?` | `help [command]` | `None` | None | builtin | frontend |
+| `target` | `t` | `target <uid> \| target off` | `None` | None | builtin | frontend |
 | `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
 | `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
 | `spawn` | | `spawn monster <id> [count] [level] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
@@ -763,17 +763,17 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `ArgError::MainQuestName` and `ArgError::UnknownChoice`, with
   `a_quest_name_accepts_the_first_sub_quest_of_its_main` and
   `finishing_by_quest_name_lists_the_sub_quests`.
-- [ ] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
+- [x] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
 - [ ] `commands.rs` and `frontend.rs`: `run_line` and parser tests against 035's `AdminOp`, then
   the stock specs.
 - [ ] `exec.rs`: dispatch tests on a test world with the real owning plugins, then `exec` as
   each lands (give and tp first; the rest when 042, 048, 049, 054, 058 and 064 exist).
-- [ ] `remote.rs`: table tests, then the node fetch and refresh.
-- [ ] `serve.rs`: broker tests, then the subscriptions.
+- [x] `remote.rs`: table tests, then the node fetch and refresh.
+- [x] `serve.rs`: broker tests, then the subscriptions.
 - [ ] `chat.rs`: split and profile tests, then the `ContactMessage` executor (after 066's
   contact).
-- [ ] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
+- [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
 - [ ] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 
@@ -785,6 +785,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   - `node: Option<&'static str>`, `None` allowed only for `SpecKind::Builtin`, and skipped by
     `visible_to` and `required` (recommended: the type says it).
   - An empty `node` allowed only for `SpecKind::Builtin`, skipped the same way.
+
+  Built with the recommended option as an agent pick for the M2 slice; awaiting the human's
+  confirmation.
 
 ## Progress
 
@@ -814,3 +817,39 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [11-18-2026] (14:10:10) Review fixes: `CommandRegistry::custom` matches a canonical name only,
   never an alias, so a received `Custom` whose name is another row's alias answers
   `UnknownCommand`. Node's `command.servers` still matches aliases; reported to 035/028.
+- [11-18-2026] (23:52:07) M2 slice, with the human decision to pull a minimal 035 admin slice into
+  M2 (035's `admin.proto` subset, `Caller`, `AdminRouter::run`, the `admin.command` subject):
+  - Built: `CommandSpec.node: Option<&'static str>` (agent pick on the open question; `None` only
+    for a builtin, `CommandError::MissingNode` otherwise, always shown by `visible_to`, never in
+    `required`); `SpecKind::{Op, Custom, Builtin}`, `Op` taking `Names` too, since `give`, `tp`
+    and `spawn` resolve names; the stock `help`, `target`, `give`, `tp`, `spawn` and `prop`, in
+    every registry ahead of the builder's commands; `run_line` with `LineResult::{Route, Reply,
+    Invalid, SetTarget, Denied, Unknown}`, `required(node, caller, target)` and `render`; `exec`
+    for `GrantItems` (`check_grant` then `grant`, `ActionReasonType::GM`), `Teleport`
+    (`begin_transfer`, `TransferDest::Pos`, scene 0 the current one, `TransferReason::Gm`),
+    `Spawn` (`spawn_monster` or `spawn_gadget` at the player's `PlayerLocation` in its
+    `ScenePresence` scene, monster level default 1), `SetProp` (only `Basic` and `Feature` props,
+    bounds refused naming them) and `Custom` (the `Commands` world resource, names only);
+    `serve.rs` on `R.game.{id}.admin.command`, `R.game.{id}.admin.run` (each request its own
+    task, since a line routes back to this game's `admin.command`) and `R.game.server.announce`
+    (`ServerAnnounceNotify` per world, both text fields), plus the 30 s `commands.list` refresh
+    and one more on an unknown name; custom specs reported through `Presence::start`;
+    `ConsoleHandle` (attached when `run` starts serving, lines before that answer "the game is
+    still starting"), `run_stdin` and `serve_with_stdin` in the game binary and the all-in-one;
+    `OnlineEntry.permissions` from sdk's `account.get` at login, replaced on `AccountChangedNotify`
+    `PERMISSIONS` (the locator entry is the one cache: no `AccountPermissions` component, which
+    would need a world call per change); `[game.console]` as `ConsoleConfig`; a refusal's audit
+    row through `AdminRouter::audit`.
+  - Agent picks: stdin is read on a plain thread, since tokio's stdin read cannot be cancelled and
+    holds up runtime shutdown until the next newline; `handle.rs` holds `ConsoleHandle` and
+    `Console`, the one path (`execute`, `outcome`) the chat frontend will call with its player's
+    `LineCall`; a custom command's error and a spawn error reach the caller as `BadArgument` with
+    the text; an out-of-bounds prop is `BadArgument` naming the bound, so the reply carries it.
+  - Not built: the chat frontend (`chat.rs`, `CONSOLE_UID`, `TargetMemory`, the contact profile;
+    its own branch on 066's contact), `SpecKind::{Local, Account}`, `AccountCall`, the stock
+    `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`,
+    `recharge` and `permission` commands and their ops (035's other ops, 042, 057, 058, 064);
+    `ArgReader::quest`; player client languages for names (chat only); an offline `give` (035
+    routes it through multi's `offline_op.add`, which is not built, so it answers player offline).
+  - A grant that lands between a login's `account.get` and its attach is lost until the next
+    change or relogin.

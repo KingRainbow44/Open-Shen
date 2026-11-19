@@ -1222,3 +1222,16 @@ None.
   refuses sdk login; the gate refuses the connection with `BLACK_UID`, the ban's end and reason. The
   Scope ledger line, the bans paragraph and the `account ban` in-game check now say so. A delete is
   unchanged. A permanent ban's end is 50 years out (027#permanent-ban-time).
+- [11-18-2026] (23:52:07) Minimal M2 slice, from the human decision to pull it into M2 (built on
+  034's branch): `admin.proto` with `CallerInfo`, `AdminOp` holding only `grant_items`,
+  `teleport`, `spawn`, `set_prop` and `custom` (the other numbers held), `AdminErrorCode`,
+  `AdminCommandReq/Rsp`, `RunCommandReq/Rsp` and `ServerAnnounce`; the catalogue rows
+  `R.game.{id}.admin.command`, `R.game.{id}.admin.run` and `R.game.server.announce`;
+  `open_shen_transport::admin::{Caller, AdminRequest, AdminOutcome, AdminError, AdminRouter}`
+  with `AdminRouter::{new, run, audit}`. `run` locates the target (save-wait and absent are
+  offline), asks `R.node.command.servers` with `names_only` for a custom op, sends
+  `admin.command` and locates once more after a `NotHere`; every run writes one audit row. Not
+  built: `AdminRequest.region` and `.server`, `run_command`, `nodes.rs`, the account, ban, mail,
+  calendar, dead-letter, proto, maintenance and audit-read methods, the admin server and the CLI;
+  an offline grant answers `PlayerOffline` until multi's `offline_op.add` exists.
+
