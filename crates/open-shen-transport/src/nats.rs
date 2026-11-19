@@ -20,11 +20,14 @@ use crate::subject::{Delivery, ReplyTo, Subject};
 #[derive(Clone)]
 pub(crate) struct NatsBackend {
     client: Client,
+    closed: watch::Receiver<bool>,
+    close_limit: Duration,
 }
 
 /// What the event callback keeps between events.
 struct EventLog {
     connected: watch::Sender<bool>,
+    closed: watch::Sender<bool>,
     slow_consumers: AtomicU32,
 }
 
@@ -36,8 +39,10 @@ impl NatsBackend {
         identity: &Identity,
     ) -> Result<Self, BrokerError> {
         let (connected, mut connected_rx) = watch::channel(false);
+        let (closed, closed_rx) = watch::channel(false);
         let log = Arc::new(EventLog {
             connected,
+            closed,
             slow_consumers: AtomicU32::new(0),
         });
 
@@ -78,7 +83,11 @@ impl NatsBackend {
             )));
         }
 
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            closed: closed_rx,
+            close_limit: Duration::from_millis(common.request_timeout_ms),
+        })
     }
 
     pub(crate) async fn publish(
@@ -129,10 +138,18 @@ impl NatsBackend {
         self.client.max_payload()
     }
 
-    /// Unsubscribes everything and flushes; the library closes the connection after.
+    /// Flushes, then waits for `Closed`; bounded, since the library can drop that event.
     pub(crate) async fn close(&self) {
-        if let Err(error) = self.client.drain().await {
-            debug!("nats drain failed: {error}");
+        let mut closed = self.closed.clone();
+        let drained = async {
+            match self.client.drain().await {
+                Ok(()) => drop(closed.wait_for(|closed| *closed).await),
+                Err(error) => debug!("nats drain failed: {error}"),
+            }
+        };
+        let finished = tokio::time::timeout(self.close_limit, drained).await;
+        if finished.is_err() {
+            warn!("nats did not close within {:?}", self.close_limit);
         }
     }
 }
@@ -156,7 +173,11 @@ impl EventLog {
             Event::Disconnected | Event::LameDuckMode => warn!("nats: {event}"),
             Event::ServerError(error) => warn!("nats server error: {error}"),
             Event::ClientError(error) => warn!("nats client error: {error}"),
-            Event::Closed | Event::Draining => debug!("nats: {event}"),
+            Event::Closed => {
+                debug!("nats: {event}");
+                self.closed.send_replace(true);
+            }
+            Event::Draining => debug!("nats: {event}"),
         }
     }
 }
@@ -231,6 +252,31 @@ mod tests {
         }
     }
 
+    fn test_scope(rule: &str) -> Scope {
+        Scope::Region(Region::new(&format!("{rule}_{}", std::process::id())).unwrap())
+    }
+
+    async fn connect(url: &str, scope: &Scope) -> NatsBackend {
+        let text =
+            format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\nurls = [\"{url}\"]");
+        let config: BrokerConfig = toml::from_str(&text).unwrap();
+        let BackendConfig::Nats { nats } = &config.backend else {
+            unreachable!("built as a nats config");
+        };
+        let identity = Identity::new(scope.clone(), ServiceKind::Game, ServerId::new(1).unwrap());
+
+        NatsBackend::connect(nats, &config, &identity.unwrap())
+            .await
+            .unwrap()
+    }
+
+    fn current_thread() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
     /// Here rather than in `conformance.rs`, which cannot reach the client to force a reconnect.
     #[tokio::test]
     async fn s11_subscriptions_survive_a_reconnect() {
@@ -238,18 +284,8 @@ mod tests {
             eprintln!("skipped: {TEST_URL} is not set");
             return;
         };
-        let text =
-            format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\nurls = [\"{url}\"]");
-        let config: BrokerConfig = toml::from_str(&text).unwrap();
-        let BackendConfig::Nats { nats } = &config.backend else {
-            unreachable!("built as a nats config");
-        };
-        let region = Region::new(&format!("s11_{}", std::process::id())).unwrap();
-        let scope = Scope::Region(region);
-        let identity = Identity::new(scope.clone(), ServiceKind::Game, ServerId::new(1).unwrap());
-        let backend = NatsBackend::connect(nats, &config, &identity.unwrap())
-            .await
-            .unwrap();
+        let scope = test_scope("s11");
+        let backend = connect(&url, &scope).await;
         let subject = Subject::any(&scope, ServiceKind::Game, "test.news").unwrap();
         let mut subscriber = backend
             .subscribe(&subject, &Delivery::Fanout)
@@ -278,5 +314,44 @@ mod tests {
             .unwrap();
         assert_eq!(message.payload, "after");
         backend.close().await;
+    }
+
+    #[test]
+    fn close_sends_what_was_published_before_it() {
+        let Ok(url) = std::env::var(TEST_URL) else {
+            eprintln!("skipped: {TEST_URL} is not set");
+            return;
+        };
+        let scope = test_scope("close");
+        let subject = Subject::any(&scope, ServiceKind::Game, "test.news").unwrap();
+        let unserved = Subject::any(&scope, ServiceKind::Game, "test.unserved").unwrap();
+        let receiver = current_thread();
+        let (listener, mut subscriber) = receiver.block_on(async {
+            let listener = connect(&url, &scope).await;
+            let subscriber = listener.subscribe(&subject, &Delivery::Fanout).await;
+            let settled = listener.request(&unserved, Bytes::new(), Duration::from_secs(5));
+            assert!(matches!(settled.await, Err(BackendError::NoResponders)));
+            (listener, subscriber.unwrap())
+        });
+
+        // Dropping the runtime stops the library's connection task, so only `close` can flush.
+        let sender = current_thread();
+        sender.block_on(async {
+            let backend = connect(&url, &scope).await;
+            let last = Bytes::from_static(b"last words");
+            backend.publish(&subject, last).await.unwrap();
+            backend.close().await;
+        });
+        drop(sender);
+
+        receiver.block_on(async {
+            let next = tokio::time::timeout(Duration::from_secs(5), next_message(&mut subscriber));
+            let message = next
+                .await
+                .expect("the publish before close was lost")
+                .unwrap();
+            assert_eq!(message.payload, "last words");
+            listener.close().await;
+        });
     }
 }
