@@ -150,7 +150,6 @@ fn forge_to_bin(forging: &ForgeQueues) -> ForgeCompBin {
         })
         .collect();
     ForgeCompBin {
-        last_queue_id: forging.last_queue_id,
         queues,
         unlocked_forges: forging.unlocked.iter().copied().collect(),
         last_point_refresh_ms: forging.last_point_refresh.0,
@@ -162,7 +161,6 @@ fn forge_to_bin(forging: &ForgeQueues) -> ForgeCompBin {
 fn forge_from_bin(bin: ForgeCompBin) -> Result<ForgeQueues, PartError> {
     let mut forging = ForgeQueues {
         unlocked: bin.unlocked_forges.into_iter().collect(),
-        last_queue_id: bin.last_queue_id,
         last_point_refresh: UnixMillis(bin.last_point_refresh_ms),
         ..ForgeQueues::default()
     };
@@ -222,7 +220,6 @@ mod tests {
         let forging = ForgeQueues {
             unlocked: BTreeSet::from([11002]),
             queues: BTreeMap::from([(4, queue)]),
-            last_queue_id: 4,
             last_point_refresh: UnixMillis(1_795_003_200_000),
             timer: None,
         };
@@ -233,7 +230,6 @@ mod tests {
 
         assert_eq!(loaded.queues, forging.queues);
         assert_eq!(loaded.unlocked, forging.unlocked);
-        assert_eq!(loaded.last_queue_id, 4);
         assert_eq!(loaded.last_point_refresh, forging.last_point_refresh);
     }
 

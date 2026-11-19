@@ -9,7 +9,7 @@ message CookCompBin
   field 3 unlocked_compounds uint32 repeated
   field 4 compound_queues map<uint32,CompoundQueueBin> repeated
 message ForgeCompBin
-  field 1 last_queue_id uint32 implicit
+  reserved 1
   field 2 queues map<uint32,ForgeQueueBin> repeated
   field 3 unlocked_forges uint32 repeated
   field 4 last_point_refresh_ms fixed64 implicit

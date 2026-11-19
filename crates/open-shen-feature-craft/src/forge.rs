@@ -31,7 +31,6 @@ const MORA: ItemId = ItemId(202);
 pub struct ForgeQueues {
     pub unlocked: BTreeSet<u32>,
     pub queues: BTreeMap<u32, ForgeQueue>,
-    pub last_queue_id: u32,
     /// 0 until the first forge point refill.
     pub last_point_refresh: UnixMillis,
     /// Runtime only, rebuilt on spawn.
@@ -256,6 +255,7 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
         &Cost(materials),
         ActionReasonType::FORGE_COST,
     )?;
+    let queue_id = new_queue_id(&queues).ok_or(Retcode::FAIL)?;
 
     item::pay(world, cost);
     if point_cost > 0 {
@@ -273,11 +273,9 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
         start_secs: now_secs(world),
         single_secs,
     };
-    let queue_id = queues.last_queue_id + 1;
     let data = queue_data(queue_id, &queue);
     let mut forging = world.entity_mut(player);
     let mut forging = forging.entry::<ForgeQueues>().or_default().into_mut();
-    forging.last_queue_id = queue_id;
     forging.queues.insert(queue_id, queue);
     notify_queues(
         world,
@@ -288,6 +286,14 @@ pub fn start(world: &mut World, player: Entity, req: &ForgeStartReq) -> Result<u
     sync(world, player);
 
     Ok(queue_id)
+}
+
+/// Official `genNewForgeQueueId`: one past the highest live id, so ids restart once all are taken.
+fn new_queue_id(queues: &ForgeQueues) -> Option<u32> {
+    queues
+        .queues
+        .last_key_value()
+        .map_or(Some(1), |(&id, _)| id.checked_add(1))
 }
 
 /// Official `ForgeReduceTime`: the largest ratio of the chosen avatar for the row's forge type.
@@ -689,6 +695,43 @@ mod tests {
     }
 
     #[test]
+    fn queue_ids_restart_at_one_once_every_queue_is_collected() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        start(&mut harness.world, harness.player, &req(FORGE, 1)).unwrap();
+        harness.advance_secs(u64::from(FORGE_SECS));
+        manipulate(&mut harness.world, harness.player, 1, false).unwrap();
+
+        let id = start(&mut harness.world, harness.player, &req(FORGE, 1)).unwrap();
+
+        assert_eq!(id, 1);
+    }
+
+    #[test]
+    fn no_queue_id_past_the_highest_live_one_is_refused_before_paying() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        harness.set_level(5);
+        let last = ForgeQueue {
+            forge_id: FORGE,
+            avatar_id: COOK,
+            count: 1,
+            finished: 0,
+            taken: 0,
+            start_secs: now_secs(&harness.world),
+            single_secs: FORGE_SECS,
+        };
+        let mut entity = harness.world.entity_mut(harness.player);
+        let mut forging = entity.entry::<ForgeQueues>().or_default().into_mut();
+        forging.queues.insert(u32::MAX, last);
+
+        let result = start(&mut harness.world, harness.player, &req(FORGE, 1));
+
+        assert_eq!(result, Err(Retcode::FAIL));
+        assert_eq!(harness.count(ORE), 100);
+    }
+
+    #[test]
     fn the_queue_cap_and_the_per_queue_capacity_are_enforced() {
         let mut harness = Harness::new();
         ready(&mut harness);
@@ -866,7 +909,6 @@ mod tests {
         };
         let saved = ForgeQueues {
             queues: BTreeMap::from([(1, queue)]),
-            last_queue_id: 1,
             ..ForgeQueues::default()
         };
         harness.world.entity_mut(harness.player).insert(saved);

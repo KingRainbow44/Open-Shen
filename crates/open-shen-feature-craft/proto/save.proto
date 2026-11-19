@@ -17,7 +17,8 @@ message CompoundQueueBin {
 
 // The `feature-craft/forge` part; the point balance is the `ForgePoint` prop.
 message ForgeCompBin {
-  uint32 last_queue_id = 1;
+  // Was `last_queue_id`; queue ids follow the highest live one instead.
+  reserved 1;
   map<uint32, ForgeQueueBin> queues = 2;
   repeated uint32 unlocked_forges = 3;
   fixed64 last_point_refresh_ms = 4;
