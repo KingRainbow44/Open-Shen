@@ -1663,3 +1663,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `chest-drops.md` says where a script fix goes is still open (new open question). Chest counts
   are unchanged; output identical from the 7.2.0 directory and zip. The design text no longer
   calls `tests/pack.rs` ignored.
+- [11-19-2026] (01:15:23) Human answer, "Catalogue wins": 002's M2 slice for this plan now names
+  platforms (`PlatformComp`, routes, point arrays and the route position that 053's
+  `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` and `EVENT_PLATFORM_REACH_POINT` need)
+  and the gadget side of 053's context-gadget calls. 053's unbuilt table also keeps these M2 on
+  this plan: `GearComp` start and stop values (beyond state only), `TalkState` with its notify,
+  a state begin time, and `CreateGather` against the gather points.
