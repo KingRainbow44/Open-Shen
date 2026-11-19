@@ -487,3 +487,34 @@ async fn block_delete_without_a_node_is_unavailable_and_deletes_nothing() {
     shutdown.cancel();
     served.await.unwrap().unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn block_delete_gives_up_on_a_slow_node_before_the_caller_times_out() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let hold = node.route(&node::PLAYER_HOLD);
+    let mut hold = node.serve(&hold, node_group()).await.unwrap();
+    let served = start(&bus, 1, &db, &shutdown);
+    let game = broker(&bus, ServiceKind::Game, 1);
+    until_served(&game).await;
+    save_blocks(&game, [1]).await;
+
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let req = delete_blocks(&[1]);
+    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
+    let (reply, unanswered) = tokio::join!(delete, hold.next());
+    assert!(
+        matches!(
+            reply,
+            Err(BrokerError::Remote {
+                status: FailStatus::Unavailable,
+                ..
+            })
+        ),
+        "{reply:?}"
+    );
+    drop(unanswered);
+    assert_eq!(stored_block_ids(&db).await, [1]);
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}

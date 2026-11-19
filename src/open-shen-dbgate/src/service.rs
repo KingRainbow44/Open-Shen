@@ -37,6 +37,8 @@ use crate::paging::LoginPages;
 const SUCC: i32 = Retcode::SUCC.0;
 /// Under 028's 60000 cap; a retried delete only extends the hold.
 const BLOCK_DELETE_HOLD_MS: u32 = 30_000;
+/// The hold waits on the player's lane, so a slow node must not stall its saves for long.
+const BLOCK_DELETE_HOLD_TIMEOUT: Duration = Duration::from_secs(1);
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
 type JobWork<R> = Pin<Box<dyn Future<Output = Result<R, JobError>> + Send>>;
@@ -630,7 +632,10 @@ fn delete_blocks(
             ..HoldLoginsReq::default()
         };
         let route = broker.route(&node::PLAYER_HOLD);
-        let held = broker.request(&route, &hold, &Context::default()).await;
+        let context = Context::default();
+        let held = broker
+            .request_with_timeout(&route, &hold, &context, BLOCK_DELETE_HOLD_TIMEOUT)
+            .await;
         let held = held.map_err(JobError::NodeUnavailable)?;
         if held.retcode != SUCC {
             debug!(
