@@ -16,15 +16,17 @@ functions, bound into the core's `ScriptLib` through `open-shen-script`'s bindin
   - [ ] **In-game:** finish the challenge of domain scene 33401 (group 233401003); its
     `CHALLENGE_SUCCESS` action calls `SetIsAllowUseSkill(context, 0)` and the elemental skill and
     burst buttons grey out and do nothing. Waits on 050's dungeon entry.
-- `src/testing.rs`: Test harness: group 7 with a monster, a gadget and an NPC, the owner's team
-  entity, the `Record` probe and the sent messages.
+- `src/testing.rs`: Test harness: group 7 with a monster, a gadget and an NPC, a second scene
+  with no group, the owner's team entity, the `Record` probe and the sent messages.
 - `src/values.rs`: `SetEntityServerGlobalValueByConfigId` (a monster or gadget of the own group),
-  `SetEntityServerGlobalValueByEntityId` (a creature of the scene), `SetTeamServerGlobalValue` and
-  `AddTeamServerGlobalValue` (the named player's team entity); -1 for a key without `SGV_`.
+  `SetEntityServerGlobalValueByEntityId` (a creature of the scene, or the scene entity),
+  `SetTeamServerGlobalValue` and `AddTeamServerGlobalValue` (the named player's team entity); -1
+  for a key without `SGV_`. `GetTeamServerGlobalValue` reads that team entity's value, 0 on a miss.
   - [ ] **In-game:** walk to group 133106491 (scene 3, near x -495, y 198, z 1839); its
     `GROUP_LOAD` trigger sets `SGV_GeoBombCannon_Active` to 1 on cannon 491001, which shows as
     active and fires when used.
   - [ ] **In-game:** in group 133108199 (scene 3, near x -505, y 200, z -876), choose option 68
-    on gadget 199008 with its quest running; `SetTeamServerGlobalValue` sets `SGV_Box_Count` to 1
-    on the team entity and the server log has no `SetTeamServerGlobalValue` failure. Waits on
-    058's quest progress.
+    on gadget 199008 with its quest running, then ride a waverider; it shows the first box count
+    effect, the `Eff_Count_1` modifier `SGV_Box_Count` 1 attaches through the team entity. Waits
+    on 058's quest progress and on `SetTeamEntityGlobalFloatValue` (unbound), whose
+    `GV_Mark_Skiff` starts the skiff's effect controller.
