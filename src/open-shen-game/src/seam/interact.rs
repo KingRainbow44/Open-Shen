@@ -79,20 +79,24 @@ fn check_reward(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> Result<(), Retcode> {
-    if matches!(kind, InteractKind::Gather | InteractKind::EnvAnimal) {
+    if matches!(
+        kind,
+        InteractKind::Gather | InteractKind::EnvAnimal | InteractKind::GadgetEnvAnimal
+    ) {
         check_grant(world, player, items, reason)
     } else {
         check_loose(world, player, items, reason)
     }
 }
 
-/// Official reward reasons (`ChestComp`, `GatherComp`, `MonsterEnvAnimalComp`), not the cost's.
+/// Official reward reasons (`ChestComp`, `GatherComp`, both env animal comps), not the cost's.
 const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     match kind {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
         InteractKind::Gather => ActionReasonType::GATHER,
         InteractKind::None => ActionReasonType::GADGET_INTERACT,
         InteractKind::EnvAnimal => ActionReasonType::MONSTER_ENV_ANIMAL,
+        InteractKind::GadgetEnvAnimal => ActionReasonType::GADGET_ENV_ANIMAL,
     }
 }
 
@@ -347,6 +351,10 @@ mod tests {
         for (kind, checked) in [
             (InteractKind::Gather, Err(Retcode::ITEM_EXCEED_LIMIT)),
             (InteractKind::EnvAnimal, Err(Retcode::ITEM_EXCEED_LIMIT)),
+            (
+                InteractKind::GadgetEnvAnimal,
+                Err(Retcode::ITEM_EXCEED_LIMIT),
+            ),
             (InteractKind::OpenChest, Ok(())),
             (InteractKind::None, Ok(())),
         ] {
@@ -376,6 +384,10 @@ mod tests {
         assert_eq!(
             reward_reason(InteractKind::EnvAnimal),
             ActionReasonType::MONSTER_ENV_ANIMAL
+        );
+        assert_eq!(
+            reward_reason(InteractKind::GadgetEnvAnimal),
+            ActionReasonType::GADGET_ENV_ANIMAL
         );
     }
 

@@ -547,8 +547,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `MonsterTables::env_animal_gathers`, keyed by (`entity_type`, `animal_id`) as official
   `findEnvAnimalGatherConfig` keys it: `animal_id`, `entity_type` (`entityType`, an
   `AnimalEntity` enum `Monster`, `Gadget` or `Unknown`) and `gather_items` (`gatherItemList`,
-  padding dropped). `escapeRadius`, `aliveTime` and `excludeWeathers` wait for the gadget env
-  animals (049).
+  padding dropped), `alive_time_s` (`aliveTime`, 0 lives forever), `escape_radius_m`
+  (`escapeRadius`) and `escape_time_s` (`escapeTime`) for 048's gadget env animals.
+  `excludeWeathers` waits for the scene env animals (049), its only reader.
 - `VisionRows` (`Server/VisionLevel.json`, 018's overlay, key `level`, in `server/vision.rs`),
   `SceneTables::vision`: rows `{ level, gridWidth, range }` read as `VisionRow { level,
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since

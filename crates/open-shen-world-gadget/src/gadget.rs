@@ -11,7 +11,7 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
-use open_shen_world_group::records::{DeathKind, on_member_died};
+use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
@@ -23,6 +23,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::chest::{Chest, opened_start};
 use crate::consts::{GadgetState, GadgetType};
+use crate::env_animal;
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::persist::SavedGadgets;
@@ -90,8 +91,18 @@ pub(crate) const DIE: VisionContext = VisionContext {
     param: 0,
 };
 
+pub(crate) const PICKUP: VisionContext = VisionContext {
+    kind: VisionType::PICKUP,
+    param: 0,
+};
+
 /// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
+    leave_dead_as(world, gadget, DIE);
+}
+
+/// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
+pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;
     };
@@ -104,7 +115,7 @@ pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
         };
         send(world, Recipient::Players(viewers), notify);
     }
-    despawn_entities(world, &[gadget], DIE);
+    despawn_entities(world, &[gadget], vision);
 }
 
 pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError> {
@@ -206,6 +217,7 @@ fn insert_kind(
         {
             world.entity_mut(entity).insert(Worktop::default());
         }
+        GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
         _ => {}
     }
 }
@@ -281,6 +293,17 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
     despawn_entities(world, &[entity], DIE);
     if alive && let Some(from) = from {
         report_death(world, entity, from, source_eid);
+    }
+}
+
+/// Out of its group and dead until a refresh, as official `Group::delEntity`, with no event.
+pub(crate) fn record_left(world: &mut World, entity: Entity) {
+    let Some(from) = world.get::<FromGroup>(entity).copied() else {
+        return;
+    };
+    on_member_died(world, entity, from, DeathKind::Removed);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+        records.dead.insert((from.kind, from.config_id));
     }
 }
 

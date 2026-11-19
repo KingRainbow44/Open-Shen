@@ -44,10 +44,21 @@ pipeline.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` Lua
   table and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
+- `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
+  fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
+  one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
+  - [ ] **In-game:** spawn a butterfly (gadget 70590006; no 7.2 group places one) and catch it;
+    it vanishes and item 100072 is in the bag.
+  - [ ] **In-game:** spawn a butterfly, walk more than 40 m away and wait 7 s; it disappears.
+  - [ ] **In-game:** spawn a butterfly and stay between 5 m and 40 m from it for 61 s; it flies
+    off (gather escape) without a death.
+  - [ ] **In-game:** spawn a butterfly and step within 4 m of it; it flies off and is gone
+    within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`.
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,
-  046's spawn and remove builders, `report_death`, `leave_dead` (`LifeStateChangeNotify` dead,
-  then `VISION_DIE`) and the `SceneGadgetInfo` hook.
+  046's spawn and remove builders, `report_death`, `record_left`, `leave_dead` and
+  `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear) and
+  the `SceneGadgetInfo` hook.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
     and vanish once out of range.
   - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
@@ -69,12 +80,15 @@ pipeline.
     script watching `ANY_GADGET_DIE` reacts.
   - [ ] **In-game:** pick a plant, wait past `respawn_after` and return to its group; the plant
     is back within `check_every` (60 s) of the group loading, not at once.
+  - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
+    `point_type` 4001001); it vanishes and item 107001 is in the bag.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance`, `flush_logs`.
   - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
-  `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`.
+  `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
+  a gadget env animal to `env_animal.rs`.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order without combat and

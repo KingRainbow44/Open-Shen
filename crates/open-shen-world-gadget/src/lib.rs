@@ -2,6 +2,7 @@
 
 pub mod chest;
 pub mod consts;
+pub mod env_animal;
 pub mod error;
 pub mod gadget;
 pub mod gather;
@@ -65,6 +66,8 @@ fn init(world: &mut World, _: &WorldInit) {
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
+    let rules = env_animal::EnvAnimalRules::from_const_values(&data.item().const_values);
+    world.insert_resource(rules);
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<gather::GatherConfig>();
     gather::schedule_respawns(world);

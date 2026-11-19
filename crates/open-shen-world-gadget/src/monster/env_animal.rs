@@ -1,22 +1,16 @@
 //! Official `MonsterEnvAnimalComp`: catching a crab, frog or lizard through `GadgetInteractReq`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{Retcode, VisionType};
+use open_shen_proto::game::Retcode;
 use open_shen_resources::AnimalEntity;
 use open_shen_types::{GadgetId, Uid};
-use open_shen_world_group::group::FromGroup;
-use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
-use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_scene::entity::despawn_entities;
 
+use crate::gadget::{PICKUP, record_left};
 use crate::interact::{
     InteractEffect, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit, within_reach,
 };
 use crate::monster::{Monster, MonsterKind, with_weapons};
-
-const PICKUP: VisionContext = VisionContext {
-    kind: VisionType::PICKUP,
-    param: 0,
-};
 
 /// Any monster but an env animal answers `FAIL`, as official `Monster::interact` with no taker.
 pub(crate) fn plan(
@@ -69,22 +63,18 @@ pub(crate) fn plan(
 
 /// Dead until a refresh, as official `Group::delEntity`, but no kill event.
 pub(crate) fn capture(world: &mut World, monster: Entity) {
-    if let Some(from) = world.get::<FromGroup>(monster).copied() {
-        on_member_died(world, monster, from, DeathKind::Removed);
-        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
-            records.dead.insert((from.kind, from.config_id));
-        }
-    }
+    record_left(world, monster);
     let leaving = with_weapons(world, monster);
     despawn_entities(world, &leaving, PICKUP);
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::SceneEntityDisappearNotify;
+    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::{ConfigId, GadgetId, ItemCount, MonsterId, Vec3};
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
