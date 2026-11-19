@@ -138,7 +138,7 @@ impl GrantedTalents {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StaminaValue(pub u32);
 
-/// World-combat writes and saves it; the limit is a player prop, not part of this.
+/// World-combat drains and saves it; player-core fills a missing one on `Spawned`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stamina {
     pub cur_persist: StaminaValue,
