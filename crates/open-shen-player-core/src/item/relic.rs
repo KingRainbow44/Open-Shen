@@ -13,8 +13,7 @@ pub(super) fn roll_main(
     pick(depot, |row| row.weight, below).map(|row| row.id)
 }
 
-/// Official `generateAppendPropId`: a new stat by `weight` below four held, else a held one by
-/// `upgradeWeight`; the main prop's type never qualifies, and `None` when nothing does.
+/// Official `generateAppendPropId`: a new group by `weight`; past three held, `upgradeWeight`.
 pub(super) fn roll_append(
     depot: &[&ReliquaryAffixRow],
     main_prop: FightProp,
