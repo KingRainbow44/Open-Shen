@@ -598,3 +598,6 @@ None.
   catching gadget env animals is listed as not built; the test list matches the file.
 - [11-18-2026] (22:03:19) Plan fix: the caught env animal's dead record covers any script member,
   not only init-suite ones as official; plan 046 now names `capture` as its one recording removal.
+- [11-18-2026] (23:39:04) `force_alert` in `monster/mod.rs` for 053's `SetMonsterBattleByGroup`:
+  sends `MonsterForceAlertNotify { monster_entity_id }` to the group's viewers, as official
+  `Group::notifyAllPlayer`.

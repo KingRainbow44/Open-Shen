@@ -792,6 +792,96 @@ missing gadget, the optional state, the one-off skip, the live refusal, the opti
 `set_state`'s events and notifies are 048's tests. In-game: a group script setting a gadget state
 shows on the gadget.
 
+### Stage 1 monster and entity bindings
+
+Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 own" is
+`group_or_own` (official `findEntityByConfigId`), "named" is `group_in_scene` (official
+`Scene::findGroup`, so group id 0 finds nothing). An entity id read from Lua is 003's neutral
+`EntityId`, looked up with 039's `entity_by_id` in the frame's scene.
+
+`open-shen-script-world-gadget`, `monster.rs`:
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `CreateMonster` | `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`, own | 0, -1 |
+| `CreateMonsterByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1 |
+| `GetGroupMonsterCount` | `()`, own | living monsters, 0 without a group |
+| `GetGroupMonsterCountByGroupId` | `(group_id)`, 0 own | living monsters, 0 for a missing group |
+| `GetGroupAliveMonsterList` | `(group_id)`, named | config ids by entity id, `{}` |
+| `GetMonsterAffixListByConfigId` | `(group_id, config_id)`, 0 own | sorted affixes, `{}` |
+| `GetMonsterConfigId` | `{monster_eid}` | config id of an own-group member, else 0 |
+| `GetMonsterIdByEntityId` | `(entity_id)` | monster id, 0 for a non-monster |
+| `SetMonsterBattleByGroup` | `(config_id, group_id)`, named | 0, -1 |
+
+- `CreateMonster` reads `config_id` and `delay_time` as unsigned integers and both are required
+  (official `getTableValue` of the pair); a fractional delay truncates as the cast does. `level`
+  is optional and overrides the spawn level when non-zero; `affix_list` replaces the script's
+  affixes when it reads as a set, else is ignored as official logs and carries on; `pos` and
+  `rot` must read as `{x, y, z}` when present. A `server_global_value` that is not a string to
+  number map is -1; a good one is accepted and dropped until server global values exist (M3).
+- A dead one-off is 0 with no spawn (official `isOneoffMonsterDead`); a live member with that
+  config id is -1, as official `Group::createMonster` refuses one in `config_id_2_eid_map_`.
+- A non-zero `delay_time` schedules the spawn on the scene's game clock (official
+  `createMonsterDelay`, a `SceneTimer` in seconds) and returns 0. The timer is owned by the group
+  entity, so an unloaded group never spawns it. Official clears pending delays on every refresh
+  (`cleanSuite`); here the timer remembers `GroupRecords::last_refresh` and skips the spawn when
+  it changed, which misses a second refresh in the same millisecond as the first (agent).
+- `CreateMonsterByConfigIdByPos` is official's `ByBornType` call with `MONSTER_BORN_DEFAULT`: a
+  live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required.
+- A monster created outside its suites is not saved: official keeps `persistent` ones in
+  `GroupBin`, which waits on 046's `persistent_extra`.
+- `SetMonsterBattleByGroup` sends `MonsterForceAlertNotify { monster_entity_id }` to the group's
+  viewers (official `Group::notifyAllPlayer`, `viewing_uid_map_`).
+- Monster counts and lists read `GroupMembers`, which drops a dying monster before its die event
+  runs, so an `ANY_MONSTER_DIE` condition sees it gone as official `LIFE_DEAD` does.
+
+`open-shen-script-world-gadget`, `gadget.rs`:
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `CheckRemainGadgetCountByGroupId` | `{group_id, gadget_id = {..}}`, named | gadget count, -1 |
+| `CreateGadgetByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1, -2 for a live one |
+| `DelWorktopOption` | `(option)`, the context's source gadget | 0, -1 |
+| `GetGadgetConfigId` | `{gadget_eid}` | config id of an own-group member, else 0 |
+| `GetGadgetIdByEntityId` | `(entity_id)` | gadget id, 0 for a non-gadget |
+| `GetNpcConfigId` | `{npc_eid}` | config id of an own-group member, else 0 |
+| `ResetGadgetStateByConfigId` | `(config_id, state)`, own | 0, -1 |
+| `SetWorktopOptions` | `({option, ..})`, the context's source gadget | 0, -1 |
+
+- `CheckRemainGadgetCountByGroupId` counts every gadget member, or only those whose gadget id is
+  in `gadget_id`; a `gadget_id` that does not read as a set (a bare number) is -1.
+- `SetWorktopOptions` and `DelWorktopOption` act on `context.source_entity_id`'s gadget (official
+  falls back to it without a gadget controller call); no such gadget or no worktop is -1.
+- `ResetGadgetStateByConfigId` is `setState(state, is_update_start_time = true)`; world-gadget
+  keeps no state begin time yet, so it does what `SetGadgetStateByConfigId` does.
+- The three config id getters read official `getConfigIdByEntityId`: only a member of the own
+  group answers, as `Group::findEntity`; any kind answers under any key.
+
+Core `fns/entity.rs`:
+
+| Name | Lua arguments | Returns |
+|---|---|---|
+| `GetConfigIdByEntityId` | `(entity_id)` | config id of any group member in the scene, else 0 |
+| `GetEntityIdByConfigId` | `(config_id)`, own | entity id of the member of any kind, else 0 |
+| `GetEntityType` | `(entity_id)` | the id's `ProtEntityType` code |
+| `GetGroupIdByEntityId` | `(entity_id)` | the member's group id, else 0 |
+| `GetPosByEntityId` | `(entity_id)` | `{x, y, z}`, zero for a missing entity |
+| `GetRotationByEntityId` | `(entity_id)` | `{x, y, z}`, zero for a missing entity |
+
+- `GetEntityType` is official `EntityUtils::getEntityType`, the id's category bits, so it needs
+  no entity; 7.1-era scripts pass `context` first, as for every other function.
+- `GetConfigIdByEntityId` is `Recovered`: its two call sites pass an `EVENT_CLIENT_EXECUTE`
+  entity id and use the result as a config id of their own group; a missing entity is 0, as
+  official's other config id getters return (agent).
+
+Tests (one per binding with logic of its own, through each crate's harness): the delayed spawn
+on the clock and its skip after a refresh or an unload; the one-off skip, the live refusal and
+the overrides of `CreateMonster`; counts before and after a kill, and in an `ANY_MONSTER_DIE`
+condition; the remaining count with and without a gadget id set; the source gadget worktop
+calls; the own-group config id getters; the category bits of `GetEntityType`. In-game: the
+locked chest that unlocks when its guards die, a worktop option offered by `SetWorktopOptions`,
+and a camp whose script spawns monsters with a delay.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -942,6 +1032,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   core's under the facade's and game's `script-world-gadget` feature, and the eight stage 1
   gadget bindings in the table above with their tests; platforms wait for 048's, the
   context-gadget functions for the `GadgetLuaCall` executor, `monster.rs` for 049.
+- [x] Stage 1 `monster.rs`, the rest of the gadget class whose provider is on main and the core
+  entity getters, as the monster and entity section above lists them.
 - [ ] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`): needs a
   public reader of 046's `RegionMembers`.
 - [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
@@ -1013,3 +1105,15 @@ None.
   `world-ability`, until the combat crates exist.
 - [11-18-2026] (19:47:29) Second review fixes: the facade feature tests lose their vacuous notes,
   and the mole hole reload check names the ability invoke path and `GadgetLuaCall` it waits on.
+- [11-18-2026] (23:39:04) Stage 1 monster and entity bindings: `monster.rs` in
+  `open-shen-script-world-gadget` (`CreateMonster` with delayed spawns,
+  `CreateMonsterByConfigIdByPos`, the monster counts and list, `GetMonsterAffixListByConfigId`,
+  `GetMonsterConfigId`, `GetMonsterIdByEntityId`, `SetMonsterBattleByGroup` through
+  world-gadget's new `force_alert`);
+  `gadget.rs` adds `CheckRemainGadgetCountByGroupId`, `CreateGadgetByConfigIdByPos`,
+  `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`, `GetNpcConfigId`,
+  `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId`; the core binds `GetEntityType`,
+  `GetEntityIdByConfigId`, `GetConfigIdByEntityId` (recovered), `GetGroupIdByEntityId`,
+  `GetPosByEntityId`, `GetRotationByEntityId`, and `ScriptCx` gains the scene entity lookups.
+  Not built: the context-gadget functions (`GadgetLuaCall`), monster tides, HP, gear, platform,
+  talk, born type, face-avatar, vehicle, sub-entity and server global value functions.
