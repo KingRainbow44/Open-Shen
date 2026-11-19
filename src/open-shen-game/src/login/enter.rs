@@ -583,6 +583,42 @@ mod tests {
             notify.fight_prop_map.get(&FightProp::CurHp.code()),
             Some(&hp)
         );
+        let Some(Packet::AvatarDataNotify(data)) = packets
+            .iter()
+            .find(|packet| packet.kind() == MessageKind::AvatarDataNotify)
+        else {
+            unreachable!("the kinds hold it");
+        };
+        let shown = data.avatar_list[0]
+            .fight_prop_map
+            .get(&FightProp::CurHp.code());
+        assert_eq!(shown, Some(&hp));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_saved_player_logging_in_gets_its_saved_avatar_hp_after_the_burst() {
+        let mut harness = born::stock_harness("").await;
+        born_and_placed(&mut harness).await;
+        let hurt = |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            let hero = avatar::by_id(cx.world, player, AvatarId(born::HERO)).unwrap();
+            change_hp(cx.world, hero, HpChange::new(-50.0, HpReason::SubFall));
+            cx.world.get::<FightProps>(hero).unwrap().cur_hp()
+        };
+        let hp = harness.world(UID).run(hurt).await.unwrap();
+
+        logged_out_and_loaded(&mut harness, 7).await;
+
+        let full = MessageKind::AvatarFightPropNotify;
+        let (_, notify, _) = harness.gate.kinds_until(8, full).await;
+        let Packet::AvatarFightPropNotify(notify) = notify else {
+            unreachable!("kinds_until stops at the notify");
+        };
+        assert_eq!(
+            notify.fight_prop_map.get(&FightProp::CurHp.code()),
+            Some(&hp)
+        );
         harness.shutdown().await;
     }
 

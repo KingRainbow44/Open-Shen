@@ -1,8 +1,9 @@
-//! Avatar as creature: the scene entity and scene team's player-side avatar fields.
+//! Avatar as creature: player fields for the scene entity and team, world fields for `AvatarInfo`.
 
 use open_shen_ecs::prelude::{Entity, Registrar, World};
-use open_shen_player_core::avatar::{AvatarCore, avatar_info, level_prop_pair};
-use open_shen_proto::game::{SceneEntityInfo, SceneTeamAvatar};
+use open_shen_player_core::avatar::{AvatarCore, WorldAvatarView, avatar_info, level_prop_pair};
+use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
+use open_shen_world_combat::{FightProps, Life};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -11,7 +12,23 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.entity.push(avatar_entity_props);
         hooks.team_avatar.push(team_avatar_info);
+        world.insert_resource(WorldAvatarView {
+            fill_info: world_avatar_fields,
+        });
     });
+}
+
+/// Official `Avatar::toClient`: live props once world-combat summed them, and the life state.
+fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
+    let summed = world
+        .get::<FightProps>(avatar)
+        .filter(|props| props.max_hp() > 0.0);
+    if let Some(props) = summed {
+        info.fight_prop_map = props.client_map();
+    }
+    if let Some(life) = world.get::<Life>(avatar) {
+        info.life_state = life.state.code();
+    }
 }
 
 /// Official `Creature::toClient`'s level pair; world-combat's hook fills the fight props.
@@ -31,11 +48,14 @@ fn team_avatar_info(world: &World, avatar: Entity, entry: &mut SceneTeamAvatar) 
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_ecs::prelude::{
         Avatar, ClockState, ObjectGuid, PropMap, PropSource, PropSources,
     };
     use open_shen_proto::game::{PropPair, PropValue, prop_value};
-    use open_shen_types::{AvatarId, FightProp, Guid, Uid, UnixMillis};
+    use open_shen_types::{AvatarId, FightProp, Guid, LifeState, PlayerDieType, Uid, UnixMillis};
+    use open_shen_world_combat::refresh;
 
     use super::*;
 
@@ -113,5 +133,47 @@ mod tests {
             .avatar_info
             .expect("multiplayer sends the avatar info");
         assert_eq!((info.avatar_id, info.guid), (10000007, 7));
+    }
+
+    fn snapshot() -> AvatarInfo {
+        AvatarInfo {
+            fight_prop_map: BTreeMap::from([(FightProp::CurHp.code(), 912.0)]),
+            life_state: LifeState::Alive.code(),
+            ..AvatarInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_summed_avatar_info_carries_the_live_props_and_life_state() {
+        let (mut world, avatar) = world_with_avatar(WorldMode::Single);
+        world.entity_mut(avatar).insert(PropSources::default());
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 500.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
+        let expected = props.client_map();
+        let dead = Life {
+            state: LifeState::Dead,
+            die_type: PlayerDieType::Fall,
+        };
+        world.entity_mut(avatar).insert((props, dead));
+        let mut info = snapshot();
+
+        world_avatar_fields(&world, avatar, &mut info);
+
+        assert_eq!(info.fight_prop_map, expected);
+        assert_eq!(info.life_state, LifeState::Dead.code());
+    }
+
+    #[test]
+    fn an_avatar_never_summed_keeps_the_player_side_snapshot() {
+        let (mut world, avatar) = world_with_avatar(WorldMode::Single);
+        world.entity_mut(avatar).insert(FightProps::default());
+        let mut info = snapshot();
+
+        world_avatar_fields(&world, avatar, &mut info);
+
+        assert_eq!(info, snapshot());
     }
 }
