@@ -34,6 +34,8 @@ pub struct CurrentCall {
     pub source_eid: Option<EntityId>,
     pub target_eid: Option<EntityId>,
     pub function: Arc<str>,
+    /// The trigger whose condition or action runs, official `ScriptContext::trigger_wtr`.
+    pub trigger: Arc<str>,
 }
 
 pub type VmInstaller = fn(&mut Vm) -> Result<(), LuaError>;
@@ -89,32 +91,39 @@ pub(crate) fn with_vm<T>(world: &mut World, f: impl FnOnce(&mut Vm) -> T) -> Res
     Ok(f(&mut world.resource_mut::<ScriptVm>().0))
 }
 
+/// One trigger's condition or action: the trigger it belongs to and the Lua function.
+#[derive(Clone, Copy)]
+pub(crate) struct TriggerCall<'a> {
+    pub trigger: &'a str,
+    pub function: &'a str,
+}
+
 pub(crate) fn call_condition(
     world: &mut World,
     group: Entity,
-    function: &str,
+    target: TriggerCall,
     evt: &ScriptEvent,
 ) -> Result<bool, GroupError> {
-    call(world, group, function, evt, |vm, key, world, context| {
-        vm.condition(key, function, world, context, evt)
+    call(world, group, target, evt, |vm, key, world, context| {
+        vm.condition(key, target.function, world, context, evt)
     })
 }
 
 pub(crate) fn call_action(
     world: &mut World,
     group: Entity,
-    function: &str,
+    target: TriggerCall,
     evt: &ScriptEvent,
 ) -> Result<i64, GroupError> {
-    call(world, group, function, evt, |vm, key, world, context| {
-        vm.action(key, function, world, context, evt)
+    call(world, group, target, evt, |vm, key, world, context| {
+        vm.action(key, target.function, world, context, evt)
     })
 }
 
 fn call<T>(
     world: &mut World,
     group: Entity,
-    function: &str,
+    target: TriggerCall,
     evt: &ScriptEvent,
     body: impl FnOnce(&mut Vm, &ChunkKey, &mut World, &ContextFields) -> Result<T, LuaError>,
 ) -> Result<T, GroupError> {
@@ -132,7 +141,8 @@ fn call<T>(
         owner_uid,
         source_eid: evt.source_eid,
         target_eid: evt.target_eid,
-        function: function.into(),
+        function: target.function.into(),
+        trigger: target.trigger.into(),
     });
     let context = ContextFields {
         uid: evt.uid,
@@ -187,6 +197,11 @@ function action_boom(context, evt) error("boom") end
 function action_spin(context, evt) while true do end end
 "#;
 
+    const PING: TriggerCall = TriggerCall {
+        trigger: "ping",
+        function: "action_ping",
+    };
+
     fn harness(limits: VmLimits) -> (Harness, Entity) {
         let setup = Setup {
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
@@ -214,7 +229,7 @@ function action_spin(context, evt) while true do end end
             call(
                 &mut harness.world,
                 group,
-                "action_ping",
+                PING,
                 &ScriptEvent::default(),
                 |_, _, _, _| -> Result<(), LuaError> { panic!("a binding panicked") },
             )
@@ -232,7 +247,7 @@ function action_spin(context, evt) while true do end end
         let nested = call(
             &mut harness.world,
             group,
-            "action_ping",
+            PING,
             &ScriptEvent::default(),
             |_, _, world, _| Ok(with_vm(world, |_| ())),
         )
@@ -273,12 +288,11 @@ function action_spin(context, evt) while true do end end
             ..VmLimits::default()
         };
         let (mut harness, group) = harness(limits);
-        let error = call_action(
-            &mut harness.world,
-            group,
-            "action_spin",
-            &ScriptEvent::default(),
-        );
+        let spin = TriggerCall {
+            trigger: "spin",
+            function: "action_spin",
+        };
+        let error = call_action(&mut harness.world, group, spin, &ScriptEvent::default());
         let Err(GroupError::Lua(_, LuaError::Budget { budget, .. })) = error else {
             panic!("{error:?}");
         };

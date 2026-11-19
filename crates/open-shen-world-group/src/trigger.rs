@@ -11,7 +11,7 @@ use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTriggerFired};
 use crate::group::Group;
-use crate::vm::{ErrorThrottle, call_action, call_condition};
+use crate::vm::{ErrorThrottle, TriggerCall, call_action, call_condition};
 
 #[derive(Component, Debug, Default)]
 pub struct TriggerTable {
@@ -98,6 +98,29 @@ impl TriggerTable {
         self.slots.clear();
     }
 
+    /// The entity types its region triggers listen for, by `matches_source`'s rule.
+    pub(crate) fn region_sources(&self) -> RegionSources {
+        let mut sources = RegionSources::default();
+        let region_events = [EventType::EnterRegion, EventType::LeaveRegion];
+        let names = region_events
+            .iter()
+            .filter_map(|kind| self.by_event.get(kind))
+            .flatten();
+        for name in names {
+            let Some(slot) = self.slots.get(name) else {
+                continue;
+            };
+            let source = slot.script.source.as_str();
+            if source == "0" {
+                sources.any = true;
+            } else if let Ok(kind) = source.parse::<u8>() {
+                sources.kinds.insert(kind);
+            }
+        }
+
+        sources
+    }
+
     /// Live counts by trigger config id, for the save.
     pub(crate) fn counts(&self) -> BTreeMap<ConfigId, u32> {
         self.slots
@@ -114,6 +137,55 @@ impl TriggerTable {
         {
             names.remove(name);
         }
+    }
+}
+
+/// Official `Group::addDefaultTrigger`: a script trigger by name, held by no suite, count 0.
+pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Result<(), GroupError> {
+    let held = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    let group_id = held.key.group;
+    let Some(script) = held
+        .script
+        .triggers
+        .iter()
+        .find(|trigger| trigger.name == name)
+    else {
+        return Err(GroupError::NoSuchTrigger {
+            group: group_id,
+            name: name.to_owned(),
+        });
+    };
+
+    let script = script.clone();
+    let mut table = world
+        .get_mut::<TriggerTable>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    if table.slot(name).is_some() {
+        return Err(GroupError::TriggerExists {
+            group: group_id,
+            name: name.to_owned(),
+        });
+    }
+    table.add(&script, NO_SUITE, 0);
+
+    Ok(())
+}
+
+/// The suite a default trigger is held by: none, so no suite drop removes it.
+const NO_SUITE: u32 = 0;
+
+/// Entity types a group's region triggers name; avatars are always tracked besides.
+#[derive(Debug, Default)]
+pub(crate) struct RegionSources {
+    pub any: bool,
+    pub kinds: BTreeSet<u8>,
+}
+
+impl RegionSources {
+    pub(crate) fn tracks(&self, kind: EntityCategory) -> bool {
+        kind == EntityCategory::Avatar || self.any || self.kinds.contains(&kind.code())
     }
 }
 
@@ -141,7 +213,11 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
             continue;
         }
         if let Some(action) = &script.action {
-            match call_action(world, group, action, &event.evt) {
+            let target = TriggerCall {
+                trigger: &script.name,
+                function: action,
+            };
+            match call_action(world, group, target, &event.evt) {
                 Ok(0) => {}
                 Ok(result) => debug!("{action} returned {result}"),
                 Err(error) => {
@@ -201,7 +277,11 @@ fn collect(
             continue;
         }
         if let Some(condition) = &script.condition {
-            match call_condition(world, group, condition, &event.evt) {
+            let target = TriggerCall {
+                trigger: &script.name,
+                function: condition,
+            };
+            match call_condition(world, group, target, &event.evt) {
                 Ok(true) => {}
                 Ok(false) => continue,
                 Err(error) => {
@@ -453,6 +533,23 @@ function action_unknown(context, evt) Record(context, "unknown") end
         assert_eq!(fire(&mut harness, group, "spin", None), ["7 spin"]);
         assert_eq!(fire(&mut harness, group, "forever", None), ["7 forever"]);
         assert_eq!(fired(&harness), ["forever"]);
+    }
+
+    #[test]
+    fn a_default_trigger_joins_the_table_once_and_only_from_the_script() {
+        let (mut harness, group) = harness(VmLimits::default());
+        add_default_trigger(&mut harness.world, group, "b_removed").unwrap();
+        let table = harness.world.get::<TriggerTable>(group).unwrap();
+        assert_eq!(table.slot("b_removed").unwrap().count, 0);
+        let again = add_default_trigger(&mut harness.world, group, "b_removed").unwrap_err();
+        assert!(matches!(again, GroupError::TriggerExists { .. }), "{again}");
+        let missing = add_default_trigger(&mut harness.world, group, "nope").unwrap_err();
+        assert!(
+            matches!(missing, GroupError::NoSuchTrigger { .. }),
+            "{missing}"
+        );
+        let log = fire(&mut harness, group, "remove", None);
+        assert_eq!(log, ["7 condition removed", "7 remover", "7 removed"]);
     }
 
     #[test]

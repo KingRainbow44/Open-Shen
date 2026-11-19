@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
@@ -10,6 +10,8 @@ use open_shen_world_scene::ids::InScene;
 use crate::consts::{EventType, RegionShape};
 use crate::event::{GroupEvent, GroupTarget, PlayerEnteredRegion, RegionMove, raise};
 use crate::group::{FromGroup, Group};
+use crate::load::GroupReload;
+use crate::trigger::{RegionSources, TriggerTable};
 
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct ScriptRegion {
@@ -20,11 +22,19 @@ pub struct ScriptRegion {
     pub height: f32,
     /// Absolute `x` and `z`, as the script's `point_array`.
     pub points: Vec<Vec2>,
+    /// The script's `is_trigger_reload_group`: an avatar entering reloads the scene's groups.
+    pub reload_groups: bool,
 }
 
 /// Entities inside the region.
 #[derive(Component, Debug, Default)]
 pub struct RegionMembers(pub(crate) BTreeSet<Entity>);
+
+impl RegionMembers {
+    pub fn iter(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.0.iter().copied()
+    }
+}
 
 impl ScriptRegion {
     pub fn from_script(script: &RegionScript) -> Option<Self> {
@@ -36,6 +46,7 @@ impl ScriptRegion {
             size: script.size.unwrap_or_default(),
             height: script.height.unwrap_or_default(),
             points: script.point_array.clone(),
+            reload_groups: script.is_trigger_reload_group,
         })
     }
 
@@ -61,53 +72,85 @@ impl ScriptRegion {
     }
 }
 
-type AvatarQuery = (
+type MovedQuery = (
     Entity,
     &'static InScene,
     &'static Transform,
     &'static EntityKind,
 );
 
-/// Tick system, `Phase::World`: avatar enter and leave against the regions of its scene.
+/// An entity that may have crossed a region border this tick.
+struct Candidate {
+    entity: Entity,
+    scene: Entity,
+    pos: Vec3,
+    kind: EntityCategory,
+}
+
+/// Tick system, `Phase::World`: avatars, and the kinds a region's triggers name, cross regions.
 pub fn update_regions(
     world: &mut World,
-    moved: &mut QueryState<AvatarQuery, Changed<Transform>>,
+    moved: &mut QueryState<MovedQuery, Changed<Transform>>,
     added: &mut QueryState<Entity, Added<ScriptRegion>>,
 ) {
-    let fresh_regions = !added.iter(world).collect::<Vec<_>>().is_empty();
-    let avatars: Vec<(Entity, InScene, Vec3)> = if fresh_regions {
-        let mut all = world.query::<AvatarQuery>();
-        all.iter(world)
-            .filter(|(.., kind)| kind.0 == EntityCategory::Avatar)
-            .map(|(entity, in_scene, transform, _)| (entity, *in_scene, transform.pos))
-            .collect()
+    let fresh_regions = added.iter(world).next().is_some();
+    let candidates: Vec<Candidate> = if fresh_regions {
+        let mut all = world.query::<MovedQuery>();
+        all.iter(world).filter_map(candidate).collect()
     } else {
-        moved
-            .iter(world)
-            .filter(|(.., kind)| kind.0 == EntityCategory::Avatar)
-            .map(|(entity, in_scene, transform, _)| (entity, *in_scene, transform.pos))
-            .collect()
+        moved.iter(world).filter_map(candidate).collect()
     };
+
     drop_departed(world);
-    if avatars.is_empty() {
+    if candidates.is_empty() {
         return;
     }
-    let mut regions = world.query::<(Entity, &InScene, &ScriptRegion, &RegionMembers)>();
+
+    let moves = crossings(world, &candidates);
+    for (region, candidate, movement) in moves {
+        apply_move(world, region, &candidates[candidate], movement);
+    }
+}
+
+fn candidate(
+    (entity, in_scene, transform, kind): (Entity, &InScene, &Transform, &EntityKind),
+) -> Option<Candidate> {
+    (kind.0 != EntityCategory::Region).then_some(Candidate {
+        entity,
+        scene: in_scene.scene,
+        pos: transform.pos,
+        kind: kind.0,
+    })
+}
+
+/// Region, index into `candidates`, and the border crossed.
+fn crossings(world: &mut World, candidates: &[Candidate]) -> Vec<(Entity, usize, RegionMove)> {
+    let mut sources: HashMap<Entity, RegionSources> = HashMap::new();
+    let mut regions =
+        world.query::<(Entity, &InScene, &ScriptRegion, &RegionMembers, &FromGroup)>();
     let mut moves = Vec::new();
-    for (region, region_scene, shape, members) in regions.iter(world) {
-        for (avatar, in_scene, pos) in &avatars {
-            let was = members.0.contains(avatar);
-            let inside = in_scene.scene == region_scene.scene && shape.contains(*pos);
+    for (region, region_scene, shape, members, from) in regions.iter(world) {
+        let tracked = sources.entry(from.group).or_insert_with(|| {
+            world
+                .get::<TriggerTable>(from.group)
+                .map(TriggerTable::region_sources)
+                .unwrap_or_default()
+        });
+        for (index, candidate) in candidates.iter().enumerate() {
+            let was = members.0.contains(&candidate.entity);
+            if !was && !tracked.tracks(candidate.kind) {
+                continue;
+            }
+            let inside = candidate.scene == region_scene.scene && shape.contains(candidate.pos);
             match (was, inside) {
-                (false, true) => moves.push((region, *avatar, RegionMove::Enter)),
-                (true, false) => moves.push((region, *avatar, RegionMove::Leave)),
+                (false, true) => moves.push((region, index, RegionMove::Enter)),
+                (true, false) => moves.push((region, index, RegionMove::Leave)),
                 _ => {}
             }
         }
     }
-    for (region, avatar, movement) in moves {
-        apply_move(world, region, avatar, movement);
-    }
+
+    moves
 }
 
 /// A despawned entity, or one that left the scene, leaves silently.
@@ -136,30 +179,44 @@ fn drop_departed(world: &mut World) {
     }
 }
 
-fn apply_move(world: &mut World, region: Entity, avatar: Entity, movement: RegionMove) {
-    let (Some(from), Some(region_id), Some(avatar_id)) = (
+fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement: RegionMove) {
+    let (Some(from), Some(region_id), Some(entity_id)) = (
         world.get::<FromGroup>(region).copied(),
         world.get::<InScene>(region).map(|in_scene| in_scene.id),
-        world.get::<InScene>(avatar).map(|in_scene| in_scene.id),
+        world
+            .get::<InScene>(candidate.entity)
+            .map(|in_scene| in_scene.id),
     ) else {
         return;
     };
+
     if let Some(mut members) = world.get_mut::<RegionMembers>(region) {
         match movement {
-            RegionMove::Enter => members.0.insert(avatar),
-            RegionMove::Leave => members.0.remove(&avatar),
+            RegionMove::Enter => members.0.insert(candidate.entity),
+            RegionMove::Leave => members.0.remove(&candidate.entity),
         };
     }
-    let uid = avatar_uid(world, avatar);
+
+    let avatar = candidate.kind == EntityCategory::Avatar;
+    let reloads = world
+        .get::<ScriptRegion>(region)
+        .is_some_and(|shape| shape.reload_groups);
+    if avatar && reloads && movement == RegionMove::Enter {
+        request_reload(world, candidate.scene);
+    }
+
+    let uid = avatar
+        .then(|| avatar_uid(world, candidate.entity))
+        .flatten();
     let kind = match movement {
         RegionMove::Enter => EventType::EnterRegion,
         RegionMove::Leave => EventType::LeaveRegion,
     };
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
-        param2: EntityCategory::Avatar.code().into(),
+        param2: candidate.kind.code().into(),
         source_eid: Some(region_id),
-        target_eid: Some(avatar_id),
+        target_eid: Some(entity_id),
         uid,
         ..ScriptEvent::default()
     };
@@ -167,6 +224,7 @@ fn apply_move(world: &mut World, region: Entity, avatar: Entity, movement: Regio
         world,
         GroupEvent::new(kind, GroupTarget::Group(from.group), evt),
     );
+
     let (Some(uid), Some(group)) = (uid, world.get::<Group>(from.group)) else {
         return;
     };
@@ -178,6 +236,12 @@ fn apply_move(world: &mut World, region: Entity, avatar: Entity, movement: Regio
         movement,
     };
     emit(world, entered);
+}
+
+/// Official `Region::tryReloadGroupOnNextPlayerMove`: the scene reloads on the next eye move.
+fn request_reload(world: &mut World, scene: Entity) {
+    let mut reloads = world.resource_mut::<GroupReload>();
+    reloads.0.entry(scene).or_default().requested = true;
 }
 
 fn avatar_uid(world: &World, avatar: Entity) -> Option<Uid> {
@@ -219,6 +283,7 @@ mod tests {
                 Vec2::new(10.0, 10.0),
                 Vec2::new(0.0, 10.0),
             ],
+            reload_groups: false,
         }
     }
 
@@ -259,6 +324,79 @@ suites = { { regions = { 1 }, triggers = { "enter", "leave" }, rand_weight = 100
 function action_enter(context, evt) Record(context, "enter " .. evt.param1 .. " " .. evt.param2) end
 function action_leave(context, evt) Record(context, "leave " .. evt.param1) end
 "#;
+
+    const SOURCES: &str = r#"
+monsters = { { config_id = 5, monster_id = 1, pos = { x = 600, y = 0, z = 600 }, level = 1 } }
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 10, pos = { x = 500, y = 0, z = 500 } },
+    { config_id = 2, shape = RegionShape.SPHERE, radius = 10, pos = { x = 700, y = 0, z = 700 } },
+}
+triggers = {
+    { config_id = 11, name = "monster_in", event = EventType.EVENT_ENTER_REGION, source = "2", action = "action_enter", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 5 }, regions = { 1, 2 }, triggers = { "monster_in" }, rand_weight = 100 } }
+function action_enter(context, evt) Record(context, "enter " .. evt.param1 .. " " .. evt.param2) end
+"#;
+
+    #[test]
+    fn a_region_whose_trigger_names_monsters_tracks_monsters() {
+        use crate::group::MemberKind;
+        use crate::testing::{Harness, Setup};
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), SOURCES)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.tick();
+        harness.log();
+        let monster = harness.member(group, MemberKind::Monster, 5).unwrap();
+        harness.walk(monster, Vec3::new(503.0, 0.0, 500.0));
+        assert_eq!(harness.log(), ["7 enter 1 2"]);
+        let region = harness.member(group, MemberKind::Region, 1).unwrap();
+        let inside: Vec<Entity> = harness
+            .world
+            .get::<RegionMembers>(region)
+            .unwrap()
+            .iter()
+            .collect();
+        assert_eq!(inside, [monster]);
+        harness.walk(monster, Vec3::new(700.0, 0.0, 703.0));
+        assert_eq!(harness.log(), ["7 enter 2 2"]);
+    }
+
+    #[test]
+    fn a_region_with_only_avatar_sources_ignores_monsters() {
+        use crate::group::MemberKind;
+        use crate::testing::{Harness, Setup};
+
+        let script = SOURCES.replace("source = \"2\"", "source = \"\"");
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), &script)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.tick();
+        harness.log();
+        let monster = harness.member(group, MemberKind::Monster, 5).unwrap();
+        harness.walk(monster, Vec3::new(503.0, 0.0, 500.0));
+        assert!(harness.log().is_empty());
+        let region = harness.member(group, MemberKind::Region, 1).unwrap();
+        assert_eq!(
+            harness
+                .world
+                .get::<RegionMembers>(region)
+                .unwrap()
+                .iter()
+                .count(),
+            0
+        );
+    }
 
     #[test]
     fn entering_and_leaving_a_region_raise_one_event_each() {

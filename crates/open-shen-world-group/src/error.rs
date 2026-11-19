@@ -20,7 +20,17 @@ pub enum GroupError {
     NoSuchSuite { group: GroupId, suite: u32 },
     #[error("group {group}: variable {name} is not declared")]
     NoSuchVariable { group: GroupId, name: String },
-    #[error("group {0}: time axis points must strictly increase")]
+    #[error("group {group}: variable {name} already exists")]
+    VariableExists { group: GroupId, name: String },
+    #[error("group {group}: temp value {name} would shadow a declared variable")]
+    TempShadowsVariable { group: GroupId, name: String },
+    #[error("group {group}: temp value {name} was never set")]
+    NoSuchTempValue { group: GroupId, name: String },
+    #[error("group {group}: no trigger {name} in the script")]
+    NoSuchTrigger { group: GroupId, name: String },
+    #[error("group {group}: trigger {name} is already added")]
+    TriggerExists { group: GroupId, name: String },
+    #[error("group {0}: time axis points must start above 0 and never decrease")]
     AxisPoints(GroupId),
     #[error("group {0} is not loaded")]
     NotLoaded(GroupId),

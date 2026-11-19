@@ -1,13 +1,15 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, GroupId};
-use tracing::warn;
+use open_shen_world_scene::scene::SceneRoot;
+use tracing::{debug, warn};
 
 use crate::consts::EventType;
+use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::{Group, GroupIndex, GroupKey, GroupMembers, MemberKind};
-use crate::load::{UnloadReason, unload_group};
+use crate::group::{Group, GroupIndex, GroupKey, GroupMembers, GroupOrigin, MemberKind};
+use crate::load::{UnloadReason, is_dead, load_group, scene_groups, unload_group};
 use crate::persist::DeadGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
@@ -91,21 +93,212 @@ pub fn notify_lua(world: &mut World, target: GroupTarget, evt: ScriptEvent) {
     raise(world, GroupEvent::new(kind, target, evt));
 }
 
-/// Official `SetGroupDead`: never valid again in this world, saved on the owner.
-pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) {
-    let Some(scene_id) = world
-        .get::<open_shen_world_scene::scene::SceneRoot>(scene)
-        .map(|root| root.id)
-    else {
-        return;
+/// Official `SetGroupDead`, saved on the owner; false without an entry or when already dead.
+pub fn set_group_dead(world: &mut World, scene: Entity, group: GroupId) -> bool {
+    let Some(groups) = scene_groups(world, scene) else {
+        return false;
     };
-    let owner = world.resource::<WorldOwner>().uid;
-    if let Some(player) = world.resource::<PlayerIndex>().get(owner) {
-        let mut dead = world.get::<DeadGroups>(player).cloned().unwrap_or_default();
-        dead.0.entry(scene_id).or_default().insert(group);
-        world.entity_mut(player).insert(dead);
+    let Some((_, entry)) = groups.entries.get(&group) else {
+        return false;
+    };
+    if entry.dynamic_load {
+        warn!("group {group} is dynamic_load, set dead anyway as official");
     }
+
+    let scene_id = groups.scene.scene;
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return false;
+    };
+
+    let mut dead = world.get::<DeadGroups>(player).cloned().unwrap_or_default();
+    if !dead.0.entry(scene_id).or_default().insert(group) {
+        return false;
+    }
+    world.entity_mut(player).insert(dead);
+
     if let Some(loaded) = find_group(world, scene, group) {
         unload_group(world, loaded, UnloadReason::Dead);
+    }
+
+    true
+}
+
+pub fn is_group_dead(world: &World, scene: Entity, group: GroupId) -> bool {
+    world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| is_dead(world, root.id, group))
+}
+
+/// Official `recoverDeadGroup`: only leaves the dead set; the next reload loads it if valid.
+pub fn recover_dead_group(world: &mut World, scene: Entity, group: GroupId) -> bool {
+    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+        return false;
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return false;
+    };
+    let Some(mut dead) = world.get_mut::<DeadGroups>(player) else {
+        return false;
+    };
+
+    dead.0
+        .get_mut(&scene_id)
+        .is_some_and(|groups| groups.remove(&group))
+}
+
+/// Official `GroupsReplacementMgr::isRegisted`: a dynamic registration in this scene.
+pub fn is_group_registered(world: &World, scene: Entity, group: GroupId) -> bool {
+    world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| world.resource::<DynamicGroups>().holds(root.id, group))
+}
+
+/// Official `Scene::findGroup`: a loaded group, else one loaded now, even while Lua runs.
+pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> Option<Entity> {
+    if let Some(loaded) = find_group(world, scene, group) {
+        return Some(loaded);
+    }
+
+    let groups = scene_groups(world, scene)?;
+    let (_, entry) = groups.entries.get(&group)?;
+    let scene_id = groups.scene.scene;
+    if is_dead(world, scene_id, group) {
+        return None;
+    }
+
+    let registered = world.resource::<DynamicGroups>().holds(scene_id, group);
+    if entry.dynamic_load && !registered {
+        return None;
+    }
+
+    let replaced = groups
+        .replaced_by
+        .get(&group)
+        .into_iter()
+        .flatten()
+        .any(|new| find_group(world, scene, *new).is_some());
+    if replaced {
+        return None;
+    }
+
+    let origin = if entry.dynamic_load {
+        GroupOrigin::Dynamic
+    } else {
+        GroupOrigin::Block
+    };
+
+    match load_group(world, scene, group, origin) {
+        Ok(loaded) => Some(loaded),
+        Err(error) => {
+            debug!("group {group} not loaded on find: {error}");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::dynamic::register_dynamic_group;
+    use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+
+    const PLAIN: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
+
+    const LOADED: &str = r#"
+triggers = {
+    { config_id = 1, name = "loaded", event = EventType.EVENT_GROUP_LOAD, source = "", action = "action_loaded", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "loaded" }, rand_weight = 100 } }
+function action_loaded(context, evt) Record(context, "loaded") end
+"#;
+
+    const FINDER: &str = r#"
+triggers = {
+    { config_id = 1, name = "find", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_find", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "find" }, rand_weight = 100 } }
+function action_find(context, evt)
+    Record(context, "found " .. tostring(FindOrLoad(context, 8)))
+end
+"#;
+
+    const POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn harness(groups: &[(u32, Vec3, &str)], entry_keys: &[(u32, &str)]) -> (Harness, Entity) {
+        let setup = Setup {
+            groups,
+            entry_keys,
+            replacements: "replacements = { { id = 11, replace_groups = { 10 } } }",
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        (harness, scene)
+    }
+
+    #[test]
+    fn set_group_dead_is_false_without_an_entry_or_when_already_dead() {
+        let (mut harness, scene) = harness(&[(7, POS, PLAIN)], &[]);
+        harness.load(scene, 7);
+        assert!(set_group_dead(&mut harness.world, scene, GroupId(7)));
+        harness.settle();
+        assert!(harness.group(scene, 7).is_none());
+        assert!(is_group_dead(&harness.world, scene, GroupId(7)));
+        assert!(!set_group_dead(&mut harness.world, scene, GroupId(7)));
+        assert!(!set_group_dead(&mut harness.world, scene, GroupId(99)));
+        assert!(!is_group_dead(&harness.world, scene, GroupId(99)));
+    }
+
+    #[test]
+    fn a_recovered_dead_group_is_no_longer_dead() {
+        let (mut harness, scene) = harness(&[(7, POS, PLAIN)], &[]);
+        assert!(!recover_dead_group(&mut harness.world, scene, GroupId(7)));
+        set_group_dead(&mut harness.world, scene, GroupId(7));
+        assert!(recover_dead_group(&mut harness.world, scene, GroupId(7)));
+        assert!(!is_group_dead(&harness.world, scene, GroupId(7)));
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(7)).is_some());
+    }
+
+    #[test]
+    fn find_or_load_loads_an_entry_once_and_never_a_dead_or_unregistered_one() {
+        let groups = [(7, POS, PLAIN), (8, POS, PLAIN), (9, POS, PLAIN)];
+        let (mut harness, scene) = harness(&groups, &[(8, "dynamic_load = true")]);
+        let seven = find_or_load_group(&mut harness.world, scene, GroupId(7)).unwrap();
+        assert_eq!(harness.group(scene, 7), Some(seven));
+        assert_eq!(
+            find_or_load_group(&mut harness.world, scene, GroupId(7)),
+            Some(seven)
+        );
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_none());
+        assert!(!is_group_registered(&harness.world, scene, GroupId(8)));
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(8), None).unwrap();
+        assert!(is_group_registered(&harness.world, scene, GroupId(8)));
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_some());
+        set_group_dead(&mut harness.world, scene, GroupId(9));
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(9)).is_none());
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(99)).is_none());
+    }
+
+    #[test]
+    fn find_or_load_skips_a_group_whose_replacement_is_loaded() {
+        let (mut harness, scene) = harness(&[(10, POS, PLAIN), (11, POS, PLAIN)], &[]);
+        harness.load(scene, 11);
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(10)).is_none());
+    }
+
+    #[test]
+    fn find_or_load_inside_a_lua_call_loads_the_chunk_after_the_call() {
+        let (mut harness, scene) = harness(&[(7, POS, FINDER), (8, POS, LOADED)], &[]);
+        let seven = harness.load(scene, 7);
+        harness.log();
+        harness.raise(seven, EventType::LuaNotify, ScriptEvent::default());
+        assert_eq!(harness.log(), ["7 found true", "8 loaded"]);
+        assert!(harness.group(scene, 8).is_some());
     }
 }

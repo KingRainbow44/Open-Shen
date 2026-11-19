@@ -129,6 +129,25 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
 "#;
 
     #[test]
+    fn group_cleared_is_false_while_a_tide_runs() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        assert!(group_cleared(&harness.world, group));
+        crate::tide::start_tide(&mut harness.world, group, 1, vec![ConfigId(1)], 2, 1, 1).unwrap();
+        harness.settle();
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        assert!(crate::tide::pause_tide(&mut harness.world, group, 1));
+        harness.kill(monster);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
+        assert!(!group_cleared(&harness.world, group));
+    }
+
+    #[test]
     fn a_monster_killed_by_kill_extra_suite_is_recorded_and_clears_the_group() {
         let setup = Setup {
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],

@@ -13,8 +13,9 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
 - `proto/save.proto`: Save parts `GroupStateCompBin` and `SceneGroupsCompBin`; pinned by
   `proto/schema.lock`.
-- `src/api.rs`: `find_group`, `member`, `spawn_by_config`, `remove_by_config`, `notify_lua`,
-  `set_group_dead`, the functions 053 and 032 call.
+- `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
+  `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
+  053 and 032 call.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`, the
   sandbox constant tables and `SANDBOX_TABLES`.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
@@ -27,7 +28,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`).
 - `src/load.rs`: `GroupLoadConfig`, `GroupReload`, `load_around_anchors`, validity, `load_group`,
   `unload_group`, the unload pass (with dropping a despawned scene's groups), the seeds or block
-  store choice and the `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+  store choice, the deferred chunk of a group loaded while Lua runs, and the `GroupSuiteNotify`
+  and `GroupUnloadNotify` sends.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
@@ -45,7 +47,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     chest stays opened. Log out and in; it is still opened.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords`, `DeathKind`, `on_member_died`, `group_cleared`.
-- `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `update_regions`.
+- `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `update_regions` for
+  avatars and the entity types a group's region triggers name, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
@@ -57,12 +60,14 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
 - `src/tide.rs`: `MonsterTides`, `tide_spawn_plan`, `start_tide`, tide deaths.
-- `src/timer.rs`: `ScriptTimers`, group timers and time axes on the scene clock.
+- `src/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
   - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
     reset when the time runs out.
-- `src/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`.
+- `src/trigger.rs`: `TriggerTable`, `matches_source`, two-phase `evaluate`,
+  `add_default_trigger`.
   - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
-- `src/variable.rs`: `Variables`, `variable`, `set_variable`, `change_variable`.
-- `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall`, `VmInstallers`, `ensure_vm` and the
-  condition and action calls.
+- `src/variable.rs`: `Variables`, `variable`, `set_variable`, `change_variable`,
+  `create_variable`, the unsaved `TempValues`.
+- `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
+  `ensure_vm` and the condition and action calls.

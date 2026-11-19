@@ -7,6 +7,7 @@ use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
+use crate::timer::group_id_of;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Variables(pub(crate) BTreeMap<String, i64>);
@@ -82,6 +83,94 @@ fn write(
     Ok(new)
 }
 
+/// `ScriptLib.CreateGroupVariable`: a runtime name, saved and refreshed like a declared one.
+pub fn create_variable(
+    world: &mut World,
+    group: Entity,
+    name: &str,
+    value: i64,
+) -> Result<(), GroupError> {
+    let group_id = group_id_of(world, group)?;
+    let mut variables = world
+        .get_mut::<Variables>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    if variables.0.contains_key(name) {
+        return Err(GroupError::VariableExists {
+            group: group_id,
+            name: name.to_owned(),
+        });
+    }
+    variables.0.insert(name.to_owned(), value);
+
+    Ok(())
+}
+
+/// Official `temp_variable_map_`: never saved, gone with the group entity.
+#[derive(Component, Debug, Default)]
+pub struct TempValues(BTreeMap<String, i32>);
+
+pub fn temp_value(world: &World, group: Entity, name: &str) -> Option<i32> {
+    world.get::<TempValues>(group)?.0.get(name).copied()
+}
+
+/// Refuses a declared variable's name; raises `VARIABLE_CHANGE` even when the value stays.
+pub fn set_temp_value(
+    world: &mut World,
+    group: Entity,
+    name: &str,
+    value: i32,
+) -> Result<(), GroupError> {
+    let group_id = group_id_of(world, group)?;
+    if variable(world, group, name).is_some() {
+        return Err(GroupError::TempShadowsVariable {
+            group: group_id,
+            name: name.to_owned(),
+        });
+    }
+
+    let mut temps = world
+        .get_mut::<TempValues>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    let old = temps.0.insert(name.to_owned(), value).unwrap_or_default();
+    raise_temp_change(world, group, name, value, old);
+
+    Ok(())
+}
+
+/// Saturating, as official `SAFE_ADD`; a name never set is an error.
+pub fn change_temp_value(
+    world: &mut World,
+    group: Entity,
+    name: &str,
+    delta: i32,
+) -> Result<(), GroupError> {
+    let group_id = group_id_of(world, group)?;
+    let never_set = || GroupError::NoSuchTempValue {
+        group: group_id,
+        name: name.to_owned(),
+    };
+
+    let mut temps = world.get_mut::<TempValues>(group).ok_or_else(never_set)?;
+    let held = temps.0.get_mut(name).ok_or_else(never_set)?;
+    let old = *held;
+    *held = old.saturating_add(delta);
+    let new = *held;
+    raise_temp_change(world, group, name, new, old);
+
+    Ok(())
+}
+
+fn raise_temp_change(world: &mut World, group: Entity, name: &str, new: i32, old: i32) {
+    let evt = ScriptEvent {
+        source_name: name.to_owned(),
+        param1: new.into(),
+        param2: old.into(),
+        ..ScriptEvent::default()
+    };
+    let changed = GroupEvent::new(EventType::VariableChange, GroupTarget::Group(group), evt);
+    raise(world, changed);
+}
+
 /// On a suite refresh: every variable back to its script value, `no_refresh` ones excepted.
 pub(crate) fn reset_variables(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
@@ -110,9 +199,11 @@ mod tests {
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 11, name = "changed", event = EventType.EVENT_VARIABLE_CHANGE, source = "x", condition = "condition_changed", action = "action_changed", trigger_count = 0 },
+    { config_id = 12, name = "temp", event = EventType.EVENT_VARIABLE_CHANGE, source = "t", action = "action_temp", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { triggers = { "changed" }, rand_weight = 100 } }
+suites = { { triggers = { "changed", "temp" }, rand_weight = 100 } }
+function action_temp(context, evt) Record(context, "temp " .. evt.param1 .. " " .. evt.param2) end
 function condition_changed(context, evt) return evt.param1 == 3 and evt.param2 == 0 end
 function action_changed(context, evt) Record(context, "changed " .. evt.source_name) end
 "#;
@@ -145,6 +236,61 @@ function action_changed(context, evt) Record(context, "changed " .. evt.source_n
         harness.settle();
         assert_eq!(harness.log(), ["7 changed x"]);
         assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_created_variable_is_written_like_a_declared_one_and_only_once() {
+        let (mut harness, group) = loaded();
+        create_variable(&mut harness.world, group, "made", 3).unwrap();
+        assert_eq!(variable(&harness.world, group, "made"), Some(3));
+        assert!(harness.world.resource::<SignalQueue>().is_empty());
+        let again = create_variable(&mut harness.world, group, "made", 4).unwrap_err();
+        assert!(
+            matches!(again, GroupError::VariableExists { .. }),
+            "{again}"
+        );
+        let declared = create_variable(&mut harness.world, group, "x", 4).unwrap_err();
+        assert!(
+            matches!(declared, GroupError::VariableExists { .. }),
+            "{declared}"
+        );
+        set_variable(&mut harness.world, group, "made", 5).unwrap();
+        assert_eq!(variable(&harness.world, group, "made"), Some(5));
+    }
+
+    #[test]
+    fn a_temp_value_cannot_take_a_declared_variable_name() {
+        let (mut harness, group) = loaded();
+        let error = set_temp_value(&mut harness.world, group, "x", 1).unwrap_err();
+        assert!(
+            matches!(error, GroupError::TempShadowsVariable { .. }),
+            "{error}"
+        );
+        assert_eq!(temp_value(&harness.world, group, "x"), None);
+    }
+
+    #[test]
+    fn every_temp_write_raises_variable_change_even_when_equal() {
+        let (mut harness, group) = loaded();
+        set_temp_value(&mut harness.world, group, "t", 0).unwrap();
+        set_temp_value(&mut harness.world, group, "t", 0).unwrap();
+        change_temp_value(&mut harness.world, group, "t", 2).unwrap();
+        assert_eq!(temp_value(&harness.world, group, "t"), Some(2));
+        harness.settle();
+        assert_eq!(harness.log(), ["7 temp 0 0", "7 temp 0 0", "7 temp 2 0"]);
+    }
+
+    #[test]
+    fn changing_a_temp_value_saturates_and_needs_a_set_first() {
+        let (mut harness, group) = loaded();
+        let error = change_temp_value(&mut harness.world, group, "t", 1).unwrap_err();
+        assert!(
+            matches!(error, GroupError::NoSuchTempValue { .. }),
+            "{error}"
+        );
+        set_temp_value(&mut harness.world, group, "t", i32::MAX - 1).unwrap();
+        change_temp_value(&mut harness.world, group, "t", 5).unwrap();
+        assert_eq!(temp_value(&harness.world, group, "t"), Some(i32::MAX));
     }
 
     #[test]
