@@ -71,7 +71,7 @@ unbound name.
 - `src/fns/group.rs`: Group variables (own, by group, temp, created, logic state), suites,
   flow suites, `GoBackGroupSuite`, `RefreshGroup`, group timers, time axes, dead groups,
   `CheckIsInGroup`, `GetGroupSuite`, `GetCurTriggerCount`, `CreateGroupTrigger`,
-  `GetContextGroupId`, `SetGroupReplaceable` (always 0, as official).
+  `GetContextGroupId`, `SetGroupReplaceable` (true, or false for a group it cannot find, as official).
   - [ ] **In-game:** walk into region 47012 of group 133001047 (scene 3, near x 1724, z -1525);
     its enter region trigger runs `AddExtraGroupSuite` and the suite 2 gadgets appear. Waits on
     its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).

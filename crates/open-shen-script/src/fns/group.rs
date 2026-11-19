@@ -397,13 +397,18 @@ fn set_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     Ok(status(set_group_dead(cx.world, cx.frame.scene, group_id)))
 }
 
-/// Official 0 even for a group it cannot find; 0 is the own group.
-fn set_replaceable(cx: &mut ScriptCx, (group_id, value): (u32, bool)) -> Result<i64, ScriptError> {
+/// Official `bool`: false for a group it cannot find; 0 is the own group.
+fn set_replaceable(cx: &mut ScriptCx, (group_id, value): (u32, bool)) -> Result<bool, ScriptError> {
     match cx.load_group_or_own(GroupId(group_id)) {
-        Ok(group) => set_group_replaceable(cx.world, group, value),
-        Err(error) => debug!("SetGroupReplaceable: {error}"),
+        Ok(group) => {
+            set_group_replaceable(cx.world, group, value);
+            Ok(true)
+        }
+        Err(error) => {
+            debug!("SetGroupReplaceable: {error}");
+            Ok(false)
+        }
     }
-    Ok(0)
 }
 
 fn is_dead(cx: &mut ScriptCx, group_id: u32) -> Result<bool, ScriptError> {
@@ -784,7 +789,7 @@ variables = {
     }
 
     #[test]
-    fn set_group_replaceable_flags_the_group_and_is_zero_for_any_group() {
+    fn set_group_replaceable_flags_the_group_and_is_false_for_a_missing_one() {
         let (harness, log) = run(
             &[],
             "Record(context, ScriptLib.SetGroupReplaceable(context, 8, true))\n\
@@ -793,7 +798,7 @@ variables = {
              Record(context, ScriptLib.SetGroupReplaceable(context, 99, true))",
             "",
         );
-        assert_eq!(log, ["7 0", "7 0", "7 0", "7 0"]);
+        assert_eq!(log, ["7 true", "7 true", "7 true", "7 false"]);
         let replaceable = |id| {
             let records = harness.world.get::<GroupRecords>(harness.group(id));
             records.unwrap().is_replaceable

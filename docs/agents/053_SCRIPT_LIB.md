@@ -1027,8 +1027,9 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   also sets the current avatar's, which nothing here keeps apart.
 - `SwitchSceneEnvAnimal` is -1 off the big world (official `PlayerWorldScene`) or past type 2,
   else 0: no env animal spawner exists to switch (049 provides it in M8).
-- `SetGroupReplaceable` is 0 whatever happens, as official; group 0 is the own group, and a
-  registered group is loaded first. 046's `set_group_replaceable` reruns replacement on a change.
+- `SetGroupReplaceable` is true, or false for a group it cannot find, as official's `bool`;
+  group 0 is the own group, and a registered group is loaded first. 046's
+  `set_group_replaceable` reruns replacement on a change.
 - Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
   waits on 057's force record), `AssignPlayerShowTemplateReminder` and
   `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
