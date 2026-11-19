@@ -8,7 +8,7 @@ use tracing::debug;
 
 use crate::error::AbilityError;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
-use crate::state::{pop_state, push_state};
+use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
 
 /// `[game.ability]`; the bound is official `modifier_id_error_num`, `u32::MAX` lifts it.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -63,6 +63,8 @@ pub struct AppliedModifier {
     pub is_durability_zero: bool,
     pub server_buff_uid: u32,
     pub properties: Vec<(AbilityKey, f32)>,
+    /// The config's `Actor_HpThresholdRatio`, evaluated on the parent ability when applied.
+    pub hp_threshold_ratio: Option<f32>,
     pub applied_at: UnixMillis,
 }
 
@@ -110,7 +112,7 @@ pub fn apply_modifier(
     if remove_modifier(world, target, key).is_some() {
         debug!("{target}: modifier {key:?} replaced");
     }
-    let state = modifier.state;
+    let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
     world
         .entity_mut(target)
         .entry::<Modifiers>()
@@ -118,6 +120,9 @@ pub fn apply_modifier(
         .into_mut()
         .0
         .insert(key, modifier);
+    if let Some(ratio) = ratio {
+        add_threshold(world, target, key, ratio);
+    }
     if let Some(state) = state {
         push_state(world, target, state);
     }
@@ -130,6 +135,9 @@ pub fn remove_modifier(
     key: ModifierKey,
 ) -> Option<AppliedModifier> {
     let removed = world.get_mut::<Modifiers>(target)?.0.remove(&key)?;
+    if removed.hp_threshold_ratio.is_some() {
+        remove_threshold(world, target, key);
+    }
     if let Some(state) = removed.state {
         pop_state(world, target, state);
     }
@@ -284,6 +292,31 @@ mod tests {
 
         let states = harness.world.get::<AbilityStates>(entity).unwrap();
         assert!(!states.has(AbilityState::Invincible));
+    }
+
+    #[test]
+    fn the_threshold_ratio_is_the_highest_pile_index() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let world = &mut harness.world;
+        let line = |id, ratio| AppliedModifier {
+            hp_threshold_ratio: Some(ratio),
+            ..testing::modifier(entity, InstancedAbilityId(1), id)
+        };
+        let ratio = |world: &World| world.get::<HpGuards>(entity).unwrap().hp_threshold_ratio;
+
+        apply_modifier(world, entity, line(1, 0.5)).unwrap();
+        assert_eq!(ratio(world), 0.5);
+        apply_modifier(world, entity, line(2, 0.3)).unwrap();
+        assert_eq!(ratio(world), 0.3);
+        remove_modifier(world, entity, key(1)).unwrap();
+        assert_eq!(ratio(world), 0.3);
+        apply_modifier(world, entity, line(3, 0.7)).unwrap();
+        assert_eq!(ratio(world), 0.3);
+        remove_modifier(world, entity, key(2)).unwrap();
+        assert_eq!(ratio(world), 0.7);
+        remove_modifier(world, entity, key(3)).unwrap();
+        assert_eq!(ratio(world), 0.0);
     }
 
     #[test]

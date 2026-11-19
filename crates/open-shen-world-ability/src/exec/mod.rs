@@ -4,6 +4,7 @@ pub(crate) mod actions;
 mod mixins;
 
 use std::collections::BTreeMap;
+use std::fmt::Display;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
@@ -22,7 +23,7 @@ use tracing::debug;
 use crate::error::AbilityError;
 use crate::exec::actions::HpDebtHooks;
 use crate::ids::InstancedAbilityId;
-use crate::instance::Abilities;
+use crate::instance::{Abilities, AbilityInstance};
 use crate::invoke::resolve;
 use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
 use crate::modifier::{AbilityConfig, ModifierKey, Modifiers};
@@ -213,12 +214,23 @@ pub(crate) fn eval(
     kind: &ConfigTypeName,
     value: &DynamicFloat,
 ) -> f32 {
-    static MALFORMED: AtomicU32 = AtomicU32::new(0);
-
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
-    let globals = world.get::<GlobalValues>(ctx.caster);
+    eval_with(world, ctx.caster, instance, kind, value)
+}
+
+/// `eval` on `instance`, held by `caster`; without one only globals and fight props resolve.
+pub(crate) fn eval_with(
+    world: &World,
+    caster: Entity,
+    instance: Option<&AbilityInstance>,
+    what: impl Display,
+    value: &DynamicFloat,
+) -> f32 {
+    static MALFORMED: AtomicU32 = AtomicU32::new(0);
+
+    let globals = world.get::<GlobalValues>(caster);
     let server_first = world
         .get_resource::<AbilityConfig>()
         .is_some_and(|config| config.use_server_override_map);
@@ -239,7 +251,7 @@ pub(crate) fn eval(
         FightProp::ALL
             .iter()
             .find(|fight_prop| key_hash(fight_prop.excel_name()) == key)
-            .map_or(0.0, |fight_prop| prop(world, ctx.caster, *fight_prop))
+            .map_or(0.0, |fight_prop| prop(world, caster, *fight_prop))
     };
     if let Some(value) = value.eval(lookup) {
         return value;
@@ -247,7 +259,7 @@ pub(crate) fn eval(
 
     let count = MALFORMED.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
-        debug!("{kind}: malformed config expression read as 0 ({count} so far)");
+        debug!("{what}: malformed config expression read as 0 ({count} so far)");
     }
     0.0
 }

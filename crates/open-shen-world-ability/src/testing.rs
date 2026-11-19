@@ -9,9 +9,9 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow, AvatarTables,
-    ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, EntityAbility, GadgetRow,
-    GadgetTables, ItemTables, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex,
-    PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table,
+    ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, DynamicFloat, EntityAbility,
+    GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow, MonsterTables, PathHash,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -144,8 +144,13 @@ pub(crate) fn ability_tables() -> AbilityTables {
                 state: Some(AbilityState::Invincible),
                 hp_threshold_ratio: None,
             },
+            ConfigModifier {
+                name: "C_Limbo".to_owned(),
+                state: Some(AbilityState::Limbo),
+                hp_threshold_ratio: Some(DynamicFloat::Key(key_hash("LimboHPRatio"))),
+            },
         ],
-        specials: BTreeMap::new(),
+        specials: BTreeMap::from([(key_hash("LimboHPRatio"), 0.25)]),
         sites: Sites::default(),
     });
     let avatar = ConfigEntity {
@@ -306,6 +311,7 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
         is_durability_zero: false,
         server_buff_uid: 0,
         properties: Vec::new(),
+        hp_threshold_ratio: None,
         applied_at: START,
     }
 }

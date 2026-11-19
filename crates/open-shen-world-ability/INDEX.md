@@ -29,8 +29,8 @@ authorities read.
 - `src/exec/mixins/`: Stage 1 mixin executors: `CostStaminaMixin` invokes (`stamina.rs`).
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
   `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
-  `local_id`; an unstored modifier or team instance is unseen) and `eval` of a `DynamicFloat`
-  (a malformed one is 0); test `Stage`.
+  `local_id`; an unstored modifier or team instance is unseen) and `eval` (or `eval_with` on a
+  given instance) of a `DynamicFloat` (a malformed one is 0); test `Stage`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
   abilities, `defaultAvatarAbilities`, then grants in source order), `init_monster_abilities` and
   `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
@@ -71,16 +71,21 @@ authorities read.
     effects (a shield, a summon) appear on the host's avatar.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's) and the `InfoHooks` it
   registers.
-- `src/meta.rs`: The meta invoke rows: modifier change, special float argument, override params,
-  global values, add and remove ability, modifier apply entity and durability, pose parameter.
+- `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio` evaluated on
+  the parent instance), special float argument, override params, global values, add and remove
+  ability, modifier apply entity and durability, pose parameter.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `apply_modifier` and `remove_modifier`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
-  official `addAbilityState`.
+  official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
+  (`Top`), which sets `HpGuards::hp_threshold_ratio` and so the limbo line.
   - [ ] **In-game:** dash through a monster's attack (the sprint's `Avatar_SprintBS_Invincible`
     state); no HP is lost, and the HP bar after a relog shows the same value.
+  - [ ] **In-game:** fight a boss into a phase change that holds it at an HP line (an invincible
+    or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
+    and the next phase does not end on the first hit.
 - `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
   `PoseParameters`, and the entity, avatar enter, team avatar, team enter and mp level enter info
   hooks.

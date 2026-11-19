@@ -9,6 +9,7 @@ use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::eval_with;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{
     Abilities, AbilityInstance, DEFAULT_OVERRIDE, Origin, remove_ability, remove_child_modifiers,
@@ -283,6 +284,13 @@ fn modifier_change(
         .and_then(|index| config.modifier(index))
         .ok_or(AbilityError::NoModifierConfig(config.hash, local_id))?;
 
+    let hp_threshold_ratio = modifier_config.hp_threshold_ratio.as_ref().map(|ratio| {
+        let caster = parent.unwrap_or(entity);
+        let instance = parent
+            .and_then(|parent| world.get::<Abilities>(parent))
+            .and_then(|abilities| abilities.get(parent_ability));
+        eval_with(world, caster, instance, "Actor_HpThresholdRatio", ratio)
+    });
     let properties = change
         .properties
         .iter()
@@ -307,6 +315,7 @@ fn modifier_change(
         is_durability_zero: change.is_durability_zero,
         server_buff_uid: head.server_buff_uid,
         properties,
+        hp_threshold_ratio,
         applied_at: world.resource::<WallClock>().now(),
     };
     apply_modifier(world, entity, modifier)
@@ -358,6 +367,7 @@ mod tests {
     };
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
+    use open_shen_world_combat::HpGuards;
 
     use super::*;
     use crate::instance::add_ability;
@@ -486,6 +496,40 @@ mod tests {
             .get::<AbilityStates>(meta.avatar)
             .unwrap();
         assert!(states.has(AbilityState::Invincible));
+    }
+
+    #[test]
+    fn a_threshold_modifier_change_evaluates_on_the_parent_instance() {
+        let mut meta = Meta::new();
+        let world = &mut meta.harness.world;
+        let id = add_ability(
+            world,
+            meta.avatar,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let mut abilities = world.get_mut::<Abilities>(meta.avatar).unwrap();
+        let instance = abilities.get_mut(id).unwrap();
+        instance.overrides.set(key_hash("LimboHPRatio"), 0.4);
+
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 7,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let change = AbilityMetaModifierChange {
+            modifier_local_id: 2,
+            ..AbilityMetaModifierChange::default()
+        };
+        meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+            .unwrap();
+
+        assert_eq!(meta.modifier(7).unwrap().hp_threshold_ratio, Some(0.4));
+        let guards = meta.harness.world.get::<HpGuards>(meta.avatar).unwrap();
+        assert!(guards.limbo.is_set());
+        assert_eq!(guards.hp_threshold_ratio, 0.4);
     }
 
     #[test]
