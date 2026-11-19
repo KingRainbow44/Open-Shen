@@ -51,7 +51,7 @@ fn get_quest_state_by_uid(
     Ok(quest_state(cx, player, quest_id))
 }
 
-/// Official passes a single-player dungeon too; no dungeon row carries its involve type yet.
+/// Official passes a single-player dungeon too; no dungeon def reaches the scene yet.
 fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptError> {
     let kind = cx
         .world
