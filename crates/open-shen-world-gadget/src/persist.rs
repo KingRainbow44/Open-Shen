@@ -58,7 +58,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .get::<Worktop>(gadget)
             .filter(|worktop| worktop.persistent)
             .map(|worktop| worktop.options.clone()),
-        platform: world.get::<Platform>(gadget).and_then(Platform::part),
+        platform: crate::platform::part(world, gadget),
     };
     Some((from.config_id, part))
 }
@@ -181,6 +181,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
             route_id: platform.route_id,
             point_index: platform.start_index,
             running: platform.run == PlatformRun::Running,
+            point_id: platform.point_id,
             ..PlatformPartBin::default()
         }),
         ..GadgetPartBin::default()
@@ -203,6 +204,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
             } else {
                 PlatformRun::Stopped
             },
+            point_id: platform.point_id,
         }),
     }
 }
@@ -210,6 +212,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::time::Duration;
 
     use open_shen_types::{GroupId, Vec3};
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
@@ -228,8 +231,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT,
-        SEELIE_ROUTE, WORKTOP,
+        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY,
+        SEARCH_POINT, SEELIE_ROUTE, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -309,17 +312,14 @@ mod tests {
         let platform = harness.gadget(group, 1).unwrap();
         crate::platform::set_route(&mut harness.world, platform, 8).unwrap();
         crate::platform::start(&mut harness.world, platform).unwrap();
-        harness
-            .world
-            .get_mut::<Platform>(platform)
-            .unwrap()
-            .start_index = 3;
+        // No reach point on the route, so only the save's own simulation finds point 1.
+        harness.advance(Duration::from_secs(10));
         let group = reload(&mut harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
         let held = harness.world.get::<Platform>(platform).unwrap();
         assert_eq!(
             (held.route_id, held.start_index, held.run),
-            (8, 3, PlatformRun::Running)
+            (8, 1, PlatformRun::Running)
         );
         assert_eq!(held.start_scene_ms, 0);
         assert!(harness.world.get::<PlatformPart>(platform).is_none());
@@ -349,6 +349,80 @@ mod tests {
         assert_eq!(harness.world.get::<Transform>(platform).unwrap().pos, at);
         let held = harness.world.get::<Platform>(platform).unwrap();
         assert_eq!((held.start_index, held.from), (2, at));
+    }
+
+    fn persistent_seelie() -> (Harness, Entity, Entity, Entity) {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = {SEELIE_ROUTE}, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        (harness, scene, group, platform)
+    }
+
+    fn reloaded_platform(harness: &mut Harness, scene: Entity, group: Entity) -> (Platform, Vec3) {
+        let group = reload(harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let pos = harness.world.get::<Transform>(platform).unwrap().pos;
+        (harness.world.get::<Platform>(platform).unwrap().clone(), pos)
+    }
+
+    #[test]
+    fn a_platform_saved_on_its_way_to_its_start_point_comes_back_as_the_script_placed_it() {
+        let (mut harness, scene, group, platform) = persistent_seelie();
+        for _ in 0..2 {
+            crate::platform::set_route_index_to_next(&mut harness.world, platform).unwrap();
+        }
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        harness.advance(Duration::from_secs(1));
+
+        let (held, pos) = reloaded_platform(&mut harness, scene, group);
+        assert_eq!((held.start_index, held.run), (0, PlatformRun::Stopped));
+        assert_eq!(pos, AT);
+    }
+
+    #[test]
+    fn a_platform_saved_before_its_second_point_comes_back_as_the_script_placed_it() {
+        let (mut harness, scene, group, platform) = persistent_seelie();
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        harness.advance(Duration::from_millis(500));
+
+        let (held, pos) = reloaded_platform(&mut harness, scene, group);
+        assert_eq!((held.start_index, held.run), (0, PlatformRun::Stopped));
+        assert_eq!(pos, AT);
+    }
+
+    #[test]
+    fn a_point_array_platform_comes_back_at_its_saved_point_id() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_use_point_array = true, \
+               persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        let setup = crate::platform::PointArraySetup {
+            point_array_id: POINT_ARRAY,
+            point_ids: vec![1, 2],
+            route_type: crate::platform::RouteType::Loop,
+            turn_mode: false,
+        };
+        crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
+        harness.advance(Duration::from_secs(6));
+        crate::platform::stop(&mut harness.world, platform).unwrap();
+
+        let (held, _) = reloaded_platform(&mut harness, scene, group);
+        assert_eq!((held.point_id, held.route_id), (2, 0));
     }
 
     #[test]

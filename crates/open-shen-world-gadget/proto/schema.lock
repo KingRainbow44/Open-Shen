@@ -11,5 +11,6 @@ message PlatformPartBin
   field 1 route_id uint32 implicit
   field 2 point_index int32 implicit
   field 3 running bool implicit
+  field 4 point_id uint32 implicit
 message WorktopPartBin
   field 1 options uint32 repeated

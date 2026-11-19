@@ -115,12 +115,14 @@ pub struct PointArraySetup {
     pub turn_mode: bool,
 }
 
-/// A saved route id platform, official `GadgetPlatformBin`; on the entity only until its spawn.
+/// A saved platform, official `GadgetPlatformBin`; on the entity only until its spawn.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlatformPart {
+    /// 0 keeps the script's route, index and run state.
     pub route_id: u32,
     pub start_index: i32,
     pub run: PlatformRun,
+    pub point_id: u32,
 }
 
 impl Platform {
@@ -156,31 +158,46 @@ impl Platform {
             reach_timer: None,
         })
     }
-
-    pub(crate) fn part(&self) -> Option<PlatformPart> {
-        (self.kind == PlatformKind::Config).then_some(PlatformPart {
-            route_id: self.route_id,
-            start_index: self.start_index,
-            run: self.run,
-        })
-    }
 }
 
-/// Official `fromBin`: a saved route id restores its index and run state, then its `last_point`.
-pub(crate) fn restore(
-    world: &World,
-    scene: Entity,
-    platform: &mut Platform,
-    part: PlatformPart,
-) -> Option<Vec3> {
-    if part.route_id == 0 {
-        return None;
+/// Official `toBin`: a scene route only past point 0 and off its temp route, simulated to now.
+pub(crate) fn part(world: &World, gadget: Entity) -> Option<PlatformPart> {
+    let platform = world.get::<Platform>(gadget)?;
+    if platform.kind == PlatformKind::PointArray {
+        // `record_mode` (official `getPointIdToSave`) is not read, so the current point is saved.
+        return platform.point_array.as_ref().map(|_| PlatformPart {
+            route_id: 0,
+            start_index: 0,
+            run: PlatformRun::Stopped,
+            point_id: platform.point_id,
+        });
     }
+
+    let route = route(world, gadget).ok()?;
+    let now = scene_time(world, gadget);
+    let simulated = simulate(&route, platform, pose(world, gadget), now);
+    let saved = simulated.left_temp_ms == 0 && simulated.index != 0;
+
+    saved.then_some(PlatformPart {
+        route_id: platform.route_id,
+        start_index: simulated.index,
+        run: platform.run,
+        point_id: 0,
+    })
+}
+
+/// Official `fromBin`: the point id always, a saved route id its index and run; true for those.
+pub(crate) fn restore(platform: &mut Platform, part: PlatformPart) -> bool {
+    platform.point_id = part.point_id;
+    if part.route_id == 0 {
+        return false;
+    }
+
     platform.route_id = part.route_id;
     platform.start_index = part.start_index;
     platform.run = part.run;
 
-    last_point(world, scene, platform)
+    true
 }
 
 /// Official `initRouteState` with `is_use_last_index`: a config platform moves to `start_index`.
@@ -1222,9 +1239,11 @@ mod tests {
             route_id: SEELIE_ROUTE,
             start_index: 0,
             run: PlatformRun::Running,
+            point_id: 0,
         };
         let mut held = platform(&harness, gadget);
-        let saved_at = restore(&harness.world, scene, &mut held, part);
+        assert!(restore(&mut held, part));
+        let saved_at = last_point(&harness.world, scene, &mut held);
         assert_eq!(saved_at, Some(Vec3::new(150.0, 0.0, 150.0)));
         harness.world.entity_mut(gadget).insert(held);
 

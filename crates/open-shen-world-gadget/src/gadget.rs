@@ -245,10 +245,14 @@ fn insert_platform(
 ) -> Option<Vec3> {
     let script = script?;
     let mut platform = Platform::for_script(kind, script)?;
-    let saved_at = match world.entity_mut(entity).take::<PlatformPart>() {
-        Some(part) => restore_platform(world, scene, &mut platform, part),
-        None if script.flow_platform.is_some() => last_point(world, scene, &mut platform),
-        None => None,
+    let restored = world
+        .entity_mut(entity)
+        .take::<PlatformPart>()
+        .is_some_and(|part| restore_platform(&mut platform, part));
+    let saved_at = if restored || script.flow_platform.is_some() {
+        last_point(world, scene, &mut platform)
+    } else {
+        None
     };
     world.entity_mut(entity).insert(platform);
 
