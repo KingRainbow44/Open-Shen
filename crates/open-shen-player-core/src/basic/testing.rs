@@ -9,8 +9,8 @@ use open_shen_resources::{
     AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, FurnitureRow,
     InherentProudSkillOpen, ItemTables, LevelLockRow, MaterialRow, MultiTable, OpenStateCond,
     OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve,
-    ProudSkillRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    ProudSkillRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack,
+    SpecialFurnitureType, Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
@@ -130,6 +130,7 @@ fn test_pack() -> ResourcePack {
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,
+        special_furniture_type: SpecialFurnitureType::Other,
     };
     pack.set_item(ItemTables {
         const_values: const_values(),

@@ -34,6 +34,18 @@ pub struct ReliquaryRow {
 pub struct FurnitureRow {
     pub id: ItemId,
     pub stack_limit: u32,
+    pub special_furniture_type: SpecialFurnitureType,
+}
+
+/// `specialFurnitureType`; only the virtual kind is read, which official keeps out of the bag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum SpecialFurnitureType {
+    /// The dump's own spelling.
+    #[serde(rename = "VirtualFurnitrue")]
+    Virtual,
+    #[default]
+    #[serde(other)]
+    Other,
 }
 
 /// `ReliquaryMainPropExcelConfigData`; `weight` comes from the server overlay, 0 without a row.
@@ -311,6 +323,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!((rows[0].id, rows[0].stack_limit), (ItemId(369101), 9999));
+        assert_eq!(rows[0].special_furniture_type, SpecialFurnitureType::Other);
+    }
+
+    #[test]
+    fn a_furniture_row_reads_the_virtual_kind_and_folds_the_others() {
+        let rows: Vec<FurnitureRow> = serde_json::from_str(
+            r#"[{"id": 376102, "specialFurnitureType": "VirtualFurnitrue"},
+                {"id": 363101, "specialFurnitureType": "NPC"}]"#,
+        )
+        .unwrap();
+        let kinds: Vec<_> = rows.iter().map(|row| row.special_furniture_type).collect();
+        assert_eq!(
+            kinds,
+            [SpecialFurnitureType::Virtual, SpecialFurnitureType::Other]
+        );
     }
 
     #[test]

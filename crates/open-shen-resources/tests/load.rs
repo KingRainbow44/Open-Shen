@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use open_shen_resources::{
     Area, CountRange, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash,
-    QualityType, ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
+    QualityType, ResourcePack, ResourcesConfig, ScenePointKind, SpecialFurnitureType,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -1087,6 +1088,20 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!(
         item.furniture.get(ItemId(369101)).unwrap().stack_limit,
         9999
+    );
+    let virtual_kinds = item
+        .furniture
+        .iter()
+        .filter(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
+        .count();
+    assert_eq!(virtual_kinds, 46);
+    let virtual_furniture = item.furniture.get(ItemId(376102)).unwrap();
+    assert_eq!(
+        (
+            virtual_furniture.special_furniture_type,
+            virtual_furniture.stack_limit
+        ),
+        (SpecialFurnitureType::Virtual, 0)
     );
     assert_eq!(item.reliquary_main_props.len(), 66);
     let hp_percent = item.reliquary_main_props.get(10002).unwrap();
