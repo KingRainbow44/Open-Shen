@@ -16,9 +16,9 @@ use open_shen_proto::game::{
     MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
     SceneWeaponInfo, scene_entity_info,
 };
-use open_shen_types::{DropId, EntityCategory, GadgetId, MonsterId, Uid, Vec3};
+use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
 use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
-use open_shen_world_combat::{MpScale, init_monster_props};
+use open_shen_world_combat::{Life, MpScale, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
@@ -324,13 +324,35 @@ pub fn force_alert(world: &mut World, monster: Entity) {
     }
 }
 
-/// The monster and its weapons, in that order.
+/// Official `onBeforeLeaveScene`: the monster, its weapons, its living summons alive by it.
 pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
     let mut entities = vec![monster];
     if let Some(state) = world.get::<Monster>(monster) {
         entities.extend(&state.weapons);
     }
+    for summon in summons_alive_by(world, monster) {
+        entities.extend(leaving_with(world, summon));
+    }
     entities
+}
+
+/// The monsters `summoner` summoned with `alive_by_owner` that are not dead.
+pub(crate) fn summons_alive_by(world: &World, summoner: Entity) -> Vec<Entity> {
+    let Some(mut summons) = world.try_query::<(Entity, &Summoned)>() else {
+        return Vec::new();
+    };
+    let living = |summon: Entity| {
+        world
+            .get::<Life>(summon)
+            .is_none_or(|life| life.state == LifeState::Alive)
+    };
+    summons
+        .iter(world)
+        .filter(|(summon, link)| {
+            link.summoner == summoner && link.alive_by_owner && living(*summon)
+        })
+        .map(|(summon, _)| summon)
+        .collect()
 }
 
 /// 039's `InfoHooks::entity`: the monster member of appear notifies.
@@ -673,5 +695,40 @@ mod tests {
         assert!(harness.world.get_entity(monster).is_err());
         assert!(harness.world.get_entity(weapon).is_err());
         assert!(harness.log().is_empty());
+    }
+
+    #[test]
+    fn summons_living_by_their_owner_leave_the_scene_with_it() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, \
+               {{ config_id = 2, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 155 }}, \
+               level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        );
+        for (alive_by_owner, stays) in [(true, false), (false, true)] {
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let scene = harness.big_world();
+            let group = harness.load(scene, 7);
+            let (summoner, summon) = (
+                harness.monster(group, 1).unwrap(),
+                harness.monster(group, 2).unwrap(),
+            );
+            let link = Summoned {
+                summoner,
+                alive_by_owner,
+            };
+            harness.world.entity_mut(summon).insert(link);
+
+            open_shen_world_group::spawn::remove_member(
+                &mut harness.world,
+                summoner,
+                RemoveMode::Silent,
+            );
+            harness.settle();
+
+            assert_eq!(harness.world.get_entity(summon).is_ok(), stays);
+        }
     }
 }

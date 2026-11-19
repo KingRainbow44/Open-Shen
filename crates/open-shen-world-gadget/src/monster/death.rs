@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_resources::KillSelfType;
-use open_shen_types::{ConfigId, DropId, EntityId, GroupId, LifeState, MonsterId, Uid, Vec3};
-use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason, Life};
+use open_shen_types::{ConfigId, DropId, EntityId, GroupId, MonsterId, Uid, Vec3};
+use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -17,7 +17,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
 use crate::monster::hate::{engaged_players, in_monster_scene};
-use crate::monster::{Monster, MonsterKind, Summoned, leaving_with};
+use crate::monster::{Monster, MonsterKind, leaving_with, summons_alive_by};
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -184,15 +184,7 @@ fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
 
 /// Official `onDie` step: each living summon alive by its owner goes with `CHANGE_HP_SUB_SUMMON`.
 fn kill_summons(world: &mut World, summoner: Entity) {
-    let mut summoned = world.query::<(Entity, &Summoned, &Life)>();
-    let doomed: Vec<Entity> = summoned
-        .iter(world)
-        .filter(|(_, link, life)| {
-            link.summoner == summoner && link.alive_by_owner && life.state == LifeState::Alive
-        })
-        .map(|(summon, _, _)| summon)
-        .collect();
-    for summon in doomed {
+    for summon in summons_alive_by(world, summoner) {
         open_shen_world_combat::kill(world, summon, HpReason::SubSummon, None);
     }
 }
@@ -226,6 +218,7 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
+    use crate::monster::Summoned;
     use crate::monster::hate::HateList;
     use crate::testing::{GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, WEAPON_HILI};
 
