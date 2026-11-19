@@ -352,6 +352,18 @@ mod tests {
     }
 
     #[test]
+    fn a_full_avatar_without_debt_skips_the_switch() {
+        let (mut stage, id) = switched(Vec::new());
+        let avatar = stage.avatar;
+        open_shen_world_combat::set_hp_ratio(&mut stage.harness.world, avatar, 1.0);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(debt(&stage), 0.0);
+        assert_eq!(stage.hp(avatar), 1000.0);
+    }
+
+    #[test]
     fn a_switch_whose_predicates_fail_heals_normally() {
         let (mut stage, id) = switched(vec![not_self()]);
         let avatar = stage.avatar;
