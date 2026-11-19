@@ -3,16 +3,17 @@
 use open_shen_ecs::prelude::{Entity, PlayerUid, World};
 use open_shen_player_core::basic::props::{PlayerProp, PropOwner, set_prop};
 use open_shen_player_core::item::{ActionReason, check_grant, grant};
-use open_shen_proto::game::{ActionReasonType, GadgetBornType, MonsterBornType};
+use open_shen_proto::game::{ActionReasonType, GadgetBornType, MonsterBornType, VisionType};
 use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
     admin_op,
 };
 use open_shen_types::{GadgetId, ItemCount, MonsterId, Retcode, SceneId, Vec3};
 use open_shen_world_gadget::{
-    GadgetSpawn, Interactable, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
+    GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
 };
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
 
 use super::Commands;
@@ -38,8 +39,8 @@ pub enum ExecError {
     NotSettable(&'static str),
     #[error("op does not run on a game server")]
     WrongServer,
-    /// `error` names an unknown kind or id, or no free entity id.
-    #[error("spawned {spawned} of {count}, then failed: {error}")]
+    /// `spawned` came before the failure and were despawned; `error` names the cause.
+    #[error("spawn {} of {count} failed, none kept: {error}", .spawned + 1)]
     Spawn {
         spawned: u32,
         count: u32,
@@ -103,7 +104,7 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     )])
 }
 
-/// At the player's position, `count` times; a failure leaves the earlier ones standing.
+/// At the player's position, `count` times; a failure despawns the earlier ones.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
     within("count", op.count, SPAWN_COUNT)?;
     if op.kind == SpawnKind::MONSTER {
@@ -117,12 +118,19 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         .get::<PlayerLocation>(player)
         .copied()
         .unwrap_or_default();
-    for spawned in 0..op.count {
-        spawn_one(world, presence.scene, at, op).map_err(|error| ExecError::Spawn {
-            spawned,
-            count: op.count,
-            error,
-        })?;
+    let mut spawned = Vec::new();
+    for index in 0..op.count {
+        match spawn_one(world, presence.scene, at, op) {
+            Ok(entity) => spawned.push(entity),
+            Err(error) => {
+                despawn_all(world, &spawned);
+                return Err(ExecError::Spawn {
+                    spawned: index,
+                    count: op.count,
+                    error,
+                });
+            }
+        }
     }
 
     Ok(vec![format!("spawned {} x {}", op.count, op.id)])
@@ -145,12 +153,29 @@ fn within(
     })
 }
 
+/// Monsters with their weapons.
+fn despawn_all(world: &mut World, spawned: &[Entity]) {
+    let mut leaving = Vec::with_capacity(spawned.len());
+    for &entity in spawned {
+        leaving.push(entity);
+        if let Some(monster) = world.get::<Monster>(entity) {
+            leaving.extend(&monster.weapons);
+        }
+    }
+
+    let miss = VisionContext {
+        kind: VisionType::MISS,
+        param: 0,
+    };
+    despawn_entities(world, &leaving, miss);
+}
+
 fn spawn_one(
     world: &mut World,
     scene: Entity,
     at: PlayerLocation,
     op: &SpawnOp,
-) -> Result<(), String> {
+) -> Result<Entity, String> {
     let spawned = match op.kind {
         SpawnKind::MONSTER => {
             let monster = MonsterSpawn {
@@ -183,9 +208,7 @@ fn spawn_one(
         other => return Err(format!("spawn kind {} is unknown", other.0)),
     };
 
-    spawned
-        .map(drop)
-        .map_err(|error: SpawnError| error.to_string())
+    spawned.map_err(|error: SpawnError| error.to_string())
 }
 
 /// `set_prop` clamps silently, so a value past the bounds is refused here, naming them.
