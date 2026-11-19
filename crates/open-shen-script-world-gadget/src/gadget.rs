@@ -87,7 +87,7 @@ fn change_group_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     Ok(0)
 }
 
-/// `{config_id}`; a dead one-off is success with no spawn, as official `isOneoffGadgetDead`.
+/// `{config_id}`; a dead one-off is 0 with no spawn, a live one -1, as official `createGadget`.
 fn create_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id = ConfigId(required_config_id(&params)?);
     let group = cx.group()?;
@@ -96,9 +96,16 @@ fn create_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
             .oneoff_dead
             .contains_key(&(MemberKind::Gadget, config_id))
     });
-    if !dead {
-        spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
+    if dead {
+        return Ok(0);
     }
+    if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
+        return Err(ScriptError::BadArgument {
+            name: "config_id",
+            message: "already spawned".into(),
+        });
+    }
+    spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
     Ok(0)
 }
 
@@ -271,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn create_gadget_spawns_a_script_gadget_once_and_skips_a_dead_one_off() {
+    fn create_gadget_refuses_a_live_gadget_and_skips_a_dead_one_off() {
         let mut harness = harness(
             "Record(context, ScriptLib.CreateGadget(context, { config_id = 3 }))\n\
              Record(context, ScriptLib.CreateGadget(context, { config_id = 3 }))\n\
@@ -285,7 +292,7 @@ mod tests {
             .oneoff_dead
             .insert((MemberKind::Gadget, ConfigId(4)), 0);
         harness.notify(own);
-        assert_eq!(harness.log(), ["0", "0", "0", "-1", "-1"]);
+        assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1"]);
         assert!(harness.gadget(own, 3).is_some());
         assert!(harness.gadget(own, 4).is_none());
     }
