@@ -104,4 +104,89 @@ mod tests {
         assert_eq!(ItemCount::from(bin.clone()), stack);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
+
+    #[test]
+    fn mail_body_encoding_matches_the_golden_bytes() {
+        let tail = [
+            0x1a, 0x0b, 0x0a, 0x05, 0x08, 0xc9, 0x01, 0x10, 0x05, 0x10, 0x01, 0x18, 0x02, 0x20,
+            0x07, 0x28, 0x02,
+        ];
+        let template = proto::MailTemplate {
+            config_id: 1001,
+            arguments: vec!["a".into()],
+            ..proto::MailTemplate::default()
+        };
+        let text = proto::MailText {
+            title: "t".into(),
+            content: "c".into(),
+            sender: "s".into(),
+            ..proto::MailText::default()
+        };
+        let cases = [
+            (
+                vec![0x0a, 0x06, 0x08, 0xe9, 0x07, 0x12, 0x01, 0x61],
+                proto::mail_body::Content::Template(template),
+            ),
+            (
+                vec![
+                    0x12, 0x09, 0x0a, 0x01, 0x74, 0x12, 0x01, 0x63, 0x1a, 0x01, 0x73,
+                ],
+                proto::mail_body::Content::Text(text),
+            ),
+        ];
+
+        for (head, content) in cases {
+            let bytes = [head, tail.to_vec()].concat();
+            let item = proto::ItemCount {
+                item: 201,
+                count: 5,
+                ..proto::ItemCount::default()
+            };
+            let attachment = proto::MailAttachment {
+                item: Some(item),
+                level: 1,
+                promote_level: 2,
+                ..proto::MailAttachment::default()
+            };
+            let expected = proto::MailBody {
+                content: Some(content),
+                items: vec![attachment],
+                expire_days: 7,
+                importance: proto::MailImportance::STARRED,
+                ..proto::MailBody::default()
+            };
+
+            let bin = proto::MailBody::decode(&bytes).unwrap();
+            assert_eq!(bin, expected);
+            assert_eq!(bin.encode_to_vec(), bytes);
+        }
+    }
+
+    #[test]
+    fn calendar_entry_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x08, 0x01, 0x10, 0x02, 0x18, 0x03, 0x20, 0xe8, 0x07, 0x28, 0xd0, 0x0f, 0x32, 0x06,
+            0x08, 0x04, 0x12, 0x02, 0x05, 0x06, 0x3a, 0x01, 0xaa, 0x40, 0x02,
+        ];
+        let condition = proto::EntryConditionBin {
+            kind: 4,
+            params: vec![5, 6],
+            ..proto::EntryConditionBin::default()
+        };
+        let expected = proto::CalendarEntryBin {
+            kind: 1,
+            id: 2,
+            ref_id: 3,
+            begin_ms: 1000,
+            end_ms: 2000,
+            conditions: vec![condition],
+            payload: vec![0xaa],
+            origin: 2,
+            ..proto::CalendarEntryBin::default()
+        };
+
+        let bin = proto::CalendarEntryBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
 }
