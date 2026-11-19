@@ -11,12 +11,11 @@ use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn_by_config;
 use open_shen_world_group::suite::SuiteState;
-use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
-use crate::gadget::{DIE, Gadget, report_death};
+use crate::gadget::{Gadget, leave_dead, report_death};
 use crate::interact::is_guest;
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -130,7 +129,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
             records.gather_refresh.insert(from.config_id, now);
         }
     }
-    despawn_entities(world, &[gadget], DIE);
+    leave_dead(world, gadget);
     if let Some(from) = from {
         report_death(world, gadget, from, source_eid);
         let evt = ScriptEvent {
@@ -332,6 +331,15 @@ mod tests {
         assert_eq!(gathered.len(), 1);
         assert_eq!((gathered[0].uid, gathered[0].item), (OWNER, FLOWER_ITEM));
         assert_eq!(gathered[0].config_id, ConfigId(1));
+    }
+
+    #[test]
+    fn a_gathered_point_dies_for_its_viewers_before_it_disappears() {
+        let (mut harness, _, flower) = harness(1001);
+        let id = harness.entity_id(flower);
+        harness.sent::<SceneEntityDisappearNotify>();
+        pick(&mut harness, OWNER, flower).unwrap();
+        harness.assert_died_then_left(id);
     }
 
     #[test]

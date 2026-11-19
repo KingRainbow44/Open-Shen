@@ -7,8 +7,8 @@ use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
-use open_shen_proto::Command;
-use open_shen_proto::game::VisionType;
+use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
+use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
     EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
@@ -17,7 +17,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
-    MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -594,6 +594,43 @@ impl Harness {
                 settle(world, registry.routes(), react, SettleLimits::default());
             });
         }
+    }
+
+    /// Asserts `id` died to `OWNER` then left with `VISION_DIE`, nothing between, as official.
+    pub fn assert_died_then_left(&mut self, id: EntityId) {
+        let pushed = self.world.resource_mut::<Outbox>().take();
+        self.unread.extend(pushed);
+        let order: Vec<MessageKind> = self
+            .unread
+            .iter()
+            .map(|entry| entry.packet.kind())
+            .filter(|kind| {
+                [
+                    MessageKind::LifeStateChangeNotify,
+                    MessageKind::SceneEntityDisappearNotify,
+                ]
+                .contains(kind)
+            })
+            .collect();
+        assert_eq!(
+            order,
+            [
+                MessageKind::LifeStateChangeNotify,
+                MessageKind::SceneEntityDisappearNotify
+            ]
+        );
+        let died = LifeStateChangeNotify {
+            entity_id: id.raw(),
+            life_state: LifeState::Dead.code(),
+            ..LifeStateChangeNotify::default()
+        };
+        assert_eq!(
+            self.sent::<LifeStateChangeNotify>(),
+            [(Recipient::Players(vec![OWNER]), died)]
+        );
+        let gone = self.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
     }
 
     pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {

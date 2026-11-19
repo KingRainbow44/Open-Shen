@@ -42,13 +42,16 @@ pipeline.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`.
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,
-  046's spawn and remove builders, `report_death` and the `SceneGadgetInfo` hook.
+  046's spawn and remove builders, `report_death`, `leave_dead` (`LifeStateChangeNotify` dead,
+  then `VISION_DIE`) and the `SceneGadgetInfo` hook.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
     and vanish once out of range.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick, and the respawn timer.
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
+  - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
+  - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
     script watching `ANY_GADGET_DIE` reacts.
   - [ ] **In-game:** pick a plant, wait past `respawn_after` and return to its group; the plant

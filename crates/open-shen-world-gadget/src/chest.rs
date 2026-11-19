@@ -5,12 +5,11 @@ use open_shen_resources::ChestDrops;
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, Uid};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
 use crate::consts::GadgetState;
-use crate::gadget::{DIE, Gadget, GadgetStateComp, Interactable, report_death};
+use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, report_death};
 use crate::interact::{InteractReward, ItemLimit, is_guest};
 use crate::state::{set_state, write_interactable};
 
@@ -128,7 +127,7 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
     };
     emit(world, opened);
-    despawn_entities(world, &[gadget], DIE);
+    leave_dead(world, gadget);
 }
 
 /// A recorded opened chest outranks script and saved state, so a refresh never closes it.
@@ -369,6 +368,17 @@ mod tests {
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.entity_list, [id.raw()]);
         assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn an_opened_chest_dies_for_its_viewers_before_it_disappears() {
+        let (mut harness, _, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        harness.sent::<SceneEntityDisappearNotify>();
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.assert_died_then_left(id);
     }
 
     #[test]
