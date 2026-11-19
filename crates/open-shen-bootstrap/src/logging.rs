@@ -1,6 +1,7 @@
 use std::env::VarError;
 use std::io::{self, IsTerminal};
 
+use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, fmt};
@@ -17,7 +18,8 @@ pub enum LoggingError {
 
 /// Logs to stdout only; a non-empty `RUST_LOG` replaces `level` entirely.
 pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError> {
-    let directives = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
+    let chosen = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
+    let directives = cap_async_nats(chosen);
     let filter = EnvFilter::try_new(&directives)
         .map_err(|error| LoggingError::Filter(directives, error.to_string()))?;
     let registry = tracing_subscriber::registry().with(filter);
@@ -47,6 +49,18 @@ fn directives(rust_log: Result<String, VarError>, level: &str) -> Result<String,
     }
 }
 
+/// Cap async-nats (info per dropped message) at warn but never louder; later directives win.
+fn cap_async_nats(chosen: String) -> String {
+    let hint = EnvFilter::try_new(&chosen)
+        .ok()
+        .and_then(|filter| filter.max_level_hint());
+    if hint.is_some_and(|hint| hint <= LevelFilter::WARN) {
+        return chosen;
+    }
+
+    format!("async_nats=warn,{chosen}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,5 +84,18 @@ mod tests {
         let raw = OsString::from_vec(vec![b'i', b'n', 0xff]);
         let error = directives(Err(VarError::NotUnicode(raw)), "info").unwrap_err();
         assert!(matches!(error, LoggingError::Filter(..)), "{error}");
+    }
+
+    #[test]
+    fn async_nats_is_capped_at_warn_but_never_raised() {
+        for chosen in ["info", "debug,foo=error", "warn,async_nats=debug"] {
+            assert_eq!(
+                cap_async_nats(chosen.into()),
+                format!("async_nats=warn,{chosen}")
+            );
+        }
+        for chosen in ["warn", "error", "off", "error,foo=warn"] {
+            assert_eq!(cap_async_nats(chosen.into()), chosen);
+        }
     }
 }

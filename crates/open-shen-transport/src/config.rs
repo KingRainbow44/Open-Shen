@@ -30,8 +30,33 @@ pub struct BrokerConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum BackendConfig {
-    Hub { hub: HubConfig },
+    #[cfg(feature = "nats")]
+    Nats {
+        nats: NatsConfig,
+    },
+    Hub {
+        hub: HubConfig,
+    },
     InProcess,
+}
+
+/// Debug never prints `token` or a URL's credentials, so a logged config cannot leak them.
+#[cfg(feature = "nats")]
+#[derive(Clone, Deserialize)]
+#[serde(try_from = "NatsToml")]
+pub struct NatsConfig {
+    pub urls: Vec<String>,
+    pub credentials_file: Option<PathBuf>,
+    pub token: Option<String>,
+}
+
+#[cfg(feature = "nats")]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NatsToml {
+    urls: Vec<String>,
+    credentials_file: Option<PathBuf>,
+    token: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -97,6 +122,53 @@ impl fmt::Display for HubAddress {
             Self::Unix(path) => write!(f, "unix:{}", path.display()),
             Self::Tcp(address) => write!(f, "tcp:{address}"),
         }
+    }
+}
+
+#[cfg(feature = "nats")]
+impl TryFrom<NatsToml> for NatsConfig {
+    type Error = &'static str;
+
+    fn try_from(toml: NatsToml) -> Result<Self, Self::Error> {
+        if toml.urls.is_empty() {
+            return Err("broker.nats.urls names no server");
+        }
+        if toml.token.is_some() && toml.credentials_file.is_some() {
+            return Err("broker.nats takes `token` or `credentials_file`, not both");
+        }
+        Ok(Self {
+            urls: toml.urls,
+            credentials_file: toml.credentials_file,
+            token: toml.token,
+        })
+    }
+}
+
+#[cfg(feature = "nats")]
+impl NatsConfig {
+    /// `nats://user:pass@host` and `nats://token@host` print as `nats://<redacted>@host`.
+    pub(crate) fn printable_urls(&self) -> Vec<String> {
+        self.urls.iter().map(|url| redact_userinfo(url)).collect()
+    }
+}
+
+#[cfg(feature = "nats")]
+fn redact_userinfo(url: &str) -> String {
+    let start = url.find("://").map_or(0, |at| at + "://".len());
+    match url[start..].rfind('@') {
+        Some(at) => format!("{}<redacted>{}", &url[..start], &url[start + at..]),
+        None => url.to_owned(),
+    }
+}
+
+#[cfg(feature = "nats")]
+impl fmt::Debug for NatsConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("NatsConfig")
+            .field("urls", &self.printable_urls())
+            .field("credentials_file", &self.credentials_file)
+            .field("token", &self.token.as_ref().map(|_| "<redacted>"))
+            .finish()
     }
 }
 
@@ -178,6 +250,97 @@ mod tests {
 
         let in_process = parse("[broker]\nkind = \"in_process\"\n");
         assert!(matches!(in_process.backend, BackendConfig::InProcess));
+
+        #[cfg(feature = "nats")]
+        {
+            let nats = parse(
+                r#"
+                [broker]
+                kind = "nats"
+
+                [broker.nats]
+                urls = ["nats://nats:4222", "nats://backup:4222"]
+                token = "s3cret"
+                "#,
+            );
+            let BackendConfig::Nats { nats } = nats.backend else {
+                panic!("expected the nats backend");
+            };
+            assert_eq!(nats.urls, ["nats://nats:4222", "nats://backup:4222"]);
+            assert_eq!(nats.token.as_deref(), Some("s3cret"));
+            assert_eq!(nats.credentials_file, None);
+        }
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_token_and_credentials_file_together_are_refused_at_load() {
+        let text = r#"
+            [broker]
+            kind = "nats"
+
+            [broker.nats]
+            urls = ["nats://nats:4222"]
+            token = "s3cret"
+            credentials_file = "/run/secrets/nats.creds"
+            "#;
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_without_a_url_is_refused_at_load() {
+        let text = "[broker]\nkind = \"nats\"\n[broker.nats]\nurls = []\n";
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn a_misspelled_nats_key_is_refused_at_load() {
+        let text = r#"
+            [broker]
+            kind = "nats"
+
+            [broker.nats]
+            urls = ["nats://nats:4222"]
+            tokn = "s3cret"
+            "#;
+
+        let refused = toml::from_str::<Root>(text);
+
+        assert!(refused.is_err());
+    }
+
+    #[cfg(feature = "nats")]
+    #[test]
+    fn nats_config_debug_never_prints_a_credential() {
+        let config = parse(
+            r#"
+            [broker]
+            kind = "nats"
+
+            [broker.nats]
+            urls = ["nats://nats:4222", "nats://u:s3cret@backup:4222", "t0ken@spare:4222"]
+            token = "s3cret"
+            "#,
+        );
+
+        let printed = format!("{config:?}");
+
+        assert!(printed.contains("nats://nats:4222"), "{printed}");
+        assert!(
+            printed.contains("nats://<redacted>@backup:4222"),
+            "{printed}"
+        );
+        assert!(printed.contains("<redacted>@spare:4222"), "{printed}");
+        assert!(!printed.contains("s3cret"), "{printed}");
+        assert!(!printed.contains("t0ken"), "{printed}");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Index of `open-shen-transport/`
 
 The message broker: server identities, the subject grammar, the envelope header, typed routes,
-the `Broker` handle and its hub and in-process backends.
+the `Broker` handle and its NATS, hub and in-process backends.
 
 ## Notes
 
@@ -42,8 +42,8 @@ the `Broker` handle and its hub and in-process backends.
   (`mod.rs`); `AdminRouter::run` (locate, the `NotHere` retry, the names-only check for a custom
   op, one audit row per op) and `AdminRouter::audit` (`router.rs`).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
-  `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
-  in-process backend.
+  `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
+  broker-level behaviour tests on the in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
@@ -52,8 +52,9 @@ the `Broker` handle and its hub and in-process backends.
   `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
-- `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`
-  forms) and their defaults; the 10 MiB payload cap.
+- `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
+  and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
+  the 10 MiB payload cap.
 - `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
   `Context` and its `rpc` span, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
 - `src/error.rs`: `BrokerError` and `BackendError`, and the mapping between them.
@@ -72,6 +73,11 @@ the `Broker` handle and its hub and in-process backends.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `REGION`) and the
   `partitions` endpoint a multi registers, written by `endpoint` and read by `from_servers`.
+- `src/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats` connect,
+  event log, publish and request error mapping, a `close` that waits for the connection to close;
+  S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
+  - [ ] **In-game:** start the Compose stack with `broker.kind = "nats"`, log in with a fresh
+    account; the loading screen clears and the avatar spawns.
 - `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
@@ -89,7 +95,8 @@ the `Broker` handle and its hub and in-process backends.
 - `src/typed.rs`: `Rpc`, `InstanceRpc`, `KindRpc`, `PartitionRpc`, `Topic`, `InstanceTopic`,
   `PartitionTopic` (subject constants bound to message types) and the `Route` and `TopicRoute`
   they resolve to.
-- `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends.
+- `tests/conformance.rs`: Delivery rules S1 to S11 against the in-process and hub backends, S1 to
+  S10 against NATS when `OPEN_SHEN_TEST_NATS_URL` is set.
 - `tests/fixtures/`: Test-only RSA-2048 keys from `openssl genpkey`, `keys/` and `other-keys/`, each
   a `server.pem` and a `client/2.pem` (`openssl rsa -traditional`).
 - `tests/tunnel_end_to_end.rs`: Session messages over memory, TCP with TLS (by IP and by an

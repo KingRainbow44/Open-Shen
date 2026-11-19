@@ -61,6 +61,18 @@ pub enum BackendError {
     Closed,
     #[error("hub: {0}")]
     Hub(#[from] HubError),
+    #[cfg(feature = "nats")]
+    #[error("nats publish: {0}")]
+    NatsPublish(#[from] async_nats::PublishError),
+    #[cfg(feature = "nats")]
+    #[error("nats subscribe: {0}")]
+    NatsSubscribe(#[from] async_nats::SubscribeError),
+    #[cfg(feature = "nats")]
+    #[error("nats request: {0}")]
+    NatsRequest(async_nats::RequestError),
+    #[cfg(feature = "nats")]
+    #[error("nats connect: {0}")]
+    NatsConnect(#[from] async_nats::ConnectError),
 }
 
 impl BackendError {

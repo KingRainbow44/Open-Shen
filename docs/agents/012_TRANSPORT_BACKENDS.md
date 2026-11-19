@@ -186,6 +186,8 @@ Its own `Drop` unsubscribes (read in `async-nats` 0.52.0 `src/lib.rs`, `impl Dro
 #[derive(Clone)]
 pub(crate) struct NatsBackend {
     client: async_nats::Client,
+    closed: tokio::sync::watch::Receiver<bool>,
+    close_limit: Duration,
 }
 
 impl NatsBackend {
@@ -207,7 +209,8 @@ Connection, using only APIs read in the 0.52.0 source:
   `connect_timeout_ms`, then fails with `BrokerError::Connect`.
 - `log_event`: `Connected` at `info!`, `Disconnected` and `LameDuckMode` at `warn!`,
   `SlowConsumer(sid)` at `warn!` behind the power-of-two throttle, `ServerError` and
-  `ClientError` at `warn!`, `Closed` and `Draining` at `debug!`.
+  `ClientError` at `warn!`, `Closed` and `Draining` at `debug!`; `Closed` also sets the `closed`
+  watch that `close` waits on.
 - Cargo: `async-nats = { version = "0.52.0", default-features = false, features = ["ring", "nuid",
   "nkeys"] }`. JetStream, KV, object store, websockets and service are not used. The first task
   confirms this feature set compiles and that no-responders still works without the `server_2_*`
@@ -225,10 +228,12 @@ Mapping:
 | `request` | `client.send_request(subject, Request::new().payload(p).timeout(Some(t)))` |
 | `reply` | `client.publish(reply_subject, payload)` |
 | `max_payload` | `client.max_payload()` |
-| `close` | `client.drain()` |
+| `close` | `client.drain()`, then wait for `Event::Closed`, at most `request_timeout_ms` |
 
 Request errors map by `RequestError::kind()`: `NoResponders` to `NoResponders`, `TimedOut` to
-`Timeout`, `MaxPayloadExceeded` to `PayloadTooLarge`, the rest to `NatsRequest`. No-responders is
+`Timeout`, `MaxPayloadExceeded` to `PayloadTooLarge`, the rest to `NatsRequest`. Publish and
+reply errors map `MaxPayloadExceeded` to `PayloadTooLarge` too (a reconnect can lower the server's
+limit after `Backend::check_size` passed), the rest to `NatsPublish`. No-responders is
 reported by the NATS server as a 503 status reply, so the server must be 2.2 or newer;
 `038_COMPOSE_DEPLOY` pins a 2.10 or newer image (agent).
 
@@ -612,6 +617,9 @@ Recorded through the `metrics` facade and exported by the bootstrap's `/metrics`
 | `hub_connections` | gauge | none | live connections on a serving hub |
 | `hub_auth_failures_total` | counter | none | `HELLO`s refused with `Unauthorized` |
 
+NATS drops and reconnects are counted best-effort: async-nats hands events over a 128-slot channel
+with `try_send`, so a storm of `SlowConsumer` events can lose some, and a `Connected` with them.
+
 ### Conformance suite
 
 `crates/open-shen-transport/tests/conformance.rs` runs one async test function per rule S1 to
@@ -721,7 +729,7 @@ In-game checks, recorded on the `nats.rs` and `in_process.rs` entries of
 
 ## Tasks
 
-- [ ] Add `async-nats`, `tokio-util`, `futures-util` to workspace dependencies in sorted position;
+- [x] Add `async-nats`, `tokio-util`, `futures-util` to workspace dependencies in sorted position;
   confirm the reduced `async-nats` feature set compiles, or fall back to its defaults.
 - [x] `config.rs`: TOML tests first, then `BrokerConfig`, `BackendConfig`, `HubAddress`.
 - [x] `router.rs`: router tests with `todo!()` bodies, watch them fail, implement.
@@ -736,13 +744,13 @@ In-game checks, recorded on the `nats.rs` and `in_process.rs` entries of
 - [x] `hub/server.rs`: server tests, then `serve_hub`.
 - [x] `hub/client.rs`: reconnect tests on paused time, then the client; add the hub factory to the
   conformance suite.
-- [ ] `nats.rs` behind the `nats` feature; add the NATS factory gated on
+- [x] `nats.rs` behind the `nats` feature; add the NATS factory gated on
   `OPEN_SHEN_TEST_NATS_URL`; run the suite once against a local NATS server and note the result
   in the progress log.
-- [ ] Record the in-game checks above in `crates/open-shen-transport/src/INDEX.md` and
+- [x] Record the in-game checks above in `crates/open-shen-transport/src/INDEX.md` and
   `crates/open-shen-transport/src/hub/INDEX.md`.
 - [x] Metrics above, recorded where the drops, reconnects and refusals happen.
-- [ ] Run the full gate from `rust.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
@@ -831,3 +839,54 @@ None.
 - [11-18-2026] (19:51:45) From 011: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0
   with `HubError::ZeroIncarnation` and retries, before checking the proof;
   `client_refuses_a_hello_ok_whose_hub_incarnation_is_zero` was seen failing first.
+- [11-19-2026] (16:19:36) M6 slice: the NATS backend. Built `nats.rs` (`NatsBackend`, its event
+  log and the request error mapping), the `nats` Cargo feature (on by default), `async-nats` 0.52.0
+  and `futures-util` in the workspace (`tokio-util` was already there), the `Nats` variants of
+  `BackendConfig`, `BackendError`, `RawSubscription` and `Backend`, `NatsConfig`, the `nats`
+  metrics label and the NATS conformance factory. The config and error mapping tests and the
+  NATS rules were seen failing on `todo!()` first; `a_misspelled_nats_key_is_refused_at_load`
+  passed from the start, since `deny_unknown_fields` came with the stub's struct.
+  - The reduced `async-nats` feature set (`ring`, `nuid`, `nkeys`) compiles, and no-responders
+    works without the `server_2_*` features (S6 green).
+  - Run against `nats:2.15` (server 2.15.3) in Docker with `OPEN_SHEN_TEST_NATS_URL`: S1 to S10
+    in `conformance.rs` and S11 in `nats.rs` all green, then 60 more runs of the NATS rules, four
+    processes at a time on one server, all green.
+  - Deviations:
+    - `NatsBackend::connect` returns `BrokerError`, like `HubClient::connect`; a credentials file
+      that fails to load is `BrokerError::Connect`, since `BackendError` has no io variant.
+    - `NatsConfig` refuses at load an empty `urls`, `token` together with `credentials_file`, and
+      unknown keys; its `Debug` prints `token`, and the user info of each URL, as `<redacted>`.
+    - `RawSubscription` is `Nats(Subscriber)` or `Channel(ChannelSubscription)`. A NATS message
+      whose subject does not parse as a `Subject` is skipped with a `warn!`.
+    - S11 on NATS is `s11_subscriptions_survive_a_reconnect` in `nats.rs`, which forces a
+      reconnect with `Client::force_reconnect`; `conformance.rs` sees only the public API and
+      cannot restart the server. The NATS rules there run in real time, each harness in a region
+      of its own so parallel rules on one server never cross.
+    - The rules follow each `subscribe` and `serve` with a request to an unserved subject
+      (`settle`): NATS and the hub return from subscribe before the server holds the
+      subscription, so another connection's publish could overtake it. Seen as flakes of S2, S3
+      and S8 on NATS before it.
+    - `close` is `drain`, then a wait for `Event::Closed` bounded by `request_timeout_ms`, since
+      the library sends that event with `try_send` and a drain stalls while it reconnects. A
+      connect that times out leaves the library's own retry task running; the bootstrap exits on
+      that error.
+    - A NATS request that gets no reply (a stuck responder, a request a full service subscription
+      dropped, a `Responder` dropped unanswered) leaves one entry in async-nats's shared reply
+      inbox for the life of the connection; the library removes an entry only when its reply
+      arrives. The hub's `ClientCore` removes its pending entry on every exit. A per-request
+      inbox would close this at a SUB and UNSUB per request; not built.
+    - The bootstrap's standalone check refuses only `in_process`, so a `nats` config passes it.
+  - Not built: the facade's `nats` feature (022 lists `nats = ["open-shen-transport/nats"]` in
+    `full`). Every binary already gets NATS through the workspace dependency's default features;
+    turning it off is 022's.
+  - Gate passed on the whole workspace (`fmt --check`, `clippy -D warnings`, `test` with the 7.2
+    pack and the NATS server), and `clippy -D warnings` on this crate without default features.
+- [11-19-2026] (16:40:18) NATS review fixes: `close` waits for `Event::Closed` up to
+  `request_timeout_ms` (`close_sends_what_was_published_before_it`, run against `nats:2.15`, was
+  seen failing first); publish and reply map the library's `MaxPayloadExceeded` to
+  `PayloadTooLarge`; printed URLs hide their credentials; the bootstrap's log filter starts with
+  `async_nats=warn`; the reply inbox leak and the best-effort NATS event counts are recorded above.
+- [11-19-2026] (16:51:31) Second review fixes: the `async_nats=warn` cap is left off a filter
+  already at `warn` or quieter; `close_sends_what_was_published_before_it` also fails when `close`
+  sits out its limit (seen failing with the `Closed` watch disconnected); the best-effort note sits
+  below the Metrics table.

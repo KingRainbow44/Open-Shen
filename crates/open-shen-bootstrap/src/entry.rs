@@ -143,12 +143,12 @@ fn configure(
 /// Only the all-in-one owns an `InProcessBus`, so a lone server can never connect to one.
 fn standalone_broker(common: &CommonConfig) -> Result<(), ConfigError> {
     match common.broker.backend {
-        BackendConfig::Hub { .. } => Ok(()),
         BackendConfig::InProcess => Err(ConfigError::Invalid {
             path: "broker".into(),
             key: "kind",
             detail: "`in_process` runs only inside the all-in-one".into(),
         }),
+        _ => Ok(()),
     }
 }
 

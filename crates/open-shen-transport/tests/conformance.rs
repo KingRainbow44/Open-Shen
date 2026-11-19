@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 const NEWS: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.news");
 const OTHER: Topic<Envelope> = Topic::new(ServiceKind::Game, "test.other");
 const ECHO: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.echo");
+const UNSERVED: Rpc<Envelope, Envelope> = Rpc::new(ServiceKind::Game, "test.unserved");
 
 /// S8's per-subscription buffer.
 const CAPACITY: usize = 4;
@@ -24,6 +25,8 @@ const CAPACITY: usize = 4;
 const QUIET: Duration = Duration::from_millis(50);
 /// A lost message fails the rule after this long instead of hanging the suite.
 const WAIT: Duration = Duration::from_secs(5);
+/// Set to a server such as `nats://127.0.0.1:4222` to run the NATS rules.
+const NATS_URL: &str = "OPEN_SHEN_TEST_NATS_URL";
 
 enum Harness {
     InProcess(InProcessBus),
@@ -31,6 +34,11 @@ enum Harness {
         config: BrokerConfig,
         path: PathBuf,
         handle: Mutex<Option<HubHandle>>,
+    },
+    /// Every harness on one shared server gets its own region, so parallel rules never cross.
+    Nats {
+        config: BrokerConfig,
+        region: Region,
     },
 }
 
@@ -59,6 +67,25 @@ impl Harness {
             path,
             handle,
         }
+    }
+
+    /// `None`, after a skip line, when `OPEN_SHEN_TEST_NATS_URL` is unset.
+    fn nats() -> Option<Self> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let Ok(url) = std::env::var(NATS_URL) else {
+            eprintln!("skipped: {NATS_URL} is not set");
+            return None;
+        };
+        let text =
+            format!("kind = \"nats\"\nconnect_timeout_ms = 5000\n[nats]\nurls = [\"{url}\"]");
+        let config = toml::from_str(&text).unwrap();
+        let region = format!(
+            "conformance_{}_{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let region = Region::new(&region).unwrap();
+        Some(Self::Nats { config, region })
     }
 
     async fn serve(config: &BrokerConfig) -> HubHandle {
@@ -96,14 +123,17 @@ impl Harness {
     async fn broker_with(&self, capacity: usize) -> Broker {
         static NEXT_ID: AtomicU32 = AtomicU32::new(1);
         let id = ServerId::new(NEXT_ID.fetch_add(1, Ordering::Relaxed)).unwrap();
-        let scope = Scope::Region(Region::new("dev").unwrap());
-        let identity = Identity::new(scope, ServiceKind::Game, id).unwrap();
+        let region = match self {
+            Self::Nats { region, .. } => region.clone(),
+            _ => Region::new("dev").unwrap(),
+        };
+        let identity = Identity::new(Scope::Region(region), ServiceKind::Game, id).unwrap();
         match self {
             Self::InProcess(bus) => {
                 let config = toml::from_str("kind = \"in_process\"").unwrap();
                 Broker::in_process(bus, identity, &with_capacity(config, capacity))
             }
-            Self::Hub { config, .. } => {
+            Self::Hub { config, .. } | Self::Nats { config, .. } => {
                 let config = with_capacity(config.clone(), capacity);
                 Broker::connect(&config, identity).await.unwrap()
             }
@@ -132,10 +162,18 @@ async fn publish(broker: &Broker, topic: &Topic<Envelope>, uid: u32) {
 }
 
 async fn subscribe(broker: &Broker, delivery: Delivery) -> Subscription<Envelope> {
-    broker
-        .subscribe(&broker.topic(&NEWS), delivery)
-        .await
-        .unwrap()
+    let subscription = broker.subscribe(&broker.topic(&NEWS), delivery).await;
+    settle(broker).await;
+    subscription.unwrap()
+}
+
+/// A round trip, so another connection's publish cannot overtake this subscribe.
+async fn settle(broker: &Broker) {
+    let route = broker.route(&UNSERVED);
+    let result = broker
+        .request(&route, &numbered(0), &Context::default())
+        .await;
+    assert!(matches!(result, Err(BrokerError::NoResponders { .. })));
 }
 
 async fn next_uid(subscription: &mut Subscription<Envelope>) -> u32 {
@@ -242,6 +280,7 @@ async fn s5(harness: Harness) {
             .serve(&server.route(&ECHO), Delivery::Fanout)
             .await
             .unwrap();
+        settle(&server).await;
         handlers.push(tokio::spawn(async move {
             let _server = server;
             while let Some(request) = service.next().await {
@@ -292,6 +331,7 @@ async fn s7(harness: Harness, timeout: Duration) {
         .serve(&server.route(&ECHO), Delivery::Fanout)
         .await
         .unwrap();
+    settle(&server).await;
     let silent = tokio::spawn(async move {
         let mut held = Vec::new();
         while let Some(request) = service.next().await {
@@ -486,5 +526,90 @@ mod hub {
     #[tokio::test(start_paused = true)]
     async fn s11_subscriptions_survive_a_reconnect() {
         s11(Harness::hub().await).await;
+    }
+}
+
+/// Real time: a paused clock would jump while the runtime waits on the server's socket.
+mod nats {
+    use super::*;
+
+    #[tokio::test]
+    async fn s1_publish_without_subscribers_succeeds() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s1(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s2_every_fanout_subscription_receives_one_copy() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s2(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s3_each_queue_group_gives_one_copy_to_one_member() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s3(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s4_one_brokers_messages_arrive_in_publish_order() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s4(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s5_request_resolves_with_the_first_reply() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s5(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s6_request_without_a_subscription_fails_with_no_responders() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s6(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s7_request_to_a_silent_responder_times_out() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s7(harness, Duration::from_millis(200)).await;
+    }
+
+    #[tokio::test]
+    async fn s8_full_subscription_drops_for_that_subscription_only() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s8(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s9_payload_over_the_limit_fails_at_the_sender() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s9(harness).await;
+    }
+
+    #[tokio::test]
+    async fn s10_broker_receives_its_own_publications() {
+        let Some(harness) = Harness::nats() else {
+            return;
+        };
+        s10(harness).await;
     }
 }

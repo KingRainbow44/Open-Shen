@@ -6,6 +6,8 @@ use crate::subject::Subject;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BackendKind {
+    #[cfg(feature = "nats")]
+    Nats,
     Hub,
     InProcess,
 }
@@ -13,6 +15,8 @@ pub(crate) enum BackendKind {
 impl BackendKind {
     const fn label(self) -> &'static str {
         match self {
+            #[cfg(feature = "nats")]
+            Self::Nats => "nats",
             Self::Hub => "hub",
             Self::InProcess => "in_process",
         }

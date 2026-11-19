@@ -20,6 +20,8 @@ use crate::identity::{Identity, Scope, ServerId};
 use crate::in_process::{InProcessBus, InProcessClient};
 use crate::incoming::{FailStatus, Service, Subscription};
 use crate::metrics::{self, FailureReason};
+#[cfg(feature = "nats")]
+use crate::nats::{self, NatsBackend};
 use crate::router::Sid;
 use crate::subject::{Delivery, ReplyTo, Subject};
 use crate::typed::{
@@ -36,18 +38,31 @@ pub struct Broker {
 /// An enum, not a trait: the set is closed, and `async fn` in a trait is not dyn-compatible.
 #[derive(Clone)]
 pub(crate) enum Backend {
+    #[cfg(feature = "nats")]
+    Nats(NatsBackend),
     Hub(HubClient),
     InProcess(InProcessClient),
 }
 
-pub(crate) struct RawSubscription {
+pub(crate) enum RawSubscription {
+    /// The subscriber's own Drop unsubscribes, so NATS needs no guard.
+    #[cfg(feature = "nats")]
+    Nats(async_nats::Subscriber),
+    Channel(ChannelSubscription),
+}
+
+pub(crate) struct ChannelSubscription {
     receiver: mpsc::Receiver<RawMessage>,
     _guard: UnsubscribeGuard,
 }
 
 impl RawSubscription {
     pub(crate) async fn next(&mut self) -> Option<RawMessage> {
-        self.receiver.recv().await
+        match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(subscriber) => nats::next_message(subscriber).await,
+            Self::Channel(channel) => channel.receiver.recv().await,
+        }
     }
 }
 
@@ -60,6 +75,8 @@ struct UnsubscribeGuard {
 impl Drop for UnsubscribeGuard {
     fn drop(&mut self) {
         match &self.backend {
+            #[cfg(feature = "nats")]
+            Backend::Nats(_) => {}
             Backend::Hub(client) => client.unsubscribe(self.sid),
             Backend::InProcess(client) => client.unsubscribe(self.sid),
         }
@@ -69,6 +86,8 @@ impl Drop for UnsubscribeGuard {
 impl Backend {
     async fn publish(&self, subject: &Subject, payload: Bytes) -> Result<(), BackendError> {
         match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(client) => client.publish(subject, payload).await,
             Self::Hub(client) => client.publish(subject, payload).await,
             Self::InProcess(client) => client.publish(subject, payload),
         }
@@ -81,6 +100,8 @@ impl Backend {
         timeout: Duration,
     ) -> Result<Bytes, BackendError> {
         match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(client) => client.request(subject, payload, timeout).await,
             Self::Hub(client) => client.request(subject, payload, timeout).await,
             Self::InProcess(client) => client.request(subject, payload, timeout).await,
         }
@@ -92,6 +113,11 @@ impl Backend {
         delivery: &Delivery,
     ) -> Result<RawSubscription, BackendError> {
         let (sid, receiver) = match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(client) => {
+                let subscriber = client.subscribe(subject, delivery).await?;
+                return Ok(RawSubscription::Nats(subscriber));
+            }
             Self::Hub(client) => client.subscribe(subject, delivery).await?,
             Self::InProcess(client) => client.subscribe(subject, delivery)?,
         };
@@ -99,11 +125,16 @@ impl Backend {
             backend: self.clone(),
             sid,
         };
-        Ok(RawSubscription { receiver, _guard })
+        Ok(RawSubscription::Channel(ChannelSubscription {
+            receiver,
+            _guard,
+        }))
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
         match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(client) => client.reply(to, payload).await,
             Self::Hub(client) => client.reply(to, payload).await,
             Self::InProcess(client) => client.reply(to, payload),
         }
@@ -111,6 +142,8 @@ impl Backend {
 
     pub(crate) fn max_payload(&self) -> usize {
         match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(client) => client.max_payload(),
             Self::Hub(client) => client.max_payload(),
             Self::InProcess(client) => client.max_payload(),
         }
@@ -118,6 +151,8 @@ impl Backend {
 
     async fn close(&self) {
         match self {
+            #[cfg(feature = "nats")]
+            Self::Nats(client) => client.close().await,
             Self::Hub(client) => client.close().await,
             Self::InProcess(client) => client.close(),
         }
@@ -139,15 +174,21 @@ impl Backend {
 }
 
 impl Broker {
-    /// Waits for the first hub connection, up to `connect_timeout_ms`.
+    /// Waits for the first hub or NATS connection, up to `connect_timeout_ms`.
     pub async fn connect(config: &BrokerConfig, identity: Identity) -> Result<Self, BrokerError> {
-        let BackendConfig::Hub { hub } = &config.backend else {
-            return Err(BrokerError::InProcessNeedsBus);
-        };
         process_start();
-        let client = HubClient::connect(hub, config, &identity).await?;
+        let backend = match &config.backend {
+            #[cfg(feature = "nats")]
+            BackendConfig::Nats { nats } => {
+                Backend::Nats(NatsBackend::connect(nats, config, &identity).await?)
+            }
+            BackendConfig::Hub { hub } => {
+                Backend::Hub(HubClient::connect(hub, config, &identity).await?)
+            }
+            BackendConfig::InProcess => return Err(BrokerError::InProcessNeedsBus),
+        };
         Ok(Self {
-            backend: Backend::Hub(client),
+            backend,
             identity: Arc::new(identity),
             request_timeout: Duration::from_millis(config.request_timeout_ms),
         })
@@ -176,7 +217,7 @@ impl Broker {
     pub(crate) fn in_process_bus(&self) -> Option<&InProcessBus> {
         match &self.backend {
             Backend::InProcess(client) => Some(client.bus()),
-            Backend::Hub(_) => None,
+            _ => None,
         }
     }
 
@@ -353,6 +394,11 @@ fn failure_reason(error: &BackendError) -> Option<FailureReason> {
         BackendError::Timeout => Some(FailureReason::Timeout),
         BackendError::PayloadTooLarge { .. } => Some(FailureReason::TooLarge),
         BackendError::Closed | BackendError::Hub(_) => None,
+        #[cfg(feature = "nats")]
+        BackendError::NatsPublish(_)
+        | BackendError::NatsSubscribe(_)
+        | BackendError::NatsRequest(_)
+        | BackendError::NatsConnect(_) => None,
     }
 }
 
