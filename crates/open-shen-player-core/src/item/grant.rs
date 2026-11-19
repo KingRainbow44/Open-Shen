@@ -91,6 +91,63 @@ pub fn grant(
     report
 }
 
+/// Official `addItemBatchWithStackLimit`: each material or furniture line is cut to its stack room.
+pub fn grant_with_stack_limit(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> GrantReport {
+    let data = world.resource::<GameData>().0.clone();
+    let mut kept = Vec::with_capacity(items.len());
+    let mut dropped = Vec::new();
+    for &line in items {
+        let Some(limit) = clipped_stack_limit(&data, line.item) else {
+            kept.push(line);
+            continue;
+        };
+        let held = count(world, player, line.item);
+        if held.saturating_add(line.count) <= limit {
+            kept.push(line);
+            continue;
+        }
+
+        let room = limit.saturating_sub(held);
+        debug!(
+            "item {} clipped from {} to {room} at its stack limit",
+            line.item, line.count
+        );
+        dropped.push(ItemCount {
+            item: line.item,
+            count: line.count - room,
+        });
+        if room > 0 {
+            kept.push(ItemCount {
+                item: line.item,
+                count: room,
+            });
+        }
+    }
+
+    let mut report = if kept.is_empty() {
+        GrantReport::default()
+    } else {
+        grant(world, player, &kept, reason)
+    };
+    report.lost.extend(dropped);
+    report
+}
+
+/// Official clips a furniture row at any limit, 0 included, and a material only at a nonzero one.
+fn clipped_stack_limit(data: &ResourcePack, item: ItemId) -> Option<u32> {
+    let tables = data.item();
+    if let Some(material) = tables.materials.get(item) {
+        let clips = material.item_type == ItemType::Material && material.stack_limit > 0;
+        return clips.then_some(material.stack_limit);
+    }
+    tables.furniture.get(item).map(|row| row.stack_limit)
+}
+
 /// Past every bag limit, as official `forceAddEquipByAddAvatar`: store change at once, no hint.
 pub fn grant_equipment(
     world: &mut World,
@@ -1134,6 +1191,53 @@ mod tests {
         assert_eq!((core(first).level, core(first).exp), (2, 5));
         assert_eq!((core(second).level, core(second).exp), (2, 5));
         assert_eq!((core(benched).level, core(benched).exp), (1, 0));
+    }
+
+    #[test]
+    fn grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(ORE, 99_990), (SINGLE, 1)]);
+        let player = harness.player;
+        let list = [
+            (ORE, 20),
+            (SINGLE, 2),
+            (CHAIR, 5),
+            (VIRTUAL_CHAIR, 1),
+            (MORA, 10),
+        ];
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+
+        let report = grant_with_stack_limit(&mut harness.world, player, &items(&list), reason);
+
+        let granted: Vec<(ItemId, u32)> = report
+            .obtained
+            .iter()
+            .map(|item| (item.item_id, item.count))
+            .collect();
+        assert_eq!(granted, [(ORE, 9), (MORA, 10), (CHAIR, 2)]);
+        let lost = [(ORE, 11), (SINGLE, 2), (CHAIR, 3), (VIRTUAL_CHAIR, 1)];
+        assert_eq!(report.lost, items(&lost));
+        assert_eq!(count(&harness.world, player, ORE), 99_999);
+        assert_eq!(count(&harness.world, player, SINGLE), 1);
+        assert_eq!(count(&harness.world, player, CHAIR), 2);
+    }
+
+    #[test]
+    fn grant_with_stack_limit_grants_nothing_when_every_line_is_full() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(SINGLE, 1)]);
+        harness.settle();
+        harness.sent();
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+
+        let batch = items(&[(SINGLE, 1)]);
+        let report = grant_with_stack_limit(&mut harness.world, player, &batch, reason);
+
+        assert!(report.obtained.is_empty());
+        assert_eq!(report.lost, batch);
+        harness.settle();
+        assert!(store_changes(&mut harness).is_empty());
     }
 
     #[test]
