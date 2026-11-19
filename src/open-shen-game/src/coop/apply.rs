@@ -167,7 +167,7 @@ fn on_apply_result(
     rsp(Retcode::SUCC)
 }
 
-/// Dropped after `apply_ttl` with a refusal, so the guest learns the host's prompt ran out.
+/// Dropped after `apply_ttl` with a refusal; on the world root, so a host's leave can't strand it.
 fn pending_expired(world: &mut World, fired: Fired) {
     let Ok(applicant) = u32::try_from(fired.payload).map(Uid) else {
         return;
@@ -181,15 +181,17 @@ fn pending_expired(world: &mut World, fired: Fired) {
         return;
     };
     world.resource_mut::<ApplyBook>().0.remove(&applicant);
-    let host = world.get::<open_shen_ecs::prelude::PlayerUid>(fired.owner);
-    let host = host.map_or(0, |uid| uid.0.0);
+    let host = world.resource::<WorldState>().owner;
     debug!("apply of {applicant} to {host} ran out unanswered");
+    let player = world.resource::<PlayerIndex>().get(host);
     let refused = MpApplyResultNotify {
         kind: pending.kind,
         applicant_uid: applicant.0,
-        target_uid: host,
+        target_uid: host.0,
         reason: reason_code(Reason::SYSTEM_JUDGE),
-        target_nickname: nickname(world, fired.owner),
+        target_nickname: player
+            .map(|player| nickname(world, player))
+            .unwrap_or_default(),
         ..MpApplyResultNotify::default()
     };
     publish_later(world, pending.reply_game, refused);
@@ -233,16 +235,16 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
     }
 
     let times = times(world);
-    match (host_judges(world, host, now), player) {
-        (Judgement::Refuse(reason), _) => refused(reason, name),
-        (Judgement::Accept, _) => {
+    match host_judges(world, host, now) {
+        Judgement::Refuse(reason) => refused(reason, name),
+        Judgement::Accept => {
             let until = now.saturating_add(times.enter_ttl);
             world
                 .get_resource_or_init::<AllowedGuests>()
                 .allow(applicant, until);
             answered(ApplyOutcome::ACCEPTED)
         }
-        (Judgement::AskHost, Some(player)) => {
+        Judgement::AskHost => {
             let Some(notify) = req.notify.as_ref().and_then(payload) else {
                 return refused(Reason::SYSTEM_JUDGE, name);
             };
@@ -255,9 +257,10 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
                 .get_resource_or_init::<ApplyBook>()
                 .0
                 .insert(applicant, pending);
+            let root = world.resource::<WorldState>().root;
             after(
                 world,
-                player,
+                root,
                 times.apply_ttl,
                 u64::from(applicant.0),
                 pending_expired,
@@ -265,7 +268,6 @@ fn judge_apply(world: &mut World, req: MpApplyReq, reply_game: ServerId) -> MpAp
             send_packet(world, host, notify);
             answered(ApplyOutcome::QUEUED)
         }
-        (Judgement::AskHost, None) => refused(Reason::PLAYER_NOT_IN_PLAYER_WORLD, name),
     }
 }
 
@@ -583,6 +585,31 @@ mod tests {
     fn allowed(world: &World) -> usize {
         let allowed = world.get_resource::<AllowedGuests>();
         allowed.map_or(0, |allowed| allowed.reserved(NOW))
+    }
+
+    #[test]
+    fn a_pending_apply_expires_after_its_host_left() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+        let notify = PlayerApplyEnterMpNotify::default().into();
+        let req = MpApplyReq {
+            kind: ApplyKind::WORLD,
+            applicant_uid: APPLICANT.0,
+            target_uid: HOST.0,
+            notify: Some(GamePayload::from_packet(&notify)),
+            ..MpApplyReq::default()
+        };
+        let judged = judge_apply(&mut world, req, ServerId::new(1).unwrap());
+        assert_eq!(judged.outcome, ApplyOutcome::QUEUED);
+        registry.extract_player(&mut world, HOST).unwrap();
+        if world.get_entity(host).is_ok() {
+            world.despawn(host);
+        }
+        world.insert_resource(WallClock::new(UnixMillis(NOW.0 + 20_000)));
+        open_shen_ecs::prelude::fire_due(&mut world, &mut |_| {});
+        assert!(!still_pending(&world));
     }
 
     #[test]
