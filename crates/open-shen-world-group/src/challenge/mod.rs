@@ -461,7 +461,7 @@ fn on_avatar_frozen(world: &mut World, avatar: Entity) {
     let Some((_, uid)) = owner_of(world, avatar) else {
         return;
     };
-    for group in groups_watching(world, uid) {
+    for group in groups_in_sight(world, uid) {
         let indices = all_indices(world, group);
         for_conds(world, group, &indices, |cond, _| cond.on_avatar_frozen());
     }
@@ -494,6 +494,16 @@ fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
     for_conds(world, from.group, &indices, |cond, _| {
         cond.on_gadget_hp(group_id, config, died, percent)
     });
+}
+
+/// Official `group_wtr_set_`: the groups the player sees a member of.
+fn groups_in_sight(world: &mut World, uid: Uid) -> Vec<Entity> {
+    let mut query = world.query::<(Entity, &GroupViewers)>();
+    query
+        .iter(world)
+        .filter(|(_, viewers)| viewers.0.contains_key(&uid))
+        .map(|(group, _)| group)
+        .collect()
 }
 
 fn groups_watching(world: &mut World, uid: Uid) -> Vec<Entity> {
