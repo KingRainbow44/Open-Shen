@@ -100,6 +100,11 @@ docker compose -f resources/deploy-compose.yml --env-file resources/deploy.env u
 docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env up -d
 ```
 
+Every later command on a project (`ps`, `logs`, `exec`, `pull`, `stop`, `down`) repeats its
+`-p`, `-f` and `--env-file`: Compose reads the whole file for each of them and refuses to run
+while a required variable is missing. For the global stack that is `-f
+resources/deploy-compose.yml --env-file resources/deploy.env`.
+
 Git ignores the `.env` files under `resources/`, so the secrets in them stay out of commits.
 
 With `PUBLIC_DOMAIN` set to a domain whose DNS points at the host, the proxy obtains a
@@ -144,10 +149,13 @@ does not work here, since every copy needs its own id and every gate its own por
 - **Updating.** Change `OPEN_SHEN_IMAGE`, `docker compose pull`, then `up -d` each region before
   the global stack. Servers of different builds work together, so regions can move one at a time.
 - **Stopping.** `docker compose stop` gives each server 100 seconds to save players and shut
-  down cleanly before Docker kills it.
+  down cleanly before Docker kills it. Stop or `down` every region project before the global
+  stack, and start the global stack first: a region's game server saves through NATS, so it loses
+  unsaved progress if NATS is gone, and the global stack's `down` cannot remove the `open-shen`
+  network while a region is still on it.
 - **Backups.** `pg_dump` the accounts database and each region's database:
-  `docker compose -p open-shen-eu -f resources/region-compose.yml exec db pg_dump -U open_shen
-  region > eu.sql`. SQLite files are safe to copy only while their servers are stopped.
+  `docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env
+  exec db pg_dump -U open_shen region > eu.sql`. SQLite files are safe to copy only while their servers are stopped.
 - **Maintenance windows.** A region's `stop_server` entry in its dispatch config (`begin`, `end`,
   `message`, `allow_ips`) shows players the maintenance notice for that window.
 - **Stub overrides and announcements.** sdk serves the files in `[sdk] static_dir`. To use one in

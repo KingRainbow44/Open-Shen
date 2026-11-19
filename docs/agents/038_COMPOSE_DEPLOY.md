@@ -864,12 +864,14 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while in the
   world; walking continues and a second client can still log in afterwards.
 - [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
-  region on NATS and Postgres, log in; the avatar spawns. `docker compose down` both and up
-  again; the same account logs in to the same position.
+  region on NATS and Postgres, log in; the avatar spawns. `docker compose down` the region, then
+  the global stack (each command with its project's `-p`, `-f` and `--env-file`), and up again
+  global first; the same account logs in to the same position.
 - [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
   shows both, and a login to each reaches a gate of that region (gate logs).
-- [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1` while logged in; the
-  container stops within 100 s and the game log shows the players saved before exit.
+- [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1`, with the region's `-p`,
+  `-f` and `--env-file`, while logged in; the container stops within 100 s and the game log shows
+  the players saved before exit.
 - [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
   patched client pointed at `https://<domain>` logs in.
 - [ ] **In-game:** (`dev-compose.yml`) with `OPEN_SHEN_PACK` exported as above, `docker compose -f

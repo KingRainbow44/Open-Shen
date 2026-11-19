@@ -22,8 +22,10 @@ Files the servers and their deployments read at run time: config, keys, compose 
   - [ ] **In-game:** with `deploy.env` and one region's env filled in, `docker compose -f
     resources/deploy-compose.yml --env-file resources/deploy.env up -d`, then `docker compose -p
     open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env up -d`, log in; the
-    avatar spawns. `docker compose down` both projects and bring them up again; the same account
-    logs in to the same position.
+    avatar spawns. Take the region down first, `docker compose -p open-shen-eu -f
+    resources/region-compose.yml --env-file resources/eu.env down`, then the global stack, `docker
+    compose -f resources/deploy-compose.yml --env-file resources/deploy.env down`, and bring them
+    up again global first; the same account logs in to the same position.
   - [ ] **In-game:** with `PUBLIC_DOMAIN` set on a host whose DNS points at it, the patched client
     pointed at `https://<domain>` logs in.
 - `deploy.env.example`: The variables `deploy-compose.yml` reads; copied to `deploy.env`, which
@@ -55,8 +57,8 @@ Files the servers and their deployments read at run time: config, keys, compose 
     its own env file and add it to `REGIONS` and `DISPATCH_REGIONS`; the client's region list
     shows both, and a login to each reaches a gate of that region (gate logs).
   - [ ] **In-game:** logged in, `docker compose -p open-shen-eu -f resources/region-compose.yml
-    stop game-1`; the container stops within 100 s and the game log shows the players saved
-    before exit.
+    --env-file resources/eu.env stop game-1`; the container stops within 100 s and the game log
+    shows the players saved before exit.
 - `region.env.example`: The variables `region-compose.yml` reads; copied to one `<region>.env`
   per region, which git ignores.
 - `registration-override.yml`: Opens sdk's registration page with the Turnstile site key and the
