@@ -28,6 +28,17 @@ and info hooks, and the moderation callout.
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
+- `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
+  `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
+  then player-core's `equip` and `check_upgrade`; `AvatarEquipChangeNotify` to the world for each
+  avatar whose slot changed, the weapon's entity id from world-scene's `OnField`; the upgrade's
+  fight prop maps from player-core's `fight_prop_map`.
+  - [ ] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
+    the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
+  - [ ] **In-game:** level an avatar with exp books on a client whose `AvatarUpgradeReq` carries
+    `item_id` and `count`; the level-up screen shows the old and new HP, ATK and DEF.
+  - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
+    match the new level and the worn equipment.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
