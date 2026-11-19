@@ -127,6 +127,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
                 item_changed(world, player, obtained.item_id, change);
                 let item = Some(obtained.item_id);
                 accept_by_cond(world, player, QuestCondType::PackHaveItem, item);
+                accept_by_cond(world, player, QuestCondType::HistoryGotAnyItem, None);
             }
         }
         PlayerEventKind::ItemsLost { items, .. } => {
@@ -168,4 +169,49 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 fn item_changed(world: &mut World, player: Entity, item: ItemId, change: ItemChange) {
     let held = item::count(world, player, item);
     update(world, player, ContentEvent::Item { item, held, change });
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::item::grant;
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_types::ItemCount;
+
+    use crate::api::state;
+    use crate::cond::CONDS;
+    use crate::handler::Handlers;
+    use crate::state::QuestState;
+    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL};
+
+    fn with_built_conds() -> Harness {
+        let mut harness = Harness::new();
+        let handlers = Handlers {
+            conds: CONDS,
+            ..*harness.world.resource::<Handlers>()
+        };
+        harness.world.insert_resource(handlers);
+        harness
+    }
+
+    #[test]
+    fn an_obtained_item_accepts_quests_waiting_on_the_obtain_history() {
+        let mut harness = with_built_conds();
+        let line = ItemCount {
+            item: MATERIAL,
+            count: 1,
+        };
+
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line],
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, HISTORY_QUEST),
+            QuestState::Unfinished
+        );
+    }
 }
