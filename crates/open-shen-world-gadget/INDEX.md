@@ -52,8 +52,8 @@ monster weapons and the monster death pipeline.
     full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
     weapons adds both.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
-  `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
-  `SANDBOX_TABLES`.
+  `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
+  tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
@@ -173,6 +173,7 @@ monster weapons and the monster death pipeline.
   takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
   the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
   saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
+  A running `Config` platform marks the parts changed at every save, its index moving with time.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
@@ -187,8 +188,8 @@ monster weapons and the monster death pipeline.
   arms a restored running platform's timer. `PointArray` platforms follow their `ArrayRoutePoint`
   legs, turning as they go, and reach with the array id and point id; `set_route_index_to_next` and
   `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
-  save, only past point 0 and off its temp route, and a point array platform's point id (official
-  `toBin`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
+  save, only past point 0 and off its temp route, and a point array platform's point id by its
+  `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
   route index.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
@@ -198,6 +199,9 @@ monster weapons and the monster death pipeline.
     seelie vanishes; walking back later, the seelie stays gone and the court stays lit.
   - [ ] **In-game:** a one way platform stays at its last point at its route end; watch one from
     start to end, it does not move on and other players entering view see it there.
+  - [ ] **In-game:** at scene 9 group 199004116, once gadget 116015 sets off on point array
+    900400011 (`Prereach`), leave before it arrives until the group unloads and return; the group
+    carries on as if it had reached point 1.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
   - [ ] **In-game:** at scene 3 group 133210358, follow the suspicious bubbles (config 358002) as

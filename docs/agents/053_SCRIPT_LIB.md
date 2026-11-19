@@ -937,14 +937,15 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 | `StartPlatform` | `(config_id)` | `start` | 0, -1 |
 | `StopPlatform` | `(config_id)` | `stop` | 0, -1 |
 | `SetPlatformRouteId` | `(config_id, route_id)` | `set_route` | 0, -1 |
-| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode})` | `set_point_array` | 0, -1 |
+| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode, record_mode})` | `set_point_array` | 0, -1 |
 | `GetPlatformArrayInfoByPointId` | `(point_array_id, point_id)` | `point_array_point` | `(0, pos, rot)`, `(-1, zero, zero)` |
 
 - `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
   unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
   parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
-  `route_type` outside `RouteType` is -1 (agent). `record_mode`, `speed_level` and `arrive_range`
-  only steer official's simulation.
+  `route_type` outside `RouteType` is -1 (agent). `record_mode` picks the point a save keeps
+  (048), a wrong type keeping `None` as official ignores `getTableValue`'s result; `speed_level`
+  and `arrive_range` only steer official's simulation.
 - `SetPlatformPointArray` on a monster is -1: official calls `Monster::setupMonsterRoute`, which
   needs 049's monster routes.
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
