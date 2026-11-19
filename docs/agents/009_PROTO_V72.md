@@ -443,6 +443,7 @@ tokens):
 - `v72_set_up_avatar_team_req_unmasks_the_team_id`
 - `v72_entity_move_payload_decodes_as_entity_move`
 - `v72_scene_entity_info_entity_id_is_carried_unshifted`
+- `v72_scene_entity_ai_info_reads_is_ai_open_at_11`
 - `v72_entity_fight_prop_update_notify_entity_id_is_carried_unshifted` (a marked field, so it
   fails on any shift but 27)
 - `v72_query_curr_region_http_rsp_uses_the_7_2_numbering` (existing `RegionInfo` fields at
@@ -451,7 +452,6 @@ tokens):
 - `v72_get_player_token_req_reads_lang_at_793_and_account_type_at_15`
 - `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`
 - `v72_change_avatar_req_takes_the_client_numbering`
-- `v72_change_avatar_req_reads_is_move_at_14`
 - `v72_store_weight_limit_notify_carries_every_count_limit`
 - `v72_player_enter_scene_notify_carries_the_first_login_flag_at_12_and_skip_ui_at_1345`
 - `v72_player_enter_scene_notify_masks_the_prev_scene_id_at_5`, and one each for
@@ -476,13 +476,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] **In-game:** after login, walk up to monsters, a chest and a mounted gadget; each appears
   where it stands and the gate log shows no decode error on `SceneEntityAppearNotify`, which needs
   the moved `SceneEntityInfo` family numbered right for 7.2.
+- [ ] **In-game:** log in next to monsters; they notice the avatar, react and attack, which needs
+  `SceneEntityAiInfo.is_ai_open` read at 11.
 - [ ] **In-game:** walk and sprint for 30 seconds; the gate's trace shows the
   `CombatInvocationsNotify` entries as `EntityMove` payloads, never `Raw`.
 - [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
   server log shows the same team id the client chose.
 - [ ] **In-game:** switch the active party member while standing, then while running; the new
-  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows `is_move` set
-  exactly when `move_pos` is.
+  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows which of the
+  unmapped bools 14 and 10 follows the movement, the one that is `is_move`.
 - [ ] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured
   material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
 - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
@@ -559,9 +561,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
 3. 7.2 `ChangeAvatarReq` has two bools, 14 and 10, for base `is_move` and one field base lacks;
-   AstaPS parks both. The second client recovery reads 14 as `is_move`: only the client's builder
-   that fills `move_pos` sets it, always to true, and 10 comes from a caller argument. v72 now
-   maps 14; does that static reading stand, or does `is_move` wait for the in-game check?
+   AstaPS parks both and the client recovery does not say which is which. Until the in-game check
+   shows it, v72 leaves `is_move` out. The second client recovery points at 14: only the client's
+   builder that fills `move_pos` sets it, always to true, and 10 comes from a caller argument.
 
 ## Progress
 
@@ -747,3 +749,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     in three ability types, `SceneEntityAiInfo.is_ai_open`, `SceneGadgetInfo.trifle_item` and
     `SceneMonsterInfo` `kill_num` and `monster_route`; none was attempted.
   - Gap summary: 1189 base fields absent; other counts unchanged.
+- [11-18-2026] (21:45:22) Review fixes to the second recovery. `ChangeAvatarReq.is_move` is
+  unmapped again and question 3 restored, since nobody answered it; the client reading stays
+  noted there. `SceneEntityAiInfo.is_ai_open` is now 11, the class's only unnamed bool, and the
+  client reads `born_pos` 12 only when it is set; its golden test was seen failing first. Gap
+  summary: 1189 base fields absent.
