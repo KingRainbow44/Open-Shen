@@ -96,7 +96,7 @@ mod tests {
     use super::*;
 
     const TIMEOUT: Duration = Duration::from_secs(120);
-    /// 2026-11-18 00:00:00 UTC.
+    /// 2026-11-19 00:00:00 UTC.
     const NOW: UnixMillis = UnixMillis(1_795_046_400_000);
     const NOW_SECS: f64 = 1_795_046_400.0;
 
