@@ -7,9 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    GetSceneAreaRsp, GetScenePointRsp, Retcode, SceneAreaUnlockNotify, ScenePointUnlockNotify,
+    GetSceneAreaRsp, GetScenePointRsp, MapAreaInfo, Retcode, SceneAreaUnlockNotify,
+    ScenePointUnlockNotify,
 };
-use open_shen_resources::{ScenePoint, ScenePointKind, TransPointType, WorldAreaType};
+use open_shen_resources::{
+    MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, Table, TransPointType, WorldAreaType,
+};
 use open_shen_types::{PointId, SceneId};
 use tracing::debug;
 
@@ -206,6 +209,17 @@ pub fn fill_scene_area_rsp(world: &World, player: Entity, rsp: &mut GetSceneArea
     rsp.area_id_list = points.areas.iter().copied().collect();
 }
 
+/// Official `initMapAreaInfoOnLogin`; no quest changes a map area yet, so the rows decide.
+pub fn map_areas(rows: &Table<MapAreaRow>) -> Vec<MapAreaInfo> {
+    rows.iter()
+        .map(|row| MapAreaInfo {
+            map_area_id: row.id,
+            is_open: row.map_area_state == MapAreaState::MistOpen,
+            ..Default::default()
+        })
+        .collect()
+}
+
 fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
     world.get::<SceneProgress>(player)?.0.get(&scene)
 }
@@ -287,7 +301,7 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneTables, Table, WorldAreaRow,
+        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneTables, WorldAreaRow,
     };
     use open_shen_types::{GadgetId, Vec3};
 
@@ -583,5 +597,21 @@ pub(crate) mod tests {
         };
         fill_scene_area_rsp(&harness.world, player, &mut areas);
         assert_eq!(areas.area_id_list, [1]);
+    }
+
+    #[test]
+    fn only_mist_open_map_areas_start_open() {
+        let row = |id, map_area_state| MapAreaRow {
+            id,
+            scene_id: TEYVAT,
+            map_area_state,
+        };
+        let rows = vec![row(1, MapAreaState::MistOpen), row(2, MapAreaState::None)];
+        let rows = Table::from_rows("MapAreaConfigData.json", rows).unwrap();
+        let open: Vec<_> = map_areas(&rows)
+            .iter()
+            .map(|info| (info.map_area_id, info.is_open))
+            .collect();
+        assert_eq!(open, [(1, true), (2, false)]);
     }
 }
