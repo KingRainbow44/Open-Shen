@@ -1050,6 +1050,7 @@ struct TransNoCount(u64);
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::persist::WorldRole;
+    use open_shen_proto::game::ChallengeRecordNotify;
     use open_shen_types::Vec3;
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
@@ -1572,6 +1573,38 @@ function action_tagged(context, evt) return 0 end
             .map(|(_, notify)| notify.challenge_index)
             .collect();
         assert_eq!(finished, [101, 100]);
+    }
+
+    #[test]
+    fn a_new_record_goes_to_the_owner_alone() {
+        let mut world = world();
+        let run = |world: &mut World7, index: u32| {
+            world.begin(index, 1, &[60, 7, 2, 0]).unwrap();
+            world.kill(1);
+            world.kill(2);
+            crate::suite::set_suite(
+                &mut world.harness.world,
+                world.group,
+                1,
+                crate::suite::ChestRecords::Keep,
+            )
+            .unwrap();
+            world.harness.settle();
+            world.harness.sent::<ChallengeRecordNotify>()
+        };
+        let indices = |notify: &ChallengeRecordNotify| -> Vec<u32> {
+            notify
+                .challenge_record_list
+                .iter()
+                .map(|record| record.challenge_index)
+                .collect()
+        };
+        let first = run(&mut world, 1);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0, Recipient::Player(OWNER));
+        let second = run(&mut world, 2);
+        assert_eq!(second.len(), 1);
+        assert_eq!(indices(&second[0].1), [2]);
     }
 
     #[test]

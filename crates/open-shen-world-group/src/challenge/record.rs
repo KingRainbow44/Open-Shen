@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ChallengeRecord, ChallengeRecordNotify, DungeonChallengeFinishNotify};
 use open_shen_protobuf::Message;
+use open_shen_types::Uid;
 
-use crate::challenge::{
-    Challenge, ChallengeId, ChallengeIndex, father_challenge, group_id, group_viewers,
-};
+use crate::challenge::{Challenge, ChallengeId, ChallengeIndex, father_challenge, group_id};
 use crate::proto::{ChallengeRecordBin, ChallengeRecordsCompBin};
 
 pub const CHALLENGE_RECORDS: PersistEntry = PersistEntry {
@@ -76,19 +75,26 @@ pub(crate) fn record_finish(
         records.0.insert(challenge.index, record);
     }
     notify.is_new_record = true;
-    notify_records(world, group);
+    let owner = world.resource::<WorldOwner>().uid;
+    notify_records(world, group, owner, Some(challenge.index));
 }
 
-/// Official `notifyChallengeRecords`: every record of the group.
-fn notify_records(world: &mut World, group: Entity) {
+/// Official `notifyChallengeRecords`: one index's record, or all of them for `None`.
+fn notify_records(
+    world: &mut World,
+    group: Entity,
+    to: Uid,
+    only: Option<ChallengeIndex>,
+) {
     let (Some(group_id), Some(records)) =
         (group_id(world, group), world.get::<ChallengeRecords>(group))
     else {
         return;
     };
-    let list = records
+    let list: Vec<ChallengeRecord> = records
         .0
         .iter()
+        .filter(|(index, _)| only.is_none_or(|only| only == **index))
         .map(|(index, record)| ChallengeRecord {
             challenge_index: index.0,
             challenge_id: record.challenge_id.0,
@@ -97,15 +103,15 @@ fn notify_records(world: &mut World, group: Entity) {
             ..ChallengeRecord::default()
         })
         .collect();
+    if list.is_empty() {
+        return;
+    }
     let notify = ChallengeRecordNotify {
         group_id: group_id.0,
         challenge_record_list: list,
         ..ChallengeRecordNotify::default()
     };
-    let viewers = group_viewers(world, group);
-    if !viewers.is_empty() {
-        send(world, Recipient::Players(viewers), notify);
-    }
+    send(world, Recipient::Player(to), notify);
 }
 
 fn save_records(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
