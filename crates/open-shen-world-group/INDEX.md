@@ -59,6 +59,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     `SetMonsterBattleByGroup` call from group 133003345.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
     server log shows the ENTER trigger once, from the first avatar, and none for the switch.
+  - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
+    without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,

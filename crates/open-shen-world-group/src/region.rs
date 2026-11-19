@@ -190,16 +190,13 @@ fn stays(world: &World, member: Entity, scene: Entity) -> bool {
     in_scene && (current || world.get::<PlayerControlled>(member).is_some())
 }
 
-/// Official `VISION_REPLACE` hands the region to the new avatar with no LEAVE or ENTER.
+/// Official `VISION_REPLACE`: no LEAVE or ENTER, even when a team change took the old one off.
 fn switched_to(world: &mut World, old: Entity, region: Entity) -> Option<Entity> {
     let scene = world.get::<InScene>(region)?.scene;
     let avatar = world
         .get::<EntityKind>(old)
         .is_some_and(|kind| kind.0 == EntityCategory::Avatar);
-    let in_scene = world
-        .get::<InScene>(old)
-        .is_some_and(|in_scene| in_scene.scene == scene);
-    if !avatar || !in_scene {
+    if !avatar {
         return None;
     }
 
@@ -529,6 +526,59 @@ function action_any(context, evt) Record(context, "any " .. evt.param1 .. " " ..
             .world
             .entity_mut(second)
             .insert((CurrentAvatar, inside));
+        harness.tick();
+
+        assert!(harness.log().iter().all(|line| !line.starts_with('7')));
+        assert_eq!(inside_of(&harness, group, 1), [second]);
+        assert_eq!(harness.events::<PlayerEnteredRegion>().len(), 1);
+    }
+
+    #[test]
+    fn a_team_change_dropping_the_current_avatar_moves_membership_without_an_event() {
+        use open_shen_types::{AvatarId, Guid};
+        use open_shen_world_scene::aoi::Visibility;
+        use open_shen_world_scene::authority::AuthorityRule;
+        use open_shen_world_scene::entity::{SpawnId, SpawnSpec, despawn_entities, spawn_entities};
+        use open_shen_world_scene::team::CurrentAvatar;
+
+        use crate::spawn::MEET;
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let inside = Transform {
+            pos: Vec3::new(505.0, 0.0, 500.0),
+            rot: Vec3::ZERO,
+        };
+        harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let first = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar_id = AvatarId(10000007);
+        harness.world.entity_mut(first).insert(Avatar { avatar_id });
+        let group = harness.load(scene, 7);
+        harness.tick();
+        harness.walk(first, inside.pos);
+        harness.log();
+
+        let player = harness.player(OWNER);
+        let second = spawn_object(&mut harness.world, player, Guid::new(OWNER, 2)).unwrap();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: inside,
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut harness.world, vec![(Some(second), spec)], MEET).unwrap();
+        harness.world.entity_mut(first).remove::<CurrentAvatar>();
+        harness
+            .world
+            .entity_mut(second)
+            .insert((CurrentAvatar, inside));
+        despawn_entities(&mut harness.world, &[first], MEET);
         harness.tick();
 
         assert!(harness.log().iter().all(|line| !line.starts_with('7')));
