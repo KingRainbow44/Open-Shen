@@ -552,6 +552,7 @@ mod tests {
                 DynamicFloat::Const(-0.5),
             )],
             is_limited_properties: false,
+            element: None,
         };
         let evaluated = evaluate(&config, |_, _| -0.5);
         assert_eq!(
