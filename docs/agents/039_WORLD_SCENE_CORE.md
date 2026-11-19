@@ -853,6 +853,44 @@ no `weather_gadget_id`, which official never sets. A row of another scene than t
 sent as the empty notify, as official sends a player with no weather area in its scene. Sent at `EnterSceneDoneReq` (041, official
 `notifyCurrentWeather`) and on each change while the player has a `ScenePresence`.
 
+Weather by position (human, 11-19-2026: "Build in M2"), for 046's `weathers` load gate:
+
+```rust
+/// The Normal load mesh cell holding a position, corners on x and z.
+pub struct MeshCell { pub low: Vec2, pub high: Vec2 }
+/// Official `Scene::findWeatherByPosition`: the climate at `pos`, `NONE` with no open area there.
+pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell) -> ClimateType;
+```
+
+The shapes are 017's `weather_areas` (`Scripts/Scene/<s>/scene<s>_weather_areas.json`, keyed by
+`area_id`, which is a row's `weatherAreaId`). Official `rewriteWeatherAreaConfig` files every
+area into the cells of the Normal static group mesh it covers: a border cell is one an edge
+touches (`calcCoveredCoordinateByPolygon`, `isGridIntersectLineSegment`), an inner cell one no
+edge touches whose centre is inside. 046 passes the cell holding `pos` (none outside its mesh,
+where official has no grid and the climate is `NONE`), so the cell list is computed per call
+instead of stored. Official `findWeatherAreaByPosition` with no previous area, as
+`findWeatherByPosition` calls it:
+
+1. Candidates are the areas whose border or inner cells hold the cell, highest priority first
+   (the priority of the area's rows), ties to the higher `area_id`.
+2. An area whose rows are all not `isDefaultValid` is closed (official `closed_weather_area_set_`
+   at `initWeatherArea`): skip it.
+3. In a border cell an `isAccurateBorder` area needs `pos` inside its polygon; any other area
+   matches there only as the previous area, never with none: skip it.
+4. With `isUseHeightBorder`, `pos.y` must lie from `bottom` to `top`: skip it otherwise.
+5. The first area left picks its height area (official `findHeightAreaIdByWeatherAreaIdAndHeight`):
+   its rows by `maxHeightStr` (unset is no ceiling), the first whose ceiling is at or above
+   `pos.y`, else the highest. Its climate is the row's `defaultClimate` while the row is
+   `isDefaultValid` (official `findWeatherArea` finds only opened areas), else `NONE`; a
+   `weatherAreaId` with no rows is `NONE`.
+
+The scene's open areas are the ones open at scene init: `set_weather_area` stays per player and
+moves no scene area (official `SetWeatherAreaState` opens and closes the scene's area, Open
+questions). The climate is the default one: official `refreshWeatherArea` forecasts a row
+without `isUseDefault` from `WeatherTemplateExcelConfigData` once game time passes its first
+interval, not built. The polygon test is `AreaPolygon::contains`, not official's 0.001-slack
+strip test (`InteriorCheckablePolygon`); they differ on the edge only.
+
 ### Time (`time.rs`)
 
 Scene time is the scene's `PausableClock` (020). Game time, the in-game clock of day, its lock and
@@ -1051,8 +1089,9 @@ notify the invocation packet caused (they are pushed last).
 - `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
   read only with `area_polygon_check`.
 - `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
-  `gadgetID`, `defaultClimate`, `isDefaultValid`, `priority`. Weather area shapes: no local
-  source, blocked.
+  `gadgetID`, `defaultClimate`, `isDefaultValid`, `priority`, `maxHeightStr`.
+- `Scripts/Scene/<s>/scene<s>_weather_areas.json` (present, 85 scenes): `area_id`, an xz
+  `points` polygon (`y` is world z), `isAccurateBorder`, `isUseHeightBorder`, `top`, `bottom`.
 
 ## Tests
 
@@ -1133,7 +1172,12 @@ Unit tests:
 - `weather.rs`: `a_locked_weather_ignores_set_weather_area`,
   `climate_names_map_to_the_official_codes`,
   `opening_a_weather_area_takes_its_default_climate_and_notifies`,
-  `closing_clears_only_the_current_weather_area`, `a_weather_area_of_another_scene_is_sent_empty`.
+  `closing_clears_only_the_current_weather_area`, `a_weather_area_of_another_scene_is_sent_empty`,
+  `no_weather_area_at_a_position_is_climate_none`,
+  `the_higher_priority_area_wins_and_ties_go_to_the_higher_id`,
+  `a_border_cell_matches_only_an_accurate_area_with_the_position_inside`,
+  `a_closed_area_or_one_out_of_its_heights_gives_way_to_the_next`,
+  `the_height_area_is_the_first_row_whose_ceiling_holds_the_position`.
 - `time.rs`: `game_time_advances_one_minute_per_second`, `a_locked_game_time_does_not_advance`,
   `a_guest_pause_does_not_pause_the_world`, `set_game_time_never_moves_backwards`,
   `the_hour_timer_fires_at_each_game_hour`,
@@ -1261,6 +1305,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   back on the old side and be refused, left with no `CurrentArea`. Official makes no polygon check
   on area entry, so it has no answer. Recommended: also pass a point within a fixed margin of the
   polygon (`AreaPolygon::distance_xz`, about 10 m), once the in-game check shows the lag.
+- Official `SetWeatherAreaState(area, open)` opens or closes the scene's weather area
+  (`Scene::addWeatherArea`, `removeWeatherArea`) and players take their weather from their
+  position; `set_weather_area` sets the calling player's weather and leaves the scene's areas as
+  at init, so `climate_at` never sees a script's open or close. Recommended: keep the open and
+  closed areas per scene, have `set_weather_area` move them, and take `PlayerWeather` from
+  `climate_at`'s area as the player moves (official `updateCurrentWeatherArea`).
 
 ## Progress
 
@@ -1428,3 +1478,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   table for the areas file and official `findWeatherAreaByPosition` (weather grid, height
   areas); 046's `weathers` gate waits only on that. The later `randWeather` refresh over
   `WeatherTemplateExcelConfigData` is a refinement, not a blocker.
+- [11-19-2026] (03:01:09) Weather by position built on `feat/world-group-weather-gate` (human:
+  "Build in M2"): `climate_at` and `MeshCell` in `weather.rs`, over 017's new `weather_areas`
+  and `WeatherRow.max_height`, as the Weather section now describes (official
+  `findWeatherAreaByPosition` with no previous area, border and inner cells, priority then id,
+  closed areas, height border, height area, open areas as at scene init). Five tests, seen failing
+  on a `todo!()` first. Not built: a script's `SetWeatherAreaState` moving the scene's areas (new
+  open question) and the forecast refresh of rows without `isUseDefault`.
