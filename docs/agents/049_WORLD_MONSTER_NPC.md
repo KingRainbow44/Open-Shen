@@ -320,7 +320,8 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
 - Apply (`capture`): out of its group's members with `DeathKind::Removed` and into
   `GroupRecords::dead`, with no group event and no one-off record (official `leaveScene` ends in
   `Group::delEntity`, whose `addDeletedEntityRecord` keeps an init-suite member out of later
-  loads), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
+  loads; unlike official `isInitConfigId`, the record covers any script member, same as the kill
+  path), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
   group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
 - Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
   yet), `LifeStateChangeNotify` (042), and `checkAndDisappearOnTime` (despawn once every player is
@@ -595,3 +596,5 @@ None.
 - [11-18-2026] (22:30:00) Review fix: a caught env animal goes into `GroupRecords::dead` (official
   `Group::delEntity` records it), so it stays gone through reloads until its group refreshes;
   catching gadget env animals is listed as not built; the test list matches the file.
+- [11-18-2026] (22:03:19) Plan fix: the caught env animal's dead record covers any script member,
+  not only init-suite ones as official; plan 046 now names `capture` as its one recording removal.
