@@ -1,15 +1,16 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeEntry, ClientAbilitiesInitFinishCombineNotify, ClientAbilityChangeNotify,
-    ClientAbilityInitFinishNotify, ForwardType,
+    ClientAbilityInitFinishNotify,
 };
 use open_shen_types::Uid;
-use open_shen_world_scene::invoke::{InvokeCtx, recipients};
+use open_shen_world_scene::invoke::InvokeCtx;
+use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, trace, warn};
 
 use crate::instance::{Abilities, InitState};
-use crate::invoke::{can_handle, dispatch, invoke_ctx, resolve};
+use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 
 /// Official `onClientAbilityInitFinishNotify` caps; a boss monster's 200 waits for 049.
 const INIT_INVOKES: usize = 50;
@@ -50,13 +51,7 @@ pub(crate) fn on_init_finish(
     }
     finish_init(world, entity);
 
-    let receivers = recipients(
-        world,
-        ctx.uid,
-        Some(entity),
-        ForwardType::TO_ALL_EXCEPT_CUR,
-        &[],
-    );
+    let receivers = others(notify_players(world, &sender, Some(entity), true), ctx.uid);
     if !receivers.is_empty() {
         send(world, Recipient::Players(receivers), msg);
     }
@@ -87,13 +82,7 @@ pub(crate) fn on_init_finish_combine(
             combined.invokes.iter().take(COMBINED_INVOKES),
         );
         finish_init(world, entity);
-        for uid in recipients(
-            world,
-            ctx.uid,
-            Some(entity),
-            ForwardType::TO_ALL_EXCEPT_CUR,
-            &[],
-        ) {
+        for uid in others(notify_players(world, &sender, Some(entity), true), ctx.uid) {
             if !receivers.contains(&uid) {
                 receivers.push(uid);
             }
@@ -137,16 +126,15 @@ pub(crate) fn on_ability_change(
         }
     }
 
-    let receivers = recipients(
-        world,
-        ctx.uid,
-        Some(entity),
-        ForwardType::TO_ALL_EXCEPT_CUR,
-        &[],
-    );
+    let receivers = others(players_in_scene(world, sender.scene), ctx.uid);
     if !receivers.is_empty() {
         send(world, Recipient::Players(receivers), msg);
     }
+}
+
+fn others(mut players: Vec<Uid>, sender: Uid) -> Vec<Uid> {
+    players.retain(|uid| *uid != sender);
+    players
 }
 
 fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(InvokeCtx, Entity)> {
@@ -194,7 +182,7 @@ fn finish_init(world: &mut World, entity: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry,
+        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType,
         ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
     };
     use open_shen_types::Vec3;
@@ -338,6 +326,50 @@ mod tests {
         }
         let sent = harness.sent::<ClientAbilitiesInitFinishCombineNotify>();
         assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
+    }
+
+    #[test]
+    fn a_team_entity_init_finish_reaches_the_other_players() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(GUEST, scene);
+        harness.clear_sent();
+        let msg = ClientAbilityInitFinishNotify {
+            entity_id: harness.entity_id(team),
+            ..ClientAbilityInitFinishNotify::default()
+        };
+
+        let ctx = harness.ctx(GUEST);
+        on_init_finish(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(
+            harness.sent::<ClientAbilityInitFinishNotify>(),
+            [(Recipient::Players(vec![OWNER]), msg)]
+        );
+    }
+
+    #[test]
+    fn a_team_entity_change_notify_reaches_every_other_scene_player() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        harness.clear_sent();
+        let msg = ClientAbilityChangeNotify {
+            entity_id: harness.entity_id(team),
+            ..ClientAbilityChangeNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(
+            harness.sent::<ClientAbilityChangeNotify>(),
+            [(Recipient::Players(vec![GUEST]), msg)]
+        );
     }
 
     #[test]

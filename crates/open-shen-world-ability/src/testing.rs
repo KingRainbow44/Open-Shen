@@ -334,6 +334,28 @@ impl Harness {
         monster
     }
 
+    /// A hidden party member of `uid` beside its current avatar.
+    pub fn off_field_avatar(&mut self, uid: Uid, scene: Entity) -> Entity {
+        let avatar = self.avatar(uid);
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let avatar =
+            spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet()).unwrap()[0];
+        let weapon_id =
+            open_shen_types::EntityId::new(EntityCategory::Weapon, 100 + uid.0).unwrap();
+        self.world
+            .entity_mut(avatar)
+            .insert(OnField { slot: 1, weapon_id });
+        self.settle();
+        avatar
+    }
+
     pub fn team_entity(&mut self, uid: Uid, scene: Entity) -> Entity {
         let spec = SpawnSpec {
             scene,

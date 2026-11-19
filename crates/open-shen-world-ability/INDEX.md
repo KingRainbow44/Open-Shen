@@ -21,14 +21,16 @@ the ability sync late joiners and new authorities read.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
-  forwards the notify once to the entity's other viewers.
+  forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
+  (every other scene player for a change notify).
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
 - `src/instance.rs`: `Abilities` (instances by id, `InitState`), `AbilityInstance`, `Origin`,
   `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
 - `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
   notify of more than 49 entries is dropped whole, every entry is forwarded by its
-  `forward_type`, then dispatched when `is_ignore_auth` or `can_handle`.
+  `forward_type` to official's `notify_players` (nobody for a non-authority sender without
+  `is_ignore_auth`), then dispatched when `is_ignore_auth` or `can_handle`.
   - [ ] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's

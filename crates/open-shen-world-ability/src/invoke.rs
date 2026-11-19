@@ -3,16 +3,20 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvocationFailNotify, AbilityInvocationFixedNotify, AbilityInvocationsNotify,
-    AbilityInvokeEntry,
+    AbilityInvokeEntry, ForwardType,
 };
 use open_shen_types::{EntityCategory, EntityId, PeerId, Uid};
+use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::PlayerOwned;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
-use open_shen_world_scene::invoke::{InvokeCtx, group_receivers, recipients};
+use open_shen_world_scene::invoke::{
+    InvokeCtx, controls, forward_rule, group_receivers, recipients,
+};
 use open_shen_world_scene::peer::Peer;
-use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
+use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::team::entities::{MpLevelEntity, TeamEntity};
 use tracing::{debug, trace, warn};
 
@@ -108,11 +112,19 @@ fn forward(
         .iter()
         .zip(targets)
         .map(|(entry, target)| {
-            let peers: Vec<PeerId> = (entry.forward_peer != 0)
-                .then_some(PeerId(entry.forward_peer))
-                .into_iter()
-                .collect();
-            recipients(world, sender.uid, *target, entry.forward_type, &peers)
+            if matches!(
+                entry.forward_type,
+                ForwardType::TO_PEER | ForwardType::TO_PEERS
+            ) {
+                let peers: Vec<PeerId> = (entry.forward_peer != 0)
+                    .then_some(PeerId(entry.forward_peer))
+                    .into_iter()
+                    .collect();
+                return recipients(world, sender.uid, None, entry.forward_type, &peers);
+            }
+
+            let players = notify_players(world, sender, *target, !entry.is_ignore_auth);
+            forward_rule(entry.forward_type, sender.uid, &players, &[])
         })
         .collect();
     for (receivers, indexes) in group_receivers(&lists) {
@@ -125,6 +137,32 @@ fn forward(
         };
         send(world, Recipient::Players(receivers), notify);
     }
+}
+
+/// Official `getCreatureNotifyPlayerUid`: avatars and unknown ids use the sender's current avatar.
+pub(crate) fn notify_players(
+    world: &World,
+    sender: &InvokeCtx,
+    target: Option<Entity>,
+    should_be_authority: bool,
+) -> Vec<Uid> {
+    if should_be_authority && target.is_some_and(|entity| !controls(world, sender, entity)) {
+        return Vec::new();
+    }
+
+    let category = target
+        .and_then(|entity| world.get::<InScene>(entity))
+        .and_then(|in_scene| in_scene.id.category());
+    let about = match category {
+        Some(EntityCategory::Team | EntityCategory::MpLevel | EntityCategory::PlayTeamEntity) => {
+            return players_in_scene(world, sender.scene);
+        }
+        Some(EntityCategory::Avatar | EntityCategory::MassiveEntity) | None => {
+            current_avatar(world, sender.player)
+        }
+        Some(_) => target,
+    };
+    about.map_or_else(Vec::new, |entity| viewers_of(world, entity))
 }
 
 /// Official `canHandleAbilityInvoke`: server entities for anyone, others for owner or authority.
@@ -263,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn a_non_authority_invoke_is_forwarded_not_dispatched() {
+    fn a_non_authority_invoke_is_neither_forwarded_nor_dispatched() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::ZERO);
@@ -276,9 +314,7 @@ mod tests {
             GUEST,
             notify(vec![global(id, "Guest", ForwardType::TO_ALL_EXCEPT_CUR)]),
         );
-        let sent = harness.sent::<AbilityInvocationsNotify>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
         assert!(!has_global(&harness, monster, "Guest"));
 
         harness.ability_invoke(
@@ -289,18 +325,27 @@ mod tests {
     }
 
     #[test]
-    fn an_ignore_auth_invoke_is_dispatched_for_any_sender() {
+    fn an_ignore_auth_invoke_is_forwarded_and_dispatched_for_any_sender() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         harness.enter(OWNER, scene, Vec3::ZERO);
         harness.enter(GUEST, scene, Vec3::ZERO);
         let monster = harness.monster(scene, OWNER);
-        let mut entry = global(harness.entity_id(monster), "Guest", ForwardType::TO_ALL);
+        harness.clear_sent();
+        let mut entry = global(
+            harness.entity_id(monster),
+            "Guest",
+            ForwardType::TO_ALL_EXCEPT_CUR,
+        );
         entry.is_ignore_auth = true;
 
-        harness.ability_invoke(GUEST, notify(vec![entry]));
+        harness.ability_invoke(GUEST, notify(vec![entry.clone()]));
 
         assert!(has_global(&harness, monster, "Guest"));
+        assert_eq!(
+            harness.sent::<AbilityInvocationsNotify>(),
+            [(Recipient::Players(vec![OWNER]), notify(vec![entry]))]
+        );
     }
 
     #[test]
@@ -315,6 +360,42 @@ mod tests {
         harness.ability_invoke(GUEST, notify(vec![entry]));
 
         assert!(has_global(&harness, team, "Team"));
+    }
+
+    #[test]
+    fn a_team_entity_invoke_reaches_every_player_in_the_scene() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        harness.clear_sent();
+
+        let entry = global(harness.entity_id(team), "Team", ForwardType::TO_ALL);
+        harness.ability_invoke(OWNER, notify(vec![entry.clone()]));
+
+        assert_eq!(
+            harness.sent::<AbilityInvocationsNotify>(),
+            [(Recipient::Players(vec![OWNER, GUEST]), notify(vec![entry]))]
+        );
+    }
+
+    #[test]
+    fn an_off_field_avatar_invoke_reaches_the_current_avatar_viewers() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let benched = harness.off_field_avatar(OWNER, scene);
+        harness.clear_sent();
+
+        let entry = global(harness.entity_id(benched), "Bench", ForwardType::TO_ALL);
+        harness.ability_invoke(OWNER, notify(vec![entry.clone()]));
+
+        assert_eq!(
+            harness.sent::<AbilityInvocationsNotify>(),
+            [(Recipient::Players(vec![OWNER, GUEST]), notify(vec![entry]))]
+        );
     }
 
     #[test]
