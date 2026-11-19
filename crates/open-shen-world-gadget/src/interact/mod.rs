@@ -74,7 +74,7 @@ pub enum ItemLimit {
     EnvAnimal,
 }
 
-/// Rolled and bag-checked by the seam before `apply`, granted after it.
+/// Rolled, bag-checked and granted by the seam before `apply`, as official.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InteractReward {
     None,
@@ -234,7 +234,7 @@ fn interact_row(
     Ok(())
 }
 
-/// Writes the effect and never fails; the seam has already rolled and checked the reward.
+/// Writes the effect and never fails; the seam has already rolled and granted the reward.
 pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     let gadget = plan.gadget;
     let applied = InteractApplied {
