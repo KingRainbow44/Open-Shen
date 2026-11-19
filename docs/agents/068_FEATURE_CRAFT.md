@@ -612,12 +612,12 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 
 ## Tasks
 
-- [ ] Create the crate (Cargo.toml, `src/lib.rs` with an empty `PLUGIN`), add it to the workspace
+- [x] Create the crate (Cargo.toml, `src/lib.rs` with an empty `PLUGIN`), add it to the workspace
   and `crates/INDEX.md`.
-- [ ] Add the `Area::Craft` rows to `open-shen-resources` with parsing tests on 7.2-shaped JSON.
-- [ ] `life.rs`: golden row tests, then `effects_of`.
-- [ ] `cook.rs`: tests with `todo!()` stubs, then `mode_of`, `check_cook`, `cook`, args handler.
-- [ ] `compound.rs`: tests, then queues, take, boost, handlers.
+- [x] Add the `Area::Craft` rows to `open-shen-resources` with parsing tests on 7.2-shaped JSON.
+- [x] `life.rs`: golden row tests, then `effects_of`.
+- [x] `cook.rs`: tests with `todo!()` stubs, then `mode_of`, `check_cook`, `cook`, args handler.
+- [x] `compound.rs`: tests, then queues, take, boost, handlers.
 - [ ] `forge.rs`: tests (paused clock), then start, take, stop, take-all, forge points, timer and
   `Spawned` reschedule.
 - [ ] Add `TakeAllForgeOutputReq` and `TakeAllForgeOutputRsp` to base and `names.toml` (009's
@@ -628,10 +628,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   what cannot be recovered.
 - [ ] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
   pin it with a golden row test.
-- [ ] `combine.rs`: tests, then combine and convert.
+- [x] `combine.rs`: tests, then combine and convert.
 - [ ] `unlock.rs`: default and item-use unlocks with their notifies.
-- [ ] `persist.rs` and `proto/save.proto`: round-trip tests, then the three entries.
-- [ ] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
+- [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the three entries.
+- [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
   `INDEX.md`.
 - [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 - [ ] Full gate from `rust.md`.
@@ -639,3 +639,24 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (04:32:47) Built `crates/open-shen-feature-craft` (cook, compound, forge, combine,
+  life effects, three save parts, login notifies) and `Area::Craft`, registered in
+  `stock_plugins` behind the game's `feature-craft` Cargo feature. Deviations from the design, all
+  to follow hk4e-sources: a zero `cook_count` cooks one; cooking checks no open state; default
+  recipes, compounds, forges and combines count as unlocked without being stored; the args ratio
+  starts at 0; `max_queues` is 0 below the first `ForgeUpdate` row; a forge needs a held avatar
+  (`FAIL` otherwise) and a material output past its stack limit is `FORGE_OUTPUT_STACK_LIMIT`;
+  compound times and forge times are stored as whole unix seconds; `CraftError` is a
+  `PartError::Invalid`. Forge points are checked with the items and paid with them, where
+  official pays them first (agent). Not built: take-all forge output (its 7.2 request id is not
+  recovered), `PlayerRandomCookReq` (no base command), `ability_cook` beyond a logged `FAIL`,
+  item-use unlocks (no `ItemUsed` event yet), watcher reports and the `RecipeUnlocked` quest
+  trigger (061 and the quest trigger are not on main), `MarkNewNotify` on level up, and the 003
+  `retcodes!` additions. The v72 cmd ids of `PlayerCookArgsReq`, `PlayerRandomCookReq`,
+  `GetCompoundDataReq`, `TakeCompoundOutputReq`, `PlayerCompoundMaterialBoostReq`,
+  `ForgeStartReq` and `ForgeGetQueueDataReq` and the missing v72 fields of `ForgeQueueData`,
+  `CompoundQueueData`, `ForgeQueueManipulateRsp`, `CombineRsp` and `PlayerCookRsp` are still to
+  be recovered from the 7.2 client. All in-game checks are unticked.
