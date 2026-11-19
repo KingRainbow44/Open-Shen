@@ -6,6 +6,7 @@ message AvatarCombatBin
   field 4 life_state uint32 implicit
 message AvatarCombatStateCompBin
   field 1 avatars AvatarCombatBin repeated
+  field 3 die_type uint32 implicit
 message StaminaCompBin
   field 1 cur_persist uint32 implicit
   field 2 cur_temporary uint32 implicit

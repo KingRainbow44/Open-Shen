@@ -81,6 +81,13 @@ pub struct AvatarDied {
 
 impl Event for AvatarDied {}
 
+/// On the player: how its last avatar died (official `die_type_` and `murderer_entity_id_`).
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LastDeath {
+    pub die_type: PlayerDieType,
+    pub murderer: Option<Entity>,
+}
+
 /// HP to zero under `reason`, as official `subCurHpToZero`; limbo and godmode still apply.
 pub fn kill(
     world: &mut World,
@@ -138,6 +145,13 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
             killer: change.source,
         };
         emit(world, died);
+        if let Some((player, _)) = owner_of(world, entity) {
+            let last = LastDeath {
+                die_type,
+                murderer: change.source,
+            };
+            world.entity_mut(player).insert(last);
+        }
         zero_energy(world, entity);
     }
 }
@@ -424,5 +438,26 @@ mod tests {
         let window = DieInvincibleWindow::from_consts(&consts);
 
         assert_eq!(window, Some(DieInvincibleWindow::default()));
+    }
+
+    #[test]
+    fn an_avatar_death_records_the_players_last_death() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(props());
+        let monster = scene.monster(props());
+
+        kill(
+            &mut scene.world,
+            avatar,
+            HpReason::SubMonster,
+            Some(monster),
+        );
+
+        let last = scene.world.get::<LastDeath>(scene.player).copied();
+        let expected = LastDeath {
+            die_type: PlayerDieType::KillByMonster,
+            murderer: Some(monster),
+        };
+        assert_eq!(last, Some(expected));
     }
 }
