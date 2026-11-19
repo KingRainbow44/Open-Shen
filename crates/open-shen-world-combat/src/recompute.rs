@@ -9,6 +9,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{ElementType, EntityCategory, FightProp};
 use open_shen_world_scene::entity::EntityKind;
+use tracing::debug;
 
 use crate::hit::AcceptedHit;
 use crate::kill::gadget_owner;
@@ -52,6 +53,8 @@ impl DamageProps {
 /// A hit's `ConfigAttackInfo`, floats evaluated, as the damage mixins leave it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AttackConfig {
+    /// The ability's name, for the keep-the-client log.
+    pub ability: String,
     pub damage_percentage: f32,
     pub damage_percentage_ratio: f32,
     pub damage_extra: f32,
@@ -88,6 +91,11 @@ pub struct HitCalc {
     pub anim_event_id: String,
     pub attack: AttackConfig,
     pub clamp: Option<DamageClamp>,
+    pub client_damage: f32,
+    /// Official `server_damage` as the defender's `onBeingHit` mixins see it.
+    pub damage: f32,
+    /// A mixin the recompute does not model is in play; the hit keeps the client number.
+    pub unresolved: Option<&'static str>,
 }
 
 /// The official mixin hooks `onBeingHit` walks.
@@ -183,22 +191,38 @@ pub fn server_damage(
 
     let hooks = *world.resource::<DamageHooks>();
     let config = (hooks.attack?)(world, attack, attacker)?;
+    let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
     let tables = data.ability();
-    let consts = DamageConsts::from_consts(&data.item().const_values)?;
-    if !resolvable(hit.element, &config, &tables.reactions) {
-        return None;
+    let Some(consts) = DamageConsts::from_consts(&data.item().const_values) else {
+        return kept(&ability, "the pack lacks the damage consts");
+    };
+    let Some(element) = ElementType::from_code(attack.element_type) else {
+        return kept(&ability, "an unknown element code");
+    };
+    let Some((add, sub, mute)) = element_props(element) else {
+        return kept(&ability, "an element official reads no props for");
+    };
+    if !resolvable(element, &config, &tables.reactions) {
+        return kept(&ability, "a reaction input 7.2 does not map");
     }
-    let attacker_level = level(world, &hooks, attacker)?;
-    let defender_level = level(world, &hooks, defender)?;
+    let (Some(attacker_level), Some(defender_level)) = (
+        level(world, &hooks, attacker),
+        level(world, &hooks, defender),
+    ) else {
+        return kept(&ability, "a side without a level");
+    };
 
     let mut calc = HitCalc {
         attacker,
         defender,
-        element: hit.element,
+        element,
         anim_event_id: attack.anim_event_id.clone(),
         attack: config,
         clamp: None,
+        client_damage: hit.damage,
+        damage: 0.0,
+        unresolved: None,
     };
     calc.attack.defense_ignore_ratio = prop(world, attacker, FightProp::DefenceIgnoreRatio);
     calc.attack.defense_ignore_delta = prop(world, attacker, FightProp::DefenceIgnoreDelta);
@@ -210,13 +234,12 @@ pub fn server_damage(
         run(world, defender, MixinHook::BeHittingOther, &mut calc);
     }
 
-    let (add, sub, mute) = element_props(hit.element)?;
     let damage_props = |entity: Entity, name: &str| {
         world
             .get::<DamageProps>(entity)
             .map_or(0.0, |props| props.get(name))
     };
-    let not_rock = hit.element != ElementType::Rock;
+    let not_rock = element != ElementType::Rock;
     let level_factor = level_factor(
         &tables.level_suppress,
         (attacker_level, is_avatar_side(world, attacker)),
@@ -256,14 +279,23 @@ pub fn server_damage(
         critical_rand: xorshift(critical_hash(attack), 10_000),
     };
     let mut result = formula(&calc.attack, &inputs, &consts);
+    calc.damage = result.damage;
 
     if let Some(run) = hooks.mixins {
         run(world, defender, MixinHook::BeingHit, &mut calc);
     }
+    if let Some(reason) = calc.unresolved {
+        return kept(&ability, reason);
+    }
     let props = world.get::<FightProps>(defender);
     let (cur_hp, max_hp) = props.map_or((0.0, 0.0), |props| (props.cur_hp(), props.max_hp()));
-    result.damage = clamp_received(result.damage.min(MAX_DAMAGE), calc.clamp, cur_hp, max_hp);
+    result.damage = clamp_received(calc.damage.min(MAX_DAMAGE), calc.clamp, cur_hp, max_hp);
     Some(result)
+}
+
+fn kept(ability: &str, reason: &str) -> Option<Recomputed> {
+    debug!("{ability} keeps the client damage: {reason}");
+    None
 }
 
 /// The attacks 7.2 leaves an input of unmapped; their reactions read fields it hides.

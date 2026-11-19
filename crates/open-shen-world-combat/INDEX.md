@@ -169,8 +169,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
   rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp);
   `DamageHooks` (the attack site, the damage mixins and avatar levels, filled above this crate),
   `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
-  number, for a weapon or massive defender, an unresolved site, a side without a level and every
-  hit 7.2 hides an input of (amplify and overdose elements, reaction tags without attacker props).
+  number, for a weapon or massive defender, an unresolved site, a side without a level, an unknown
+  element, a mixin it does not model (`HitCalc.unresolved`) and every hit 7.2 hides an input of
+  (amplify and overdose elements, reaction tags without attacker props), each with a `debug!`.
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first

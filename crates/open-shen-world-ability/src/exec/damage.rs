@@ -10,6 +10,7 @@ use open_shen_world_combat::{
     AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, MixinHook,
 };
 use open_shen_world_scene::ids::InScene;
+use tracing::debug;
 
 use crate::exec::ExecCtx;
 use crate::exec::mixins::{
@@ -23,6 +24,16 @@ use crate::modifier::Modifiers;
 
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
+
+/// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
+const BLOCKED_DAMAGE: f32 = 0.01;
+
+/// Official `checkConditionAndPredicates`, or `Unread` when a listed mixin hides a field.
+enum Check {
+    Skip,
+    Apply,
+    Unread,
+}
 
 pub(crate) fn install(world: &mut World) {
     let mut hooks = world.get_resource_or_init::<DamageHooks>();
@@ -38,12 +49,15 @@ fn recompute_on(world: &World) -> bool {
 
 /// Official `AttackResult::fromClient`'s ability site; None keeps the client's number.
 fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Option<AttackConfig> {
-    if !recompute_on(world) || !attack.anim_event_id.is_empty() {
+    if !recompute_on(world) {
         return None;
+    }
+    if !attack.anim_event_id.is_empty() {
+        return kept(&attack.anim_event_id, "an anim event attack");
     }
     let id = attack.ability_identifier.as_ref()?;
     if id.instanced_ability_id == 0 {
-        return None;
+        return kept("a modifier attack", "official finds no ability for it");
     }
     let scene = world.get::<InScene>(attacker)?.scene;
     let caster = resolve(world, scene, id.ability_caster_id)?;
@@ -52,23 +66,24 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
     let data = world.resource::<GameData>().0.clone();
     let level_element = &data.ability().defaults.level_element_abilities;
     if level_element.contains(&config.name) {
-        return None;
+        return kept(&config.name, "a level element ability");
     }
     let Some(Site::Action(action)) = config.sites.get(id.local_id) else {
-        return None;
+        return kept(&config.name, "its hit site is no action");
     };
     let ActionParams::Attack(info) = &action.params else {
-        return None;
+        return kept(&config.name, "its hit site is no attack");
     };
     // `canHitHead` reads `hit_pos_type` and `bulletWane` `bullet_fly_time_ms`; 7.2 maps neither.
     if info.can_hit_head || info.bullet_wane.is_some() {
-        return None;
+        return kept(&config.name, "a canHitHead or bulletWane attack");
     }
 
     let ctx = hook_ctx(caster, caster, ability, None);
     let float = |value: &DynamicFloat| crate::exec::eval(world, &ctx, &action.type_name, value);
     let property = &info.attack_property;
     Some(AttackConfig {
+        ability: config.name.clone(),
         damage_percentage: float(&property.damage_percentage),
         damage_percentage_ratio: float(&property.damage_percentage_ratio),
         damage_extra: float(&property.damage_extra),
@@ -85,6 +100,11 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
         attenuation_group: info.attenuation_group.clone(),
         modified_by: info.can_be_modified_by,
     })
+}
+
+fn kept(attack: &str, reason: &str) -> Option<AttackConfig> {
+    debug!("{attack} keeps the client damage: {reason}");
+    None
 }
 
 /// One actor's damage mixins at `hook`, in official `foreachMixin` order.
@@ -107,18 +127,34 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinKind::ModifyDamage,
                 MixinHook::HittingOther,
                 MixinParams::ModifyDamage(params),
-            ) => {
-                if applies(world, &ctx, mixin, params, calc, calc.defender) {
-                    modify(world, &ctx, mixin, params, &mut calc.attack, hook);
-                }
-            }
+            ) => match check(world, &ctx, mixin, params, calc, calc.defender) {
+                Check::Apply => modify(world, &ctx, mixin, params, &mut calc.attack, hook),
+                Check::Unread => calc.unresolved = Some("a damage mixin hides a field"),
+                Check::Skip => {}
+            },
             (
                 MixinKind::ModifyBeHitDamage,
                 MixinHook::BeHittingOther,
                 MixinParams::ModifyDamage(params),
-            ) => {
-                if applies(world, &ctx, mixin, params, calc, calc.attacker) {
-                    modify(world, &ctx, mixin, params, &mut calc.attack, hook);
+            ) => match check(world, &ctx, mixin, params, calc, calc.attacker) {
+                Check::Apply => modify(world, &ctx, mixin, params, &mut calc.attack, hook),
+                Check::Unread => calc.unresolved = Some("a damage mixin hides a field"),
+                Check::Skip => {}
+            },
+            (MixinKind::ModifyDamageCount, MixinHook::HittingOther, _) => {
+                calc.unresolved = Some("ModifyDamageCountMixin is not modelled");
+            }
+            (
+                MixinKind::ElementShield
+                | MixinKind::EliteShield
+                | MixinKind::GlobalMainShield
+                | MixinKind::GlobalSubShield,
+                MixinHook::BeingHit,
+                _,
+            ) => calc.unresolved = Some("the shield damage side is not built"),
+            (MixinKind::MonsterDefend, MixinHook::BeingHit, _) => {
+                if calc.client_damage < BLOCKED_DAMAGE {
+                    calc.damage = 0.0;
                 }
             }
             (
@@ -178,24 +214,27 @@ fn slot_ctx(world: &World, actor: Entity, slot: MixinSlot) -> Option<ExecCtx<'st
 }
 
 /// Official `ModifyDamageMixin::checkConditionAndPredicates`, predicates on `target`.
-fn applies(
+fn check(
     world: &World,
     ctx: &ExecCtx,
     mixin: &ConfigMixin,
     params: &ModifyDamageParams,
     calc: &HitCalc,
     target: Entity,
-) -> bool {
+) -> Check {
     let attack = &calc.attack;
-    if params.unread || holds_unread(&mixin.predicates) || attack.ignore_modify_damage {
-        return false;
+    if attack.ignore_modify_damage {
+        return Check::Skip;
     }
     let listed = params.ignore_event_info
         || params.anim_event_names.contains(&calc.anim_event_id)
         || params.attack_tags.contains(&attack.attack_tag)
         || (params.attack_type != "None" && params.attack_type == attack.attack_type);
     if !listed {
-        return false;
+        return Check::Skip;
+    }
+    if params.unread || holds_unread(&mixin.predicates) {
+        return Check::Unread;
     }
 
     let exec = ExecCtx {
@@ -212,7 +251,11 @@ fn applies(
         attack_angle: None,
         hit: Some(calc),
     };
-    run_predicates(world, &predicate_ctx, &mixin.predicates)
+    if run_predicates(world, &predicate_ctx, &mixin.predicates) {
+        Check::Apply
+    } else {
+        Check::Skip
+    }
 }
 
 /// Official `applyModifiedAttackPropertyByMixin`; `onBeHittingOther` skips the two it never reads.
@@ -474,6 +517,9 @@ mod tests {
                 ..AttackConfig::default()
             },
             clamp: None,
+            client_damage: 0.0,
+            damage: 0.0,
+            unresolved: None,
         };
         let before = calc.clone();
         hooks.mixins.unwrap()(world, avatar, MixinHook::HittingOther, &mut calc);
@@ -509,19 +555,81 @@ mod tests {
     }
 
     #[test]
-    fn a_damage_mixin_with_an_unnamed_key_stays_inert() {
-        let mut stage = stage();
-        let unread = ModifyDamageParams {
+    fn a_listed_damage_mixin_with_an_unread_key_keeps_the_client_damage() {
+        let unread = |tag: &str| ModifyDamageParams {
             unread: true,
-            ..ratio(&["Normal"], 0.5)
+            ..ratio(&[tag], 0.5)
         };
-        let ability = abilities(
+        let mut stage = stage();
+        let listed = abilities(
             &mut stage,
-            vec![modify(MixinKind::ModifyDamage, unread)],
+            vec![modify(MixinKind::ModifyDamage, unread("Normal"))],
             Vec::new(),
         );
+        assert_eq!(recompute(&mut stage, listed), None);
 
-        assert_eq!(recompute(&mut stage, ability), Some(100.0));
+        let mut stage = self::stage();
+        let other_tag = abilities(
+            &mut stage,
+            vec![modify(MixinKind::ModifyDamage, unread("Extra"))],
+            Vec::new(),
+        );
+        assert_eq!(recompute(&mut stage, other_tag), Some(100.0));
+    }
+
+    #[test]
+    fn a_modify_damage_count_mixin_keeps_the_client_damage() {
+        let mut stage = stage();
+        let count = mixin(MixinKind::ModifyDamageCount, MixinParams::None);
+        let ability = abilities(&mut stage, vec![count], Vec::new());
+
+        assert_eq!(recompute(&mut stage, ability), None);
+    }
+
+    #[test]
+    fn a_shielded_defender_keeps_the_client_damage() {
+        let shields = [
+            (MixinKind::ElementShield, MixinParams::None),
+            (MixinKind::GlobalSubShield, MixinParams::None),
+            (MixinKind::EliteShield, MixinParams::Shield(Box::default())),
+            (
+                MixinKind::GlobalMainShield,
+                MixinParams::Shield(Box::default()),
+            ),
+        ];
+        for (kind, params) in shields {
+            let mut stage = stage();
+            let ability = abilities(&mut stage, Vec::new(), vec![mixin(kind, params)]);
+
+            assert_eq!(recompute(&mut stage, ability), None, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn monster_defend_zeroes_a_hit_the_client_blocked() {
+        let mut stage = stage();
+        let defend = mixin(MixinKind::MonsterDefend, MixinParams::None);
+        let ability = abilities(&mut stage, Vec::new(), vec![defend]);
+        let landed = attack(&stage, ability, SITE);
+        let blocked = AttackResult {
+            damage: 0.0,
+            ..landed.clone()
+        };
+
+        assert_eq!(recompute_attack(&mut stage, &blocked), Some(0.0));
+        assert_eq!(recompute_attack(&mut stage, &landed), Some(100.0));
+    }
+
+    #[test]
+    fn an_unknown_element_code_keeps_the_client_damage() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        let unknown = AttackResult {
+            element_type: 9_999,
+            ..attack(&stage, ability, SITE)
+        };
+
+        assert_eq!(recompute_attack(&mut stage, &unknown), None);
     }
 
     #[test]

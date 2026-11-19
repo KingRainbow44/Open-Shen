@@ -47,18 +47,24 @@ authorities read.
 - `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
   hook returns at once): `DamageHooks.attack` (the hit's `DamageByAttackValue` or
   `TriggerAttackEvent` site by its `ability_identifier`, floats through `eval`; none for an anim
-  event, a level element ability, `canHitHead` or `bulletWane`) and `DamageHooks.mixins` (an
-  actor's mixins in official `foreachMixin` order: `ModifyDamageMixin` on `onHittingOther`,
-  `ModifyBeHitDamageMixin` on `onBeHittingOther`, `ClampDamageReceivedMixin` on `onBeingHit`; a
-  damage mixin with an unnamed key or an unread predicate, `ByHitBoxType` or
-  `ByTargetForwardAndSelfPosition`, stays inert).
+  event, a modifier attack, a level element ability, `canHitHead` or `bulletWane`) and
+  `DamageHooks.mixins` (an actor's mixins in official `foreachMixin` order: `ModifyDamageMixin`
+  on `onHittingOther`, `ModifyBeHitDamageMixin` on `onBeHittingOther`, `MonsterDefendMixin` and
+  `ClampDamageReceivedMixin` on `onBeingHit`). The hit keeps the client number when a listed
+  damage mixin holds an unread key or predicate (`ByHitBoxType`,
+  `ByTargetForwardAndSelfPosition`), an attacker holds `ModifyDamageCountMixin` or the defender
+  holds a shield mixin.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an
     ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the
     client's numbers and the server log has no "server damage" line.
-  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, fight a monster whose ability
-    holds `ClampDamageReceivedMixin` and land a big physical hit; the HP bar drops by no more than
-    the clamp's share of max HP, as the client shows.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, land big physical hits in La
+    Signora's boss fight; no single hit takes more than about 30% of her max HP (20% while she is
+    the `LaSignora_Harbinger` monster), as the client shows.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, hit a shield hilichurl's
+    shield from the front; the client shows the block and its HP bar does not move.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Zhongli's Jade Shield
+    and take hits from a hilichurl; the avatar's HP bar holds while the shield absorbs them.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),

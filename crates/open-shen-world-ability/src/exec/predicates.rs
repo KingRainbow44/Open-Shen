@@ -585,6 +585,9 @@ mod tests {
                 ..AttackConfig::default()
             },
             clamp: None,
+            client_damage: 0.0,
+            damage: 0.0,
+            unresolved: None,
         };
         let ctx = PredicateCtx {
             exec: &exec,
