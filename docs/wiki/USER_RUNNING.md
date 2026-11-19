@@ -113,7 +113,10 @@ docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resour
 Every later command on a project (`ps`, `logs`, `exec`, `pull`, `stop`, `down`) repeats its
 `-p`, `-f` and `--env-file`: Compose reads the whole file for each of them and refuses to run
 while a required variable is missing. For the global stack that is `-f
-resources/deploy-compose.yml --env-file resources/deploy.env`.
+resources/deploy-compose.yml --env-file resources/deploy.env`, plus `-f
+resources/registration-override.yml` (with `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_FILE`
+exported) while registration is open. An `up -d` without the override closes the registration
+page, with no warning.
 
 Git ignores the `.env` files under `resources/`, so the secrets in them stay out of commits.
 
