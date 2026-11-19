@@ -17,7 +17,7 @@ pub struct AreaPolygon {
 }
 
 impl AreaPolygon {
-    /// Official `isInSimplePolygon` on the x and z axes; height is ignored.
+    /// Official `isInSimplePolygon` on x and z, not the 0.001-slack strip test of area checks.
     pub fn contains(&self, pos: Vec3) -> bool {
         let points = &self.road_points;
         let Some(mut previous) = points.len().checked_sub(1) else {
