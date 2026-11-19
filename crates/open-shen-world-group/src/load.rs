@@ -28,11 +28,11 @@ use crate::persist::{BlockStore, DeadGroups, GroupSeeds, InstanceSeeds};
 use crate::records::GroupRecords;
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
-use crate::suite::{SuiteState, create, refresh_suite_index};
+use crate::suite::{ChestRecords, SuiteState, create, refresh_suite_index, suite_script};
 use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
-use crate::variable::{TempValues, Variables};
+use crate::variable::{TempValues, Variables, reset_variables};
 use crate::vm::{ScriptInputs, ScriptVm, lua_running, with_vm};
 
 /// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
@@ -61,6 +61,17 @@ impl Default for GroupLoadConfig {
             half_remote_level: VisionLevel::Normal,
         }
     }
+}
+
+/// Load steps another crate joins, each called with the group root.
+#[derive(Resource, Default)]
+pub struct GroupLoadHooks {
+    /// After the save restore, before the suite pick: official `refreshDeletedGatherInfo`.
+    pub restored: Vec<fn(&mut World, Entity)>,
+    /// After the suites spawn, before `GROUP_LOAD`: official `initEntity`'s saved gadgets.
+    pub created: Vec<fn(&mut World, Entity)>,
+    /// When the load's suite pick changes the saved suite, last step of official `cleanBin`.
+    pub cleaned: Vec<fn(&mut World, Entity)>,
 }
 
 /// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
@@ -389,6 +400,15 @@ pub fn load_group(
         world.despawn(group);
         return Err(error.into());
     }
+    // Before the hooks, or 048's due gather point stays dead under a stale one-off record.
+    let version = entry_version(world, group);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.expire_oneoff(version);
+    }
+    let restored = world.resource::<GroupLoadHooks>().restored.clone();
+    for hook in restored {
+        hook(world, group);
+    }
     pick_load_suite(world, group);
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
         variables.fill_defaults(&script);
@@ -397,6 +417,10 @@ pub fn load_group(
     create(world, group, state.main);
     for extra in &state.extra {
         create(world, group, *extra);
+    }
+    let created = world.resource::<GroupLoadHooks>().created.clone();
+    for hook in created {
+        hook(world, group);
     }
     let loaded = GroupEvent::new(
         EventType::GroupLoad,
@@ -439,34 +463,58 @@ pub(crate) fn on_load_chunk(world: &mut World, load: &LoadChunk) {
     }
 }
 
+fn entry_version(world: &World, group: Entity) -> u32 {
+    world
+        .get::<Group>(group)
+        .and_then(|held| held.entry.replaceable)
+        .map_or(0, |replaceable| replaceable.version)
+}
+
 /// A stored suite stays; none stored (or a target) picks by `refresh_suite_index`.
 fn pick_load_suite(world: &mut World, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;
     };
     let script = held.script.clone();
-    let version = held
-        .entry
-        .replaceable
-        .map_or(0, |replaceable| replaceable.version);
     let (scene_id, group_id) = (held.scene_id, held.key.group);
     let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
     if let Some(target) = take_target(world, scene_id, group_id) {
         state.target = target;
     }
-    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-        records.expire_oneoff(version);
-    }
-    if state.main != 0 && state.target == 0 {
+
+    let restored = state.main;
+    if restored == 0 || state.target != 0 {
+        let mut rng = world.resource_mut::<WorldRng>();
+        state.main = refresh_suite_index(&script, &mut state, 0, &mut rng);
+        if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+            records.dead.clear();
+        }
+    } else if suite_script(&script, restored).is_none() {
+        state.main = 0;
+    } else {
         return;
     }
-    let mut rng = world.resource_mut::<WorldRng>();
-    state.main = refresh_suite_index(&script, &mut state, 0, &mut rng);
+
+    let changed = state.main != restored;
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         *held = state;
     }
+    if changed {
+        clean_bin(world, group);
+    }
+}
+
+/// Official `cleanBin(this, 0)`; `GroupLoadHooks::cleaned` drops 048's gadget parts.
+fn clean_bin(world: &mut World, group: Entity) {
+    reset_variables(world, group);
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-        records.dead.clear();
+        records.clean_for_refresh(ChestRecords::Clear);
+        records.trigger_counts.clear();
+    }
+
+    let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
+    for hook in cleaned {
+        hook(world, group);
     }
 }
 
@@ -767,14 +815,16 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Vec3;
+    use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_scene::aoi::SceneSight;
     use open_shen_world_scene::events::SceneEnterDone;
     use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
     use crate::dynamic::{register_dynamic_group, unregister_dynamic_group};
+    use crate::suite::set_suite;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+    use crate::variable::{set_variable, variable};
 
     const PLAIN: &str = r#"
 gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -1182,5 +1232,73 @@ function action_ping(context, evt) Record(context, "ping") end
         assert_eq!(loaded(&harness, scene).len(), 1);
         harness.advance(secs(1));
         assert!(loaded(&harness, scene).is_empty());
+    }
+
+    const REFRESHED: &str = r#"
+variables = {
+    { config_id = 1, name = "x", value = 0 },
+    { config_id = 2, name = "kept", value = 0, no_refresh = true },
+}
+init_config = { suite = 1 }
+suites = { { rand_weight = 100 }, { rand_weight = 100 } }
+"#;
+
+    /// Group 1 saved in suite 2 with both variables at 5, a chest record and a trigger count.
+    fn saved_in_suite_two() -> (Harness, Entity) {
+        let groups = [(1, NEAR, REFRESHED)];
+        let (mut harness, scene) = harness(&groups, &[], GroupLoadConfig::default());
+        let group = harness.load(scene, 1);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        harness.settle();
+        set_variable(&mut harness.world, group, "x", 5).unwrap();
+        set_variable(&mut harness.world, group, "kept", 5).unwrap();
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.opened_chests.insert(ConfigId(9));
+        records.trigger_counts.insert(ConfigId(3), 1);
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        (harness, scene)
+    }
+
+    fn assert_cleaned(harness: &Harness, group: Entity) {
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+        assert_eq!(variable(&harness.world, group, "kept"), Some(5));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.opened_chests.is_empty());
+        assert!(records.trigger_counts.is_empty());
+    }
+
+    #[test]
+    fn a_load_that_picks_another_suite_cleans_the_saved_state() {
+        let (mut harness, scene) = saved_in_suite_two();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(1), Some(1)).unwrap();
+        let group = harness.load(scene, 1);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+        assert_cleaned(&harness, group);
+    }
+
+    fn lose_the_saved_suite(world: &mut World, group: Entity) {
+        world.get_mut::<SuiteState>(group).unwrap().main = 5;
+    }
+
+    #[test]
+    fn a_saved_suite_the_script_lacks_loads_no_suite_and_cleans_the_saved_state() {
+        let (mut harness, scene) = saved_in_suite_two();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(lose_the_saved_suite);
+
+        let group = harness.load(scene, 1);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 0);
+        assert_cleaned(&harness, group);
+    }
+
+    #[test]
+    fn a_load_that_keeps_the_saved_suite_keeps_the_saved_state() {
+        let (mut harness, scene) = saved_in_suite_two();
+        let group = harness.load(scene, 1);
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.opened_chests.contains(&ConfigId(9)));
     }
 }

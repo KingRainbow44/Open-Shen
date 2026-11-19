@@ -2,6 +2,7 @@
 message GadgetPartBin
   field 1 state uint32 implicit
   field 2 interact_disabled bool implicit
+  field 3 talk_state uint32 implicit
   field 101 worktop WorktopPartBin implicit
   field 102 platform PlatformPartBin implicit
 message GroupGadgetsCompBin

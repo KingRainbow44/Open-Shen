@@ -171,7 +171,7 @@ fn raise_temp_change(world: &mut World, group: Entity, name: &str, new: i32, old
     raise(world, changed);
 }
 
-/// On a suite refresh: every variable back to its script value, `no_refresh` ones excepted.
+/// On a refresh or a load's `cleanBin`: script values back, `no_refresh` ones excepted.
 pub(crate) fn reset_variables(world: &mut World, group: Entity) {
     let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;

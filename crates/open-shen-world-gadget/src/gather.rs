@@ -191,21 +191,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
     };
-    let due: Vec<ConfigId> = records
-        .gather_refresh
-        .iter()
-        .filter(|(_, at)| now.saturating_since(**at) >= respawn_after)
-        .map(|(config, _)| *config)
-        .collect();
-    let mut respawn = Vec::with_capacity(due.len());
-    for config in due {
-        records.gather_refresh.remove(&config);
-        let key = (MemberKind::Gadget, config);
-        if !records.oneoff_dead.contains_key(&key) {
-            records.dead.remove(&key);
-            respawn.push(config);
-        }
-    }
+    let respawn = clear_due(&mut records, now, respawn_after);
     let (Some(held), Some(state)) = (world.get::<Group>(group), world.get::<SuiteState>(group))
     else {
         return;
@@ -221,6 +207,75 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
             Err(error) => warn!("gather point {config} not respawned: {error}"),
         }
     }
+}
+
+/// `GroupLoadHooks::restored`, official `refreshDeletedGatherInfo`: due points spawn with the load.
+pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
+    let now = world.resource::<WallClock>().now();
+    let respawn_after = world.resource::<GatherConfig>().respawn_after;
+    let data = world.resource::<GameData>().0.clone();
+    let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
+        return;
+    };
+
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+    clear_due(&mut records, now, respawn_after);
+    revive_unrecorded(&mut records, &script, &data);
+}
+
+/// Official reads a missing refresh time as 0, due at once: a point that died without a pick.
+fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &ResourcePack) {
+    let GroupRecords {
+        dead,
+        oneoff_dead,
+        gather_refresh,
+        ..
+    } = records;
+    dead.retain(|key| {
+        let (MemberKind::Gadget, config) = *key else {
+            return true;
+        };
+        let unrecorded = !gather_refresh.contains_key(&config) && !oneoff_dead.contains_key(key);
+        !(unrecorded && is_gather_point(script, pack, config))
+    });
+}
+
+/// By `point_type` alone, as official `refreshDeletedGatherInfo`.
+fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) -> bool {
+    script
+        .gadgets
+        .iter()
+        .find(|gadget| gadget.config_id == config)
+        .and_then(|gadget| gadget.point_type)
+        .is_some_and(|point_type| pack.gadget().gathers.get(point_type).is_some())
+}
+
+/// Drops the records of points due by `now`; the ones a one-off record keeps dead are not returned.
+fn clear_due(
+    records: &mut GroupRecords,
+    now: UnixMillis,
+    respawn_after: Duration,
+) -> Vec<ConfigId> {
+    let due: Vec<ConfigId> = records
+        .gather_refresh
+        .iter()
+        .filter(|(_, at)| now.saturating_since(**at) >= respawn_after)
+        .map(|(config, _)| *config)
+        .collect();
+
+    let mut respawn = Vec::with_capacity(due.len());
+    for config in due {
+        records.gather_refresh.remove(&config);
+        let key = (MemberKind::Gadget, config);
+        if !records.oneoff_dead.contains_key(&key) {
+            records.dead.remove(&key);
+            respawn.push(config);
+        }
+    }
+
+    respawn
 }
 
 pub(crate) fn schedule_respawns(world: &mut World) {
@@ -240,7 +295,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
     }
 }
 
-fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
+pub(crate) fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
     std::iter::once(state.main)
         .chain(state.extra.iter().copied())
         .filter_map(|suite| {
@@ -253,9 +308,17 @@ fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_lua::Replaceable;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
+
+    use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::remove_by_config;
+    use open_shen_world_group::scripts::SceneScripts;
+    use open_shen_world_group::spawn::RemoveMode;
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
@@ -393,6 +456,99 @@ mod tests {
         let (mut harness, _, flower) = harness(1001);
         pick(&mut harness, OWNER, flower).unwrap();
         assert_eq!(harness.log(), ["7 died 1", "7 gathered 1"]);
+    }
+
+    #[test]
+    fn a_due_gather_point_is_back_as_soon_as_its_group_loads() {
+        let (mut harness, group, flower) = harness(1001);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(3600),
+        });
+        pick(&mut harness, OWNER, flower).unwrap();
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+
+        // The owner's anchor reloads the group within the unload's settle.
+        let reload_after = |harness: &mut Harness, group: Entity, secs: u64| {
+            let now = harness.world.resource::<WallClock>().now();
+            let later = now.saturating_add(Duration::from_secs(secs));
+            harness.world.resource_mut::<WallClock>().set(later);
+            unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+            harness.settle();
+            harness.load(scene, 7)
+        };
+        let group = reload_after(&mut harness, group, 30);
+        assert!(harness.gadget(group, 1).is_none());
+        let group = reload_after(&mut harness, group, 60);
+        assert!(harness.gadget(group, 1).is_some());
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.gather_refresh.is_empty());
+    }
+
+    fn reload(harness: &mut Harness, group: Entity) -> Entity {
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        harness.load(scene, 7)
+    }
+
+    #[test]
+    fn a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads() {
+        let (mut harness, group, _) = harness(1001);
+        let (kind, config) = (MemberKind::Gadget, ConfigId(1));
+        remove_by_config(&mut harness.world, group, kind, config, RemoveMode::Silent);
+        harness.settle();
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.dead.insert((kind, config));
+        let group = reload(&mut harness, group);
+        assert!(harness.gadget(group, 1).is_some());
+    }
+
+    fn bump_replaceable_version(harness: &mut Harness, version: u32) {
+        let mut scripts = harness.world.remove_resource::<SceneScripts>().unwrap();
+        let scenes = Arc::get_mut(&mut scripts.0).expect("the world holds the only handle");
+        for groups in scenes.values_mut() {
+            let groups = Arc::get_mut(groups).expect("no group holds its scene's handle");
+            if let Some((_, entry)) = groups.entries.get_mut(&GroupId(7)) {
+                entry.replaceable = Some(Replaceable {
+                    value: true,
+                    version,
+                    new_bin_only: false,
+                });
+            }
+        }
+        harness.world.insert_resource(scripts);
+    }
+
+    #[test]
+    fn a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {FLOWER}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = 1001, \
+               isOneoff = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(3600),
+        });
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let flower = harness.gadget(group, 1).unwrap();
+        pick(&mut harness, OWNER, flower).unwrap();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        let key = (MemberKind::Gadget, ConfigId(1));
+        assert!(records.oneoff_dead.contains_key(&key));
+
+        bump_replaceable_version(&mut harness, 1);
+        let now = harness.world.resource::<WallClock>().now();
+        let later = now.saturating_add(Duration::from_secs(120));
+        harness.world.resource_mut::<WallClock>().set(later);
+        let group = reload(&mut harness, group);
+        assert!(harness.gadget(group, 1).is_some());
     }
 
     #[test]

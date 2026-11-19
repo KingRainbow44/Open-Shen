@@ -11,6 +11,7 @@ message GroupGadgetsCompBin {
 message GadgetPartBin {
   uint32 state = 1;
   bool interact_disabled = 2;
+  uint32 talk_state = 3;
   // Official `GroupGadgetBin` field numbers are kept from 101.
   WorktopPartBin worktop = 101;
   // Not official 101, which `worktop` took first.

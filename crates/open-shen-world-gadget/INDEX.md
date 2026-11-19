@@ -45,8 +45,9 @@ monster weapons and the monster death pipeline.
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
-- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` and
-  `RouteType` Lua tables and `SANDBOX_TABLES`.
+- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
+  `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
+  `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
@@ -64,10 +65,12 @@ monster weapons and the monster death pipeline.
     console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
-- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,
-  046's spawn and remove builders, `report_death`, `record_left`, `leave_dead` and
-  `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear) and
-  the `SceneGadgetInfo` hook.
+- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
+  `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
+  and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
+  and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
+  - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
+    (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
     and vanish once out of range.
   - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
@@ -81,15 +84,16 @@ monster weapons and the monster death pipeline.
     open, pick or search.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
-  gatherer first, then dead and gone with `VISION_DIE`), and the respawn timer.
+  gatherer first, then dead and gone with `VISION_DIE`), the respawn timer and the load-time
+  refresh of due points and of dead points with no refresh record (`GroupLoadHooks::restored`).
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
   - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
     script watching `ANY_GADGET_DIE` reacts.
-  - [ ] **In-game:** pick a plant, wait past `respawn_after` and return to its group; the plant
-    is back within `check_every` (60 s) of the group loading, not at once.
+  - [ ] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
+    return; the plant is there as soon as the group loads.
   - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
     is in the bag.
@@ -132,8 +136,15 @@ monster weapons and the monster death pipeline.
 - `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
-- `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
-  per group, saved from live members and applied once, to each member's first spawn after load.
+- `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
+  state, worktop options, platform): persistent gadgets and chests per group, saved from live
+  members and applied once, to each member's first spawn after load. A part no active suite
+  takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
+  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite or the
+  saved one is gone from the script (`GroupLoadHooks::cleaned`, official `cleanBin`).
+  - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
+    (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
+    gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
   simulates the movement.
@@ -145,8 +156,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
-  the `GadgetStateNotify` send.
+- `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
+  a change), `revert_to_script`, `GadgetStateChanged` and the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
@@ -166,7 +177,10 @@ monster weapons and the monster death pipeline.
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
-  and `WorktopSelected`. Options start empty until 019 parses the script's `worktop_config`.
+  and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
+  saved only when the gadget is `persistent` and the config `is_persistent`.
+  - [ ] **In-game:** walk to worktop 455006 of group 133106455 (scene 3, near x -944, y 208,
+    z 1679); it offers option 751 from its `init_options`, with no script call setting it.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as

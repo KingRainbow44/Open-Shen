@@ -4,9 +4,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::ConfigId;
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::suite::SuiteState;
+use open_shen_world_group::{member, spawn_by_config};
+use tracing::debug;
 
 use crate::chest::Chest;
-use crate::gadget::{GadgetStateComp, Interactable};
+use crate::gadget::{GadgetStateComp, Interactable, TalkState};
+use crate::gather::in_active_suite;
 use crate::platform::{Platform, PlatformPart, PlatformRun};
 use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
 use crate::worktop::Worktop;
@@ -21,7 +26,7 @@ pub const GADGET_PARTS: PersistEntry = PersistEntry {
     load: load_parts,
 };
 
-/// On the group root: the parts restored at load, each taken by its member's first spawn.
+/// On the group root: the parts restored at load, each taken by its member's spawn in that load.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SavedGadgets(pub BTreeMap<ConfigId, GadgetPart>);
 
@@ -29,6 +34,7 @@ pub struct SavedGadgets(pub BTreeMap<ConfigId, GadgetPart>);
 pub struct GadgetPart {
     pub state: u32,
     pub interact: Interactable,
+    pub talk_state: u32,
     pub worktop: Option<BTreeSet<u32>>,
     pub platform: Option<PlatformPart>,
 }
@@ -47,8 +53,10 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     let part = GadgetPart {
         state: world.get::<GadgetStateComp>(gadget)?.0,
         interact: *world.get::<Interactable>(gadget)?,
+        talk_state: world.get::<TalkState>(gadget).map_or(0, |talk| talk.0),
         worktop: world
             .get::<Worktop>(gadget)
+            .filter(|worktop| worktop.persistent)
             .map(|worktop| worktop.options.clone()),
         platform: world.get::<Platform>(gadget).and_then(Platform::part),
     };
@@ -68,6 +76,42 @@ pub(crate) fn forget_on_refresh(world: &mut World, member: Entity) {
     }
 }
 
+/// `GroupLoadHooks::created`, official `initEntity`: a part no suite took spawns, the rest go.
+pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
+    let configs: Vec<ConfigId> = world
+        .get::<SavedGadgets>(group)
+        .map(|saved| saved.0.keys().copied().collect())
+        .unwrap_or_default();
+    for config in configs {
+        if !outside_suites(world, group, config) {
+            continue;
+        }
+        match spawn_by_config(world, group, MemberKind::Gadget, config) {
+            Ok(_) => debug!("saved gadget {config} spawned outside its suites"),
+            Err(error) => debug!("saved gadget {config} dropped: {error}"),
+        }
+    }
+
+    forget_parts(world, group);
+}
+
+/// Not live, not in an active suite and not a dead one-off, as official `initEntity` checks.
+fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
+    let (Some(held), Some(state), Some(records)) = (
+        world.get::<Group>(group),
+        world.get::<SuiteState>(group),
+        world.get::<GroupRecords>(group),
+    ) else {
+        return false;
+    };
+    let key = (MemberKind::Gadget, config);
+
+    member(world, group, key.0, config).is_none()
+        && !in_active_suite(&held.script, state, config)
+        && !records.oneoff_dead.contains_key(&key)
+}
+
+/// Official `cleanBin` for the parts; also `GroupLoadHooks::cleaned`, a load onto another suite.
 pub(crate) fn forget_parts(world: &mut World, group: Entity) {
     if let Some(mut saved) = world.get_mut::<SavedGadgets>(group)
         && !saved.0.is_empty()
@@ -94,7 +138,8 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let interact = changed_on_entities::<Interactable>(cx, &members);
     let worktop = changed_on_entities::<Worktop>(cx, &members);
     let platform = changed_on_entities::<Platform>(cx, &members);
-    state | interact | worktop | platform
+    let talk = changed_on_entities::<TalkState>(cx, &members);
+    state | interact | worktop | platform | talk
 }
 
 /// Live members only, as official `toBin`.
@@ -127,6 +172,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
     GadgetPartBin {
         state: part.state,
         interact_disabled: !part.interact.is_enabled(),
+        talk_state: part.talk_state,
         worktop: part.worktop.map(|options| WorktopPartBin {
             options: options.into_iter().collect(),
             ..WorktopPartBin::default()
@@ -145,6 +191,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
     GadgetPart {
         state: bin.state,
         interact: Interactable::from_enabled(!bin.interact_disabled),
+        talk_state: bin.talk_state,
         worktop: bin
             .worktop
             .map(|worktop| worktop.options.into_iter().collect()),
@@ -164,13 +211,13 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
 mod tests {
     use std::path::Path;
 
-    use open_shen_types::Vec3;
-    use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_types::{GroupId, Vec3};
+    use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::{
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
     };
-    use open_shen_world_group::{remove_by_config, spawn_by_config};
+    use open_shen_world_group::{register_dynamic_group, remove_by_config, spawn_by_config};
 
     use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use open_shen_world_group::records::GroupRecords;
@@ -178,9 +225,10 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::interact::{InteractOp, apply, plan};
-    use crate::state::{set_interactable, set_state};
+    use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT, WORKTOP,
+        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT,
+        WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -197,12 +245,14 @@ mod tests {
                {{ config_id = 1, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, persistent = true }},\n\
                {{ config_id = 2, gadget_id = {WORKTOP}, pos = {{ x = 151, y = 0, z = 150 }}, \
-                  level = 1, persistent = true }},\n\
+                  level = 1, persistent = true, worktop_config = {{ is_persistent = true }} }},\n\
+               {{ config_id = 4, gadget_id = {WORKTOP}, pos = {{ x = 153, y = 0, z = 150 }}, \
+                  level = 1, persistent = true, worktop_config = {{ init_options = {{ 1 }} }} }},\n\
                {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, \
                   level = 1 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, rand_weight = 100 }} }}\n"
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4 }}, rand_weight = 100 }} }}\n"
         )
     }
 
@@ -222,6 +272,7 @@ mod tests {
         let worktop = harness.gadget(group, 2).unwrap();
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
+        set_talk_state(&mut harness.world, gear, 6800101).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[7, 3]).unwrap();
         let group = reload(&mut harness, scene, group);
         let gear = harness.gadget(group, 1).unwrap();
@@ -233,6 +284,10 @@ mod tests {
         assert_eq!(
             harness.world.get::<Interactable>(gear),
             Some(&Interactable::Disabled)
+        );
+        assert_eq!(
+            harness.world.get::<TalkState>(gear),
+            Some(&TalkState(6800101))
         );
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options.iter().copied().collect::<Vec<_>>(), [3, 7]);
@@ -267,6 +322,134 @@ mod tests {
         );
         assert_eq!(held.start_scene_ms, 0);
         assert!(harness.world.get::<PlatformPart>(platform).is_none());
+    }
+
+    #[test]
+    fn a_worktop_without_is_persistent_comes_back_with_its_init_options() {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let worktop = harness.gadget(group, 4).unwrap();
+        crate::worktop::set_options(&mut harness.world, worktop, &[7]).unwrap();
+        set_state(&mut harness.world, worktop, GadgetState::GEAR_START).unwrap();
+        let group = reload(&mut harness, scene, group);
+        let worktop = harness.gadget(group, 4).unwrap();
+        let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
+        assert_eq!(options, &BTreeSet::from([1]));
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(worktop).unwrap().0,
+            GadgetState::GEAR_START
+        );
+    }
+
+    fn outside_suites(oneoff: bool) -> String {
+        format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true, \
+               isOneoff = {oneoff} }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }} }}\n"
+        )
+    }
+
+    fn spawned_outside_suites(oneoff: bool) -> (Harness, Entity, Entity) {
+        let source = outside_suites(oneoff);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        spawn_by_config(&mut harness.world, group, MemberKind::Gadget, ConfigId(1)).unwrap();
+        harness.settle();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        (harness, scene, group)
+    }
+
+    fn saved_left(harness: &Harness, group: Entity) -> usize {
+        harness
+            .world
+            .get::<SavedGadgets>(group)
+            .map_or(0, |saved| saved.0.len())
+    }
+
+    #[test]
+    fn a_saved_gadget_no_suite_holds_spawns_at_load_with_its_part() {
+        let (mut harness, scene, group) = spawned_outside_suites(false);
+        let group = reload(&mut harness, scene, group);
+        assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+        assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    #[test]
+    fn a_saved_part_of_a_dead_one_off_is_dropped_at_load() {
+        let (mut harness, scene, group) = spawned_outside_suites(true);
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(1)), 0);
+        let group = reload(&mut harness, scene, group);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    /// Saved in suite 2 with the gear started, then unloaded.
+    fn saved_in_suite_two() -> (Harness, Entity) {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }}, \
+               {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        harness.settle();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        (harness, scene)
+    }
+
+    /// Saved in suite 2 with the gear started, then loaded again with `target` as the suite.
+    fn reloaded_with_target(target: u32) -> (Harness, Entity) {
+        let (mut harness, scene) = saved_in_suite_two();
+        let (uid, group_id) = (OWNER, GroupId(7));
+        register_dynamic_group(&mut harness.world, uid, BIG_WORLD, group_id, Some(target)).unwrap();
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, target);
+        (harness, group)
+    }
+
+    #[test]
+    fn a_load_that_picks_another_suite_drops_the_saved_parts() {
+        let (harness, group) = reloaded_with_target(1);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    #[test]
+    fn a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts() {
+        let (harness, group) = reloaded_with_target(2);
+        assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+    }
+
+    fn lose_the_saved_suite(world: &mut World, group: Entity) {
+        world.get_mut::<SuiteState>(group).unwrap().main = 5;
+    }
+
+    #[test]
+    fn a_load_whose_saved_suite_the_script_lacks_drops_the_saved_parts() {
+        let (mut harness, scene) = saved_in_suite_two();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(lose_the_saved_suite);
+
+        let group = harness.load(scene, 7);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
     }
 
     #[test]
@@ -386,6 +569,7 @@ mod tests {
         let part = GadgetPart {
             state: GadgetState::GEAR_START,
             interact: Interactable::Disabled,
+            talk_state: 0,
             worktop: None,
             platform: None,
         };

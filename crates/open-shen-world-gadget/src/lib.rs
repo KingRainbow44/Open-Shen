@@ -21,6 +21,7 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_world_group::VmInstallers;
+use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
     MemberBuilders, RemoveMode, SpawnError as GroupSpawnError, SpawnSource, SpawnSpec,
 };
@@ -30,7 +31,7 @@ use tracing::debug;
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
-pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, spawn_gadget};
+pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
@@ -38,7 +39,9 @@ pub use platform::{
     Platform, PlatformKind, PlatformRun, PointArraySetup, RouteType, point_array_point,
     set_point_array, set_route, start as start_platform, stop as stop_platform,
 };
-pub use state::{GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state};
+pub use state::{
+    GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state, set_talk_state,
+};
 pub use worktop::{del_option, set_options};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -67,6 +70,18 @@ fn init(world: &mut World, _: &WorldInit) {
         .resource_mut::<VmInstallers>()
         .0
         .push(consts::install_tables);
+    world
+        .resource_mut::<GroupLoadHooks>()
+        .restored
+        .push(gather::refresh_at_load);
+    world
+        .resource_mut::<GroupLoadHooks>()
+        .created
+        .push(persist::spawn_saved_outside_suites);
+    world
+        .resource_mut::<GroupLoadHooks>()
+        .cleaned
+        .push(persist::forget_parts);
     world.resource_mut::<InfoHooks>().entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
         monster::scene_monster_info,

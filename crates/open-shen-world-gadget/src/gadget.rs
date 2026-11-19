@@ -44,6 +44,10 @@ pub struct Gadget {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 
+/// Official `gadget_talk_state_`, from the script's `talk_state` and `SetGadgetTalkByConfigId`.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TalkState(pub u32);
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interactable {
     Enabled,
@@ -161,6 +165,10 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
     world
         .entity_mut(entity)
         .insert((gadget, GadgetStateComp(spawn.state), spawn.interact));
+    if world.get::<TalkState>(entity).is_none() {
+        let talk = spawn.script.map_or(0, |script| script.talk_state);
+        world.entity_mut(entity).insert(TalkState(talk));
+    }
     insert_kind(world, entity, kind, spawn.gadget_id, spawn.script);
     let spec = SpawnSpec {
         scene: spawn.scene,
@@ -224,7 +232,7 @@ fn insert_kind(
         GadgetType::Worktop | GadgetType::SealGadget | GadgetType::CoinCollectLevelGadget
             if world.get::<Worktop>(entity).is_none() =>
         {
-            world.entity_mut(entity).insert(Worktop::default());
+            world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
         _ => {}
@@ -258,11 +266,17 @@ pub(crate) fn build_member(
     if let Some(part) = part {
         state = part.state;
         interact = part.interact;
-        if let Some(options) = part.worktop {
-            world.entity_mut(spec.entity).insert(Worktop {
-                options,
-                ..Worktop::default()
-            });
+        world
+            .entity_mut(spec.entity)
+            .insert(TalkState(part.talk_state));
+        let worktop = Worktop::for_script(Some(script));
+        // Official `WorktopComp::fromBin` skips the options unless the worktop is persistent.
+        if let Some(options) = part.worktop
+            && worktop.persistent
+        {
+            world
+                .entity_mut(spec.entity)
+                .insert(Worktop { options, ..worktop });
         }
         if let Some(platform) = part.platform {
             world.entity_mut(spec.entity).insert(platform);
@@ -383,6 +397,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             .get::<GadgetStateComp>(entity)
             .map_or(0, |state| state.0),
         gadget_type: gadget.kind.code(),
+        gadget_talk_state: world.get::<TalkState>(entity).map_or(0, |talk| talk.0),
         authority_peer_id: world.get::<Authority>(entity).map_or(0, |peer| peer.0.0),
         is_enable_interact: world
             .get::<Interactable>(entity)
@@ -445,6 +460,25 @@ mod tests {
             Some(&Interactable::Enabled)
         );
         assert!(harness.world.get::<Chest>(gadget).is_some());
+    }
+
+    #[test]
+    fn a_group_gadget_spawns_and_appears_with_its_script_talk_state() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, talk_state = 6800004 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        assert_eq!(
+            harness.world.get::<TalkState>(gadget),
+            Some(&TalkState(6800004))
+        );
+        let mut info = SceneEntityInfo::default();
+        scene_gadget_info(&harness.world, gadget, &mut info);
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+            panic!("no gadget member");
+        };
+        assert_eq!(gadget.gadget_talk_state, 6800004);
     }
 
     #[test]

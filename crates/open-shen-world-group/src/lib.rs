@@ -90,6 +90,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<group::GroupIndex>();
     world.init_resource::<load::GroupReload>();
     world.init_resource::<load::GroupLoadConfig>();
+    world.init_resource::<load::GroupLoadHooks>();
     world.init_resource::<scripts::SceneScripts>();
     world.init_resource::<persist::BlockStore>();
     world.init_resource::<dynamic::DynamicGroups>();

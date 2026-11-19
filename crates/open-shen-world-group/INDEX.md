@@ -26,10 +26,13 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `src/group.rs`: `Group`, `GroupKey`, `GroupIndex` kept by hooks, `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`).
-- `src/load.rs`: `GroupLoadConfig`, `GroupReload`, `load_around_anchors`, validity, `load_group`,
-  `unload_group`, the unload pass, dropping a despawning scene's groups from 039's `despawning`
-  hook (the pass sweeps any left over), the seeds or block store choice, the deferred chunk of a
-  group loaded while Lua runs, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+- `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
+  suite pick that changes the saved suite and after the suites), `GroupReload`,
+  `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
+  changes the saved suite or finds it gone), `unload_group`, the unload pass, dropping a
+  despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
+  seeds or block store choice, the deferred chunk of a group loaded while Lua runs, and the
+  `GroupSuiteNotify` and `GroupUnloadNotify` sends.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.

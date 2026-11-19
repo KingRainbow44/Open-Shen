@@ -13,7 +13,11 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
   `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,
   `CreateGadgetByConfigIdByPos`, `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
-  `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId`.
+  `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId`,
+  `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`).
+  - [ ] **In-game:** with quest 7330510 finished, load group 133307259 (scene 3, near x -1497,
+    y 45, z 5614); `GROUP_LOAD_259005` calls `SetGadgetTalkByConfigId` with talk state 1 on 259001
+    and 259003, and both offer their changed talk. Waits on 058's host quest state.
   - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280,
     z -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003
     and the chest beside it unlocks. Waits on 032's `GadgetInteractReq` handler.

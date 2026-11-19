@@ -1284,3 +1284,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   fallbacks (`SetGroupVariableValue` 0, `GetRegionEntityCount` -1, `ExecuteGroupLua` 0,
   `GetPlatformArrayInfoByPointId` nil), seen failing first. 002 now names every provider piece the
   catalogue-M2 rows of "Unbuilt names by milestone" wait for (018, 046, 048, 049).
+- [11-19-2026] (01:19:03) `SetGadgetTalkByConfigId(context, group_id, config_id, talk_state)` in
+  `open-shen-script-world-gadget`'s `gadget.rs`, official 3.4 `script_lib.cpp`: the group through
+  `Scene::findGroup` (`load_group_in_scene`, so group id 0 is -1), the gadget by config id in it,
+  then 048's `set_talk_state` (`GadgetTalkChangeNotify` on a change); 0, else -1. 1 test, seen
+  failing on a `todo!()` stub. In-game check recorded, not run.

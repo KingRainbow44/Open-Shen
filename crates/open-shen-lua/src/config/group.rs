@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, NpcId, Vec2, Vec3};
 use tracing::warn;
@@ -79,6 +79,15 @@ pub struct GadgetScript {
     pub vision_level: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub is_enable_interact: bool,
+    pub talk_state: u32,
+    pub worktop_config: Option<WorktopConfig>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorktopConfig {
+    pub init_options: BTreeSet<u32>,
+    /// Official saves the options only when the gadget is `persistent` too.
+    pub is_persistent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -313,7 +322,19 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         mark_flag: reader.opt("mark_flag")?,
         vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
+        talk_state: reader.opt("talk_state")?.unwrap_or_default(),
+        worktop_config: worktop_config(reader)?,
     })
+}
+
+fn worktop_config(reader: &TableReader) -> Result<Option<WorktopConfig>, LuaError> {
+    let Some(config) = reader.child("worktop_config")? else {
+        return Ok(None);
+    };
+    Ok(Some(WorktopConfig {
+        init_options: config.ids::<u32>("init_options")?.into_iter().collect(),
+        is_persistent: config.flag("is_persistent")?,
+    }))
 }
 
 fn npc(reader: &TableReader) -> Result<NpcScript, LuaError> {
@@ -751,6 +772,52 @@ suites = { { } }
         assert_eq!(group.triggers[0].event, 0);
         assert_eq!(group.suites[0].rand_weight, 10);
         assert_eq!(group.init_config, InitConfig::default());
+    }
+
+    #[test]
+    fn gadget_extraction_reads_the_talk_state_absent_as_zero() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70900379, pos = { x = 0, y = 0, z = 0 }, talk_state = 6800004 },
+	{ config_id = 2, gadget_id = 70900379, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let states: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| gadget.talk_state)
+            .collect();
+        assert_eq!(states, [6800004, 0]);
+    }
+
+    #[test]
+    fn gadget_extraction_reads_the_worktop_config() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 }, worktop_config = { is_persistent = true, init_options = { 7, 3, 7 } } },
+	{ config_id = 2, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 }, worktop_config = { init_options = { } } },
+	{ config_id = 3, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let configs: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| gadget.worktop_config.clone())
+            .collect();
+        let persistent = WorktopConfig {
+            init_options: BTreeSet::from([3, 7]),
+            is_persistent: true,
+        };
+        assert_eq!(
+            configs,
+            [Some(persistent), Some(WorktopConfig::default()), None]
+        );
     }
 
     #[test]
