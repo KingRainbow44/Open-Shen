@@ -1,0 +1,48 @@
+syntax = "proto3";
+package open_shen.transport;
+
+import "open_shen/common.proto";
+
+// Queued edits to a player who is not loaded; stored as is, so field numbers never change.
+
+message OfflineOp {
+  // Field numbers are the game's `OfflineOpKind` numbers.
+  oneof op {
+    GrantItems grant_items = 1;
+    AuditResult audit_result = 5;
+    ChargeBack charge_back = 6;
+  }
+  // 2 to 4 wait for gcg_settle, furniture_make_help and send_mail; `reserved` retires them.
+}
+
+message GrantItems {
+  repeated open_shen.common.ItemCount items = 1;
+  // The `ActionReasonType` the grant is logged under.
+  uint32 reason = 2;
+}
+
+enum AuditKind {
+  AUDIT_KIND_NICKNAME = 0;
+  AUDIT_KIND_SIGNATURE = 1;
+}
+
+message AuditResult {
+  AuditKind kind = 1;
+  // The nickname or signature the verdict is about.
+  string content = 2;
+  bool pass = 3;
+}
+
+message ChargeBack {
+  // The currency's item id.
+  uint32 currency = 1;
+  uint32 amount = 2;
+  // `ActionReasonType`.
+  uint32 reason = 3;
+}
+
+// Multi to the game a player is online on, after it queued an op for them.
+message OfflineOpNotify {
+  uint32 uid = 1;
+  uint64 seq = 2;
+}

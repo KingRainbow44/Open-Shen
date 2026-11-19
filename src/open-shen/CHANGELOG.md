@@ -46,6 +46,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `stock` (plus `stock_plugins`), `add`, `without`, `command` and `build`, and `BuildError`
   (`CoreOmitted`, `OmittedButRequired`, `Command`, `Registry`); the game's own plugins and
   `game-seam` always register last.
+- `R.game.{id}.push.offline_op` with `OfflineOpNotify`.
 
 ### Removed
 
