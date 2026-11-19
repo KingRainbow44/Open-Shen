@@ -96,7 +96,7 @@ pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCel
 
     for (_, area, shape, border) in candidates {
         let named = rows_of(area);
-        let closed = !named.is_empty() && named.iter().all(|row| !row.is_default_valid);
+        let closed = named.iter().any(|row| !row.is_default_valid);
         let outside = border && !(shape.is_accurate_border && shape.polygon.contains(pos));
         if closed || outside || !shape.holds_height(pos.y) {
             continue;
@@ -106,10 +106,7 @@ pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCel
             .iter()
             .find(|row| ceiling(row) >= pos.y)
             .or(named.last());
-        return match height_area {
-            Some(row) if row.is_default_valid => default_climate(row),
-            _ => ClimateType::NONE,
-        };
+        return height_area.map_or(ClimateType::NONE, |row| default_climate(row));
     }
 
     ClimateType::NONE
@@ -493,6 +490,18 @@ mod tests {
         assert_eq!(at(&tables, 100.0, 300.0, 100.0), CLOUDY);
         assert_eq!(at(&tables, 100.0, 301.0, 100.0), RAIN);
         assert_eq!(at(&tables, 100.0, 99.0, 100.0), RAIN);
+
+        let low = WeatherRow {
+            max_height: Some(100.0),
+            ..row(4, 4, "CLIMATE_SUNNY", 30)
+        };
+        let high = WeatherRow {
+            is_default_valid: false,
+            ..row(104, 4, "CLIMATE_SUNNY", 30)
+        };
+        let rows = vec![row(1, 1, "CLIMATE_RAIN", 10), low, high];
+        let mixed = self::tables(vec![area(1, 0.0, 200.0), area(4, 0.0, 200.0)], rows);
+        assert_eq!(at(&mixed, 100.0, 50.0, 100.0), RAIN);
     }
 
     #[test]

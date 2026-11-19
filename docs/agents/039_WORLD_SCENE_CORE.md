@@ -873,16 +873,15 @@ instead of stored. Official `findWeatherAreaByPosition` with no previous area, a
 
 1. Candidates are the areas whose border or inner cells hold the cell, highest priority first
    (the priority of the area's rows), ties to the higher `area_id`.
-2. An area whose rows are all not `isDefaultValid` is closed (official `closed_weather_area_set_`
-   at `initWeatherArea`): skip it.
+2. An area with any row not `isDefaultValid` is closed (official `initWeatherArea` adds it to
+   `closed_weather_area_set_`): skip it.
 3. In a border cell an `isAccurateBorder` area needs `pos` inside its polygon; any other area
    matches there only as the previous area, never with none: skip it.
 4. With `isUseHeightBorder`, `pos.y` must lie from `bottom` to `top`: skip it otherwise.
 5. The first area left picks its height area (official `findHeightAreaIdByWeatherAreaIdAndHeight`):
    its rows by `maxHeightStr` (unset is no ceiling), the first whose ceiling is at or above
-   `pos.y`, else the highest. Its climate is the row's `defaultClimate` while the row is
-   `isDefaultValid` (official `findWeatherArea` finds only opened areas), else `NONE`; a
-   `weatherAreaId` with no rows is `NONE`.
+   `pos.y`, else the highest. Its climate is the row's `defaultClimate`; a `weatherAreaId` with
+   no rows is `NONE`.
 
 The scene's open areas are the ones open at scene init: `set_weather_area` stays per player and
 moves no scene area (official `SetWeatherAreaState` opens and closes the scene's area, Open
