@@ -51,6 +51,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
         talk_state: world.get::<TalkState>(gadget).map_or(0, |talk| talk.0),
         worktop: world
             .get::<Worktop>(gadget)
+            .filter(|worktop| worktop.persistent)
             .map(|worktop| worktop.options.clone()),
         platform: world.get::<Platform>(gadget).and_then(Platform::part),
     };
@@ -202,12 +203,14 @@ mod tests {
                {{ config_id = 1, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, persistent = true }},\n\
                {{ config_id = 2, gadget_id = {WORKTOP}, pos = {{ x = 151, y = 0, z = 150 }}, \
-                  level = 1, persistent = true }},\n\
+                  level = 1, persistent = true, worktop_config = {{ is_persistent = true }} }},\n\
+               {{ config_id = 4, gadget_id = {WORKTOP}, pos = {{ x = 153, y = 0, z = 150 }}, \
+                  level = 1, persistent = true, worktop_config = {{ init_options = {{ 1 }} }} }},\n\
                {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, \
                   level = 1 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, rand_weight = 100 }} }}\n"
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4 }}, rand_weight = 100 }} }}\n"
         )
     }
 
@@ -277,6 +280,25 @@ mod tests {
         );
         assert_eq!(held.start_scene_ms, 0);
         assert!(harness.world.get::<PlatformPart>(platform).is_none());
+    }
+
+    #[test]
+    fn a_worktop_without_is_persistent_comes_back_with_its_init_options() {
+        let source = source();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let worktop = harness.gadget(group, 4).unwrap();
+        crate::worktop::set_options(&mut harness.world, worktop, &[7]).unwrap();
+        set_state(&mut harness.world, worktop, GadgetState::GEAR_START).unwrap();
+        let group = reload(&mut harness, scene, group);
+        let worktop = harness.gadget(group, 4).unwrap();
+        let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
+        assert_eq!(options, &BTreeSet::from([1]));
+        assert_eq!(
+            harness.world.get::<GadgetStateComp>(worktop).unwrap().0,
+            GadgetState::GEAR_START
+        );
     }
 
     #[test]

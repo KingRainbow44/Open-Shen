@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{GadgetStateNotify, GadgetTalkChangeNotify};
@@ -146,7 +144,12 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
         notify_state(world, gadget);
     }
     if world.get::<Worktop>(gadget).is_some() {
-        reset_options(world, gadget, BTreeSet::new());
+        let options = script
+            .worktop_config
+            .as_ref()
+            .map(|config| config.init_options.clone())
+            .unwrap_or_default();
+        reset_options(world, gadget, options);
     }
 }
 
@@ -173,6 +176,8 @@ pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use open_shen_types::Vec3;
 
     use super::*;
@@ -187,7 +192,7 @@ mod tests {
                {{ config_id = 1, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, state = GadgetState.GearStop }},\n\
                {{ config_id = 2, gadget_id = {WORKTOP}, pos = {{ x = 151, y = 0, z = 150 }}, \
-                  level = 1 }},\n\
+                  level = 1, worktop_config = {{ init_options = {{ 9 }} }} }},\n\
              }}\n\
              triggers = {{ {{ config_id = 11, name = \"changed\", \
                event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
@@ -308,14 +313,8 @@ mod tests {
             harness.world.get::<Interactable>(gear),
             Some(&Interactable::Enabled)
         );
-        assert!(
-            harness
-                .world
-                .get::<Worktop>(worktop)
-                .unwrap()
-                .options
-                .is_empty()
-        );
+        let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
+        assert_eq!(options, &BTreeSet::from([9]));
     }
 
     #[test]

@@ -232,7 +232,7 @@ fn insert_kind(
         GadgetType::Worktop | GadgetType::SealGadget | GadgetType::CoinCollectLevelGadget
             if world.get::<Worktop>(entity).is_none() =>
         {
-            world.entity_mut(entity).insert(Worktop::default());
+            world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
         _ => {}
@@ -269,11 +269,14 @@ pub(crate) fn build_member(
         world
             .entity_mut(spec.entity)
             .insert(TalkState(part.talk_state));
-        if let Some(options) = part.worktop {
-            world.entity_mut(spec.entity).insert(Worktop {
-                options,
-                ..Worktop::default()
-            });
+        let worktop = Worktop::for_script(Some(script));
+        // Official `WorktopComp::fromBin` skips the options unless the worktop is persistent.
+        if let Some(options) = part.worktop
+            && worktop.persistent
+        {
+            world
+                .entity_mut(spec.entity)
+                .insert(Worktop { options, ..worktop });
         }
         if let Some(platform) = part.platform {
             world.entity_mut(spec.entity).insert(platform);

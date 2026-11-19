@@ -161,7 +161,10 @@ monster weapons and the monster death pipeline.
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
-  and `WorktopSelected`. Options start empty until 019 parses the script's `worktop_config`.
+  and `WorktopSelected`. Options start as the script's `worktop_config.init_options`, and are
+  saved only when the gadget is `persistent` and the config `is_persistent`.
+  - [ ] **In-game:** walk to worktop 455006 of group 133106455 (scene 3, near x -944, y 208,
+    z 1679); it offers option 751 from its `init_options`, with no script call setting it.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as

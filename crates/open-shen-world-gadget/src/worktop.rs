@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::ScriptEvent;
+use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
     Retcode, SelectWorktopOptionReq, SelectWorktopOptionRsp, WorktopOptionNotify,
 };
@@ -16,11 +16,29 @@ use crate::error::GadgetError;
 use crate::gadget::Gadget;
 use crate::interact::is_guest;
 
-/// Starts empty: 019's `GadgetScript` lacks the script's `worktop_config.init_options`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Worktop {
     pub options: BTreeSet<u32>,
     pub guest_can_operate: bool,
+    /// Options saved; official needs `persistent` and `worktop_config.is_persistent` both.
+    pub persistent: bool,
+}
+
+impl Worktop {
+    /// Official `WorktopComp::initByConfig`: the script's `worktop_config.init_options`.
+    pub(crate) fn for_script(script: Option<&GadgetScript>) -> Self {
+        let Some(script) = script else {
+            return Self::default();
+        };
+        let Some(config) = &script.worktop_config else {
+            return Self::default();
+        };
+        Self {
+            options: config.init_options.clone(),
+            persistent: script.persistent && config.is_persistent,
+            ..Self::default()
+        }
+    }
 }
 
 /// Quest and watcher.
@@ -202,6 +220,24 @@ mod tests {
         harness.settle();
         assert_eq!(rsp.option_id, option);
         Retcode(rsp.retcode)
+    }
+
+    #[test]
+    fn a_worktop_starts_with_its_scripts_init_options() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {WORKTOP}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+               worktop_config = {{ init_options = {{ 4, 2 }} }} }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let worktop = harness.gadget(group, 1).unwrap();
+        let held = harness.world.get::<Worktop>(worktop).unwrap();
+        assert_eq!(held.options, BTreeSet::from([2, 4]));
+        assert!(!held.persistent);
     }
 
     #[test]
