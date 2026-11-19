@@ -235,7 +235,8 @@ pub enum CommandError {
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
 `level` 1 to 200; coordinates finite; `announce` 1 to 3600 seconds and 1 to 500 characters; at
-most 10 mail attachments.
+most 10 mail attachments. `exec` checks the spawn count and level again, since `admin.command`
+also arrives from other senders.
 
 `quest accept <id> --force` passes `Gate::Skip` to 058's `force_accept`, and without the flag
 `Gate::Honour`; the flag adds `command.quest.force` to the required nodes, so a set can grant
@@ -558,7 +559,7 @@ changes nothing:
 |---|---|---|
 | `GrantItems` | `item::grant(.., ActionReason::Gm)` | `gave 1000 x 202 to 100000001` |
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
-| `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times | `spawned 3 x 21010101` |
+| `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop` | `set PROP_PLAYER_LEVEL to 60` |
 | `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
@@ -576,7 +577,7 @@ godmode is covered with no system here.
 `set_prop` cannot fail, so the executor refuses a value outside `PlayerProp::bounds()` (054's
 table; `None` means unbounded) with `Rejected(Retcode::FAIL)` and a reply naming the bound before
 calling it. A `SpawnError` (unknown id, no free
-entity id) becomes `ExecError::Spawn`.
+entity id) becomes `ExecError::Spawn`, naming which spawn of the `count` failed.
 
 Change notifies from the call go out with the world's normal flush, so the target's client sees a
 grant exactly as it sees a chest reward.
@@ -882,3 +883,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `RuntimeEnv.console` is the `ConsoleHandle`, weak since `Console` holds the env, and lines
   outside `run` answer "the game is not serving". The Tasks list is split into built and open
   parts.
+- [11-19-2026] (00:33:58) Review fixes: `Console::route` spawns the router call on
+  `RuntimeEnv.audits`, so shutdown's audit drain also waits for a routed op's row; the stdin
+  reader ignores SIGTTIN instead of checking for a background job at start, so a server sent to
+  the background later (Ctrl-Z, `bg`) ends its reader on EIO rather than stopping; a `Spawn` that
+  fails partway despawns the earlier spawns (a monster's weapons too), keeping the transaction
+  rule.
