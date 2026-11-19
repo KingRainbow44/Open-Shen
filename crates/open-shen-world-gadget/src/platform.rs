@@ -246,6 +246,7 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     platform.stop_scene_ms = now;
     platform.start_index = simulated.index;
     platform.route_time_ms = simulated.route_time_ms;
+    platform.point_id = simulated.point_id;
     let timer = platform.reach_timer.take();
     move_to(world, gadget, &route, &simulated);
     if let Some(timer) = timer {
@@ -1609,6 +1610,20 @@ mod tests {
         harness.settle();
         assert!(harness.log().is_empty(), "no arrival from a vanishing platform");
         assert!(harness.sent::<PlatformStopRouteNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_stop_keeps_the_point_array_point_passed_since_the_last_update() {
+        let (mut harness, gadget) = point_array_seelie();
+        // A loop with no reach event arms no reach timer, so nothing updates on the way.
+        let set = setup(&[1, 2], RouteType::Loop);
+        set_point_array(&mut harness.world, gadget, set).unwrap();
+        harness.advance(Duration::from_secs(6));
+        stop(&mut harness.world, gadget).unwrap();
+        assert_eq!(
+            platform_point_array(&mut harness.world, gadget).unwrap(),
+            Some((POINT_ARRAY, 2))
+        );
     }
 
     #[test]
