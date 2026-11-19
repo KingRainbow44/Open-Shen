@@ -1145,27 +1145,46 @@ Logic crates never see the broker, so each feature pushes an intent and the game
 because its contract is multi's, reconciled with 032 when 065, 066 and 062 are written):
 
 ```rust
-/// Inserted into every world by the game; logic crates never name it.
+/// Multi calls from one world, inserted by its task; the replies come back to that world.
 #[derive(Resource, Clone)]
-pub struct ServerCalls { broker: Broker, world: WorldHandle, tasks: TaskTracker }
+pub(crate) struct ServerCalls { broker: Broker, world: WorldHandle, tasks: TaskTracker }
 
 impl ServerCalls {
-    /// Sends now, runs `then` on the world task with the reply, then settles and flushes.
-    pub fn call<Q, R>(&self, route: Route<Q, R>, request: Q, context: Context,
-        then: impl FnOnce(&mut World, Result<R, BrokerError>) + Send + 'static)
-    where Q: Message + Send + 'static, R: Message + Send + 'static;
-    pub fn publish<M: Message + Send + 'static>(&self, route: TopicRoute<M>, message: M);
+    /// Sends now to `owner`'s partition, then runs `then` on this world with the reply.
+    pub(crate) fn call<Q, R>(&self, rpc: &'static PartitionRpc<Q, R>, owner: Uid, request: Q,
+        then: impl FnOnce(&mut WorldCx<'_>, Result<R, String>) + Send + 'static)
+    where Q: Message + Send + Sync + 'static, R: Message + Send + 'static;
+    /// Runs `task` off the world, then `then` on this world with its output.
+    pub(crate) fn spawn_then<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&mut WorldCx<'_>, T) + Send + 'static);
+    /// `request` to the partition that owns `owner`, as that player's context.
+    pub(crate) async fn request<Q: Message, R: Message>(&self, owner: Uid,
+        rpc: &PartitionRpc<Q, R>, request: &Q) -> Result<R, String>;
 }
 ```
 
-- Executor shape: `fn exec_claim_mail(world: &mut World, intent: ClaimMail)` reads
+- Shape picks (agent, from the glue slice): `then` takes the `WorldCx`, since a claim's grant
+  goes through 015's `apply_through(cx, ..)`; the error is the glue's text (a node or broker
+  failure), since a missing partition count is no `BrokerError`; the tasks are the login
+  service's, which shutdown waits for before it stops the worlds. No `publish` and no region-wide
+  (partition 0) call yet, since no caller needs one; they come with their first caller.
+- Executor shape: `fn claim_mails(world: &mut World, intent: ClaimMails)` reads
   `ServerCalls`, sends, and in `then` resolves the uid through `PlayerIndex`; a player who left
-  this world is dropped at `debug!`.
-- `ServerCalls` addresses each call with the `PartitionMap` it reads from node's server list
-  (refreshed with it): `of_uid` of the owning uid, the lower uid for pair operations, partition 0
-  for region-wide calls.
+  this world is dropped at `debug!`. A claim whose grant has a gap waits for 015's list with
+  `spawn_then` before it answers.
+- `ServerCalls` addresses each call with the `PartitionMap` it reads from node's server list:
+  `of_uid` of the owning uid, the lower uid for pair operations. Agent pick: the list is asked
+  per call, not cached, so a count changed by a stop-the-region restart is never read stale. A
+  send or relay that runs off the world (the offline `SendMail` relay, a mail without items) takes
+  the world's `ServerCalls` with it and calls `request`, so there is one lookup path.
 - Pushes: one subscription per game process on each `R.game.{id}.push.*` subject;
   `PlayerLocator::world_of(uid)` (031) then `WorldHandle::run` into the feature's apply function.
+  `push.mail` and `mail.global` are `src/open-shen-game/src/multi/push.rs`, started before the
+  game registers with node: `NewMailNotify` goes to `reply::on_new_mail` for a player here with a
+  mailbox cache (one without is still to fetch it on spawn, and one who left is skipped);
+  `GlobalMailNotify` runs `reply::on_global_mail` once in every world with a player online.
+  `push.offline_op` stays in the presence task (015). `push.social` is 066's glue: main has no
+  `SocialPushNotify` and feature-social no receiving hook yet.
 - What each feature caches (none of it is saved; all of it is refetched on
   `PlayerPhase::Spawned`): 065 `MailboxCache` (the mail list as last fetched, kept current by
   `NewMailNotify` and its own replies); 066 `SocialCache` (friend and blacklist uid sets for co-op,
@@ -1425,7 +1444,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
-- [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
+- [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031);
+  the `push.social` subscription comes with 066's glue.
 - [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
@@ -1526,3 +1546,14 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `ServerCalls` and the `push.mail` and `mail.global` subscriptions. The two Design paragraphs on
   the game glue and the send's player check were reworded by 065's branch, not by this plan's
   owner.
+- [11-19-2026] (17:43:04) The glue task is built: `ServerCalls` (`call`, `spawn_then`,
+  `request`) is inserted into every world by its task with the world's own handle and the login
+  service's tasks, and owns the partition lookup that `partition_of` and `request_part` held; the
+  mailbox executors answer on the calling world through it, and the mail send and the offline
+  `SendMail` relay call `request` on the world's copy. `multi/push.rs` subscribes `push.mail`
+  (`reply::on_new_mail` through `PlayerIndex`, a player who left skipped) and `mail.global`
+  (`reply::on_global_mail` in every world with a player online). Agent picks are under Game side.
+  Not built: `push.social` (no `SocialPushNotify` on main and no feature-social hook; left to
+  066's glue), `publish` and region-wide calls (no caller). The push tests were seen failing on
+  `todo!()` first, and so were the mailbox tests once they ran through the stubbed `spawn_then`.
+  Two in-game checks added on the `src/multi/` entry of the game's index, unrun.
