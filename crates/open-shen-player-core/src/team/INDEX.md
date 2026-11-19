@@ -16,5 +16,9 @@ The `player-core/teams` part: team presets and the active team written into the 
   - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected
     with the traveler, and the traveler is on the field.
 - `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
-- `mod.rs`: `register`, `TeamId`, `TeamPreset`, `Teams`, `TeamRules`, `init_first_team`.
-- `persist.rs`: `TEAMS`, the `player-core/teams` entry.
+- `mod.rs`: `register`, `TeamId`, `TeamPreset`, `Teams`, `TeamRules` (with the 7.2
+  `CONST_VALUE_CHANGE_AVATAR_CD`), `init_first_team`.
+- `persist.rs`: `TEAMS`, the `player-core/teams` entry, backup order included.
+- `presets.rs`: The official team requests past the scene checks: `set_up_team`, `choose_team`,
+  `change_avatar` (with the switch cooldown in `LastAvatarChange`), `add_backup` and
+  `del_backup` (backup ids 5 to 10, each change sends `AvatarTeamAllDataNotify`).

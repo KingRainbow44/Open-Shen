@@ -81,6 +81,7 @@ message StackBin
 message TeamCompBin
   field 1 presets map<uint32,TeamPresetBin> repeated
   field 2 current uint32 implicit
+  field 3 backup_order uint32 repeated
 message TeamPresetBin
   field 1 avatars fixed64 repeated
   field 3 last_current fixed64 implicit

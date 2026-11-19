@@ -129,6 +129,7 @@ message ReliquaryBin {
 message TeamCompBin {
   map<uint32, TeamPresetBin> presets = 1;
   uint32 current = 2;
+  repeated uint32 backup_order = 3;
 }
 
 message TeamPresetBin {
