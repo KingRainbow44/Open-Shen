@@ -132,7 +132,7 @@ fn on_apply_result(
         ..PlayerApplyEnterMpResultRsp::default()
     };
     if ctx.uid != world.resource::<WorldState>().owner {
-        return rsp(Retcode::FAIL);
+        return rsp(Retcode::MP_PLAYER_NOT_ENTERABLE);
     }
     let applicant = Uid(req.apply_uid);
     let pending = world
@@ -143,7 +143,10 @@ fn on_apply_result(
     };
     let now = world.resource::<WallClock>().now();
     if req.is_agreed {
-        let fits = host_takes_guests(world, ctx.player).and_then(|()| agree_slots(world, now));
+        // Official answers 1205 whatever `checkMpSceneEnterable`'s inner code was.
+        let fits = host_takes_guests(world, ctx.player)
+            .map_err(|_| Retcode::MP_PLAYER_NOT_ENTERABLE)
+            .and_then(|()| agree_slots(world, now));
         if let Err(retcode) = fits {
             return rsp(retcode);
         }
@@ -619,8 +622,9 @@ mod tests {
     fn a_guests_answer_to_the_hosts_apply_is_refused() {
         let (registry, mut world, _) = booked();
         testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
-        assert_eq!(answered_by(&mut world, GUEST, true), Retcode::FAIL);
-        assert_eq!(answered_by(&mut world, GUEST, false), Retcode::FAIL);
+        let refused = Retcode::MP_PLAYER_NOT_ENTERABLE;
+        assert_eq!(answered_by(&mut world, GUEST, true), refused);
+        assert_eq!(answered_by(&mut world, GUEST, false), refused);
         assert!(still_pending(&world));
         assert_eq!(allowed(&world), 0);
         assert_eq!(answered_by(&mut world, HOST, true), Retcode::SUCC);
@@ -632,11 +636,11 @@ mod tests {
         let (_, mut world, host) = booked();
         world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::Dungeon;
         let in_dungeon = answered_by(&mut world, HOST, true);
-        assert_eq!(in_dungeon, Retcode::MP_PLAYER_IN_DUNGEON);
+        assert_eq!(in_dungeon, Retcode::MP_PLAYER_NOT_ENTERABLE);
         world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::BigWorld;
         world.entity_mut(host).insert(LeavingWorld);
         let leaving = answered_by(&mut world, HOST, true);
-        assert_eq!(leaving, Retcode::MP_TARGET_ENTERING_OTHER);
+        assert_eq!(leaving, Retcode::MP_PLAYER_NOT_ENTERABLE);
         assert!(still_pending(&world));
         assert_eq!(allowed(&world), 0);
         assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
