@@ -612,7 +612,7 @@ fn retcode(retcode: Retcode) -> SendMailRsp {
 /// Retcodes, not failures, so 015's handoff parks the op instead of retrying it forever.
 fn mail_retcode(error: &MailError) -> Retcode {
     match error {
-        MailError::Full => Retcode::MAIL_MAX_NUM,
+        MailError::Full => Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,
         MailError::TooManyItems(_) => Retcode::MAIL_ITEM_NUM_EXCEED,
         MailError::TitleTooLong(_) => Retcode::MAIL_TITLE_LEN_EXCEED,
         MailError::ContentTooLong(_) => Retcode::MAIL_CONTENT_LEN_EXCEED,
