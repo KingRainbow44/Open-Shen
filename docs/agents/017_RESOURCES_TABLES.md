@@ -290,11 +290,15 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   #[derive(Debug, Default, Deserialize)]
   #[serde(rename_all = "camelCase", default)]
   pub struct PlatformPoint { pub point_id: u32, pub position: Vec3, pub rotation: Vec3,
-                             pub velocity: f32 }
+                             pub velocity: f32, pub time: f32, pub rot_axis: Vec3,
+                             pub rot_speed: f32, pub arrive_range: f32, pub is_reach_event: bool }
   ```
 
   `PointArray`'s key is `point_array_id`; a duplicate id within one scene fails the load as any
-  table does. Points keep file order.
+  table does. Points keep file order. `time` to `is_reach_event` are the fields 048's
+  `SetPlatformPointArray` route reads (official `PlatformRoute::initByPointArray`).
+  `ScenePointArrays::insert(path, scene, arrays)` adds one scene's file, and the folder is
+  optional: a pack without it loads the arrays empty (formats before 1.1).
 - **World area shapes** (`BinOutput/Scene/WorldArea/scene<N>_worldArea.json`, 039): `{
   level1Areas: [{ level1Area: { id1, polygonData: { roadPoints: [{x, z}] } }, level2Areas }] }`,
   or `[]` for a scene without areas. Only the level 1 polygons are read, as official
@@ -405,6 +409,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData` | excel | Npc, Scene |
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
+| 2 | `BinOutput/Scene/PointArray` as `ScenePointArrays` (048, 041) | binout, built by 018 from the 7.1-era scripts set | Scene |
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
 | 3 | `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
@@ -414,7 +419,6 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 4 | `AvatarLevelExcelConfigData`, `WeaponLevelExcelConfigData`, `AvatarFettersLevelExcelConfigData` | excel | Avatar, Weapon |
 | 4 | `AvatarExtraLevelExcelConfigData`, `AvatarWeaponSkinExcelConfigData`, `AvatarWeaponSkinGroupExcelConfigData`, `AvatarTraceEffectExcelConfigData` (056) | excel | Avatar |
 | 5 | `MainQuestExcelConfigData`, `QuestExcelConfigData`, `ChapterExcelConfigData`, `TalkExcelConfigData` (two split files, merged by 018), `DailyTaskExcelConfigData`; `BinOutput/Quest` | excel, binout | Quest |
-| 5 | `BinOutput/Scene/PointArray` as `ScenePointArrays` (041) | binout, built by 018 from the 7.1-era scripts set | Scene |
 | 6 | `BinOutput/Coop` (060) | binout | Quest |
 | 7 | `DungeonExcelConfigData`, `DungeonEntryExcelConfigData`, `TowerFloorExcelConfigData`, `TowerLevelExcelConfigData`, `TowerScheduleExcelConfigData` | excel | Dungeon, Tower |
 | 7 | `Server/TowerScheduleOverride` (070) | overlay, optional, operator-written | Tower |
@@ -777,7 +781,8 @@ In-game checks:
   `tests/fixtures/pack-minimal`.
 - [x] `formula/prop.rs` with the Ayaka golden test red, then green.
 - [x] Scene points binout with the `$type` enum.
-- [ ] M5: `ScenePointArrays` from `BinOutput/Scene/PointArray`, tests first (041).
+- [x] `ScenePointArrays` from `BinOutput/Scene/PointArray`, tests first (041; pulled into M2 by
+  048's point array platforms).
 - [x] M2 rows: monster (`MonsterTables`: monster, curve, describe, affix, multi player), npc and
   world level (`SceneTables::world_levels`), with parse tests and an ignored real pack test (049).
 - [ ] M2 binout gadget and monster configs (`BinOutput/Gadget`, `BinOutput/Monster`): no M2
@@ -1028,3 +1033,8 @@ In-game checks:
 - [11-18-2026] (22:01:17) `FurnitureRow.special_furniture_type` for 055's virtual furniture
   refusal; the parse test and the real-pack test (46 virtual rows, 376102 with no `stackLimit`)
   pass against the 7.2.0 directory.
+- [11-18-2026] (23:55:58) `ScenePointArrays` pulled into M2 for 048's point array platforms
+  (`SetPlatformPointArray`): `PlatformPoint` also reads `time`, `rotAxis`, `rotSpeed`,
+  `arriveRange` and `isReachEvent`; the folder is optional. Three parse tests (two seen failing on
+  a `todo!()` stub; the duplicate one tests `Table`), an empty-pack test, and the real-pack scene
+  test now pins 1,550 arrays.
