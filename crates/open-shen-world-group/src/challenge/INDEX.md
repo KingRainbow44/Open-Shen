@@ -40,6 +40,31 @@ finish and record notifies, the success, fail and pause events, father and child
     and hit the group's monsters; the banner's damage total rises with each hit by the active
     avatar, not with hits between monsters, and the success banner shows once it reaches the
     target.
+  - [ ] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287,
+    z 5241), pick option 177 and let the whole team die inside the 30 seconds with fewer than
+    5 sandworm hits (lower HP first with `prop`). Run this before the next item: a finished run
+    spends the worktop. Father 2012004 fails through `fail_on_wipe` as the last avatar falls,
+    its children go without their own fail, no chest appears and the worktop shows no option
+    until the group reloads.
+  - [ ] **In-game:** after leaving until group 133314102 unloads and coming back (the wipe leaves
+    the worktop without option 177), start the same sandworm challenge with option 177, stay
+    alive and take fewer than 5 sandworm hits; at 30 seconds the `CHALLENGE_SURVIVE_IN_TIME`
+    child 2012003 ends without a banner (`noFailHint`), father 2012004 shows its fail banner,
+    and the group's chest still appears.
+  - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of
+    group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the
+    first wave monster appears. Losing one avatar keeps it running, losing the whole team fails
+    it. Blocked until `ScriptLib.AutoMonsterTide` is bound.
+  - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near
+    x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506
+    (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one
+    death, so the first avatar death raises its counter to 1 and the second fails it. Blocked
+    until `EVENT_SELECT_DIFFICULTY` is raised.
+  - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand
+    (its chest 441011 is in no suite, so normal play never adds it), then pick the option on
+    gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active
+    avatar raises the frozen counter and the third one fails the challenge. Blocked until a
+    suite can be added (no command adds one).
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).

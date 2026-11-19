@@ -254,8 +254,8 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
 - `KillMonster`: the named config id dying is `Met`.
 - `KillFast`: a kill later than `window` after the previous one (or the start) is `Broken`.
 - `TimeInc` (display role, applied by the challenge): each kill adds `per_kill` to the `InTime`.
-- `Survive`: `Broken` when every avatar of every viewing player is dead (the challenge checks
-  team state on `AvatarDied`; agent).
+- `Survive`: `Broken` when the dying avatar's own player has no living avatar left (official
+  `isAllAvatarDead`), so in co-op one player's wipe breaks it.
 - `CountLess` kinds: each matching input counts; `Broken` when `count > max`. `DownLess` and
   `DieLess` both count `AvatarDied`, `BeatenLess` counts `AvatarBeaten`, `FrozenLess` counts
   `AvatarFrozen`.
@@ -564,15 +564,23 @@ Unit tests (as built):
   `an_inherited_child_times_out_before_its_father`,
   `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`,
   `a_new_record_goes_to_the_owner_alone_and_a_guest_gets_them_all_on_sight`,
-  `a_view_reset_fails_the_challenges_of_the_last_viewer`.
+  `a_view_reset_fails_the_challenges_of_the_last_viewer`,
+  `a_survive_challenge_fails_only_once_the_whole_team_is_dead`,
+  `each_death_counts_toward_die_less_and_one_past_its_limit_fails`,
+  `only_an_avatar_turning_frozen_counts_toward_frozen_less`,
+  `a_player_away_from_the_group_neither_dies_nor_freezes_into_its_challenges`,
+  `a_guest_near_the_group_dies_and_freezes_into_its_challenges`,
+  `a_wipe_fails_a_fail_on_wipe_father_before_its_survive_child`,
+  `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`,
+  `a_guarded_gadget_dying_fails_the_challenge`.
 - world-gadget `monster/death.rs`: `a_challenge_counts_the_kill_of_the_last_member_in_sight`.
 - world-scene `aoi/system.rs`: `a_view_reset_runs_the_exit_hooks_without_a_disappear`.
 - `open-shen-script` `fns/challenge.rs`: `active_challenge_starts_once_per_index`,
   `stop_and_pause_answer_minus_one_once_the_challenge_is_gone`,
   `start_challenge_reads_its_params_and_lua_progress_finishes_it`,
   `durations_and_marks_need_a_running_challenge`, `a_father_completes_through_cur_succ`.
-- Not built: the avatar death, freeze and gadget HP routing (in-game `GUARD_HP` check), and the
-  plan's unload, effigy and 050 timing tests, whose code official does not have or 050 owns.
+- Not built: the plan's unload, effigy and 050 timing tests, whose code official does not have
+  or 050 owns.
 
 In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/INDEX.md`:
 
@@ -589,6 +597,26 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     the guest's banner appears with the current kill count and time, and goes again on leaving.
   - [ ] **In-game:** fight the lone monster of group 133003926 (scene 3, near x 2615, z -426),
     which starts its challenge; killing it shows the success banner, not the fail banner.
+  - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
+    the monsters hit it below the limit; the challenge fails.
+  - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge and hit the group's
+    monsters; the damage total rises with each hit by the active avatar, not with hits between
+    monsters, and the success banner shows once it reaches the target.
+  - [ ] **In-game:** sandworm group 133314102, full team wipe inside the 30 seconds with fewer
+    than 5 sandworm hits (lower HP first with `prop`): father 2012004 fails through
+    `fail_on_wipe`, its children go without their own fail, no chest. Then leave and return so
+    the group reloads and option 177 comes back before the next item.
+  - [ ] **In-game:** the same sandworm challenge survived with fewer than 5 hits: child 2012003
+    ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears.
+  - [ ] **In-game:** scene 40021, option 186 on worktop 9001 of group 240021009 starts group
+    240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
+    Blocked until `ScriptLib.AutoMonsterTide` is bound.
+  - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
+    `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254)): the first death raises the
+    counter to 1, the second fails the child. Blocked until `EVENT_SELECT_DIFFICULTY` is raised.
+  - [ ] **In-game:** group 133004441 with suite 1 added by hand, option on gadget 441004 starts
+    `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze raises the counter, the third fails it.
+    Blocked until a suite can be added (no command adds one).
 - `record.rs`:
   - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
     shows a new record.
@@ -643,7 +671,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 
 ## Open questions
 
-None.
+- The 7.2 `DungeonChallengeConfigData` gives some children `isSuccessWhenNotSettled` (the
+  sandworm's 2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a field 3.4 lacks;
+  `DungeonChallengeRow` parses it as `is_success_when_not_settled` but nothing reads it. As
+  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father;
+  the 7.2 client likely expects a success there. Does the server read the field and settle such
+  a child as a success when its time runs out?
 
 ## Progress
 
@@ -693,3 +726,14 @@ None.
 - [11-19-2026] (05:09:16) Review fixes: the Depends text names `CreatureDamaged` as the damage
   type's input, and the reaction counters' blocker is the unrecovered reaction, source and reactor
   types (`trigger_entity_id` is known in 6.5 to 7.0). 043 carries the forwarding fixes.
+- [11-19-2026] (10:39:42) Routing tests, `test/world-group-challenge-routing`: avatar deaths
+  (`Survive`, `DieLess`), freezes (`FrozenLess`) and gadget HP and death (`GuardHp`) reach the
+  challenge inputs as official routes them, near players count and far ones do not, and a wipe
+  fails a `fail_on_wipe` father before its `SURVIVE_IN_TIME` child, which goes without its own
+  fail. No routing bug found. In-game checks on `challenge/INDEX.md`, unticked; the
+  `DIE_LESS_IN_TIME` one waits on `EVENT_SELECT_DIFFICULTY`, which nothing raises yet.
+  `isSuccessWhenNotSettled` added to the open questions.
+- [11-19-2026] (10:47:35) Review fixes: the sandworm wipe check keeps under 5 hits and reloads
+  the group before the next run, the die-less check names child 110154 (index 110254), the
+  scene 40021 check waits on `ScriptLib.AutoMonsterTide` and the frozen-less one on a way to add
+  a suite, and the `isSuccessWhenNotSettled` question notes the field is already parsed.
