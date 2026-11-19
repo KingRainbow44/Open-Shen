@@ -1007,6 +1007,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("DebugLog", (5_577, 0)),
         ("DeductStamina", (11, 0)),
         ("HealHP", (740, 0)),
+        ("KillSelf", (5_399, 0)),
         ("LoseHP", (534, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("ReviveElemEnergy", (341, 0)),

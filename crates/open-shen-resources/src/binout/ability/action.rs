@@ -27,6 +27,7 @@ pub enum ActionKind {
     DebugLog,
     DeductStamina,
     HealHp,
+    KillSelf,
     LoseHp,
     ReduceHpDebts,
     ReviveElemEnergy,
@@ -39,13 +40,14 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 12] = [
+    pub const SERVER: [Self; 13] = [
         Self::AddHpDebts,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
         Self::DebugLog,
         Self::DeductStamina,
         Self::HealHp,
+        Self::KillSelf,
         Self::LoseHp,
         Self::ReduceHpDebts,
         Self::ReviveElemEnergy,
@@ -69,6 +71,7 @@ impl ActionKind {
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
             Self::HealHp => "HealHP",
+            Self::KillSelf => "KillSelf",
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
@@ -101,6 +104,7 @@ pub enum ActionParams {
     SetOverrideMapValue(Box<SetOverrideMapValueParams>),
     GadgetState(GadgetStateParams),
     HpDebts(HpDebtsParams),
+    KillSelf(KillSelfParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -212,6 +216,29 @@ pub struct HpDebtsParams {
     pub hp_debt_tag: String,
 }
 
+/// 7.2 obfuscates `banDrop`, so it is not read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KillSelfParams {
+    pub duration: f32,
+    pub kill_self_type: KillSelfType,
+}
+
+/// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum KillSelfType {
+    #[default]
+    None,
+    Normal,
+    Disappear,
+}
+
+impl KillSelfType {
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -235,6 +262,7 @@ impl ActionParams {
             }
             ActionKind::ChangeGadgetState => typed(object).map(Self::GadgetState),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
+            ActionKind::KillSelf => typed(object).map(Self::KillSelf),
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
@@ -373,6 +401,25 @@ mod tests {
         );
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
+    }
+
+    #[test]
+    fn kill_self_reads_its_delay_and_type() {
+        let params = ActionParams::parse(
+            ActionKind::KillSelf,
+            &object(
+                r#"{ "$type": "KillSelf", "duration": 1.5, "killSelfType": "Disappear",
+                     "KKIEMHEJMHG": true }"#,
+            ),
+        );
+        let expected = KillSelfParams {
+            duration: 1.5,
+            kill_self_type: KillSelfType::Disappear,
+        };
+        assert_eq!(params, ActionParams::KillSelf(expected));
+        assert_eq!(KillSelfType::Disappear.code(), 2);
+        let plain = ActionParams::parse(ActionKind::KillSelf, &object("{}"));
+        assert_eq!(plain, ActionParams::KillSelf(KillSelfParams::default()));
     }
 
     #[test]

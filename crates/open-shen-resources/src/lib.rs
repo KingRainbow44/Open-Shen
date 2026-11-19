@@ -23,8 +23,8 @@ pub use area::{
 };
 pub use binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
-    GadgetStateParams, HealHpParams, HpDebtsParams, LoseHpParams, MixinKind, MixinParams,
-    SetOverrideMapValueParams, SkillStartParams,
+    GadgetStateParams, HealHpParams, HpDebtsParams, KillSelfParams, KillSelfType, LoseHpParams,
+    MixinKind, MixinParams, SetOverrideMapValueParams, SkillStartParams,
 };
 pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
 pub use binout::ability::site::{Site, Sites};
