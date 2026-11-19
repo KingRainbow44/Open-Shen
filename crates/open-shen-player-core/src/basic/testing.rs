@@ -74,6 +74,8 @@ pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 0 passive.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
+/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive.
+pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
@@ -445,7 +447,10 @@ fn proud_rows() -> Vec<ProudSkillRow> {
             ..proud(903_101, 9031, 1)
         },
         proud(903_102, 9031, 2),
-        proud(903_201, 9032, 1),
+        ProudSkillRow {
+            open_config: PROMOTE_PASSIVE_ABILITY.to_owned(),
+            ..proud(903_201, 9032, 1)
+        },
         proud(930_101, 9301, 1),
         ProudSkillRow {
             coin_cost: 125,
@@ -521,6 +526,10 @@ fn open_configs() -> OpenConfigTable {
         ("Other_Constellation_2".to_owned(), extra(2)),
         ("Other_Constellation_3".to_owned(), third),
         (PASSIVE_ABILITY.to_owned(), vec![add(PASSIVE_ABILITY)]),
+        (
+            PROMOTE_PASSIVE_ABILITY.to_owned(),
+            vec![add(PROMOTE_PASSIVE_ABILITY)],
+        ),
     ];
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }

@@ -357,17 +357,19 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActionReasonType;
     use open_shen_resources::{
         AddProp, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
         CurveInfo, MultiTable, PropGrowCurve, Table,
     };
-    use open_shen_types::{ItemId, SkillId};
+    use open_shen_types::{Guid, ItemCount, ItemId, SkillId};
 
     use super::*;
-    use crate::avatar::{ProudSkillId, TalentId};
+    use crate::avatar::{AddNotify, ProudSkillId, TalentId, check_unlock_talent, unlock_talent};
+    use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AQUILA_FAVONIA, OTHER_AVATAR, PASSIVE_ABILITY, RELIC, RELIC_NECKLACE, RELIC_SET,
-        TALENT_ABILITY, TALENTS,
+        AQUILA_FAVONIA, CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, PASSIVE_ABILITY,
+        PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE, RELIC_SET, TALENT_ABILITY, TALENTS,
     };
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
@@ -594,39 +596,116 @@ mod tests {
         );
     }
 
+    fn with_other() -> (Harness, Entity, Guid) {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        crate::avatar::obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        (harness, avatar, guid)
+    }
+
+    fn fund(harness: &mut Harness, items: &[(ItemId, u32)]) {
+        let items: Vec<_> = items
+            .iter()
+            .map(|&(item, count)| ItemCount { item, count })
+            .collect();
+        let player = harness.player;
+        crate::item::grant(
+            &mut harness.world,
+            player,
+            &items,
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+        harness.sent();
+    }
+
+    fn granted(world: &World, avatar: Entity) -> Vec<AbilityHash> {
+        let abilities = world.get::<GrantedAbilities>(avatar).unwrap();
+        abilities.all().collect()
+    }
+
+    fn talent_props(world: &World, avatar: Entity) -> Vec<(FightProp, f32)> {
+        let sources = world.get::<PropSources>(avatar).unwrap();
+        sources.get(PropSource::Talent).unwrap().0.clone()
+    }
+
     #[test]
     fn unlocking_a_talent_rebuilds_the_talent_source() {
-        let mut harness = crate::basic::testing::Harness::spawned();
+        let (mut harness, avatar, guid) = with_other();
+        fund(&mut harness, &[(CONSTELLATION, 1)]);
         let player = harness.player;
-        let reason = open_shen_proto::game::ActionReasonType::ADD_AVATAR;
-        let notify = crate::avatar::AddNotify::Skip;
-        crate::avatar::obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify);
-        let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
-        let granted = |harness: &crate::basic::testing::Harness| {
-            let abilities = harness.world.get::<GrantedAbilities>(avatar).unwrap();
-            abilities.all().collect::<Vec<_>>()
-        };
-        assert_eq!(granted(&harness), [AbilityHash::of(PASSIVE_ABILITY)]);
+        assert_eq!(
+            granted(&harness.world, avatar),
+            [AbilityHash::of(PASSIVE_ABILITY)]
+        );
+
+        let plan = check_unlock_talent(&harness.world, player, guid, TalentId(TALENTS[0]));
+        unlock_talent(&mut harness.world, plan.unwrap());
+
+        let recharge = [(FightProp::ChargeEfficiency, 0.16)];
+        assert_eq!(talent_props(&harness.world, avatar), recharge);
+        let abilities = [
+            AbilityHash::of(TALENT_ABILITY),
+            AbilityHash::of(PASSIVE_ABILITY),
+        ];
+        assert_eq!(granted(&harness.world, avatar), abilities);
+        let talents = harness.world.get::<GrantedTalents>(avatar).unwrap();
+        let first = talents.iter().next().unwrap();
+        assert_eq!(first.0, AbilitySource::Talent);
+        assert_eq!(first.1.open_config, TALENT_ABILITY);
+        assert_eq!(first.1.params, [0.5]);
+    }
+
+    #[test]
+    fn a_promotion_grants_the_ability_of_the_passive_it_opens() {
+        let (mut harness, avatar, guid) = with_other();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 20000)]);
+        let mut core = *harness.world.get::<AvatarCore>(avatar).unwrap();
+        core.level = 20;
+        harness.world.entity_mut(avatar).insert(core);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+
+        let plan = crate::avatar::check_promote(&harness.world, player, guid).unwrap();
+        crate::avatar::promote(&mut harness.world, plan);
+
+        let abilities = [
+            AbilityHash::of(PASSIVE_ABILITY),
+            AbilityHash::of(PROMOTE_PASSIVE_ABILITY),
+        ];
+        assert_eq!(granted(&harness.world, avatar), abilities);
+    }
+
+    #[test]
+    fn a_restored_avatar_s_unlocked_talent_is_in_the_talent_source() {
+        let (mut harness, avatar, _) = with_other();
         let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
         let current = depots.current;
         let state = depots.depots.get_mut(&current).unwrap();
         state.talents.insert(TalentId(TALENTS[0]));
         harness.world.entity_mut(avatar).insert(depots);
 
-        rebuild_talent(&mut harness.world, avatar);
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
 
-        let sources = harness.world.get::<PropSources>(avatar).unwrap();
-        let talent = sources.get(PropSource::Talent).unwrap();
-        assert_eq!(talent.0, [(FightProp::ChargeEfficiency, 0.16)]);
+        let world = &restored.world;
+        let avatar = crate::avatar::by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        let recharge = [(FightProp::ChargeEfficiency, 0.16)];
+        assert_eq!(talent_props(world, avatar), recharge);
         let abilities = [
             AbilityHash::of(TALENT_ABILITY),
             AbilityHash::of(PASSIVE_ABILITY),
         ];
-        assert_eq!(granted(&harness), abilities);
-        let talents = harness.world.get::<GrantedTalents>(avatar).unwrap();
-        let first = talents.iter().next().unwrap();
-        assert_eq!(first.0, AbilitySource::Talent);
-        assert_eq!(first.1.open_config, TALENT_ABILITY);
+        assert_eq!(granted(world, avatar), abilities);
     }
 
     #[test]
