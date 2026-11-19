@@ -914,7 +914,8 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
   are `{ x, y, z }` tables, as scripts read only their fields.
 - Not bound: `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` read and move the
-  simulated route position, which 048 does not simulate.
+  simulated route position; 048 simulates `Config` routes only so far, and binding both waits on
+  its `PointArray` simulation task.
 
 Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `set_platform_point_array_starts_the_route_from_the_listed_points`,
@@ -1202,3 +1203,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (00:41:05) Review fix: `tests/catalogue.rs` reads the pack's scripts through 016's
   `PackDir::read_scripts`, so it runs on a zip pack too; 328 functions and 246,783 calls from both
   the 7.2.0 directory and zip, the same as the old directory walk.
+- [11-19-2026] (02:40:41) 048 now simulates `Config` platform routes (`feat/world-gadget-platform-routes`):
+  `StartPlatform` and `SetPlatformRouteId` on a route id with no scene route are -1 (048's
+  `UnknownRoute`), and the binding tests' pack carries routes 7 and 8.

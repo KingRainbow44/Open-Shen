@@ -92,6 +92,7 @@ crates/open-shen-world-gadget/src/
   worktop.rs       Worktop, set_options, del_option, SelectWorktopOptionReq
   env_animal.rs    EnvAnimal (official GadgetEnvAnimalComp): catch, far-away and timed disappear
   platform.rs      Platform, route start, stop, change; route data
+  route.rs         SimRoute and the official scene route simulation
   weapon.rs        WeaponGadget, spawn_field_weapons, respawn_weapon_gadget, despawn_field_weapons,
                    monster weapons
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
@@ -447,6 +448,13 @@ pub enum ChestKind { Common, Boss, Blossom }
   `findChestDropConfig`). A chest with neither, or whose tag has no row at its level, answers
   `Retcode::FAIL` and stays closed: official resolves `(0, 0)`, which `buildDropParamForPlayer`
   rejects, so `ChestComp::interact` returns -1 before any state change.
+- Community fixes (human: "a pack overlay Server/ChestDropFix.json keyed (scene, group,
+  config_id) -> chest_drop_id or drop_tag, read by the loader over the script's fields"): 017's
+  `ChestDropFixes` row for the chest's scene, group and config id replaces the script's
+  `chest_drop_id` with its `chestDropId` and the script's `drop_tag` with its `dropTag`, each only
+  when the row gives it, in `Chest::from_script(script, fix)` at spawn; a `chestDropId` of 0
+  clears the script's id, so a chest on an empty drop row can take a tag instead. The pack seeds
+  the table empty; `docs/wiki/missing-resources/` says how to contribute a row.
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
   opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a
   one-off chest whose loot is banned by its record (official `isBanLootByOneoff`) opens without a
@@ -753,10 +761,16 @@ pub struct Platform {
     pub start_route: bool,           // script `start_route`, 019 reads absent as true
     pub run: PlatformRun,
     pub start_index: i32,            // official `route_index_`
+    pub route_time_ms: u32,          // official `route_time_`, since `start_index` was reached
     pub start_scene_ms: u32,
+    pub last_update_ms: u32,
+    pub temp_start_ms: u32,
+    pub from: Vec3,                  // official `platform_transform_`'s position
+    pub first_trigger_remains: bool,
     pub stop_scene_ms: u32,
     pub point_array: Option<PointArrayRoute>,
     pub entered_sight: bool,
+    pub reach_timer: Option<TimerId>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct PointArrayRoute { pub point_array_id: u32, pub route: Route }
@@ -773,6 +787,15 @@ pub fn point_array_point(world: &World, scene: Entity, point_array_id: u32, poin
 pub(crate) fn build_route(points: &[&PlatformPoint], route_type: RouteType, turn_mode: bool,
     at: Vec3) -> Option<Route>;
 pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInfo>;
+
+// route.rs, official `PlatformRoute` for a scene route
+pub(crate) struct SimRoute { /* points, total_ms, kind, simulate_temp_by_time, has_reach_trigger */ }
+impl SimRoute { pub(crate) fn new(route: &SceneRoute) -> Option<Self>; }
+pub(crate) struct Simulated { pub index: i32, pub route_time_ms: u32, pub left_temp_ms: u32,
+    pub pos: Vec3, pub from: Vec3, pub reached: Vec<i32>, pub stop: bool }
+pub(crate) fn simulate(route: &SimRoute, motion: &Motion, at: Vec3, now_ms: u32) -> Simulated;
+pub(crate) fn temp_delay_ms(route: &SimRoute, index: i32, from: Vec3) -> u32;
+pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u32>;
 ```
 
 - Attachment, official `Group::genGroupEntityParam` and `addGadgetComp`: a script
@@ -780,28 +803,68 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
   gadget gets a `Config` platform with the script `route_id` (0 when absent). A `route_id` on any
   other type attaches nothing, which replaces the earlier "any gadget with `route_id`". The
   platform sits beside whatever kind component the gadget has.
-- The server does not simulate routes. The client moves a `Config` platform along its own copy of
-  the scene route named by `route_id`, and a `PointArray` platform along the `Route` the server
-  sends. Official `PlatformComp` simulates both on the server (route timings, reach timers, the
-  stop position, the saved point); that needs the scene route config, and the 7.2 pack carries
-  none for scene 3 (the 7.1-era `Scripts/Scene/<N>/*_routes.json` cover other scenes: 1,283 scene 3
-  route ids are used, none defined). So a `Config` platform's route counts as present whenever
-  `route_id` is nonzero (agent), and route ids are not checked against route data.
-- `start`, official `startMove`: no route (`route_id` 0, or a `PointArray` platform with no point
+- Route simulation (human: "BUILD server-side platform route simulation, as official 3.4"), for
+  `Config` platforms only: the route is 017's `SceneRoutes` row of the gadget's scene and
+  `route_id` (the 7.2 dump's `BinOutput/LevelDesign/Routes`, 018), built by `route.rs`'s
+  `SimRoute::new` as official `PlatformRoute::init`: one point per waypoint (reversed when
+  `isForward` is false), a `Reciprocate` route appends its inner points backwards, `wait_ms` is
+  `(int)(1000 * waitTime)`, each point's `to_next_ms` is `(int)(distance * 1000 / velocity)` of
+  the next point (the next index wraps), and `total_ms` sums `wait + to_next` over every point of a
+  `Loop` or `Reciprocate` route and over all but the last of a `OneWay` one. A waypoint below
+  `targetVelocity` 1.19e-7 fails official's init; that route, or one with no points, is treated as
+  undefined here (agent: official keeps the half-built route, which never advances, and no 7.1-era
+  platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
+  only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
+  route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
+  the script position, and a restored platform is not moved to its saved point (agent).
+- Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
+  last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
+  `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
+  timer. `route::simulate(route, state, gadget position, now)` is official
+  `simulatePlatformFromStartTime`: a running platform first follows the temp route from `from` to
+  point `start_index` (until `start_scene_ms`; its reach is ignored unless `first_trigger_remains`),
+  then `simulateRoute` from that point: a point is reached once the time since the previous point
+  covers its travel time plus its own wait, which records its index when `hasReachEvent` and stops
+  the walk when `reachStop`; a `OneWay` route ends at its last point; a `Loop` or `Reciprocate`
+  route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
+  (rotation is not simulated, agent).
+- Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
+  gadget's `Transform` to the simulated position, then arm the reach timer (official
+  `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
+  (`hasReachEvent` or `reachStop`) and the platform is not at a `OneWay` end: in the temp route
+  its remaining time, else `wait + to_next` of the current point minus `route_time_ms`, as official
+  (the next point's wait is not used), 1 when 0, at most 10,000 ms, an underflow giving 10,000. The
+  timer updates, raises `PLATFORM_REACH_POINT` then `PLATFORM_ARRIVAL` for each recorded index
+  (official `checkReachTriggerAndCheckStop`), then stops the platform when a `reachStop` point was
+  reached; `first_trigger_remains` clears once anything was recorded or stopped. Both events go to
+  the gadget's group: `source_eid`, `source_name` the config id as text, `param1` the config id,
+  `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
+  stop notify goes out before the triggers' effects (agent; official runs the triggers first).
+  View entry does not update a platform (official `onEnterPlayerView` does; agent).
+- `start`, official `startMove`: no route (see above, or a `PointArray` platform with no point
   array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
-  else `Running`, `start_scene_ms` the scene clock (`PausableClock`), `stop_scene_ms` 0, then
-  `PlatformStartRouteNotify { entity_id, platform, scene_time }` to the viewers. Official also
-  emits `PlatformStartMoveEvent` to the scene owner for a script start (no consumer yet).
+  else `Running`, `stop_scene_ms` 0, then `PlatformStartRouteNotify { entity_id, platform,
+  scene_time }` to the viewers. A `Config` platform starts a temp route: `temp_start_ms` and
+  `last_update_ms` the scene clock (`PausableClock`), `from` the gadget's position,
+  `start_scene_ms` the clock plus the travel time to point `start_index` and its wait; then an
+  update and the reach check, so a start at a reach point it already passed records nothing. A
+  `PointArray` platform takes `start_scene_ms` the clock. Official also emits
+  `PlatformStartMoveEvent` to the scene owner for a script start (no consumer yet).
 - `stop`, official `stopMove`: no route is `UnknownRoute`; a stopped platform is `Ok` with nothing
-  sent; else `Stopped`, `start_scene_ms` and `stop_scene_ms` the scene clock, then
-  `PlatformStopRouteNotify` to the viewers. Official first moves the entity to its simulated
-  position and keeps the reached index; without simulation `start_index` stays where it was.
+  sent; else a `Config` platform simulates to the clock, keeps the reached index and time, moves
+  the gadget there, cancels the reach timer and raises `PLATFORM_ARRIVAL` alone for points reached
+  since the last update; then `Stopped`, `start_scene_ms`, `last_update_ms` and `stop_scene_ms` the
+  clock, and `PlatformStopRouteNotify` to the viewers. A stopped platform keeps its index, so a
+  later `start` goes on from the point it stopped at.
 - `set_route`, official `SetPlatformRouteId` then `changeRouteId`: the same route id is `Ok` with
   nothing sent, checked first as official; then a `PointArray` platform is `FixedRoute` (official
-  "cannot change OffsetPlatform's route id"); route id 0 is `UnknownRoute`. Else the new id with
-  `start_index` 0, `stop_scene_ms` 0 (official `initRouteState`); a running platform restarts at the
-  scene clock without a start notify (`OnChangeRoute`); then `PlatformChangeRouteNotify` to the
-  viewers.
+  "cannot change OffsetPlatform's route id"); route id 0 is `UnknownRoute`. Else an update of the
+  old route (`PLATFORM_ARRIVAL` alone, and its stop), then the new id; an id with no route is
+  `UnknownRoute` with the id kept and nothing sent, as official `initRouteState` fails after the
+  change. Else `start_index` 0, `route_time_ms` 0, `stop_scene_ms` 0, `from` the gadget's position
+  and `first_trigger_remains` set (official `initRouteState`); a running platform restarts its temp
+  route at the scene clock without a start notify (`OnChangeRoute`); then
+  `PlatformChangeRouteNotify` to the viewers.
 - `set_point_array`, official `SetPlatformPointArray` then `setupRouteAndStartMove`: only a
   `PointArray` platform (else `NotAPlatform`); an empty point list or more than 1000 points
   (`MAX_ROUTE_POINT_NUM`), a point array 017's `ScenePointArrays` lacks for the gadget's scene
@@ -821,7 +884,8 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
   `RouteType` code. The script's `record_mode`, `speed_level` and `arrive_range` only steer
   official's simulation and are not read.
 - `platform_info`, official `getPlatformInfo`: `route_id` for a `Config` platform with a route,
-  `start_index`, `start_scene_time`, `is_started`, `stop_scene_time`, `moving_platform_type`,
+  `start_index`, `start_route_time` (`route_time_ms`), `start_scene_time` (the later of
+  `start_scene_ms` and `last_update_ms`), `is_started`, `stop_scene_time`, `moving_platform_type`,
   `is_active` true, `start_rot` the gadget's rotation as a quaternion (official `fromEuler`, Unity
   order; official takes the simulated start transform, agent), `pos_offset` and `rot_offset`
   always present at official's `PlatformParam` default (all zero, the quaternion's `w` too), and
@@ -835,9 +899,12 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
 - `ROUTE_TYPE` (`RouteType`: `OneWay` 0, `Reciprocate` 1, `Loop` 2, official
   `script_lib_base`) joins `SANDBOX_TABLES`.
 - Reach events: `PLATFORM_REACH_POINT { param1: config_id, param2: route_id, param3: point }`
-  is raised by official's reach timers from the simulated route; not built (no simulation). Every
-  seelie puzzle finishes on it (the court's `GearStart`, `StopPlatform`, the seelie's kill and the
-  chest suite), so no seelie puzzle can be completed until it exists.
+  and `PLATFORM_ARRIVAL` with the same fields, raised by the reach timer as above. Every seelie
+  puzzle finishes on the first (the court's `GearStart`, `StopPlatform`, the seelie's kill and the
+  chest suite); seelie route 310600152 (group 131061695) stops at its `reachStop` points 2, 4 and 6
+  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is not simulated
+  (its `ArrayRoutePoint` timing by time and rotation speed is not built): the client moves it and
+  no reach event is raised for it.
 - `ClientScriptEventNotify`, official `SceneHandler::onClientScriptEventNotify`, handled in 046's
   `packet.rs`: the source entity is looked up in the sender's scene and must belong to a group,
   else dropped with a log; `event_type` must be `CLIENT_EXECUTE` 10, `AVATAR_NEAR_PLATFORM` 25 or
@@ -1103,7 +1170,8 @@ All present in animegamedata2 at 7.2 unless stated:
   carries no tags) and `Server/DropMaterial` (only its `autoPick`, standing in for
   `autoEnterBag`, seeded from `DropMaterialExcelConfigData`; row `{"itemId": 221001, "autoPick":
   true}`, agent; optional, and the 7.2.0 pack does not carry it yet); all fan-made.
-- Blocked: scene route data for platform reach points (hash-named, needs 018's name map).
+- Scene route data for platform reach points: 017's `SceneRoutes`, the 7.2 dump's
+  `BinOutput/LevelDesign/Routes` through 018's name map (pack format 2.1).
 - Scripts: `Scripts/Gadget/*.lua` controller scripts (7.1-era) for M3 gadget controllers.
 
 ## Tests
@@ -1342,16 +1410,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
-- [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
+- [x] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [x] M3: `trifle.rs` with its tests; the seam lands chest drops through it.
 - [ ] M3: `death.rs` (with its drops, see Open questions) and `client.rs` with their tests.
 - [ ] Seed `Server/DropMaterial.json` in the resource pack repository from AstaPS-Resource
   (`id` written as `itemId`, only `autoPick`, rows the 7.2 material excel lacks left out), so
   sigils and the other `autoPick` items skip the ground.
 - [x] `platform.rs`: start, stop, route change, point arrays, first sight start, persistence.
-- [ ] Platform route simulation (reach points, `PLATFORM_REACH_POINT`, the stop position,
-  `GetPlatformPointArray`, `SetPlatformRouteIndexToNext`), once the pack carries scene 3's routes.
-  Until then a seelie's court does not light and its chest does not appear.
+- [x] Platform route simulation for `Config` platforms (reach points, `PLATFORM_REACH_POINT` and
+  `PLATFORM_ARRIVAL`, reach stops, the stop position) from the 7.2 scene routes (human).
+- [ ] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
+  `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
+- [ ] Platform rotation along a route, the view enter and exit updates, and moving a restored
+  platform to its saved point (official `initRouteState` with `is_use_last_index`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
@@ -1397,16 +1468,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   script kill (`KillEntityByConfigId`) of a gadget with a `drop_id` drops nothing. Build the
   `death.rs` drop through `spawn_world_drops` for script kills now, regardless of HP (not
   official for an HP-less gadget), or wait for 042's HP (agent: wait)?
-- Without simulation a platform never stops on its own: official `checkReachTriggerAndCheckStop`
-  calls `stopMove(true)` at a stop point or a one-way end, here `Running` holds until a script
-  stops it. So a seelie that starts on first sight restarts on its region enter route at once, and
-  the `StartPlatform` from its `AVATAR_NEAR_PLATFORM` is "already started" and sends nothing: the
-  seelie stays at its first waiting point. Keep official `startMove` (agent, until simulation), or
-  treat a client `AVATAR_NEAR_PLATFORM` as the source platform stopped at point `param3`, so the
-  next script start sends its start notify from there?
-- Where does a community-collected drop for a bare chest go? 018's build has no script overlay
-  (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
-  but no file that survives a pack rebuild.
+- Answered (human, 11-19-2026): a platform that never stops on its own. The server simulates scene
+  routes as official and stops at `reachStop` points and one way ends (Platforms).
+- Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
+  `Server/ChestDropFix.json`, read over the script's fields (Chests).
 
 ## Progress
 
@@ -1677,3 +1742,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   official `GatherComp::interact`; the `gather.rs` checklist names the Anemoculus at config 1826,
   which the 00:07:27 line called a crystalfly (crystalflies are monster env animals, 28050101 and
   kin). Tests seen failing on a `todo!()` stub; in-game checks recorded, not run.
+- [11-19-2026] (02:40:23) Platform route simulation, chest drop fixes and idle script eviction
+  (`feat/world-gadget-platform-routes`, human answers): `route.rs` holds `SimRoute` and the pure
+  official simulation (15 tests seen failing on `todo!()` stubs); `platform.rs` looks a `Config`
+  platform's route up in 017's `SceneRoutes`, moves the gadget on start, stop, route change and
+  its reach timer, raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at
+  reach stops and one way ends; an undefined route id is `UnknownRoute`. Its world tests (a
+  seelie route stopping at point 2 and raising its end at point 4, a restart at the end, the stop
+  position, undefined routes) were written after the wiring and checked by disabling the timer
+  and the move. `Chest::from_script` reads 017's `ChestDropFixes` row over the script's fields
+  (tests seen failing on a stub), and the missing chest drop generator applies the rows and names
+  `overlay/common/ChestDropFix.json` as the fix location. In-game checks recorded, not run.
