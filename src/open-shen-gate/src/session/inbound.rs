@@ -107,6 +107,7 @@ fn process(
             deliver(core, version, packet, wire, head, now, actions)
         }
         Err(error) => {
+            log_undecodable(core, Wire::of(frame.cmd_id, frame.body), frame.body, false);
             actions.push(undecodable(version, &error));
             Ok(())
         }
@@ -198,6 +199,7 @@ fn split(
         let packet = match version.decode(cmd_id, &entry.body) {
             Ok(packet) => packet,
             Err(error) => {
+                log_undecodable(core, Wire::of(cmd_id, &entry.body), &entry.body, true);
                 if let Some(count) = ENTRY.hit() {
                     debug!("union entry dropped ({count} so far): {error}");
                 }
@@ -299,6 +301,16 @@ impl Wire {
             cmd_id,
             len: body.len(),
         }
+    }
+}
+
+/// Unthrottled, so an unmapped command can be found by sending it in-game.
+fn log_undecodable(core: &SessionCore, wire: Wire, body: &[u8], union: bool) {
+    if core.shared.log_packets {
+        let dir = Direction::Inbound.label();
+        let (cmd_id, len) = (wire.cmd_id.0, wire.len);
+        let hex: String = body.iter().map(|byte| format!("{byte:02x}")).collect();
+        debug!(dir, cmd_id, len, union, hex, "undecodable client packet");
     }
 }
 
