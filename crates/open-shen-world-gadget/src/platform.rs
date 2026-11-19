@@ -1,21 +1,27 @@
-//! Platforms on routes: start, stop and route changes; the client simulates the movement.
+//! Platforms on routes: start, stop, route changes, and the server's simulation of scene routes.
+
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::GadgetScript;
+use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
     MathQuaternion, MovingPlatformType, PlatformChangeRouteNotify, PlatformInfo,
     PlatformStartRouteNotify, PlatformStopRouteNotify, Route, RoutePoint, route_point,
 };
 use open_shen_resources::PlatformPoint;
 use open_shen_types::{SceneId, Uid, Vec3};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
 use crate::error::GadgetError;
+use crate::route::{SimRoute, Simulated, next_check_ms, simulate, temp_delay_ms};
 
 /// Official `PlatformRoute::MAX_ROUTE_POINT_NUM`.
 const MAX_ROUTE_POINTS: usize = 1000;
@@ -67,11 +73,20 @@ pub struct Platform {
     pub route_id: u32,
     pub start_route: bool,
     pub run: PlatformRun,
+    /// Official `route_index_`: the last point reached.
     pub start_index: i32,
+    /// Official `route_time_`: since leaving `start_index`.
+    pub route_time_ms: u32,
     pub start_scene_ms: u32,
+    pub last_update_ms: u32,
+    pub temp_start_ms: u32,
+    /// Official `platform_transform_`'s position, where the current leg began.
+    pub from: Vec3,
+    pub first_trigger_remains: bool,
     pub stop_scene_ms: u32,
     pub point_array: Option<PointArrayRoute>,
     pub entered_sight: bool,
+    pub reach_timer: Option<TimerId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -112,19 +127,17 @@ impl Platform {
             start_route: script.start_route,
             run: PlatformRun::Stopped,
             start_index: 0,
+            route_time_ms: 0,
             start_scene_ms: 0,
+            last_update_ms: 0,
+            temp_start_ms: 0,
+            from: script.pos,
+            first_trigger_remains: true,
             stop_scene_ms: 0,
             point_array: None,
             entered_sight: false,
+            reach_timer: None,
         })
-    }
-
-    /// Without route simulation, a nonzero route id counts as a route the client knows.
-    pub fn has_route(&self) -> bool {
-        match self.kind {
-            PlatformKind::Config => self.route_id != 0,
-            PlatformKind::PointArray => self.point_array.is_some(),
-        }
     }
 
     pub(crate) fn part(&self) -> Option<PlatformPart> {
@@ -145,42 +158,59 @@ impl Platform {
     }
 }
 
+/// Official `startMove`: a scene route platform first travels to its current point.
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
+    let route = route(world, gadget)?;
     let now = scene_time(world, gadget);
-    let mut platform = world
-        .get_mut::<Platform>(gadget)
-        .ok_or(GadgetError::NotAPlatform(gadget))?;
-    if !platform.has_route() {
-        return Err(GadgetError::UnknownRoute(platform.route_id));
-    }
+    let at = position(world, gadget);
+    let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
+        return Err(GadgetError::NotAPlatform(gadget));
+    };
     if platform.run == PlatformRun::Running {
         return Ok(());
     }
 
-    platform.run = PlatformRun::Running;
-    platform.start_scene_ms = now;
-    platform.stop_scene_ms = 0;
-
+    start_temp_route(&mut platform, route.as_ref(), at, now);
     notify(world, gadget, Notify::Start, now);
+    if let Some(route) = route {
+        let simulated = update(world, gadget, &route);
+        check_reach_and_stop(world, gadget, &simulated, false);
+    }
     Ok(())
 }
 
-/// Official also moves the gadget to its simulated stop point; the client keeps its own.
+/// Official `stopMove`: a scene route platform stops where the simulation puts it.
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
+    let route = route(world, gadget)?;
     let now = scene_time(world, gadget);
-    let mut platform = world
-        .get_mut::<Platform>(gadget)
-        .ok_or(GadgetError::NotAPlatform(gadget))?;
-    if !platform.has_route() {
-        return Err(GadgetError::UnknownRoute(platform.route_id));
-    }
+    let at = position(world, gadget);
+    let Some(platform) = world.get::<Platform>(gadget) else {
+        return Err(GadgetError::NotAPlatform(gadget));
+    };
     if platform.run == PlatformRun::Stopped {
         return Ok(());
     }
 
+    let simulated = route
+        .as_ref()
+        .map(|route| simulate(route, platform, at, now));
+    let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.run = PlatformRun::Stopped;
     platform.start_scene_ms = now;
+    platform.last_update_ms = now;
     platform.stop_scene_ms = now;
+    let timer = platform.reach_timer.take();
+    if let Some(simulated) = &simulated {
+        platform.start_index = simulated.index;
+        platform.route_time_ms = simulated.route_time_ms;
+        move_to(world, gadget, simulated.pos);
+    }
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+    if let Some(simulated) = &simulated {
+        check_reach(world, gadget, simulated, true);
+    }
 
     notify(world, gadget, Notify::Stop, now);
     Ok(())
@@ -188,9 +218,8 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
 
 /// Official `changeRouteId`; a running platform restarts on the new route without a start notify.
 pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(), GadgetError> {
-    let now = scene_time(world, gadget);
-    let mut platform = world
-        .get_mut::<Platform>(gadget)
+    let platform = world
+        .get::<Platform>(gadget)
         .ok_or(GadgetError::NotAPlatform(gadget))?;
     if platform.route_id == route_id {
         return Ok(());
@@ -202,15 +231,203 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
         return Err(GadgetError::UnknownRoute(route_id));
     }
 
+    if let Ok(Some(old)) = route(world, gadget) {
+        update_and_check(world, gadget, &old);
+    }
+    let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.route_id = route_id;
+    // Official keeps the new id even when `initRouteState` finds no such route.
+    let new = route(world, gadget)?;
+    let now = scene_time(world, gadget);
+    let at = position(world, gadget);
+    let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.start_index = 0;
+    platform.route_time_ms = 0;
     platform.stop_scene_ms = 0;
+    platform.from = at;
+    platform.first_trigger_remains = true;
     if platform.run == PlatformRun::Running {
-        platform.start_scene_ms = now;
+        start_temp_route(&mut platform, new.as_ref(), at, now);
+        if let Some(route) = &new {
+            let simulated = update(world, gadget, route);
+            check_reach_and_stop(world, gadget, &simulated, false);
+        }
     }
 
     notify(world, gadget, Notify::Change, now);
     Ok(())
+}
+
+/// The scene route a `Config` platform simulates; `None` for a `PointArray` platform with a route.
+fn route(world: &World, gadget: Entity) -> Result<Option<SimRoute>, GadgetError> {
+    let platform = world
+        .get::<Platform>(gadget)
+        .ok_or(GadgetError::NotAPlatform(gadget))?;
+    let unknown = GadgetError::UnknownRoute(platform.route_id);
+    if platform.kind == PlatformKind::PointArray {
+        return platform.point_array.as_ref().map(|_| None).ok_or(unknown);
+    }
+
+    let scene = scene_id(world, gadget).ok_or(GadgetError::NotAPlatform(gadget))?;
+    let data = &world.resource::<GameData>().0;
+    data.scene()
+        .routes
+        .get(scene, platform.route_id)
+        .and_then(SimRoute::new)
+        .map(Some)
+        .ok_or(unknown)
+}
+
+fn start_temp_route(platform: &mut Platform, route: Option<&SimRoute>, at: Vec3, now: u32) {
+    platform.run = PlatformRun::Running;
+    platform.stop_scene_ms = 0;
+    let Some(route) = route else {
+        platform.start_scene_ms = now;
+        return;
+    };
+
+    let delay = temp_delay_ms(route, platform.start_index, at);
+    platform.temp_start_ms = now;
+    platform.from = at;
+    platform.last_update_ms = now;
+    platform.start_scene_ms = now.saturating_add(delay);
+}
+
+/// Official `update(result)`: simulate to now, move there, and arm the next reach check.
+fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
+    let now = scene_time(world, gadget);
+    let at = position(world, gadget);
+    let mut platform = world.get_mut::<Platform>(gadget).unwrap();
+    let simulated = simulate(route, &platform, at, now);
+    platform.last_update_ms = now;
+    platform.start_index = simulated.index;
+    platform.route_time_ms = simulated.route_time_ms;
+    platform.from = if simulated.left_temp_ms != 0 {
+        simulated.pos
+    } else {
+        simulated.from
+    };
+    let arm = platform.run == PlatformRun::Running && platform.reach_timer.is_none();
+    move_to(world, gadget, simulated.pos);
+
+    if arm && let Some(delay) = next_check_ms(route, &simulated) {
+        arm_reach_timer(world, gadget, delay);
+    }
+    simulated
+}
+
+/// Official no-argument `update`: only arrivals are raised, as on a view change or route change.
+fn update_and_check(world: &mut World, gadget: Entity, route: &SimRoute) {
+    let running = world
+        .get::<Platform>(gadget)
+        .is_some_and(|platform| platform.run == PlatformRun::Running);
+    if running {
+        let simulated = update(world, gadget, route);
+        check_reach_and_stop(world, gadget, &simulated, true);
+    }
+}
+
+fn arm_reach_timer(world: &mut World, gadget: Entity, delay_ms: u32) {
+    let Some(scene) = world.get::<InScene>(gadget).map(|in_scene| in_scene.scene) else {
+        return;
+    };
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay: Duration::from_millis(delay_ms.into()),
+        repeat: Repeat::Once,
+        owner: gadget,
+        callback: on_reach_timer,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(timer) => {
+            if let Some(mut platform) = world.get_mut::<Platform>(gadget) {
+                platform.reach_timer = Some(timer);
+            }
+        }
+        Err(error) => warn!("reach timer of {gadget}: {error}"),
+    }
+}
+
+/// Official `onReachTriggerTimer`.
+fn on_reach_timer(world: &mut World, fired: Fired) {
+    let gadget = fired.owner;
+    let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
+        return;
+    };
+    if platform.reach_timer != Some(fired.id) {
+        return;
+    }
+    platform.reach_timer = None;
+
+    if let Ok(Some(route)) = route(world, gadget) {
+        let simulated = update(world, gadget, &route);
+        check_reach_and_stop(world, gadget, &simulated, false);
+    }
+}
+
+/// Official `checkReachTriggerAndCheckStop`.
+fn check_reach_and_stop(
+    world: &mut World,
+    gadget: Entity,
+    simulated: &Simulated,
+    only_arrival: bool,
+) {
+    check_reach(world, gadget, simulated, only_arrival);
+    if simulated.stop
+        && let Err(error) = stop(world, gadget)
+    {
+        debug!("reach stop of {gadget}: {error}");
+    }
+}
+
+/// Official `checkReachTrigger` and `triggerReachEvent`, to the gadget's group.
+fn check_reach(world: &mut World, gadget: Entity, simulated: &Simulated, only_arrival: bool) {
+    let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
+        return;
+    };
+    platform.first_trigger_remains &= simulated.reached.is_empty() && !simulated.stop;
+    let route_id = platform.route_id;
+    let (Some(from), Some(in_scene)) = (
+        world.get::<FromGroup>(gadget).copied(),
+        world.get::<InScene>(gadget).copied(),
+    ) else {
+        return;
+    };
+
+    for index in &simulated.reached {
+        let evt = ScriptEvent {
+            param1: from.config_id.0.into(),
+            param2: route_id.into(),
+            param3: (*index).into(),
+            source_eid: Some(in_scene.id),
+            source_name: from.config_id.0.to_string(),
+            ..ScriptEvent::default()
+        };
+        let target = GroupTarget::Group(from.group);
+        if !only_arrival {
+            let reach = GroupEvent::new(EventType::PlatformReachPoint, target, evt.clone());
+            raise(world, reach);
+        }
+        raise(
+            world,
+            GroupEvent::new(EventType::PlatformArrival, target, evt),
+        );
+    }
+}
+
+fn position(world: &World, gadget: Entity) -> Vec3 {
+    world
+        .get::<Transform>(gadget)
+        .map_or(Vec3::ZERO, |transform| transform.pos)
+}
+
+fn move_to(world: &mut World, gadget: Entity, pos: Vec3) {
+    if let Some(mut transform) = world.get_mut::<Transform>(gadget)
+        && transform.pos != pos
+    {
+        transform.pos = pos;
+    }
 }
 
 /// Official `SetPlatformPointArray`: builds the route and starts it, even when already running.
@@ -365,7 +582,8 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
     Some(PlatformInfo {
         route_id,
         start_index: platform.start_index,
-        start_scene_time: platform.start_scene_ms,
+        start_route_time: platform.route_time_ms,
+        start_scene_time: platform.start_scene_ms.max(platform.last_update_ms),
         is_started: platform.run == PlatformRun::Running,
         start_rot: Some(quaternion(rot)),
         stop_scene_time: platform.stop_scene_ms,
@@ -407,7 +625,7 @@ pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
             continue;
         }
         platform.entered_sight = true;
-        if !platform.start_route || !platform.has_route() {
+        if !platform.start_route {
             continue;
         }
 
@@ -494,7 +712,9 @@ mod tests {
 
     use super::*;
     use crate::state::revert_to_script;
-    use crate::testing::{Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, gadget_script};
+    use crate::testing::{
+        ALONG_X, ALONG_Z, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, SEELIE_ROUTE, gadget_script,
+    };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -538,7 +758,38 @@ mod tests {
     }
 
     fn config_platform(start_route: bool) -> String {
-        format!("gadget_id = {PLATFORM}, route_id = 7, start_route = {start_route}")
+        format!("gadget_id = {PLATFORM}, route_id = {ALONG_X}, start_route = {start_route}")
+    }
+
+    fn pos(harness: &Harness, gadget: Entity) -> Vec3 {
+        harness.world.get::<Transform>(gadget).unwrap().pos
+    }
+
+    /// A seelie: records its group's platform reach and arrival events.
+    fn seelie() -> (Harness, Entity) {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+               gadget_id = {PLATFORM}, route_id = {SEELIE_ROUTE} }} }}\n\
+             triggers = {{\n\
+               {{ config_id = 11, name = \"reach\", event = EventType.EVENT_PLATFORM_REACH_POINT, \
+                 source = \"\", action = \"action_reach\", trigger_count = 0 }},\n\
+               {{ config_id = 12, name = \"arrive\", event = EventType.EVENT_PLATFORM_ARRIVAL, \
+                 source = \"\", action = \"action_arrive\", trigger_count = 0 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"reach\", \"arrive\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_reach(context, evt) Record(context, \"reach \" .. evt.param1 .. \
+               \" \" .. evt.param2 .. \" \" .. evt.param3 .. \" \" .. evt.source_name) end\n\
+             function action_arrive(context, evt) Record(context, \"arrive \" .. evt.param3) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let gadget = harness.gadget(group, 1).unwrap();
+        harness.sent_kinds();
+        (harness, gadget)
     }
 
     fn point_array_platform() -> String {
@@ -639,7 +890,7 @@ mod tests {
         assert_eq!(notify.entity_id, harness.entity_id(gadget).raw());
         assert_eq!(notify.scene_time, at);
         let info = notify.platform.as_ref().unwrap();
-        assert_eq!((info.route_id, info.start_index), (7, 0));
+        assert_eq!((info.route_id, info.start_index), (ALONG_X, 0));
         assert_eq!((info.start_scene_time, info.stop_scene_time), (at, 0));
         assert!(info.is_started && info.is_active);
         assert_eq!(info.moving_platform_type, MovingPlatformType::USE_CONFIG);
@@ -703,16 +954,16 @@ mod tests {
             .get_mut::<Platform>(gadget)
             .unwrap()
             .start_index = 2;
-        set_route(&mut harness.world, gadget, 8).unwrap();
-        set_route(&mut harness.world, gadget, 8).unwrap();
+        set_route(&mut harness.world, gadget, ALONG_Z).unwrap();
+        set_route(&mut harness.world, gadget, ALONG_Z).unwrap();
         let sent = harness.sent::<PlatformChangeRouteNotify>();
         assert_eq!(sent.len(), 1, "the same route id sends nothing");
         let info = sent[0].1.platform.as_ref().unwrap();
-        assert_eq!((info.route_id, info.start_index), (8, 0));
+        assert_eq!((info.route_id, info.start_index), (ALONG_Z, 0));
         assert!(!info.is_started);
         let zero = set_route(&mut harness.world, gadget, 0);
         assert!(matches!(zero, Err(GadgetError::UnknownRoute(0))));
-        assert_eq!(platform(&harness, gadget).route_id, 8);
+        assert_eq!(platform(&harness, gadget).route_id, ALONG_Z);
     }
 
     #[test]
@@ -722,12 +973,90 @@ mod tests {
         harness.sent::<PlatformStartRouteNotify>();
         harness.advance(Duration::from_secs(4));
         let at = now(&harness, gadget);
-        set_route(&mut harness.world, gadget, 8).unwrap();
+        set_route(&mut harness.world, gadget, ALONG_Z).unwrap();
         assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
         let sent = harness.sent::<PlatformChangeRouteNotify>();
         let info = sent[0].1.platform.as_ref().unwrap();
         assert!(info.is_started);
-        assert_eq!(info.start_scene_time, at);
+        // Four seconds along x, so four back to the new route's first point.
+        assert_eq!(pos(&harness, gadget), Vec3::new(158.0, 0.0, 150.0));
+        assert_eq!(info.start_scene_time, at + 4000);
+    }
+
+    #[test]
+    fn a_platform_on_an_undefined_route_refuses_to_start() {
+        let (mut harness, gadget) = watched(&format!("gadget_id = {PLATFORM}, route_id = 99"));
+        let started = start(&mut harness.world, gadget);
+        assert!(matches!(started, Err(GadgetError::UnknownRoute(99))));
+        assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_change_to_an_undefined_route_keeps_the_id_and_sends_nothing() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        let changed = set_route(&mut harness.world, gadget, 99);
+        assert!(matches!(changed, Err(GadgetError::UnknownRoute(99))));
+        assert_eq!(platform(&harness, gadget).route_id, 99);
+        assert!(harness.sent::<PlatformChangeRouteNotify>().is_empty());
+        let started = start(&mut harness.world, gadget);
+        assert!(matches!(started, Err(GadgetError::UnknownRoute(99))));
+    }
+
+    #[test]
+    fn a_stop_leaves_the_gadget_where_the_route_put_it() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(3));
+        stop(&mut harness.world, gadget).unwrap();
+        assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
+        let sent = harness.sent::<PlatformStopRouteNotify>();
+        let info = sent[0].1.platform.as_ref().unwrap();
+        assert_eq!((info.start_index, info.start_route_time), (0, 3000));
+
+        harness.advance(Duration::from_secs(3));
+        start(&mut harness.world, gadget).unwrap();
+        stop(&mut harness.world, gadget).unwrap();
+        assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
+    }
+
+    #[test]
+    fn a_seelie_stops_at_each_stop_and_raises_its_reach_at_the_end() {
+        let (mut harness, gadget) = seelie();
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        assert_eq!(harness.sent::<PlatformStopRouteNotify>().len(), 1);
+        let held = platform(&harness, gadget);
+        assert_eq!((held.run, held.start_index), (PlatformRun::Stopped, 2));
+        assert_eq!(pos(&harness, gadget), Vec3::new(170.0, 0.0, 150.0));
+        assert!(harness.log().is_empty(), "a stop alone raises nothing");
+
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        let reach = format!("7 reach 1 {SEELIE_ROUTE} 4 1");
+        assert_eq!(harness.log(), [reach.as_str(), "7 arrive 4"]);
+        let held = platform(&harness, gadget);
+        assert_eq!((held.run, held.start_index), (PlatformRun::Stopped, 4));
+        assert_eq!(pos(&harness, gadget), Vec3::new(190.0, 0.0, 150.0));
+        assert_eq!(harness.sent::<PlatformStopRouteNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_finished_seelie_starts_again_without_raising_its_end_twice() {
+        let (mut harness, gadget) = seelie();
+        for _ in 0..2 {
+            start(&mut harness.world, gadget).unwrap();
+            harness.advance(Duration::from_secs(5));
+        }
+        harness.log();
+        harness.sent_kinds();
+
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        assert_eq!(harness.sent::<PlatformStartRouteNotify>().len(), 1);
+        assert!(harness.log().is_empty());
+        let held = platform(&harness, gadget);
+        assert_eq!((held.run, held.start_index), (PlatformRun::Running, 4));
+        assert!(held.reach_timer.is_none(), "no timer at a one way end");
     }
 
     #[test]

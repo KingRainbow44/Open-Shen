@@ -12,6 +12,7 @@ pub mod npc;
 pub mod persist;
 pub mod platform;
 pub mod proto;
+mod route;
 pub mod state;
 pub mod trifle;
 pub mod worktop;

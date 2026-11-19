@@ -131,16 +131,26 @@ monster weapons and the monster death pipeline.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
   per group, saved from live members and applied once, to each member's first spawn after load.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
-  simulates the movement.
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config`
+  platform's route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on
+  the scene clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points and
+  the end of a one way route. `PointArray` platforms are moved by the client alone.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
-  - [ ] **In-game:** lead a seelie to its court; until `PLATFORM_REACH_POINT` is built the court
-    stays dark and no chest appears.
+  - [ ] **In-game:** a seelie leads to its court and, re-approached after finishing, behaves as
+    official (scene 3 group 131061695 gadget 1695002): at the court the court lights up and the
+    seelie vanishes; walking back later, the seelie stays gone and the court stays lit.
+  - [ ] **In-game:** a moving platform stops at its route end; watch a one way platform from
+    start to end, it stays at its last point and other players entering view see it there.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
+- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
+  reciprocated, leg times by the next point's velocity) and the pure simulation: `simulate`
+  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
+  `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
   the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.

@@ -13,8 +13,9 @@ use open_shen_resources::{
     AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
     EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
     InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
-    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, ScenePointArrays, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables,
+    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
+    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
@@ -59,6 +60,11 @@ pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
+/// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
+pub(crate) const ALONG_X: u32 = 7;
+pub(crate) const ALONG_Z: u32 = 8;
+/// One way along x from 150 to 190 at 10 m/s: a stop at point 2, a reach event and stop at 4.
+pub(crate) const SEELIE_ROUTE: u32 = 9;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
@@ -433,6 +439,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         point_arrays: point_arrays(),
+        routes: routes(),
         ..SceneTables::default()
     });
     let relic = ReliquaryRow {
@@ -488,6 +495,45 @@ fn point_arrays() -> ScenePointArrays {
         .insert("scene3_point_array.json", BIG_WORLD, vec![array])
         .unwrap();
     arrays
+}
+
+fn routes() -> SceneRoutes {
+    let point = |x: f32, z: f32, velocity: f32| RouteWaypoint {
+        pos: Vec3::new(x, 0.0, z),
+        target_velocity: velocity,
+        ..RouteWaypoint::default()
+    };
+    let route = |local_id, points| SceneRoute {
+        local_id,
+        points,
+        ..SceneRoute::default()
+    };
+    let mut seelie: Vec<RouteWaypoint> = [150.0, 160.0, 170.0, 180.0, 190.0]
+        .into_iter()
+        .map(|x| point(x, 150.0, 10.0))
+        .collect();
+    seelie[2].reach_stop = true;
+    seelie[4].reach_stop = true;
+    seelie[4].has_reach_event = true;
+    let file = RouteFile {
+        scene_id: BIG_WORLD,
+        routes: vec![
+            route(
+                ALONG_X,
+                vec![point(150.0, 150.0, 2.0), point(170.0, 150.0, 2.0)],
+            ),
+            route(
+                ALONG_Z,
+                vec![point(150.0, 150.0, 2.0), point(150.0, 170.0, 2.0)],
+            ),
+            route(SEELIE_ROUTE, seelie),
+        ],
+    };
+    SceneRoutes::from_files(
+        "BinOutput/LevelDesign/Routes",
+        vec![("scene3_routes.json".to_owned(), file)],
+    )
+    .unwrap()
 }
 
 /// Tag `low chest`: drop 3001 once from level 1, drop 3006 twice from level 6.

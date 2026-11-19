@@ -10,7 +10,8 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
     GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray,
-    ResourcePack, ScenePointArrays, SceneRow, SceneTables, Table as ResourceTable,
+    ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
+    SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
     ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
@@ -106,6 +107,7 @@ fn pack() -> ResourcePack {
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         point_arrays: point_arrays(),
+        routes: routes(),
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
@@ -134,6 +136,30 @@ fn pack() -> ResourcePack {
         ..MonsterTables::default()
     });
     pack
+}
+
+/// Scene routes 7 and 8, one way from the group's position.
+fn routes() -> SceneRoutes {
+    let route = |local_id, to: Vec3| SceneRoute {
+        local_id,
+        points: [GROUP_POS, to]
+            .map(|pos| RouteWaypoint {
+                pos,
+                target_velocity: 2.0,
+                ..RouteWaypoint::default()
+            })
+            .to_vec(),
+        ..SceneRoute::default()
+    };
+    let file = RouteFile {
+        scene_id: BIG_WORLD,
+        routes: vec![
+            route(7, Vec3::new(170.0, 0.0, 150.0)),
+            route(8, Vec3::new(150.0, 0.0, 170.0)),
+        ],
+    };
+    let files = vec![("scene3_routes.json".to_owned(), file)];
+    SceneRoutes::from_files("BinOutput/LevelDesign/Routes", files).unwrap()
 }
 
 fn point_arrays() -> ScenePointArrays {
