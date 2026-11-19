@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use open_shen_proto::game::{PacketHead, UnionCmdNotify};
 use open_shen_proto::{CmdId, Message, Packet, ProtoError, Version};
-use open_shen_types::{ClientSeq, CloseReason};
+use open_shen_types::{ClientSeq, CloseReason, UnixMillis};
 use tracing::{debug, info, trace, warn};
 
 use crate::metrics::{self, Direction, DropReason, UNDETECTED};
@@ -11,11 +11,19 @@ use crate::session::cipher::InboundKey;
 use crate::session::detect::detect_version;
 use crate::throttle::Throttle;
 
+/// What the gate keeps of a client packet head; union entries share their outer head's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClientHead {
+    pub seq: ClientSeq,
+    /// `None` for a head whose `sent_ms` is 0.
+    pub sent_ms: Option<UnixMillis>,
+}
+
 /// What the session task does with one client frame or union entry.
 #[derive(Debug)]
 pub(crate) enum InboundAction {
     /// The session task hands it to routing.
-    Forward(Packet, ClientSeq),
+    Forward(Packet, ClientHead),
     Close(CloseReason),
     Drop(DropReason),
 }
@@ -86,14 +94,17 @@ fn process(
     if head.flags != 0 {
         trace!("packet head flags {:#x}", head.flags);
     }
-    let client_seq = ClientSeq(head.client_sequence_id);
+    let head = ClientHead {
+        seq: ClientSeq(head.client_sequence_id),
+        sent_ms: (head.sent_ms != 0).then_some(UnixMillis(head.sent_ms)),
+    };
     let Some(&version) = core.handle.version.get() else {
-        return detect_first(core, frame.cmd_id, frame.body, client_seq, now, actions);
+        return detect_first(core, frame.cmd_id, frame.body, head, now, actions);
     };
     match version.decode(frame.cmd_id, frame.body) {
         Ok(packet) => {
             let wire = Wire::of(frame.cmd_id, frame.body);
-            deliver(core, version, packet, wire, client_seq, now, actions)
+            deliver(core, version, packet, wire, head, now, actions)
         }
         Err(error) => {
             actions.push(undecodable(version, &error));
@@ -106,7 +117,7 @@ fn detect_first(
     core: &mut SessionCore,
     cmd_id: CmdId,
     body: &[u8],
-    client_seq: ClientSeq,
+    head: ClientHead,
     now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
@@ -127,15 +138,7 @@ fn detect_first(
             metrics::move_session(UNDETECTED, version.name());
             info!("version {version:?} detected by {:?}", detected.by);
             let wire = Wire::of(cmd_id, body);
-            deliver(
-                core,
-                version,
-                detected.packet,
-                wire,
-                client_seq,
-                now,
-                actions,
-            )
+            deliver(core, version, detected.packet, wire, head, now, actions)
         }
         Err(error) => {
             static REFUSED: Throttle = Throttle::new();
@@ -153,26 +156,26 @@ fn deliver(
     version: Version,
     packet: Packet,
     wire: Wire,
-    client_seq: ClientSeq,
+    head: ClientHead,
     now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     log_inbound(core, version, &packet, wire, false);
     match packet {
-        Packet::UnionCmdNotify(union) => split(core, version, *union, client_seq, now, actions),
+        Packet::UnionCmdNotify(union) => split(core, version, *union, head, now, actions),
         packet => {
-            actions.push(InboundAction::Forward(packet, client_seq));
+            actions.push(InboundAction::Forward(packet, head));
             Ok(())
         }
     }
 }
 
-/// Entries share the outer `ClientSeq` and each counts as one more hit on the rate limit.
+/// Entries share the outer head and each counts as one more hit on the rate limit.
 fn split(
     core: &mut SessionCore,
     version: Version,
     union: UnionCmdNotify,
-    client_seq: ClientSeq,
+    head: ClientHead,
     now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
@@ -211,7 +214,7 @@ fn split(
             actions.push(dropped(DropReason::Union));
             continue;
         }
-        actions.push(InboundAction::Forward(packet, client_seq));
+        actions.push(InboundAction::Forward(packet, head));
     }
     Ok(())
 }
@@ -430,10 +433,10 @@ mod tests {
         let (shared, _commands) = shared(LimitsConfig::default());
         let mut core = core(&shared);
         let actions = run(&mut core, client_frame(&token_request(), 9));
-        let [InboundAction::Forward(Packet::GetPlayerTokenReq(_), seq)] = actions[..] else {
+        let [InboundAction::Forward(Packet::GetPlayerTokenReq(_), head)] = actions[..] else {
             panic!("{actions:?}");
         };
-        assert_eq!(seq, ClientSeq(9));
+        assert_eq!(head.seq, ClientSeq(9));
         assert_eq!(core.handle.version.get(), Some(&Version::V72));
     }
 
@@ -562,10 +565,10 @@ mod tests {
         let mut core = detected(LimitsConfig::default());
         for seq in 1..=5 {
             let actions = run(&mut core, client_frame(&ping(seq), seq));
-            let [InboundAction::Forward(Packet::PingReq(_), client_seq)] = actions[..] else {
+            let [InboundAction::Forward(Packet::PingReq(_), head)] = actions[..] else {
                 panic!("{actions:?}");
             };
-            assert_eq!(client_seq, ClientSeq(seq));
+            assert_eq!(head.seq, ClientSeq(seq));
         }
     }
 
@@ -577,11 +580,40 @@ mod tests {
             client_frame(&union_of(&[ready(3), ready(1), ready(2)]), 7),
         );
         assert_eq!(forwarded_seqs(&actions), [3, 1, 2]);
-        assert!(
-            actions
-                .iter()
-                .all(|action| matches!(action, InboundAction::Forward(_, ClientSeq(7))))
-        );
+        assert!(actions.iter().all(
+            |action| matches!(action, InboundAction::Forward(_, head) if head.seq == ClientSeq(7))
+        ));
+    }
+
+    #[test]
+    fn forwarded_packets_carry_the_head_sent_ms_and_union_entries_share_it() {
+        let mut core = detected(LimitsConfig::default());
+        let stamped = |packet: &Packet, sent_ms| {
+            let (cmd_id, body) = encode(packet);
+            let head = PacketHead {
+                client_sequence_id: 4,
+                sent_ms,
+                ..Default::default()
+            };
+            sealed(cmd_id, &head, &body)
+        };
+
+        let union = union_of(&[ready(1), ready(2)]);
+        let actions = run(&mut core, stamped(&union, 1_795_046_400_123));
+        let sent: Vec<_> = actions
+            .iter()
+            .map(|action| match action {
+                InboundAction::Forward(_, head) => head.sent_ms,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(sent, [Some(UnixMillis(1_795_046_400_123)); 2]);
+
+        let unstamped = run(&mut core, stamped(&ping(5), 0));
+        let [InboundAction::Forward(_, head)] = unstamped[..] else {
+            panic!("{unstamped:?}");
+        };
+        assert_eq!(head.sent_ms, None);
     }
 
     #[test]
