@@ -1,8 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_world_scene::scene::players_in_scene;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
+use tracing::trace;
 
 use crate::bind::bind;
 use crate::cx::ScriptCx;
@@ -18,7 +20,25 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetServerTimeByWeek", get_server_time_by_week)?;
     bind(lua, lib, "GetGmtOffset", get_gmt_offset)?;
     bind(lua, lib, "GetSceneTimeSeconds", get_scene_time_seconds)?;
-    bind(lua, lib, "GetTimeOffsetSec", get_time_offset_sec)
+    bind(lua, lib, "GetTimeOffsetSec", get_time_offset_sec)?;
+    bind(lua, lib, "SwitchSceneEnvAnimal", switch_scene_env_animal)
+}
+
+/// Official -1 off the big world or past type 2; no env animal spawner exists to switch yet.
+fn switch_scene_env_animal(cx: &mut ScriptCx, kind: u32) -> Result<i64, ScriptError> {
+    let big_world = cx
+        .world
+        .get::<SceneRoot>(cx.frame.scene)
+        .is_some_and(|root| root.kind == SceneKind::BigWorld);
+    if !big_world || kind > 2 {
+        return Err(ScriptError::BadArgument {
+            name: "type",
+            message: format!("{kind} off the big world or past 2"),
+        });
+    }
+    trace!("group {} switched env animals to {kind}", cx.frame.group_id);
+
+    Ok(0)
 }
 
 /// Official `Scene::getSceneTimeMs` / 1000, as `uint32_t`.
@@ -144,6 +164,8 @@ mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_player_core::basic::daily::DailyRules;
     use open_shen_types::UnixMillis;
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::scene::SceneRoot;
     use open_shen_world_scene::time::force_set_game_time;
 
     use crate::testing::{Harness, OWNER, group_script};
@@ -262,5 +284,20 @@ mod tests {
             harness.log(),
             ["7 0 nil".to_owned(), format!("7 1 {}", OWNER.0)]
         );
+    }
+
+    #[test]
+    fn switch_scene_env_animal_takes_types_up_to_two_in_the_big_world_only() {
+        let calls =
+            "for kind = 0, 3 do Record(context, ScriptLib.SwitchSceneEnvAnimal(context, kind)) end";
+        assert_eq!(run(0, |_| {}, calls), ["7 0", "7 0", "7 0", "7 -1"]);
+
+        let dungeon = |world: &mut World| {
+            let mut roots = world.query::<&mut SceneRoot>();
+            for mut root in roots.iter_mut(world) {
+                root.kind = SceneKind::Dungeon;
+            }
+        };
+        assert_eq!(run(0, dungeon, calls), ["7 -1", "7 -1", "7 -1", "7 -1"]);
     }
 }
