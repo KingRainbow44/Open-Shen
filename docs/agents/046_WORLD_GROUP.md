@@ -1431,3 +1431,10 @@ None.
 - [11-18-2026] (19:47:04) 049 review fix: the fill's monster loop takes the script's
   `vision_level` before the `MonsterRow` level, as the member level rule above and the gadget
   loop already did.
+- [11-18-2026] (21:08:21) Startup fix: the 7.2.0 pack's group script load outlasted the
+  all-in-one's world ready wait. The fill pushed every member's square through a `BTreeSet`;
+  it now clips each square to the map and pushes the per-row union once per group, as official
+  `fillGroupToLoadMesh` checks `back()` (same cells, same order). `load_scene_scripts` keeps its
+  signature: scene and block scripts on the startup `Vm`, group loads on it and its `Vm::fork`s
+  (019), one mesh per scene per thread, results in listing order. The pack's script compile runs
+  one compiler state per thread too.

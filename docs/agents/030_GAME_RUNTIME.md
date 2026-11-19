@@ -1094,3 +1094,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-18-2026] (19:27:56) 049 build: `member_levels` takes the monster rows too and maps both kinds by the same
   rule, so groups with monsters fill the load mesh around every member (test
   `a_normal_row_monster_far_from_its_group_pos_loads_the_group_around_it`).
+- [11-18-2026] (21:08:21) `load_pack` with the 7.2.0 pack fits the all-in-one's world ready wait
+  again (`WORLD_READY_TIMEOUT` unchanged): 046's mesh fill and parallel group loads plus 019's
+  parallel compile; `group_scripts` is unchanged. In-game check on `src/lib.rs` in the index.

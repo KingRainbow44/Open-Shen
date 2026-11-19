@@ -26,6 +26,8 @@ The game server: world tasks, login and save, offline operations.
   world preset, saver, tunnel listener, presence, accept loop, then the shutdown order: logins,
   worlds, save flush with the audit `POST`s in flight up to the same deadline, readers),
   `GameError` and `stock_registry`, the stock plugins with the seam last.
+  - [ ] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
+    `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on

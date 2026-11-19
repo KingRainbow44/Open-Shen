@@ -48,7 +48,7 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `update_regions`.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh), `MemberLevels`, `load_scene_scripts` for the startup `Vm`.
+  load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,
   `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
