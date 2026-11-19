@@ -1,13 +1,19 @@
 //! The standalone hit notifies: each hit as in a combat invoke, then the notify forwarded whole.
 
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{EvtBeingHitNotify, EvtBeingHitsCombineNotify, ForwardType};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::invoke::{InvokeCtx, recipients};
 use open_shen_world_scene::peer::Peer;
+use tracing::warn;
 
 use crate::hit::take_hit;
+
+/// Official `onEvtBeingHitsCombineNotify` takes this many hits and ignores the rest.
+const MAX_COMBINED_HITS: usize = 50;
 
 /// Official `onEvtBeingHitNotify` forwards even a hit it refused, about no creature.
 pub(crate) fn on_being_hit(world: &mut World, ctx: &HandlerCtx, mut msg: EvtBeingHitNotify) {
@@ -28,10 +34,29 @@ pub(crate) fn on_being_hits_combine(
     let Some(invoke) = invoke_ctx(world, ctx) else {
         return;
     };
-    for info in &mut msg.evt_being_hit_info_list {
+    let count = msg.evt_being_hit_info_list.len();
+    if count > MAX_COMBINED_HITS {
+        warn_too_many_hits(count, ctx);
+    }
+    for info in msg
+        .evt_being_hit_info_list
+        .iter_mut()
+        .take(MAX_COMBINED_HITS)
+    {
         take_hit(world, &invoke, info);
     }
     forward_whole(world, ctx, msg, ForwardType::TO_ALL);
+}
+
+fn warn_too_many_hits(count: usize, ctx: &HandlerCtx) {
+    static OVERSIZED: AtomicU32 = AtomicU32::new(0);
+    let seen = OVERSIZED.fetch_add(1, Ordering::Relaxed) + 1;
+    if seen == 1 || seen.is_power_of_two() {
+        warn!(
+            "evt_being_hit_info_list too large: {count} from {} ({seen} so far)",
+            ctx.uid
+        );
+    }
 }
 
 /// 039's context for a sender in a scene with a peer, as its combat invoke handler builds it.
@@ -143,6 +168,24 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(to, Recipient::Players(vec![OWNER, GUEST]));
+    }
+
+    #[test]
+    fn a_combined_notify_takes_only_its_first_50_hits_but_forwards_them_all() {
+        let (mut scene, avatar, monster, ctx) = setup();
+        let msg = EvtBeingHitsCombineNotify {
+            evt_being_hit_info_list: vec![hit_info(&scene, avatar, monster, 1.0); 51],
+            ..EvtBeingHitsCombineNotify::default()
+        };
+
+        on_being_hits_combine(&mut scene.world, &ctx, msg);
+
+        assert_eq!(pending(&scene), 50);
+        let [(_, forwarded)] = scene
+            .sent::<EvtBeingHitsCombineNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(forwarded.evt_being_hit_info_list.len(), 51);
     }
 
     #[test]
