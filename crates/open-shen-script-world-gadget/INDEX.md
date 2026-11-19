@@ -38,12 +38,16 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `GetGroupAliveMonsterList`, `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`,
   `GetMonsterIdByEntityId`, `SetMonsterBattleByGroup`.
   - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252,
-    z -1157; a command kill until 043's damage lands); after the last one its `ANY_MONSTER_DIE`
-    condition sees `GetGroupMonsterCount` at 0 and the locked chest 21001 unlocks.
+    z -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0
+    and the locked chest 21001 unlocks. Waits on 034's kill command or 043's damage.
   - [ ] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249,
-    z -687); its four monsters appear one after another over two seconds through delayed
-    `CreateMonster` calls. Waits on the region class (`GetRegionEntityCount` in its condition).
-  - [ ] **In-game:** approach a camp whose script calls `SetMonsterBattleByGroup`; its monsters
-    turn to fight at once (`MonsterForceAlertNotify`).
+    z -687); its delayed `CreateMonster` calls spawn 291 at once (0.5 truncates to 0), 292 and 293
+    together after 1 s (1.5 truncates to 1) and 294 after 2 s. Re-read if 053's `delay_time`
+    question changes the truncation. Waits on the region class (`GetRegionEntityCount` in its
+    condition).
+  - [ ] **In-game:** with group 133001073 (scene 3, near x 1950, y 197, z -1163) on suite 2,
+    finish quest 2000907; `QUEST_FINISH_465` creates monster 279 and calls
+    `SetMonsterBattleByGroup` on 1308, 1309, 1310 and 279, which turn to fight at once
+    (`MonsterForceAlertNotify`). Waits on 058's quest finish event.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack,
   the `Record` probe, the clock advance.
