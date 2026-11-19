@@ -12,6 +12,7 @@ use tracing::debug;
 use super::handle::{Console, LineCall};
 use super::{Executed, TargetChange};
 use crate::config::ConsoleConfig;
+use crate::login::LoginEpoch;
 use crate::login::language::ClientLanguage;
 use crate::runtime::{RuntimeEnv, defer};
 
@@ -181,37 +182,48 @@ fn start_worker(world: &mut World, player: Entity, uid: Uid, first: ChatLine) {
     world.entity_mut(player).insert(ContactLines(lines));
     defer(world, move |cx| {
         let env = cx.env();
-        env.audits.spawn(serve_lines(env.clone(), uid, queued));
+        let Some(online) = env.login.locator.get(uid) else {
+            return;
+        };
+        let serve = serve_lines(env.clone(), uid, online.epoch, queued);
+        env.audits.spawn(serve);
     });
 }
 
 /// One line at a time, so a `target` reaches the next line and answers keep line order.
-async fn serve_lines(env: RuntimeEnv, uid: Uid, mut lines: mpsc::Receiver<ChatLine>) {
+async fn serve_lines(
+    env: RuntimeEnv,
+    uid: Uid,
+    epoch: LoginEpoch,
+    mut lines: mpsc::Receiver<ChatLine>,
+) {
     let mut target = TargetMemory::default();
     while let Some(line) = lines.recv().await {
         let executed = match env.console.get() {
-            Some(console) => run_line(&console, uid, &line, target.get()).await,
+            Some(console) => run_line(&console, uid, epoch, &line, target.get()).await,
             None => Some(Executed {
                 lines: vec!["error: the game is not serving".to_owned()],
                 target: TargetChange::Keep,
             }),
         };
         let Some(executed) = executed else {
-            debug!("chat command from {uid}, who went offline, dropped");
+            debug!("chat command from {uid}, whose login ended, dropped");
             continue;
         };
         target.apply(executed.target);
-        answer(&env, uid, split_reply(&executed.lines)).await;
+        answer(&env, uid, epoch, split_reply(&executed.lines)).await;
     }
 }
 
 /// On the player's world now, which may not be the one the line came from.
-async fn answer(env: &RuntimeEnv, uid: Uid, messages: Vec<String>) {
-    let Some(world) = env.login.locator.world_of(uid) else {
-        debug!("chat answer for {uid}, who went offline, dropped");
+async fn answer(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, messages: Vec<String>) {
+    let online = env.login.locator.get(uid);
+    let Some(online) = online.filter(|online| online.epoch == epoch) else {
+        debug!("chat answer for {uid}, whose login ended, dropped");
         return;
     };
-    let sent = world
+    let sent = online
+        .world
         .run(move |cx| {
             let player = cx.world.resource::<PlayerIndex>().get(uid)?;
             for message in &messages {
@@ -225,14 +237,16 @@ async fn answer(env: &RuntimeEnv, uid: Uid, messages: Vec<String>) {
     }
 }
 
-/// The permissions are read per line, so a grant counts from the next one; `None` once offline.
+/// Permissions are read per line, so a grant counts from the next one; `None` once `epoch` ends.
 async fn run_line(
     console: &Console,
     uid: Uid,
+    epoch: LoginEpoch,
     line: &ChatLine,
     remembered: Option<Uid>,
 ) -> Option<Executed> {
-    let online = console.env.login.locator.get(uid)?;
+    let online = console.env.login.locator.get(uid);
+    let online = online.filter(|online| online.epoch == epoch)?;
     let names = console.env.data.names();
     let lang = line
         .language
@@ -261,7 +275,7 @@ mod tests {
     use open_shen_types::{PermissionSet, UnixMillis};
 
     use super::*;
-    use crate::login::{LoginEpoch, OnlineEntry};
+    use crate::login::OnlineEntry;
     use crate::runtime::testing::{big, empty_registry, env, within};
 
     const UID: Uid = Uid(100_000_001);
@@ -421,11 +435,15 @@ mod tests {
         assert_eq!(line_text(notify.chat_info.as_ref().unwrap()), BUSY);
     }
 
-    fn online(env: &RuntimeEnv, permissions: &str) {
+    fn epoch(epoch: u64) -> LoginEpoch {
+        LoginEpoch::new(epoch).unwrap()
+    }
+
+    fn online(env: &RuntimeEnv, login: u64, permissions: &str) {
         let entry = OnlineEntry {
             world: env.directory.get_or_start(big(UID.0), env),
             session: None,
-            epoch: LoginEpoch::new(1).unwrap(),
+            epoch: epoch(login),
             account: open_shen_types::AccountId(1),
             permissions: PermissionSet::parse(permissions).unwrap(),
             created_at: UnixMillis(0),
@@ -443,21 +461,24 @@ mod tests {
     #[tokio::test]
     async fn a_chat_line_is_checked_against_the_players_online_permissions() {
         let env = env(empty_registry());
-        online(&env, "command.give");
+        online(&env, 1, "command.give");
         let console = Console::new(env, Lang::En, Duration::from_secs(10));
+        let login = epoch(1);
 
-        let help = run_line(&console, UID, &typed("help"), None).await.unwrap();
+        let help = run_line(&console, UID, login, &typed("help"), None).await;
         let others = typed("give 202 5 @100000002");
-        let others = run_line(&console, UID, &others, None).await.unwrap();
-        let spawn = run_line(&console, UID, &typed("spawn gadget 70210101"), None).await;
+        let others = run_line(&console, UID, login, &others, None).await;
+        let spawn = typed("spawn gadget 70210101");
+        let spawn = run_line(&console, UID, login, &spawn, None).await;
 
+        let (help, others, spawn) = (help.unwrap(), others.unwrap(), spawn.unwrap());
         assert!(help.lines.iter().any(|line| line.starts_with("give")));
         assert!(!help.lines.iter().any(|line| line.starts_with("spawn")));
         assert!(
             others.lines[0].contains("command.give.others"),
             "{others:?}"
         );
-        assert!(spawn.unwrap().lines[0].contains("command.spawn"));
+        assert!(spawn.lines[0].contains("command.spawn"));
     }
 
     /// The contact's lines to the player so far, once there are `count`.
@@ -487,7 +508,7 @@ mod tests {
     #[tokio::test]
     async fn a_players_lines_are_answered_in_order_in_their_world() {
         let env = env(empty_registry());
-        online(&env, "command.give");
+        online(&env, 1, "command.give");
         let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
         env.console.attach(&console);
         let world = env.login.locator.world_of(UID).unwrap();
@@ -505,5 +526,24 @@ mod tests {
         let answers = answers(&world, 2).await;
         assert_eq!(answers[0], "target set to 100000002");
         assert!(answers[1].contains("command.give.others"), "{answers:?}");
+    }
+
+    #[tokio::test]
+    async fn a_worker_from_an_earlier_login_neither_runs_nor_answers() {
+        let env = env(empty_registry());
+        online(&env, 2, "command.give");
+        let console = Console::new(env.clone(), Lang::En, Duration::from_secs(10));
+        let world = env.login.locator.world_of(UID).unwrap();
+        world
+            .run(|cx| spawn_player(cx.world, UID).unwrap())
+            .await
+            .unwrap();
+
+        let stale = run_line(&console, UID, epoch(1), &typed("help"), None).await;
+        answer(&env, UID, epoch(1), lines(&["stale"])).await;
+        answer(&env, UID, epoch(2), lines(&["fresh"])).await;
+
+        assert_eq!(stale, None);
+        assert_eq!(answers(&world, 1).await, ["fresh"]);
     }
 }
