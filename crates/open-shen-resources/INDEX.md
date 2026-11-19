@@ -20,5 +20,5 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, and the real pack tests (load, 7.2 player, scene, avatar and weapon
   row goldens, gadget, monster and env animal gather rows, material, reliquary, main prop, affix
-  and furniture rows, the vision and drop overlay seeds), skipped unless `OPEN_SHEN_TEST_PACK`
+  and furniture rows, the vision, drop and drop material overlay seeds), skipped unless `OPEN_SHEN_TEST_PACK`
   names a pack.
