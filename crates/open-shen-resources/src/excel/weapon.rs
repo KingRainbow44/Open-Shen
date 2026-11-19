@@ -22,6 +22,8 @@ pub struct WeaponRow {
     pub awaken_costs: Vec<u32>,
     pub awaken_material: ItemId,
     pub initial_lock_state: u32,
+    /// Non-zero on weapons that can't be fed to another; absent means 0.
+    pub enhance_rule: u32,
     /// Pairs with `destroy_return_material_count` by position.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,
@@ -112,6 +114,13 @@ mod tests {
         assert_eq!(rows[1].coin_cost, 10000);
         assert_eq!(rows[1].unlock_max_level, 40);
         assert_eq!(rows[1].required_player_level, 15);
+    }
+
+    #[test]
+    fn a_weapon_row_reads_its_enhance_rule_and_absent_means_0() {
+        let rows: Vec<WeaponRow> =
+            serde_json::from_str(r#"[{"id": 11413, "enhanceRule": 1}, {"id": 11101}]"#).unwrap();
+        assert_eq!((rows[0].enhance_rule, rows[1].enhance_rule), (1, 0));
     }
 
     #[test]

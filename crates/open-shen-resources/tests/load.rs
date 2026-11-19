@@ -1460,6 +1460,9 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
         weapons.get(ItemId(11413)).unwrap().awaken_material,
         ItemId(200103)
     );
+    assert_eq!(weapons.get(ItemId(11413)).unwrap().enhance_rule, 1);
+    assert_eq!(dull.enhance_rule, 0);
+    assert_eq!(weapons.iter().filter(|row| row.enhance_rule != 0).count(), 34);
 
     let levels = &resources.weapon().levels;
     assert_eq!(levels.len(), 90);
