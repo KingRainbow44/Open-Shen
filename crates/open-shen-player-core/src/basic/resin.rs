@@ -114,13 +114,21 @@ pub fn on_changed(world: &mut World, player: Entity) {
         record.next_add_at = next_add_at;
     }
     reschedule(world, player, next_add_at, now);
+    props::flush_prop_notifies(world, player);
+    send_change(world, player);
+}
+
+/// Also the login burst's, since 031's silent stage drops the one the `Spawned` catch-up sent.
+pub(crate) fn send_change(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    props::flush_prop_notifies(world, player);
+    let Some(record) = world.get::<ResinRecord>(player).copied() else {
+        return;
+    };
     let notify = ResinChangeNotify {
-        cur_value: value,
-        next_add_timestamp: next_add_at.map_or(0, unix_secs),
+        cur_value: count(world, player, RESIN),
+        next_add_timestamp: record.next_add_at.map_or(0, unix_secs),
         cur_buy_count: record.bought_today,
         ..Default::default()
     };
@@ -390,6 +398,32 @@ mod tests {
                 if reason == ActionReasonType::AUTO_RECOVER && items[0].count == 60)
         });
         assert!(recovered);
+    }
+
+    #[test]
+    fn the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store() {
+        let mut harness = with_resin(20);
+        let player = harness.player;
+        harness
+            .world
+            .get_mut::<ResinRecord>(player)
+            .unwrap()
+            .bought_today = 2;
+        let envelope = harness.snapshot();
+        let mut harness = Harness::restored(&envelope, after(16), false);
+        let player = harness.player;
+        harness.registry.run_login_burst(&mut harness.world, player);
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        let store_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerStoreNotify);
+        let change_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::ResinChangeNotify);
+        assert!(store_at.unwrap() < change_at.unwrap());
+        let notify = ResinChangeNotify::try_from(sent[change_at.unwrap()].clone()).unwrap();
+        assert_eq!(notify, change(22, Some(after(24)), 2));
     }
 
     #[test]

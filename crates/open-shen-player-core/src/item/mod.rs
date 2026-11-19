@@ -125,6 +125,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
+    registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
     registrar.react(|schedule| {
         schedule.add_systems(
             notify::flush_store

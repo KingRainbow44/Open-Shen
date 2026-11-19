@@ -60,12 +60,13 @@ daily reset, registration time, guids, born data, the login burst and the save e
   the batched `PlayerPropNotify` react system and its per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
-- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` with
-  `ResinChangeNotify`, the wall regen timer and the `Spawned` catch-up, `OPEN_STATE_RESIN` and
-  `buy`, which no handler calls yet (`BuyResinReq` has no command id).
+- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
+  with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
+  `Spawned` catch-up, `OPEN_STATE_RESIN` and `buy`, which no handler calls yet (`BuyResinReq` has
+  no command id).
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
-    more are added.
+    more are added and the menu shows the regen timer at once.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `BuyResinReq`, buy resin with
     primogems from the resin menu; 60 resin is added and the next price shown rises to 100.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a

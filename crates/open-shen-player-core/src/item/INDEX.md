@@ -40,8 +40,8 @@ paying, bag limits, the store notifies and the items save part.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
   constants and the pack weight, with the 7.2 values as defaults; `LegendaryKeyLimit`, default 3;
   `material_kinds`, the material stacks a kind limit counts.
-- `mod.rs`: `register`, the burst rank, `ItemClass`, `AppliedVirtual`, `classify` (materials
-  without `useOnGain` included), `stack_limit`,
+- `mod.rs`: `register`, the burst rank (the store, then 054's resin change), `ItemClass`,
+  `AppliedVirtual`, `classify` (materials without `useOnGain` included), `stack_limit`,
   `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` and
   `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto`, `notify_all` (`StoreWeightLimitNotify` from `BagLimits`,
