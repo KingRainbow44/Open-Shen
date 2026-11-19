@@ -18,9 +18,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   resin grant calls 054's `resin::on_changed`. Adventure exp goes to 054's `add_exp`, and its
   overflow transform is granted in the same grant. A full store refused by either check sends
   `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
-  The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not. Materials and furniture
-  stack past `stackLimit` in `grant`; the checks refuse a full stack or a new kind past its own
-  kind limit, and `check_grant` virtual furniture. Artifacts are pieces under the artifact limits, as weapons under theirs.
+  The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not. Materials stack past
+  `stackLimit` in `grant`, and furniture added to a held stack is clipped at it; the checks refuse
+  a full stack or a new kind past its own kind limit, and `check_grant` virtual furniture. Artifacts are pieces under the artifact limits, as weapons under theirs.
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
     `Server/ReliquarySubStatWeight.json`, open a common Mondstadt chest (drop tag `解谜低级蒙德`);
     it opens, Mora, the materials and a 1 or 2 star artifact reach the bag, and the artifact's

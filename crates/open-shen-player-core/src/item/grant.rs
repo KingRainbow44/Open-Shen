@@ -557,7 +557,7 @@ fn add_adventure_exp(
     }
 }
 
-/// Official `Material::addCount` keeps a count past `stackLimit`; only a new kind can be lost.
+/// Past `stackLimit` official `addCount` keeps a material but clips a held furniture stack.
 fn add_stack(
     world: &mut World,
     player: Entity,
@@ -577,18 +577,34 @@ fn add_stack(
         report.lost.push(ItemCount { item, count: added });
         return;
     }
-    if !add_to_stack(world, player, item, added) {
-        report.lost.push(ItemCount { item, count: added });
+    let limit = stack_limit(&data, item);
+    let kept = if class == ItemClass::Furniture && held > 0 {
+        limit.saturating_sub(held).min(added)
+    } else {
+        added
+    };
+    if kept < added {
+        let clipped = added - kept;
+        warn!("{clipped} of furniture {item} lost past its stack limit {limit}");
+        report.lost.push(ItemCount {
+            item,
+            count: clipped,
+        });
+    }
+    if kept == 0 {
         return;
     }
-    let limit = stack_limit(&data, item);
-    if held.saturating_add(added) > limit {
+    if !add_to_stack(world, player, item, kept) {
+        report.lost.push(ItemCount { item, count: kept });
+        return;
+    }
+    if held.saturating_add(kept) > limit {
         debug!("item {item} kept past its stack limit {limit}");
     }
     queue_stack_change(world, player, item);
     report.obtained.push(ObtainedItem {
         item_id: item,
-        count: added,
+        count: kept,
         guid: None,
         new: false,
         by_overflow_transform: false,
@@ -1561,9 +1577,9 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         give(&mut harness, &[(CHAIR, 1)]);
-        let report = give(&mut harness, &[(CHAIR, 2)]);
+        let report = give(&mut harness, &[(CHAIR, 1)]);
         assert!(report.lost.is_empty());
-        assert_eq!(count(&harness.world, player, CHAIR), 3);
+        assert_eq!(count(&harness.world, player, CHAIR), 2);
         harness.settle();
 
         let changes = store_changes(&mut harness);
@@ -1578,12 +1594,40 @@ mod tests {
             item_id: CHAIR.0,
             guid: guid.0,
             detail: Some(item::Detail::Furniture(Furniture {
-                count: 3,
+                count: 2,
                 ..Default::default()
             })),
             ..Default::default()
         };
         assert_eq!(changes[0].item_list, [expected]);
+    }
+
+    #[test]
+    fn furniture_added_to_a_held_stack_is_clipped_at_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, &[(CHAIR, 1)]);
+        let report = give(&mut harness, &[(CHAIR, 3)]);
+        assert_eq!(count(&harness.world, player, CHAIR), 2);
+        assert_eq!(report.obtained.len(), 1);
+        assert_eq!(report.obtained[0].count, 1);
+        assert_eq!(report.lost, items(&[(CHAIR, 2)]));
+        harness.settle();
+        harness.sent();
+
+        let report = give(&mut harness, &[(CHAIR, 1)]);
+        assert!(report.obtained.is_empty());
+        assert_eq!(report.lost, items(&[(CHAIR, 1)]));
+        harness.settle();
+        assert!(store_changes(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_new_furniture_stack_keeps_a_count_past_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(CHAIR, 3)]);
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, harness.player, CHAIR), 3);
     }
 
     #[test]
