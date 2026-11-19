@@ -1137,7 +1137,10 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   `FromGroup` and be visible to the sender, else logged at `debug!`), raises `CLIENT_EXECUTE`
   with those fields and `uid`. `Retcode::ENTITY_NOT_EXIST` is therefore not needed.
 - Handled: `ClientScriptEventNotify { event_type, source_entity_id, target_entity_id, param_list }`
-  when `event_type` is `AVATAR_NEAR_PLATFORM`; forwarded to 048 (platforms), which raises it.
+  (official `onClientScriptEventNotify`, rules in 048's platforms section): a group member of the
+  sender's scene raises `CLIENT_EXECUTE` or `AVATAR_NEAR_PLATFORM` (`param1` the member's config
+  id) on its group; `PLATFORM_ARRIVAL` needs a monster on a point array route and is dropped until
+  one exists; nothing is forwarded to 048.
 
 ## Data
 
@@ -1357,7 +1360,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `snapshot_groups` and `load_instance_groups`; tell 053 about `CurrentCall` and `VmInstallers`
   (push one installer, run nothing); tell 030 to insert `ScriptInputs`.
 - [x] Packet handler `ExecuteGroupTriggerReq`.
-- [ ] Packet handler `ClientScriptEventNotify` (needs 048's platforms).
+- [x] Packet handler `ClientScriptEventNotify`; `PLATFORM_ARRIVAL` waits on monster routes.
 - [x] `INDEX.md` with the in-game items; full gate.
 - [ ] Integration tests against the fixture pack (`tests/groups.rs`; need 048's builders and
   031's block rows).
@@ -1444,3 +1447,8 @@ None.
   a refused spawn logs a warning and the work runs on fewer threads instead of panicking.
 - [11-18-2026] (22:03:19) 049's `env_animal::capture` writes `GroupRecords::dead` for a caught
   env animal, the one removal that stands in for official `Group::delEntity`'s record.
+- [11-18-2026] (23:59:33) `ClientScriptEventNotify` handled in `packet.rs` as official 3.4: event
+  types 10, 25 and 2701 only, the source any group member of the sender's scene (no visibility
+  check, official has none), the first three `param_list` entries as `param1` to `param3`, and
+  `AVATAR_NEAR_PLATFORM`'s `param1` the source's config id. `PLATFORM_ARRIVAL` is dropped: official
+  raises it only for a monster on a point array route. 4 tests, seen failing on a `todo!()` stub.
