@@ -47,8 +47,8 @@ permissions per command; an account ban is timed or permanent, refused at sdk lo
 online sessions; an account delete is a soft delete with a grace period and reactivation, then a
 purge; the password key is read from `crypto.keys_dir` (default `resources/keys`). Human answer
 023#ban-vs-login replaces "refused at sdk login": "Bans are shown when the user tries to connect
-to the server, not when they are logging in." A banned account logs in and keeps its tokens; the
-gate refuses its game server connection.
+to the server, not when they are logging in." A banned account logs in and keeps its session and
+combo tokens; the gate refuses its game server connection.
 
 Left to other plans: the client-facing HTTP endpoints that call this module, their JSON shapes and
 retcodes, the GeoIP lookup itself (`024_SDK_ENDPOINTS`); the admin side of create, permission
@@ -575,8 +575,8 @@ and reason (`ACCOUNT_FREEZE`), which the gate answers 21 with both (027). A toke
 malformed, missing, expired or of another account is `TokenRejected`, whatever the account's
 standing; no lookup tells a tokenless caller anything. The earlier standing answer for a missing
 token (`combo_refusal`, `BannedUnproven`) existed only because a ban revoked the combo, and is
-gone: a ban revokes no combo now, and a deleted account's revoked combo answered
-`ACCOUNT_NOT_EXIST`, which the gate answers 12 exactly like `TOKEN_ERROR` (agent).
+gone: a ban revokes no combo now, and a deleted account's revoked combo answers `TOKEN_ERROR`,
+which the gate answers 12 exactly as it did `ACCOUNT_NOT_EXIST` (agent).
 
 `create` is the single creation path:
 
@@ -1313,8 +1313,9 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   the registration limiter as `AddressLimiter` (025's question 4).
 - [x] `run` merges `health()`; `start` leaves it out (with `start`).
 - [x] Caller kind check on every `G.sdk.*` rpc (human answer); integration test first.
-- [x] `verify_combo` answers a revoked token with the account's ban or delete; game may set and
-  replace permissions (both assumed, recommended); tests first.
+- [x] `verify_combo` answers a revoked token with the account's ban or delete (superseded by the
+  023#ban-vs-login item below, which removed it); game may set and replace permissions (both
+  assumed, recommended); tests first.
 - [x] A ban refuses at the gate, not at login (human answer 023#ban-vs-login): logins check only
   a delete, `ban` revokes only authkeys, `combo_refusal` and `BannedUnproven` removed; tests first.
 - [ ] Full gate from `rust.md`.

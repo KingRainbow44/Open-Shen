@@ -93,7 +93,8 @@ permanent ban ends 50 years from now, sent past `i32::MAX` in the unsigned field
 - 023_SDK_ACCOUNTS: `VerifyTokenReq { account_id, combo_token }`,
   `VerifyTokenRsp { retcode, account: AccountInfo, banned_until_ms, ban_reason }` with
   `ACCOUNT_FREEZE` and the ban's end and reason for a live combo of a banned account,
-  `ACCOUNT_NOT_EXIST` for a deleted account and `TOKEN_ERROR` for any other bad token;
+  `ACCOUNT_NOT_EXIST` only for a live combo of a deleted account (a revoke that failed) and
+  `TOKEN_ERROR` for a revoked, missing, expired or foreign token;
   `AccountChangedNotify { account, change }`.
 - 029_DBGATE: `GetPlayerUidReq { account_id }`,
   `GetPlayerUidRsp { retcode, uid, created, banned_until_ms, ban_reason }`, with `BLACK_UID` and
