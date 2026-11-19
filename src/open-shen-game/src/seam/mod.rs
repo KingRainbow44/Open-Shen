@@ -82,6 +82,8 @@ mod tests {
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
             "player-quest",
+            #[cfg(feature = "script-player-quest")]
+            "script-player-quest",
             "player-watcher",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
