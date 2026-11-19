@@ -7,8 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
 use open_shen_lua::{
-    ChunkKey, ContextFields, ENVS_REGISTRY, HOST_KEY, ScriptEvent, context_table,
-    load_chunk_in_call,
+    ChunkKey, ContextFields, HOST_KEY, ScriptEvent, context_table, run_chunk_in_call,
 };
 use open_shen_types::GroupId;
 use open_shen_world_group::consts::EventType;
@@ -33,7 +32,7 @@ pub struct GadgetCall {
     pub controller: Arc<str>,
 }
 
-/// Runs `function(context, args...)` outside any Lua call; false when the controller lacks it.
+/// Runs `function(context, args...)` on a fresh controller run outside any call; false without it.
 pub fn call_gadget(
     world: &mut World,
     call: &GadgetCall,
@@ -51,7 +50,7 @@ pub fn call_gadget(
     let path = controller_path(&call.controller);
     let called = panic::catch_unwind(AssertUnwindSafe(|| {
         run_lua_call(world, |vm, world| {
-            if vm.load_chunk(key.clone(), &path).is_err() {
+            if vm.reload_chunk(key.clone(), &path).is_err() {
                 return Err(ScriptError::NoController(call.controller.clone()));
             }
             if !vm.has_function(&key, function) {
@@ -122,11 +121,9 @@ fn run_in_call(
     let nested = |error: mlua::Error| ScriptError::Nested(error.to_string());
     let key = ChunkKey::Gadget(call.controller.to_string());
     let path = controller_path(&call.controller);
-    if load_chunk_in_call(lua, &key, &path).is_err() {
+    let Ok(env) = run_chunk_in_call(lua, &key, &path) else {
         return Err(ScriptError::NoController(call.controller.clone()));
-    }
-    let envs: Table = lua.named_registry_value(ENVS_REGISTRY).map_err(nested)?;
-    let env: Table = envs.raw_get(format!("{key:?}")).map_err(nested)?;
+    };
     let Value::Function(body) = env.raw_get::<Value>(function).map_err(nested)? else {
         return Ok(false);
     };

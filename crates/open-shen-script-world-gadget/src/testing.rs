@@ -415,6 +415,7 @@ impl Harness {
 
 /// One controller for `PLAIN` and `GEAR`; `param1` picks what `OnClientExecuteReq` does.
 const PROBE: &str = "\
+count = 0
 function OnClientExecuteReq(context, a, b, c)
     if a == 1 then
         Record(context, ScriptLib.GetContextGadgetConfigId(context))
@@ -433,6 +434,9 @@ function OnClientExecuteReq(context, a, b, c)
         Record(context, ScriptLib.GetGearStartValue(context))
         Record(context, ScriptLib.SetGearStopValue(context, c))
         Record(context, ScriptLib.GetGearStopValue(context))
+    elseif a == 6 then
+        count = count + 1
+        Record(context, count)
     else
         Record(context, 'exec ' .. a .. ' ' .. b .. ' ' .. c .. ' ' .. context.group_id)
     end

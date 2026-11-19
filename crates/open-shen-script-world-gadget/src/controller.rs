@@ -305,6 +305,20 @@ mod tests {
     }
 
     #[test]
+    fn every_controller_call_starts_from_a_fresh_chunk() {
+        let (mut harness, group) = controller_harness(
+            "ScriptLib.ExecuteGadgetLua(context, 0, 1, 6, 0, 0)\n\
+             ScriptLib.ExecuteGadgetLua(context, 0, 2, 6, 0, 0)",
+        );
+        let plain = harness.gadget(group, 1).unwrap();
+        for _ in 0..2 {
+            execute_gadget_lua(&mut harness.world, plain, [6, 0, 0]);
+        }
+        harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
+        assert_eq!(harness.log(), ["1", "1", "1", "1"]);
+    }
+
+    #[test]
     fn execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status() {
         let (mut harness, group) = controller_harness(
             "Record(context, ScriptLib.ExecuteGadgetLua(context, 0, 1, 7, 8, 9))\n\
