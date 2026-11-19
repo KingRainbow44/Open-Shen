@@ -21,7 +21,16 @@ unbound name.
 - `src/exec.rs`: `ExecuteGroupLua` and `ExecuteActiveGroupLua`, the nested call through
   `ENVS_REGISTRY` with a pushed `CallFrame`.
 - `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
-  `ShowReminderRadius` (to players whose current avatar is inside the radius).
+  `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
+  (to the owner), `ShowClientGuide`, `ShowClientTutorial`, `ShowTemplateReminder`,
+  `ScenePlaySound` and the two camera looks, a delayed look waiting as `PendingCameraLook` on
+  the scene.
+  - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
+    axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
+  - [ ] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548);
+    the horn sound `LevelHornSound001` plays at x 1868, z -1548.
+  - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
+    common tip shows, and closes when the script closes it.
   - [ ] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297,
     z -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder
     text shows on screen.
@@ -56,14 +65,17 @@ unbound name.
     the four suite 2 hilichurls appear.
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
-- `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`).
-- `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`.
+- `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
+  `GetPlayerItemNum` (player-core's `item::count`).
+- `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
+  `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
+  offset from player-core's `DailyRules`).
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource`, `CallStack`,
   `current_frame` over 046's `CurrentCall`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
-  owner's avatar and ticks, the `Record` probe, `group_script`.
+  owner's avatar, ticks and timers, the `Record` probe, `group_script`.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
   - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
     unimplemented `ScriptLib` function appears at most once in the log.
