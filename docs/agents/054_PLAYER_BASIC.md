@@ -561,11 +561,28 @@ Algorithm of `add_exp`:
    `MainQuestFinished` recheck reruns it. The `Login` walk (`refresh`, official `onLogin` calling
    `tryLevelUp(.., is_notify = false)`) is silent: it writes `PlayerProps` without a prop or
    reason notify and skips the open state recheck, since the login burst carries both and
-   `recheck_all` runs after it. `AdjustWorldLevelReq` lowers it
-   by at most `CONST_VALUE_WORLD_LEVEL_ADJUST[0]` (2) below the limit, with a cooldown of
-   `[1]` hours (24) stored in `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`,
-   `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In co-op the host's world level applies; that is the world's
-   reading of the host's `WorldLevel` (039), not this crate's concern.
+   `recheck_all` runs after it. `AdjustWorldLevelReq` accepts exactly two targets (official
+   `PlayerWorld::manualAdjustLevel`): the limit minus the pace `CONST_VALUE_WORLD_LEVEL_ADJUST[0]`
+   (2), which stores the pace as the lowering, or the limit itself, which clears it. The current
+   level or any other target fails. A cooldown of `[1]` hours (24) is stored in
+   `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`, `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In co-op the
+   host's world level applies; that is the world's reading of the host's `WorldLevel` (039), not
+   this crate's concern.
+   The 7.2 world level 9 lock row's `BAGMALDCNHD: true` is a client UI flag, recovered
+   from the 7.2 client by client analysis: its level lock row class keeps it beside the five
+   named fields, and only three UI paths read it. The world level up dialog, opened with the
+   band's ascension quest, appends an alternate level info text (keys inferred, not read, medium
+   confidence: `UI_PLAYER_LEVEL_INFO_TEXT_03` instead of `_02`, matched by literal order against
+   the 6.0 client's literal table); the Paimon menu's ascension quest entry gets its extra
+   reminder only when the flag is clear; the world level adjust dialog builds one entry instead
+   of two when the player's world level limit row has it. Which of the two entries it drops was
+   not recovered. The two entries very likely are official's two targets (lower by the pace,
+   restore the limit), so at a flagged limit the 7.2 client offers only one of them; the flag is
+   not display-only. Read together, the three paths suggest "this band's ascension is
+   optional" (inferred). Whether official raises world level 9 automatically is not in the
+   client; step 6 raises it as for any band (human: auto-raise for now). `AdjustWorldLevelReq`
+   accepts both official targets at a flagged limit (agent, Open questions), and the flag is not
+   read.
 
 ### Conditions shared by player-core (`cond.rs`)
 
@@ -1054,7 +1071,8 @@ fields unless marked:
   `expeditionLimitAdd` (read by 056's expedition slots).
 - `PlayerLevelLockExcelConfigData`: `playerLevelUpperLimit`, `unlockPlayerLevel`,
   `unlockMainQuestId`, `worldLevel`; the 7.2 row for world level 9 has an obfuscated flag
-  (`BAGMALDCNHD`) whose meaning is unknown; it is not read.
+  (`BAGMALDCNHD`), a client flag read as marking that band's ascension optional (inferred from
+  three UI reads in the 7.2 client, step 6); it is not read.
 - `WorldLevelExcelConfigData`: read by world crates; listed for the world level bound 1 to 9.
 - `OpenStateConfigData`: `id`, `defaultState`, `allowClientOpen`, `cond[] { condType, param,
   param2 }`. 154 of 710 rows have conds; two obfuscated keys are not read.
@@ -1257,6 +1275,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   submission sequence needs a sequence in `SubmitAudit`, in 015's `AuditResult` op and in 032's
   request body, and a saved counter; none of those plans has it. Keep content matching, or add the
   sequence across 015, 032, 035 and this plan?
+- At a world level limit whose lock row has `BAGMALDCNHD` (7.2: world level 9), the 7.2 client's
+  adjust dialog offers one target instead of two, very likely one of official's two (the limit
+  minus the pace, or the limit); which one was not recovered. Should `AdjustWorldLevelReq` there
+  accept only the client's one target (stricter than official, so built but off by default), or
+  both official targets? Until answered, both official targets (agent).
 
 ## Progress
 
@@ -1373,6 +1396,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   102 to `add_exp` with the grant's reason and grants `ExpOutcome.converted` in the same grant, so
   the rank 20 in-game check no longer waits on 055. Still not built: `resin::on_changed`, which
   055's resin grant and pay would call.
+- [11-18-2026] (18:23:36) `BAGMALDCNHD` recovered from the 7.2 client by client analysis, no game
+  launch: a bool at the end of the client's level lock row, read only by the world level up dialog
+  (alternate rank up text), the Paimon menu (no ascension quest reminder for a flagged band) and
+  the world level adjust dialog (one entry instead of two at a flagged limit). Read as marking
+  the world level 9 ascension optional (inferred from three UI reads).
+  Written into step 6 and the row list. Auto-raise stays (human), and the flag stays unread.
 - [11-18-2026] (18:26:20) Human answers built test-first (`feat/player-core-drain2`), written into
   the design above: `PlayerDataNotify.region_id` reads the `RegionId` resource, which the world
   preset fills from the new `[game] region_id` (default 0; the key sits under `[game]`, not
@@ -1381,3 +1410,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   and listed by `PlayerLevelRewardUpdateNotify.level_list` in the burst. Nothing adds to the set
   yet: `TakePlayerLevelRewardReq` is still not built, so no in-game check of the reward list is
   recorded. The region id in-game check is recorded unticked in `src/basic/INDEX.md`.
+- [11-18-2026] (18:38:26) Review fixes to the `BAGMALDCNHD` recovery: the flag changes the adjust
+  dialog's offered targets, so it is not display-only (which entry it drops was not recovered);
+  the text keys are marked as inferred at medium confidence and the "optional" meaning as an
+  inference. The `AdjustWorldLevelReq` choice at a flagged limit is under Open questions.
+- [11-18-2026] (18:43:07) Step 6 now states official `manualAdjustLevel`'s `AdjustWorldLevelReq`
+  rule (only the limit minus the pace or the limit) instead of "at most the pace below the
+  limit". The flagged limit question takes it as the baseline, and its interim pick is both
+  official targets.
