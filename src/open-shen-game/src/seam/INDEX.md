@@ -32,7 +32,8 @@ and info hooks, and the moderation callout.
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
-  `check_loose` for a chest or `check_grant` for a gather point, under `OPEN_CHEST` or `GATHER`;
+  `check_loose` for a chest or `check_grant` for a gather point or a caught env animal, under
+  `OPEN_CHEST`, `GATHER` or `MONSTER_ENV_ANIMAL`;
   only then `pay`, world-gadget's `apply` and `grant`. A failed roll answers `FAIL` and a drop
   that can reach an item `classify` refuses (an artifact or furniture, until 055 grants them)
   answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every item goes to the bag
