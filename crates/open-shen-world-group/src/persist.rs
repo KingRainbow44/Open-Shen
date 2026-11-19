@@ -4,13 +4,15 @@ use open_shen_ecs::persist::snapshot;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, UnixMillis};
+use tracing::debug;
 
+use crate::api::spawn_by_config;
 use crate::error::GroupError;
-use crate::group::{Group, GroupIndex, MemberKind};
+use crate::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use crate::load::keeps_seeds;
 use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
 use crate::records::GroupRecords;
-use crate::suite::SuiteState;
+use crate::suite::{SuiteState, suite_script};
 use crate::trigger::TriggerTable;
 use crate::variable::Variables;
 
@@ -158,12 +160,27 @@ fn group_state_changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<Variables>(cx)
         || changed_on_root::<GroupRecords>(cx)
         || changed_on_root::<TriggerTable>(cx)
+        || changed_on_root::<GroupMembers>(cx)
 }
 
 fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let state = root.get::<SuiteState>().cloned().unwrap_or_default();
     let records = root.get::<GroupRecords>().cloned().unwrap_or_default();
+    let flow = root
+        .get::<Group>()
+        .is_some_and(|group| group.script.init_config.is_flow());
+    if flow {
+        // Official `flowToBin`: the suite enters its disk again at load, so nothing else stays.
+        let bin = GroupStateCompBin {
+            suite: state.main,
+            last_refresh_ms: records.last_refresh.0,
+            revise_level: records.revise_level,
+            ..GroupStateCompBin::default()
+        };
+        bin.encode(out);
+        return Ok(());
+    }
     let mut trigger_counts = records.trigger_counts.clone();
     if let Some(table) = root.get::<TriggerTable>() {
         trigger_counts.extend(table.counts());
@@ -209,6 +226,15 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .collect(),
         last_refresh_ms: records.last_refresh.0,
         revise_level: records.revise_level,
+        persistent_extra: root
+            .get::<GroupMembers>()
+            .map(|members| {
+                members
+                    .of_kind(MemberKind::Monster)
+                    .map(|(id, _)| id.0)
+                    .collect()
+            })
+            .unwrap_or_default(),
         ..GroupStateCompBin::default()
     };
     bin.encode(out);
@@ -244,11 +270,47 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         revise_level: bin.revise_level,
     };
     let variables = Variables(bin.variables.into_iter().collect());
+    let monsters = SavedMonsters(bin.persistent_extra.into_iter().map(ConfigId).collect());
     let root = cx.root();
     cx.world()
         .entity_mut(root)
-        .insert((state, records, variables));
+        .insert((state, records, variables, monsters));
     Ok(())
+}
+
+/// Official `monster_bin_map_`: read at load, gone once `initEntity` or `cleanBin` ran.
+#[derive(Component, Debug, Default)]
+pub(crate) struct SavedMonsters(pub Vec<ConfigId>);
+
+/// Official `initEntity`'s "create dynamic monster": saved, outside the suite, not a dead one-off.
+pub(crate) fn respawn_saved_monsters(world: &mut World, group: Entity) {
+    let Some(SavedMonsters(saved)) = world.entity_mut(group).take::<SavedMonsters>() else {
+        return;
+    };
+    let (Some(held), Some(state), Some(records)) = (
+        world.get::<Group>(group),
+        world.get::<SuiteState>(group),
+        world.get::<GroupRecords>(group),
+    ) else {
+        return;
+    };
+    let in_suite = |config: &ConfigId| {
+        suite_script(&held.script, state.main).is_some_and(|suite| suite.monsters.contains(config))
+    };
+    let outside: Vec<ConfigId> = saved
+        .into_iter()
+        .filter(|config| !in_suite(config))
+        .filter(|config| {
+            !records
+                .oneoff_dead
+                .contains_key(&(MemberKind::Monster, *config))
+        })
+        .collect();
+    for config in outside {
+        if let Err(error) = spawn_by_config(world, group, MemberKind::Monster, config) {
+            debug!("saved monster {config} dropped: {error}");
+        }
+    }
 }
 
 fn save_scene_groups(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -395,6 +457,105 @@ function action_once(context, evt) Record(context, "once") end
         );
         let table = harness.world.get::<TriggerTable>(group).unwrap();
         assert_eq!(table.slot("once").unwrap().count, 1);
+    }
+
+    const FLOW: &str = r#"
+variables = { { config_id = 1, name = "x", value = 0 } }
+triggers = {
+    { config_id = 11, name = "once", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_once", trigger_count = 2 },
+}
+init_config = { io_type = 1, suite = 1 }
+suite_disk = {
+    [1] = { triggers = { "once" }, variables = { } },
+    [2] = { triggers = { "once" }, variables = { } },
+}
+function action_once(context, evt) Record(context, "once") end
+"#;
+
+    #[test]
+    fn a_flow_group_saves_only_its_suite() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), FLOW)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::suite::go_to_flow_suite(&mut harness.world, group, 2).unwrap();
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
+    }
+
+    const EXTRA: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
+"#;
+
+    fn extra_harness() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        (harness, scene)
+    }
+
+    #[test]
+    fn a_monster_made_outside_the_suites_comes_back_at_load_unless_it_died() {
+        let (mut harness, scene) = extra_harness();
+        let group = harness.load(scene, 7);
+        for config in [2, 3] {
+            spawn_by_config(
+                &mut harness.world,
+                group,
+                MemberKind::Monster,
+                ConfigId(config),
+            )
+            .unwrap();
+        }
+        let three = harness.member(group, MemberKind::Monster, 3).unwrap();
+        harness.kill(three);
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 2).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 3).is_none());
+    }
+
+    #[test]
+    fn a_monster_made_after_a_periodic_save_still_comes_back_at_load() {
+        let (mut harness, scene) = extra_harness();
+        let group = harness.load(scene, 7);
+        collect_dirty_blocks(&mut harness.world).unwrap();
+        spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(2)).unwrap();
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        assert!(harness.member(group, MemberKind::Monster, 2).is_some());
+    }
+
+    #[test]
+    fn a_load_onto_another_suite_forgets_the_monsters_made_outside_it() {
+        let (mut harness, scene) = extra_harness();
+        let group = harness.load(scene, 7);
+        spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(2)).unwrap();
+        harness.world.get_mut::<SuiteState>(group).unwrap().target = 2;
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert!(harness.member(group, MemberKind::Monster, 2).is_none());
     }
 
     #[test]

@@ -203,7 +203,7 @@ fn check_remain_gadget_count_by_group_id(
     let group_id: Option<u32> = params
         .get("group_id")
         .map_err(|error| bad("group_id", &error))?;
-    let group = cx.group_in_scene(GroupId(group_id.ok_or_else(|| missing("group_id"))?))?;
+    let group = cx.load_group_in_scene(GroupId(group_id.ok_or_else(|| missing("group_id"))?))?;
     // A bare number is no set to official `getTableValueAsSet` either.
     let wanted: Option<BTreeSet<u32>> = params
         .get("gadget_id")
@@ -348,8 +348,8 @@ fn option_list(options: &Table) -> Result<Vec<u32>, ScriptError> {
         .map_err(|error| bad("option_table", &error))
 }
 
-fn find_gadget(cx: &ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
-    let group = cx.group_or_own(GroupId(group_id))?;
+fn find_gadget(cx: &mut ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
     member(cx.world, group, MemberKind::Gadget, ConfigId(config_id))
         .ok_or_else(|| no_entity(cx, group_id, config_id))
 }
@@ -406,11 +406,11 @@ mod tests {
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
-    use open_shen_types::{ConfigId, EntityId, Vec3};
+    use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{Interactable, TalkState, gadget_state};
     use open_shen_world_group::consts::EventType;
-    use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
@@ -475,6 +475,24 @@ mod tests {
             Some(&Interactable::Disabled)
         );
         let gadget = harness.gadget(other, 1).unwrap();
+        assert_eq!(gadget_state(&harness.world, gadget), Some(202));
+    }
+
+    #[test]
+    fn a_by_group_call_loads_a_registered_group_first() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.SetGroupGadgetStateByConfigId(context, 8, 1, 202))\n\
+             Record(context, ScriptLib.GetGroupMonsterCountByGroupId(context, 8))",
+        );
+        let own = harness.load(7);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "0"]);
+        let mut groups = harness.world.query::<(Entity, &Group)>();
+        let other = groups
+            .iter(&harness.world)
+            .find(|(_, group)| group.key.group == GroupId(8))
+            .map(|(entity, _)| entity);
+        let gadget = harness.gadget(other.unwrap(), 1).unwrap();
         assert_eq!(gadget_state(&harness.world, gadget), Some(202));
     }
 

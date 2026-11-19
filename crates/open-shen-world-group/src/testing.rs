@@ -66,6 +66,15 @@ pub(crate) struct Log(pub Vec<String>);
 #[derive(Component, Debug)]
 pub(crate) struct TestMember;
 
+/// What the test builder spawned a gadget with; `state` follows `MemberBuilders::set_state`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TestGadget {
+    pub state: u32,
+    pub route_id: Option<u32>,
+    pub start_route: bool,
+    pub route_index: i32,
+}
+
 #[derive(Resource)]
 pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
 
@@ -93,9 +102,13 @@ const TEST_PLUGIN: Plugin = Plugin {
                 revert: |world, entity, gadget| {
                     let line = format!("revert {} {entity}", gadget.config_id);
                     world.resource_mut::<Log>().0.push(line);
+                    let state = gadget.state.and_then(|state| u32::try_from(state).ok());
+                    test_set_state(world, entity, state.unwrap_or_default());
                 },
                 remove: test_remove,
                 alive: test_alive,
+                state: |world, entity| world.get::<TestGadget>(entity).map(|held| held.state),
+                set_state: test_set_state,
             });
         });
         r.on_event(record::<GroupTriggerFired>);
@@ -127,6 +140,15 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     };
     let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
     world.entity_mut(spawned).insert(TestMember);
+    if let SpawnSource::Gadget(script) = &spec.source {
+        let gadget = TestGadget {
+            state: script.state.unwrap_or_default() as u32,
+            route_id: script.route_id,
+            start_route: script.start_route,
+            route_index: script.route_index,
+        };
+        world.entity_mut(spawned).insert(gadget);
+    }
     let line = format!("spawn {kind} {}", spec.config_id);
     world.resource_mut::<Log>().0.push(line);
     if category == EntityCategory::Gadget {
@@ -154,6 +176,23 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
+}
+
+fn test_set_state(world: &mut World, entity: Entity, state: u32) {
+    let Some(mut gadget) = world.get_mut::<TestGadget>(entity) else {
+        return;
+    };
+    if gadget.state == state {
+        return;
+    }
+    gadget.state = state;
+    let config = world
+        .get::<FromGroup>(entity)
+        .map_or(0, |from| from.config_id.0);
+    world
+        .resource_mut::<Log>()
+        .0
+        .push(format!("state {config} {state}"));
 }
 
 /// Monsters live, gadgets have no HP, as in the official server.

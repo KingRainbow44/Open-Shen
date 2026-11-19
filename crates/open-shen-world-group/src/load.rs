@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent};
+use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
@@ -24,7 +24,9 @@ use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
 };
-use crate::persist::{BlockStore, DeadGroups, GroupSeeds, InstanceSeeds};
+use crate::persist::{
+    BlockStore, DeadGroups, GroupSeeds, InstanceSeeds, SavedMonsters, respawn_saved_monsters,
+};
 use crate::records::GroupRecords;
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
@@ -33,7 +35,7 @@ use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
 use crate::variable::{TempValues, Variables, reset_variables};
-use crate::vm::{ScriptInputs, ScriptVm, lua_running, with_vm};
+use crate::vm::{RunningLua, ScriptInputs, ScriptVm, lua_running, with_vm};
 
 /// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -70,7 +72,7 @@ pub struct GroupLoadHooks {
     pub restored: Vec<fn(&mut World, Entity)>,
     /// After the suites spawn, before `GROUP_LOAD`: official `initEntity`'s saved gadgets.
     pub created: Vec<fn(&mut World, Entity)>,
-    /// When the load's suite pick changes the saved suite, last step of official `cleanBin`.
+    /// Official `cleanBin`'s last step: a load whose pick changes the saved suite, any flow load.
     pub cleaned: Vec<fn(&mut World, Entity)>,
 }
 
@@ -385,7 +387,7 @@ pub fn load_group(
         ))
         .id();
     if deferred {
-        emit(world, LoadChunk(group));
+        load_chunk_in_call(world, group, scene_id, group_id);
     }
     let envelope = saved_envelope(world, scene, &groups, group_id);
     let registry = world.resource::<RegistryRef>().0.clone();
@@ -418,6 +420,7 @@ pub fn load_group(
     for extra in &state.extra {
         create(world, group, *extra);
     }
+    respawn_saved_monsters(world, group);
     let created = world.resource::<GroupLoadHooks>().created.clone();
     for hook in created {
         hook(world, group);
@@ -445,7 +448,16 @@ fn cached_script(
     inputs.cache.group(&path).ok_or(GroupError::LuaRunning)
 }
 
-/// Private: the chunk of a group loaded while a Lua call held the VM.
+/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
+fn load_chunk_in_call(world: &mut World, group: Entity, scene_id: SceneId, group_id: GroupId) {
+    if let Some(RunningLua(lua)) = world.get_resource::<RunningLua>().cloned() {
+        // 019 logs a failed load once per path; `LoadChunk` tries again after the call.
+        let _ = load_group_chunk(&lua, scene_id, group_id);
+    }
+    emit(world, LoadChunk(group));
+}
+
+/// Private: the `Vm` takes in the chunk of a group loaded while a Lua call held it.
 #[derive(Debug)]
 pub(crate) struct LoadChunk(pub Entity);
 
@@ -482,6 +494,11 @@ fn pick_load_suite(world: &mut World, group: Entity) {
         state.target = target;
     }
 
+    if script.init_config.is_flow() {
+        pick_flow_suite(world, group, &script, state);
+        return;
+    }
+
     let restored = state.main;
     if restored == 0 || state.target != 0 {
         let mut rng = world.resource_mut::<WorldRng>();
@@ -504,9 +521,29 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     }
 }
 
+/// Official `initFlowGroup`: a saved suite the disk lacks stays unentered, not replaced.
+fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut state: SuiteState) {
+    if state.main == 0 || state.target != 0 {
+        let mut rng = world.resource_mut::<WorldRng>();
+        state.main = refresh_suite_index(script, &mut state, 0, &mut rng);
+    } else if !script.suite_disk.contains_key(&state.main) {
+        state.main = 0;
+    }
+    if let Some(mut held) = world.get_mut::<SuiteState>(group) {
+        *held = state;
+    }
+
+    // Official `flowToBin` saves no gadgets, so 048's parts must not outlive the disk states.
+    let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
+    for hook in cleaned {
+        hook(world, group);
+    }
+}
+
 /// Official `cleanBin(this, 0)`; `GroupLoadHooks::cleaned` drops 048's gadget parts.
 fn clean_bin(world: &mut World, group: Entity) {
     reset_variables(world, group);
+    world.entity_mut(group).remove::<SavedMonsters>();
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.clean_for_refresh(ChestRecords::Clear);
         records.trigger_counts.clear();

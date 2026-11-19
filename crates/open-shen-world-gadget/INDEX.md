@@ -156,8 +156,8 @@ monster weapons and the monster death pipeline.
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
   members and applied once, to each member's first spawn after load. A part no active suite
   takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
-  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite or the
-  saved one is gone from the script (`GroupLoadHooks::cleaned`, official `cleanBin`).
+  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
+  saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
@@ -216,5 +216,8 @@ monster weapons and the monster death pipeline.
     z 1679); it offers option 751 from its `init_options`, with no script call setting it.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
+  - [ ] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group
+    133002066 (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs.
+    Waits on its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.

@@ -44,7 +44,9 @@ pub use error::GroupError;
 pub use persist::{GroupSeeds, load_instance_groups, snapshot_groups};
 pub use records::group_cleared;
 pub use suite::{
-    add_extra_suite, go_to_suite, kill_extra_suite, refresh, remove_extra_suite, set_suite,
+    add_extra_flow_suite, add_extra_suite, go_back_suite, go_to_flow_suite, go_to_suite,
+    kill_extra_flow_suite, kill_extra_suite, refresh, remove_extra_flow_suite, remove_extra_suite,
+    set_flow_suite, set_suite,
 };
 pub use tide::{pause_tide, resume_tide, start_tide};
 pub use timer::{
@@ -53,8 +55,8 @@ pub use timer::{
 };
 pub use trigger::add_default_trigger;
 pub use variable::{
-    change_temp_value, change_variable, create_variable, set_temp_value, set_variable, temp_value,
-    variable,
+    change_temp_value, change_variable, create_variable, is_logic_state, set_temp_value,
+    set_variable, temp_value, variable,
 };
 pub use vm::{CurrentCall, ScriptInputs, VmInstallers};
 

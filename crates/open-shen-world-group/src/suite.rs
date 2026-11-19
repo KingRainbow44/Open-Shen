@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{GroupScript, ScriptEvent};
+use open_shen_lua::{FlowGadgetScript, GadgetScript, GroupScript, ScriptEvent, SuiteDiskScript};
 use open_shen_types::{ConfigId, GroupId};
 use tracing::warn;
 
 use crate::challenge::FinishReason;
-use crate::consts::EventType;
+use crate::consts::{EventType, FlowSuitePolicy};
 use crate::error::GroupError;
 use crate::event::{GroupDispatch, GroupEvent, GroupTarget, handle_now, raise};
 use crate::group::{Group, GroupMembers, Handling, MemberKind};
@@ -14,8 +14,8 @@ use crate::load::notify_suite;
 use crate::records::GroupRecords;
 use crate::spawn::{MemberBuilders, RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::tide::MonsterTides;
-use crate::trigger::TriggerTable;
-use crate::variable::reset_variables;
+use crate::trigger::{TriggerTable, add_default_trigger};
+use crate::variable::{Variables, reset_variables};
 use crate::vm::lua_running;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -72,6 +72,12 @@ pub(crate) fn refresh_suite_index(
         return std::mem::take(&mut state.target);
     }
     let init = script.init_config;
+    if init.is_flow() {
+        return init.suite;
+    }
+    if init.io_type != 0 {
+        return 0;
+    }
     if init.rand_suite {
         let all: Vec<u32> = (1..=suite_count(script)).collect();
         if let Some(suite) = pick_weighted(script, &all, exclude, rng) {
@@ -164,7 +170,11 @@ pub fn set_suite(
     chest: ChestRecords,
 ) -> Result<(), GroupError> {
     let (script, _) = script_and_state(world, group)?;
-    check_suite(&script, suite)?;
+    if script.init_config.is_flow() {
+        flow_disk(&script, suite)?;
+    } else {
+        check_suite(&script, suite)?;
+    }
     if lua_running(world) {
         let pending = world.get::<PendingRefresh>(group).is_some();
         world
@@ -214,11 +224,12 @@ fn finish_refresh(world: &mut World, group: Entity, suite: u32, chest: ChestReco
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.last_refresh = now;
     }
-    let refreshed = GroupEvent::new(
-        EventType::GroupRefresh,
-        GroupTarget::Group(group),
-        ScriptEvent::default(),
-    );
+    // Official `setSuite` and `setFlowSuite` both put the new suite in `param1`.
+    let evt = ScriptEvent {
+        param1: suite.into(),
+        ..ScriptEvent::default()
+    };
+    let refreshed = GroupEvent::new(EventType::GroupRefresh, GroupTarget::Group(group), evt);
     raise(world, refreshed);
     notify_suite(world, group);
 }
@@ -231,9 +242,17 @@ fn set_handling(world: &mut World, group: Entity, handling: Handling) {
 
 /// Official `cleanSuite`: gadgets of the new suite stay and revert, the rest goes silently.
 fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, chest: ChestRecords) {
-    let kept: BTreeSet<ConfigId> = suite_script(script, suite)
-        .map(|suite| suite.gadgets.iter().copied().collect())
-        .unwrap_or_default();
+    let kept: BTreeSet<ConfigId> = if script.init_config.is_flow() {
+        script
+            .suite_disk
+            .get(&suite)
+            .map(|disk| disk.gadgets.iter().map(|gadget| gadget.config_id).collect())
+            .unwrap_or_default()
+    } else {
+        suite_script(script, suite)
+            .map(|suite| suite.gadgets.iter().copied().collect())
+            .unwrap_or_default()
+    };
     let members: Vec<((MemberKind, ConfigId), Entity)> = world
         .get::<GroupMembers>(group)
         .map(|members| {
@@ -256,7 +275,12 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
             .find(|gadget| gadget.config_id == config);
         match (kind, gadget, builders) {
             (MemberKind::Gadget, Some(gadget), Some(builders)) if kept.contains(&config) => {
-                (builders.revert)(world, entity, gadget);
+                // Official `revertInitState(gadget, false)` for flow: the state stays put.
+                let mut gadget = gadget.clone();
+                if script.init_config.is_flow() {
+                    gadget.state = (builders.state)(world, entity).map(i64::from);
+                }
+                (builders.revert)(world, entity, &gadget);
             }
             _ => remove_member(world, entity, RemoveMode::Silent),
         }
@@ -279,32 +303,16 @@ pub(crate) fn create(world: &mut World, group: Entity, suite: u32) {
         return;
     };
     let script = held.script.clone();
-    let (scene, group_id) = (held.key.scene, held.key.group);
-    let vision_type = held.entry.vision_type.unwrap_or_default();
+    if script.init_config.is_flow() {
+        if let Err(error) = enter_flow_suite(world, group, suite) {
+            warn!("{error}");
+        }
+        return;
+    }
     let Some(suite_config) = suite_script(&script, suite) else {
         return;
     };
     add_triggers(world, group, &script, suite);
-    let records = world
-        .get::<GroupRecords>(group)
-        .cloned()
-        .unwrap_or_default();
-    let spawn = |world: &mut World, kind: MemberKind, config: ConfigId| {
-        let present = world
-            .get::<GroupMembers>(group)
-            .is_some_and(|members| members.get(kind, config).is_some());
-        if present || records.is_dead(kind, config) {
-            return;
-        }
-        let Some((level, source)) = member_source(&script, kind, config) else {
-            warn!("group {group_id}: suite {suite} names missing {kind:?} {config}");
-            return;
-        };
-        let spawned = spawn_member(world, scene, group, group_id, level, vision_type, source);
-        if let Err(error) = spawned {
-            warn!("{error}");
-        }
-    };
     let lists = [
         (MemberKind::Monster, &suite_config.monsters),
         (MemberKind::Gadget, &suite_config.gadgets),
@@ -313,8 +321,45 @@ pub(crate) fn create(world: &mut World, group: Entity, suite: u32) {
     ];
     for (kind, configs) in lists {
         for config in configs {
-            spawn(world, kind, *config);
+            spawn_missing(world, group, &script, kind, *config, None);
         }
+    }
+}
+
+/// A member neither present nor dead; `gadget` stands in for its script entry when given.
+fn spawn_missing(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    kind: MemberKind,
+    config: ConfigId,
+    gadget: Option<&GadgetScript>,
+) {
+    let Some(held) = world.get::<Group>(group) else {
+        return;
+    };
+    let (scene, group_id) = (held.key.scene, held.key.group);
+    let vision_type = held.entry.vision_type.unwrap_or_default();
+    let present = world
+        .get::<GroupMembers>(group)
+        .is_some_and(|members| members.get(kind, config).is_some());
+    let dead = world
+        .get::<GroupRecords>(group)
+        .is_some_and(|records| records.is_dead(kind, config));
+    if present || dead {
+        return;
+    }
+    let found = match gadget {
+        Some(gadget) => Some((gadget.level, SpawnSource::Gadget(gadget))),
+        None => member_source(script, kind, config),
+    };
+    let Some((level, source)) = found else {
+        warn!("group {group_id}: a suite names missing {kind:?} {config}");
+        return;
+    };
+    let spawned = spawn_member(world, scene, group, group_id, level, vision_type, source);
+    if let Err(error) = spawned {
+        warn!("{error}");
     }
 }
 
@@ -454,6 +499,313 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     Ok(())
 }
 
+/// Official `Group::rollback`: back to the init suite, chests forgotten; no suite history.
+pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    let init = script.init_config;
+    if init.rand_suite || init.end_suite == 0 {
+        return Err(GroupError::NoGoingBack(script.id));
+    }
+    check_suite(&script, init.suite)?;
+    // Official returns 0 even when `setSuite` fails, and only logs it.
+    if let Err(error) = set_suite(world, group, init.suite, ChestRecords::Clear) {
+        warn!("{error}");
+    }
+    Ok(())
+}
+
+/// Official `goToFlowSuite` from a script: the current suite is refused.
+pub fn go_to_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
+    let (script, state) = script_and_state(world, group)?;
+    flow_disk(&script, suite)?;
+    if suite == state.main {
+        return Err(GroupError::SameFlowSuite {
+            group: script.id,
+            suite,
+        });
+    }
+    enter_flow_suite(world, group, suite)
+}
+
+/// Official `ScriptLib.SetFlowSuite`: sets the suite index only, which the next load enters.
+pub fn set_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    flow_disk(&script, suite)?;
+    if let Some(mut state) = world.get_mut::<SuiteState>(group) {
+        state.main = suite;
+    }
+    Ok(())
+}
+
+/// Official `goToFlowSuite` with `is_init`: triggers, monsters and gadgets become the disk's.
+pub(crate) fn enter_flow_suite(
+    world: &mut World,
+    group: Entity,
+    suite: u32,
+) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    let disk = flow_disk(&script, suite)?;
+    forget_flow_deaths(world, group, disk);
+    // Official `onVariableValueChanged` raises no event; logic state goes to entities (M3).
+    if let Some(mut variables) = world.get_mut::<Variables>(group) {
+        for (name, value) in &disk.variables {
+            variables.0.insert(name.clone(), *value);
+        }
+    }
+
+    if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
+        table.retain(|name| disk.triggers.iter().any(|kept| kept == name));
+    }
+    add_flow_triggers(world, group, disk);
+
+    let monsters: BTreeSet<ConfigId> = disk.monsters.iter().copied().collect();
+    remove_others(world, group, MemberKind::Monster, &monsters);
+    for monster in &disk.monsters {
+        spawn_missing(world, group, &script, MemberKind::Monster, *monster, None);
+    }
+
+    let gadgets: BTreeSet<ConfigId> = disk.gadgets.iter().map(|gadget| gadget.config_id).collect();
+    remove_others(world, group, MemberKind::Gadget, &gadgets);
+    create_flow_gadgets(world, group, &script, disk);
+
+    for region in &disk.regions {
+        spawn_missing(world, group, &script, MemberKind::Region, *region, None);
+    }
+    for npc in &disk.npcs {
+        spawn_missing(world, group, &script, MemberKind::Npc, *npc, None);
+    }
+
+    if let Some(mut state) = world.get_mut::<SuiteState>(group) {
+        state.main = suite;
+    }
+    notify_suite(world, group);
+    Ok(())
+}
+
+/// Official `addExtraFlowSuite`: nothing goes, `policy` picks the gadgets' states.
+pub fn add_extra_flow_suite(
+    world: &mut World,
+    group: Entity,
+    suite: u32,
+    policy: FlowSuitePolicy,
+) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    let disk = flow_disk(&script, suite)?;
+    forget_flow_deaths(world, group, disk);
+    add_flow_triggers(world, group, disk);
+    for monster in &disk.monsters {
+        spawn_missing(world, group, &script, MemberKind::Monster, *monster, None);
+    }
+    match policy {
+        FlowSuitePolicy::Default => {
+            for gadget in &disk.gadgets {
+                spawn_missing(
+                    world,
+                    group,
+                    &script,
+                    MemberKind::Gadget,
+                    gadget.config_id,
+                    None,
+                );
+            }
+        }
+        FlowSuitePolicy::Complete => create_flow_gadgets(world, group, &script, disk),
+    }
+    for region in &disk.regions {
+        spawn_missing(world, group, &script, MemberKind::Region, *region, None);
+    }
+    for npc in &disk.npcs {
+        spawn_missing(world, group, &script, MemberKind::Npc, *npc, None);
+    }
+    Ok(())
+}
+
+/// Official `removeExtraFlowSuite`: members by config id, whatever their kind.
+pub fn remove_extra_flow_suite(
+    world: &mut World,
+    group: Entity,
+    suite: u32,
+    policy: FlowSuitePolicy,
+) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    let disk = flow_disk(&script, suite)?;
+    drop_flow_members(world, group, disk, policy, RemoveMode::Silent);
+    if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
+        for name in &disk.triggers {
+            table.delete(name);
+        }
+    }
+    Ok(())
+}
+
+/// Official `killExtraFlowSuite`: triggers go first, then monsters and gadgets die if alive.
+pub fn kill_extra_flow_suite(
+    world: &mut World,
+    group: Entity,
+    suite: u32,
+    policy: FlowSuitePolicy,
+) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    let disk = flow_disk(&script, suite)?;
+    if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
+        for name in &disk.triggers {
+            table.delete(name);
+        }
+    }
+    drop_flow_members(world, group, disk, policy, RemoveMode::KillIfAlive);
+    Ok(())
+}
+
+/// Official `clearDeletedEntityRecords` over the disk's monsters and gadgets.
+fn forget_flow_deaths(world: &mut World, group: Entity, disk: &SuiteDiskScript) {
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+    records.dead.retain(|(kind, config)| match kind {
+        MemberKind::Monster => !disk.monsters.contains(config),
+        MemberKind::Gadget => !disk
+            .gadgets
+            .iter()
+            .any(|gadget| gadget.config_id == *config),
+        _ => true,
+    });
+}
+
+/// Official `createTriggers`: the disk's triggers are default triggers, held by no suite.
+fn add_flow_triggers(world: &mut World, group: Entity, disk: &SuiteDiskScript) {
+    for name in &disk.triggers {
+        let held = world
+            .get::<TriggerTable>(group)
+            .is_some_and(|table| table.slot(name).is_some());
+        if !held && let Err(error) = add_default_trigger(world, group, name) {
+            warn!("{error}");
+        }
+    }
+}
+
+fn remove_others(world: &mut World, group: Entity, kind: MemberKind, keep: &BTreeSet<ConfigId>) {
+    let others: Vec<Entity> = world
+        .get::<GroupMembers>(group)
+        .map(|members| {
+            members
+                .0
+                .iter()
+                .filter(|((held, config), _)| *held == kind && !keep.contains(config))
+                .map(|(_, entity)| *entity)
+                .collect()
+        })
+        .unwrap_or_default();
+    for entity in others {
+        remove_member(world, entity, RemoveMode::Silent);
+    }
+}
+
+/// Official `createFlowGagdets`: a present gadget takes the disk state, a missing one spawns in it.
+fn create_flow_gadgets(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    disk: &SuiteDiskScript,
+) {
+    let builders = world.get_resource::<MemberBuilders>().copied();
+    for flow in &disk.gadgets {
+        let present = world
+            .get::<GroupMembers>(group)
+            .and_then(|members| members.get(MemberKind::Gadget, flow.config_id));
+        if let Some(gadget) = present {
+            if let Some(builders) = builders {
+                (builders.set_state)(world, gadget, flow_state(flow));
+            }
+            continue;
+        }
+        let Some(entry) = script
+            .gadgets
+            .iter()
+            .find(|gadget| gadget.config_id == flow.config_id)
+        else {
+            warn!(
+                "group {}: flow suite names missing gadget {}",
+                script.id, flow.config_id
+            );
+            continue;
+        };
+        let gadget = flow_gadget(entry, flow);
+        spawn_missing(
+            world,
+            group,
+            script,
+            MemberKind::Gadget,
+            flow.config_id,
+            Some(&gadget),
+        );
+    }
+}
+
+/// The script entry with the disk's state and `platform_info`; a disk route 0 keeps the script's.
+fn flow_gadget(entry: &GadgetScript, flow: &FlowGadgetScript) -> GadgetScript {
+    let mut gadget = entry.clone();
+    gadget.state = Some(flow.state);
+    if let Some(platform) = flow.platform {
+        if platform.route_id != 0 {
+            gadget.route_id = Some(platform.route_id);
+        }
+        gadget.start_route = platform.is_started;
+        gadget.route_index = platform.route_index;
+    }
+    gadget
+}
+
+fn flow_state(flow: &FlowGadgetScript) -> u32 {
+    u32::try_from(flow.state).unwrap_or_default()
+}
+
+/// `Complete` spares a gadget whose state is no longer the disk's.
+fn drop_flow_members(
+    world: &mut World,
+    group: Entity,
+    disk: &SuiteDiskScript,
+    policy: FlowSuitePolicy,
+    mode: RemoveMode,
+) {
+    let builders = world.get_resource::<MemberBuilders>().copied();
+    let members: Vec<((MemberKind, ConfigId), Entity)> = world
+        .get::<GroupMembers>(group)
+        .map(|members| {
+            members
+                .0
+                .iter()
+                .map(|(key, entity)| (*key, *entity))
+                .collect()
+        })
+        .unwrap_or_default();
+    for ((kind, config), entity) in members {
+        if disk.monsters.contains(&config) {
+            remove_member(world, entity, mode);
+            continue;
+        }
+        if disk.regions.contains(&config) || disk.npcs.contains(&config) {
+            remove_member(world, entity, RemoveMode::Silent);
+            continue;
+        }
+        let Some(flow) = disk
+            .gadgets
+            .iter()
+            .find(|gadget| gadget.config_id == config)
+        else {
+            continue;
+        };
+        if kind != MemberKind::Gadget {
+            continue;
+        }
+        let moved_on = policy == FlowSuitePolicy::Complete
+            && builders.and_then(|builders| (builders.state)(world, entity))
+                != Some(flow_state(flow));
+        if !moved_on {
+            remove_member(world, entity, mode);
+        }
+    }
+}
+
 fn held_members(script: &GroupScript, state: &SuiteState) -> BTreeSet<(MemberKind, ConfigId)> {
     let mut held = BTreeSet::new();
     for suite in std::iter::once(state.main).chain(state.extra.iter().copied()) {
@@ -486,6 +838,17 @@ fn check_suite(script: &GroupScript, suite: u32) -> Result<(), GroupError> {
     }
 }
 
+/// Every flow call refuses a group whose `io_type` is not flow, as official.
+fn flow_disk(script: &GroupScript, suite: u32) -> Result<&SuiteDiskScript, GroupError> {
+    if !script.init_config.is_flow() {
+        return Err(GroupError::NotFlow(script.id));
+    }
+    script
+        .suite_disk
+        .get(&suite)
+        .ok_or_else(|| no_such_suite(script.id, suite))
+}
+
 fn no_such_suite(group: GroupId, suite: u32) -> GroupError {
     GroupError::NoSuchSuite { group, suite }
 }
@@ -508,7 +871,7 @@ pub(crate) mod tests {
     use open_shen_types::{GroupId, Vec3};
 
     use super::*;
-    use crate::testing::{Harness, Setup};
+    use crate::testing::{Harness, Setup, TestGadget};
     use crate::variable::variable;
 
     pub(crate) fn suite(weight: u32) -> SuiteScript {
@@ -534,6 +897,7 @@ pub(crate) mod tests {
             triggers: Vec::new(),
             variables: Vec::new(),
             suites: weights.iter().copied().map(suite).collect(),
+            suite_disk: Default::default(),
             init_config: init,
             garbage_gadgets: Vec::new(),
         }
@@ -544,6 +908,7 @@ pub(crate) mod tests {
             suite,
             end_suite,
             rand_suite,
+            io_type: 0,
         }
     }
 
@@ -744,6 +1109,270 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
             .filter(|line| line.starts_with("remove"))
             .collect();
         assert_eq!(removed, [&format!("remove Silent {npc}")]);
+    }
+
+    #[test]
+    fn go_back_suite_returns_to_the_init_suite_and_refuses_random_or_endless_groups() {
+        let (mut harness, group) = loaded();
+        let no_end = go_back_suite(&mut harness.world, group);
+        assert!(matches!(no_end, Err(GroupError::NoGoingBack(_))));
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ENDED)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        go_back_suite(&mut harness.world, group).unwrap();
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+    }
+
+    const ENDED: &str = "init_config = { suite = 1, end_suite = 2 }\n\
+                         suites = { { rand_weight = 100 }, { rand_weight = 100 } }";
+
+    const FLOW: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+}
+gadgets = {
+    { config_id = 3, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, state = 0 },
+    { config_id = 4, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, route_id = 9 },
+    { config_id = 5, gadget_id = 1, pos = { x = 150, y = 0, z = 150 } },
+}
+regions = { { config_id = 6, shape = RegionShape.SPHERE, radius = 5, pos = { x = 150, y = 0, z = 150 } } }
+triggers = {
+    { config_id = 11, name = "first", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_first", trigger_count = 0 },
+    { config_id = 12, name = "second", event = EventType.EVENT_LUA_NOTIFY, source = "", action = "action_second", trigger_count = 0 },
+    { config_id = 13, name = "refreshed", event = EventType.EVENT_GROUP_REFRESH, source = "", action = "action_refreshed", trigger_count = 0 },
+}
+variables = { { config_id = 1, name = "stage", value = 0 } }
+init_config = { io_type = 1, suite = 1, end_suite = 2, rand_suite = false }
+suite_disk = {
+    [1] = {
+        monsters = { 1 }, gadgets = { { config_id = 3, state = 0 } }, regions = { 6 },
+        triggers = { "first", "refreshed" }, npcs = { },
+        variables = { { config_id = 1, name = "stage", value = 1 } }
+    },
+    [2] = {
+        monsters = { 2 },
+        gadgets = {
+            { config_id = 3, state = 202 },
+            { config_id = 4, state = 201, platform_info = { point_id = 0, move_type = 1, route_id = 0, route_index = 3, is_started = false } }
+        },
+        regions = { }, triggers = { "second" }, npcs = { },
+        variables = { { config_id = 1, name = "stage", value = 2 } }
+    },
+    [3] = {
+        monsters = { 2 }, gadgets = { { config_id = 5, state = 201 } }, regions = { },
+        triggers = { "second", "refreshed" }, npcs = { }, variables = { }
+    },
+}
+function action_first(context, evt) Record(context, "first") end
+function action_second(context, evt) Record(context, "second") end
+function action_refreshed(context, evt) Record(context, "refreshed " .. evt.param1) end
+"#;
+
+    fn flow() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[
+                (7, Vec3::new(150.0, 0.0, 150.0), FLOW),
+                (8, Vec3::new(150.0, 0.0, 150.0), GROUP),
+            ],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.log();
+        (harness, group)
+    }
+
+    fn members(harness: &Harness, group: Entity) -> Vec<(MemberKind, u32)> {
+        let members = harness.world.get::<GroupMembers>(group).unwrap();
+        members
+            .0
+            .keys()
+            .map(|(kind, config)| (*kind, config.0))
+            .collect()
+    }
+
+    fn triggers(harness: &Harness, group: Entity) -> Vec<&'static str> {
+        let table = harness.world.get::<TriggerTable>(group).unwrap();
+        ["first", "second", "refreshed"]
+            .into_iter()
+            .filter(|name| table.slot(name).is_some())
+            .collect()
+    }
+
+    fn gadget(harness: &Harness, group: Entity, config: u32) -> TestGadget {
+        let entity = harness.member(group, MemberKind::Gadget, config).unwrap();
+        *harness.world.get::<TestGadget>(entity).unwrap()
+    }
+
+    #[test]
+    fn a_flow_group_loads_into_its_init_suite_disk() {
+        let (harness, group) = flow();
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+        assert_eq!(
+            members(&harness, group),
+            [
+                (MemberKind::Monster, 1),
+                (MemberKind::Gadget, 3),
+                (MemberKind::Region, 6)
+            ]
+        );
+        assert_eq!(triggers(&harness, group), ["first", "refreshed"]);
+        assert_eq!(variable(&harness.world, group, "stage"), Some(1));
+    }
+
+    #[test]
+    fn go_to_flow_suite_swaps_monsters_gadgets_and_triggers_and_keeps_regions() {
+        let (mut harness, group) = flow();
+        let three = harness.member(group, MemberKind::Gadget, 3).unwrap();
+        go_to_flow_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+        assert_eq!(
+            members(&harness, group),
+            [
+                (MemberKind::Monster, 2),
+                (MemberKind::Gadget, 3),
+                (MemberKind::Gadget, 4),
+                (MemberKind::Region, 6)
+            ]
+        );
+        assert_eq!(harness.member(group, MemberKind::Gadget, 3), Some(three));
+        assert_eq!(gadget(&harness, group, 3).state, 202);
+        let route = TestGadget {
+            state: 201,
+            route_id: Some(9),
+            start_route: false,
+            route_index: 3,
+        };
+        assert_eq!(gadget(&harness, group, 4), route);
+        assert_eq!(triggers(&harness, group), ["second"]);
+        assert_eq!(variable(&harness.world, group, "stage"), Some(2));
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert!(harness.log().contains(&"state 3 202".to_owned()));
+    }
+
+    #[test]
+    fn go_to_flow_suite_refuses_the_current_suite_a_missing_disk_and_a_plain_group() {
+        let (mut harness, group) = flow();
+        let current = go_to_flow_suite(&mut harness.world, group, 1);
+        assert!(matches!(current, Err(GroupError::SameFlowSuite { .. })));
+        let missing = go_to_flow_suite(&mut harness.world, group, 9);
+        assert!(matches!(missing, Err(GroupError::NoSuchSuite { .. })));
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        let plain = harness.load(scene, 8);
+        let not_flow = go_to_flow_suite(&mut harness.world, plain, 1);
+        assert!(matches!(not_flow, Err(GroupError::NotFlow(_))));
+    }
+
+    #[test]
+    fn set_flow_suite_only_sets_the_suite_the_next_load_enters() {
+        let (mut harness, group) = flow();
+        set_flow_suite(&mut harness.world, group, 3).unwrap();
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 3);
+        assert!(harness.member(group, MemberKind::Gadget, 5).is_none());
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn add_extra_flow_suite_complete_spawns_disk_states_and_default_script_states() {
+        let (mut harness, group) = flow();
+        add_extra_flow_suite(&mut harness.world, group, 3, FlowSuitePolicy::Default).unwrap();
+        assert_eq!(gadget(&harness, group, 5).state, 0);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 2).is_some());
+        assert_eq!(triggers(&harness, group), ["first", "second", "refreshed"]);
+
+        add_extra_flow_suite(&mut harness.world, group, 2, FlowSuitePolicy::Complete).unwrap();
+        assert_eq!(gadget(&harness, group, 3).state, 202);
+        assert_eq!(gadget(&harness, group, 4).state, 201);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+    }
+
+    #[test]
+    fn remove_extra_flow_suite_complete_spares_a_gadget_whose_state_moved_on() {
+        let (mut harness, group) = flow();
+        add_extra_flow_suite(&mut harness.world, group, 2, FlowSuitePolicy::Complete).unwrap();
+        let four = harness.member(group, MemberKind::Gadget, 4).unwrap();
+        (harness.world.resource::<MemberBuilders>().set_state)(&mut harness.world, four, 0);
+        remove_extra_flow_suite(&mut harness.world, group, 2, FlowSuitePolicy::Complete).unwrap();
+        assert!(harness.member(group, MemberKind::Monster, 2).is_none());
+        assert!(harness.member(group, MemberKind::Gadget, 3).is_none());
+        assert_eq!(harness.member(group, MemberKind::Gadget, 4), Some(four));
+        assert_eq!(triggers(&harness, group), ["first", "refreshed"]);
+    }
+
+    #[test]
+    fn kill_extra_flow_suite_kills_its_monsters_and_drops_its_triggers() {
+        let (mut harness, group) = flow();
+        add_extra_flow_suite(&mut harness.world, group, 3, FlowSuitePolicy::Default).unwrap();
+        let two = harness.member(group, MemberKind::Monster, 2).unwrap();
+        harness.log();
+        kill_extra_flow_suite(&mut harness.world, group, 3, FlowSuitePolicy::Default).unwrap();
+        harness.settle();
+        assert!(harness.member(group, MemberKind::Monster, 2).is_none());
+        assert!(harness.log().contains(&format!("remove KillIfAlive {two}")));
+        assert!(harness.member(group, MemberKind::Gadget, 5).is_some());
+        assert_eq!(triggers(&harness, group), ["first"]);
+    }
+
+    #[test]
+    fn a_refresh_of_a_flow_group_enters_its_disk_and_raises_group_refresh() {
+        let (mut harness, group) = flow();
+        let request = RefreshRequest {
+            suite: SuiteRef::Index(3),
+            exclude_current: false,
+            chest_records: ChestRecords::Clear,
+        };
+        assert_eq!(refresh(&mut harness.world, group, request).unwrap(), 3);
+        harness.settle();
+        assert_eq!(
+            members(&harness, group),
+            [(MemberKind::Monster, 2), (MemberKind::Gadget, 5)]
+        );
+        assert_eq!(gadget(&harness, group, 5).state, 201);
+        assert_eq!(triggers(&harness, group), ["second", "refreshed"]);
+        assert!(harness.log().contains(&"7 refreshed 3".to_owned()));
+    }
+
+    #[test]
+    fn a_flow_refresh_leaves_a_kept_gadget_already_in_its_disk_state_alone() {
+        let (mut harness, group) = flow();
+        go_to_flow_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+        harness.log();
+        let request = RefreshRequest {
+            suite: SuiteRef::Index(2),
+            exclude_current: false,
+            chest_records: ChestRecords::Keep,
+        };
+        refresh(&mut harness.world, group, request).unwrap();
+        harness.settle();
+        assert_eq!(gadget(&harness, group, 3).state, 202);
+        let log = harness.log();
+        assert!(
+            !log.iter().any(|line| line.starts_with("state 3")),
+            "{log:?}"
+        );
+    }
+
+    #[test]
+    fn a_flow_group_refreshed_to_next_goes_back_to_its_init_suite() {
+        let (mut harness, group) = flow();
+        go_to_flow_suite(&mut harness.world, group, 2).unwrap();
+        let next = RefreshRequest {
+            suite: SuiteRef::Next,
+            exclude_current: false,
+            chest_records: ChestRecords::Clear,
+        };
+        assert_eq!(refresh(&mut harness.world, group, next).unwrap(), 1);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
     }
 
     #[test]

@@ -497,10 +497,19 @@ Conventions, matching the official functions' observed returns (agent where unob
   `RemoveEntityByConfigId`, `KillGroupEntity`, `GetGroupSuite`, temp values, `ExecuteGroupLua`)
   goes through 046's `find_or_load_group` (`ScriptCx::load_group_or_own`), which loads a
   registered group first. `CheckIsInGroup` and `ExecuteActiveGroupLua` use `getActiveGroup` and
-  never load. The gadget crate's `SetGroupGadgetStateByConfigId` and `DelWorktopOptionByGroupId`
-  are official `Scene::findGroup` calls too but still look up loaded groups only. A group loaded
-  by the call gets its chunk only after the call, so `ExecuteGroupLua` on it returns -1 that
-  once, where official runs it.
+  never load. The gadget crate's by-group calls (the gadget and monster lookups by config id,
+  `CheckRemainGadgetCountByGroupId`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
+  `SetMonsterBattleByGroup`) load the same way. A group loaded by the call gets its chunk in the
+  call, so `ExecuteGroupLua` on it runs it, as official.
+- Flow suite calls: `GoToFlowSuite`, `AddExtraFlowSuite`, `RemoveExtraFlowSuite` and
+  `KillExtraFlowSuite` take group id 0 as the own group; `SetFlowSuite` finds the group by id
+  alone (0 is -1), as official. All are 0, else -1 (not a flow group, no such disk suite, the
+  current suite for `GoToFlowSuite`, a policy other than `DEFAULT` or `COMPLETE`).
+- Logic state calls (`variable_type = 1`): `Get` is 0 without a group, -1 for a name that is not a
+  declared logic state variable, else the value; `Set` is -1 for both, else 0 and raises
+  `VARIABLE_CHANGE` like any variable write. The push of the value to entity abilities is M3.
+- `GoBackGroupSuite`: official `Group::rollback`, back to the init suite (046's `go_back_suite`);
+  -1 for a `rand_suite` group or `end_suite = 0`.
 - `InitTimeAxis`: each point becomes `(int)(float)(1000 * t)` milliseconds, equal points are
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
 - Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
@@ -848,8 +857,8 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   keeps; the exact clear waits on a 046 refresh hook.
 - `CreateMonsterByConfigIdByPos` is official's `ByBornType` call with `MONSTER_BORN_DEFAULT`: a
   live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required.
-- A monster created outside its suites is not saved: official keeps `persistent` ones in
-  `GroupBin`, which waits on 046's `persistent_extra`.
+- A monster created outside its suites is saved with every live monster (046's
+  `persistent_extra`) and spawns again in its script form when the group next loads.
 - `SetMonsterBattleByGroup` sends `MonsterForceAlertNotify { monster_entity_id }` to the group's
   viewers (official `Group::notifyAllPlayer`, `viewing_uid_map_`).
 - Monster counts and lists read `GroupMembers`, which drops a dying monster before its die event
@@ -961,17 +970,14 @@ Stubs make every stage safe to ship: an unbound function logs once and returns i
 The names the stage 1 builders left unbound, with what each waits for (human, 2026-11-19: the
 coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provide them). The
 catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
-`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`.
+`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
+the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 
 | Name | Needs | Milestone |
 |---|---|---|
 | `ActiveChallenge`, `AddChallengeDuration`, `AddChallengeProgress`, `AttachChildChallenge`, `CreateFatherChallenge`, `EndFatherChallenge`, `GetChallengeTransaction`, `IsChallengeStartedByChallengeId`, `IsChallengeStartedByChallengeIndex`, `ModifyFatherChallengeProperty`, `PauseChallenge`, `SetChallengeDuration`, `SetChallengeEventMark`, `StartChallenge`, `StartFatherChallenge`, `StopChallenge` | 047's M2 slice (002) | M2 |
-| `AddExtraFlowSuite`, `GoToFlowSuite`, `KillExtraFlowSuite`, `RemoveExtraFlowSuite`, `SetFlowSuite` | 019's `GroupScript` `io_type` and `suite_disk`, then 046's flow groups | M2 |
-| `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
-| `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
-| `SetGroupReplaceable` | a 046 runtime replaceable flag on groups | M2 |
+| `SetGroupReplaceable` | 046's replacement reading `is_replaceable` (official `isGroupReplaceable`: the loaded flag, else the saved one, else the block entry) and the replaceable version init; a runtime flag alone changes nothing | M2 |
 | `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
-| `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
 | `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
@@ -1149,8 +1155,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `IsGroupDead`, `RecoverDeadGroup`, `IsGroupRegisteredInCurScene`, `GetCurTriggerCount`,
   `CheckIsInGroup`, `GetGroupSuite`, the three group temp value calls, `CreateGroupTrigger`, and
   `Scene::findGroup` loading for by-group calls and `ExecuteGroupLua`.
-- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
-  `suite_disk`), `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
+- [ ] Stage 1 challenge class with 047, `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
+- [x] Flow suite calls, logic state calls and `GoBackGroupSuite` in `fns/group.rs`, tests first.
+- [x] The gadget crate's by-group calls load a registered group (`load_group_or_own`,
+  `load_group_in_scene`); 1 test, seen failing first.
+- [x] Persistent `CreateMonster` through 046's `persistent_extra`; 1 test, seen failing first.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
@@ -1297,3 +1306,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official functions), so the challenge part of both stage 1 "challenge class with 047" tasks is
   done; the rest of those two lines is not. The `fns/challenge.rs` in-game item is on
   `crates/open-shen-script/INDEX.md`.
+- [11-19-2026] (03:20:49) M2 re-sweep (`feat/world-group-flow-suites`): `GoToFlowSuite`,
+  `SetFlowSuite`, `AddExtraFlowSuite`, `RemoveExtraFlowSuite`, `KillExtraFlowSuite`, the four logic
+  state calls and `GoBackGroupSuite` (official `rollback`, not a suite log) bound; the gadget
+  crate's by-group calls load a registered group; a created monster survives a reload.
+  `SetGroupReplaceable` stays unbound: 046's replacement does not read `is_replaceable` yet.

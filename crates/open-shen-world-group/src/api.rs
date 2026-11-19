@@ -308,7 +308,7 @@ end
     }
 
     #[test]
-    fn find_or_load_inside_a_lua_call_loads_the_chunk_after_the_call() {
+    fn find_or_load_inside_a_lua_call_loads_the_chunk_in_the_call() {
         let (mut harness, scene) = harness(&[(7, POS, FINDER), (8, POS, LOADED)], &[]);
         let seven = harness.load(scene, 7);
         harness.log();

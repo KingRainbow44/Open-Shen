@@ -72,6 +72,10 @@ pub struct MemberBuilders {
     pub remove: fn(&mut World, Entity, RemoveMode),
     /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
     pub alive: fn(&World, Entity) -> bool,
+    /// A gadget's state, `None` for anything else.
+    pub state: fn(&World, Entity) -> Option<u32>,
+    /// Official `Gadget::setState`; the current state is a no-op.
+    pub set_state: fn(&mut World, Entity, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -960,6 +960,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_blossom_chest: false,
         route_id: None,
         start_route: true,
+        route_index: 0,
         point_type: None,
         interact_id: None,
         owner: None,
@@ -974,5 +975,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_enable_interact: true,
         talk_state: 0,
         worktop_config: None,
+        arguments: Vec::new(),
+        is_guest_can_operate: false,
     }
 }
