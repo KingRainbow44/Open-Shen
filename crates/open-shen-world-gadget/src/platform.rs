@@ -735,6 +735,18 @@ pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
     }
 }
 
+/// 040's `ViewHooks::exited`: official `onExitPlayerView` updates a platform still in the scene.
+pub(crate) fn on_exited_view(world: &mut World, _: Uid, entities: &[Entity]) {
+    for entity in entities {
+        if world.get::<InScene>(*entity).is_none() {
+            continue;
+        }
+        if let Ok(route) = route(world, *entity) {
+            update_and_check(world, *entity, &route);
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Notify {
     Start,
@@ -1523,5 +1535,20 @@ mod tests {
         let (mut harness, gadget) = watched(&point_array_platform());
         let unset = set_route_index_to_next(&mut harness.world, gadget);
         assert!(matches!(unset, Err(GadgetError::UnknownRoute(_))));
+    }
+
+    #[test]
+    fn leaving_a_view_brings_a_running_platform_up_to_date() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(3));
+        assert_eq!(
+            pos(&harness, gadget),
+            AT,
+            "no reach point, so no update yet"
+        );
+
+        on_exited_view(&mut harness.world, OWNER, &[gadget]);
+        assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
     }
 }

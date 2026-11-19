@@ -103,10 +103,9 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
-    world
-        .resource_mut::<ViewHooks>()
-        .entered
-        .push(platform::on_entered_view);
+    let mut view_hooks = world.resource_mut::<ViewHooks>();
+    view_hooks.entered.push(platform::on_entered_view);
+    view_hooks.exited.push(platform::on_exited_view);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
