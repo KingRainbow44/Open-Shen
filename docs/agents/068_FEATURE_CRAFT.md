@@ -73,17 +73,19 @@ crates/open-shen-feature-craft/
                       open-shen-player-watcher, open-shen-resources, open-shen-types,
                       open-shen-proto, bevy_ecs, thiserror, tracing
   proto/save.proto    CookCompBin, ForgeCompBin, CombineCompBin
-  src/lib.rs          PLUGIN, CraftError
-  src/cook.rs         Cooking state, quality, proficiency, specialty
+  src/lib.rs          PLUGIN, the burst ranks, the forge point refill events
+  src/cook.rs         Cooking state, quality, proficiency, specialty, OPEN_STATE (9)
   src/compound.rs     CompoundQueues, enqueue, take, boost
-  src/forge.rs        ForgeQueues, start, take, stop, timer
-  src/combine.rs      UnlockedCombines, combine and convert
+  src/forge.rs        ForgeQueues, start, take, stop, timer, OPEN_STATE (37)
+  src/combine.rs      UnlockedCombines, combine and convert, OPEN_STATE (30)
   src/life.rs         LifeEffect, gathered from an avatar's proud skills
-  src/unlock.rs       default unlocks, item-use unlocks, unlock notifies
-  src/open.rs         OpenStateId consts COOK (9), COMBINE (30), FORGE (37)
   src/persist.rs      the three PersistEntry consts and their save/load functions
-  src/handlers.rs     packet handlers, registered in lib.rs
+  src/roll.rs         binomial draws over WorldRng, item map helpers
+  tests/pack.rs       the open state ids against the 7.2 rows
 ```
+
+As built, each module's handlers sit next to its logic, so there is no `handlers.rs`. There is no
+`open.rs` (each craft keeps its own `OPEN_STATE`) and no `unlock.rs` (Unlocks, below).
 
 ### Components (all on the player entity)
 
@@ -115,7 +117,6 @@ pub struct CompoundQueues {
 pub struct ForgeQueues {
     pub unlocked: BTreeSet<ForgeId>,
     pub queues: BTreeMap<ForgeQueueId, ForgeQueue>,
-    pub last_queue_id: u32,
     pub last_point_refresh: UnixMillis,              // 0 until the first forge point refill
     pub timer: Option<TimerId>,                      // runtime only, not saved
 }
@@ -135,9 +136,13 @@ pub struct ForgeQueue {
 pub struct UnlockedCombines(pub BTreeSet<CombineId>);
 ```
 
-Open states are `basic::is_open(world, player, open::COOK)` and the like; the ids are
-Grasscutter's `OpenState` numbers, pinned by a test against the 7.2 `OpenStateConfigData` rows.
-The compound pot has no open state of its own and uses `COOK` (agent).
+As built, ids are plain `u32`, times are whole unix seconds (`VecDeque<u32>`, `start_secs`,
+`single_secs`) and a forge queue keeps a saved `finished` count instead of frozen proud skills.
+
+Open states are `basic::is_open(world, player, cook::OPEN_STATE)` and the like; the ids are
+Grasscutter's `OpenState` numbers (cook 9, combine 30, forge 37), pinned by `tests/pack.rs`
+against the 7.2 `OpenStateConfigData` rows. The compound pot checks no open state, as official
+`onPlayerCompoundMaterialReq`.
 
 ### Forge points (`forge.rs`)
 
@@ -156,16 +161,16 @@ pub fn consume_points(world: &mut World, player: Entity, per_item: u32, count: u
 pub fn return_points(world: &mut World, player: Entity, per_item: u32, unfinished: u32);
 ```
 
-- Refill: only while `open::FORGE` is open. Due when `last_point_refresh` is 0 or lies before
+- Refill: only while `forge::OPEN_STATE` is open. Due when `last_point_refresh` is 0 or lies before
   054's `DailyReset.last_boundary` (the official same-day test against the region's daily reset,
   054). A refill sets the balance to `day_limit` (it does not add) and stores `now`. It runs on
   `PlayerPhase::Spawned` (the official `onLogin`), on `DailyRefresh` and on `OpenStateChanged`
-  for `open::FORGE`.
+  for `forge::OPEN_STATE`.
 - Consume: `forgePoint * forge_count` with a checked multiply; more than the balance is
   `FORGE_POINT_NOT_ENOUGH`. Checked in `check_start` after the queue checks and before the item
   cost, the official position; paid in `start` with the items.
 - Return: `stop` gives back `forgePoint * unfinished` when the row's `forgePoint` is non-zero and
-  `open::FORGE` is open, capped at `day_limit`.
+  `forge::OPEN_STATE` is open, capped at `day_limit`.
 
 ### Cooking (`cook.rs`)
 
@@ -200,14 +205,18 @@ pub fn qte_range_ratio(row: &CookRecipeRow, effects: &[LifeEffect]) -> f32;
 
 `mode_of`, after the official `is_auto_qte = qte_quality == 0 || cook_count > 1`: auto when either
 holds, otherwise manual with that quality; a quality above 3 is `Retcode::FAIL` (logged as the
-official "max_qte_quality is"). `check_cook` runs in order, each failure returning its code:
+official "max_qte_quality is"). As built, one `cook` function checks and applies (no `CookPlan`),
+in the official `onPlayerCookReq` order, each failure returning its code:
 
-1. `cook_count == 0`: `FAIL`. Open state `open::COOK` closed: `OPEN_STATE_NOT_OPEN`.
-2. Recipe row missing: `RECIPE_NOT_EXIST`. Not in `Cooking::recipes`: `RECIPE_LOCKED`.
-3. `assist_avatar != 0` and not owned: `CAN_NOT_FIND_AVATAR`. The assist avatar carries a
-   `CookCanNotCook` life effect for this recipe's food type: `AVATAR_CAN_NOT_COOK`.
-4. Auto mode and proficiency below `maxProficiency`: `RECIPE_NOT_AUTO_QTE`.
-5. `check_cost` over `inputVec` times `count`: `ITEM_COUNT_NOT_ENOUGH` on failure.
+1. Open state `cook::OPEN_STATE` (9) closed: `OPEN_STATE_NOT_OPEN`, before anything else.
+2. A `cook_count` of 0 cooks one, as official.
+3. The assist avatar not owned: `CAN_NOT_FIND_AVATAR`.
+4. Recipe row missing: `RECIPE_NOT_EXIST`. Neither default unlocked nor in `Cooking::recipes`:
+   `RECIPE_LOCKED`. A quality above 3: `FAIL`.
+5. The assist avatar carries a `CookCanNotCook` life effect for this recipe: `AVATAR_CAN_NOT_COOK`.
+6. Auto mode and proficiency below `maxProficiency`: `RECIPE_NOT_AUTO_QTE`.
+7. `check_cost` over `inputVec` times `count`: `ITEM_COUNT_NOT_ENOUGH` on failure; then
+   `check_grant` over the dishes.
 
 `cook`:
 
@@ -280,8 +289,11 @@ pub fn queue_data(id: CompoundId, queue: &VecDeque<UnixMillis>, now: UnixMillis)
 - `PlayerCompoundMaterialBoostReq`: `CompoundBoost` row keyed by the consumed item gives
   `boostTime` seconds per item. Pays `consume_material_count`, subtracts `boostTime * count`
   from every not-yet-ready item of the target group (or every group with `is_boost_all`), never
-  below `now`. Then it takes what became ready; `take_status` is `BoostAndTake`, or `BoostOnly`
-  when nothing finished (agent; `BagFull` is not produced while `grant` cannot fail).
+  below `now`. Then it takes what became ready; `take_status` is `BoostAndTake`, `BagFull` when
+  the take is refused with `ITEM_EXCEED_LIMIT`, or `BoostOnly` otherwise.
+- A `COMPOUND_RANDOM_COOK` row checks every item its drop can give with the loose bag check
+  (official `checkFrontLooseGrantDropItems`) on enqueue and again on take, before paying or
+  draining the queue; a drop id with no row is `NOT_FOUND_CONFIG`.
 - `queue_data`: `output_count` = ready, `wait_count` = not ready, `output_time` = seconds of the
   next not-ready item, 0 when none. These follow the base field names, although AstaPS sends the
   two counts swapped relative to them; the cooking pot in-game check settles which the client
@@ -305,8 +317,8 @@ pub struct ForgeTake { pub output: GrantReport, pub extra: GrantReport, pub retu
 ```
 
 - `max_queues`: the `forgeQueueNum` of the highest `ForgeUpdate` row whose `playerLevel` the
-  player reached; 1 below the first row.
-- `check_start`, in the official `startForge` order: open state `open::FORGE`
+  player reached; 0 below the first row, as official `getMaxForgeQueueNum`.
+- `check_start`, in the official `startForge` order: open state `forge::OPEN_STATE`
   (`OPEN_STATE_NOT_OPEN`); row exists (`NOT_FOUND_CONFIG`); `playerLevel` reached
   (`PLAYER_LEVEL_LESS_THAN`); unlocked (`FORGE_IS_LOCKED`); `WorldLevel` in
   `effectiveWorldLevels` (`FORGE_WORLD_LEVEL_NOT_MATCH`); queues below `max_queues`
@@ -315,7 +327,11 @@ pub struct ForgeTake { pub output: GrantReport, pub extra: GrantReport, pub retu
   count)`.
 - `start`: pays the items with `ActionReason::FORGE_COST` and the forge points; `single = round((1 -
   reduce) * forgeTime)` seconds, where `reduce` is the largest `ForgeReduceTime` effect of the
-  chosen avatar; queue id is `last_queue_id + 1`; reschedules the timer; reports
+  chosen avatar whose forge types list the row's type (an empty list matches none, as official
+  `startForge`; the empty-matches-all rule of `foreachProudForgeConfig` covers only
+  `ForgeAddExtraProb` and `ForgeReturnMaterial`, not built); the queue id is one past the highest
+  live id, 1 with none (official `genNewForgeQueueId`), and no id past `u32::MAX` is `FAIL`
+  before payment; nothing about ids is saved; reschedules the timer; reports
   `WatcherTriggerType::DoForge` on take, not on start (official order).
 - `finished = min(count, (now - start) / single)`. `take_output` grants `(finished - taken) *
   resultItemCount` of `resultItemId`, or, when the row has no result item, one `drop::roll` of
@@ -325,7 +341,9 @@ pub struct ForgeTake { pub output: GrantReport, pub extra: GrantReport, pub retu
   `FORGE_QUEUE_EMPTY`; unknown id: `FORGE_QUEUE_NOT_FOUND`.
 - `stop`: takes what is finished first, then refunds `materialItems` and mora for the unfinished
   items with `ActionReason::FORGE_RETURN`, returns their forge points (above), and removes the
-  queue.
+  queue. The points go back before the grant checks, as official `calcForgeQueueReturnItems`: a
+  stop refused with `ITEM_EXCEED_LIMIT` keeps the queue with its points already returned (capped
+  at the day limit). Kept on purpose for official parity.
 - `take_all(world, player) -> Result<ForgeTake, Retcode>` for the 7.2 take-all request: runs
   `take_output` on every queue with `finished > taken`, in queue id order, and merges the grants
   into one `ForgeTake`. A queue with nothing finished is skipped and keeps running; a fully taken
@@ -343,11 +361,14 @@ pub fn check_combine(world: &World, player: Entity, req: &CombineReq)
 pub fn combine(world: &mut World, player: Entity, plan: CombinePlan) -> CombineRsp;
 ```
 
-- `check_combine`: open state `open::COMBINE`; row (`FAIL`); unlocked or `isDefaultShow`
-  (`COMBINE_IS_LOCKED`); `playerLevel`; `combine_count` 1..=9999 (`COMBINE_COUNT_TOO_LARGE`, agent
-  cap); cost `materialItems * count` plus mora (`ITEM_COMBINE_COUNT_NOT_ENOUGH`).
-- `combine`: result `resultItemId * resultItemCount * count`; a row with `dropId` calls `drop::roll`
-  once with `count` = the combine count and the player's level (official `DropUtils::dropItems`);
+- `check_combine`: open state `combine::OPEN_STATE`; row (`FAIL`); unlocked or `isDefaultShow`
+  (`COMBINE_IS_LOCKED`); `playerLevel`; cost `materialItems * count` plus mora. As built there is
+  no count cap, as official: the talent rolls come before the cost check, and `roll::binomial`
+  switches to a normal draw past 65536 trials, so a huge `combine_count` is refused promptly.
+- `combine`: result `resultItemId * resultItemCount * count`, none for a row without a
+  `resultItemId` (the 7.2 drop-only converts 51001 to 51005 and 51011); a row with `dropId`
+  calls `drop::roll` once with `count` = the combine count and the player's level (official
+  `DropUtils::dropItems`);
   life effects of the avatar in `avatar_guid`: `CombineMultiplyOutput` (probability, multiplier) per
   count into `total_extra_item_list`, `CombineReturnMaterial` and `CombineReturnCityMaterial` refund
   materials into `total_return_item_list`. Grants with `ActionReason::COMBINE`, or
@@ -384,8 +405,9 @@ the official `LifeEffect*` parsers and pinned by one golden row test each.
 
 ### Unlocks (`unlock.rs`)
 
-- `PlayerPhase::FirstLogin` and every `Spawned`: add rows marked `isDefaultUnlocked` (cook,
-  compound) that are missing, so a new pack's default recipe appears without a migration.
+- As built, rows marked `isDefaultUnlocked` or `isDefaultShow` count as unlocked without being
+  stored, as official, so nothing is added on login. The item-use unlocks and notifies below are
+  not built (no `ItemUsed` event on main), and there is no `unlock.rs`.
 - `ItemUsed`: the material's `itemUse` op `ITEM_USE_UNLOCK_COOK_RECIPE`, `ITEM_USE_UNLOCK_FORGE`
   or `ITEM_USE_UNLOCK_COMBINE` with param 0 as the id. An already unlocked id is logged at
   `debug!` and does nothing (the item is already consumed; the official server does the same).
@@ -396,17 +418,8 @@ the official `LifeEffect*` parsers and pinned by one golden row test each.
 
 ### Errors
 
-Handlers return a retcode, so the only error type is for load:
-
-```rust
-#[derive(Debug, thiserror::Error)]
-pub enum CraftError {
-    #[error("forge queue {0} saved with zero item time")]
-    ZeroForgeTime(u32),
-}
-```
-
-It maps into `PartError::Invalid` in `load`; a zero time would divide by zero in `finished`.
+Handlers return a retcode. As built there is no `CraftError`: a forge queue saved with a zero item
+time is refused in `load` as `PartError::Invalid`, since it would never finish.
 
 ## Persistence
 
@@ -419,16 +432,16 @@ message CookCompBin {
   repeated uint32 unlocked_compounds = 3;
   map<uint32, CompoundQueueBin> compound_queues = 4;
 }
-message CompoundQueueBin { repeated uint64 output_ms = 1; }
+message CompoundQueueBin { repeated uint32 output_secs = 1; }
 message ForgeCompBin {
-  uint32 last_queue_id = 1;
+  reserved 1;                                    // was last_queue_id
   map<uint32, ForgeQueueBin> queues = 2;
   repeated uint32 unlocked_forges = 3;
   fixed64 last_point_refresh_ms = 4;
 }
 message ForgeQueueBin {
   uint32 forge_id = 1; uint32 avatar_id = 2; uint32 count = 3; uint32 taken = 4;
-  uint64 start_ms = 5; uint32 single_secs = 6; repeated uint32 proud_skills = 7;
+  uint32 start_secs = 5; uint32 single_secs = 6; uint32 finished = 7;
 }
 message CombineCompBin { repeated uint32 unlocked_combines = 1; }
 ```
@@ -553,7 +566,8 @@ Unit tests, next to the code:
   `take_all_with_nothing_finished_succeeds_with_empty_lists`.
 - `combine.rs`: `combining_pays_materials_and_mora_times_count`,
   `a_convert_row_grants_with_the_convert_reason`.
-- `open.rs`: `open_state_ids_match_the_7_2_open_state_rows`.
+- `tests/pack.rs`: `open_state_ids_match_the_7_2_open_state_rows`, skipped unless
+  `OPEN_SHEN_TEST_PACK` names a pack.
 - `life.rs`: one golden per variant from a 7.2 row, for example
   `combine_multiply_output_reads_probability_and_multiplier_from_row_22301`.
 - `persist.rs`: `cook_state_round_trips_through_its_comp_bin`,
@@ -616,8 +630,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   and `crates/INDEX.md`.
 - [x] Add the `Area::Craft` rows to `open-shen-resources` with parsing tests on 7.2-shaped JSON.
 - [x] `life.rs`: golden row tests, then `effects_of`.
-- [x] `cook.rs`: tests with `todo!()` stubs, then `mode_of`, `check_cook`, `cook`, args handler.
-- [x] `compound.rs`: tests, then queues, take, boost, handlers.
+- [x] `cook.rs`: `cook` and the args handler, with tests written alongside them (not watched
+  failing first).
+- [x] `compound.rs`: queues, take, boost, handlers, with tests written alongside them.
 - [ ] `forge.rs`: tests (paused clock), then start, take, stop, take-all, forge points, timer and
   `Spawned` reschedule.
 - [ ] Add `TakeAllForgeOutputReq` and `TakeAllForgeOutputRsp` to base and `names.toml` (009's
@@ -628,9 +643,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   what cannot be recovered.
 - [ ] Read the target rule of `LifeEffectCookAddBonusProb` in `modifyBonusPercentProudSkill` and
   pin it with a golden row test.
-- [x] `combine.rs`: tests, then combine and convert.
+- [x] `combine.rs`: combine and convert, with tests written alongside them.
 - [ ] `unlock.rs`: default and item-use unlocks with their notifies.
-- [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the three entries.
+- [x] `persist.rs` and `proto/save.proto`: the three entries, with round-trip tests written
+  alongside them.
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
   `INDEX.md`.
 - [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
@@ -645,7 +661,7 @@ None.
 - [11-19-2026] (04:32:47) Built `crates/open-shen-feature-craft` (cook, compound, forge, combine,
   life effects, three save parts, login notifies) and `Area::Craft`, registered in
   `stock_plugins` behind the game's `feature-craft` Cargo feature. Deviations from the design, all
-  to follow hk4e-sources: a zero `cook_count` cooks one; cooking checks no open state; default
+  to follow hk4e-sources: a zero `cook_count` cooks one; default
   recipes, compounds, forges and combines count as unlocked without being stored; the args ratio
   starts at 0; `max_queues` is 0 below the first `ForgeUpdate` row; a forge needs a held avatar
   (`FAIL` otherwise) and a material output past its stack limit is `FORGE_OUTPUT_STACK_LIMIT`;
@@ -660,3 +676,16 @@ None.
   `ForgeStartReq` and `ForgeGetQueueDataReq` and the missing v72 fields of `ForgeQueueData`,
   `CompoundQueueData`, `ForgeQueueManipulateRsp`, `CombineRsp` and `PlayerCookRsp` are still to
   be recovered from the 7.2 client. All in-game checks are unticked.
+- [11-19-2026] (05:16:32) Review fixes. From `cook.rs` on, the first build wrote its tests with the
+  implementation and never watched them fail; the Tasks above now say so. Cooking refuses with
+  `OPEN_STATE_NOT_OPEN` while open state 9 is closed, as official; the earlier entry's claim that
+  it checks none is removed. `roll::binomial` draws a normal approximation past 65536 trials, so
+  a huge `combine_count` with a combine talent is refused promptly. A drop-only convert row grants
+  only its drop. Random compounds run the loose bag check over their drop on enqueue and take,
+  before paying or draining. Forge queue ids are one past the highest live id, and
+  `ForgeCompBin` field 1 (`last_queue_id`) is reserved in a blessed lock. Added `tests/pack.rs`
+  (open state pins) and `a_convert_row_grants_with_the_convert_reason`. Kept for official
+  parity, now in Forging: a stop returns forge points before its grant checks, and
+  `ForgeReduceTime` with an empty type list matches no forge. Design subsections now describe
+  what was built. These fixes' tests were seen failing first, except the two pins, which were
+  checked by breaking the pinned value.
