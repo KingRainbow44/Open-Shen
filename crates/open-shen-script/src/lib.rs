@@ -7,6 +7,7 @@ mod error;
 mod exec;
 mod fns;
 mod frame;
+mod gadget;
 #[cfg(test)]
 mod testing;
 mod unimplemented;
@@ -20,6 +21,7 @@ pub use bind::{OrZero, Ret, bind};
 pub use cx::ScriptCx;
 pub use error::ScriptError;
 pub use frame::{CallFrame, CallStack, FrameSource, current_frame};
+pub use gadget::{GadgetCall, call_gadget, call_gadget_in_call};
 
 const SCRIPT_LIB: &str = "ScriptLib";
 

@@ -22,7 +22,8 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     player::install(lua, lib)?;
     region::install(lua, lib)?;
     scene::install(lua, lib)?;
-    crate::exec::install(lua, lib)
+    crate::exec::install(lua, lib)?;
+    crate::gadget::install(lua, lib)
 }
 
 /// Official status functions return 0 on success and -1 on failure.
