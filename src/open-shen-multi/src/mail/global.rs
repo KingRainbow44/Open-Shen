@@ -30,6 +30,14 @@ impl GlobalMail {
         created < self.created_before
     }
 
+    /// The copy a mailbox takes at `now`; it expires with the window, as official `expire_time`.
+    pub(crate) fn copy_at(&self, now: UnixMillis) -> NewMail {
+        NewMail {
+            lifetime: self.end_at.saturating_since(now),
+            ..self.mail.clone()
+        }
+    }
+
     pub(crate) fn window(&self, now: UnixMillis) -> Window {
         if now < self.begin_at {
             Window::NotYet

@@ -223,7 +223,7 @@ impl Mailbox {
                 _ if !global.admits(created) => true,
                 Window::Closed => true,
                 Window::NotYet => false,
-                Window::Open => match self.insert(global.mail.clone(), now, caps) {
+                Window::Open => match self.insert(global.copy_at(now), now, caps) {
                     Ok(mail) => {
                         delivered.push(mail);
                         true
@@ -824,6 +824,16 @@ pub(crate) mod tests {
                 late.deliver_global(&[window], created, closed, caps(10))
                     .is_empty()
             );
+        }
+
+        #[test]
+        fn a_delivered_global_mail_expires_when_its_window_ends() {
+            let end = NOW.saturating_add(Duration::from_secs(90));
+            let window = global(4, NOW, end);
+            let mut mailbox = Mailbox::default();
+            let later = NOW.saturating_add(Duration::from_secs(30));
+            let delivered = mailbox.deliver_global(&[window], UnixMillis(0), later, caps(10));
+            assert_eq!(mailbox.mail(delivered[0]).unwrap().expire_at, end);
         }
 
         #[test]
