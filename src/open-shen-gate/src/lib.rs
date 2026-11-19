@@ -149,8 +149,10 @@ async fn listen_and_serve(
     let account_changes = broker
         .subscribe(&broker.topic(&sdk::ACCOUNT_CHANGED), Delivery::Fanout)
         .await?;
+    let proto_service = proto_ops::ProtoService::serve(&broker).await?;
     let stop = CancellationToken::new();
     let mut background = JoinSet::new();
+    background.spawn(proto_service.run(stop.clone()));
     let router = Router::new(deps.clone(), table.clone(), driver.clone());
     background.spawn(router.run(tunnel_events, stop.clone()));
     let node_downs = kick::watch_node_downs(

@@ -2,7 +2,15 @@ use std::io::BufRead;
 use std::path::PathBuf;
 
 use open_shen_proto::{FieldRemap, RemapError, Version};
-use tracing::{info, warn};
+use open_shen_transport::catalogue::gate;
+use open_shen_transport::proto::{
+    ProtoClearRemapsReq, ProtoClearRemapsRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp,
+    ProtoRemapReq, ProtoRemapRsp,
+};
+use open_shen_transport::{Broker, BrokerError, Delivery, Service};
+use open_shen_types::Retcode;
+use tokio_util::sync::CancellationToken;
+use tracing::{debug, info, warn};
 
 pub(crate) const USAGE: &str = "proto remap <version> <Message>.<field>=<number> ...\n\
                                 proto clear <version>\n\
@@ -75,6 +83,137 @@ pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, P
     }
 }
 
+/// The three `R.gate.{id}.proto.*` rpcs of this gate.
+pub(crate) struct ProtoService {
+    remap: Service<ProtoRemapReq, ProtoRemapRsp>,
+    clear: Service<ProtoClearRemapsReq, ProtoClearRemapsRsp>,
+    load: Service<ProtoLoadSchemaReq, ProtoLoadSchemaRsp>,
+}
+
+impl ProtoService {
+    pub(crate) async fn serve(broker: &Broker) -> Result<Self, BrokerError> {
+        let id = broker.identity().id;
+        let remap = broker.route_to(&gate::PROTO_REMAP, id);
+        let clear = broker.route_to(&gate::PROTO_CLEAR_REMAPS, id);
+        let load = broker.route_to(&gate::PROTO_LOAD_SCHEMA, id);
+        Ok(Self {
+            remap: broker.serve(&remap, Delivery::Fanout).await?,
+            clear: broker.serve(&clear, Delivery::Fanout).await?,
+            load: broker.serve(&load, Delivery::Fanout).await?,
+        })
+    }
+
+    /// Answers until `stop`; a load parses files, so each command runs on a blocking thread.
+    pub(crate) async fn run(mut self, stop: CancellationToken) {
+        loop {
+            let replied = tokio::select! {
+                () = stop.cancelled() => return,
+                request = self.remap.next() => {
+                    let Some(request) = request else { return };
+                    let outcome = run_requested(remap_command(&request.message)).await;
+                    let reply = ProtoRemapRsp {
+                        retcode: outcome.retcode,
+                        error: outcome.error,
+                        ..ProtoRemapRsp::default()
+                    };
+                    request.reply(&reply).await
+                }
+                request = self.clear.next() => {
+                    let Some(request) = request else { return };
+                    let command = version_named(&request.message.version)
+                        .map(|version| ProtoCommand::ClearRemaps { version });
+                    let outcome = run_requested(command).await;
+                    let reply = ProtoClearRemapsRsp {
+                        retcode: outcome.retcode,
+                        error: outcome.error,
+                        ..ProtoClearRemapsRsp::default()
+                    };
+                    request.reply(&reply).await
+                }
+                request = self.load.next() => {
+                    let Some(request) = request else { return };
+                    let message = &request.message;
+                    let command = version_named(&message.version).map(|version| {
+                        ProtoCommand::LoadSchema { version, dir: PathBuf::from(&message.dir) }
+                    });
+                    let outcome = run_requested(command).await;
+                    let reply = ProtoLoadSchemaRsp {
+                        retcode: outcome.retcode,
+                        error: outcome.error,
+                        warnings: outcome.warnings,
+                        ..ProtoLoadSchemaRsp::default()
+                    };
+                    request.reply(&reply).await
+                }
+            };
+            if let Err(error) = replied {
+                debug!("proto operation reply failed: {error}");
+            }
+        }
+    }
+}
+
+/// A command's result as reply fields.
+struct Outcome {
+    retcode: i32,
+    error: String,
+    warnings: Vec<String>,
+}
+
+async fn run_requested(command: Result<ProtoCommand, ProtoOpError>) -> Outcome {
+    let ran = tokio::task::spawn_blocking(move || {
+        let command = command.inspect_err(|error| {
+            info!("proto operation refused from the broker: {error}");
+        })?;
+        let result = run_proto_command(&command);
+        match &result {
+            Ok(warnings) => info!(
+                "{command:?} applied from the broker, {} warnings",
+                warnings.len()
+            ),
+            Err(error) => info!("{command:?} refused from the broker: {error}"),
+        }
+        result
+    })
+    .await;
+    let result = match ran {
+        Ok(result) => result.map_err(|error| error.to_string()),
+        Err(error) => Err(format!("the command task failed: {error}")),
+    };
+    match result {
+        Ok(warnings) => Outcome {
+            retcode: Retcode::SUCC.0,
+            error: String::new(),
+            warnings,
+        },
+        Err(error) => Outcome {
+            retcode: Retcode::FAIL.0,
+            error,
+            warnings: Vec::new(),
+        },
+    }
+}
+
+fn version_named(name: &str) -> Result<Version, ProtoOpError> {
+    Version::from_name(name).ok_or_else(|| ProtoOpError::UnknownVersion(name.to_owned()))
+}
+
+fn remap_command(request: &ProtoRemapReq) -> Result<ProtoCommand, ProtoOpError> {
+    let entries = request
+        .entries
+        .iter()
+        .map(|entry| RemapEntry {
+            message: entry.message.clone(),
+            field: entry.field.clone(),
+            number: entry.number,
+        })
+        .collect();
+    Ok(ProtoCommand::Remap {
+        version: version_named(&request.version)?,
+        entries,
+    })
+}
+
 /// One stdin line in one of the `USAGE` forms.
 pub(crate) fn parse_line(line: &str) -> Result<ProtoCommand, ProtoOpError> {
     let words: Vec<&str> = line.split_whitespace().collect();
@@ -142,8 +281,11 @@ mod tests {
 
     use open_shen_proto::game::{EnterSceneDoneReq, PostEnterSceneReq};
     use open_shen_proto::{MessageKind, Packet};
+    use open_shen_transport::proto::FieldRemapEntry;
+    use open_shen_transport::{Context, InProcessBus, ServerId, ServiceKind};
 
     use super::*;
+    use crate::routing::testing::{GATE, broker};
 
     /// Remaps are process-wide, so the tests that make them take turns.
     static REMAPS: Mutex<()> = Mutex::new(());
@@ -278,6 +420,62 @@ mod tests {
                 dir: "/srv/v72".into()
             })
         );
+    }
+
+    #[test]
+    fn a_remap_request_maps_to_a_remap_command() {
+        let request = ProtoRemapReq {
+            version: "v72".into(),
+            entries: vec![FieldRemapEntry {
+                message: "PingReq".into(),
+                field: "seq".into(),
+                number: 9,
+                ..FieldRemapEntry::default()
+            }],
+            ..ProtoRemapReq::default()
+        };
+        assert_eq!(remap_command(&request).unwrap(), remap("PingReq", "seq", 9));
+    }
+
+    #[tokio::test]
+    async fn broker_requests_for_an_unknown_version_are_answered_fail() {
+        let bus = InProcessBus::new();
+        let gate_broker = broker(&bus, ServiceKind::Gate, GATE);
+        let service = ProtoService::serve(&gate_broker).await.unwrap();
+        let stop = CancellationToken::new();
+        let served = tokio::spawn(service.run(stop.clone()));
+        let node = broker(&bus, ServiceKind::Node, ServerId::new(1).unwrap());
+        let context = Context::new_trace();
+
+        let remap = ProtoRemapReq {
+            version: "v99".into(),
+            ..ProtoRemapReq::default()
+        };
+        let route = node.route_to(&gate::PROTO_REMAP, GATE);
+        let reply = node.request(&route, &remap, &context).await.unwrap();
+        assert_eq!(reply.retcode, Retcode::FAIL.0);
+        assert!(reply.error.contains("v99"), "{}", reply.error);
+
+        let clear = ProtoClearRemapsReq {
+            version: "v99".into(),
+            ..ProtoClearRemapsReq::default()
+        };
+        let route = node.route_to(&gate::PROTO_CLEAR_REMAPS, GATE);
+        let reply = node.request(&route, &clear, &context).await.unwrap();
+        assert_eq!(reply.retcode, Retcode::FAIL.0);
+
+        let load = ProtoLoadSchemaReq {
+            version: "v99".into(),
+            dir: "proto".into(),
+            ..ProtoLoadSchemaReq::default()
+        };
+        let route = node.route_to(&gate::PROTO_LOAD_SCHEMA, GATE);
+        let reply = node.request(&route, &load, &context).await.unwrap();
+        assert_eq!(reply.retcode, Retcode::FAIL.0);
+        assert!(reply.warnings.is_empty());
+
+        stop.cancel();
+        served.await.unwrap();
     }
 
     #[test]
