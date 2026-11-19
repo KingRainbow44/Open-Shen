@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock, PoisonError, RwLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
 use open_shen_resources::Lang;
@@ -7,12 +7,16 @@ use open_shen_transport::admin::{AdminError, AdminOutcome, AdminRequest, AdminRo
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{AuditEntry, ListCommandsReq};
 use open_shen_types::{PermissionSet, Uid, UnixMillis};
+use tokio::time::Instant;
 use tracing::warn;
 
 use super::args::Names;
 use super::frontend::{LineInput, LineResult, render, run_line};
 use super::remote::RemoteCommands;
 use crate::runtime::RuntimeEnv;
+
+/// Any player can chat an unknown name, so those fetch node's table at most this often.
+const UNKNOWN_REFRESH_GAP: Duration = Duration::from_secs(5);
 
 /// The console for stdin and worlds; weak, because `Console` holds the env that holds this.
 #[derive(Clone, Default)]
@@ -47,6 +51,7 @@ pub(crate) struct Console {
     remote: RwLock<Arc<RemoteCommands>>,
     lang: Lang,
     reply_timeout: Duration,
+    unknown_refresh: Mutex<Option<Instant>>,
 }
 
 impl ConsoleHandle {
@@ -99,6 +104,7 @@ impl Console {
             remote: RwLock::default(),
             lang,
             reply_timeout,
+            unknown_refresh: Mutex::default(),
         }
     }
 
@@ -116,7 +122,7 @@ impl Console {
         call: LineCall<'_>,
     ) -> (Result<Vec<String>, AdminError>, TargetChange) {
         let mut result = self.run_line(&call);
-        if matches!(result, LineResult::Unknown(_)) {
+        if matches!(result, LineResult::Unknown(_)) && self.claim_unknown_refresh() {
             self.refresh().await;
             result = self.run_line(&call);
         }
@@ -173,6 +179,20 @@ impl Console {
             }
             Err(retcode) => warn!("node refused the command table with {}", retcode.0),
         }
+    }
+
+    fn claim_unknown_refresh(&self) -> bool {
+        let now = Instant::now();
+        let mut last = self
+            .unknown_refresh
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if last.is_some_and(|at| now - at < UNKNOWN_REFRESH_GAP) {
+            return false;
+        }
+
+        *last = Some(now);
+        true
     }
 
     fn run_line(&self, call: &LineCall<'_>) -> LineResult {
@@ -242,7 +262,7 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::RuntimeConfig;
-    use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, within};
+    use crate::runtime::testing::{GAME, empty_registry, env, env_on, game_broker, within};
 
     fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
         let identity = Identity::new(scope, kind, GAME).unwrap();
@@ -294,5 +314,19 @@ mod tests {
             (entry.op.as_str(), entry.target_uid),
             ("grant_items", 100_000_001)
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unknown_names_fetch_the_command_table_at_most_once_per_gap() {
+        let console = Console::new(env(empty_registry()), Lang::En, Duration::from_secs(10));
+
+        let first = console.claim_unknown_refresh();
+        let soon = console.claim_unknown_refresh();
+        tokio::time::advance(UNKNOWN_REFRESH_GAP - Duration::from_millis(1)).await;
+        let early = console.claim_unknown_refresh();
+        tokio::time::advance(Duration::from_millis(1)).await;
+        let after = console.claim_unknown_refresh();
+
+        assert_eq!([first, soon, early, after], [true, false, false, true]);
     }
 }
