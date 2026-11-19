@@ -9,6 +9,7 @@ use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -62,7 +63,7 @@ fn set_by_config_id(
     set(cx, creature, &key, value)
 }
 
-/// Official `Scene::findEntity<Creature>`: any creature of the frame's scene.
+/// Official `Scene::findEntity<Creature>`: any creature of the frame's scene, the scene too.
 fn set_by_entity_id(
     cx: &mut ScriptCx,
     (entity_id, key, value): (u32, String, f32),
@@ -70,7 +71,7 @@ fn set_by_entity_id(
     let id = EntityId::from_raw(entity_id);
     let creature = cx
         .scene_entity(id)
-        .filter(|_| is_creature(id))
+        .filter(|&entity| cx.world.get::<SceneRoot>(entity).is_some() || is_creature(id))
         .ok_or_else(|| ScriptError::BadArgument {
             name: "entity_id",
             message: format!("no creature {entity_id} in this scene"),
@@ -110,7 +111,7 @@ fn not_server_key(key: &str) -> ScriptError {
     }
 }
 
-/// Official's `Creature` subclasses; an NPC or a region holds no ability values.
+/// Official's `Creature` subclasses, the scene aside; an NPC or a region holds no ability values.
 fn is_creature(id: EntityId) -> bool {
     matches!(
         id.category(),
@@ -121,7 +122,6 @@ fn is_creature(id: EntityId) -> bool {
                 | EntityCategory::Team
                 | EntityCategory::MpLevel
                 | EntityCategory::PlayTeamEntity
-                | EntityCategory::Scene
         )
     )
 }
@@ -157,6 +157,7 @@ mod tests {
     use open_shen_ecs::prelude::*;
     use open_shen_world_ability::{ServerGlobalValues, key_hash};
     use open_shen_world_group::group::MemberKind;
+    use open_shen_world_scene::ids::SCENE_ENTITY_ID;
 
     use crate::testing::Harness;
 
@@ -203,6 +204,18 @@ mod tests {
         let npc = harness.member(MemberKind::Npc, 3);
         assert_eq!(value(&harness, monster, "SGV_B"), Some(7.0));
         assert_eq!(value(&harness, npc, "SGV_B"), None);
+    }
+
+    #[test]
+    fn by_entity_id_sets_the_scene_entity() {
+        let mut harness = Harness::new(&format!(
+            "Record(context, ScriptLib.SetEntityServerGlobalValueByEntityId(context, {}, 'SGV_S', 2))",
+            SCENE_ENTITY_ID.raw()
+        ));
+        assert_eq!(harness.call(), ["0"]);
+
+        let scene = harness.scene();
+        assert_eq!(value(&harness, scene, "SGV_S"), Some(2.0));
     }
 
     #[test]

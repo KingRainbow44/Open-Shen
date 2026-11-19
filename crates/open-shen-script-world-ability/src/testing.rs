@@ -298,6 +298,10 @@ impl Harness {
         team
     }
 
+    pub fn scene(&self) -> Entity {
+        self.scene
+    }
+
     pub fn player(&self) -> Entity {
         self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
     }
