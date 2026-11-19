@@ -1263,6 +1263,7 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         quest.daily.city(1).unwrap().backup_vec,
         [10100, 10201, 10500, 10300]
     );
+    assert_eq!(quest.daily.group_revise_level(8), 4);
     assert_eq!(quest.rand_task.tasks.len(), 34);
     assert_eq!(quest.coop.mains.len(), 19);
     assert_eq!(quest.coop.chapters.len(), 19);

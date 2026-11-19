@@ -163,6 +163,7 @@ pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
+pub(crate) const DAILY_REVISE_LEVEL: u32 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -507,6 +508,7 @@ fn test_daily() -> DailyTaskTables {
         id: 1,
         min_player_level: 1,
         max_player_level: 60,
+        group_revise_level: DAILY_REVISE_LEVEL,
         score_drop_id: DropId(MATERIAL.0),
         score_preview_reward_id: SCORE_PREVIEW,
     };

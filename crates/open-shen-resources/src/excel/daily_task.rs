@@ -65,7 +65,7 @@ pub enum DailyFinishType {
     Challenge,
 }
 
-/// `DailyTaskLevelExcelConfigData`; 7.2 drops 3.4's `groupReviseLevel`.
+/// `DailyTaskLevelExcelConfigData`; 7.2 leaves `groupReviseLevel` off the lowest band.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DailyTaskLevelRow {
@@ -73,6 +73,7 @@ pub struct DailyTaskLevelRow {
     pub id: u32,
     pub min_player_level: u32,
     pub max_player_level: u32,
+    pub group_revise_level: u32,
     pub score_drop_id: DropId,
     pub score_preview_reward_id: RewardId,
 }
@@ -164,6 +165,11 @@ impl DailyTaskTables {
         band.or(rows.last()).copied()
     }
 
+    /// Official `findGroupReviseLevel`, the same band walk as `score_level`; 0 below the first.
+    pub fn group_revise_level(&self, level: u32) -> u32 {
+        self.score_level(level).map_or(0, |row| row.group_revise_level)
+    }
+
     pub fn city(&self, city: u32) -> Option<&CityTaskOpenRow> {
         self.cities.iter().find(|row| row.city_id == city)
     }
@@ -192,6 +198,7 @@ mod tests {
             min_player_level: min,
             max_player_level: max,
             score_drop_id: DropId(id * 100),
+            group_revise_level: id,
             ..DailyTaskLevelRow::default()
         };
         DailyTaskTables {
@@ -246,6 +253,26 @@ mod tests {
         assert_eq!(tables.task_reward(10100, 6).unwrap().drop_id, DropId(20));
         assert_eq!(tables.task_reward(10100, 60).unwrap().drop_id, DropId(30));
         assert!(tables.task_reward(1, 1).is_none());
+    }
+
+    #[test]
+    fn a_level_row_reads_the_group_revise_level() {
+        let json = r#"{"ID": 2, "groupReviseLevel": 4, "maxPlayerLevel": 10, "minPlayerLevel": 6,
+            "scoreDropId": 203000200, "scorePreviewRewardId": 2002}"#;
+
+        let row: DailyTaskLevelRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.group_revise_level, 4);
+    }
+
+    #[test]
+    fn the_group_revise_level_is_the_holding_band_s_or_the_last_row_s() {
+        let tables = tables();
+
+        assert_eq!(tables.group_revise_level(0), 0);
+        assert_eq!(tables.group_revise_level(3), 1);
+        assert_eq!(tables.group_revise_level(10), 2);
+        assert_eq!(tables.group_revise_level(40), 2);
     }
 
     #[test]
