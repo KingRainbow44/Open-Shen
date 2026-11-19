@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{PointId, SceneId};
@@ -54,8 +56,15 @@ fn points_to_bin(points: &ScenePoints) -> ScenePointsBin {
         points: ids(&points.points),
         locked_points: ids(&points.locked_points),
         areas: points.areas.iter().copied().collect(),
+        hidden_points: ids(&points.hidden),
+        unhidden_points: ids(&points.unhidden),
+        group_unlimit_points: ids(&points.group_unlimit),
         ..Default::default()
     }
+}
+
+fn point_ids(ids: Vec<u32>) -> BTreeSet<PointId> {
+    ids.into_iter().map(PointId).collect()
 }
 
 fn points_from_bin(bin: ScenePointsBin) -> ScenePoints {
@@ -63,6 +72,9 @@ fn points_from_bin(bin: ScenePointsBin) -> ScenePoints {
         points: bin.points.into_iter().map(PointId).collect(),
         locked_points: bin.locked_points.into_iter().map(PointId).collect(),
         areas: bin.areas.into_iter().collect(),
+        hidden: point_ids(bin.hidden_points),
+        unhidden: point_ids(bin.unhidden_points),
+        group_unlimit: point_ids(bin.group_unlimit_points),
     }
 }
 
@@ -104,6 +116,9 @@ mod tests {
         let mut progress = harness.world.get_mut::<SceneProgress>(player).unwrap();
         let teyvat = progress.0.get_mut(&TEYVAT).unwrap();
         teyvat.locked_points.insert(PointId(11));
+        teyvat.hidden.insert(PointId(12));
+        teyvat.unhidden.insert(PointId(13));
+        teyvat.group_unlimit.insert(PointId(14));
         let saved = harness.world.get::<SceneProgress>(player).unwrap().clone();
 
         let envelope = harness.snapshot();

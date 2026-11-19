@@ -154,4 +154,7 @@ message ScenePointsBin {
   repeated uint32 points = 1;
   repeated uint32 locked_points = 2;
   repeated uint32 areas = 3;
+  repeated uint32 hidden_points = 4;
+  repeated uint32 unhidden_points = 5;
+  repeated uint32 group_unlimit_points = 6;
 }
