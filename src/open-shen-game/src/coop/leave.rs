@@ -261,6 +261,18 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_stopping_coop_world_sends_every_guest_home() {
+        let mut coop = Coop::joined().await;
+        coop.world(HOST).shutdown().await;
+        let last = MessageKind::PlayerQuitFromMpNotify;
+        let packets = coop.harness.gate.packets_until(9, last).await;
+        assert_eq!(quit_reason(&packets), Some(QuitReason::KICK_BY_HOST_LOGOUT));
+        let (target, _, _) = coop.transferred(9, GUEST).await;
+        assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_host_disconnect_keeps_the_guests_for_the_120_s_hold() {
         let mut coop = Coop::joined().await;
         let mut batch = OutboundBatch::default();

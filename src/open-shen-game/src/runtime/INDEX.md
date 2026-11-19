@@ -37,7 +37,8 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `task.rs`: `WorldTask`: the world seed, the select loop, running and sleeping, idle unload, tick
   and timer wakes, the AOI counter growth after each wake, the panic guard and schedule rebuild,
   deferred calls, `supervise`; a stopping world leaves every present player through
-  `leave_stopping_world`, a dead one reports them to node.
+  `leave_stopping_world`, the owner first so its dissolve sends the guests home, a dead one
+  reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
