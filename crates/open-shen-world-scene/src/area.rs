@@ -7,14 +7,15 @@ use open_shen_proto::game::{
     GetScenePointRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify, SceneForceLockNotify,
     SceneForceUnlockNotify,
 };
-use open_shen_resources::{Table, WorldAreaRow, WorldAreaType};
-use open_shen_types::{Retcode, SceneId, SceneType, Uid};
+use open_shen_resources::{SceneTables, Table, WorldAreaRow, WorldAreaType};
+use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
 use tracing::debug;
 
 use crate::config::WorldSceneConfig;
 use crate::enter::ScenePresence;
 use crate::events::WorldAreaEntered;
 use crate::ids::AreaId;
+use crate::location::PlayerLocation;
 use crate::tags::active_scene_tags;
 use crate::world::WorldState;
 
@@ -117,8 +118,17 @@ pub(crate) fn on_enter_world_area(
         level1: AreaId(level1),
         level2: AreaId(level2),
     };
-    if world.resource::<WorldSceneConfig>().area_polygon_check && area.scene != presence.scene_id {
-        return refuse(Retcode::AREA_NOT_IN_SCENE);
+    if world.resource::<WorldSceneConfig>().area_polygon_check {
+        let pos = world
+            .get::<PlayerLocation>(ctx.player)
+            .map(|location| location.pos);
+        if !stands_in(data.scene(), presence.scene_id, &area, pos) {
+            debug!(
+                "{} entered area {} of scene {} from outside it",
+                ctx.uid, level1, area.scene
+            );
+            return refuse(Retcode::AREA_NOT_IN_SCENE);
+        }
     }
     world.entity_mut(ctx.player).insert(area);
     let entered = WorldAreaEntered {
@@ -129,6 +139,18 @@ pub(crate) fn on_enter_world_area(
     };
     emit(world, entered);
     echo(&req)
+}
+
+/// The player's scene, then the polygon; a missing one fails, as in `checkPointInLevel1Area`.
+fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
+    let polygon = tables
+        .world_area_shapes
+        .get(&area.scene)
+        .and_then(|shapes| shapes.level1.get(&area.level1.0));
+    area.scene == scene
+        && polygon
+            .zip(pos)
+            .is_some_and(|(polygon, pos)| polygon.contains(pos))
 }
 
 fn echo(req: &EnterWorldAreaReq) -> EnterWorldAreaRsp {
@@ -375,6 +397,50 @@ mod tests {
             enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA).retcode,
             0
         );
+    }
+
+    #[test]
+    fn an_avatar_outside_the_area_polygon_is_refused_only_with_the_check_on() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.world.get_mut::<PlayerLocation>(owner).unwrap().pos = Vec3::new(50.0, 2.0, 3.0);
+
+        assert_eq!(
+            enter(&mut harness, AREA_TYPE_LEVEL1, testing::AREA).retcode,
+            0
+        );
+
+        harness
+            .world
+            .resource_mut::<WorldSceneConfig>()
+            .area_polygon_check = true;
+        let rsp = enter(&mut harness, AREA_TYPE_LEVEL2, testing::SUB_AREA);
+        assert_eq!(rsp.retcode, Retcode::AREA_NOT_IN_SCENE.0);
+        assert!(harness.world.get::<CurrentArea>(owner).is_none());
+
+        harness.world.get_mut::<PlayerLocation>(owner).unwrap().pos = Vec3::new(9.0, 500.0, -9.0);
+        assert_eq!(
+            enter(&mut harness, AREA_TYPE_LEVEL2, testing::SUB_AREA).retcode,
+            0
+        );
+    }
+
+    #[test]
+    fn an_area_without_a_polygon_is_refused_with_the_check_on() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+
+        assert_eq!(
+            enter(&mut harness, AREA_TYPE_LEVEL1, testing::UNSHAPED_AREA).retcode,
+            0
+        );
+
+        harness
+            .world
+            .resource_mut::<WorldSceneConfig>()
+            .area_polygon_check = true;
+        let rsp = enter(&mut harness, AREA_TYPE_LEVEL1, testing::UNSHAPED_AREA);
+        assert_eq!(rsp.retcode, Retcode::AREA_NOT_IN_SCENE.0);
     }
 
     #[test]

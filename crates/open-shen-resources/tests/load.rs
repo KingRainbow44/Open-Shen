@@ -10,6 +10,7 @@ use open_shen_resources::{
 use open_shen_types::{
     AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
     MainQuestId, MonsterId, NpcId, PointId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
+    Vec3,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -373,6 +374,20 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(scene.vision.len(), 2);
     let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
     assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
+    let shapes = &scene.world_area_shapes[&SceneId(3)];
+    assert_eq!(shapes.level1.len(), 1);
+    assert!(shapes.level1[&4].contains(Vec3::new(100.0, 0.0, 150.0)));
+    assert!(!shapes.level1[&4].contains(Vec3::new(250.0, 0.0, 150.0)));
+}
+
+#[test]
+fn a_pack_without_world_area_shapes_loads_them_empty() {
+    let pack = TempPack::new("no-world-area", &[]);
+    fs::remove_dir_all(pack.root.join("BinOutput/Scene/WorldArea")).unwrap();
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().world_area_shapes.is_empty());
 }
 
 #[test]
@@ -761,6 +776,15 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(sunny.is_use_default);
     let fixed = scene.weathers.iter().filter(|row| row.is_use_default);
     assert_eq!(fixed.count(), 1276);
+    assert_eq!(scene.world_area_shapes.len(), 16);
+    let teyvat = &scene.world_area_shapes[&SceneId(3)];
+    assert_eq!(teyvat.level1.len(), 49);
+    let area1 = &teyvat.level1[&1];
+    assert_eq!(area1.road_points.len(), 74);
+    assert!(area1.contains(Vec3::new(2500.0, 0.0, -1500.0)));
+    // Inside area 1's bounding box, outside its polygon.
+    assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
+    assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
 }
 
 #[test]

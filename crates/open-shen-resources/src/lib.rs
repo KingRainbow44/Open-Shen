@@ -21,6 +21,7 @@ pub use area::{
     SceneTables, WeaponTables,
 };
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
+pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
 pub use excel::avatar::{

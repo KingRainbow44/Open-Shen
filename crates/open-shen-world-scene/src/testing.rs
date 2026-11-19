@@ -11,9 +11,9 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    ConstValueRow, ConstValues, ItemTables, LevelTagRow, ResourcePack, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table, WeatherRow, WorldAreaRow,
-    WorldAreaType,
+    AreaPolygon, ConstValueRow, ConstValues, ItemTables, LevelTagRow, ResourcePack, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
+    WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, SceneId, SceneType, Uid,
@@ -62,7 +62,10 @@ pub(crate) const DAY: LevelTagId = LevelTagId(2);
 /// Scene 3's level 1 area and its level 2 child.
 pub(crate) const AREA: u32 = 1;
 pub(crate) const SUB_AREA: u32 = 5;
+/// Scene 5's, shaped like `AREA`, so only the scene refuses it.
 pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
+/// Scene 3's level 1 area with no polygon; `AREA`'s is a 20 m square around the born point.
+pub(crate) const UNSHAPED_AREA: u32 = 7;
 /// Scene 3, raining by default; `LOCKED_WORLD_WEATHER` is scene 5's.
 pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
 pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
@@ -190,7 +193,15 @@ fn pack() -> ResourcePack {
         area(1, SceneId(3), WorldAreaType::Level1, AREA, 0),
         area(2, SceneId(3), WorldAreaType::Level2, AREA, SUB_AREA),
         area(3, LOCKED_WORLD, WorldAreaType::Level1, LOCKED_WORLD_AREA, 0),
+        area(4, SceneId(3), WorldAreaType::Level1, UNSHAPED_AREA, 0),
     ];
+    let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
+    let road_points = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
+    let shape = |area| {
+        let road_points = road_points.clone();
+        let level1 = [(area, AreaPolygon { road_points })].into();
+        WorldAreaShapes { level1 }
+    };
     let level_tag = |id: LevelTagId, add: &[SceneTagId], remove: &[SceneTagId]| LevelTagRow {
         id: id.0,
         scene_id: SceneId(3),
@@ -221,6 +232,11 @@ fn pack() -> ResourcePack {
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
+        world_area_shapes: [
+            (SceneId(3), shape(AREA)),
+            (LOCKED_WORLD, shape(LOCKED_WORLD_AREA)),
+        ]
+        .into(),
         ..SceneTables::default()
     });
     let speed = ConstValueRow {
