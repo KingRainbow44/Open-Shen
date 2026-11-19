@@ -282,10 +282,20 @@ pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
+/// world-gadget fills `gadget_owner` from `Gadget::owner`, which this crate can't read.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>> }
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
 ```
+
+An avatar's die type follows official `Avatar::onDie`: `SUB_FALL`, `SUB_DRAWN`, `SUB_ABYSS` and
+`SUB_GM` force `FALL`, `DRAWN`, `ABYSS` and `GM` with no murderer, whatever the preset or attacker.
+For any other reason `getDieInfoFromAttacker` wins when it names a type: a monster attacker gives
+`KILL_BY_MONSTER` and is the murderer, a gadget gives `KILL_BY_MONSTER` with its owner as murderer
+or `KILL_BY_GEAR` with none. Otherwise the preset die type stands, and an unset one comes from
+`SUB_MONSTER` or `SUB_GEAR`.
 
 `team_death` reads `LastDeath`, written on every avatar death (the official
 `PlayerAvatarComp::onAvatarDie` and `allAvatarDie` both set `die_type_`), and computes
@@ -654,6 +664,9 @@ Unit tests:
   `die_records_are_forgotten_a_second_after_the_death`,
   `die_invincible_lasts_the_const_window_in_player_time`,
   `the_die_invincible_window_reads_the_const_table`; with `LastDeath`:
+  `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`,
+  `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`,
+  `a_fall_drown_abyss_or_gm_death_names_no_murderer`,
   `team_death_carries_the_last_avatar_die_type`,
   `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
   `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`.
@@ -847,3 +860,7 @@ None.
   Not built: `initEnterSceneAvatar`'s appear avatar swap (a dead current avatar after the entry
   revive becomes the first living one), which needs 057's switch since `ActiveTeam` has one
   writer; until then a multi-avatar team whose current avatar died keeps it dead on the field.
+- [11-19-2026] (05:58:48) Second revive review fixes: an avatar's die type follows official
+  `Avatar::onDie` for every reason, so a lethal `LoseHP` or other kill by a monster or gadget takes
+  `KILL_BY_MONSTER` or `KILL_BY_GEAR` from the attacker, and a fall, drown, abyss or GM death is
+  forced and names no murderer. The Design section now shows `KillHooks`.
