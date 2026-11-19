@@ -11,7 +11,9 @@ use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member};
-use open_shen_world_group::{GroupError, member, start_tide};
+use open_shen_world_group::{
+    GroupError, finish_tide, kill_tide, member, pause_tide, resume_tide, start_tide,
+};
 use tracing::debug;
 
 use crate::gadget::{bad, missing, own_config_id, vector};
@@ -62,7 +64,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "SetMonsterBattleByGroup",
         set_monster_battle_by_group,
     )?;
-    bind(lua, lib, "AutoMonsterTide", auto_monster_tide)
+    bind(lua, lib, "AutoMonsterTide", auto_monster_tide)?;
+    bind(lua, lib, "PauseAutoMonsterTide", pause_auto_monster_tide)?;
+    bind(lua, lib, "ContinueAutoMonster", continue_auto_monster)?;
+    bind(lua, lib, "EndMonsterTide", end_monster_tide)?;
+    bind(lua, lib, "KillMonsterTide", kill_monster_tide)
 }
 
 /// Official `GroupEntityParam` for a monster: what a script may change about its entry.
@@ -442,6 +448,54 @@ fn auto_monster_tide(
     Ok(0)
 }
 
+/// `(group_id, tide_index)`; group id 0 finds nothing.
+fn pause_auto_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    tide_status(pause_tide(cx.world, group, index), index)
+}
+
+/// `(group_id, tide_index)`; refills at once, as official `resumeMonsterTide`.
+fn continue_auto_monster(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    tide_status(resume_tide(cx.world, group, index), index)
+}
+
+/// `(group_id, tide_index, end_type)`; `end_type` is `MONSTER_TIDE_OVER`'s `param1`.
+fn end_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index, end_type): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    // Official passes the `uint32_t` on as `int32_t`.
+    let end_type = end_type as i32;
+    tide_status(finish_tide(cx.world, group, index, end_type), index)
+}
+
+/// `(group_id, tide_index)`; group id 0 is the own group here, unlike the other tide calls.
+fn kill_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    tide_status(kill_tide(cx.world, group, index), index)
+}
+
+fn tide_status(done: bool, index: u32) -> Result<i64, ScriptError> {
+    if !done {
+        return Err(ScriptError::BadArgument {
+            name: "tide_index",
+            message: format!("no tide {index} in that state"),
+        });
+    }
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -540,6 +594,55 @@ mod tests {
         assert!(harness.monster(own, 11).is_some());
         assert!(harness.monster(own, 13).is_some());
         assert!(harness.monster(own, 14).is_none());
+    }
+
+    #[test]
+    fn a_paused_tide_refills_only_once_continued() {
+        let (mut harness, own, _) = harness(
+            "step = (step or 0) + 1\n\
+             if step == 1 then\n\
+               ScriptLib.AutoMonsterTide(context, 1, 7, { 11, 13 }, 0, 1, 1)\n\
+               Record(context, ScriptLib.PauseAutoMonsterTide(context, 7, 1))\n\
+               Record(context, ScriptLib.PauseAutoMonsterTide(context, 7, 1))\n\
+               Record(context, ScriptLib.PauseAutoMonsterTide(context, 0, 1))\n\
+               ScriptLib.KillEntityByConfigId(context, { config_id = 11, \
+                 entity_type = EntityType.MONSTER })\n\
+             else\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 7, 1))\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 7, 1))\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 7, 2))\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 0, 1))\n\
+             end",
+        );
+
+        harness.notify(own);
+        let paused = harness.monster(own, 13);
+        harness.notify(own);
+
+        assert!(paused.is_none());
+        assert!(harness.monster(own, 13).is_some());
+        let log = harness.log();
+        let calls: Vec<&String> = log.iter().filter(|line| !line.starts_with("died")).collect();
+        assert_eq!(calls, ["0", "-1", "-1", "0", "-1", "-1", "-1"]);
+    }
+
+    #[test]
+    fn an_ended_tide_stops_and_a_killed_one_takes_its_monsters_without_a_death() {
+        let (mut harness, own, _) = harness(
+            "ScriptLib.AutoMonsterTide(context, 1, 7, { 11, 13 }, 0, 2, 2)\n\
+             Record(context, ScriptLib.EndMonsterTide(context, 7, 1, 3))\n\
+             Record(context, ScriptLib.EndMonsterTide(context, 7, 1, 3))\n\
+             Record(context, ScriptLib.EndMonsterTide(context, 0, 1, 3))\n\
+             Record(context, ScriptLib.KillMonsterTide(context, 0, 1))\n\
+             Record(context, ScriptLib.KillMonsterTide(context, 7, 1))\n\
+             Record(context, ScriptLib.KillMonsterTide(context, 9, 1))",
+        );
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "-1", "0", "-1", "-1"]);
+        assert!(harness.monster(own, 11).is_none());
+        assert!(harness.monster(own, 13).is_none());
     }
 
     #[test]
