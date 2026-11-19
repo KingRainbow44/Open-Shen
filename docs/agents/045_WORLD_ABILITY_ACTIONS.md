@@ -338,7 +338,7 @@ Actions:
 | `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, runtime) |
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
 | `SetCrashDamage` | 1 | S1 | ability | damage from the payload's `damage`, bounded as a hit (043 limits) |
-| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); the random value comes from the payload when present, else `WorldRng`; `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (Starlight (kitkat-multiverse), 7.0) |
+| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload when present, else `WorldRng`; `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (Starlight (kitkat-multiverse), 7.0) |
 | `GetFightProperty` | 179 | S1 | ability | the target's `fightProp` into `GlobalValues`, the override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
@@ -1004,6 +1004,11 @@ SelectTargetsByTag SphereTileShapeInfo TriggerCurveCameraOffset TriggerCurveCust
 TriggerOceanCurrentCameraOffset
 ```
 
+Six of these sit in top-level action lists of the 7.2 pack: `AvatarDisturberMove`,
+`ForceCancelAbsorbThrow`, `GetHPPaidDebts`, `TriggerCurveCameraOffset`, `TriggerCurveCustomCamera`
+and `TriggerOceanCurrentCameraOffset`. `site.rs` numbers them as actions, so `NON_ACTION_TYPES`
+leaves them out; adding them back shifts every later action id in the lists that hold them.
+
 Obfuscated (163):
 
 ```text
@@ -1188,6 +1193,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `DoActionByEventMixin` `ABDEOINCMAJ`, `InputActionHoldChargeMixin` `NDAAKHHFBPJ` and others);
   `site.rs` numbers them after the 3.4 members, so their ids are right only if they are 7.2
   additions. Which are renamed 3.4 members waits for 018's name map.
+- Are the six named "other config" kinds the 7.2 pack runs in action lists (`AvatarDisturberMove`,
+  `ForceCancelAbsorbThrow`, `GetHPPaidDebts` and the three `Trigger*Camera*` kinds) actions or
+  configs? None is in 3.4. The build numbers them as actions.
 
 Closed: stamina units. Official `buildHundredIntProp` keeps stamina in points and sends
 hundredths, which is what the build does.
@@ -1231,3 +1239,8 @@ add, or a missing instance on a team entity, sends no fail notify. A malformed `
 0 with a throttled `debug!`. `SetOverrideMapValue` writes a server override map read first only
 under `[game.ability] use_server_override_map`. `AddHPDebts`, `ReduceHPDebts` and the avatar
 `HealHP` path go through `HpDebtHooks`, empty until 043 lands.
+
+[11-19-2026] (03:47:47) Second review fixes. The plan's named config inventory now says which six kinds
+`site.rs` numbers as actions, with an open question, and the `SetOverrideMapValue` row says the
+switch covers only its own keys until talents seed the server map. Rejected: seeding every special
+into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-changed specials.
