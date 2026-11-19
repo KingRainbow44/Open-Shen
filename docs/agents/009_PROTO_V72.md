@@ -167,9 +167,10 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    `(open_shen.command) = N` with the next stable command id after the highest in
    `base/proto/schema.lock` for a command, and `(open_shen.entity_id) = true` on every entity id
    field. A field added to an existing base message takes the next unused number in it. Each
-   base edit blesses the lock in the same commit (008). v65, v66 and v70 lack the message, so
-   encoding it for them is `ProtoError::NotInVersion` (007). A 7.2 message no current plan handles
-   stays out. What M1 added is under "Base additions decided for M1". Already known for M4,
+   base edit blesses the lock in the same commit (008). An older version that lacks the message
+   encodes it as `ProtoError::NotInVersion` (007); one whose Starlight-Protocol dump has it maps
+   it by hand (068's take-all forge messages in v65, v66 and v70). A 7.2 message no current plan
+   handles stays out. What M1 added is under "Base additions decided for M1". Already known for M4,
    each command with a stable command id:
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
