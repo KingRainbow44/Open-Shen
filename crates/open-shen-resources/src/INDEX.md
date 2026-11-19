@@ -24,7 +24,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params
   (`ElemBallParams` with `DropElemBallType` for `GenerateElemBall`).
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
-  `Token`s and `Op`s) and its `eval`.
+  `Token`s and `Op`s) and its `eval`; a `%` string is the key after it, a numeric string a
+  constant, as official `createNodeFromStr`.
 - `binout/ability/non_action.rs`: `NON_ACTION_TYPES`, plan 045's 7.2 predicate and config family
   names without a `By` prefix, which `site.rs` never numbers.
 - `binout/ability/site.rs`: `Site`, `Sites` and the numbering of every action and mixin by local
