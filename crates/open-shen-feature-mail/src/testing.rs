@@ -148,9 +148,17 @@ impl Harness {
         std::mem::take(&mut *pushed(&mut self.world))
     }
 
+    /// The generation of the latest fetch, which its reply has to carry.
+    pub(crate) fn generation(&self) -> u32 {
+        self.world
+            .get::<crate::cache::MailboxCache>(self.player)
+            .map_or(0, |cache| cache.fetch_gen)
+    }
+
     /// Answers the first fetch with `mails`, dropping what that sends.
     pub(crate) fn ready(&mut self, mails: Vec<open_shen_proto::game::MailData>) {
-        self.run(|world, player| reply::on_mailbox_fetched(world, player, Ok(mails)));
+        let generation = self.generation();
+        self.run(|world, player| reply::on_mailbox_fetched(world, player, generation, Ok(mails)));
         self.pushed();
     }
 }

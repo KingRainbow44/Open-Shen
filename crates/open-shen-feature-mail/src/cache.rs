@@ -15,6 +15,8 @@ pub struct MailboxCache {
     /// Mail ids with a claim in flight.
     pub(crate) claiming: BTreeSet<u32>,
     pub(crate) next_transaction: u32,
+    /// The latest fetch asked; a reply to an older one is dropped.
+    pub(crate) fetch_gen: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

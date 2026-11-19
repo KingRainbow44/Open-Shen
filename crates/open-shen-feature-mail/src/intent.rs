@@ -3,9 +3,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
 
+/// `generation` goes back with the reply, so an older fetch answering last is dropped.
 #[derive(Clone, Debug)]
 pub struct FetchMailbox {
     pub uid: Uid,
+    pub generation: u32,
 }
 
 /// `ctx` is the `DelMailReq` waiting on the reply; read and star marks answer nobody.

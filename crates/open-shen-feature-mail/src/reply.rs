@@ -38,9 +38,16 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 pub fn on_mailbox_fetched(
     world: &mut World,
     player: Entity,
+    generation: u32,
     result: Result<Vec<MailData>, Retcode>,
 ) {
     let mut cache = cache_mut(world, player);
+    if generation != cache.fetch_gen {
+        return debug!(
+            "mailbox fetch {generation} dropped, fetch {} is newer",
+            cache.fetch_gen
+        );
+    }
     let waiting = std::mem::take(&mut cache.waiting);
     let ready = match result {
         Ok(mails) => {
@@ -102,6 +109,7 @@ pub fn on_mails_updated(
             ..MailChangeNotify::default()
         }
     };
+    refetch_if_loading(world, player);
     if !updated.ids.is_empty() {
         send_to(world, player, change);
     }
@@ -140,6 +148,7 @@ pub fn on_mails_claimed(
 
     let mail_id_list = claimed.mails.iter().map(|mail| mail.mail_id).collect();
     cache.merge(claimed.mails.iter().cloned());
+    refetch_if_loading(world, player);
     let change = MailChangeNotify {
         mail_list: claimed.mails,
         ..MailChangeNotify::default()
@@ -159,6 +168,7 @@ pub fn on_mails_claimed(
 /// `NewMailNotify`: mails multi added or settled for this player.
 pub fn on_new_mail(world: &mut World, player: Entity, mails: Vec<MailData>) {
     cache_mut(world, player).merge(mails.iter().cloned());
+    refetch_if_loading(world, player);
 
     let change = MailChangeNotify {
         mail_list: mails,
@@ -184,21 +194,26 @@ pub fn refetch(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-    cache_mut(world, player).state = CacheState::Loading;
-    request(world, FetchMailbox { uid });
+    let mut cache = cache_mut(world, player);
+    cache.state = CacheState::Loading;
+    cache.fetch_gen = cache.fetch_gen.wrapping_add(1);
+    let generation = cache.fetch_gen;
+
+    request(world, FetchMailbox { uid, generation });
+}
+
+/// The fetch in flight may have been read before this change, so a newer one replaces it.
+fn refetch_if_loading(world: &mut World, player: Entity) {
+    if cache_mut(world, player).state == CacheState::Loading {
+        refetch(world, player);
+    }
 }
 
 /// Asks multi for the mailbox unless a fetch is already in flight.
 pub(crate) fn fetch(world: &mut World, player: Entity) {
-    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
-        return;
-    };
-    let mut cache = cache_mut(world, player);
-    if cache.state == CacheState::Loading {
-        return;
+    if cache_mut(world, player).state != CacheState::Loading {
+        refetch(world, player);
     }
-    cache.state = CacheState::Loading;
-    request(world, FetchMailbox { uid });
 }
 
 /// Answers `request` from the cache, or with `SVR_ERROR` when the fetch failed.

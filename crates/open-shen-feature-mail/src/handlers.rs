@@ -212,7 +212,10 @@ mod tests {
         assert!(harness.pushed().fetches.is_empty());
 
         let mails = vec![mail(1), unread_with_items(2)];
-        let sent = harness.run(|world, player| reply::on_mailbox_fetched(world, player, Ok(mails)));
+        let generation = harness.generation();
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, generation, Ok(mails));
+        });
 
         let [rsp, page, badge] = &sent[..] else {
             panic!("response, page and badge expected, got {sent:?}");
@@ -241,8 +244,9 @@ mod tests {
         let ctx = harness.ctx(5);
         harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
 
+        let generation = harness.generation();
         let sent = harness.run(|world, player| {
-            reply::on_mailbox_fetched(world, player, Err(Retcode::SVR_ERROR));
+            reply::on_mailbox_fetched(world, player, generation, Err(Retcode::SVR_ERROR));
         });
 
         let [Packet::GetAllMailRsp(rsp)] = packets(&sent)[..] else {
@@ -502,5 +506,38 @@ mod tests {
         harness.run(|world, _| reply::on_global_mail(world));
 
         assert_eq!(harness.pushed().fetches.len(), 1);
+    }
+
+    #[test]
+    fn an_older_fetch_answering_last_is_dropped() {
+        let mut harness = Harness::new();
+        let older = harness.pushed().fetches.remove(0).generation;
+        harness.run(reply::refetch);
+        let newer = harness.pushed().fetches.remove(0).generation;
+        assert_ne!(older, newer);
+
+        harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, newer, Ok(vec![mail(1), mail(2)]));
+        });
+        let sent = harness.run(|world, player| {
+            reply::on_mailbox_fetched(world, player, older, Ok(vec![mail(1)]));
+        });
+
+        assert!(sent.is_empty());
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert!(cache.get(2).is_some());
+    }
+
+    #[test]
+    fn a_new_mail_while_a_fetch_is_in_flight_fetches_again() {
+        let mut harness = Harness::new();
+        harness.pushed();
+
+        harness.run(|world, player| reply::on_new_mail(world, player, vec![mail(2)]));
+
+        let [fetch] = &harness.pushed().fetches[..] else {
+            panic!("one fetch expected");
+        };
+        assert_eq!(fetch.generation, harness.generation());
     }
 }
