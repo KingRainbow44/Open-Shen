@@ -7,6 +7,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use tracing::debug;
 
+use crate::binout::ability::attack::{
+    AttackInfo, ClampDamageParams, ModifyDamageParams, attack_info, modify_damage,
+};
 use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate};
 
@@ -27,6 +30,7 @@ pub enum ActionKind {
     AttackByEnergy,
     AvatarSkillStart,
     ChangeGadgetState,
+    DamageByAttackValue,
     DebugLog,
     DeductStamina,
     EquipAffixStart,
@@ -51,17 +55,19 @@ pub enum ActionKind {
     SetOverrideMapValue,
     SetRandomOverrideMapValue,
     SetTeamFightPropertyToOverrideMapKey,
+    TriggerAttackEvent,
     Other,
 }
 
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 28] = [
+    pub const SERVER: [Self; 30] = [
         Self::AddHpDebts,
         Self::AttackByEnergy,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
+        Self::DamageByAttackValue,
         Self::DebugLog,
         Self::DeductStamina,
         Self::EquipAffixStart,
@@ -86,6 +92,7 @@ impl ActionKind {
         Self::SetOverrideMapValue,
         Self::SetRandomOverrideMapValue,
         Self::SetTeamFightPropertyToOverrideMapKey,
+        Self::TriggerAttackEvent,
     ];
 
     pub fn from_type(name: &str) -> Self {
@@ -101,6 +108,7 @@ impl ActionKind {
             Self::AttackByEnergy => "AttackByEnergy",
             Self::AvatarSkillStart => "AvatarSkillStart",
             Self::ChangeGadgetState => "ChangeGadgetState",
+            Self::DamageByAttackValue => "DamageByAttackValue",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
             Self::EquipAffixStart => "EquipAffixStart",
@@ -125,6 +133,7 @@ impl ActionKind {
             Self::SetOverrideMapValue => "SetOverrideMapValue",
             Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
             Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
+            Self::TriggerAttackEvent => "TriggerAttackEvent",
             Self::Other => "Other",
         }
     }
@@ -169,6 +178,8 @@ pub enum ActionParams {
     GlobalValueV2(GlobalValueV2Params),
     AttackByEnergy(Box<AttackByEnergyParams>),
     AffixStart(AffixStartParams),
+    /// `DamageByAttackValue` and `TriggerAttackEvent`: the attack a hit naming the site deals.
+    Attack(Box<AttackInfo>),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -530,6 +541,10 @@ impl ActionParams {
                 typed(object).map(|params| Self::AttackByEnergy(Box::new(params)))
             }
             ActionKind::EquipAffixStart => typed(object).map(Self::AffixStart),
+            ActionKind::DamageByAttackValue | ActionKind::TriggerAttackEvent => {
+                let nested = kind == ActionKind::TriggerAttackEvent;
+                attack_info(object, nested).map(|info| Self::Attack(Box::new(info)))
+            }
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
@@ -553,6 +568,7 @@ fn typed<T: serde::de::DeserializeOwned>(object: &Value) -> Option<T> {
 pub enum MixinKind {
     AvatarCombat,
     AvatarSteerByCamera,
+    ClampDamageReceived,
     CostStamina,
     Debug,
     ElementShield,
@@ -560,6 +576,10 @@ pub enum MixinKind {
     GlobalMainShield,
     GlobalSubShield,
     LimitHpDebtsByTag,
+    ModifyBeHitDamage,
+    ModifyDamage,
+    ModifyDamageCount,
+    MonsterDefend,
     ReviveElemEnergy,
     ShieldBar,
     SwitchHealToHpDebts,
@@ -569,9 +589,10 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 12] = [
+    pub const SERVER: [Self; 17] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
+        Self::ClampDamageReceived,
         Self::CostStamina,
         Self::Debug,
         Self::ElementShield,
@@ -579,6 +600,10 @@ impl MixinKind {
         Self::GlobalMainShield,
         Self::GlobalSubShield,
         Self::LimitHpDebtsByTag,
+        Self::ModifyBeHitDamage,
+        Self::ModifyDamage,
+        Self::ModifyDamageCount,
+        Self::MonsterDefend,
         Self::ReviveElemEnergy,
         Self::ShieldBar,
         Self::SwitchHealToHpDebts,
@@ -595,6 +620,7 @@ impl MixinKind {
         match self {
             Self::AvatarCombat => "AvatarCombatMixin",
             Self::AvatarSteerByCamera => "AvatarSteerByCameraMixin",
+            Self::ClampDamageReceived => "ClampDamageReceivedMixin",
             Self::CostStamina => "CostStaminaMixin",
             Self::Debug => "DebugMixin",
             Self::ElementShield => "ElementShieldMixin",
@@ -602,6 +628,10 @@ impl MixinKind {
             Self::GlobalMainShield => "GlobalMainShieldMixin",
             Self::GlobalSubShield => "GlobalSubShieldMixin",
             Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
+            Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
+            Self::ModifyDamage => "ModifyDamageMixin",
+            Self::ModifyDamageCount => "ModifyDamageCountMixin",
+            Self::MonsterDefend => "MonsterDefendMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
             Self::ShieldBar => "ShieldBarMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
@@ -630,6 +660,9 @@ pub enum MixinParams {
     Steer(SteerParams),
     LimitHpDebts(LimitHpDebtsParams),
     SwitchHeal(SwitchHealParams),
+    /// `ModifyDamageMixin` and `ModifyBeHitDamageMixin`.
+    ModifyDamage(Box<ModifyDamageParams>),
+    ClampDamage(ClampDamageParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -699,10 +732,16 @@ impl MixinParams {
             MixinKind::AvatarSteerByCamera => typed(object).map(Self::Steer),
             MixinKind::LimitHpDebtsByTag => typed(object).map(Self::LimitHpDebts),
             MixinKind::SwitchHealToHpDebts => typed(object).map(Self::SwitchHeal),
+            MixinKind::ModifyDamage | MixinKind::ModifyBeHitDamage => {
+                modify_damage(object).map(|params| Self::ModifyDamage(Box::new(params)))
+            }
+            MixinKind::ClampDamageReceived => typed(object).map(Self::ClampDamage),
             MixinKind::AvatarCombat
             | MixinKind::Debug
             | MixinKind::ElementShield
             | MixinKind::GlobalSubShield
+            | MixinKind::ModifyDamageCount
+            | MixinKind::MonsterDefend
             | MixinKind::ShieldBar
             | MixinKind::Other => return Self::None,
         };

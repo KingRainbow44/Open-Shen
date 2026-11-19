@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::{Avatar, PropMap, PropSource, PropSources};
 use open_shen_resources::{AbilityProps, ConfigModifier, DynamicFloat};
 use open_shen_types::FightProp;
-use open_shen_world_combat::{FallingDamageRatio, set_hp_ratio};
+use open_shen_world_combat::{DAMAGE_PROPS, DamageProps, FallingDamageRatio, set_hp_ratio};
 
 use crate::modifier::ModifierKey;
 
@@ -291,7 +291,7 @@ impl PropPiles {
     }
 }
 
-/// The properties of `config` that move fight props or fall damage, each read through `eval`.
+/// The properties of `config` that move fight props, fall or hit damage, each through `eval`.
 pub(crate) fn evaluate(
     config: &ConfigModifier,
     mut eval: impl FnMut(&str, &DynamicFloat) -> f32,
@@ -304,6 +304,7 @@ pub(crate) fn evaluate(
                 .iter()
                 .map(|(prop, _)| *prop)
                 .chain([FALLING_DAMAGE_RATIO])
+                .chain(DAMAGE_PROPS)
                 .find(|prop| prop == name)?;
 
             Some(ModifierProperty {
@@ -350,9 +351,16 @@ pub(crate) fn remove_properties(world: &mut World, entity: Entity, key: Modifier
 fn write_source(world: &mut World, entity: Entity, piles: PropPiles, rows: &AbilityProps) {
     let map = ability_source(&piles, rows);
     let falling = piles.0.get(FALLING_DAMAGE_RATIO).map(Pile::value);
+    let damage: BTreeMap<_, _> = DAMAGE_PROPS
+        .into_iter()
+        .filter_map(|prop| Some((prop, piles.0.get(prop)?.value())))
+        .collect();
     let mut held = world.entity_mut(entity);
     if let Some(ratio) = falling {
         held.insert(FallingDamageRatio(ratio));
+    }
+    if !damage.is_empty() {
+        held.insert(DamageProps(damage));
     }
     held.insert(piles);
     if let Some(mut sources) = held.get_mut::<PropSources>() {
@@ -390,7 +398,7 @@ fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::AbilityPropRow;
-    use open_shen_world_combat::{FallingDamageRatio, FightProps, Layer};
+    use open_shen_world_combat::{DamageProps, FallingDamageRatio, FightProps, Layer};
 
     use super::*;
     use crate::exec::testing::Stage;
@@ -568,6 +576,45 @@ mod tests {
 
         remove_modifier(world, avatar, key(1)).unwrap();
         assert_eq!(ratio(world), Some(FallingDamageRatio(-0.5)));
+    }
+
+    #[test]
+    fn mute_and_rock_ratio_properties_land_in_damage_props() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
+        let avatar = stage.avatar;
+        let world = &mut stage.harness.world;
+        let config = ConfigModifier {
+            name: "Mute".to_owned(),
+            state: None,
+            hp_threshold_ratio: None,
+            duration: None,
+            properties: vec![
+                (
+                    "Actor_WindMuteHurtDelta".to_owned(),
+                    DynamicFloat::Const(1.0),
+                ),
+                (
+                    "Actor_ElemDefenseByRockRatio".to_owned(),
+                    DynamicFloat::Const(0.2),
+                ),
+            ],
+            is_limited_properties: false,
+            element: None,
+        };
+        let evaluated = evaluate(&config, |_, value| match value {
+            DynamicFloat::Const(value) => *value,
+            _ => 0.0,
+        });
+
+        apply_modifier(world, avatar, buff(avatar, 1, evaluated)).unwrap();
+        let props = world.get::<DamageProps>(avatar).unwrap();
+        assert_eq!(props.get("Actor_WindMuteHurtDelta"), 1.0);
+        assert_eq!(props.get("Actor_ElemDefenseByRockRatio"), 0.2);
+        assert_eq!(source(world, avatar), []);
+
+        remove_modifier(world, avatar, key(1)).unwrap();
+        let props = world.get::<DamageProps>(avatar).unwrap();
+        assert_eq!(props.get("Actor_WindMuteHurtDelta"), 0.0);
     }
 
     #[test]

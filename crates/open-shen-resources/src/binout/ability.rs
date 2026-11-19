@@ -1,4 +1,5 @@
 pub(crate) mod action;
+pub(crate) mod attack;
 pub(crate) mod dynamic;
 mod non_action;
 pub(crate) mod predicate;
@@ -15,9 +16,14 @@ use tracing::debug;
 use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::site::{Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
-use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
+use crate::binout::global_combat::{
+    DefaultAbilities, ElementReactions, GLOBAL_COMBAT, GlobalCombatFile,
+};
 use crate::error::PackError;
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
+use crate::excel::combat::{
+    AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
+};
 use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 use crate::json::{read_dir, read_json};
 use crate::pack::{Depth, PackDir, join};
@@ -28,6 +34,8 @@ const MONSTER_CONFIG_DIR: &str = "BinOutput/Monster";
 const GADGET_CONFIG_DIR: &str = "BinOutput/Gadget";
 const ABILITY_PROP_EXCEL: &str = "ExcelBinOutput/AbilityPropExcelConfigData.json";
 const FEATURE_TAG_GROUP_EXCEL: &str = "ExcelBinOutput/FeatureTagGroupExcelConfigData.json";
+const LEVEL_SUPPRESS_EXCEL: &str = "ExcelBinOutput/LevelSuppressExcelConfigData.json";
+const ATTACK_ATTENUATION_EXCEL: &str = "ExcelBinOutput/AttackAttenuationExcelConfigData.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -41,6 +49,10 @@ pub struct AbilityTables {
     pub props: AbilityProps,
     /// Read by `ByHasFeatureTag` through an avatar's or monster's `featureTagGroupID`.
     pub feature_tags: FeatureTagGroups,
+    /// The damage recompute's tables.
+    pub reactions: ElementReactions,
+    pub level_suppress: LevelSuppress,
+    pub attenuations: AttackAttenuations,
 }
 
 impl AbilityTables {
@@ -74,16 +86,13 @@ impl AbilityTables {
                 HashMap::new()
             });
 
-        let defaults = if pack.exists(GLOBAL_COMBAT) {
-            match read_json::<GlobalCombatFile>(pack, GLOBAL_COMBAT) {
-                Ok(file) => file.default_abilities,
-                Err(error) => {
-                    errors.push(error);
-                    DefaultAbilities::default()
-                }
-            }
+        let global_combat = if pack.exists(GLOBAL_COMBAT) {
+            read_json::<GlobalCombatFile>(pack, GLOBAL_COMBAT).unwrap_or_else(|error| {
+                errors.push(error);
+                GlobalCombatFile::default()
+            })
         } else {
-            DefaultAbilities::default()
+            GlobalCombatFile::default()
         };
 
         let mut props = AbilityProps::default();
@@ -104,6 +113,26 @@ impl AbilityTables {
             }
         }
 
+        let mut level_suppress = LevelSuppress::default();
+        if pack.exists(LEVEL_SUPPRESS_EXCEL) {
+            let rows = read_json::<Vec<LevelSuppressRow>>(pack, LEVEL_SUPPRESS_EXCEL);
+            match rows.and_then(|rows| LevelSuppress::from_rows(LEVEL_SUPPRESS_EXCEL, rows)) {
+                Ok(table) => level_suppress = table,
+                Err(error) => errors.push(error),
+            }
+        }
+
+        let mut attenuations = AttackAttenuations::default();
+        if pack.exists(ATTACK_ATTENUATION_EXCEL) {
+            let rows = read_json::<Vec<AttackAttenuationRow>>(pack, ATTACK_ATTENUATION_EXCEL);
+            let table =
+                rows.and_then(|rows| AttackAttenuations::from_rows(ATTACK_ATTENUATION_EXCEL, rows));
+            match table {
+                Ok(table) => attenuations = table,
+                Err(error) => errors.push(error),
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -111,9 +140,12 @@ impl AbilityTables {
             configs,
             entities,
             gadgets,
-            defaults,
+            defaults: global_combat.default_abilities,
             props,
             feature_tags,
+            reactions: global_combat.reactions,
+            level_suppress,
+            attenuations,
         })
     }
 

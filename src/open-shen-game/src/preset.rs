@@ -120,6 +120,7 @@ impl WorldPreset {
             limits: CombatLimits {
                 check_hit_sender: game.combat.check_hit_sender,
                 max_hit_damage: game.combat.max_hit_damage,
+                recompute_damage: game.combat.recompute_damage,
             },
             ability: AbilityConfig {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
@@ -527,11 +528,13 @@ mod tests {
 
     #[test]
     fn a_preset_world_carries_the_combat_hit_limits() {
-        let game = sections("[combat]\ncheck_hit_sender = true\nmax_hit_damage = 5000.0\n");
+        let game = sections(
+            "[combat]\ncheck_hit_sender = true\nmax_hit_damage = 5000.0\nrecompute_damage = true\n",
+        );
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
 
         let limits = resource::<CombatLimits>(&preset);
-        assert!(limits.check_hit_sender);
+        assert!(limits.check_hit_sender && limits.recompute_damage);
         assert_eq!(limits.max_hit_damage, Some(5000.0));
     }
 

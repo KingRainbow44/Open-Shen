@@ -219,8 +219,7 @@ pub(crate) struct PendingHits(Vec<AcceptedHit>);
 pub(crate) fn apply_pending_hits(world: &mut World);
 ```
 
-`recompute_damage` is parsed in `[game.combat]` but not in `CombatLimits`; config load warns
-when it is set, and the `recompute.rs` task adds it as a third field.
+`recompute_damage` is the third `CombatLimits` field, copied from `[game.combat]` (off).
 
 `validate_hit`, in order. Rows marked (official) are the 3.4 behaviour; (switch) rows are
 stricter than the official server and run only when their `CombatLimits` field turns them on.
@@ -256,9 +255,19 @@ massive entity defender, which keeps the client number. `recompute.rs` ports tha
 behind `recompute_damage`:
 
 ```rust
-/// None when the invoke site or the attack config cannot be resolved; row 10 then keeps the
-/// client number and logs `debug!` once per ability.
-pub fn server_damage(world: &World, ctx: &InvokeCtx, attack: &AttackResult) -> Option<f32>;
+/// None keeps the client number (row 10), with a `debug!` naming the ability and the reason.
+pub fn server_damage(
+    world: &mut World,
+    attack: &AttackResult,
+    hit: &AcceptedHit,
+) -> Option<Recomputed>; // Recomputed { damage, critical }
+
+/// Filled by world-ability: the hit's attack site, its damage mixins per hook, avatar levels.
+pub struct DamageHooks {
+    pub attack: Option<fn(&mut World, &AttackResult, Entity) -> Option<AttackConfig>>,
+    pub mixins: Option<fn(&mut World, Entity, MixinHook, &mut HitCalc)>,
+    pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
+}
 ```
 
 It needs 044's site resolution and 045's damage mixins (`ModifyDamageMixin` and the rest of S4),
@@ -738,9 +747,11 @@ Unit tests:
   `a_weapon_defender_keeps_the_client_damage_under_recompute`,
   `an_unresolved_site_keeps_the_client_damage_under_recompute`.
 - `recompute.rs`: `server_damage_matches_captured_hits` (golden hits from a captured 7.2 session:
-  attacker and defender props, attack config and the client's number),
+  attacker and defender props, attack config and the client's number; not built),
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
-  `the_critical_roll_matches_the_official_hash`.
+  `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
+  `a_true_damage_hit_is_its_damage_extra`, `an_elemental_hit_keeps_the_client_damage`,
+  `a_clamp_received_caps_at_its_hp_ratio`, `the_origin_owner_walk_gives_up_past_ten_owners`.
 - `kill.rs`: `kill_ignores_invincible_and_lock_hp`, `kill_spares_a_godmode_avatar`,
   `a_killing_hit_emits_creature_died_naming_the_killers_player`,
   `the_killer_uid_follows_an_owned_gadget_to_its_player`,
@@ -890,9 +901,11 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `hit.rs`: `validate_hit` tests row by row, then `validate_hit`, `on_being_hit`,
   `PendingHits`, `apply_pending_hits`, and the two `[game.combat]` switches in `CombatLimits`
   (`check_hit_sender`, `max_hit_damage`).
-- [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
-  the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins, and
-  `recompute_damage` as the third `CombatLimits` field.
+- [x] `recompute.rs` (M3, behind `recompute_damage`): the formula tests, then `server_damage` on
+  044's site resolution and 045's damage mixins, and `recompute_damage` as the third
+  `CombatLimits` field.
+- [ ] `recompute.rs`: capture golden hits from a 7.2 session for
+  `server_damage_matches_captured_hits`.
 - [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
 - [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
@@ -1089,3 +1102,91 @@ None.
   `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp` starts at half HP, so it fails with
   the `max(0)` clamp removed (seen); the module map, Tests lists and In-game checks now carry
   `FallingDamageRatio`, the `SubEnvir` and fall ratio tests and the Heizou burst check.
+- [11-19-2026] (15:08:08) Design, `feat/world-combat-recompute`, `recompute.rs` from official 3.4
+  `Creature::onBeingHit`, `AttackResult::fromClient` and their helpers:
+  - `CombatLimits` gains `recompute_damage` (off by default); config load copies it in and no
+    longer warns. With it on, `take_hit` replaces an `Apply` hit's damage with
+    `recompute::server_damage` and writes it and `is_crit` into the forwarded info, as official
+    `processEvtBeingHitInfo` does after `onBeingHit`. Mixin side effects run in the handler, as
+    official, so `server_damage` takes `&mut World` (the plan's `&World` cannot run them).
+  - `server_damage(world, ctx, attack, hit) -> Option<Recomputed { damage, critical }>`. `None`
+    keeps the client number (row 10) with a `debug!` per ability; a weapon or massive entity
+    defender keeps it too (official). The attack config comes from 044's site through
+    `DamageHooks.attack`, which world-ability fills; world-combat cannot read abilities.
+  - `None`, so the client number, also for every attack 7.2 hides an input of: an anim event
+    attack (7.2 does not map `hashed_anim_event_id`), a gadget damage action
+    (`use_gadget_damage_action`), `TriggerAttackTargetMapEvent` (`target_type`), a `canHitHead`
+    attack (`hit_pos_type`), a Fire, Water, Ice, Grass or Electric attack (their amplify and
+    overdose reactions read `amplify_reaction_type` and `addhurt_reaction_type`, unmapped in
+    7.2; the amplify elements are read from `ConfigGlobalCombat.elemAmplifyDamage`, overdose is
+    official's Grass and Electric), a level element ability (its reaction critical reads server
+    dynamic values, not modelled), an `ignoreAttackerProperty` attack whose `attackTag` is a
+    reaction (`attacktagToElementreactionDictionary`, same reason), and an attacker or defender
+    without a level, and a `bulletWane` attack (its wane reads `bullet_fly_time_ms`, unmapped
+    in 7.2). `create_count` is unmapped too and reads 0, so a mixin's modification applies to the
+    hit that ran it.
+  - The formula, step by step as official: owner (`canBeModifiedBy` `Owner` or `OriginOwner`)
+    then attacker `onHittingOther` mixins and their `ModifiedAttack` merge, defender
+    `onBeHittingOther`; `calcElementRatio` (attacker `X_ADD_HURT`, defender `X_SUB_HURT` through
+    `calcReduceDamageRatioByDefenseRatio`, `Actor_XMuteHurtDelta` above 0 mutes); true damage is
+    `max(0, 1 - mute) * damage_extra`; otherwise the defense
+    `max(0, CUR_DEFENSE * clamp(1 - ignore ratio, 0, 1) - ignore delta)`, with
+    `ignoreAttackerProperty` `max(0, C / (defense + C)) * (1 - mute) * (damage_extra * (1 -
+    defense elem ratio)) * attenuation`, else `1 - defense / (level * A1 + defense + B1)`, level
+    suppression (`LevelSuppressExcelConfigData` by `attacker level - defender level`, both
+    capped at 80, 0 under `ignoreLevelDiff`; a row whose player flags do not fit the avatar sides
+    falls back to row 0), base `damage_extra + CUR_ATTACK * damagePercentage`, times
+    `max(0, attack elem ratio + 1 + damagePercentageRatio + ADD_HURT - SUB_HURT)`, times
+    `max(0, 1 - defense elem ratio)`, the wane, defense, level and attenuation
+    (`AttackAttenuationExcelConfigData.damageSequence` by `attack_count`) factors and `1 - mute`; the critical roll `xorshift32(hash) % 10000` against
+    `10000 * clamp(CRITICAL + bonus - ANTI_CRITICAL, min, max)` (`CONST_VALUE_CRITICAL_LIMIT`),
+    the hash xoring attacker and defender ids, `attack_timestamp_ms`, the hit point's three float
+    bits (a zero skipped) and `attack_count`; then `(1 - attack rock ratio - defense rock ratio)
+    * (critical hurt + 1) * damage` (`Actor_ElemAttackByRockRatio` and
+    `Actor_ElemDefenseByRockRatio`, read for any element but Rock, as official); under 0.0001 is
+    0, else at least 0.01; the defender's `onBeingHit` mixins (clamp setup); times
+    `1 + amplify` (0 for every attack that reaches here); capped at 9,999,999; the
+    `ClampDamageReceivedMixin` clamp; `A1, B1, C` from `CONST_VALUE_DEFENSE_RESIST_RATIO`. A
+    server number more than 0.01 from the client's logs `debug!` with both.
+  - Data: resources' ability area gains `LevelSuppress` (by `level`), `AttackAttenuations` (by
+    `group`) and the two `ConfigGlobalCombat` reaction tables; the consts are read where used.
+    Ability props: world-ability keeps the mute and rock ratio piles beside the fall ratio and
+    writes them to world-combat's new `DamageProps` component. Avatars carry no world level, so
+    `DamageHooks.avatar_level` is filled by the game seam from player-core's `AvatarCore`.
+  - Not built: `server_damage_matches_captured_hits` (no captured 7.2 session; this run may not
+    start the client), the shield damage side (below, 045), the anti-cheat damage log.
+  - Tests: `recompute.rs` `defense_factor_matches_hand_values`,
+    `level_suppression_follows_the_table`, `the_critical_roll_matches_the_official_hash`,
+    `a_normal_hit_follows_the_official_formula`, `a_true_damage_hit_is_its_damage_extra`,
+    `an_elemental_hit_keeps_the_client_damage`; `hit.rs` `recompute_off_applies_the_client_damage`,
+    `recompute_on_applies_the_server_damage`,
+    `a_weapon_defender_keeps_the_client_damage_under_recompute`,
+    `an_unresolved_site_keeps_the_client_damage_under_recompute`. In-game check on `hit.rs`,
+    reworded to a physical skill hit, with how to turn the switch on.
+- [11-19-2026] (16:40:00) Built on `feat/world-combat-recompute`, as the 15:08:08 design:
+  `recompute.rs` (`server_damage`, `DamageHooks`, `AttackConfig`, `HitCalc`, `DamageClamp`,
+  `DamageProps`), `CombatLimits.recompute_damage` and the `take_hit` write of the server number
+  and `is_crit`; the game copies the switch from `[game.combat]` (no more warning) and fills
+  `DamageHooks.avatar_level` from `AvatarCore`. `server_damage` takes no `ctx` (nothing reads
+  it). A hit from a dead attacker (its die record only) keeps the client number, and so does an
+  element official's `calcElementRatio` has no props for (`Frozen`, `AntiFire`). The rock ratio
+  factor applies on both non-true paths, as official. The floor-and-clamp helper
+  `clamp_received` got its own test, `a_clamp_received_caps_at_its_hp_ratio`. Tests written
+  against `todo!()` stubs and seen failing first: the defense, level, critical, normal and true
+  damage tests and `recompute_on_applies_the_server_damage`; `an_elemental_hit_keeps_the_client_damage`,
+  `a_clamp_received_caps_at_its_hp_ratio` and the three hit.rs keep-the-client tests passed
+  before their code was stubbed (they guard paths written with the stubs). Not built:
+  `server_damage_matches_captured_hits` (no captured 7.2 session), the anti-cheat damage log.
+  In-game check on `hit.rs` not run (this task may not start the client).
+- [11-19-2026] (18:30:00) Review fixes on `feat/world-combat-recompute`: `server_damage` reads the
+  element from `attack.element_type` and keeps the client number for an unknown code, as official
+  `calcElementRatio` has no props for it; every `None` from it or `DamageHooks.attack` logs a
+  `debug!` naming the ability and the reason (per hit, not once per ability). `HitCalc` gains
+  `client_damage`, `damage` (official `server_damage` as the defender's `onBeingHit` mixins see
+  it, which `MonsterDefendMixin` zeroes) and `unresolved` (045's 18:30:00 entry). The
+  `OriginOwner` walk stops after 10 owners as official `findTopOwner` (test
+  `the_origin_owner_walk_gives_up_past_ten_owners`, seen failing with the cap raised).
+- [11-19-2026] (16:14:00) Second review fixes: the `None`s 18:30:00 left silent now log too (a hit
+  without an attacker, a weapon or massive entity defender, no `DamageHooks.attack`, and each
+  site lookup in world-ability: no ability identifier, an attacker out of scene, an unresolved
+  caster, an ability the caster does not hold).

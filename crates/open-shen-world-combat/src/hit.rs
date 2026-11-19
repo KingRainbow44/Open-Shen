@@ -17,14 +17,17 @@ use crate::kill::{DieRecord, DieRecords, attacker_reason, is_die_invincible, ori
 use crate::life::{Life, is_alive};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
+use crate::recompute::server_damage;
 
-/// `[game.combat]`; both default to the official behaviour, which checks neither.
+/// `[game.combat]`; all off by default, so the client's damage stands as sent.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct CombatLimits {
     /// Only a player owning or controlling the attacker or defender may report the hit.
     pub check_hit_sender: bool,
     /// A hit above this is dropped; unset caps nothing.
     pub max_hit_damage: Option<f32>,
+    /// An accepted hit takes `recompute::server_damage` where it resolves.
+    pub recompute_damage: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -272,8 +275,21 @@ pub(crate) fn take_hit(
                 about: defender(attack),
             }
         }
-        HitVerdict::Apply(hit) => {
+        HitVerdict::Apply(mut hit) => {
             let about = Some(hit.defender);
+            if limits.recompute_damage
+                && let Some(server) = server_damage(world, attack, &hit)
+            {
+                if (server.damage - hit.damage).abs() > 0.01 {
+                    debug!(
+                        "hit from {}: server damage {} for the client's {}",
+                        ctx.uid, server.damage, hit.damage
+                    );
+                }
+                hit.damage = server.damage;
+                attack.damage = server.damage;
+                attack.is_crit = server.critical;
+            }
             if hit.damage > 0.0 {
                 world.resource_mut::<PendingHits>().0.push(hit);
             }
@@ -330,10 +346,19 @@ mod tests {
     use open_shen_world_scene::entity::VisionContext;
     use open_shen_world_scene::kind::SceneKind;
 
+    use std::sync::Arc;
+
+    use open_shen_resources::{
+        AbilityTables, ConstValueRow, ConstValues, ItemTables, ResourcePack,
+    };
+    use open_shen_world_scene::entity::EntityKind;
+
     use super::*;
     use crate::guard::PileSlot;
     use crate::kill::start_die_invincible;
+    use crate::props::init::CreatureLevel;
     use crate::props::testing::with_base;
+    use crate::recompute::{AttackConfig, AttackFn, DamageHooks};
     use crate::testing::{GUID, OWNER, START, Scene};
 
     const PEER: PeerId = PeerId(1);
@@ -786,5 +811,125 @@ mod tests {
 
         assert_eq!(verdict, InvokeVerdict::Drop);
         assert_eq!(entry.combat_data.argument(), CombatTypeArgument::NONE);
+    }
+
+    fn physical_site(_: &mut World, _: &AttackResult, _: Entity) -> Option<AttackConfig> {
+        Some(AttackConfig {
+            damage_percentage: 1.0,
+            ..AttackConfig::default()
+        })
+    }
+
+    fn no_site(_: &mut World, _: &AttackResult, _: Entity) -> Option<AttackConfig> {
+        None
+    }
+
+    /// An avatar of 200 attack against a monster without defense, both level 90.
+    fn recompute_hit(attack: AttackFn) -> Hit {
+        let mut hit = Hit::new();
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        let row = |name: &str, value: [&str; 3]| ConstValueRow {
+            name: name.to_owned(),
+            value: value.map(str::to_owned).to_vec(),
+        };
+        let rows = vec![
+            row("CONST_VALUE_DEFENSE_RESIST_RATIO", ["5", "500", "99999999"]),
+            row("CONST_VALUE_CRITICAL_LIMIT", ["0", "1", ""]),
+        ];
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", rows).unwrap(),
+            ..ItemTables::default()
+        });
+        pack.set_ability(AbilityTables::default());
+        let world = &mut hit.scene.world;
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.insert_resource(DamageHooks {
+            attack: Some(attack),
+            ..DamageHooks::default()
+        });
+        let base = [(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 200.0)];
+        world
+            .entity_mut(hit.avatar)
+            .insert((with_base(&base), CreatureLevel(90)));
+        world.entity_mut(hit.monster).insert(CreatureLevel(90));
+        hit
+    }
+
+    fn recompute_on(hit: &mut Hit) {
+        hit.scene.world.insert_resource(CombatLimits {
+            recompute_damage: true,
+            ..CombatLimits::default()
+        });
+    }
+
+    fn physical_attack(hit: &Hit) -> AttackResult {
+        AttackResult {
+            element_type: ElementType::None.code(),
+            ..hit.attack(hit.avatar, hit.monster, 10.0)
+        }
+    }
+
+    fn queued_damage(hit: &Hit) -> Vec<f32> {
+        let pending = &hit.scene.world.resource::<PendingHits>().0;
+        pending.iter().map(|hit| hit.damage).collect()
+    }
+
+    #[test]
+    fn recompute_off_applies_the_client_damage() {
+        let mut hit = recompute_hit(physical_site);
+        let attack = physical_attack(&hit);
+
+        let (_, forwarded) = hit.route(attack);
+
+        assert_eq!(forwarded.damage, 10.0);
+        assert_eq!(queued_damage(&hit), [10.0]);
+    }
+
+    #[test]
+    fn recompute_on_applies_the_server_damage() {
+        let mut hit = recompute_hit(physical_site);
+        recompute_on(&mut hit);
+        let attack = physical_attack(&hit);
+
+        let (verdict, forwarded) = hit.route(attack);
+
+        assert_eq!(
+            verdict,
+            InvokeVerdict::Forward {
+                about: Some(hit.monster)
+            }
+        );
+        assert_eq!(forwarded.damage, 200.0);
+        assert!(!forwarded.is_crit);
+        assert_eq!(queued_damage(&hit), [200.0]);
+    }
+
+    #[test]
+    fn a_weapon_defender_keeps_the_client_damage_under_recompute() {
+        let mut hit = recompute_hit(physical_site);
+        recompute_on(&mut hit);
+        let monster = hit.monster;
+        hit.scene
+            .world
+            .entity_mut(monster)
+            .insert(EntityKind(EntityCategory::Weapon));
+        let attack = physical_attack(&hit);
+
+        let (_, forwarded) = hit.route(attack);
+
+        assert_eq!(forwarded.damage, 10.0);
+        assert_eq!(queued_damage(&hit), [10.0]);
+    }
+
+    #[test]
+    fn an_unresolved_site_keeps_the_client_damage_under_recompute() {
+        let mut hit = recompute_hit(no_site);
+        recompute_on(&mut hit);
+        let attack = physical_attack(&hit);
+
+        let (_, forwarded) = hit.route(attack);
+
+        assert_eq!(forwarded.damage, 10.0);
+        assert_eq!(queued_damage(&hit), [10.0]);
     }
 }

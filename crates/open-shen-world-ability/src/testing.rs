@@ -233,6 +233,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
             }],
         )
         .unwrap(),
+        ..AbilityTables::default()
     }
 }
 

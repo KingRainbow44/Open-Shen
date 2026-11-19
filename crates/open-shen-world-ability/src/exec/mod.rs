@@ -1,6 +1,7 @@
 //! Server-run ability actions and mixins, reached through the invoke stream.
 
 pub(crate) mod actions;
+mod damage;
 pub(crate) mod mixins;
 pub mod predicates;
 
@@ -148,6 +149,7 @@ pub(crate) fn init(world: &mut World) {
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
     world.insert_resource(HpDebtHooks::COMBAT);
+    damage::install(world);
 }
 
 /// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.

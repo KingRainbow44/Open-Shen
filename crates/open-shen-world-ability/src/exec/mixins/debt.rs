@@ -194,6 +194,7 @@ fn switch_one(
         exec: ctx,
         target: Some(avatar),
         attack_angle: None,
+        hit: None,
     };
     if !run_predicates(world, &predicate_ctx, &mixin.predicates) {
         return false;

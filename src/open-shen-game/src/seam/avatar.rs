@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::{Entity, Registrar, World};
 use open_shen_player_core::avatar::{AvatarCore, WorldAvatarView, avatar_info, level_prop_pair};
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
 use open_shen_types::EntityId;
-use open_shen_world_combat::{FightProps, Life, saved_view};
+use open_shen_world_combat::{DamageHooks, FightProps, Life, saved_view};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -18,7 +18,12 @@ pub(super) fn register(r: &mut Registrar) {
             entity_id: Some(scene_entity_id),
             fill_info: Some(world_avatar_fields),
         });
+        world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
+}
+
+fn avatar_level(world: &World, avatar: Entity) -> Option<u32> {
+    world.get::<AvatarCore>(avatar).map(|core| core.level)
 }
 
 fn scene_entity_id(world: &World, avatar: Entity) -> Option<EntityId> {

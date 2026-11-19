@@ -24,8 +24,8 @@ The game server: world tasks, login and save, offline operations.
   with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
   `[game.combat] max_hit_damage` that is not a positive number, and an empty or duplicate hotfix
-  `version`, and warns that `recompute_damage` is not built), `ConsoleConfig` (`[game.console]`,
-  which refuses an unknown `language` and a zero `reply_timeout_ms`).
+  `version`), `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
+  `reply_timeout_ms`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.

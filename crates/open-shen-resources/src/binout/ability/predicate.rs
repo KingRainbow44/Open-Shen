@@ -83,12 +83,16 @@ impl ActionTarget {
 pub enum PredicateKind {
     And,
     Any,
+    AttackTags,
+    AttackType,
     CompareWithTarget,
+    ElementReactionType,
     EntityTypes,
     HasAbilityState,
     HasElement,
     HasFeatureTag,
     HasShield,
+    HitElement,
     Not,
     TargetForwardAndSelfPosition,
     TargetGlobalValue,
@@ -103,15 +107,19 @@ pub enum PredicateKind {
 impl PredicateKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 16] = [
+    pub const SERVER: [Self; 20] = [
         Self::And,
         Self::Any,
+        Self::AttackTags,
+        Self::AttackType,
         Self::CompareWithTarget,
+        Self::ElementReactionType,
         Self::EntityTypes,
         Self::HasAbilityState,
         Self::HasElement,
         Self::HasFeatureTag,
         Self::HasShield,
+        Self::HitElement,
         Self::Not,
         Self::TargetForwardAndSelfPosition,
         Self::TargetGlobalValue,
@@ -133,12 +141,16 @@ impl PredicateKind {
         match self {
             Self::And => "ByAnd",
             Self::Any => "ByAny",
+            Self::AttackTags => "ByAttackTags",
+            Self::AttackType => "ByAttackType",
             Self::CompareWithTarget => "ByCompareWithTarget",
+            Self::ElementReactionType => "ByElementReactionType",
             Self::EntityTypes => "ByEntityTypes",
             Self::HasAbilityState => "ByHasAbilityState",
             Self::HasElement => "ByHasElement",
             Self::HasFeatureTag => "ByHasFeatureTag",
             Self::HasShield => "ByHasShield",
+            Self::HitElement => "ByHitElement",
             Self::Not => "ByNot",
             Self::TargetForwardAndSelfPosition => "ByTargetForwardAndSelfPosition",
             Self::TargetGlobalValue => "ByTargetGlobalValue",
@@ -182,6 +194,10 @@ pub enum PredicateParams {
     CompareWithTarget(CompareWithTargetParams),
     LayoutArea(LayoutAreaParams),
     Forward(ForwardParams),
+    /// `attackTags` of `ByAttackTags`.
+    Names(Vec<String>),
+    /// `attackType`, `element` or `reactionType` of the other hit predicates.
+    Name(String),
 }
 
 /// Official `RelationalOperator`, the `logic` field.
@@ -370,6 +386,25 @@ struct HasShield {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct AttackTags {
+    #[serde(default)]
+    attack_tags: Vec<String>,
+}
+
+/// Every 7.2 use names its field; an absent one reads official's `None` default.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HitName {
+    #[serde(default = "none", alias = "element", alias = "reactionType")]
+    attack_type: String,
+}
+
+fn none() -> String {
+    "None".to_owned()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UnlockTalentParam {
     #[serde(default)]
     talent_param: String,
@@ -404,6 +439,14 @@ impl PredicateParams {
             PredicateKind::CompareWithTarget => typed(object).map(Self::CompareWithTarget),
             PredicateKind::TargetLayoutArea => typed(object).map(Self::LayoutArea),
             PredicateKind::TargetForwardAndSelfPosition => typed(object).map(Self::Forward),
+            PredicateKind::AttackTags => {
+                typed(object).map(|it: AttackTags| Self::Names(it.attack_tags))
+            }
+            PredicateKind::AttackType
+            | PredicateKind::ElementReactionType
+            | PredicateKind::HitElement => {
+                typed(object).map(|it: HitName| Self::Name(it.attack_type))
+            }
             PredicateKind::And | PredicateKind::Any | PredicateKind::Not | PredicateKind::Other => {
                 return Self::None;
             }
@@ -434,6 +477,33 @@ mod tests {
 
     fn one(json: &str) -> ConfigPredicate {
         parse(&format!("[{json}]")).remove(0)
+    }
+
+    #[test]
+    fn the_hit_predicates_read_their_fields() {
+        let tags = one(r#"{ "$type": "ByAttackTags", "attackTags": ["Normal", "Extra"] }"#);
+        assert_eq!(tags.kind, PredicateKind::AttackTags);
+        assert_eq!(
+            tags.params,
+            PredicateParams::Names(vec!["Normal".to_owned(), "Extra".to_owned()])
+        );
+        let read = |json: &str| one(json).params;
+        assert_eq!(
+            read(r#"{ "$type": "ByAttackType", "attackType": "Melee" }"#),
+            PredicateParams::Name("Melee".to_owned())
+        );
+        assert_eq!(
+            read(r#"{ "$type": "ByHitElement", "element": "Fire", "target": "Self" }"#),
+            PredicateParams::Name("Fire".to_owned())
+        );
+        assert_eq!(
+            read(r#"{ "$type": "ByElementReactionType", "reactionType": "Melt" }"#),
+            PredicateParams::Name("Melt".to_owned())
+        );
+        assert_eq!(
+            read(r#"{ "$type": "ByHitElement" }"#),
+            PredicateParams::Name("None".to_owned())
+        );
     }
 
     #[test]
