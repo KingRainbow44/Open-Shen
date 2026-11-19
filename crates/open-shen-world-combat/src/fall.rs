@@ -1,4 +1,4 @@
-//! Fall damage, as official `Avatar::setMotionState` on landing in `FALL_ON_GROUND`.
+//! Fall damage, as official `Avatar::setMotionState` on every `LAND_SPEED` entry.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
@@ -11,7 +11,6 @@ use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
 use crate::guard::HpGuards;
 use crate::hp::{HpChange, HpReason, change_hp};
 use crate::props::FightProps;
-use crate::stamina::StaminaMotion;
 
 const FALL_HURT: &str = "CONST_VALUE_FALL_HURT";
 
@@ -56,7 +55,7 @@ impl FallHurt {
     }
 }
 
-/// `ENTITY_MOVE` handler before stamina's, so `StaminaMotion` still holds the last state.
+/// `ENTITY_MOVE` handler; official has no repeat check here, so every `LAND_SPEED` entry hurts.
 pub(crate) fn on_entity_move(
     world: &mut World,
     ctx: &InvokeCtx,
@@ -69,7 +68,7 @@ pub(crate) fn on_entity_move(
     let Some(motion) = info.motion_info.as_ref() else {
         return keep;
     };
-    if motion.state != MotionState::FALL_ON_GROUND {
+    if motion.state != MotionState::LAND_SPEED {
         return keep;
     }
     let Some(avatar) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
@@ -77,13 +76,10 @@ pub(crate) fn on_entity_move(
     };
     let owned = world.get::<Avatar>(avatar).is_some()
         && owner_of(world, avatar).is_some_and(|(player, _)| player == ctx.player);
-    let landed_before = world
-        .get::<StaminaMotion>(avatar)
-        .is_some_and(|last| last.state == MotionState::FALL_ON_GROUND);
     let guarded = world
         .get::<HpGuards>(avatar)
         .is_some_and(HpGuards::blocks_damage);
-    if !owned || landed_before || guarded {
+    if !owned || guarded {
         return keep;
     }
 
@@ -187,19 +183,24 @@ mod tests {
     fn landing_hard_takes_the_rate_of_max_hp() {
         let (mut scene, avatar) = setup();
 
-        land(&mut scene, avatar, MotionState::FALL_ON_GROUND, -26.0);
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
 
         assert!((hp(&scene, avatar) - 598.0).abs() < 0.01);
     }
 
     #[test]
-    fn a_repeated_landing_state_or_another_state_takes_nothing() {
+    fn every_land_speed_entry_hurts_with_no_repeat_check() {
         let (mut scene, avatar) = setup();
-        let motion = StaminaMotion {
-            state: MotionState::FALL_ON_GROUND,
-            ..StaminaMotion::default()
-        };
-        scene.world.entity_mut(avatar).insert(motion);
+
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+
+        assert!((hp(&scene, avatar) - 196.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn fall_on_ground_or_another_state_takes_nothing() {
+        let (mut scene, avatar) = setup();
 
         land(&mut scene, avatar, MotionState::FALL_ON_GROUND, -40.0);
         land(&mut scene, avatar, MotionState::RUN, -40.0);
@@ -217,7 +218,7 @@ mod tests {
             .invincible
             .push();
 
-        land(&mut scene, avatar, MotionState::FALL_ON_GROUND, -40.0);
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
 
         assert_eq!(hp(&scene, avatar), 1000.0);
     }
@@ -226,7 +227,7 @@ mod tests {
     fn a_fall_hard_enough_kills_as_a_fall() {
         let (mut scene, avatar) = setup();
 
-        land(&mut scene, avatar, MotionState::FALL_ON_GROUND, -40.0);
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
 
         let life = scene.world.get::<crate::life::Life>(avatar).unwrap();
         assert_eq!(life.die_type, open_shen_types::PlayerDieType::Fall);
