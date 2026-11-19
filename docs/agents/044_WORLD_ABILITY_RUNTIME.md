@@ -272,15 +272,23 @@ add abilities, modify specials with `params` (`"%1"` is `params[0]`) and unlock 
 never expands them again.
 
 ```rust
-/// Talent params unlocked by `UnlockTalentParam`, read by 045's `ByUnlockTalentParam`.
+/// The enabled talents' `UnlockTalentParam` entries, by ability name and `talentParam`.
 #[derive(Component, Clone, Debug, Default)]
-pub struct TalentParams(pub BTreeSet<AbilityHash>);
+pub struct TalentParams(BTreeSet<(AbilityHash, AbilityKey)>);
+/// Official `ByUnlockTalentParam`, asked of the caster's top owner avatar.
+pub fn has(&self, ability: AbilityHash, param: AbilityKey) -> bool;
 ```
+
+Official `ByUnlockTalentParam` walks the enabled talents for an `UnlockTalentParam` whose
+`abilityName` is the predicate's ability and whose `talentParam` is the predicate's, so the set
+holds both names, not the param alone.
 
 Talent configs hold 7 entry types in 7.2 (`ModifyAbility` 6,114 uses, `AddAbility` 946,
 `UnlockTalentParam` 806, `AddTalentExtraLevel` 263, `ModifySkillPoint` 11, `ModifySkillCD` 9,
 `UnlockControllerConditions` 1). World-ability executes `AddAbility`, `ModifyAbility`,
-`UnlockTalentParam`, `ModifySkillCD`, `UnlockControllerConditions` (045 stage 1). Player-core reads
+`UnlockTalentParam` and `ModifySkillCD` (045 stage 1). `UnlockControllerConditions` runs nothing
+on the official 3.4 server (its mixin keeps `BaseTalentMixin::enable`, and nothing reads it), so
+it stays `Other`. Player-core reads
 the same configs for `AddTalentExtraLevel` and `ModifySkillPoint`, which change skill levels the
 player side owns (056).
 
@@ -306,7 +314,16 @@ player side owns (056).
    it; it then shows in the forward stream only).
 3. Apply `ModifyAbility`, `UnlockTalentParam` and `ModifySkillCD` from each `GrantedTalent`'s open
    config (with its `params`) to the matching instances' override maps and to `TalentParams` on
-   the entity.
+   the entity. Official `getAbilitySpecial`: each `ModifyAbility` resolves `paramDelta` and
+   `paramRatio` (a number, or `"%n"` and `"-%n"` for `params[n - 1]`, anything malformed 0,
+   official `evaluateParam`), the sums per (ability name, special) turn a listed special into
+   `(1 + ratios) * (value + deltas)`, and a special the config does not list is left alone. The
+   result goes into both override maps of every instance when all of an entity's abilities are
+   built anew (official `initOverrideMapByOwnerAvatar` from `initAllAbilities`: the first grant
+   sync and `clear_abilities`), into the server map of an instance added later (official
+   `ActorAbility::init` calls `refreshServerTalentOverrideMap`), and into the server map of
+   every held instance on a talent change (agent pick: official refreshes held instances only
+   on the client's `ReInitOverrideMap`, which reaches the same values).
 4. If the entity has `InScene` and its init is `Finished`, send `AbilityChangeNotify
    { entity_id, ability_control_block }` to `viewers_of` (the official refresh after
    `RefreshAbilityGuard`).
@@ -466,8 +483,9 @@ pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a Glob
 8,267 expressions in 7.2 using `MUL`, `ADD`, `SUB`, `DIV` and fight prop names). `eval` resolves a
 key in order: override map, global values, server global values, fight props by name, else 0 with
 a throttled `debug!`. Before the lookup, a `%key` reads `key` and `-%key` reads it negated; a key
-that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry,
-as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiverse), 7.0). A
+that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry.
+Talent `ModifyAbility` reaches `eval` through the override maps grant step 3 seeds, as official,
+not by adjusting the specials (Starlight (kitkat-multiverse), 7.0, adjusts the fallback). A
 client write to a key starting `SGV_` is ignored (the official
 `isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
 `ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
@@ -1038,3 +1056,26 @@ None.
   threshold on the named config's `abilitySpecials`, so the keyed limbo lines of
   `Watcher_Primo_02` and `Volkodlak` hold at 60% and 25%, not 1 HP. Test
   `a_threshold_modifier_change_without_an_instance_reads_the_named_config_specials`.
+- [11-19-2026] (10:27:52) Talent params, branch `feat/world-ability-talent-params`, design and
+  build, against official 3.4:
+  - Resources: `TalentMixin` gains `ModifyAbility { ability_name, param_special, param_delta,
+    param_ratio }` and `UnlockTalentParam { ability_name, talent_param }`; `TalentArg` (number or
+    `%n` string, default 0) with `resolve(params)` as official `evaluateParam`. Tests
+    `a_talent_arg_resolves_like_official_evaluate_param`,
+    `modify_ability_and_unlock_talent_param_read_their_fields`.
+  - World-ability: `sync_granted_abilities` also runs on `Changed<GrantedTalents>`, writes
+    `TalentParams` and refreshes server overrides, and sends `AbilityChangeNotify` on a talent
+    change alone (official `BaseTalent::enable` sets `is_need_refresh_`); `reconcile` seeds new
+    instances as grant step 3 says. Tests `a_talent_modify_ability_resolves_percent_params`,
+    `an_ability_granted_after_init_gets_only_the_server_talent_override`,
+    `a_talent_change_refreshes_only_the_server_overrides`,
+    `an_unlock_talent_param_lands_in_talent_params`,
+    `a_talent_change_after_init_refreshes_the_viewers`, each seen failing first.
+  - Not built: `UnlockControllerConditions` (no official server effect, above); `ModifySkillCD`
+    (no skill cooldown state yet); the depot `abilityGroup` writer (needs a
+    `BinOutput/AbilityGroup` loader in resources, outside this branch); talents of an avatar's
+    gadgets (official reads the caster's top owner); official's cap of 100 `ModifyAbility`
+    entries per special (no 7.2 special comes near it); client-added instances get no server
+    seeding, as `meta.rs` inserts them directly; each active skill's level proud skill is not a
+    `GrantedTalent` (056 leaves its place open), so skill level `ModifyAbility` entries (the
+    5,980 `%n` deltas) do not apply yet.
