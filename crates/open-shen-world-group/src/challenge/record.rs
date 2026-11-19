@@ -80,7 +80,7 @@ pub(crate) fn record_finish(
 }
 
 /// Official `notifyChallengeRecords`: one index's record, or all of them for `None`.
-fn notify_records(
+pub(crate) fn notify_records(
     world: &mut World,
     group: Entity,
     to: Uid,

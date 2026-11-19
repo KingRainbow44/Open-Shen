@@ -143,9 +143,15 @@ impl GroupMembers {
 
 /// 040 `ViewHooks`: counts the members entering each player's view.
 pub(crate) fn on_members_entered_view(world: &mut World, uid: Uid, entities: &[Entity]) {
-    for group in groups_of(world, entities) {
-        if let Some(mut viewers) = world.get_mut::<GroupViewers>(group.0) {
-            *viewers.0.entry(uid).or_default() += group.1;
+    for (group, count) in groups_of(world, entities) {
+        let Some(mut viewers) = world.get_mut::<GroupViewers>(group) else {
+            continue;
+        };
+        let seen = viewers.0.entry(uid).or_default();
+        let first = *seen == 0;
+        *seen += count;
+        if first {
+            crate::challenge::on_group_enter_player_view(world, group, uid);
         }
     }
 }

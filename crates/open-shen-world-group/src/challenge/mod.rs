@@ -372,6 +372,39 @@ pub(crate) fn on_group_exit_player_view(
     notify_guest_exit(world, group, uid);
 }
 
+/// Official `notifyOnGuestEnter`, on a player's first sight of the group.
+pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: Uid) {
+    let Some(group_id) = group_id(world, group) else {
+        return;
+    };
+    let shown: Vec<Challenge> = slots(world, group)
+        .map(|slots| {
+            slots
+                .challenges
+                .values()
+                .filter(|challenge| challenge.start_ms.is_some() && challenge.shown_to(uid))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    for challenge in shown {
+        send(
+            world,
+            Recipient::Player(uid),
+            begin_notify(&challenge, group_id),
+        );
+        for notify in initial_data(world, group, &challenge) {
+            send(world, Recipient::Player(uid), notify);
+        }
+        if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
+            && let Some(held) = slots.challenges.get_mut(&challenge.index)
+        {
+            held.viewers.insert(uid);
+        }
+    }
+    record::notify_records(world, group, uid, None);
+}
+
 /// Official `ChallengeComp::clear`: every challenge fails with its events, then the timer goes.
 pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
     for index in all_indices(world, group) {
@@ -589,26 +622,11 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         .copied()
         .filter(|uid| challenge.shown_to(*uid))
         .collect();
-    let begin = DungeonChallengeBeginNotify {
-        challenge_id: challenge.id.0,
-        challenge_index: index.0,
-        group_id: group_id.0,
-        uid_list: challenge.uid_set.iter().map(|uid| uid.0).collect(),
-        param_list: challenge.display.clone(),
-        father_index: challenge.father_index,
-        ..DungeonChallengeBeginNotify::default()
-    };
     if !shown.is_empty() {
-        send(world, Recipient::Players(shown), begin);
-    }
-    for cond in &challenge.conds {
-        let value = if cond.inherits_time() {
-            father_window(world, group, &challenge).map(|window| window.deadline_s())
-        } else {
-            cond.notify_value()
-        };
-        if let Some(value) = value {
-            notify_data(world, group, &challenge, cond.param_index, value);
+        let begin = begin_notify(&challenge, group_id);
+        send(world, Recipient::Players(shown.clone()), begin);
+        for notify in initial_data(world, group, &challenge) {
+            send(world, Recipient::Players(shown.clone()), notify);
         }
     }
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
@@ -627,6 +645,42 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
         emit(world, started);
     }
     for_conds(world, group, &[index], |cond, _| cond.on_begin());
+}
+
+/// Official `fillBeginNotify`.
+fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeginNotify {
+    DungeonChallengeBeginNotify {
+        challenge_id: challenge.id.0,
+        challenge_index: challenge.index.0,
+        group_id: group_id.0,
+        uid_list: challenge.uid_set.iter().map(|uid| uid.0).collect(),
+        param_list: challenge.display.clone(),
+        father_index: challenge.father_index,
+        ..DungeonChallengeBeginNotify::default()
+    }
+}
+
+/// Each condition's `notifyChallengeData`; an inherited time sends the father's deadline.
+fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<ChallengeDataNotify> {
+    let father = father_window(world, group, challenge);
+    challenge
+        .conds
+        .iter()
+        .filter(|cond| cond.param_index != 0)
+        .filter_map(|cond| {
+            let value = if cond.inherits_time() {
+                father.map(|window| window.deadline_s())
+            } else {
+                cond.notify_value()
+            }?;
+            Some(ChallengeDataNotify {
+                challenge_index: challenge.index.0,
+                param_index: cond.param_index,
+                value,
+                ..ChallengeDataNotify::default()
+            })
+        })
+        .collect()
 }
 
 /// Official `notifyOnGuestExit`: the leaving player's banners of this group go.
@@ -1584,7 +1638,40 @@ function action_tagged(context, evt) return 0 end
     }
 
     #[test]
-    fn a_new_record_goes_to_the_owner_alone() {
+    fn a_guest_walking_into_a_running_challenge_gets_its_banner_each_time() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        world.harness.sent::<DungeonChallengeBeginNotify>();
+        world.data();
+        let guest = with_guest(&mut world);
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(begun.len(), 1);
+        assert_eq!(begun[0].0, Recipient::Player(GUEST));
+        assert_eq!(begun[0].1.challenge_index, 1);
+        let data = world.harness.sent::<ChallengeDataNotify>();
+        assert_eq!(data.len(), 1);
+        assert_eq!(data[0].0, Recipient::Player(GUEST));
+        let viewers = |world: &World7| {
+            let slots = world.harness.world.get::<ChallengeSlots>(world.group);
+            slots
+                .unwrap()
+                .get(ChallengeIndex(1))
+                .unwrap()
+                .viewers
+                .clone()
+        };
+        assert!(viewers(&world).contains(&GUEST));
+
+        world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+        assert!(!viewers(&world).contains(&GUEST));
+        world.harness.walk(guest, SPOT);
+        let again = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].0, Recipient::Player(GUEST));
+    }
+
+    #[test]
+    fn a_new_record_goes_to_the_owner_alone_and_a_guest_gets_them_all_on_sight() {
         let mut world = world();
         let run = |world: &mut World7, index: u32| {
             world.begin(index, 1, &[60, 7, 2, 0]).unwrap();
@@ -1613,6 +1700,12 @@ function action_tagged(context, evt) return 0 end
         let second = run(&mut world, 2);
         assert_eq!(second.len(), 1);
         assert_eq!(indices(&second[0].1), [2]);
+
+        with_guest(&mut world);
+        let seen = world.harness.sent::<ChallengeRecordNotify>();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, Recipient::Player(GUEST));
+        assert_eq!(indices(&seen[0].1), [1, 2]);
     }
 
     #[test]
