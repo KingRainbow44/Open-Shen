@@ -438,12 +438,14 @@ pub fn report_live(tables: &QuestTables, plugins: &[&str], failures: &QuestExecF
     -> QuestReport;
 pub fn render_text(report: &QuestReport, out: &mut String);
 pub fn render_json(report: &QuestReport) -> String;
+pub fn render_main_json(main: MainQuestId, startability: &Startability) -> String;
 ```
 
 `plugins` is 020 `Registry::plugins()`, so a compose-your-own server without a leaf reports the
 quests that leaf would have fed. The offline command is a subcommand of the game binary and of the
 all-in-one binary: `open-shen-game quest-report --pack <dir> [--json] [--main <id>]` (agent); it
-loads only `Area::Quest` and the plugin registry, prints the report and exits non-zero only on a
+loads only `Area::Quest` and the plugin registry, prints the report (`--main` alone: that main's
+reasons, as text or a JSON object) and exits 2 on bad arguments or a `--main` the pack lacks, 1 on a
 pack load failure. The live form runs inside a running game server over its loaded pack:
 `quest-report --live [--json] [--main <id>]` on the console (034, node `command.questreport`)
 and the admin op `quest.report` (035) answer `report_live`, so the report lists every main quest
@@ -629,9 +631,8 @@ Sumeru deduction pages (`InferencePageExcelConfigData` by `parentQuestId`, words
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InferencePage { pub words: BTreeMap<u32, WordState> }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WordState { pub unlocked_by: Option<u32>, pub progress: WordProgress }
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WordProgress { pub interpreted: Done, pub associated: Done, pub submitted: Done }
+pub struct WordState { pub unlocked_by: Option<u32>, pub interpreted: Done, pub associated: Done,
+    pub associated_with: Option<u32>, pub submitted: Done }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Done { #[default] No, Yes }
 
@@ -650,6 +651,8 @@ pub fn submit(world: &mut World, player: Entity, page: u32, word: u32) -> Result
   designed against the official `execInferenceAction`). `submit` marks the conclusion's words
   submitted and starts `submitSuccessTalkId` through 060's talk API. A refusal is `FAIL`
   (agent; the client then plays the row's error dialog itself).
+- `associate` keeps `other` as the word's `associated_with`, sent as
+  `InferenceWordInfo.associate_word_id` (7.2 field 12), since a 7.2 word may list several partners.
 - Each change sends `ParentQuestInferenceDataNotify { parent_quest_id, inference_page_list }`;
   finishing the parent clears its pages (official `clearInferenceData`).
 
@@ -706,7 +709,7 @@ message RandomInfoBin { uint32 template_id = 1; uint32 entrance_id = 2;
                         repeated uint32 factors = 3; }
 message InferencePageBin { uint32 page_id = 1; repeated InferenceWordBin words = 2; }
 message InferenceWordBin { uint32 word_id = 1; uint32 unlocked_by = 2; bool interpreted = 3;
-                           bool associated = 4; bool submitted = 5; }
+                           bool associated = 4; bool submitted = 5; uint32 associated_with = 6; }
 message ChapterBin { uint32 chapter_id = 1; uint32 state = 2; bool notified = 3; }
 message DynamicGroupBin { uint32 scene_id = 1; uint32 group_id = 2; uint32 suite = 3;
                           uint32 by_quest = 4; }
@@ -946,6 +949,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   AstaPS calls not proof, among them 36203's AND of 99902 finished and 35200 not finished (the
   latter twice). The alternative leaves them as placeholders, as AstaPS does, so 13 more sub
   quests get no row.
+- Random parent quests. Official 3.4 creates them only from scene encounters
+  (`SceneEncounterRandQuest`), with run-time parent and quest ids and templates filtered by
+  entrance filter objects; the roll-on-create design above contradicts it. Default until
+  answered: `random.rs` is not built and `NoRandomEntrance` stays out of the gate.
+- Quest scripts. Who designs the `QuestScripts` types (the share configs' avatar points, NPCs,
+  monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
+  positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
+  and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
 
 ## Progress
 
@@ -1042,9 +1053,15 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   created only by scene encounters (`SceneEncounterRandQuest`), get run-time parent and quest ids
   (`generateRandomParentQuestId`, `generateRandomQuestId`) and filter templates by entrance filter
   objects whose 7.2 keys are scrambled, so the roll design above contradicts official and nothing
-  in this build would call it. Time vars: the 7.2 client has no `QuestUpdateQuestTimeVarNotify`,
-  so the timers have nothing to tell the client; they also need 059's refresh. The `Spawned`
+  in this build would call it. Time vars: `QuestUpdateQuestTimeVarNotify` is unmapped in the
+  maintainer-supplied 7.2 version dump and not yet recovered from the 7.2 client (7.1 had it); the
+  time-var timers wait on 059's refresh and the `INIT_TIME_VAR`/`CLEAR_TIME_VAR` execs. The `Spawned`
   hook: `QuestIndex` is 059's, dynamic group re-registration needs 059's intent, 032 and 046.
   `scripts.rs`: the share configs hold avatar points, NPCs, monsters, gadgets, items, transmit
   points and quest vars per sub quest, with point names resolved at load
   (`rewriteQuestScript`); their types are not designed here and their readers are 032's and 060's.
+- [11-19-2026] (09:46:23) Review fixes: reward rows fold their exp and currency columns into items
+  (official `rewriteConfig`); `associate` keeps the linked partner, saved as `InferenceWordBin`
+  field 6 and sent as `associate_word_id` (7.2 field 12, mapped in the protocol repository);
+  `quest-report --main` answers JSON with `--json` and exits 2 for a main the pack lacks; the
+  random quest and quest script questions moved to Open questions.
