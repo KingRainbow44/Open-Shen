@@ -156,6 +156,7 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         main_prop_depot_id,
         append_prop_depot_id: 901,
         append_prop_num: 2,
+        ..ReliquaryRow::default()
     };
     vec![relic(RELIC, 9000), relic(UNWEIGHTED_RELIC, 9001)]
 }
@@ -196,6 +197,7 @@ fn material_rows() -> Vec<MaterialRow> {
         item_type: ItemType::Material,
         stack_limit,
         use_on_gain,
+        ..MaterialRow::default()
     };
     vec![
         material(ORE, 99_999, false),

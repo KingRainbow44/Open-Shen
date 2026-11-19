@@ -28,8 +28,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
-  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain), `ReliquaryRow` (main and
-  append depots, `appendPropNum`), `FurnitureRow` (stack limit, `SpecialFurnitureType`),
+  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
+  `MaterialType`, `autoEnterBag`), `ReliquaryRow` (main and append depots, `appendPropNum`, drop
+  gadget), `FurnitureRow` (stack limit, `SpecialFurnitureType`),
   `ReliquaryMainPropRow` and `ReliquaryAffixRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
@@ -80,6 +81,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
+- `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
+  marks a material `auto_enter_bag`; an item the material excel lacks, or one listed twice,
+  fails the load.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json` and
   `Server/ReliquarySubStatWeight.json` overlays, written onto the main prop and affix rows; a
   weight for an id the excel lacks, or one id weighted twice, fails the load.

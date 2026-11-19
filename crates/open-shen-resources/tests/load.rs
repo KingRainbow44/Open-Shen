@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AnimalEntity, Area, CountRange, DropEntry, Lang, NameKind, NameMatch, OpenStateCondType,
-    PackDir, PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind,
-    SpecialFurnitureType, WorldAreaType,
+    AnimalEntity, Area, CountRange, DropEntry, Lang, MaterialType, NameKind, NameMatch,
+    OpenStateCondType, PackDir, PackError, PathHash, QualityType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -244,10 +244,11 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     assert_eq!(item.materials.len(), 3);
     let mora = item.materials.get(ItemId(202)).unwrap();
     assert_eq!((mora.item_type, mora.stack_limit), (ItemType::Virtual, 0));
-    assert_eq!(
-        item.materials.get(ItemId(900001)).unwrap().stack_limit,
-        9999
-    );
+    assert_eq!(mora.gadget_id, GadgetId(70590011));
+    assert!(!mora.auto_enter_bag);
+    let split = item.materials.get(ItemId(900001)).unwrap();
+    assert_eq!(split.stack_limit, 9999);
+    assert!(split.is_split_drop && split.auto_enter_bag);
     assert!(item.materials.get(ItemId(900002)).unwrap().use_on_gain);
     let relic = item.reliquaries.get(ItemId(90001)).unwrap();
     assert_eq!(
@@ -1087,6 +1088,16 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     );
     let mora = item.materials.get(ItemId(202)).unwrap();
     assert_eq!(mora.item_type, ItemType::Virtual);
+    assert_eq!(mora.gadget_id, GadgetId(70590011));
+    let split = item.materials.iter().filter(|row| row.is_split_drop);
+    assert_eq!(split.count(), 287);
+    let fake = item.materials.get(ItemId(145)).unwrap();
+    assert_eq!(fake.material_type, MaterialType::FakeAbsorbate);
+    assert_eq!(
+        item.const_values
+            .u32("CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID"),
+        Some(70600065)
+    );
     assert_eq!(item.reliquaries.len(), 4352);
     // A 5-star bracer of one set comes as a 3 and a 4 sub stat id.
     for (id, append_prop_num) in [(81543, 3), (81544, 4)] {
