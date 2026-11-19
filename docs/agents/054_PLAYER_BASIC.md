@@ -467,10 +467,11 @@ queued on `PendingPropNotify`, so it goes out after the round's `PlayerPropNotif
 Current stamina is 020's shared `Stamina { cur_persist, cur_temporary }` (in `StaminaValue`,
 hundredths of a point) on the player entity. world-combat (042) drains it, saves it in its own
 player-scope tag and sends `PlayerPropNotify` for the two current values. player-core reads it for
-`PlayerDataNotify`, and until 042 lands it is a second writer: on `Spawned` it inserts the
+`PlayerDataNotify`, and it is the second writer: on `Spawned` it inserts the
 component at the limit when no part loaded one: official `onFirstLogin` starts
 `cur_persist_stamina_` at `getMaxStamina`, and this is 042's own rule for a missing part, so a
-later world-combat load wins (agent).
+later world-combat load wins (agent). The fill stays here now that 042 has landed, since
+official keeps current stamina in `PlayerBasicComp` (agent).
 
 The limit crosses as an event, not a component. player-core keeps it as `PlayerProp::MaxStamina`
 in `PlayerProps` (default `CONST_VALUE_STAMINA_LIMIT` 100, so 10000; read once into the world
@@ -1028,7 +1029,7 @@ world has none: 030's world preset
 inserts the config-backed ones before any `init_world` runs, so the defaults here fill only a
 world built without the preset, as in tests), the `BASIC` entry, the
 react system for prop notifies, hooks `Spawned` (rebuild shared components, emit
-`StaminaLimitChanged`, insert a missing `Stamina` at the limit until 042 lands, resin catch-up,
+`StaminaLimitChanged`, insert a missing `Stamina` at the limit, resin catch-up,
 daily check, timers) and `Login` (`level::refresh`, the
 silent level walk, then `recheck_all`, `audit::auto_pass` and the default name card), and the
 handlers listed under Packets. The `AuditResult` offline op handler is the game binary's (015).
@@ -1097,8 +1098,8 @@ Publishes `PlayerEvent` (mechanism 1, same-side and leaf subscribers directly; 0
 above, `SubmitAudit` among them (mechanism 2, executed by 032). Its `AuditResult` offline op (015)
 is applied by the game binary's handler calling `audit::on_result`.
 Writes shared components `PlayerLevel`, `WorldLevel`,
-`PlayerCard`; reads `Stamina`, and inserts a missing one at the limit on `Spawned` until 042
-lands (mechanism 3). The stamina limit crosses as `StaminaLimitChanged`
+`PlayerCard`; reads `Stamina`, and inserts a missing one at the limit on `Spawned`
+(mechanism 3). The stamina limit crosses as `StaminaLimitChanged`
 (mechanism 1). Reads 057's `WorldFacts` (mechanism 6).
 Consumes nothing from the world directly.
 
@@ -1557,3 +1558,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `total_tick_time` on every ping, not only with `ping_checks` on, and writes `TickPivot` back
   only when it moved; a player whose pings carry a total is saved every `save_interval`. Nothing
   else in player-core changed.
+- [11-19-2026] (02:12:00) From 042 on `fix/world-combat-login-props`: `fill_missing_stamina` stays
+  in `basic/mod.rs` (agent pick, kept): official 3.4 keeps `cur_persist_stamina_` in
+  `PlayerBasicComp` and starts it at `getMaxStamina` in `onFirstLogin`, and world-combat's
+  `set_limit` runs only after the login burst has read `Stamina`.

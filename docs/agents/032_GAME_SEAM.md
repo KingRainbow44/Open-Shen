@@ -1402,3 +1402,10 @@ None.
   the interaction steps above: an auto-pick chest grants its whole roll when `check_grant`
   passes, and the pre-roll refusal exempts only `useOnGain` materials and coins 131 and 145 on
   the ground. 3 seam tests added or reworded, seen failing first.
+- [11-19-2026] (02:12:00) From 042 on `fix/world-combat-login-props`: `seam/avatar.rs` inserts
+  056's `WorldAvatarView` with `world_avatar_fields`: world-combat's `client_map` once the avatar
+  is summed (max HP above 0) and its `Life` state, so a held player's `AvatarDataNotify` carries
+  live HP (`a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst` checks it).
+  The `entity_id` half is not built. In-game check recorded unticked on `avatar.rs` in the seam
+  index; not run.
+

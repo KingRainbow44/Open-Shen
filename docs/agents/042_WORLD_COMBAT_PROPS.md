@@ -590,7 +590,8 @@ message StaminaCompBin {
 ```
 
 `changed` is `Stamina` changed on the player entity. `load` inserts `Stamina`; a missing part
-starts at the last limit received (054 sends one on `Spawned`). `StaminaRecovery` is runtime only.
+is filled at the stamina limit by player-core's `Spawned` hook (054's `fill_missing_stamina`,
+agent: official keeps current stamina in `PlayerBasicComp`). `StaminaRecovery` is runtime only.
 
 ## Events and intents
 
@@ -846,3 +847,19 @@ None.
   a reconnect to a held player shows live HP on the party and attributes pages after
   player-core's full-HP `AvatarDataNotify`. `AvatarInfo.life_state` stays player-core's `Alive`
   on that path (056/031 follow-up); NPCs now appear as `LIFE_NONE`, with an in-game check.
+- [11-19-2026] (02:12:00) Follow-ups on `fix/world-combat-login-props`. Login props were already
+  in place: an avatar's first recalc after the burst sends `AvatarFightPropNotify`, and an
+  obtained avatar is a new `Avatar` entity whose first recalc does the same; the game test
+  `a_saved_player_logging_in_gets_its_saved_avatar_hp_after_the_burst` now pins the saved HP
+  after a relog. `AvatarInfo.fight_prop_map` and `life_state` come from this crate through 056's
+  `WorldAvatarView`, filled by the game seam: `client_map` once summed (official
+  `Avatar::toClient` reads `getFightPropValueMap`, as `notifyAllProp` does) and `Life`, so a held
+  player's `AvatarDataNotify` shows live HP. Life state checked against official 3.4: `Creature`
+  starts at `LIFE_NONE`, `Npc` never sets one, `Monster::initWithParam` sets `LIFE_ALIVE` before
+  its props and `Gadget::init` only with HP; the info hook already matches (NPCs and every
+  non-creature 0, avatars and monsters without `Life` alive), so no change. world-gadget already
+  adds this plugin and its harness gets it through `PLUGIN`. `fill_missing_stamina` stays in
+  player-core (agent pick, kept: official keeps current stamina in `PlayerBasicComp`). Monster
+  spawn level: 049's `monster/level.rs` calls `adjust_monster_level`. Not built: `PROP_LEVEL` in
+  a monster's `prop_list` (official `Creature::toClient` sends it for every creature but a client
+  gadget), so the name plate level is unchecked.
