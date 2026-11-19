@@ -34,7 +34,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second
     change is refused until the 24 hour cooldown ends, then restoring shows world level 5.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
-  hooks (level walk, then open states), `summary` and `ProfileSummary`.
+  hooks (level walk, then open states), a missing `Stamina` filled at the limit on `Spawned`,
+  `summary` and `ProfileSummary`.
+  - [ ] **In-game:** log in with an existing account whose stamina read 0; the stamina wheel is
+    full and the avatar can sprint.
 - `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
   - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
     adventure rank and world level.

@@ -121,8 +121,20 @@ fn on_spawned(world: &mut World, player: Entity) {
         player,
         crate::event::PlayerEventKind::StaminaLimitChanged { limit },
     );
+    fill_missing_stamina(world, player, limit);
     daily::on_spawned(world, player);
     resin::on_spawned(world, player);
+}
+
+/// Official `onFirstLogin` starts current stamina at the limit; world-combat's saved part wins.
+fn fill_missing_stamina(world: &mut World, player: Entity, limit: StaminaValue) {
+    world
+        .entity_mut(player)
+        .entry::<Stamina>()
+        .or_insert(Stamina {
+            cur_persist: limit,
+            cur_temporary: StaminaValue(0),
+        });
 }
 
 fn on_login(world: &mut World, player: Entity) {
@@ -131,4 +143,46 @@ fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);
     profile::grant_default_name_card(world, player);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::basic::testing::{Harness, NOW};
+
+    #[test]
+    fn a_first_login_starts_with_full_stamina() {
+        let harness = Harness::spawned();
+        let world = &harness.world;
+        let player = harness.player;
+        assert_eq!(prop(world, player, PlayerProp::CurPersistStamina), 10_000);
+        assert_eq!(prop(world, player, PlayerProp::CurTemporaryStamina), 0);
+    }
+
+    #[test]
+    fn a_save_without_current_stamina_logs_in_full_at_its_raised_limit() {
+        let mut harness = Harness::spawned();
+        add_stamina_limit(&mut harness.world, harness.player, StaminaValue(5_000));
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let props = all_props(&restored.world, restored.player);
+        assert_eq!(props[&PlayerProp::MaxStamina], 15_000);
+        assert_eq!(props[&PlayerProp::CurPersistStamina], 15_000);
+    }
+
+    #[test]
+    fn spawning_keeps_a_current_stamina_already_loaded() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let loaded = Stamina {
+            cur_persist: StaminaValue(4_000),
+            cur_temporary: StaminaValue(0),
+        };
+        harness.world.entity_mut(player).insert(loaded);
+
+        let registry = harness.registry.clone();
+        registry.run_player_hooks(&mut harness.world, PlayerPhase::Spawned, player);
+        assert_eq!(harness.world.get::<Stamina>(player), Some(&loaded));
+    }
 }
