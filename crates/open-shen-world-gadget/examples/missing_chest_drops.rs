@@ -7,7 +7,9 @@ use std::fs;
 use std::path::Path;
 
 use open_shen_lua::{ChunkKey, GadgetScript, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits};
-use open_shen_resources::{Area, Lang, NameKind, PackDir, ResourcePack, ResourcesConfig};
+use open_shen_resources::{
+    Area, Lang, NameKind, PackDir, Presence, ResourcePack, ResourcesConfig, read_rows,
+};
 use open_shen_types::{BlockId, DropId, GroupId, SceneId};
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::{created_gadget_id, gather_row_for};
@@ -148,11 +150,7 @@ fn skip(failed: &mut usize, script: &str, error: LuaError) -> Result<(), Box<dyn
 
 /// The ids of the pack's `Server/DropSubTable.json` rows; the rest of the drop ids are `DropTable`.
 fn sub_table_ids(pack: &PackDir) -> Result<BTreeSet<u32>, Box<dyn Error>> {
-    if !pack.exists(DROP_SUB_TABLE) {
-        return Ok(BTreeSet::new());
-    }
-
-    let rows: Vec<serde_json::Value> = serde_json::from_slice(&pack.read(DROP_SUB_TABLE)?)?;
+    let rows: Vec<serde_json::Value> = read_rows(pack, DROP_SUB_TABLE, Presence::Optional)?;
     let ids = rows
         .iter()
         .filter_map(|row| row["id"].as_u64())
