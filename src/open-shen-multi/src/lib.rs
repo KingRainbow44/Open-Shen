@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
-pub use crate::config::{MailConfig, MultiConfig, load_config};
+pub use crate::config::{MailConfig, MultiConfig, SocialConfig, load_config};
 pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
@@ -103,6 +103,12 @@ async fn serve(
         .map(|&(_, partition)| partition)
         .collect();
     mail::start(broker, config, &mail, &mut tasks).await?;
+    let social: Vec<Partition> = assignments
+        .iter()
+        .filter(|&&(service, _)| service == MultiService::Social)
+        .map(|&(_, partition)| partition)
+        .collect();
+    social::start(broker, config, &social, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(

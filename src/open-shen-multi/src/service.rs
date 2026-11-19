@@ -5,13 +5,13 @@ use open_shen_protobuf::Message;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{ServiceAliveReq, ServiceAliveRsp};
 use open_shen_transport::{
-    Broker, BrokerError, Context, Delivery, FailStatus, PartitionRpc, QueueGroup, Sender,
-    ServiceKind,
+    Broker, BrokerError, Context, Delivery, FailStatus, PartitionRpc, PartitionTopic, QueueGroup,
+    Sender, ServiceKind,
 };
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::MultiError;
 use crate::blobs::StoreError;
@@ -152,6 +152,47 @@ where
                 };
                 if let Err(error) = answered {
                     debug!("reply failed: {error}");
+                }
+                drop(permit);
+            });
+            while inflight.try_join_next().is_some() {}
+        }
+
+        (service, partition)
+    });
+
+    Ok(())
+}
+
+/// Serves `topic` on `partition` like `serve_rpc`, but waits for a permit instead of dropping.
+pub(crate) async fn serve_topic<M, F, Fut>(
+    broker: &Broker,
+    topic: &PartitionTopic<M>,
+    (service, partition): (MultiService, Partition),
+    limit: &Arc<Semaphore>,
+    tasks: &mut JoinSet<(MultiService, Partition)>,
+    handle: F,
+) -> Result<(), BrokerError>
+where
+    M: Message + Send + 'static,
+    F: Fn(M) -> Fut + Clone + Send + 'static,
+    Fut: Future<Output = Result<(), Fail>> + Send + 'static,
+{
+    let route = broker.topic_part(topic, partition.0);
+    let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+    let mut messages = broker.subscribe(&route, delivery).await?;
+    let limit = Arc::clone(limit);
+    tasks.spawn(async move {
+        let mut inflight = JoinSet::new();
+        while let Some(delivered) = messages.next().await {
+            let Ok(permit) = Arc::clone(&limit).acquire_owned().await else {
+                break;
+            };
+
+            let handle = handle.clone();
+            inflight.spawn(async move {
+                if let Err(fail) = handle(delivered.message).await {
+                    warn!("{} message dropped: {}", service.label(), fail.reason);
                 }
                 drop(permit);
             });

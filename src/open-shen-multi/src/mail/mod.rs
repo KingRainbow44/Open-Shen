@@ -1,6 +1,6 @@
 mod bin;
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
 mod global;
 mod mailbox;
 mod retry;
