@@ -2,7 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId, UnixMillis};
 
-use super::{AvatarCore, AvatarDepots, ChooseAvatar, DepotState, ProudSkillId};
+use super::{AvatarCore, AvatarDepots, ChooseAvatar, DepotState, ProudSkillId, TalentId};
 use crate::equip::EquipSlot;
 use crate::proto::{AvatarBin, AvatarCompBin, DepotBin};
 
@@ -166,6 +166,7 @@ fn depot_to_bin(id: SkillDepotId, state: &DepotState) -> DepotBin {
             .iter()
             .map(|(skill, level)| (skill.0, *level))
             .collect(),
+        talents: state.talents.iter().map(|talent| talent.0).collect(),
         inherent_proud: state.inherent_proud.iter().map(|proud| proud.0).collect(),
         ..Default::default()
     }
@@ -178,6 +179,7 @@ fn depot_from_bin(bin: DepotBin) -> (SkillDepotId, DepotState) {
             .into_iter()
             .map(|(skill, level)| (SkillId(skill), level))
             .collect(),
+        talents: bin.talents.into_iter().map(TalentId).collect(),
         inherent_proud: bin.inherent_proud.into_iter().map(ProudSkillId).collect(),
     };
     (SkillDepotId(bin.depot_id), state)
@@ -361,5 +363,30 @@ mod tests {
             );
             assert!(restored.is_err(), "{avatar_id} {depot_id}");
         }
+    }
+
+    #[test]
+    fn unlocked_talents_round_trip_in_their_depot() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let mut saved = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let depot = saved.depots.get_mut(&SkillDepotId(9003)).unwrap();
+        depot.talents.extend([TalentId(901), TalentId(902)]);
+        harness.world.entity_mut(avatar).insert(saved.clone());
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(restored.world.get::<AvatarDepots>(avatar), Some(&saved));
     }
 }

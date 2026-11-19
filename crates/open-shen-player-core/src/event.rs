@@ -1,8 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{AvatarId, Guid, ItemCount, Uid};
+use open_shen_types::{AvatarId, Guid, ItemCount, SkillId, Uid};
 use tracing::error;
 
+use crate::avatar::TalentId;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
 use crate::equip::EquipSlot;
@@ -73,6 +74,15 @@ pub enum PlayerEventKind {
     AvatarPromoted {
         guid: Guid,
         promote_level: u32,
+    },
+    SkillUpgraded {
+        guid: Guid,
+        skill: SkillId,
+        level: u32,
+    },
+    TalentUnlocked {
+        guid: Guid,
+        talent: TalentId,
     },
     /// Once per avatar whose slot changed, both of a swap.
     EquipChanged {

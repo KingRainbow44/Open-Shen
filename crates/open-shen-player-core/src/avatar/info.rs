@@ -80,6 +80,15 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .flat_map(|depot| &depot.inherent_proud)
             .map(|proud| proud.0)
             .collect(),
+        talent_id_list: depot
+            .into_iter()
+            .flat_map(|depot| &depot.talents)
+            .map(|talent| talent.0)
+            .collect(),
+        core_proud_skill_level: depot.map_or(0, |depot| depot.talents.len() as u32),
+        proud_skill_extra_level_map: depots
+            .map(|depots| extra_level_map(world, depots))
+            .unwrap_or_default(),
         equip_guid_list: worn(world, avatar)
             .filter(|item| world.get::<EquipSummary>(*item).is_some())
             .filter_map(|item| world.get::<ObjectGuid>(item))
@@ -102,6 +111,18 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     }
 
     Some(info)
+}
+
+fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
+    let data = &world.resource::<GameData>().0;
+    let tables = data.avatar();
+    match (
+        tables.skill_depots.get(depots.current),
+        depots.current_state(),
+    ) {
+        (Some(row), Some(state)) => super::extra_levels(row, tables, &state.talents),
+        _ => BTreeMap::new(),
+    }
 }
 
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
@@ -146,8 +167,11 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         skill_depot_id: info.skill_depot_id,
         weapon: scene_weapon(world, avatar),
         reliquary_list: worn_relics(world, avatar),
+        talent_id_list: info.talent_id_list,
+        core_proud_skill_level: info.core_proud_skill_level,
         inherent_proud_skill_list: info.inherent_proud_skill_list,
         skill_level_map: info.skill_level_map,
+        proud_skill_extra_level_map: info.proud_skill_extra_level_map,
         wearing_flycloak_id: info.wearing_flycloak_id,
         born_time: info.born_time,
         ..Default::default()

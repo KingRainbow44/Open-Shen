@@ -1,17 +1,389 @@
-//! Skill levels and inherent proud skills per skill depot.
+//! Skill levels, constellations and inherent proud skills per skill depot.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_resources::AvatarTables;
-use open_shen_types::{SkillDepotId, SkillId};
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    ActionReasonType, AvatarSkillChangeNotify, AvatarSkillUpgradeReq, AvatarSkillUpgradeRsp,
+    AvatarUnlockTalentNotify, ProudSkillExtraLevelNotify, Retcode, UnlockAvatarTalentReq,
+    UnlockAvatarTalentRsp,
+};
+use open_shen_resources::{AvatarSkillDepotRow, AvatarTables, TalentMixin, TalentType};
+use open_shen_types::{Guid, ItemCount, SkillDepotId, SkillId};
+
+use super::level::MORA;
+use super::{AvatarCore, AvatarDepots, by_guid, info};
+use crate::basic::open_state::OpenStateId;
+use crate::event::{PlayerEventKind, emit_player};
+use crate::item::{Cost, CostToken, check_cost, pay};
+
+const ACTIVE_SKILL_MAX_LEVEL: &str = "CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL";
+const OPEN_STATE_AVATAR_TALENT: OpenStateId = OpenStateId(4);
+/// `talentIndex` 9 of `AddTalentExtraLevel` names the depot's energy skill.
+const ENERGY_SKILL_INDEX: u32 = 9;
+/// The `talent_type` Grasscutter sends for `AvatarSkill`; 3.4's enum value is not recovered.
+const TALENT_TYPE_AVATAR_SKILL: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProudSkillId(pub u32);
 
+/// An `AvatarTalentExcelConfigData` id: one constellation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TalentId(pub u32);
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DepotState {
     pub skill_levels: BTreeMap<SkillId, u32>,
+    pub talents: BTreeSet<TalentId>,
     pub inherent_proud: BTreeSet<ProudSkillId>,
+}
+
+/// Built only by `check_skill_upgrade`.
+#[derive(Debug)]
+pub struct SkillPlan {
+    avatar: Entity,
+    skill: SkillId,
+    cost: CostToken,
+}
+
+/// Built only by `check_unlock_talent`.
+#[derive(Debug)]
+pub struct TalentPlan {
+    avatar: Entity,
+    talent: TalentId,
+    cost: CostToken,
+}
+
+/// Official `SkillComp::upgradeAvatarSkill`, its checks before the payment.
+pub fn check_skill_upgrade(
+    world: &World,
+    player: Entity,
+    guid: Guid,
+    skill: SkillId,
+    old_level: u32,
+) -> Result<SkillPlan, Retcode> {
+    let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
+    let (Some(core), Some(depot)) = (
+        world.get::<AvatarCore>(avatar),
+        world
+            .get::<AvatarDepots>(avatar)
+            .and_then(AvatarDepots::current_state),
+    ) else {
+        return Err(Retcode::FAIL);
+    };
+    let level = *depot.skill_levels.get(&skill).ok_or(Retcode::FAIL)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let group = tables
+        .skills
+        .get(skill)
+        .ok_or(Retcode::FAIL)?
+        .proud_skill_group_id;
+    if level != old_level {
+        return Err(Retcode::FAIL);
+    }
+    if level >= active_skill_max_level(world) {
+        return Err(Retcode::PROUD_SKILL_MAX_LEVEL);
+    }
+
+    let next = tables
+        .proud_skills
+        .iter()
+        .find(|row| row.proud_skill_group_id == group && row.level == level + 1)
+        .ok_or(Retcode::FAIL)?;
+    if core.promote_level < next.break_level {
+        return Err(Retcode::AVATAR_BREAK_LEVEL_LESS_THAN);
+    }
+    let mut cost = Vec::new();
+    if next.coin_cost > 0 {
+        cost.push(ItemCount {
+            item: MORA,
+            count: next.coin_cost,
+        });
+    }
+    cost.extend(next.cost_items.iter().copied());
+    let cost = check_cost(world, player, &Cost(cost), ActionReasonType::UPGRADE_SKILL)?;
+
+    Ok(SkillPlan {
+        avatar,
+        skill,
+        cost,
+    })
+}
+
+/// `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL`; 0 without the row, so nothing upgrades.
+fn active_skill_max_level(world: &World) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    data.item()
+        .const_values
+        .get(ACTIVE_SKILL_MAX_LEVEL)
+        .and_then(|values| values.first())
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
+/// Pays, raises the level and sends `AvatarSkillChangeNotify`; the new level.
+pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
+    let SkillPlan {
+        avatar,
+        skill,
+        cost,
+    } = plan;
+    pay(world, cost);
+
+    let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
+        return 0;
+    };
+    let current = depots.current;
+    let Some(level) = depots
+        .depots
+        .get_mut(&current)
+        .and_then(|state| state.skill_levels.get_mut(&skill))
+    else {
+        return 0;
+    };
+    let old_level = *level;
+    *level += 1;
+    let new_level = *level;
+    world.entity_mut(avatar).insert(depots);
+    info::write_scene_info(world, avatar);
+
+    let (Some((player, uid)), Some(guid)) = (
+        owner_of(world, avatar),
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+    ) else {
+        return new_level;
+    };
+    let notify = AvatarSkillChangeNotify {
+        avatar_guid: guid.0,
+        entity_id: info::entity_id(world, avatar),
+        skill_depot_id: current.0,
+        avatar_skill_id: skill.0,
+        old_level,
+        cur_level: new_level,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+    let kind = PlayerEventKind::SkillUpgraded {
+        guid,
+        skill,
+        level: new_level,
+    };
+    emit_player(world, player, kind);
+
+    new_level
+}
+
+/// Official `TalentComp::unlockTalent`, its checks before the payment.
+pub fn check_unlock_talent(
+    world: &World,
+    player: Entity,
+    guid: Guid,
+    talent: TalentId,
+) -> Result<TalentPlan, Retcode> {
+    if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_TALENT) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+    let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
+    let depots = world.get::<AvatarDepots>(avatar).ok_or(Retcode::FAIL)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let row = tables.talents.get(talent.0).ok_or(Retcode::FAIL)?;
+    let in_depot = tables
+        .skill_depots
+        .get(depots.current)
+        .is_some_and(|depot| talent.0 != 0 && depot.talents.contains(&talent.0));
+    if !in_depot {
+        return Err(Retcode::FAIL);
+    }
+
+    let state = depots.current_state().ok_or(Retcode::FAIL)?;
+    if state.talents.contains(&talent) {
+        return Err(Retcode::TALENT_ALREAY_UNLOCKED);
+    }
+    if row.prev_talent != 0 && !state.talents.contains(&TalentId(row.prev_talent)) {
+        return Err(Retcode::PREV_TALENT_NOT_UNLOCKED);
+    }
+    let cost = Cost(vec![ItemCount {
+        item: row.main_cost_item_id,
+        count: row.main_cost_item_count,
+    }]);
+    let cost = check_cost(world, player, &cost, ActionReasonType::UNLOCK_TALENT)?;
+
+    Ok(TalentPlan {
+        avatar,
+        talent,
+        cost,
+    })
+}
+
+/// Pays, unlocks, then sends `AvatarUnlockTalentNotify` and each changed extra level.
+pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
+    let TalentPlan {
+        avatar,
+        talent,
+        cost,
+    } = plan;
+    pay(world, cost);
+
+    let Some(mut depots) = world.get::<AvatarDepots>(avatar).cloned() else {
+        return;
+    };
+    let current = depots.current;
+    let state = depots.depots.entry(current).or_default();
+    let before = state.talents.clone();
+    state.talents.insert(talent);
+    let after = state.talents.clone();
+    world.entity_mut(avatar).insert(depots);
+    info::write_scene_info(world, avatar);
+
+    let (Some((player, _)), Some(guid)) = (
+        owner_of(world, avatar),
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+    ) else {
+        return;
+    };
+    let entity_id = info::entity_id(world, avatar);
+    let notify = AvatarUnlockTalentNotify {
+        avatar_guid: guid.0,
+        entity_id,
+        skill_depot_id: current.0,
+        talent_id: talent.0,
+        ..Default::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    send_changed_extra_levels(world, guid, current, &before, &after);
+    emit_player(
+        world,
+        player,
+        PlayerEventKind::TalentUnlocked { guid, talent },
+    );
+}
+
+/// Official `BaseTalent::changeExtraLevel`: one notify per skill whose total moved.
+fn send_changed_extra_levels(
+    world: &mut World,
+    guid: Guid,
+    depot: SkillDepotId,
+    before: &BTreeSet<TalentId>,
+    after: &BTreeSet<TalentId>,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let Some(row) = tables.skill_depots.get(depot) else {
+        return;
+    };
+    let old = extra_by_index(tables, before);
+    for (index, extra_level) in extra_by_index(tables, after) {
+        if old.get(&index) == Some(&extra_level) || skill_at(row, index).is_none() {
+            continue;
+        }
+        let notify = ProudSkillExtraLevelNotify {
+            avatar_guid: guid.0,
+            talent_type: TALENT_TYPE_AVATAR_SKILL,
+            talent_index: index,
+            extra_level,
+            ..Default::default()
+        };
+        send(world, Recipient::World { except: None }, notify);
+    }
+}
+
+/// `AddTalentExtraLevel` totals by `talentIndex`, `AvatarSkill` entries only.
+fn extra_by_index(tables: &AvatarTables, talents: &BTreeSet<TalentId>) -> BTreeMap<u32, u32> {
+    let mut extra = BTreeMap::new();
+    let configs = talents
+        .iter()
+        .filter_map(|talent| tables.talents.get(talent.0))
+        .flat_map(|row| tables.open_configs.get(&row.open_config));
+    for mixin in configs {
+        if let TalentMixin::AddTalentExtraLevel {
+            talent_type: TalentType::AvatarSkill,
+            talent_index,
+            extra_level,
+        } = mixin
+        {
+            *extra.entry(*talent_index).or_default() += extra_level;
+        }
+    }
+    extra
+}
+
+/// `skills[index - 1]`, or the energy skill for index 9; `None` for an empty slot.
+fn skill_at(depot: &AvatarSkillDepotRow, index: u32) -> Option<SkillId> {
+    let skill = if index == ENERGY_SKILL_INDEX {
+        depot.energy_skill
+    } else {
+        *depot.skills.get(index.checked_sub(1)? as usize)?
+    };
+    (skill.0 != 0).then_some(skill)
+}
+
+/// `proud_skill_extra_level_map`: proud skill group to the bonus of `talents`, uncapped.
+pub fn extra_levels(
+    depot: &AvatarSkillDepotRow,
+    tables: &AvatarTables,
+    talents: &BTreeSet<TalentId>,
+) -> BTreeMap<u32, u32> {
+    let mut groups = BTreeMap::new();
+    for (index, extra_level) in extra_by_index(tables, talents) {
+        let group = skill_at(depot, index)
+            .and_then(|skill| tables.skills.get(skill))
+            .map_or(0, |row| row.proud_skill_group_id);
+        if group != 0 && extra_level != 0 {
+            *groups.entry(group).or_default() += extra_level;
+        }
+    }
+    groups
+}
+
+pub(crate) fn on_avatar_skill_upgrade(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarSkillUpgradeReq,
+) -> AvatarSkillUpgradeRsp {
+    let guid = Guid(req.avatar_guid);
+    let skill = SkillId(req.avatar_skill_id);
+    let mut rsp = AvatarSkillUpgradeRsp {
+        avatar_guid: req.avatar_guid,
+        avatar_skill_id: req.avatar_skill_id,
+        old_level: req.old_level,
+        cur_level: req.old_level,
+        ..Default::default()
+    };
+    if by_guid(world, ctx.player, guid).is_none() {
+        rsp.retcode = Retcode::CAN_NOT_FIND_AVATAR.0;
+        return rsp;
+    }
+
+    match check_skill_upgrade(world, ctx.player, guid, skill, req.old_level) {
+        Ok(plan) => rsp.cur_level = upgrade_skill(world, plan),
+        Err(retcode) => rsp.retcode = retcode.0,
+    }
+    rsp
+}
+
+pub(crate) fn on_unlock_avatar_talent(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: UnlockAvatarTalentReq,
+) -> UnlockAvatarTalentRsp {
+    let guid = Guid(req.avatar_guid);
+    let mut rsp = UnlockAvatarTalentRsp {
+        avatar_guid: req.avatar_guid,
+        talent_id: req.talent_id,
+        ..Default::default()
+    };
+    if by_guid(world, ctx.player, guid).is_none() {
+        rsp.retcode = Retcode::CAN_NOT_FIND_AVATAR.0;
+        return rsp;
+    }
+
+    match check_unlock_talent(world, ctx.player, guid, TalentId(req.talent_id)) {
+        Ok(plan) => unlock_talent(world, plan),
+        Err(retcode) => rsp.retcode = retcode.0,
+    }
+    rsp
 }
 
 /// Official `checkOpenSkillDepot` and `checkActiveProudSkill`: adds what is missing.
@@ -177,5 +549,269 @@ mod tests {
         let mut state = DepotState::default();
         open_depot(&tables(), SkillDepotId(9), 6, &mut state);
         assert_eq!(state, DepotState::default());
+    }
+
+    mod with_harness {
+        use open_shen_proto::MessageKind;
+        use open_shen_types::ItemId;
+
+        use super::super::*;
+        use crate::avatar::{AddNotify, ObtainOutcome, avatar_info, by_id, obtain};
+        use crate::basic::testing::{CONSTELLATION, GEM, Harness, OTHER_AVATAR, TALENTS};
+        use crate::item::{count, grant};
+
+        const ATTACK: SkillId = SkillId(90031);
+        const SECOND: SkillId = SkillId(90032);
+
+        fn with_avatar() -> (Harness, Entity, Guid) {
+            let mut harness = Harness::spawned();
+            let player = harness.player;
+            let reason = ActionReasonType::ADD_AVATAR;
+            let outcome = obtain(
+                &mut harness.world,
+                player,
+                OTHER_AVATAR,
+                reason,
+                AddNotify::Skip,
+            );
+            let ObtainOutcome::Created { guid } = outcome else {
+                panic!("no avatar: {outcome:?}");
+            };
+            harness.settle();
+            harness.sent();
+            let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+            (harness, avatar, guid)
+        }
+
+        fn fund(harness: &mut Harness, items: &[(ItemId, u32)]) {
+            let items: Vec<_> = items
+                .iter()
+                .map(|&(item, count)| ItemCount { item, count })
+                .collect();
+            let player = harness.player;
+            grant(
+                &mut harness.world,
+                player,
+                &items,
+                ActionReasonType::GM.into(),
+            );
+            harness.settle();
+            harness.sent();
+        }
+
+        fn set_level(harness: &mut Harness, avatar: Entity, skill: SkillId, level: u32) {
+            let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+            let current = depots.current;
+            let state = depots.depots.get_mut(&current).unwrap();
+            state.skill_levels.insert(skill, level);
+            harness.world.entity_mut(avatar).insert(depots);
+        }
+
+        fn level_of(harness: &Harness, avatar: Entity, skill: SkillId) -> u32 {
+            let depots = harness.world.get::<AvatarDepots>(avatar).unwrap();
+            depots.current_state().unwrap().skill_levels[&skill]
+        }
+
+        fn unlock(harness: &mut Harness, guid: Guid, talent: u32) -> Result<(), Retcode> {
+            let player = harness.player;
+            let plan = check_unlock_talent(&harness.world, player, guid, TalentId(talent))?;
+            unlock_talent(&mut harness.world, plan);
+            Ok(())
+        }
+
+        #[test]
+        fn a_skill_upgrade_charges_the_next_proud_skill_row() {
+            let (mut harness, avatar, guid) = with_avatar();
+            fund(&mut harness, &[(GEM, 2), (MORA, 200)]);
+            let player = harness.player;
+
+            let plan = check_skill_upgrade(&harness.world, player, guid, ATTACK, 1).unwrap();
+            assert_eq!(upgrade_skill(&mut harness.world, plan), 2);
+
+            assert_eq!(level_of(&harness, avatar, ATTACK), 2);
+            assert_eq!(count(&harness.world, player, GEM), 1);
+            assert_eq!(count(&harness.world, player, MORA), 75);
+            let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+            assert_eq!(scene.skill_level_map[&ATTACK.0], 2);
+            let sent = harness.sent();
+            let change = sent
+                .iter()
+                .find_map(|packet| AvatarSkillChangeNotify::try_from(packet.clone()).ok())
+                .unwrap();
+            assert_eq!(change.avatar_guid, guid.0);
+            assert_eq!(change.skill_depot_id, 9003);
+            assert_eq!(change.avatar_skill_id, ATTACK.0);
+            assert_eq!((change.old_level, change.cur_level), (1, 2));
+            harness.settle();
+            let upgraded = PlayerEventKind::SkillUpgraded {
+                guid,
+                skill: ATTACK,
+                level: 2,
+            };
+            assert!(harness.events().contains(&upgraded));
+        }
+
+        #[test]
+        fn a_skill_needs_the_break_level_of_its_row() {
+            let (mut harness, avatar, guid) = with_avatar();
+            fund(&mut harness, &[(MORA, 200)]);
+            set_level(&mut harness, avatar, ATTACK, 2);
+            let player = harness.player;
+
+            let refused = check_skill_upgrade(&harness.world, player, guid, ATTACK, 2);
+            assert_eq!(refused.unwrap_err(), Retcode::AVATAR_BREAK_LEVEL_LESS_THAN);
+        }
+
+        #[test]
+        fn a_wrong_level_a_sub_skill_or_a_missing_next_row_fails() {
+            let (mut harness, _, guid) = with_avatar();
+            fund(&mut harness, &[(GEM, 2), (MORA, 200)]);
+            let player = harness.player;
+            let world = &harness.world;
+
+            let stale = check_skill_upgrade(world, player, guid, ATTACK, 2);
+            assert_eq!(stale.unwrap_err(), Retcode::FAIL);
+            let sub = check_skill_upgrade(world, player, guid, SkillId(90034), 1);
+            assert_eq!(sub.unwrap_err(), Retcode::FAIL);
+            let no_row = check_skill_upgrade(world, player, guid, SECOND, 1);
+            assert_eq!(no_row.unwrap_err(), Retcode::FAIL);
+        }
+
+        #[test]
+        fn a_skill_at_the_active_max_level_is_proud_skill_max_level() {
+            let (mut harness, avatar, guid) = with_avatar();
+            set_level(&mut harness, avatar, ATTACK, 10);
+            let player = harness.player;
+
+            let capped = check_skill_upgrade(&harness.world, player, guid, ATTACK, 10);
+            assert_eq!(capped.unwrap_err(), Retcode::PROUD_SKILL_MAX_LEVEL);
+        }
+
+        #[test]
+        fn a_skill_short_of_its_cost_is_refused_and_pays_nothing() {
+            let (mut harness, avatar, guid) = with_avatar();
+            fund(&mut harness, &[(MORA, 200)]);
+            let player = harness.player;
+
+            let short = check_skill_upgrade(&harness.world, player, guid, ATTACK, 1);
+            assert_eq!(short.unwrap_err(), Retcode::ITEM_COUNT_NOT_ENOUGH);
+            assert_eq!(count(&harness.world, player, MORA), 200);
+            assert_eq!(level_of(&harness, avatar, ATTACK), 1);
+        }
+
+        #[test]
+        fn the_skill_handler_echoes_the_request_and_reports_the_new_level() {
+            let (mut harness, _, guid) = with_avatar();
+            fund(&mut harness, &[(GEM, 1), (MORA, 125)]);
+            let ctx = harness.ctx();
+            let req = |avatar_guid| AvatarSkillUpgradeReq {
+                avatar_guid,
+                avatar_skill_id: ATTACK.0,
+                old_level: 1,
+                ..Default::default()
+            };
+
+            let missing = on_avatar_skill_upgrade(&mut harness.world, &ctx, req(guid.0 + 99));
+            assert_eq!(missing.retcode, Retcode::CAN_NOT_FIND_AVATAR.0);
+            assert_eq!((missing.old_level, missing.cur_level), (1, 1));
+            let done = on_avatar_skill_upgrade(&mut harness.world, &ctx, req(guid.0));
+            assert_eq!(done.retcode, Retcode::SUCC.0);
+            assert_eq!(done.avatar_guid, guid.0);
+            assert_eq!(done.avatar_skill_id, ATTACK.0);
+            assert_eq!((done.old_level, done.cur_level), (1, 2));
+        }
+
+        #[test]
+        fn talents_unlock_only_after_their_previous_one() {
+            let (mut harness, _, guid) = with_avatar();
+            fund(&mut harness, &[(CONSTELLATION, 1)]);
+
+            let skipped = unlock(&mut harness, guid, TALENTS[1]);
+            assert_eq!(skipped.unwrap_err(), Retcode::PREV_TALENT_NOT_UNLOCKED);
+            assert_eq!(unlock(&mut harness, guid, 999).unwrap_err(), Retcode::FAIL);
+            unlock(&mut harness, guid, TALENTS[0]).unwrap();
+            let again = unlock(&mut harness, guid, TALENTS[0]);
+            assert_eq!(again.unwrap_err(), Retcode::TALENT_ALREAY_UNLOCKED);
+            let short = unlock(&mut harness, guid, TALENTS[1]);
+            assert_eq!(short.unwrap_err(), Retcode::ITEM_COUNT_NOT_ENOUGH);
+        }
+
+        #[test]
+        fn unlocking_a_talent_pays_its_item_and_tells_the_world() {
+            let (mut harness, avatar, guid) = with_avatar();
+            fund(&mut harness, &[(CONSTELLATION, 1)]);
+
+            unlock(&mut harness, guid, TALENTS[0]).unwrap();
+
+            let player = harness.player;
+            assert_eq!(count(&harness.world, player, CONSTELLATION), 0);
+            let outbound = harness.world.resource_mut::<Outbox>().take();
+            let kinds: Vec<_> = outbound.iter().map(|out| out.packet.kind()).collect();
+            assert_eq!(kinds.last(), Some(&MessageKind::AvatarUnlockTalentNotify));
+            let notify = outbound.last().unwrap();
+            assert_eq!(notify.to, Recipient::World { except: None });
+            let unlocked = AvatarUnlockTalentNotify::try_from(notify.packet.clone()).unwrap();
+            assert_eq!(unlocked.avatar_guid, guid.0);
+            assert_eq!(unlocked.talent_id, TALENTS[0]);
+            assert_eq!(unlocked.skill_depot_id, 9003);
+            let info = avatar_info(&harness.world, avatar).unwrap();
+            assert_eq!(info.talent_id_list, [TALENTS[0]]);
+            assert_eq!(info.core_proud_skill_level, 1);
+            let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+            assert_eq!(scene.talent_id_list, [TALENTS[0]]);
+            harness.settle();
+            let event = PlayerEventKind::TalentUnlocked {
+                guid,
+                talent: TalentId(TALENTS[0]),
+            };
+            assert!(harness.events().contains(&event));
+        }
+
+        #[test]
+        fn the_second_constellation_adds_three_levels_to_its_skill_group() {
+            let (mut harness, avatar, guid) = with_avatar();
+            fund(&mut harness, &[(CONSTELLATION, 2)]);
+            unlock(&mut harness, guid, TALENTS[0]).unwrap();
+            harness.sent();
+
+            unlock(&mut harness, guid, TALENTS[1]).unwrap();
+
+            let sent = harness.sent();
+            let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+            let tail = &kinds[kinds.len() - 2..];
+            assert_eq!(
+                tail,
+                [
+                    MessageKind::AvatarUnlockTalentNotify,
+                    MessageKind::ProudSkillExtraLevelNotify
+                ]
+            );
+            let extra = ProudSkillExtraLevelNotify::try_from(sent.last().unwrap().clone()).unwrap();
+            assert_eq!(extra.avatar_guid, guid.0);
+            assert_eq!((extra.talent_index, extra.extra_level), (2, 3));
+            let info = avatar_info(&harness.world, avatar).unwrap();
+            let map: Vec<_> = info.proud_skill_extra_level_map.into_iter().collect();
+            assert_eq!(map, [(9302, 3)]);
+            let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+            assert_eq!(scene.proud_skill_extra_level_map[&9302], 3);
+        }
+
+        #[test]
+        fn extra_level_index_9_targets_the_energy_skill() {
+            let harness = Harness::spawned();
+            let data = harness.world.resource::<GameData>().0.clone();
+            let tables = data.avatar();
+            let depot = tables.skill_depots.get(SkillDepotId(9003)).unwrap();
+            let all: BTreeSet<_> = TALENTS.into_iter().map(TalentId).collect();
+
+            let extra = extra_levels(depot, tables, &all);
+
+            assert_eq!(
+                extra.into_iter().collect::<Vec<_>>(),
+                [(9039, 3), (9302, 3)]
+            );
+            let none = extra_levels(depot, tables, &BTreeSet::new());
+            assert!(none.is_empty());
+        }
     }
 }

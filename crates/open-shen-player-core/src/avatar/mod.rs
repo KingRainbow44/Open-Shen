@@ -22,7 +22,10 @@ pub use level::{
 };
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
 pub use persist::AVATARS;
-pub use skill::{DepotState, ProudSkillId};
+pub use skill::{
+    DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
+    check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
+};
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(500);
@@ -89,6 +92,8 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
+    registrar.on_request(skill::on_avatar_skill_upgrade);
+    registrar.on_request(skill::on_unlock_avatar_talent);
 }
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.

@@ -82,7 +82,8 @@ message AvatarBin {
 message DepotBin {
   uint32 depot_id = 1;
   map<uint32, uint32> skill_levels = 2;
-  // 3 is kept for the unlocked talents.
+  // Unlocked constellations, `AvatarTalentExcelConfigData` ids.
+  repeated uint32 talents = 3;
   repeated uint32 inherent_proud = 4;
 }
 
