@@ -150,6 +150,36 @@ fn ping() -> PingReq {
 }
 
 #[test]
+fn runtime_loader_refuses_a_directory_with_no_proto_files() {
+    let _turn = turn();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("empty");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("temp dir is writable");
+    let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
+        panic!("an empty directory loads");
+    };
+    assert!(!errors.is_empty());
+    assert_eq!(
+        encode(Version::V99, ping()),
+        (CmdId(101), vec![0x20, 0x96, 0x01])
+    );
+}
+
+#[test]
+fn runtime_loader_refuses_a_schema_that_leaves_a_first_packet_without_a_cmd_id() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "no-first-packet", |text| {
+        text.replace("  option (open_shen.cmd_id) = 101;\n", "")
+    });
+    let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
+        panic!("a schema without PingReq's cmd id loads");
+    };
+    let kinds: Vec<DiagnosticKind> = errors.iter().map(|error| error.kind).collect();
+    assert_eq!(kinds, [DiagnosticKind::Manifest], "{errors:?}");
+    assert_eq!(encode(Version::V99, ping()).0, CmdId(101));
+}
+
+#[test]
 fn installed_schema_keeps_compiled_numbers_for_a_command_it_omits() {
     let _turn = turn();
     let dir = edited_copy("v99", "omitted", |text| {

@@ -14,7 +14,7 @@ use protox::prost_reflect::{self, DescriptorPool, Kind};
 
 use crate::CompileError;
 use crate::correlate::{self, BaseView, Leaf, Pairing, Shape, ViewField, ViewMessage, ViewPayload};
-use crate::diag::{Diagnostic, Diagnostics, Scope, Severity};
+use crate::diag::{Diagnostic, DiagnosticKind, Diagnostics, Scope, Severity};
 use crate::ir::{MessageId, Scalar, dotted_name};
 use crate::load::{self, SourceFile};
 use crate::names::{enum_constant, strip_marker};
@@ -72,7 +72,17 @@ pub fn load_version_schema(
         })
         .collect();
     let mut diags = Diagnostics::new(Scope::Version(version.to_owned()));
-    let loaded = load(base, compiled, &shared, &version_files, &mut diags);
+    let loaded = if version_files.is_empty() {
+        let text = format!("{version}: no .proto files in the directory");
+        diags.error(
+            DiagnosticKind::Manifest,
+            &version_dir.display().to_string(),
+            text,
+        );
+        None
+    } else {
+        load(base, compiled, &shared, &version_files, &mut diags)
+    };
     let (errors, warnings): (Vec<Diagnostic>, Vec<Diagnostic>) = diags
         .list
         .into_iter()
@@ -105,6 +115,7 @@ fn load(
     let view = view_of_set(base, &shared_names);
     let names: HashSet<String> = version_files.iter().map(|file| file.name.clone()).collect();
     let pairing = correlate::correlate(&view, &pool, &names, diags);
+    check_first_packets(base, compiled, &pairing, diags);
     let unpaired_fields = pairing.numbering.unpaired_fields;
     let files = Files {
         version: names,
@@ -114,6 +125,25 @@ fn load(
         loaded_schema(base, compiled.set, &view, &pairing, &pool, &files),
         unpaired_fields,
     ))
+}
+
+/// A first packet the load gives no cmd id could never select the version.
+fn check_first_packets(
+    base: &DescriptorSet,
+    compiled: &CompiledVersion<'_>,
+    pairing: &Pairing,
+    diags: &mut Diagnostics,
+) {
+    for &name in compiled.first_packets {
+        let index = base
+            .messages
+            .iter()
+            .position(|message| message.name == name);
+        if !index.is_some_and(|index| pairing.numbering.cmd_ids.contains_key(&MessageId(index))) {
+            let text = format!("{}: first packet {name} has no cmd id", compiled.name);
+            diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
+        }
+    }
 }
 
 /// File names of the version directory and of the shared base files it may import.
