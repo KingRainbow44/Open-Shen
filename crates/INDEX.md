@@ -41,7 +41,7 @@ in `src/`.
 - `open-shen-types/`: Ids, values and enums every crate shares: id newtypes, entity id, math,
   retcodes, session values, permission sets.
 - `open-shen-world-gadget/`: Gadgets: spawning from group members, states, interact checks,
-  chests, gather points with respawn, worktops, the gadget save part.
+  chests, world drops and pickup, gather points with respawn, worktops, the gadget save part.
 - `open-shen-world-group/`: Groups: block save units, load and unload around anchors, suites,
   triggers on the world `Vm`, variables, timers, tides, regions, group saves.
 - `open-shen-world-scene/`: World state and scenes: entity ids, spawn and despawn, sight and

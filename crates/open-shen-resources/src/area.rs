@@ -34,6 +34,7 @@ use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::chest_drop::ChestDrops;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
+use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
@@ -137,6 +138,7 @@ const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
+const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 
@@ -429,8 +431,11 @@ impl ItemTables {
                 load.errors.push(error);
                 ConstValues::default()
             });
-        let materials: Vec<MaterialRow> = load.rows(MATERIAL_EXCEL);
+        let mut materials: Vec<MaterialRow> = load.rows(MATERIAL_EXCEL);
         warn_unknown(MATERIAL_EXCEL, &materials, MATERIAL_UNKNOWN);
+        let marked = read_rows(pack, DROP_MATERIAL_OVERLAY, Presence::Optional)
+            .and_then(|rows| mark_auto_enter_bag(DROP_MATERIAL_OVERLAY, &mut materials, rows));
+        load.errors.extend(marked.err());
         let mut main_props: Vec<ReliquaryMainPropRow> = load.rows(RELIQUARY_MAIN_PROP_EXCEL);
         warn_unknown(RELIQUARY_MAIN_PROP_EXCEL, &main_props, MAIN_PROP_UNKNOWN);
         let weighed =

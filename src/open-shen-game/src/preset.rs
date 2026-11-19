@@ -14,6 +14,7 @@ use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
+use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
@@ -40,6 +41,7 @@ pub struct WorldPreset {
     callout: AuditCallout,
     groups: GroupLoadConfig,
     gather: GatherConfig,
+    drop: DropConfig,
     interact_log: InteractLogLimit,
     /// `None` only in tests; a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
@@ -83,6 +85,9 @@ impl WorldPreset {
                 respawn_after: Duration::from_millis(game.world.gather.respawn_after_ms),
                 check_every: Duration::from_millis(game.world.gather.check_every_ms),
             },
+            drop: DropConfig {
+                max_split_count: game.world.drop.max_split_count,
+            },
             interact_log: InteractLogLimit {
                 interval: Duration::from_millis(game.world.interact_log.interval_ms),
                 limit: game.world.interact_log.limit,
@@ -110,6 +115,7 @@ impl WorldPreset {
         world.insert_resource(self.callout.clone());
         world.insert_resource(self.groups);
         world.insert_resource(self.gather);
+        world.insert_resource(self.drop);
         world.insert_resource(self.interact_log);
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
@@ -427,10 +433,11 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_world_carries_the_group_gather_and_interact_log_sections() {
+    fn a_preset_world_carries_the_group_gather_drop_and_interact_log_sections() {
         let game = sections(
             "[groups]\nunload_delay_ms = 5000\nhalf_remote_level = \"VISION_LEVEL_LITTLE_REMOTE\"\n\
              [world.gather]\nrespawn_after_ms = 1000\n\
+             [world.drop]\nmax_split_count = 4\n\
              [world.interact_log]\ninterval_ms = 2000\nlimit = 3\n",
         );
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
@@ -441,6 +448,8 @@ mod tests {
         let gather = resource::<GatherConfig>(&preset);
         assert_eq!(gather.respawn_after, Duration::from_secs(1));
         assert_eq!(gather.check_every, Duration::from_secs(60));
+        let drop = resource::<DropConfig>(&preset);
+        assert_eq!(drop.max_split_count, 4);
         let log = resource::<InteractLogLimit>(&preset);
         assert_eq!(
             (log.interval, log.limit, log.min_count),

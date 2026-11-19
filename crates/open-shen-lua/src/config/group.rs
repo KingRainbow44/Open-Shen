@@ -72,6 +72,8 @@ pub struct GadgetScript {
     pub is_oneoff: bool, // Lua key `isOneoff`
     pub persistent: bool,
     pub showcutscene: bool,
+    /// Official `is_auto_pick`: a chest's whole roll goes to the bag when it fits.
+    pub autopick: bool,
     pub is_use_point_array: bool,
     pub mark_flag: Option<u32>,
     pub vision_level: Option<u32>,
@@ -306,6 +308,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_oneoff: reader.flag("isOneoff")?,
         persistent: reader.flag("persistent")?,
         showcutscene: reader.flag("showcutscene")?,
+        autopick: reader.flag("autopick")?,
         is_use_point_array: reader.flag("is_use_point_array")?,
         mark_flag: reader.opt("mark_flag")?,
         vision_level: vision_level(reader)?,
@@ -476,7 +479,7 @@ npcs = {
 }
 gadgets = {
 	{ config_id = 4001, gadget_id = 70710006, pos = { x = 1949.434, y = 208.261, z = -1524.373 }, rot = { x = 0.000, y = 258.824, z = 0.000 }, level = 1, persistent = true, area_id = 1 },
-	{ config_id = 4004, gadget_id = 70211131, pos = { x = 1943.072, y = 206.447, z = -1526.152 }, rot = { x = 0.000, y = 267.569, z = 0.000 }, level = 1, drop_tag = "解谜超级蒙德", state = GadgetState.ChestLocked, showcutscene = true, isOneoff = true, persistent = true, explore = { name = "chest", exp = 1 }, area_id = 1 }
+	{ config_id = 4004, gadget_id = 70211131, pos = { x = 1943.072, y = 206.447, z = -1526.152 }, rot = { x = 0.000, y = 267.569, z = 0.000 }, level = 1, drop_tag = "解谜超级蒙德", state = GadgetState.ChestLocked, showcutscene = true, isOneoff = true, persistent = true, explore = { name = "chest", exp = 1 }, area_id = 1, autopick = true }
 }
 regions = {
 	{ config_id = 4007, shape = RegionShape.SPHERE, radius = 10, pos = { x = 1988.595, y = 221.444, z = -1564.204 }, area_id = 1 }
@@ -533,6 +536,7 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
         assert_eq!(chest.state, Some(101));
         assert_eq!(chest.drop_tag.as_deref(), Some("解谜超级蒙德"));
         assert!(chest.showcutscene && chest.is_oneoff && chest.persistent);
+        assert!(chest.autopick && !group.gadgets[0].autopick);
         assert_eq!(
             chest.explore,
             Some(Explore {

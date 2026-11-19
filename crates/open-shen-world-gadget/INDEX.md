@@ -1,9 +1,9 @@
 # Index of `open-shen-world-gadget/`
 
 Gadgets, monsters and NPCs for one world task (plans 048 and 049, M2): spawning from group
-members, gadget states and interactability, the interact check and apply halves, chests, gather
-points with respawn, worktops, the group save part, monster weapons and the monster death
-pipeline.
+members, gadget states and interactability, the interact check and apply halves, chests, world
+drops (trifles) and their pickup, gather points with respawn, worktops, the group save part,
+monster weapons and the monster death pipeline.
 
 ## Notes
 
@@ -13,18 +13,19 @@ pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
-- `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check (boss and blossom chests
-  refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
+- `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
+  `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
-    `解谜低级蒙德`); it plays the open animation, fades, and its items reach the bag.
+    `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
-    gadget 70210101); its items reach the bag.
+    gadget 70210101); its loot falls beside it and can be picked into the bag.
   - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
-    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal is in
-    the bag.
+    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal reaches
+    the bag (straight in on a pack carrying `Server/DropMaterial.json`, else picked from the
+    ground).
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
   - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
@@ -83,12 +84,14 @@ pipeline.
   - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
     `point_type` 4001001); it vanishes and item 107001 is in the bag.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
-  `InteractLogRecord`, the visibility and distance checks, `record_distance`, `flush_logs`.
+  `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
+  trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
   - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
   `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
-  a gadget env animal to `env_animal.rs`.
+  a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
+  distance check.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order without combat and
@@ -123,6 +126,22 @@ pipeline.
 - `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
   the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
+- `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
+  `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
+  `drop_origin` (a monster gives `MONSTER_DIE` until 042's life state), `spawn_world_drops`
+  (owner-only, official scatter ring, the item's or the default material gadget, `trifle_gadget`
+  content), pickup and the 600 s expiry, both dead then `VISION_DIE`.
+  - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora
+    fall around it, only adventure and character exp reach the bag at once, and walking to each
+    drop picks it into the bag.
+  - [ ] **In-game:** on a pack carrying `Server/DropMaterial.json`, open a Mondstadt chest that
+    drops Anemo Sigils (221001); the sigils go straight to the bag while the rest falls.
+  - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
+    `max_split_count`, plus one piece holding the rest.
+  - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
+  - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
+    particle lies on the ground and touching it removes it (no energy until 042).
+  - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - `src/worktop.rs`: `Worktop`, `set_options`, `del_option`, the `SelectWorktopOptionReq` handler
   and `WorktopSelected`. Options start empty until 019 parses the script's `worktop_config`.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect

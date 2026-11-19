@@ -472,7 +472,7 @@ Initial tables:
 | `ChestDrop` | `dropTag`, `minLevel` | AstaPS `data/ChestDrop.json` (fan-made; `index` written as `dropTag`, its `type` label left out) | seeded | 017 Drop area, 048, M2 |
 | `DropTable` | `id` | AstaPS-Resource `Server/DropTableExcelConfigData.json` (fan-made), 50 of its empty rows filled from AstaPS's drop snapshot | seeded | 017 Drop area, M2 |
 | `DropSubTable` | `id` | AstaPS-Resource `Server/DropSubTableExcelConfigData.json` | seeded | 017 Drop area, M2 |
-| `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` | seed available; read only for `autoPick`, the stand-in for the hidden `autoEnterBag` until the name map locates it | 048, M3 |
+| `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
 | `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
 | `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |

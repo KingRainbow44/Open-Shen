@@ -14,6 +14,8 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::{debug, warn};
 
+use crate::trifle::Trifle;
+
 const LOG_DISTANCE: &str = "CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE";
 const CHECK_DISTANCE: &str = "CONST_VALUE_DISTANCE_CHECK";
 
@@ -202,6 +204,10 @@ pub fn record_distance(world: &mut World, player: Entity, gadget_entity_id: Enti
     else {
         return;
     };
+    // Official logs nothing for `INTERACT_TYPE_PICK_ITEM`, as it checks no distance.
+    if world.get::<Trifle>(gadget).is_some() {
+        return;
+    }
     let Some(distance_m) = distance_to(world, player, gadget) else {
         return;
     };

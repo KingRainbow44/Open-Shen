@@ -23,6 +23,7 @@ use crate::gadget::{Gadget, Interactable};
 use crate::gather::{self, Gather};
 use crate::monster::{Monster, env_animal};
 use crate::state::set_state;
+use crate::trifle::{self, Trifle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InteractOp {
@@ -49,6 +50,7 @@ pub enum InteractKind {
     /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
     EnvAnimal,
     GadgetEnvAnimal,
+    PickItem,
 }
 
 impl InteractKind {
@@ -58,6 +60,7 @@ impl InteractKind {
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
+            Self::PickItem => InteractType::PICK_ITEM,
         }
     }
 }
@@ -100,6 +103,7 @@ pub enum InteractEffect {
     OpenChest,
     Gather,
     Capture,
+    PickUp,
 }
 
 #[derive(Debug)]
@@ -157,6 +161,9 @@ pub fn plan(
     {
         return Err(Retcode::GADGET_NOT_INTERACTIVE);
     }
+    if let Some(trifle) = world.get::<Trifle>(gadget) {
+        return Ok(pick_up_plan(uid, gadget, held.gadget_id, op, trifle));
+    }
     within_reach(world, player, gadget)?;
     let mut plan = InteractPlan {
         uid,
@@ -205,6 +212,39 @@ pub fn plan(
         plan.effect = InteractEffect::None;
     }
     Ok(plan)
+}
+
+/// Official skips the distance check for `INTERACT_TYPE_PICK_ITEM`; a fake trifle grants nothing.
+fn pick_up_plan(
+    uid: Uid,
+    gadget: Entity,
+    gadget_id: GadgetId,
+    op: InteractOp,
+    trifle: &Trifle,
+) -> InteractPlan {
+    let finish = op == InteractOp::Finish;
+    let reward = if finish && !trifle.fake {
+        InteractReward::Items {
+            items: vec![trifle.item],
+            limit: ItemLimit::None,
+        }
+    } else {
+        InteractReward::None
+    };
+    InteractPlan {
+        uid,
+        gadget,
+        gadget_id,
+        kind: InteractKind::PickItem,
+        op,
+        cost: None,
+        reward,
+        effect: if finish {
+            InteractEffect::PickUp
+        } else {
+            InteractEffect::None
+        },
+    }
 }
 
 /// Official `GadgetInteractComp::interactCheck` past the cost, which the seam checks.
@@ -271,6 +311,7 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
             crate::env_animal::capture(world, gadget)
         }
         InteractEffect::Capture => env_animal::capture(world, gadget),
+        InteractEffect::PickUp => trifle::pick_up(world, gadget),
     }
     if plan.op == InteractOp::Finish && plan.kind != InteractKind::EnvAnimal {
         let interacted = GadgetInteracted {

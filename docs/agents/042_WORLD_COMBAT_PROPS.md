@@ -383,6 +383,10 @@ State machine, per creature:
 `Alive` (agent, Grasscutter's choice; in-game check). The die-invincible window
 (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms) is 043's, since it guards hits.
 
+Once `Life` exists, 048's `drop_origin` must give a monster whose `Life.state` is `Alive` the
+`MONSTER_HIT` born type, as official `getBornTypeFromSourceEntity`; until then it gives every
+monster `MONSTER_DIE`, and an HP-threshold drop sets `origin.born` itself.
+
 ### Energy (`energy.rs`)
 
 ```rust

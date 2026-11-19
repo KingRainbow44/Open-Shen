@@ -5,16 +5,24 @@ use open_shen_player_core::item::{
     ActionReason, Cost, check_cost, check_grant, check_loose, classify, grant, pay,
 };
 use open_shen_proto::game::{
-    ActionReasonType, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
+    ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
 };
-use open_shen_resources::drop;
-use open_shen_types::{EntityId, ItemCount};
+use open_shen_resources::{ResourcePack, drop};
+use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward,
 };
-use tracing::warn;
+use open_shen_world_gadget::trifle::{
+    self, DropConfig, Landed, Landing, Trifle, bag_items, drop_origin, landing, split_drops,
+};
+use open_shen_world_scene::entity::Transform;
+use tracing::{debug, warn};
 
 const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
+
+/// Official 3.4's LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
+const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(gadget_interact);
@@ -57,21 +65,123 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         )?),
         None => None,
     };
+
+    let data = world.resource::<GameData>().0.clone();
     let items = reward_items(world, player, &plan.reward)?;
-    let reason = ActionReason::new(reward_reason(plan.kind));
-    check_reward(world, player, plan.kind, &items, reason)?;
+    let picked = world.get::<Trifle>(plan.gadget).copied();
+    let reason_type = picked.map_or(reward_reason(plan.kind), |trifle| trifle.reason);
+    let reason = ActionReason::new(reason_type);
+
+    let drops = land(&data, plan.kind, &items, world.resource::<DropConfig>());
+    let kept = kept(&data, plan.kind, &drops);
+    check_reward(world, player, plan.kind, &bag_checked(&data, &kept), reason)?;
     if let Some(token) = token {
         pay(world, token);
     }
-    // Official chest, gather and env animal comps add the items before the die event.
-    if !items.is_empty() {
+
+    if plan.kind == InteractKind::OpenChest
+        && auto_picked(world, player, plan.gadget, &items, reason)
+    {
         grant(world, player, &items, reason);
+        interact::apply(world, plan);
+        return Ok(());
+    }
+
+    // Official chest, gather, env animal and trifle comps add the items before the die event.
+    let bag = bag_items(&kept);
+    if !bag.is_empty() {
+        grant(world, player, &bag, reason);
+    }
+
+    let hint_at = world.get::<Transform>(plan.gadget).map(|at| at.pos);
+    if let (Some(at), true) = (hint_at, hints(plan.kind)) {
+        send_drop_hints(world, plan.uid, at, &bag_items(&drops));
+    }
+
+    if plan.kind == InteractKind::OpenChest
+        && let Some(origin) = drop_origin(world, plan.gadget, plan.uid, reason_type)
+    {
+        trifle::spawn_world_drops(world, &origin, &drops);
     }
     interact::apply(world, plan);
+
     Ok(())
 }
 
-/// Official `GatherComp` and env animals check strictly; chests take the loose check (human).
+/// Official `is_auto_pick_`: the whole roll skips `dropItems` when the strict check passes.
+fn auto_picked(
+    world: &mut World,
+    player: Entity,
+    gadget: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> bool {
+    let auto_pick = world
+        .get::<Chest>(gadget)
+        .is_some_and(|chest| chest.auto_pick);
+    auto_pick && check_grant(world, player, items, reason).is_ok()
+}
+
+/// A chest roll splits and lands as official `dropItems`; any other reward goes to the bag.
+fn land(
+    data: &ResourcePack,
+    kind: InteractKind,
+    items: &[ItemCount],
+    config: &DropConfig,
+) -> Vec<Landed> {
+    if kind == InteractKind::OpenChest {
+        return split_drops(data, items, config.max_split_count);
+    }
+    let bag = |item: &ItemCount| Landed {
+        item: *item,
+        landing: Landing::Bag,
+    };
+    items.iter().map(bag).collect()
+}
+
+/// A ground or shown line `classify` refuses skips the check: pickup refuses it, `grant` drops it.
+fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCount> {
+    drops
+        .iter()
+        .filter(|drop| drop.landing == Landing::Bag || classify(data, drop.item.item).is_some())
+        .map(|drop| drop.item)
+        .collect()
+}
+
+/// Less a picked `useOnGain` material: its trifle dies, its effect waits on 042's energy.
+fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed> {
+    let mut kept = drops.to_vec();
+    if kind == InteractKind::PickItem {
+        kept.retain(|drop| {
+            let item = drop.item.item;
+            let on_gain = used_on_gain(data, item);
+            if on_gain {
+                debug!("picked item {item} is used on gain, which nothing applies yet");
+            }
+            !on_gain
+        });
+    }
+
+    kept
+}
+
+/// Official `notifyDropHint` follows a chest's bag lines and a trifle's pickup, not gathering.
+const fn hints(kind: InteractKind) -> bool {
+    matches!(kind, InteractKind::OpenChest | InteractKind::PickItem)
+}
+
+fn send_drop_hints(world: &mut World, uid: Uid, at: Vec3, items: &[ItemCount]) {
+    for line in items {
+        let hint = DropHintNotify {
+            position: Some(to_vector(at)),
+            item_id_list: vec![line.item.0],
+            ..DropHintNotify::default()
+        };
+        send(world, Recipient::Player(uid), hint);
+    }
+}
+
+/// Official `GatherComp`, env animals and trifles check strictly; chests take the loose check.
 fn check_reward(
     world: &mut World,
     player: Entity,
@@ -81,7 +191,10 @@ fn check_reward(
 ) -> Result<(), Retcode> {
     if matches!(
         kind,
-        InteractKind::Gather | InteractKind::EnvAnimal | InteractKind::GadgetEnvAnimal
+        InteractKind::Gather
+            | InteractKind::EnvAnimal
+            | InteractKind::GadgetEnvAnimal
+            | InteractKind::PickItem
     ) {
         check_grant(world, player, items, reason)
     } else {
@@ -97,10 +210,11 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
         InteractKind::None => ActionReasonType::GADGET_INTERACT,
         InteractKind::EnvAnimal => ActionReasonType::MONSTER_ENV_ANIMAL,
         InteractKind::GadgetEnvAnimal => ActionReasonType::GADGET_ENV_ANIMAL,
+        InteractKind::PickItem => ActionReasonType::TRIFLE,
     }
 }
 
-/// Rolled at the player's level; ungrantable loot refuses first, so a retry can't dodge it.
+/// Rolled at the player's level; loot nobody could pick refuses first, so a retry can't dodge it.
 fn reward_items(
     world: &mut World,
     player: Entity,
@@ -113,7 +227,7 @@ fn reward_items(
     };
     let data = world.resource::<GameData>().0.clone();
     let mut reachable = drop::reachable_items(&data, drop).into_iter();
-    if reachable.any(|item| classify(&data, item).is_none()) {
+    if reachable.any(|item| lost(&data, item)) {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
@@ -122,6 +236,22 @@ fn reward_items(
         warn!("{error}, the interaction is refused");
         Retcode::FAIL
     })
+}
+
+/// Only a particle or an activity coin `classify` refuses may lie on the ground for its pickup.
+fn lost(data: &ResourcePack, item: ItemId) -> bool {
+    if classify(data, item).is_some() {
+        return false;
+    }
+    let dropped = used_on_gain(data, item) || ACTIVITY_COINS.contains(&item);
+    !dropped || landing(data, item) == Landing::Bag
+}
+
+fn used_on_gain(data: &ResourcePack, item: ItemId) -> bool {
+    data.item()
+        .materials
+        .get(item)
+        .is_some_and(|row| row.use_on_gain)
 }
 
 #[cfg(test)]
@@ -133,7 +263,8 @@ mod tests {
         CountRange, DropEntry, DropRow, DropTables, FurnitureRow, ItemTables, MaterialRow,
         ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table, WeaponTables,
     };
-    use open_shen_types::{DropId, FightProp, ItemId, ItemType};
+    use open_shen_types::{DropId, FightProp, ItemType};
+    use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::interact::ItemLimit;
 
     use super::*;
@@ -148,6 +279,17 @@ mod tests {
     const RARELY_A_RELIC: DropId = DropId(9_000_001);
     const RARELY_A_CHAIR: DropId = DropId(9_000_002);
     const RARELY_AN_UNROLLABLE_RELIC: DropId = DropId(9_000_003);
+    /// Used on gain, so `classify` refuses it; it drops on the ground.
+    const PARTICLE: ItemId = ItemId(2024);
+    /// `autoEnterBag`, so it skips the ground.
+    const SIGIL: ItemId = ItemId(221_001);
+    /// `autoEnterBag` and used on gain: the bag cannot take it, and it never lies on the ground.
+    const UNKNOWN_BAG_ITEM: ItemId = ItemId(9_100);
+    const RARELY_A_PARTICLE: DropId = DropId(9_000_004);
+    const RARELY_AN_UNKNOWN_BAG_ITEM: DropId = DropId(9_000_005);
+    /// Virtual, so `classify` refuses it; it drops on the ground.
+    const COIN: ItemId = ItemId(131);
+    const RARELY_A_COIN: DropId = DropId(9_000_006);
 
     fn world_at(level: u32) -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -156,12 +298,39 @@ mod tests {
             item_type: ItemType::Material,
             stack_limit: 99_999,
             use_on_gain: false,
+            ..MaterialRow::default()
         };
         let one_per_stack = MaterialRow {
             id: ONE_PER_STACK,
             item_type: ItemType::Material,
             stack_limit: 1,
             use_on_gain: false,
+            ..MaterialRow::default()
+        };
+        let particle = MaterialRow {
+            id: PARTICLE,
+            item_type: ItemType::Material,
+            stack_limit: 1000,
+            use_on_gain: true,
+            ..MaterialRow::default()
+        };
+        let sigil = MaterialRow {
+            id: SIGIL,
+            item_type: ItemType::Material,
+            stack_limit: 9999,
+            auto_enter_bag: true,
+            ..MaterialRow::default()
+        };
+        let unknown_bag_item = MaterialRow {
+            id: UNKNOWN_BAG_ITEM,
+            use_on_gain: true,
+            auto_enter_bag: true,
+            ..particle
+        };
+        let coin = MaterialRow {
+            id: COIN,
+            item_type: ItemType::Virtual,
+            ..MaterialRow::default()
         };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
@@ -181,7 +350,11 @@ mod tests {
             ..FurnitureRow::default()
         };
         pack.set_item(ItemTables {
-            materials: Table::from_rows("materials", vec![ore, one_per_stack]).unwrap(),
+            materials: Table::from_rows(
+                "materials",
+                vec![ore, one_per_stack, particle, sigil, unknown_bag_item, coin],
+            )
+            .unwrap(),
             reliquaries: Table::from_rows("reliquaries", relics).unwrap(),
             furniture: Table::from_rows("furniture", vec![chair]).unwrap(),
             reliquary_main_props: Table::from_rows("main props", main_props).unwrap(),
@@ -250,6 +423,23 @@ mod tests {
             ],
             ..DropRow::default()
         };
+        let rarely = |id, item| DropRow {
+            id,
+            entries: vec![
+                DropEntry {
+                    id: ORE.0,
+                    count: CountRange::Fixed(1),
+                    weight: 9_999,
+                },
+                DropEntry {
+                    id: item,
+                    count: CountRange::Fixed(1),
+                    weight: 1,
+                },
+            ],
+            random_type: 0,
+            ..DropRow::default()
+        };
         pack.set_drops(DropTables {
             drops: Table::from_rows(
                 "drops",
@@ -258,6 +448,9 @@ mod tests {
                     rarely_a_relic,
                     rarely_a_chair,
                     rarely_an_unrollable_relic,
+                    rarely(RARELY_A_PARTICLE, PARTICLE.0),
+                    rarely(RARELY_AN_UNKNOWN_BAG_ITEM, UNKNOWN_BAG_ITEM.0),
+                    rarely(RARELY_A_COIN, COIN.0),
                 ],
             )
             .unwrap(),
@@ -319,17 +512,159 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_that_can_reach_an_item_this_server_cannot_grant_refuses_whatever_the_draw() {
-        let reward = rare_drop(RARELY_AN_UNROLLABLE_RELIC);
-        for seed in 0..32 {
+    fn a_drop_that_can_reach_an_unknown_bag_item_or_an_unrollable_relic_refuses() {
+        for drop in [RARELY_AN_UNKNOWN_BAG_ITEM, RARELY_AN_UNROLLABLE_RELIC] {
+            for seed in 0..32 {
+                let (mut world, player) = world_at(1);
+                world.insert_resource(WorldRng::from_seed(seed));
+                assert_eq!(
+                    reward_items(&mut world, player, &rare_drop(drop)),
+                    Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                    "drop {drop}, seed {seed}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_drop_that_can_reach_an_energy_particle_or_an_activity_coin_rolls() {
+        for drop in [RARELY_A_PARTICLE, RARELY_A_COIN] {
             let (mut world, player) = world_at(1);
-            world.insert_resource(WorldRng::from_seed(seed));
-            assert_eq!(
-                reward_items(&mut world, player, &reward),
-                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
-                "seed {seed}"
+            let rolled = reward_items(&mut world, player, &rare_drop(drop)).unwrap();
+            assert!(!rolled.is_empty(), "drop {drop}");
+        }
+    }
+
+    fn line(item: ItemId, count: u32) -> ItemCount {
+        ItemCount { item, count }
+    }
+
+    fn landed(item: ItemId, count: u32, landing: Landing) -> Landed {
+        Landed {
+            item: line(item, count),
+            landing,
+        }
+    }
+
+    #[test]
+    fn a_chest_roll_lands_as_official_while_other_rewards_go_to_the_bag() {
+        let (world, _) = world_at(1);
+        let data = world.resource::<GameData>().0.clone();
+        let items = [line(SIGIL, 2), line(ORE, 3)];
+        let config = DropConfig::default();
+
+        let chest = land(&data, InteractKind::OpenChest, &items, &config);
+        assert_eq!(
+            chest,
+            [
+                landed(SIGIL, 2, Landing::Bag),
+                landed(ORE, 3, Landing::Ground)
+            ]
+        );
+        for kind in [
+            InteractKind::Gather,
+            InteractKind::EnvAnimal,
+            InteractKind::PickItem,
+            InteractKind::None,
+        ] {
+            let bag = land(&data, kind, &items, &config);
+            let all_bag = [landed(SIGIL, 2, Landing::Bag), landed(ORE, 3, Landing::Bag)];
+            assert_eq!(bag, all_bag, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn ground_lines_the_bag_cannot_take_skip_the_bag_check() {
+        let (world, _) = world_at(1);
+        let data = world.resource::<GameData>().0.clone();
+        let drops = [
+            landed(PARTICLE, 1, Landing::Ground),
+            landed(UNROLLABLE_RELIC, 1, Landing::Ground),
+            landed(ORE, 1, Landing::Ground),
+            landed(UNKNOWN_BAG_ITEM, 1, Landing::ShownInBag),
+            landed(SIGIL, 1, Landing::Bag),
+            landed(UNKNOWN_BAG_ITEM, 1, Landing::Bag),
+        ];
+        assert_eq!(
+            bag_checked(&data, &drops),
+            [line(ORE, 1), line(SIGIL, 1), line(UNKNOWN_BAG_ITEM, 1)]
+        );
+    }
+
+    #[test]
+    fn a_picked_energy_particle_is_neither_checked_nor_granted() {
+        let (world, _) = world_at(1);
+        let data = world.resource::<GameData>().0.clone();
+        let picked = [landed(PARTICLE, 1, Landing::Bag)];
+        let kept_particle = kept(&data, InteractKind::PickItem, &picked);
+        assert_eq!(kept_particle, []);
+        assert_eq!(bag_checked(&data, &kept_particle), []);
+        let ore = [landed(ORE, 1, Landing::Bag)];
+        assert_eq!(kept(&data, InteractKind::PickItem, &ore), ore);
+    }
+
+    #[test]
+    fn a_chest_keeps_every_line_and_grants_its_bag_and_shown_lines() {
+        let (world, _) = world_at(1);
+        let data = world.resource::<GameData>().0.clone();
+        let chest = [
+            landed(SIGIL, 1, Landing::Bag),
+            landed(ORE, 2, Landing::Ground),
+            landed(PARTICLE, 1, Landing::Ground),
+            landed(UNKNOWN_BAG_ITEM, 1, Landing::ShownInBag),
+        ];
+        let kept = kept(&data, InteractKind::OpenChest, &chest);
+        assert_eq!(kept, chest);
+        assert_eq!(
+            bag_items(&kept),
+            [line(SIGIL, 1), line(UNKNOWN_BAG_ITEM, 1)]
+        );
+    }
+
+    fn chest(world: &mut World, auto_pick: bool) -> Entity {
+        let chest = Chest {
+            drop: None,
+            drop_tag: None,
+            level: 1,
+            kind: ChestKind::Common,
+            auto_pick,
+        };
+        world.spawn(chest).id()
+    }
+
+    #[test]
+    fn an_auto_pick_chest_takes_the_whole_roll_when_the_bag_takes_it() {
+        let (mut world, player) = world_at(1);
+        let reason = ActionReason::new(ActionReasonType::OPEN_CHEST);
+        let gadget = chest(&mut world, true);
+        let fits = [line(ORE, 3), line(SIGIL, 1)];
+        assert!(auto_picked(&mut world, player, gadget, &fits, reason));
+
+        let plain = chest(&mut world, false);
+        assert!(!auto_picked(&mut world, player, plain, &fits, reason));
+    }
+
+    #[test]
+    fn an_auto_pick_chest_drops_its_roll_when_the_bag_refuses_any_of_it() {
+        let (mut world, player) = world_at(1);
+        let reason = ActionReason::new(ActionReasonType::OPEN_CHEST);
+        let gadget = chest(&mut world, true);
+        for refused in [line(ONE_PER_STACK, 2), line(PARTICLE, 1)] {
+            let roll = [line(ORE, 1), refused];
+            assert!(
+                !auto_picked(&mut world, player, gadget, &roll, reason),
+                "{refused:?}"
             );
         }
+    }
+
+    #[test]
+    fn drop_hints_follow_chests_and_pickups_not_gathering() {
+        assert!(hints(InteractKind::OpenChest));
+        assert!(hints(InteractKind::PickItem));
+        assert!(!hints(InteractKind::Gather));
+        assert!(!hints(InteractKind::EnvAnimal));
+        assert!(!hints(InteractKind::None));
     }
 
     #[test]
@@ -355,6 +690,7 @@ mod tests {
                 InteractKind::GadgetEnvAnimal,
                 Err(Retcode::ITEM_EXCEED_LIMIT),
             ),
+            (InteractKind::PickItem, Err(Retcode::ITEM_EXCEED_LIMIT)),
             (InteractKind::OpenChest, Ok(())),
             (InteractKind::None, Ok(())),
         ] {
@@ -388,6 +724,10 @@ mod tests {
         assert_eq!(
             reward_reason(InteractKind::GadgetEnvAnimal),
             ActionReasonType::GADGET_ENV_ANIMAL
+        );
+        assert_eq!(
+            reward_reason(InteractKind::PickItem),
+            ActionReasonType::TRIFLE
         );
     }
 

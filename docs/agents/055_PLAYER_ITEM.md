@@ -1290,3 +1290,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   drop still refuse (4,974 before the seed): 392 can reach the `useOnGain` material 2024 and 18
   each the virtual items 131 and 145, which `classify` does not know. 183 boss and blossom chests
   refuse as not built (048), 3,585 have no drop, and 14 name a drop id the drop tables lack.
+- [11-19-2026] (00:09:40) From 048 (`feat/world-gadget-drop-items`), human answer on particles:
+  a chest drop splits as official, so energy particles (2024, `ITEM_USE_ADD_ALL_ENERGY`) and the
+  virtual items 131 and 145 drop as trifles and no longer refuse a chest. A picked particle dies
+  and grants nothing: `classify` still answers `None` for `useOnGain`, and applying it waits on
+  042's energy. 131 and 145 are official 3.4's LunaRite and Treasure Seelie activity coins
+  (`checkAddVirtualItem` answers 860 while the activity is closed); a picked one refuses as
+  `classify` does. Official adds bag drop lines with `addItemBatchWithStackLimit`, which this
+  plan has not built; `grant` stands in. Nothing in player-core changed but a test row.
+

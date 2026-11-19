@@ -480,9 +480,12 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `minLevel` not above `level` (official `findChestDropConfig`). A repeated tag and level, or a
   tag whose lowest `minLevel` is not 1, fails the load, as official `rewriteDropTagExcelConfig`
   does (048).
-- `MaterialRow`: `is_split_drop` (`isSplitDrop`, 287 rows in 7.2) and `auto_enter_bag`
-  (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's map locates it, so it reads
-  false and 048 falls back to `Server/DropMaterial`'s `autoPick`) (048).
+- `MaterialRow`: `gadget_id` (`gadgetId`, the drop's model, 0 when absent), `is_split_drop`
+  (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: `FakeAbsorbate`, `Wood`,
+  `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
+  map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
+  `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
+  (048). `ReliquaryRow`: `gadget_id` (048).
 - `DungeonChallengeRow` (`DungeonChallengeConfigData`, `Dungeon` area): `id`, `challenge_type`,
   `record_type`, `is_success_when_not_settled`, `team_ability_group_list` and
   `is_settle_when_all_related_player_exit_sight_as_child`, the 3.4 name, false until 018's map

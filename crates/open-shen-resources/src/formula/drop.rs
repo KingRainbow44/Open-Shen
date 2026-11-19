@@ -227,6 +227,7 @@ mod tests {
             item_type,
             stack_limit: 9999,
             use_on_gain: false,
+            ..MaterialRow::default()
         };
         let mut pack = ResourcePack::for_tests("7.2.0");
         pack.set_item(ItemTables {

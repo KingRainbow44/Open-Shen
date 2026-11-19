@@ -51,7 +51,7 @@ pub(crate) fn weigh_affixes(
 }
 
 /// The excel row index of each weighted id, in weight row order.
-fn slots(
+pub(crate) fn slots(
     path: &str,
     excel_ids: impl Iterator<Item = u32>,
     weighted_ids: impl Iterator<Item = u32>,

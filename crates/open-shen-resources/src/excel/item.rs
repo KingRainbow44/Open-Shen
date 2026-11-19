@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{FightProp, ItemId, ItemType};
+use open_shen_types::{FightProp, GadgetId, ItemId, ItemType};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -15,6 +15,24 @@ pub struct MaterialRow {
     /// 0 on the few 7.2 rows that omit it.
     pub stack_limit: u32,
     pub use_on_gain: bool,
+    /// The drop's model; 0 means the default material gadget.
+    pub gadget_id: GadgetId,
+    pub is_split_drop: bool,
+    pub material_type: MaterialType,
+    /// The 3.4 name: no 7.2 key carries it, so only `Server/DropMaterial`'s `autoPick` sets it.
+    pub auto_enter_bag: bool,
+}
+
+/// `materialType`; only the kinds official drops as a fake trifle are told apart.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum MaterialType {
+    #[serde(rename = "MATERIAL_FAKE_ABSORBATE")]
+    FakeAbsorbate,
+    #[serde(rename = "MATERIAL_WOOD")]
+    Wood,
+    #[default]
+    #[serde(other)]
+    Other,
 }
 
 /// `ReliquaryExcelConfigData`: the depots a new artifact rolls its main and sub stats from.
@@ -26,6 +44,7 @@ pub struct ReliquaryRow {
     pub append_prop_depot_id: u32,
     /// The sub stats it is created with; absent means none.
     pub append_prop_num: u32,
+    pub gadget_id: GadgetId,
 }
 
 /// `HomeWorldFurnitureExcelConfigData`.
@@ -272,10 +291,43 @@ mod tests {
     }
 
     #[test]
+    fn a_material_row_reads_its_drop_gadget_split_flag_and_material_type() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 101001, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_EXCHANGE",
+                 "gadgetId": 70560002, "isSplitDrop": true},
+                {"id": 145, "itemType": "ITEM_VIRTUAL", "materialType": "MATERIAL_FAKE_ABSORBATE",
+                 "gadgetId": 70590029},
+                {"id": 101301, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_WOOD"},
+                {"id": 131, "itemType": "ITEM_VIRTUAL"}]"#,
+        )
+        .unwrap();
+        let read = |row: &MaterialRow| (row.gadget_id, row.is_split_drop, row.material_type);
+        assert_eq!(
+            read(&rows[0]),
+            (GadgetId(70560002), true, MaterialType::Other)
+        );
+        assert_eq!(
+            read(&rows[1]),
+            (GadgetId(70590029), false, MaterialType::FakeAbsorbate)
+        );
+        assert_eq!(read(&rows[2]), (GadgetId(0), false, MaterialType::Wood));
+        assert_eq!(read(&rows[3]), (GadgetId(0), false, MaterialType::Other));
+        assert!(rows.iter().all(|row| !row.auto_enter_bag));
+    }
+
+    #[test]
+    fn a_material_row_reads_auto_enter_bag_under_its_3_4_name() {
+        let rows: Vec<MaterialRow> =
+            serde_json::from_str(r#"[{"id": 221001, "autoEnterBag": true}]"#).unwrap();
+        assert!(rows[0].auto_enter_bag);
+    }
+
+    #[test]
     fn reliquary_rows_read_their_depots_and_sub_stat_count() {
         let rows: Vec<ReliquaryRow> = serde_json::from_str(
             r#"[{"id": 81544, "mainPropDepotId": 4000, "appendPropDepotId": 501,
-                 "appendPropNum": 4, "rankLevel": 5, "equipType": "EQUIP_BRACER"},
+                 "appendPropNum": 4, "rankLevel": 5, "equipType": "EQUIP_BRACER",
+                 "gadgetId": 70600043},
                 {"id": 20002, "mainPropDepotId": 2000, "appendPropDepotId": 101}]"#,
         )
         .unwrap();
@@ -289,6 +341,8 @@ mod tests {
         };
         assert_eq!(read(&rows[0]), (ItemId(81544), 4000, 501, 4));
         assert_eq!(read(&rows[1]), (ItemId(20002), 2000, 101, 0));
+        assert_eq!(rows[0].gadget_id, GadgetId(70600043));
+        assert_eq!(rows[1].gadget_id, GadgetId(0));
     }
 
     #[test]
