@@ -1,21 +1,24 @@
 //! The death pipeline in official `Monster::onDie` order; the seam rolls the drops it names.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_resources::KillSelfType;
 use open_shen_types::{ConfigId, DropId, EntityId, GroupId, MonsterId, Uid, Vec3};
-use open_shen_world_combat::CreatureDied;
+use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
-use open_shen_world_group::records::{DeathKind, on_member_died};
+use open_shen_world_group::member;
+use open_shen_world_group::records::{DeathKind, on_member_died, record_oneoff_death};
 use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
-use crate::monster::hate::engaged_players;
-use crate::monster::{Monster, MonsterKind, with_weapons};
+use crate::monster::hate::{engaged_players, in_monster_scene};
+use crate::monster::{Monster, MonsterKind, leaving_with, summons_alive_by};
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,17 +46,56 @@ pub struct MonsterDied {
 
 impl Event for MonsterDied {}
 
-/// Kills a living monster at once; a monster already gone or not in a scene is left alone.
-pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
-    kill_monster_as(world, monster, killer, KillSelfType::None);
+/// Official `MonsterBeKilledByHateListEvent`, raised for each of `uids`; never for a `Disappear`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BossKilledByHate {
+    pub monster_id: MonsterId,
+    pub group_id: GroupId,
+    /// The engaged players and the killer, those still in the monster's scene.
+    pub uids: Vec<Uid>,
 }
 
-fn kill_monster_as(
-    world: &mut World,
-    monster: Entity,
+impl Event for BossKilledByHate {}
+
+/// How a monster died, as official `ChangeHpContext` carries it into `onDie`.
+#[derive(Clone, Copy, Debug)]
+struct Death {
     killer: Option<Uid>,
+    reason: HpReason,
     kill_self_type: KillSelfType,
-) {
+}
+
+/// Official `killSuiteEntity`: HP to zero when it has some, else the pipeline at once.
+pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
+    // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
+    let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
+    let outcome = open_shen_world_combat::kill(world, monster, HpReason::SubScript, source);
+    match outcome {
+        // The pipeline waits for the settle; official records a one-off at the kill.
+        HpOutcome::Killed { .. } => {
+            if let Some(from) = world.get::<FromGroup>(monster).copied() {
+                record_oneoff_death(world, from);
+            }
+            return;
+        }
+        HpOutcome::Unchanged(Blocked::Dead) => return,
+        _ => {}
+    }
+
+    let death = Death {
+        killer,
+        reason: HpReason::SubScript,
+        kill_self_type: KillSelfType::None,
+    };
+    kill_monster_as(world, monster, death);
+}
+
+fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
+    let Death {
+        killer,
+        reason,
+        kill_self_type,
+    } = death;
     let (Some(state), Some(in_scene)) = (
         world.get::<Monster>(monster).cloned(),
         world.get::<InScene>(monster).copied(),
@@ -79,9 +121,19 @@ fn kill_monster_as(
         kill_drop: kill_drop(world, state.monster_id),
     };
     emit(world, died);
+    if kill_self_type != KillSelfType::Disappear {
+        let hated = BossKilledByHate {
+            monster_id: state.monster_id,
+            group_id: from.map_or(GroupId(0), |from| from.group_id),
+            uids: hated_by(world, monster, killer),
+        };
+        emit(world, hated);
+    }
+    kill_summons(world, monster);
     let event = |param2: i64| ScriptEvent {
         param1: from.map_or(0, |from| from.config_id.0.into()),
         param2,
+        param3: reason.code().into(),
         param4: state.kind.code().into(),
         source_eid: Some(in_scene.id),
         ..ScriptEvent::default()
@@ -98,12 +150,20 @@ fn kill_monster_as(
     if let Some(from) = from {
         challenge::on_monster_died(world, from);
     }
-    let leaving = with_weapons(world, monster);
+    let leaving = leaving_with(world, monster);
     despawn_entities(world, &leaving, DIE);
     let Some(from) = from else {
         return;
     };
-    on_member_died(world, monster, from, DeathKind::Killed);
+    // A script kill settles after its action, so a create in that action may hold the slot.
+    let refilled =
+        member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != monster);
+    let death = if refilled {
+        DeathKind::Removed
+    } else {
+        DeathKind::Killed
+    };
+    on_member_died(world, monster, from, death);
     let died = ScriptEvent {
         uid: killer,
         ..event(kill_self_type.code().into())
@@ -118,7 +178,28 @@ fn kill_monster_as(
 /// World-combat's `CreatureDied`: a monster killed through its HP runs the pipeline.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if world.get::<Monster>(died.entity).is_some() {
-        kill_monster_as(world, died.entity, died.killer, died.kill_self_type);
+        let death = Death {
+            killer: died.killer,
+            reason: died.reason,
+            kill_self_type: died.kill_self_type,
+        };
+        kill_monster_as(world, died.entity, death);
+    }
+}
+
+/// Official `getEngagedPlayerOnScene` with the killer, who counts while in the scene.
+fn hated_by(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
+    let mut uids: BTreeSet<Uid> = engaged_players(world, monster).into_iter().collect();
+    if let Some(killer) = killer.filter(|uid| in_monster_scene(world, monster, *uid)) {
+        uids.insert(killer);
+    }
+    uids.into_iter().collect()
+}
+
+/// Official `onDie` step: each living summon alive by its owner goes with `CHANGE_HP_SUB_SUMMON`.
+fn kill_summons(world: &mut World, summoner: Entity) {
+    for summon in summons_alive_by(world, summoner) {
+        open_shen_world_combat::kill(world, summon, HpReason::SubSummon, None);
     }
 }
 
@@ -144,7 +225,7 @@ mod tests {
         AttackResult, CombatInvocationsNotify, CombatInvokeEntry, EvtBeingHitInfo, ForwardType,
         SceneEntityDisappearNotify, VisionType,
     };
-    use open_shen_world_combat::HpReason;
+    use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
@@ -152,6 +233,7 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
+    use crate::monster::Summoned;
     use crate::monster::hate::HateList;
     use crate::testing::{GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, WEAPON_HILI};
 
@@ -306,6 +388,53 @@ mod tests {
         assert_eq!(harness.monster(group, 1), None);
         assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 0 1 0"]);
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
+    }
+
+    #[test]
+    fn a_create_after_a_script_kill_in_one_action_is_not_recorded_dead() {
+        let (mut harness, group, monster) = loaded(HILI);
+        harness.give_hp(monster, 100.0);
+
+        remove_member(&mut harness.world, monster, RemoveMode::Kill);
+        let created = spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(1));
+        harness.settle();
+
+        let created = created.unwrap();
+        assert_ne!(created, monster);
+        assert_eq!(harness.monster(group, 1), Some(created));
+        assert_eq!(harness.events::<MonsterDied>().len(), 1);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(!records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+    }
+
+    #[test]
+    fn a_one_off_killed_then_created_in_one_action_stays_dead() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, isOneoff = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+
+        remove_member(&mut harness.world, monster, RemoveMode::Kill);
+        let created = spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(1));
+        harness.settle();
+
+        assert!(created.is_err());
+        assert_eq!(harness.monster(group, 1), None);
+        assert_eq!(harness.events::<MonsterDied>().len(), 1);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(
+            records
+                .oneoff_dead
+                .contains_key(&(MemberKind::Monster, ConfigId(1)))
+        );
     }
 
     #[test]
@@ -482,5 +611,195 @@ mod tests {
         kill_monster(&mut harness.world, monster, None);
         harness.settle();
         assert_eq!(harness.log(), ["7 won"]);
+    }
+
+    #[test]
+    fn every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players() {
+        let (mut harness, _, monster) = loaded(HILI);
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let mut list = HateList::default();
+        list.0.insert(GUEST, 1.0);
+        harness.world.entity_mut(monster).insert(list);
+
+        kill_monster(&mut harness.world, monster, Some(OWNER));
+        harness.settle();
+
+        let hated = BossKilledByHate {
+            monster_id: HILI,
+            group_id: GroupId(7),
+            uids: vec![OWNER, GUEST],
+        };
+        assert_eq!(harness.events::<BossKilledByHate>(), [hated]);
+    }
+
+    #[test]
+    fn a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops() {
+        let (mut harness, _, monster) = loaded(HILI);
+        let died = CreatureDied {
+            entity: monster,
+            scene: harness.big_world(),
+            killer: Some(OWNER),
+            killer_entity: None,
+            reason: HpReason::SubKillSelf,
+            attack_tag: None,
+            kill_self_type: KillSelfType::Disappear,
+        };
+
+        on_creature_died(&mut harness.world, &died);
+        harness.settle();
+
+        assert!(harness.events::<BossKilledByHate>().is_empty());
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].owners, [OWNER]);
+    }
+
+    #[test]
+    fn both_death_events_carry_the_die_reason() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}, \
+               {{ config_id = 2, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 155 }}, \
+               level = 1 }} }}\n\
+             triggers = {{ \
+               {{ config_id = 11, name = \"before\", \
+                 event = EventType.EVENT_MONSTER_DIE_BEFORE_LEAVE_SCENE, source = \"\", \
+                 action = \"action_before\", trigger_count = 0 }}, \
+               {{ config_id = 12, name = \"died\", event = EventType.EVENT_ANY_MONSTER_DIE, \
+                 source = \"\", action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1, 2 }}, triggers = {{ \"before\", \"died\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_before(context, evt) \
+               Record(context, \"before \" .. evt.param1 .. \" \" .. evt.param3) end\n\
+             function action_died(context, evt) \
+               Record(context, \"died \" .. evt.param1 .. \" \" .. evt.param3) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let (fallen, scripted) = (
+            harness.monster(group, 1).unwrap(),
+            harness.monster(group, 2).unwrap(),
+        );
+        let died = CreatureDied {
+            entity: fallen,
+            scene,
+            killer: None,
+            killer_entity: None,
+            reason: HpReason::SubFall,
+            attack_tag: None,
+            kill_self_type: KillSelfType::None,
+        };
+
+        on_creature_died(&mut harness.world, &died);
+        harness.settle();
+        kill_monster(&mut harness.world, scripted, None);
+        harness.settle();
+
+        assert_eq!(
+            harness.log(),
+            ["7 before 1 5", "7 died 1 5", "7 before 2 10", "7 died 2 10"]
+        );
+    }
+
+    #[test]
+    fn a_script_kill_takes_a_monster_with_hp_to_zero_first() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ \
+               {{ config_id = 11, name = \"hp\", \
+                 event = EventType.EVENT_SPECIFIC_MONSTER_HP_CHANGE, source = \"1\", \
+                 action = \"action_hp\", trigger_count = 0 }}, \
+               {{ config_id = 12, name = \"died\", event = EventType.EVENT_ANY_MONSTER_DIE, \
+                 source = \"\", action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"hp\", \"died\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_hp(context, evt) \
+               Record(context, \"hp \" .. evt.param2 .. \" \" .. evt.param3) end\n\
+             function action_died(context, evt) \
+               Record(context, \"died \" .. evt.param3 .. \" \" .. evt.uid) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.log();
+
+        kill_monster(&mut harness.world, monster, Some(OWNER));
+        harness.settle();
+
+        let died = harness.events::<CreatureDied>();
+        assert_eq!(
+            (died.len(), died[0].reason, died[0].killer),
+            (1, HpReason::SubScript, Some(OWNER))
+        );
+        assert_eq!(harness.events::<MonsterDied>()[0].killer, Some(OWNER));
+        let owner = OWNER.0;
+        assert_eq!(
+            harness.log(),
+            ["7 hp 100 0".to_owned(), format!("7 died 10 {owner}")]
+        );
+        assert_eq!(harness.monster(group, 1), None);
+    }
+
+    #[test]
+    fn summons_living_by_their_owner_die_with_it() {
+        for (alive_by_owner, survives) in [(true, false), (false, true)] {
+            let (mut harness, group, summoner) = loaded(HILI);
+            let summon = harness.monster(group, 2).unwrap();
+            harness.give_hp(summon, 100.0);
+            let link = Summoned {
+                summoner,
+                alive_by_owner,
+            };
+            harness.world.entity_mut(summon).insert(link);
+
+            kill_monster(&mut harness.world, summoner, None);
+            harness.settle();
+
+            assert_eq!(harness.monster(group, 2).is_some(), survives);
+            let reasons: Vec<HpReason> = harness
+                .events::<CreatureDied>()
+                .iter()
+                .map(|died| died.reason)
+                .collect();
+            let expected: &[HpReason] = if survives {
+                &[]
+            } else {
+                &[HpReason::SubSummon]
+            };
+            assert_eq!(reasons, expected);
+        }
+    }
+
+    #[test]
+    fn drop_owners_fall_back_to_the_killer_then_the_world_owner() {
+        let (mut harness, group, monster) = loaded(HILI);
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let other = harness.monster(group, 2).unwrap();
+
+        kill_monster(&mut harness.world, monster, Some(GUEST));
+        kill_monster(&mut harness.world, other, None);
+        harness.settle();
+
+        let died = harness.events::<MonsterDied>();
+        assert_eq!(
+            (died[0].killer, died[0].owners.as_slice()),
+            (Some(GUEST), &[GUEST][..])
+        );
+        assert_eq!(
+            (died[1].killer, died[1].owners.as_slice()),
+            (None, &[OWNER][..])
+        );
     }
 }

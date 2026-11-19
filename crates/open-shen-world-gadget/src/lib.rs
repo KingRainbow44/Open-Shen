@@ -46,11 +46,14 @@ pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
-pub use monster::death::{MonsterDied, kill_monster};
+pub use monster::alert::MonsterAlert;
+pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
-pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
+pub use monster::hp_drop::{DroppedHpPercent, LastHpPercent, MonsterHpDropped};
 pub use monster::route::{MonsterRoute, set_monster_route};
-pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
+pub use monster::{
+    Monster, MonsterKind, MonsterSpawn, MonsterWeapon, Summoned, force_alert, spawn_monster,
+};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
     Platform, PlatformKind, PlatformRun, PointArraySetup, RecordMode, RouteType,
@@ -75,13 +78,16 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
     r.on_request(worktop::select_option);
+    r.on_notify(monster::alert::on_alert_change);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
+    r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
     r.persist(persist::GADGET_PARTS);
+    r.persist(persist::MONSTER_PARTS);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

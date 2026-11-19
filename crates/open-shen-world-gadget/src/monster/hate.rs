@@ -1,6 +1,6 @@
 //! The hate list: every player whose hits reached the monster, credited with its drops.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
@@ -9,6 +9,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::InScene;
 
 use crate::monster::Monster;
+use crate::monster::alert::MonsterAlert;
 
 /// Damage dealt per player, runtime only.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -27,23 +28,33 @@ pub(crate) fn on_damaged(world: &mut World, damaged: &CreatureDamaged) {
     *list.0.entry(uid).or_default() += damaged.amount;
 }
 
-/// Official `getEngagedPlayerOnScene`, less the alerted avatars' owners until the alert set exists.
+/// Official `getEngagedPlayerOnScene` reads the alert set; the hate list stands in for its uids.
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
-    let (Some(list), Some(in_scene)) = (
-        world.get::<HateList>(monster),
-        world.get::<InScene>(monster),
-    ) else {
-        return Vec::new();
-    };
-    let index = world.resource::<PlayerIndex>();
-    let in_monster_scene = |uid: &&Uid| {
-        index
-            .get(**uid)
-            .and_then(|player| world.get::<ScenePresence>(player))
-            .is_some_and(|presence| presence.scene == in_scene.scene)
-    };
+    let hated = world
+        .get::<HateList>(monster)
+        .into_iter()
+        .flat_map(|list| list.0.keys().copied());
+    let alerted = world
+        .get::<MonsterAlert>(monster)
+        .into_iter()
+        .flat_map(|alert| alert.0.iter())
+        .filter_map(|avatar| owner_of(world, *avatar).map(|(_, uid)| uid));
+    let engaged: BTreeSet<Uid> = hated.chain(alerted).collect();
+    engaged
+        .into_iter()
+        .filter(|uid| in_monster_scene(world, monster, *uid))
+        .collect()
+}
 
-    list.0.keys().filter(in_monster_scene).copied().collect()
+pub(crate) fn in_monster_scene(world: &World, monster: Entity, uid: Uid) -> bool {
+    let Some(in_scene) = world.get::<InScene>(monster) else {
+        return false;
+    };
+    world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .and_then(|player| world.get::<ScenePresence>(player))
+        .is_some_and(|presence| presence.scene == in_scene.scene)
 }
 
 #[cfg(test)]

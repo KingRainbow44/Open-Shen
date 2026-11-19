@@ -1,10 +1,15 @@
 //! Official `Monster::dropChangeHp`: the excel `hpDrops` fall as a monster's HP crosses them.
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::HpDrop;
 use open_shen_types::{DropId, MonsterId, Uid};
-use open_shen_world_combat::HpRatioChanged;
+use open_shen_world_combat::{FightProps, HpRatioChanged};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_scene::ids::InScene;
 
 use crate::monster::Monster;
 use crate::monster::death::drop_owners;
@@ -12,6 +17,9 @@ use crate::trifle::{DropOrigin, drop_origin};
 
 /// Percent of max HP at full health, official's starting `dropped_hp_percent_`.
 const FULL: f32 = 100.0;
+
+/// `SPECIFIC_MONSTER_HP_CHANGE` fires when `percent / BAND` changes.
+const BAND: u32 = 10;
 
 /// Official `dropped_hp_percent_`: the lowest percent dropped so far; absent means 100.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -29,6 +37,54 @@ pub struct MonsterHpDropped {
 }
 
 impl Event for MonsterHpDropped {}
+
+/// The whole HP percent at the last change; absent means full, as a monster spawns.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastHpPercent(pub u32);
+
+/// Official `Monster::onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` when the tens digit changes.
+pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged) {
+    let monster = changed.entity;
+    let (Some(state), Some(from), Some(props)) = (
+        world.get::<Monster>(monster),
+        world.get::<FromGroup>(monster).copied(),
+        world.get::<FightProps>(monster),
+    ) else {
+        return;
+    };
+    if props.max_hp() < f32::EPSILON {
+        return;
+    }
+    let kind = state.kind.code();
+    let new = percent(changed.ratio);
+    let old = world
+        .get::<LastHpPercent>(monster)
+        .map_or(FULL as u32, |last| last.0);
+    world.entity_mut(monster).insert(LastHpPercent(new));
+    if old / BAND == new / BAND {
+        return;
+    }
+
+    let evt = ScriptEvent {
+        param1: from.config_id.0.into(),
+        param2: old.into(),
+        param3: new.into(),
+        param4: kind.into(),
+        source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
+        source_name: from.config_id.0.to_string(),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(from.group);
+    raise(
+        world,
+        GroupEvent::new(EventType::SpecificMonsterHpChange, target, evt),
+    );
+}
+
+/// Official `cur * 100 / max`, truncated; the slack stops f32 `0.53` reading as 52.
+fn percent(ratio: f32) -> u32 {
+    (f64::from(ratio) * f64::from(FULL) + 1e-5) as u32
+}
 
 /// World-combat's `HpRatioChanged` subscriber.
 pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
@@ -134,24 +190,33 @@ mod tests {
     }
 
     fn hit(harness: &mut Harness, monster: Entity, damage: f32) {
+        hits(harness, monster, &[damage]);
+    }
+
+    /// One `CombatInvocationsNotify` with a hit for each of `damages`.
+    fn hits(harness: &mut Harness, monster: Entity, damages: &[f32]) {
         let player = harness.player(OWNER);
         let avatar = current_avatar(&harness.world, player).unwrap();
-        let attack = AttackResult {
-            attacker_id: harness.entity_id(avatar).raw(),
-            defense_id: harness.entity_id(monster).raw(),
-            damage,
-            ..AttackResult::default()
-        };
-        let entry = CombatInvokeEntry {
+        let (attacker_id, defense_id) = (
+            harness.entity_id(avatar).raw(),
+            harness.entity_id(monster).raw(),
+        );
+        let entry = |damage| CombatInvokeEntry {
             combat_data: CombatData::EvtBeingHit(EvtBeingHitInfo {
-                attack_result: Some(attack),
+                attack_result: Some(AttackResult {
+                    attacker_id,
+                    defense_id,
+                    damage,
+                    ..AttackResult::default()
+                }),
                 ..EvtBeingHitInfo::default()
             }),
             forward_type: ForwardType::TO_ALL,
             ..CombatInvokeEntry::default()
         };
+
         let hits = CombatInvocationsNotify {
-            invoke_list: vec![entry],
+            invoke_list: damages.iter().copied().map(entry).collect(),
             ..CombatInvocationsNotify::default()
         };
         harness.notify(OWNER, hits);
@@ -202,5 +267,75 @@ mod tests {
                 .iter()
                 .all(|hp| hp.origin.born == GadgetBornType::MONSTER_HIT)
         );
+    }
+
+    #[test]
+    fn specific_monster_hp_change_fires_on_each_ten_percent_band() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"hp\", \
+               event = EventType.EVENT_SPECIFIC_MONSTER_HP_CHANGE, source = \"1\", \
+               action = \"action_hp\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"hp\" }}, rand_weight = 100 }} }}\n\
+             function action_hp(context, evt) \
+               Record(context, \"hp \" .. evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.param3 \
+                 .. \" \" .. evt.param4) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.log();
+
+        hit(&mut harness, monster, 5.0);
+        hit(&mut harness, monster, 3.0);
+        hit(&mut harness, monster, 2.0);
+        hit(&mut harness, monster, 1.0);
+        hit(&mut harness, monster, 89.0);
+
+        assert_eq!(
+            harness.log(),
+            ["7 hp 1 100 95 1", "7 hp 1 90 89 1", "7 hp 1 89 0 1"]
+        );
+    }
+
+    #[test]
+    fn hits_batched_in_one_notify_each_raise_their_own_hp_change() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"hp\", \
+               event = EventType.EVENT_SPECIFIC_MONSTER_HP_CHANGE, source = \"1\", \
+               action = \"action_hp\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"hp\" }}, rand_weight = 100 }} }}\n\
+             function action_hp(context, evt) \
+               Record(context, \"hp \" .. evt.param2 .. \" \" .. evt.param3) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.log();
+
+        hits(&mut harness, monster, &[15.0, 10.0, 6.0]);
+
+        assert_eq!(harness.log(), ["7 hp 100 85", "7 hp 85 75", "7 hp 75 69"]);
+    }
+
+    #[test]
+    fn the_percent_matches_official_cur_times_100_over_max() {
+        for max in [100.0_f32, 37.0, 1000.0, 1234.0, 2563.0] {
+            for cur in (0..=max as u32).map(|cur| cur as f32) {
+                let official = (cur * FULL / max) as u32;
+                assert_eq!(percent(cur / max), official, "{cur} of {max}");
+            }
+        }
     }
 }

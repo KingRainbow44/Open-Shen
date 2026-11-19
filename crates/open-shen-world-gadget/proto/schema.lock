@@ -7,6 +7,10 @@ message GadgetPartBin
   field 102 platform PlatformPartBin implicit
 message GroupGadgetsCompBin
   field 1 gadgets map<uint32,GadgetPartBin> repeated
+message GroupMonstersCompBin
+  field 1 monsters map<uint32,MonsterPartBin> repeated
+message MonsterPartBin
+  field 1 dropped_hp_percent uint32 implicit
 message PlatformPartBin
   field 1 route_id uint32 implicit
   field 2 point_index int32 implicit

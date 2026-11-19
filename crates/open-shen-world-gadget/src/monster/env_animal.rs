@@ -10,7 +10,7 @@ use crate::gadget::{PICKUP, notify_dead, record_left};
 use crate::interact::{
     InteractEffect, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit, within_reach,
 };
-use crate::monster::{Monster, MonsterKind, with_weapons};
+use crate::monster::{Monster, MonsterKind, leaving_with};
 
 /// Any monster but an env animal answers `FAIL`, as official `Monster::interact` with no taker.
 pub(crate) fn plan(
@@ -65,7 +65,7 @@ pub(crate) fn plan(
 pub(crate) fn capture(world: &mut World, monster: Entity) {
     record_left(world, monster);
     notify_dead(world, monster);
-    let leaving = with_weapons(world, monster);
+    let leaving = leaving_with(world, monster);
     despawn_entities(world, &leaving, PICKUP);
 }
 

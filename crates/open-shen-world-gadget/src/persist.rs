@@ -12,8 +12,12 @@ use tracing::debug;
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::gather::in_active_suite;
+use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
-use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
+use crate::proto::{
+    GadgetPartBin, GroupGadgetsCompBin, GroupMonstersCompBin, MonsterPartBin, PlatformPartBin,
+    WorktopPartBin,
+};
 use crate::worktop::Worktop;
 
 pub const GADGET_PARTS: PersistEntry = PersistEntry {
@@ -24,6 +28,19 @@ pub const GADGET_PARTS: PersistEntry = PersistEntry {
     changed: parts_changed,
     save: save_parts,
     load: load_parts,
+};
+
+/// Official `GroupMonsterBin.dropped_hp_percent` is the percent times 100, truncated.
+const HUNDREDTHS: f32 = 100.0;
+
+pub const MONSTER_PARTS: PersistEntry = PersistEntry {
+    tag: "world-gadget/monsters",
+    scope: PersistScope::Group,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: monsters_changed,
+    save: save_monsters,
+    load: load_monsters,
 };
 
 /// On the group root: the parts restored at load, each taken by its member's spawn in that load.
@@ -38,6 +55,10 @@ pub struct GadgetPart {
     pub worktop: Option<BTreeSet<u32>>,
     pub platform: Option<PlatformPart>,
 }
+
+/// On the group root: each saved monster's `DroppedHpPercent`, taken like `SavedGadgets`.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct SavedMonsters(pub BTreeMap<ConfigId, f32>);
 
 /// Official `GroupGadgetBin`: script `persistent` gadgets and chests.
 pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, GadgetPart)> {
@@ -118,6 +139,11 @@ pub(crate) fn forget_parts(world: &mut World, group: Entity) {
     {
         saved.0.clear();
     }
+    if let Some(mut saved) = world.get_mut::<SavedMonsters>(group)
+        && !saved.0.is_empty()
+    {
+        saved.0.clear();
+    }
 }
 
 fn member_gadgets(root: EntityRef) -> Vec<Entity> {
@@ -175,6 +201,62 @@ fn load_parts(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         .collect();
     let root = cx.root();
     cx.world().entity_mut(root).insert(SavedGadgets(parts));
+    Ok(())
+}
+
+fn member_monsters(root: EntityRef) -> Vec<Entity> {
+    root.get::<GroupMembers>()
+        .map(|members| {
+            members
+                .of_kind(MemberKind::Monster)
+                .map(|(_, monster)| monster)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn monsters_changed(cx: &DirtyCx) -> bool {
+    let members = member_monsters(cx.save_cx().root());
+    changed_on_entities::<DroppedHpPercent>(cx, &members)
+}
+
+/// Official `Group::toBin` keeps every live monster; one at 100 restores to the same default.
+fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let world = cx.world();
+    let mut bin = GroupMonstersCompBin::default();
+    for monster in member_monsters(cx.root()) {
+        let (Some(from), Some(dropped)) = (
+            world.get::<FromGroup>(monster),
+            world.get::<DroppedHpPercent>(monster),
+        ) else {
+            continue;
+        };
+        let part = MonsterPartBin {
+            dropped_hp_percent: (dropped.0 * HUNDREDTHS) as u32,
+            ..MonsterPartBin::default()
+        };
+        bin.monsters.insert(from.config_id.0, part);
+    }
+    bin.encode(out);
+
+    Ok(())
+}
+
+fn load_monsters(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = GroupMonstersCompBin::decode(bytes)?;
+    let saved = bin
+        .monsters
+        .into_iter()
+        .map(|(config, part)| {
+            (
+                ConfigId(config),
+                part.dropped_hp_percent as f32 / HUNDREDTHS,
+            )
+        })
+        .collect();
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(SavedMonsters(saved));
+
     Ok(())
 }
 
@@ -242,7 +324,7 @@ mod tests {
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY,
-        SEARCH_POINT, SEELIE_ROUTE, WORKTOP,
+        SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -835,5 +917,31 @@ mod tests {
         let records = restarted.world.get::<GroupRecords>(group).unwrap();
         assert!(records.gather_refresh.contains_key(&ConfigId(1)));
         assert!(records.opened_chests.contains(&ConfigId(2)));
+    }
+
+    #[test]
+    fn the_hp_drop_watermark_survives_a_reload() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(DroppedHpPercent(75.0));
+
+        let group = reload(&mut harness, scene, group);
+
+        let monster = harness.monster(group, 1).unwrap();
+        let restored = harness.world.get::<DroppedHpPercent>(monster);
+        assert_eq!(restored, Some(&DroppedHpPercent(75.0)));
+        let saved = harness.world.get::<SavedMonsters>(group);
+        assert!(saved.is_none_or(|saved| saved.0.is_empty()));
     }
 }

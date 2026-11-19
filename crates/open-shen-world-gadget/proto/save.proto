@@ -30,3 +30,14 @@ message PlatformPartBin {
   bool running = 3;
   uint32 point_id = 4;
 }
+
+// Tag `world-gadget/monsters`, scope Group, on every group root: by config id.
+message GroupMonstersCompBin {
+  map<uint32, MonsterPartBin> monsters = 1;
+}
+
+// Official `GroupMonsterBin`.
+message MonsterPartBin {
+  // Hundredths of a percent, as official `Monster::toBin`.
+  uint32 dropped_hp_percent = 1;
+}
