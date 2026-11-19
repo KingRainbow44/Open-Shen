@@ -553,11 +553,11 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   `R.node.player.hold { uid, hold_ms: 30000 }` (028), which succeeds only for a uid with no
   online, save-wait or pending entry and leaves it held. `ANOTHER_LOGIN` answers
   `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable, or silent for
-  `[broker] request_timeout_ms` capped at 1 s (the hold waits on the player's lane, agent), is
-  `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)` removes the listed blocks of that uid
-  and returns the count; ids it does not hold count 0, so a retry is harmless. Only the admin
-  import calls it (035), for the blocks the database holds and the export does not, so an import
-  replaces the whole player.
+  `[broker] request_timeout_ms` capped at `[dbgate] max_node_hold_ms` (1000, human; the hold
+  waits on the player's lane), is `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)`
+  removes the listed blocks of that uid and returns the count; ids it does not hold count 0, so a
+  retry is harmless. Only the admin import calls it (035), for the blocks the database holds and
+  the export does not, so an import replaces the whole player.
 - **Dead-letter offline ops** (015's flow). `park` validates the reason length (at most 1024
   bytes) and nonzero `replay_request`, then `park_offline_op` inserts the op as the game sent it,
   with `parked_at = now`, guarded by its `(uid, seq)` key: parking an op already parked is a
@@ -997,3 +997,6 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `an_empty_section_loads_the_defaults`, `zero_block_limits_or_node_hold_fail_to_load`,
   `a_configured_node_hold_caps_the_broker_request_timeout` and the two convert limit tests, which
   now read the config default and a lowered limit. No new in-game checks.
+- [11-18-2026] (22:45:35) Review fixes: the block delete text names `max_node_hold_ms` as its
+  hold cap, and plan 035's import sends deletes of at most `max_blocks_per_delete` ids. Docs
+  only, no new tests or in-game checks.
