@@ -304,7 +304,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         group_id: from.map_or(0, |from| from.group_id.0),
         config_id: from.map_or(0, |from| from.config_id.0),
         owner_entity_id: entity_id(gadget.owner),
-        born_type: gadget.born,
+        born_type: world
+            .get::<Gather>(entity)
+            .map_or(gadget.born, |gather| gather.born),
         gadget_state: world
             .get::<GadgetStateComp>(entity)
             .map_or(0, |state| state.0),
@@ -329,7 +331,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, OWNER, PLAIN, SEARCH_POINT,
+        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, OWNER, PLAIN,
+        SEARCH_POINT,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -424,6 +427,25 @@ mod tests {
         let held = harness.world.get::<Gadget>(gadget).unwrap();
         assert_eq!(held.gadget_id, GATHER_POINT);
         assert!(harness.world.get::<Gather>(gadget).is_none());
+    }
+
+    #[test]
+    fn an_in_air_gather_point_appears_born_in_air() {
+        let born = |point_type: u32| {
+            let source = group(&format!(
+                "{{ config_id = 1, gadget_id = {GATHER_POINT}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = {point_type} }}"
+            ));
+            let (harness, _, gadget) = loaded(&source);
+            let mut info = SceneEntityInfo::default();
+            scene_gadget_info(&harness.world, gadget, &mut info);
+            let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+                panic!("no gadget member");
+            };
+            gadget.born_type
+        };
+        assert_eq!(born(IN_AIR_POINT), GadgetBornType::IN_AIR);
+        assert_eq!(born(1001), GadgetBornType::NONE);
     }
 
     #[test]

@@ -48,6 +48,8 @@ pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 /// Typed `GatherPoint`, the model-less id 7.2 scripts give every gather point.
 pub(crate) const GATHER_POINT: GadgetId = GadgetId(70500000);
+/// Names `FLOWER` with `POINT_AIR`, like 7.2's apples.
+pub(crate) const IN_AIR_POINT: u32 = 3011;
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
@@ -170,6 +172,13 @@ fn gadget_tables() -> GadgetTables {
             },
         )
         .collect();
+    gathers.push(GatherRow {
+        point_type: IN_AIR_POINT,
+        gadget_id: FLOWER,
+        item_id: FLOWER_ITEM,
+        point_location: "POINT_AIR".into(),
+        ..GatherRow::default()
+    });
     gathers.push(GatherRow {
         point_type: 9111,
         gadget_id: SEARCH_POINT,
