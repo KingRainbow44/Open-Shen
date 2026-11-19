@@ -3,7 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{ConfigId, GroupId, ItemCount, ItemId, MainQuestId, QuestId};
+use open_shen_types::{
+    ConfigId, GroupId, ItemCount, ItemId, MainQuestId, PointId, QuestId, SceneId,
+};
 
 use crate::api::{Step, apply};
 use crate::global;
@@ -52,6 +54,11 @@ pub enum WatcherEvent {
     SceneEntered {
         scene: SceneClass,
     },
+    /// Official `UnlockTransPointEvent`, raised once per fresh unlock.
+    PointUnlocked {
+        scene_id: SceneId,
+        point_id: PointId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +80,7 @@ pub enum EventKind {
     MonsterKilled,
     AvatarKilled,
     SceneEntered,
+    PointUnlocked,
 }
 
 impl WatcherEvent {
@@ -89,6 +97,7 @@ impl WatcherEvent {
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
             Self::AvatarKilled { .. } => EventKind::AvatarKilled,
             Self::SceneEntered { .. } => EventKind::SceneEntered,
+            Self::PointUnlocked { .. } => EventKind::PointUnlocked,
         }
     }
 }
@@ -195,6 +204,10 @@ pub(crate) fn translate(kind: &PlayerEventKind) -> Option<WatcherEvent> {
         PlayerEventKind::AvatarPromoted { promote_level, .. } => WatcherEvent::AvatarPromoted {
             old: promote_level.saturating_sub(1),
             new: *promote_level,
+        },
+        PlayerEventKind::PointUnlocked { scene_id, point_id } => WatcherEvent::PointUnlocked {
+            scene_id: *scene_id,
+            point_id: *point_id,
         },
         _ => return None,
     })

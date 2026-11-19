@@ -1,4 +1,6 @@
+use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_types::{PointId, SceneId};
 
 use super::{Cx, id_set};
 use crate::api::Step;
@@ -46,6 +48,27 @@ pub(super) fn killed_by_monster(
         .then_some(Step::Add(1))
 }
 
+/// Official `UnlockSpecificTransPointWatcher`: p0 the scene, p1 the point.
+pub(super) fn unlock_specific_trans_point(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::PointUnlocked { scene_id, point_id } = *event else {
+        return None;
+    };
+    let matches = config.param(0) == Some(scene_id.0) && config.param(1) == Some(point_id.0);
+    matches.then_some(Step::Add(1))
+}
+
+/// Official reads the saved unlocks only; no live row names a point unlocked from the start.
+pub(super) fn unlock_specific_trans_point_refresh(cx: &Cx, config: &WatcherConfig) -> Option<Step> {
+    let scene = SceneId(config.param(0)?);
+    let point = PointId(config.param(1)?);
+    let unlocked = scene_progress::is_point_unlocked(cx.world, cx.player, scene, point);
+    (cx.cur == 0 && unlocked).then_some(Step::Add(1))
+}
+
 /// Official `EnterSceneNotDungeonWatcher`; entering a dungeon never takes it back.
 pub(super) fn enter_scene_not_dungeon(
     _: &Cx,
@@ -73,7 +96,7 @@ mod tests {
 
     use crate::input::{SceneClass, WatcherEvent};
     use crate::state::{WatcherId, WatcherKind};
-    use crate::testing::{Harness, config};
+    use crate::testing::{Harness, OTHER_WAYPOINT, TEYVAT, WAYPOINT, config};
 
     const ID: WatcherId = WatcherId::new(WatcherKind::MpPlay, 1);
 
@@ -114,6 +137,36 @@ mod tests {
         kill(&mut harness, 133_002_418, 418_002);
         assert_eq!(harness.progress(ID).unwrap().cur, 0);
         kill(&mut harness, 133_002_418, 418_001);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    fn waypoint_watcher() -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::UnlockSpecificTransPoint,
+            ["3", "547", "", "", ""],
+            1,
+        )
+    }
+
+    #[test]
+    fn unlock_specific_trans_point_counts_only_its_point() {
+        let mut harness = Harness::new();
+        harness.add(ID, &waypoint_watcher());
+
+        harness.unlock_point(TEYVAT, OTHER_WAYPOINT);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        harness.unlock_point(TEYVAT, WAYPOINT);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn unlock_specific_trans_point_refreshes_from_an_unlocked_point() {
+        let mut harness = Harness::new();
+        harness.unlock_point(TEYVAT, WAYPOINT);
+
+        harness.add(ID, &waypoint_watcher());
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

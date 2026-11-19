@@ -86,6 +86,12 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
     server(
+        T::UnlockSpecificTransPoint,
+        On::PointUnlocked,
+        scene::unlock_specific_trans_point,
+        Some(scene::unlock_specific_trans_point_refresh),
+    ),
+    server(
         T::PlayerLevel,
         On::LevelUp,
         avatar::player_level,

@@ -10,15 +10,19 @@ use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item::grant;
+use open_shen_player_core::scene_progress;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarTables, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow, ReliquaryRow,
-    ResourcePack, Table, TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType,
-    WatcherTables, WatcherTriggerType, WeaponTables,
+    ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneTables, Table, TriggerConfig,
+    TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables, WatcherTriggerType,
+    WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, QuestId, SceneId, Uid, UnixMillis};
+use open_shen_types::{
+    ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, SceneId, Uid, UnixMillis,
+};
 
 use crate::event::WatcherProgressed;
 use crate::state::{WatcherConfig, WatcherId, WatcherProgress, Watchers};
@@ -41,6 +45,10 @@ pub(crate) const AVATAR_GLOBAL: u32 = 7003;
 /// Its trigger has no handler.
 const GACHA_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
+pub(crate) const TEYVAT: SceneId = SceneId(3);
+/// Two waypoints of `TEYVAT`, locked until unlocked.
+pub(crate) const WAYPOINT: PointId = PointId(547);
+pub(crate) const OTHER_WAYPOINT: PointId = PointId(548);
 
 pub(crate) fn config(kind: WatcherTriggerType, params: [&str; 5], progress: u32) -> WatcherConfig {
     WatcherConfig {
@@ -145,11 +153,27 @@ fn item_tables() -> ItemTables {
     }
 }
 
+fn scene_tables() -> SceneTables {
+    let waypoint = || ScenePoint {
+        kind: ScenePointKind::SceneTransPoint,
+        ..ScenePoint::default()
+    };
+    let points = [(WAYPOINT, waypoint()), (OTHER_WAYPOINT, waypoint())];
+    let file = ScenePoints {
+        points: points.into_iter().collect(),
+    };
+    SceneTables {
+        points: [(TEYVAT, file)].into_iter().collect(),
+        ..SceneTables::default()
+    }
+}
+
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
     pack.set_item(item_tables());
+    pack.set_scene(scene_tables());
     pack.set_watcher(watcher_tables());
     pack
 }
@@ -292,6 +316,12 @@ impl Harness {
             i64::from(level),
         );
         self.settle();
+    }
+
+    pub fn unlock_point(&mut self, scene: SceneId, point: PointId) {
+        self.run(|world, player| {
+            assert!(scene_progress::unlock_point(world, player, scene, point));
+        });
     }
 
     pub fn enter_dungeon(&mut self) {
