@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
-    VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
+    AbilitySyncStateInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
+    SceneGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
 use open_shen_world_group::consts::EventType;
@@ -351,6 +351,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         ..SceneGadgetInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Gadget(gadget_info));
+    // Official `Creature::toClient`; bramble chests lock their prompt in a gadget ability.
+    let authority = info.entity_authority_info.get_or_insert_default();
+    authority.ability_info = Some(AbilitySyncStateInfo::default());
 }
 
 #[cfg(test)]
@@ -536,6 +539,39 @@ mod tests {
             info.content,
             Some(scene_gadget_info::Content::GatherGadget(gather))
         );
+    }
+
+    #[test]
+    fn a_bramble_chest_appears_with_its_state_and_an_empty_ability_info() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, state = GadgetState.ChestBramble }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let gadget = harness.gadget(group, 1).unwrap();
+        harness.tick();
+
+        let id = harness.entity_id(gadget).raw();
+        let appeared: Vec<SceneEntityInfo> = harness
+            .sent::<SceneEntityAppearNotify>()
+            .into_iter()
+            .flat_map(|(_, notify)| notify.entity_list)
+            .filter(|entity| entity.entity_id == id)
+            .collect();
+        assert_eq!(appeared.len(), 1, "one appear for the chest");
+
+        let authority = appeared[0].entity_authority_info.clone().unwrap();
+        assert_eq!(
+            authority.ability_info,
+            Some(AbilitySyncStateInfo::default())
+        );
+        let Some(scene_entity_info::Entity::Gadget(info)) = &appeared[0].entity else {
+            panic!("no gadget member");
+        };
+        assert_eq!(info.gadget_state, GadgetState::CHEST_BRAMBLE);
     }
 
     #[test]
