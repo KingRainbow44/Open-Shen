@@ -97,7 +97,9 @@ fn applied_modifier(
     let exist_ms = now.0.saturating_sub(modifier.applied_at.0);
     AbilityAppliedModifier {
         modifier_local_id: i32::try_from(modifier.config_index).unwrap_or(i32::MAX),
-        parent_ability_entity_id: entity_id(world, modifier.parent_entity),
+        parent_ability_entity_id: modifier
+            .parent_entity
+            .map_or(0, |parent| entity_id(world, parent)),
         parent_ability_name: Some(hash_string(modifier.parent_name.0)),
         parent_ability_override: Some(override_string(modifier.parent_override)),
         instanced_ability_id: modifier.parent_ability.0,

@@ -165,16 +165,16 @@ fn instance_mut(
 }
 
 fn missing_instance(world: &World, entity: Entity, id: InstancedAbilityId) -> AbilityError {
-    if has_unseen_adds(world, Some(entity)) {
+    if has_unseen_adds(world, entity) {
         AbilityError::Unseen(entity, id)
     } else {
         AbilityError::NoInstance(entity, id)
     }
 }
 
-fn has_unseen_adds(world: &World, entity: Option<Entity>) -> bool {
-    entity
-        .and_then(|entity| world.get::<Abilities>(entity))
+fn has_unseen_adds(world: &World, entity: Entity) -> bool {
+    world
+        .get::<Abilities>(entity)
         .is_some_and(|abilities| abilities.unseen_adds)
 }
 
@@ -219,7 +219,6 @@ fn modifier_change(
         0 => Some(entity),
         target => resolve(world, sender.scene, target),
     };
-    let parent_entity = parent.unwrap_or(entity);
     let parent_ability = InstancedAbilityId(head.instanced_ability_id);
     let held = parent
         .and_then(|parent| world.get::<Abilities>(parent))
@@ -234,8 +233,8 @@ fn modifier_change(
             };
             let data = world.resource::<GameData>().0.clone();
             let Some(config) = data.ability().configs.by_hash(name).cloned() else {
-                if has_unseen_adds(world, parent) {
-                    return Err(AbilityError::Unseen(parent_entity, parent_ability));
+                if let Some(parent) = parent.filter(|&parent| has_unseen_adds(world, parent)) {
+                    return Err(AbilityError::Unseen(parent, parent_ability));
                 }
                 return Err(AbilityError::UnknownAbility(name));
             };
@@ -261,7 +260,7 @@ fn modifier_change(
     let modifier = AppliedModifier {
         id: key.1,
         scope: key.0,
-        parent_entity,
+        parent_entity: parent,
         parent_ability,
         parent_name: config.hash,
         parent_override,
@@ -546,12 +545,12 @@ mod tests {
             .unwrap();
 
         let modifier = meta.modifier(4).unwrap();
-        assert_eq!(modifier.parent_entity, monster);
+        assert_eq!(modifier.parent_entity, Some(monster));
         assert_eq!(modifier.parent_ability, parent);
     }
 
     #[test]
-    fn modifier_change_with_an_unknown_target_uses_the_named_config() {
+    fn modifier_change_with_an_unknown_target_uses_the_named_config_and_no_parent() {
         let mut meta = Meta::new();
         let unknown = open_shen_types::EntityId::new(open_shen_types::EntityCategory::Monster, 999);
         let head = AbilityInvokeEntryHead {
@@ -569,10 +568,19 @@ mod tests {
         meta.run(head, AbilityData::AbilityMetaModifierChange(change))
             .unwrap();
 
+        let remove = AbilityData::Raw {
+            argument: AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY,
+            origin: 0,
+            bytes: Vec::new(),
+        };
+        meta.run(on(1), remove).unwrap();
+
         let modifier = meta.modifier(4).unwrap();
         assert_eq!(modifier.parent_name, GUARDED);
-        assert_eq!(modifier.parent_entity, meta.avatar);
+        assert_eq!(modifier.parent_entity, None);
         assert_eq!(modifier.state, Some(AbilityState::Invincible));
+        let sync = crate::sync::ability_sync_state(&meta.harness.world, meta.avatar);
+        assert_eq!(sync.applied_modifiers[0].parent_ability_entity_id, 0);
     }
 
     #[test]

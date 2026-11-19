@@ -162,7 +162,7 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
     AppliedModifier {
         id: InstancedModifierId(id),
         scope: ModifierScope::Ability,
-        parent_entity: owner,
+        parent_entity: Some(owner),
         parent_ability: parent,
         parent_name: SWORD,
         parent_override: DEFAULT_OVERRIDE,

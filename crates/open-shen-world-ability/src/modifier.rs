@@ -44,8 +44,8 @@ pub struct Durability {
 pub struct AppliedModifier {
     pub id: InstancedModifierId,
     pub scope: ModifierScope,
-    /// Owner of the parent ability: the head's `target_id`, else the entry's entity.
-    pub parent_entity: Entity,
+    /// The head's `target_id`, else the entry's entity; `None` for an unresolved `target_id`.
+    pub parent_entity: Option<Entity>,
     pub parent_ability: InstancedAbilityId,
     pub parent_name: AbilityHash,
     pub parent_override: AbilityKey,

@@ -147,7 +147,7 @@ pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId)
             modifiers
                 .iter()
                 .filter(|modifier| {
-                    modifier.parent_entity == entity && modifier.parent_ability == id
+                    modifier.parent_entity == Some(entity) && modifier.parent_ability == id
                 })
                 .map(move |modifier| (holder, modifier.key()))
                 .collect::<Vec<_>>()
