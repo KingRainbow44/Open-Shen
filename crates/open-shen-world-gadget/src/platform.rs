@@ -192,11 +192,11 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     let mut platform = world
         .get_mut::<Platform>(gadget)
         .ok_or(GadgetError::NotAPlatform(gadget))?;
-    if platform.kind == PlatformKind::PointArray {
-        return Err(GadgetError::FixedRoute(gadget));
-    }
     if platform.route_id == route_id {
         return Ok(());
+    }
+    if platform.kind == PlatformKind::PointArray {
+        return Err(GadgetError::FixedRoute(gadget));
     }
     if route_id == 0 {
         return Err(GadgetError::UnknownRoute(route_id));
@@ -732,6 +732,8 @@ mod tests {
         let (mut harness, gadget) = watched(&point_array_platform());
         let changed = set_route(&mut harness.world, gadget, 8);
         assert!(matches!(changed, Err(GadgetError::FixedRoute(_))));
+        set_route(&mut harness.world, gadget, 0).unwrap();
+        assert!(harness.sent::<PlatformChangeRouteNotify>().is_empty());
     }
 
     #[test]
