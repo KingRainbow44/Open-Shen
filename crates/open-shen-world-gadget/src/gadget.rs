@@ -26,6 +26,7 @@ use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::persist::SavedGadgets;
+use crate::platform::{Platform, PlatformPart, platform_info};
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -183,7 +184,7 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     })
 }
 
-/// Official `addGadgetComp` order: gather config first, then the excel type.
+/// Official `addGadgetComp` order: platform, gather config, then the excel type.
 fn insert_kind(
     world: &mut World,
     entity: Entity,
@@ -191,6 +192,13 @@ fn insert_kind(
     gadget_id: GadgetId,
     script: Option<&GadgetScript>,
 ) {
+    let platform = script.and_then(|script| Platform::for_script(kind, script));
+    if let Some(mut platform) = platform {
+        if let Some(part) = world.entity_mut(entity).take::<PlatformPart>() {
+            platform.restore(part);
+        }
+        world.entity_mut(entity).insert(platform);
+    }
     let data = world.resource::<GameData>().0.clone();
     let point_type = script.and_then(|script| script.point_type);
     if let Some(row) = gather_row_for(&data, gadget_id, point_type) {
@@ -242,6 +250,9 @@ pub(crate) fn build_member(
                 options,
                 ..Worktop::default()
             });
+        }
+        if let Some(platform) = part.platform {
+            world.entity_mut(spec.entity).insert(platform);
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
@@ -347,6 +358,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             .is_some_and(|interact| interact.is_enabled()),
         interact_id: gadget.interact_id.unwrap_or(0),
         mark_flag: gadget.mark_flag,
+        platform: platform_info(world, entity),
         content,
         ..SceneGadgetInfo::default()
     };

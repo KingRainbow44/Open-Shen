@@ -7,7 +7,8 @@ use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, Mem
 
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable};
-use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, WorktopPartBin};
+use crate::platform::{Platform, PlatformPart, PlatformRun};
+use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
 use crate::worktop::Worktop;
 
 pub const GADGET_PARTS: PersistEntry = PersistEntry {
@@ -29,6 +30,7 @@ pub struct GadgetPart {
     pub state: u32,
     pub interact: Interactable,
     pub worktop: Option<BTreeSet<u32>>,
+    pub platform: Option<PlatformPart>,
 }
 
 /// Official `GroupGadgetBin`: script `persistent` gadgets and chests.
@@ -48,6 +50,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
         worktop: world
             .get::<Worktop>(gadget)
             .map(|worktop| worktop.options.clone()),
+        platform: world.get::<Platform>(gadget).and_then(Platform::part),
     };
     Some((from.config_id, part))
 }
@@ -90,7 +93,8 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let state = changed_on_entities::<GadgetStateComp>(cx, &members);
     let interact = changed_on_entities::<Interactable>(cx, &members);
     let worktop = changed_on_entities::<Worktop>(cx, &members);
-    state | interact | worktop
+    let platform = changed_on_entities::<Platform>(cx, &members);
+    state | interact | worktop | platform
 }
 
 /// Live members only, as official `toBin`.
@@ -127,6 +131,12 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
             options: options.into_iter().collect(),
             ..WorktopPartBin::default()
         }),
+        platform: part.platform.map(|platform| PlatformPartBin {
+            route_id: platform.route_id,
+            point_index: platform.start_index,
+            running: platform.run == PlatformRun::Running,
+            ..PlatformPartBin::default()
+        }),
         ..GadgetPartBin::default()
     }
 }
@@ -138,6 +148,15 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
         worktop: bin
             .worktop
             .map(|worktop| worktop.options.into_iter().collect()),
+        platform: bin.platform.map(|platform| PlatformPart {
+            route_id: platform.route_id,
+            start_index: platform.point_index,
+            run: if platform.running {
+                PlatformRun::Running
+            } else {
+                PlatformRun::Stopped
+            },
+        }),
     }
 }
 
@@ -156,7 +175,7 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::state::{set_interactable, set_state};
-    use crate::testing::{CHEST, GEAR, HILI, Harness, PLAIN, WORKTOP};
+    use crate::testing::{CHEST, GEAR, HILI, Harness, PLAIN, PLATFORM, WORKTOP};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -211,6 +230,37 @@ mod tests {
         );
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options.iter().copied().collect::<Vec<_>>(), [3, 7]);
+    }
+
+    #[test]
+    fn a_persistent_platform_round_trips_its_route_index_and_run_state() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = 7, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        crate::platform::set_route(&mut harness.world, platform, 8).unwrap();
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        harness
+            .world
+            .get_mut::<Platform>(platform)
+            .unwrap()
+            .start_index = 3;
+        let group = reload(&mut harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let held = harness.world.get::<Platform>(platform).unwrap();
+        assert_eq!(
+            (held.route_id, held.start_index, held.run),
+            (8, 3, PlatformRun::Running)
+        );
+        assert_eq!(held.start_scene_ms, 0);
+        assert!(harness.world.get::<PlatformPart>(platform).is_none());
     }
 
     #[test]
@@ -331,6 +381,7 @@ mod tests {
             state: GadgetState::GEAR_START,
             interact: Interactable::Disabled,
             worktop: None,
+            platform: None,
         };
         let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
         harness.world.entity_mut(group).insert(saved);

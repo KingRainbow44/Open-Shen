@@ -96,6 +96,13 @@ pipeline.
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
   per group, saved from live members and applied once, to each member's first spawn after load.
+- `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
+  `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
+  simulates the movement.
+  - [ ] **In-game:** walk up to a seelie; it starts moving when you approach (its region enter
+    calls `StartPlatform`) and stops at its court.
+  - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
+    players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
   the `GadgetStateNotify` send.

@@ -166,7 +166,10 @@ fn no_entity(cx: &ScriptCx, group_id: u32, config_id: u32) -> ScriptError {
 fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> ScriptError {
     match error {
         GadgetError::NotAGadget(_) => no_entity(cx, group_id, config_id),
-        GadgetError::NotAWorktop(_) => ScriptError::BadArgument {
+        GadgetError::NotAWorktop(_)
+        | GadgetError::NotAPlatform(_)
+        | GadgetError::UnknownRoute(_)
+        | GadgetError::FixedRoute(_) => ScriptError::BadArgument {
             name: "config_id",
             message: error.to_string(),
         },

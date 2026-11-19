@@ -33,4 +33,10 @@ pub enum GadgetError {
     NotAGadget(Entity),
     #[error("{0:?} is not a worktop")]
     NotAWorktop(Entity),
+    #[error("{0:?} is not a platform")]
+    NotAPlatform(Entity),
+    #[error("route {0} is not in the route data")]
+    UnknownRoute(u32),
+    #[error("{0:?} follows a point array, its route id is fixed")]
+    FixedRoute(Entity),
 }
