@@ -6,11 +6,11 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CookFoodType,
-    CountRange, DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType, MixinKind,
-    MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
-    PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
-    SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
+    CountRange, DropEntry, DynamicFloat, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType,
+    MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir,
+    PackError, PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType,
+    QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
+    SpecialFurnitureType, TalentMixin, TalentType, Token, TypeName, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -1089,6 +1089,32 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
             is_lock_hp: true,
             is_invincible: true
         }
+    );
+    assert_eq!(ability.props.len(), 63);
+    let crit = ability.props.get("Actor_CriticalDelta").unwrap();
+    assert_eq!((crit.overall_min, crit.overall_max), (-3.0, 3.0));
+    let warm_field = ability
+        .configs
+        .get("Avatar_Bennett_ElementalBurst_Gadget")
+        .unwrap();
+    let attack_up = warm_field
+        .modifiers
+        .iter()
+        .find(|modifier| modifier.name == "UNIQUE_WarmField_AttackUp")
+        .unwrap();
+    assert!(attack_up.is_limited_properties);
+    assert_eq!(attack_up.duration, Some(DynamicFloat::Const(2.1)));
+    let ratio = [
+        Token::Key(key_hash("AttackUpRatio")),
+        Token::Key(key_hash("Bennett_WarmField_BaseAttack")),
+        Token::Op(Op::Mul),
+    ];
+    assert_eq!(
+        attack_up.properties,
+        [(
+            "Actor_AttackExtraDelta".to_owned(),
+            DynamicFloat::Expr(Box::from(ratio))
+        )]
     );
 
     let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
