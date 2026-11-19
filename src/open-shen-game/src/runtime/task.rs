@@ -1,6 +1,7 @@
 use std::any::Any;
 use std::collections::HashMap;
 use std::future::poll_fn;
+use std::hash::{BuildHasher, RandomState};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::pin;
 use std::sync::atomic::AtomicU32;
@@ -56,10 +57,12 @@ impl WorldTask {
         rx: mpsc::Receiver<WorldInput>,
         env: RuntimeEnv,
     ) -> Self {
+        let seed = RandomState::new().hash_one(key);
+        debug!("world {key:?} seeded with {seed}");
         let init = WorldInit {
             owner: key.owner,
             kind: key.kind,
-            seed: rand::random(),
+            seed,
             data: env.data.clone(),
             now: env.clock.now(),
         };
