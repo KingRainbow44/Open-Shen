@@ -766,7 +766,7 @@ Publishes `PlayerEvent` variants `AvatarObtained`, `AvatarRemoved`, `AvatarLevel
 `FlycloakObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted`, `ExpeditionFinished`,
 `EquipChanged` (mechanism 1). Writes shared `Avatar`, `AvatarSceneInfo`, `Equipment`,
 `EquippedBy`, `PropSources`, `GrantedAbilities`, `GrantedTalents` (mechanism 3). `check_wear`,
-`wear`, `check_upgrade`, `upgrade` are steps of 032 transactions (mechanism 5). Reads 057's
+`wear`, `check_upgrade`, `upgrade`, `upgrade_in_order` are steps of 032 transactions (mechanism 5). Reads 057's
 `WorldFacts` (mechanism 6) and world fields only through `WorldAvatarView`. Pushes no intents.
 
 ## Packets
@@ -1243,3 +1243,5 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   player-core's `upgrade_in_order`, with three tests for its stop and keep rules; the seam and
   v72 golden tests are listed under Tests; the list-order dependence and the three unmapped
   messages are recorded under Open questions instead of being settled.
+- [11-19-2026] (03:13:23) Second review fix: 032's player-core imports and its `AvatarUpgradeReq`
+  crossing now name `upgrade_in_order`, its item order and its stop rule.

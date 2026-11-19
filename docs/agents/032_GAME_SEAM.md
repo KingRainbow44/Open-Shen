@@ -118,7 +118,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   check_cost(&World, Entity, &Cost, ActionReason), pay, grant(world, player, &items, ActionReason)
   -> GrantReport, check_grant, check_loose, grant_or_mail, grant_with_stack_limit, CostToken,
   ItemEffect, UsePlan}` (055's official bag checks, one per call site), `avatar::{check_upgrade,
-  upgrade}`, `team::{check_setup, set_team, check_switch, switch_current, check_choose}`,
+  upgrade, upgrade_in_order}`, `team::{check_setup, set_team, check_switch, switch_current, check_choose}`,
   `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{settle,
   on_statue_claimed, is_weekly_boss_chest(&WeeklyBossRules, Option<DungeonId>, SceneId, u32),
   weekly_boss_cost(&World, Entity, &Cost) -> Cost, WeeklyBossRules}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
@@ -692,10 +692,12 @@ shared `PropSources`, `GrantedAbilities`, `AvatarSceneInfo`, `Equipment`.
   active team after the dead one from world-combat's life states, then `check_switch` and
   `switch_current` as above; with none alive it answers and leaves the revive to 043's
   `AllAvatarsDead` path.
-- `AvatarUpgradeReq`: check 056 `check_upgrade(world, player, guid, item, count)`; apply
-  `upgrade`, which rewrites the avatar's prop sources; `recalc_fight_props` reacts in the same
-  settle, and the response carries the old and new fight property maps read from world-combat
-  before and after.
+- `AvatarUpgradeReq`: read the old fight property map and level, then call 056's
+  `upgrade_in_order` over the 3.4 `item_id` and `count` pair (when its count is above 0, or when
+  the 7.2 `item_param_list` is empty) followed by each `item_param_list` entry. Each item is a
+  `check_upgrade` then an `upgrade`, which rewrites the avatar's prop sources; the first refusal
+  answers its retcode and stops the rest, and earlier items stay applied. `recalc_fight_props`
+  reacts in the same settle; the new map and level are filled only when an item was applied.
 
 ### Crossing 3: quest exec, cond and content
 
