@@ -548,6 +548,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] Recover the 128 activity type codes and the post-3.4 activity cond type codes
   (`REGISTER_DAYS_LESS_EQUAL`) of 062, and the chronicled wish gacha type code (063), from the 7.2
   client; write each into `v72/client_codes.toml` with how it was read.
+- [ ] Recover the 7.2 `BeginCameraSceneLookNotify` fields the dump leaves out (`look_pos`,
+  `follow_pos`, `is_force`, `is_recover_keep_current`, `is_allow_input`, `is_set_follow_pos`,
+  `is_force_walk`, `is_change_play_mode`, `screen_x`, `screen_y`, `is_set_screen_xy`,
+  `custom_radius`, `is_abs_follow_pos`, `disable_protect`, `blend_type`, `blend_duration`) and
+  `BeginCameraSceneLookWithTemplateNotify`'s `look_pos` and `follow_pos`; until then a 053 look
+  by position reaches the 7.2 client with no target.
 - [ ] Run the in-game checks once 026 and the M1 game plans allow; tick only what the screenshots
   show; record the unknown field report and every blocked gap in this file's progress notes.
 
@@ -787,3 +793,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_execute_group_trigger_rsp_is_1665_with_its_retcode_at_12`, seen failing before the
   regeneration. The regeneration also reorders `ChallengeRecord`'s fields against the committed
   file; that hunk is left out, being another change's.
+- [11-19-2026] (04:05:00) Open task added: the 7.2 camera look notifies map only part of their
+  fields (`BeginCameraSceneLookNotify`: `other_params`, `keep_rot_type`, `entity_id`,
+  `duration`), so 053's looks by position wait on recovering the rest.
