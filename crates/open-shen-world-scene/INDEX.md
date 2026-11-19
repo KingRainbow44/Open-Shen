@@ -110,7 +110,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** close the client during a waypoint's loading screen and log in again; the
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
-  `spawn_entities` and `despawn_entities` with their appear and disappear batches.
+  `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar
+  runs `InfoHooks::avatar_left` before it loses `InScene`).
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
@@ -118,7 +119,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id`, `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-- `src/info.rs`: `InfoHooks`, `build_entity_info`, `ShownLook` and the avatar costume notify.
+- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned and avatar left hooks),
+  `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
