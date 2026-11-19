@@ -143,7 +143,7 @@ fn answer(reply: Result<AppendOfflineOpRsp, BrokerError>) -> Result<AddOfflineOp
     let (retcode, duplicate) = match appended.result {
         AppendResult::APPENDED => (Retcode::SUCC, false),
         AppendResult::DUPLICATE => (Retcode::SUCC, true),
-        AppendResult::QUEUE_FULL => (Retcode::FAIL, false),
+        AppendResult::QUEUE_FULL => (Retcode::OFFLINE_OP_FULL_LENGTH, false),
         AppendResult::NO_SUCH_PLAYER => (Retcode::PLAYER_NOT_EXIST, false),
         AppendResult(other) => {
             return Err(unsettled(format!("dbgate answered append result {other}")));
@@ -379,7 +379,7 @@ mod tests {
 
         fixture.db().refuse_appends = Some(AppendResult::QUEUE_FULL);
         let full = service.add(Partition(0), add_request(7, 1)).await.unwrap();
-        assert_eq!(Retcode(full.retcode), Retcode::FAIL);
+        assert_eq!(Retcode(full.retcode), Retcode::OFFLINE_OP_FULL_LENGTH);
         fixture.db().refuse_appends = Some(AppendResult::NO_SUCH_PLAYER);
         let missing = service.add(Partition(0), add_request(8, 2)).await.unwrap();
         assert_eq!(Retcode(missing.retcode), Retcode::PLAYER_NOT_EXIST);
