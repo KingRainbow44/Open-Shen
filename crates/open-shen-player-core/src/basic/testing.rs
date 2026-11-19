@@ -178,6 +178,7 @@ fn test_pack() -> ResourcePack {
         reliquary_levels: Table::from_rows("relic levels", reliquary_level_rows()).unwrap(),
         reliquary_sets: Table::from_rows("sets", reliquary_set_rows()).unwrap(),
         equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
+        reliquary_powerups: Vec::new(),
     });
     pack
 }

@@ -20,7 +20,7 @@ use crate::excel::dungeon::DungeonChallengeRow;
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::{
     ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
 };
 use crate::excel::monster::{
     EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
@@ -42,7 +42,7 @@ use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
-use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
+use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
 
@@ -129,6 +129,7 @@ const RELIQUARY_AFFIX_EXCEL: &str = "ExcelBinOutput/ReliquaryAffixExcelConfigDat
 const RELIQUARY_LEVEL_EXCEL: &str = "ExcelBinOutput/ReliquaryLevelExcelConfigData.json";
 const RELIQUARY_SET_EXCEL: &str = "ExcelBinOutput/ReliquarySetExcelConfigData.json";
 const EQUIP_AFFIX_EXCEL: &str = "ExcelBinOutput/EquipAffixExcelConfigData.json";
+const RELIQUARY_POWERUP_EXCEL: &str = "ExcelBinOutput/ReliquaryPowerupExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
@@ -158,6 +159,7 @@ const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
+const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -208,6 +210,8 @@ pub struct ItemTables {
     pub reliquary_sets: Table<ReliquarySetRow>,
     /// Weapon refinements and artifact set bonuses.
     pub equip_affixes: Table<EquipAffixRow>,
+    /// In excel order, which official's weighted pick walks.
+    pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
 }
 
 #[derive(Debug, Default)]
@@ -514,6 +518,12 @@ impl ItemTables {
         warn_unknown(RELIQUARY_LEVEL_EXCEL, &levels, RELIQUARY_LEVEL_UNKNOWN);
         let equip_affixes: Vec<EquipAffixRow> = load.rows(EQUIP_AFFIX_EXCEL);
         warn_unknown(EQUIP_AFFIX_EXCEL, &equip_affixes, EQUIP_AFFIX_UNKNOWN);
+        let mut reliquary_powerups: Vec<ReliquaryPowerupRow> = load.rows(RELIQUARY_POWERUP_EXCEL);
+        let weighed =
+            read_rows(pack, POWERUP_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
+                weigh_powerups(POWERUP_WEIGHT_OVERLAY, &mut reliquary_powerups, weights)
+            });
+        load.errors.extend(weighed.err());
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
@@ -524,6 +534,7 @@ impl ItemTables {
             reliquary_levels: load.table(RELIQUARY_LEVEL_EXCEL, levels),
             reliquary_sets: load.read_table(RELIQUARY_SET_EXCEL),
             equip_affixes: load.table(EQUIP_AFFIX_EXCEL, equip_affixes),
+            reliquary_powerups,
         };
         load.finish(tables)
     }
@@ -539,6 +550,7 @@ impl ItemTables {
             self.reliquary_levels.len(),
             self.reliquary_sets.len(),
             self.equip_affixes.len(),
+            self.reliquary_powerups.len(),
         ]
     }
 }

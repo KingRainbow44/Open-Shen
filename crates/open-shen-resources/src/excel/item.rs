@@ -174,6 +174,16 @@ pub struct ReliquaryAffixRow {
     pub upgrade_weight: u32,
 }
 
+/// `ReliquaryPowerupExcelConfigData`: an artifact upgrade's exp multiple.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryPowerupRow {
+    pub powerup_multiple: u32,
+    /// From the server overlay, 0 without a row; official rolls by it.
+    #[serde(skip)]
+    pub weight: u32,
+}
+
 impl Row for MaterialRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {

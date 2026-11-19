@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Deserialize;
 
 use crate::error::PackError;
-use crate::excel::item::{ReliquaryAffixRow, ReliquaryMainPropRow};
+use crate::excel::item::{ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryPowerupRow};
 
 /// `{"mainPropId": 10002, "weight": 1334}`; seeded, not official.
 #[derive(Debug, Deserialize)]
@@ -20,6 +20,14 @@ pub(crate) struct SubStatWeightRow {
     affix_id: u32,
     weight: u32,
     upgrade_weight: u32,
+}
+
+/// `{"multiple": 2, "weight": 9}`; seeded, not official.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PowerupWeightRow {
+    multiple: u32,
+    weight: u32,
 }
 
 /// A weight for an id the excel table lacks, or one id weighted twice, fails naming the row.
@@ -46,6 +54,19 @@ pub(crate) fn weigh_affixes(
     for (slot, weight) in slots.into_iter().zip(weights) {
         affixes[slot].weight = weight.weight;
         affixes[slot].upgrade_weight = weight.upgrade_weight;
+    }
+    Ok(())
+}
+
+pub(crate) fn weigh_powerups(
+    path: &str,
+    powerups: &mut [ReliquaryPowerupRow],
+    weights: Vec<PowerupWeightRow>,
+) -> Result<(), PackError> {
+    let ids = weights.iter().map(|weight| weight.multiple);
+    let slots = slots(path, powerups.iter().map(|row| row.powerup_multiple), ids)?;
+    for (slot, weight) in slots.into_iter().zip(weights) {
+        powerups[slot].weight = weight.weight;
     }
     Ok(())
 }
@@ -85,6 +106,7 @@ mod tests {
 
     const MAIN_PATH: &str = "Server/ReliquaryMainStatWeight.json";
     const SUB_PATH: &str = "Server/ReliquarySubStatWeight.json";
+    const POWERUP_PATH: &str = "Server/ReliquaryPowerupWeight.json";
 
     fn main_props() -> Vec<ReliquaryMainPropRow> {
         [10001, 10002]
@@ -113,6 +135,33 @@ mod tests {
                 .unwrap();
         weigh_affixes(SUB_PATH, &mut affixes, weights).unwrap();
         assert_eq!((affixes[0].weight, affixes[0].upgrade_weight), (150, 1000));
+    }
+
+    #[test]
+    fn powerup_weights_land_on_their_multiple() {
+        let mut powerups: Vec<_> = [1, 2, 5]
+            .map(|powerup_multiple| ReliquaryPowerupRow {
+                powerup_multiple,
+                weight: 0,
+            })
+            .into();
+        let weights = serde_json::from_str(
+            r#"[{"multiple": 5, "weight": 1}, {"multiple": 1, "weight": 90}]"#,
+        )
+        .unwrap();
+        weigh_powerups(POWERUP_PATH, &mut powerups, weights).unwrap();
+        let weighed: Vec<_> = powerups
+            .iter()
+            .map(|row| (row.powerup_multiple, row.weight))
+            .collect();
+        assert_eq!(weighed, [(1, 90), (2, 0), (5, 1)]);
+
+        let unknown = serde_json::from_str(r#"[{"multiple": 3, "weight": 1}]"#).unwrap();
+        let error = weigh_powerups(POWERUP_PATH, &mut powerups, unknown).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Server/ReliquaryPowerupWeight.json: row 0: id 3 has no excel row"
+        );
     }
 
     #[test]

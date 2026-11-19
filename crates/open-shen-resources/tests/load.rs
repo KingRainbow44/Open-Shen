@@ -341,6 +341,12 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         .collect();
     assert_eq!(affix_weights, [(901021, 2, 0, 0), (901051, 5, 3, 4)]);
     assert_eq!(item.reliquary_affixes.get(901021).unwrap().prop_value, 10.0);
+    let powerups: Vec<_> = item
+        .reliquary_powerups
+        .iter()
+        .map(|row| (row.powerup_multiple, row.weight))
+        .collect();
+    assert_eq!(powerups, [(1, 90), (2, 9), (5, 1)]);
     let drops = &resources.drops().drops;
     assert_eq!(drops.len(), 2);
     assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
@@ -1462,7 +1468,10 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     );
     assert_eq!(weapons.get(ItemId(11413)).unwrap().enhance_rule, 1);
     assert_eq!(dull.enhance_rule, 0);
-    assert_eq!(weapons.iter().filter(|row| row.enhance_rule != 0).count(), 34);
+    assert_eq!(
+        weapons.iter().filter(|row| row.enhance_rule != 0).count(),
+        34
+    );
 
     let levels = &resources.weapon().levels;
     assert_eq!(levels.len(), 90);
@@ -1587,6 +1596,12 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (1000, FightProp::HpPercent)
     );
     assert_eq!(item.reliquary_affixes.len(), 350);
+    let multiples: Vec<_> = item
+        .reliquary_powerups
+        .iter()
+        .map(|row| row.powerup_multiple)
+        .collect();
+    assert_eq!(multiples, [1, 2, 5]);
     let affix = item.reliquary_affixes.get(501024).unwrap();
     assert_eq!(
         (affix.depot_id, affix.group_id, affix.prop_type),
