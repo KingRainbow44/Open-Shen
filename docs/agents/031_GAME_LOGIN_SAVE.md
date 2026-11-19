@@ -1166,7 +1166,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log in
   again; progress from just before the kick is there.
 - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
-  disconnected, and a login attempt afterwards is refused at the login screen.
+  disconnected, and the next attempt passes the account login but stops at the gate's black-uid
+  prompt with the ban's end date and reason.
 - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading
   screen after pressing enter; the client is disconnected and never enters the world.
 
