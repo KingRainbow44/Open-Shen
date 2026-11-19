@@ -1213,7 +1213,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_budget_error_fails_only_that_call_and_the_trigger_stays_enabled`.
 - `scripts.rs`: `the_mesh_origin_snaps_to_the_vision_anchor_in_1000_m_steps`,
   `a_coordinate_truncates_toward_zero`, `load_range_rounds_down_and_is_never_below_one`,
-  `a_monster_fills_its_load_range_plus_one_cells`, `a_region_fills_its_bounding_cells_plus_one`,
+  `a_monster_fills_its_load_range_plus_one_cells`,
+  `a_script_vision_level_on_a_monster_wins_over_its_row`,
+  `a_region_fills_its_bounding_cells_plus_one`,
   `a_missing_monster_row_ends_the_fill`, `cells_outside_the_map_are_skipped`,
   `groups_at_reads_one_cell_of_each_of_the_four_meshes`,
   `only_normal_and_little_remote_cells_count_as_a_coordinate_change`,
@@ -1427,3 +1429,6 @@ None.
   for monsters, which calls `on_member_died` after the `VISION_DIE` despawn. The game fills
   `MemberLevels.monsters`, closing the monster fill gap. `GroupOrigin::Overlay` is still not built
   (049's `WorldSpawns` overlay, skipped below in 049).
+- [11-18-2026] (19:47:04) 049 review fix: the fill's monster loop takes the script's
+  `vision_level` before the `MonsterRow` level, as the member level rule above and the gadget
+  loop already did.

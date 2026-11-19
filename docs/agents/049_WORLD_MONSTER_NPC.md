@@ -150,7 +150,8 @@ The group builder (registered with 048's in `MemberBuilders`) maps a `MonsterScr
 `level_policy` is `Fixed` in dungeon scenes and for groups with `is_ignore_world_level_revise`.
 A non-zero `spec.vision_type` (046) is inserted as 040's `GroupVisionType` before
 `spawn_monster`'s step 3. After spawning it raises `ANY_MONSTER_LIVE { param1: config_id,
-source_eid }` to the group (Grasscutter and AstaPS raise it on creation). A tide monster
+param2: is_from_script, param4: monster type code, source_eid }` to the group, as official
+`Group::createMonster` (`is_from_script` is 0 for suite spawns). A tide monster
 (`SpawnSource::TideMonster`) is the same spawn; 046 raises the tide event.
 
 M2 shape (built): `Monster` holds `monster_id`, `kind`, `born`, `level` (the script level),
@@ -267,21 +268,22 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
 6. Challenge input: 047 `challenge::on_monster_died(world, &MonsterDeath { cause, .. })`, `cause`
    `DeathCause::Unnatural` when `DieReason` is fall or drown (feeds `UnnaturalCount`), else
    `Natural`.
-7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, source_eid }`.
+7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, param2: killer uid, param3:
+   die reason, param4: monster type code, source_eid }`, with no `uid`.
 8. Leave the scene at once: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
    monster and its weapons, inside the death handling, with no delay (official calls its
    leave-scene with `VISION_DIE` here). The client plays the death animation from the `Die`
    disappear; queued group events carry the entity id by value.
 9. Group records and tides: 046 `on_member_died(member, Killed)` (official tide counters update
    after the monster left the scene).
-10. Raise `ANY_MONSTER_DIE { param1: config_id, param2: kill_self_type, source_eid, uid: killer }`
-    to the group.
+10. Raise `ANY_MONSTER_DIE { param1: config_id, param2: kill_self_type, param3: die reason,
+    param4: monster type code, source_eid, uid: killer }` to the group.
 
 M2 build (`death::kill_monster(world, monster, killer)`, also `MemberBuilders::remove` for
 `Kill` and `KillIfAlive`): steps 3 (`MonsterDied`, owners the killer else the world owner, no
-drop fields), 7, 8, 9 and 10. Official `onDie` fills `MONSTER_DIE_BEFORE_LEAVE_SCENE` with
-`param2` the killer's uid, `param3` the die reason (0 until 043) and `param4` the monster type
-code, so those ride too; `ANY_MONSTER_DIE` sends `param2` 0 until 043's kill-self. Steps 1, 2, 4,
+drop fields), 7, 8, 9 and 10. Both events carry `param4`, the monster type code, as official
+`onDie`; `param3`, the die reason, is 0 until 043, and so is `ANY_MONSTER_DIE`'s `param2` until
+043's kill-self. Steps 1, 2, 4,
 5 and 6 wait for 042, the alert set, 019's controller keys, summons and 047. A monster already
 gone is left alone, so a second kill does nothing. `Silent` removes the monster and its weapons
 with `VISION_MISS` and no events.
@@ -429,18 +431,23 @@ Unit tests:
 
 - `monster/mod.rs`: `a_group_monster_spawns_with_its_script_pose_and_affixes`,
   `an_unknown_monster_id_fails_to_spawn`, `scene_monster_info_lists_weapon_entity_ids`,
-  `a_spawned_group_monster_raises_any_monster_live`.
+  `a_spawned_group_monster_raises_any_monster_live`, `a_script_vision_level_wins_over_the_row`,
+  `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
+  `affixes_merge_into_a_sorted_set_without_padding`.
 - `level.rs`: `a_fixed_policy_keeps_the_script_level`,
   `a_world_level_policy_uses_the_combat_formula` (stub formula),
   `a_scene_level_override_wins_over_the_policy`.
-- `affix.rs`: `excel_affixes_come_before_script_affixes_without_duplicates`,
-  `an_unknown_affix_id_is_skipped`.
+- `affix.rs` (with 044's `affix_abilities`): `an_unknown_affix_id_is_skipped`.
 - `alert.rs`: `the_first_alert_raises_monster_battle_once`,
   `an_alert_for_an_unseen_monster_is_ignored`,
   `engaged_players_include_damage_dealers_still_in_the_scene`.
-- `death.rs`: `a_monster_death_runs_the_official_order`,
-  `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
-  `a_dead_monster_disappears_before_any_monster_die_is_raised`,
+- `death.rs` (M2, built): `a_killed_monster_raises_die_before_leave_scene_then_any_monster_die`,
+  `a_killed_monster_disappears_with_its_weapons_as_a_death`,
+  `a_killed_monster_is_recorded_dead_and_the_kill_event_names_its_owners`,
+  `the_killer_owns_the_kill_and_rides_on_any_monster_die`,
+  `kill_if_alive_kills_a_group_monster_through_the_pipeline`,
+  `a_second_kill_of_the_same_monster_does_nothing`.
+- `death.rs` (M3): `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
   `summons_living_by_their_owner_die_with_it`, `a_fall_death_is_not_natural`,
   `every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players`,
   `a_disappear_kill_emits_no_boss_killed_by_hate`.
@@ -544,6 +551,11 @@ None.
   only; the game fills `MemberLevels.monsters`. Design corrections from official 3.4: the affix
   list is a sorted set, and `MONSTER_DIE_BEFORE_LEAVE_SCENE` carries the killer uid and monster
   type. Not built: `level.rs` (042, 050), `alert.rs` (hate list and alert, M3), quest-scoped NPCs
-  (M5) and the `WorldSpawns` overlay, which needs 046's `GroupOrigin::Overlay` load path in
-  world-group and a `Server/WorldSpawns` file that the 7.2.0 pack does not carry yet (018).
+  (M5) and the `WorldSpawns` overlay, this plan's own unbuilt work, which spans resources, the
+  facade config and world-group (`GroupOrigin::Overlay` and the mesh input, per 046).
   Monsters appear with no fight props until 042, so the client may show them without HP.
+- [11-18-2026] (19:47:04) Review fixes: `ANY_MONSTER_DIE` and `ANY_MONSTER_LIVE` carry the monster
+  type in `param4` and only `ANY_MONSTER_DIE` carries the killer uid, as official; a suite refresh
+  that removes only monsters still drops the saved gadget parts; 046's mesh fill takes a monster's
+  script `vision_level` first. The `WorldSpawns` overlay is still unbuilt and waits on a scoping
+  decision.
