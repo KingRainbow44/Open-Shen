@@ -710,3 +710,7 @@ None.
   before the login's attach is dropped and the login lists again after it. The trim is asked by
   every save until dbgate confirms one up to the cursor, so a save replaced in the queue, retried
   or failed no longer loses it.
+- [11-18-2026] (22:37:17) Trim timing (human, trim-timing): step 6 holds as written, the trim
+  follows only a save dbgate answered `Written`. This replaces the agent pick above that trimmed
+  after any acknowledged save; a superseded or stale ack no longer trims, and the next save asks
+  again. 031 has the saver change and its tests.
