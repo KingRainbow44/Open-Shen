@@ -53,6 +53,8 @@ pub(crate) const RELIC: ItemId = ItemId(900_101);
 pub(crate) const UNWEIGHTED_RELIC: ItemId = ItemId(900_102);
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
+/// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
+pub(crate) const VIRTUAL_CHAIR: ItemId = ItemId(900_202);
 
 #[derive(Resource, Default)]
 struct EventLog(Vec<PlayerEventKind>);
@@ -132,11 +134,16 @@ fn test_pack() -> ResourcePack {
         stack_limit: 2,
         special_furniture_type: SpecialFurnitureType::Other,
     };
+    let virtual_chair = FurnitureRow {
+        id: VIRTUAL_CHAIR,
+        stack_limit: 0,
+        special_furniture_type: SpecialFurnitureType::Virtual,
+    };
     pack.set_item(ItemTables {
         const_values: const_values(),
         materials: Table::from_rows("materials", material_rows()).unwrap(),
         reliquaries: Table::from_rows("reliquaries", reliquary_rows()).unwrap(),
-        furniture: Table::from_rows("furniture", vec![chair]).unwrap(),
+        furniture: Table::from_rows("furniture", vec![chair, virtual_chair]).unwrap(),
         reliquary_main_props: Table::from_rows("main props", main_prop_rows()).unwrap(),
         reliquary_affixes: Table::from_rows("affixes", affix_rows()).unwrap(),
     });

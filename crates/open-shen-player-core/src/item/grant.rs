@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_resources::{ResourcePack, SpecialFurnitureType};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
@@ -117,6 +118,12 @@ pub fn grant_equipment(
 const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 
+/// Official `checkAddItemBatch` alone refuses it: "virtual furniture cannot add to bag".
+fn virtual_furniture(data: &ResourcePack, item: ItemId) -> bool {
+    let row = data.item().furniture.get(item);
+    row.is_some_and(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
+}
+
 /// Strict, all or nothing: an exceed code past a soft limit or a cap, `FAIL` for a refused id.
 pub fn check_grant(
     world: &mut World,
@@ -133,6 +140,9 @@ pub fn check_grant(
         let overflowed = past_u32.iter().any(|line| line.item == item);
         match classify(&data, item) {
             None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => return Err(Retcode::FAIL),
+            Some(ItemClass::Furniture) if virtual_furniture(&data, item) => {
+                return Err(Retcode::FAIL);
+            }
             Some(ItemClass::Currency(currency))
                 if overflowed || count > check_room(world, player, currency) =>
             {
@@ -293,6 +303,7 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     match classify(&data, item) {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
+        Some(ItemClass::Furniture) if virtual_furniture(&data, item) => 0,
         Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
         Some(ItemClass::Applied(_)) => u32::MAX,
         Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
@@ -650,7 +661,7 @@ mod tests {
         CheckAddItemExceedLimitNotify, Furniture, Item, ItemAddHintNotify, Material,
         StoreItemChangeNotify, StoreType, equip, item,
     };
-    use open_shen_resources::{AvatarTables, ResourcePack};
+    use open_shen_resources::AvatarTables;
 
     use super::*;
     use crate::basic::guid::GuidSeq;
@@ -658,7 +669,7 @@ mod tests {
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
         AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ON_GAIN, ORE, RELIC, SINGLE, UID,
-        UNWEIGHTED_RELIC,
+        UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1573,6 +1584,18 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(changes[0].item_list, [expected]);
+    }
+
+    #[test]
+    fn check_grant_fails_virtual_furniture_and_check_loose_finds_it_at_stack_limit_0() {
+        let mut harness = Harness::spawned();
+        let batch = items(&[(VIRTUAL_CHAIR, 1)]);
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        assert!(exceed_notifies(&mut harness).is_empty());
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::ITEM_EXCEED_LIMIT));
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies[0].exceeded_item_list, [VIRTUAL_CHAIR.0]);
+        assert_eq!(room_for(&harness.world, harness.player, VIRTUAL_CHAIR), 0);
     }
 
     #[test]
