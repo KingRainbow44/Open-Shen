@@ -392,9 +392,13 @@ pub fn adjust_world_level(
     }
     let cooldown = u32::try_from(rules.cooldown.as_secs()).unwrap_or(u32::MAX);
     let cd_over_secs = now_secs.saturating_add(cooldown);
-    set_prop(world, player, PlayerProp::WorldLevel, i64::from(expect));
+    let (old_value, new_value) = (i64::from(old), i64::from(expect));
+    set_prop(world, player, PlayerProp::WorldLevel, new_value);
     let cd = i64::from(cd_over_secs);
     set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cd);
+    let reason = PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL;
+    let world_level = PlayerProp::WorldLevel;
+    props::queue_reason(world, player, world_level, old_value, new_value, reason);
     let changed = PlayerEventKind::WorldLevelChanged { old, new: expect };
     emit_player(world, player, changed);
     Ok(AdjustOutcome {
@@ -960,6 +964,20 @@ mod tests {
                 .events()
                 .contains(&PlayerEventKind::WorldLevelChanged { old: 5, new: 3 })
         );
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(Packet::kind).collect();
+        let props_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerPropNotify);
+        let reason_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerPropChangeReasonNotify);
+        assert!(props_at.unwrap() < reason_at.unwrap());
+        let reason = PlayerPropChangeReasonNotify::try_from(sent[reason_at.unwrap()].clone());
+        let reason = reason.unwrap();
+        assert_eq!(reason.prop_type, PlayerProp::WorldLevel.id());
+        assert_eq!(reason.reason, PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL);
+        assert_eq!((reason.old_value, reason.cur_value), (5.0, 3.0));
 
         let cooldown = Err(Retcode::WORLD_LEVEL_ADJUST_CD);
         assert_eq!(adjust(&mut harness, 5, at_hours(1)), cooldown);
