@@ -1185,7 +1185,9 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("AvatarSkillStart", (843, 0)),
         ("AvatarSteerByCameraMixin", (75, 0)),
         ("ChangeGadgetState", (2_114, 0)),
+        ("ClampDamageReceivedMixin", (2, 0)),
         ("CostStaminaMixin", (46, 0)),
+        ("DamageByAttackValue", (1_651, 0)),
         ("DebugLog", (5_577, 0)),
         ("DebugMixin", (1, 0)),
         ("DeductStamina", (11, 0)),
@@ -1202,6 +1204,8 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("KillSelf", (5_399, 0)),
         ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
+        ("ModifyBeHitDamageMixin", (28, 0)),
+        ("ModifyDamageMixin", (1_694, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
@@ -1218,12 +1222,26 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
         ("ShieldBarMixin", (235, 0)),
         ("SwitchHealToHPDebtsMixin", (2, 0)),
+        ("TriggerAttackEvent", (6_898, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()
         .map(|(name, counts)| (name.to_owned(), counts))
         .collect();
     assert_eq!(kinds, expected);
+
+    assert_eq!(ability.level_suppress.len(), 601);
+    assert_eq!(
+        ability
+            .level_suppress
+            .get(0)
+            .unwrap()
+            .level_suppress_damage_co,
+        1.0
+    );
+    assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
+    assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
+    assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
 }
 
 #[test]

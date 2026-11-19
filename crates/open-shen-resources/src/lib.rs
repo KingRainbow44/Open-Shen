@@ -32,6 +32,10 @@ pub use binout::ability::action::{
     SetOverrideMapValueParams, ShieldParams, SkillStartParams, SteerParams, SwitchHealParams,
     TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
 };
+pub use binout::ability::attack::{
+    AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
+    is_unnamed,
+};
 pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
 pub use binout::ability::predicate::{
     ActionTarget, CompareWithTargetParams, ConfigPredicate, EntityTypesParams, ForwardParams,
@@ -45,7 +49,7 @@ pub use binout::ability::{
 };
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
 pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs};
-pub use binout::global_combat::DefaultAbilities;
+pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
@@ -61,6 +65,9 @@ pub use excel::avatar::{
     InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::combat::{
+    AttackAttenuationRow, AttackAttenuations, LevelSuppress, LevelSuppressRow,
+};
 pub use excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow, CookBonusType,
     CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUpdateRow, RecipeType,

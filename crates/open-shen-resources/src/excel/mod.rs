@@ -1,6 +1,7 @@
 pub(crate) mod ability_prop;
 pub(crate) mod avatar;
 pub(crate) mod bargain;
+pub(crate) mod combat;
 pub(crate) mod craft;
 pub(crate) mod dungeon;
 pub(crate) mod feature_tag;

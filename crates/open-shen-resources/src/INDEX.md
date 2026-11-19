@@ -23,19 +23,23 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ConfigModifier`s (state, `Actor_HpThresholdRatio`, `duration`, `properties` and
   `isLimitedProperties`, `ModifierElement`), `abilitySpecials` defaults and invoke `Sites`,
   `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID`
-  packing); `AbilityProps` from `AbilityPropExcelConfigData` and `FeatureTagGroups` when the
-  pack has them.
+  packing); `AbilityProps` from `AbilityPropExcelConfigData`, `FeatureTagGroups`, the damage
+  recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions` when the pack has them.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
   `predicates`, and their typed params (`ElemBallParams` with `DropElemBallType` for
-  `GenerateElemBall`, the Stage 1 shield, energy, steer and HP debt mixin params).
+  `GenerateElemBall`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
+  damage mixin params of `attack.rs`).
+- `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
+  `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
+  (`unread` on an unnamed key), `ClampDamageParams` with `DamageClampType`, `is_unnamed`.
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`; a `%` string is the key after it, a numeric string a
   constant, as official `createNodeFromStr`.
 - `binout/ability/non_action.rs`: `NON_ACTION_TYPES`, plan 045's 7.2 predicate and config family
   names without a `By` prefix, which `site.rs` never numbers.
 - `binout/ability/predicate.rs`: `ConfigPredicate` with `PredicateKind` and `PredicateParams`
-  (the 16 Stage 1 `By*` predicates, nested ones parsed), `ActionTarget`, `RelationalOperator`,
+  (the 16 Stage 1 `By*` predicates and the four hit ones, nested ones parsed), `ActionTarget`, `RelationalOperator`,
   `RelationType` and `HasShieldType`.
 - `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
   the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
@@ -49,7 +53,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
   names (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` is `None` while the pack
-  lacks the key).
+  lacks the key); `ElementReactions`, its attack tag reaction and amplify tables.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
@@ -85,6 +89,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
+- `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and
+  `AttackAttenuations` (`AttackAttenuationExcelConfigData` damage sequences by group).
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`.

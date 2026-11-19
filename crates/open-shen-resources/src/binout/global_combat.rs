@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::Deserialize;
 
 pub(crate) const GLOBAL_COMBAT: &str = "BinOutput/Common/ConfigGlobalCombat.json";
@@ -23,10 +25,33 @@ pub struct DefaultAbilities {
     pub non_humanoid_move_abilities: Option<Vec<String>>,
 }
 
+/// The reaction tables of `ConfigGlobalCombat` the damage recompute reads, by client names.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ElementReactions {
+    /// Attack tag to the reaction its damage is, official `getElementReactionTypeByAttackTag`.
+    #[serde(rename = "attacktagToElementreactionDictionary")]
+    pub by_attack_tag: HashMap<String, String>,
+    /// Reaction to the elements it amplifies and their rate.
+    #[serde(rename = "elemAmplifyDamage")]
+    pub amplify: HashMap<String, HashMap<String, f32>>,
+}
+
+impl ElementReactions {
+    /// An element some amplify reaction scales.
+    pub fn amplifies(&self, element: &str) -> bool {
+        self.amplify
+            .values()
+            .any(|rates| rates.contains_key(element))
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct GlobalCombatFile {
     pub default_abilities: DefaultAbilities,
+    #[serde(flatten)]
+    pub reactions: ElementReactions,
 }
 
 #[cfg(test)]
@@ -60,6 +85,21 @@ mod tests {
         assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
         assert!(defaults.default_team_abilities.is_empty());
         assert_eq!(defaults.non_humanoid_move_abilities, None);
+    }
+
+    #[test]
+    fn the_reaction_tables_read_their_client_names() {
+        let file: GlobalCombatFile = serde_json::from_str(
+            r#"{ "attacktagToElementreactionDictionary": { "BurningDamage": "Burning" },
+                 "elemAmplifyDamage": { "Melt": { "Fire": 1.0, "Ice": 0.5 } },
+                 "defaultAbilities": {} }"#,
+        )
+        .unwrap();
+        let reactions = file.reactions;
+
+        assert_eq!(reactions.by_attack_tag["BurningDamage"], "Burning");
+        assert!(reactions.amplifies("Ice"));
+        assert!(!reactions.amplifies("Rock"));
     }
 
     #[test]
