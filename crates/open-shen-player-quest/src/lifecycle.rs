@@ -695,7 +695,8 @@ mod tests {
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST,
         Harness, MAIN, MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN,
-        REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, kinds, of,
+        REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
+        kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1076,6 +1077,35 @@ mod tests {
                 (REWIND, QuestState::Unfinished)
             ]
         );
+    }
+
+    #[test]
+    fn removing_a_cancelled_parent_s_child_accepts_its_post_quests() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(SINGLE_QUEST, AcceptSource::Gm));
+        assert!(harness.book().quest(WATCH_SINGLE).is_none());
+
+        harness.push(QuestOp::CancelParent { main: SINGLE });
+
+        let watch = harness.book().quest(WATCH_SINGLE).map(|quest| quest.state);
+        assert_eq!(watch, Some(QuestState::Unfinished));
+    }
+
+    #[test]
+    fn a_rollback_s_removals_accept_no_post_quests() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        assert!(harness.book().quest(REWIND_NEXT).is_some());
+
+        harness.push(QuestOp::RollbackParent {
+            main: REWIND_MAIN,
+            to: REWIND,
+        });
+
+        let book = harness.book();
+        assert!(book.quest(REWIND_NEXT).is_none());
+        assert!(book.quest(WATCH_REWIND).is_none());
     }
 
     #[test]

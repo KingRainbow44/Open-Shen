@@ -56,6 +56,10 @@ pub(crate) const PARALLEL: QuestId = QuestId(90702);
 const ENTRANCE_MAIN: MainQuestId = MainQuestId(908);
 pub(crate) const ENTRANCE: QuestId = QuestId(90801);
 pub(crate) const MIDDLE: QuestId = QuestId(90802);
+/// Wait on `SINGLE_QUEST` and `REWIND_NEXT` not being unfinished, so a removal can accept them.
+const WATCH_MAIN: MainQuestId = MainQuestId(909);
+pub(crate) const WATCH_SINGLE: QuestId = QuestId(90901);
+pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -154,10 +158,12 @@ pub(crate) fn test_tables() -> QuestTables {
         state(STEP, QuestState::Unfinished),
     );
 
-    let not_finished = vec![cond(
-        QuestCondType::StateNotEqual,
-        &[i64::from(ENTRANCE.0), 3],
-    )];
+    let not_state = |quest: QuestId, state: QuestState| {
+        vec![cond(
+            QuestCondType::StateNotEqual,
+            &[i64::from(quest.0), i64::from(state.code())],
+        )]
+    };
     let subs = vec![
         first,
         last,
@@ -175,7 +181,24 @@ pub(crate) fn test_tables() -> QuestTables {
             1,
             state(BLOCKED_QUEST, QuestState::Finished),
         ),
-        sub(MIDDLE, ENTRANCE_MAIN, 2, not_finished),
+        sub(
+            MIDDLE,
+            ENTRANCE_MAIN,
+            2,
+            not_state(ENTRANCE, QuestState::Finished),
+        ),
+        sub(
+            WATCH_SINGLE,
+            WATCH_MAIN,
+            1,
+            not_state(SINGLE_QUEST, QuestState::Unfinished),
+        ),
+        sub(
+            WATCH_REWIND,
+            WATCH_MAIN,
+            2,
+            not_state(REWIND_NEXT, QuestState::Unfinished),
+        ),
     ];
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -187,6 +210,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(HIGH_MAIN, PlayMode::All),
         repeat,
         main_row(ENTRANCE_MAIN, PlayMode::All),
+        main_row(WATCH_MAIN, PlayMode::All),
     ];
     let chapters = vec![
         ChapterRow {
