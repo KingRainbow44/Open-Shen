@@ -73,7 +73,7 @@ fn remove_entity_by_config_id(
     Ok(0)
 }
 
-/// Official kills only `LIFE_ALIVE` creatures, bar a listed HP-less (`LIFE_NONE`) gadget.
+/// Official kills only `LIFE_ALIVE` creatures; a listed HP-less gadget leaves with no death.
 fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group_id: Option<u32> = params
         .get("group_id")
