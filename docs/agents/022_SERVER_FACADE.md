@@ -1190,7 +1190,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   API 1" naming the contract items, `CommandSpec`, `SpecKind`, `GameBuilder::command` and
   `ActivityKind`; `changelog_names_the_current_plugin_api`; add the file to
   `src/open-shen/INDEX.md`.
-- [ ] A `docs/wiki/` page on configuration: file resolution, the environment overlay and its
+- [x] A `docs/wiki/` page on configuration: file resolution, the environment overlay and its
   quoting rule, `[metrics]`; add it to the wiki's `INDEX.md`.
 - [x] `all_in_one/stages.rs`: runner tests on paused time, then `StageRunner`.
 - [x] `all_in_one/mod.rs`, `src/bin/open-shen.rs`, `resources/open-shen.example.toml` (and its
@@ -1346,3 +1346,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `[[dispatch.hotfix]]` from the shared file, absent as none, through `open-shen-transport`'s
   `HotfixConfig`; the config file section and the example layout say so. Test added in the
   game's `config.rs`: `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`.
+- [11-18-2026] (19:30:21) From 025's branch: `docs/wiki/CONFIGURATION.md` covers file resolution
+  (`--config`, `OPEN_SHEN_CONFIG`, then `./open-shen.toml`, only the default allowed missing as an
+  empty document), the `OPEN_SHEN__SECTION__KEY` overlay and its rules, the TOML value quoting
+  rule (`OPEN_SHEN__SERVER__REGION='"123"'`) and `[metrics]` (`enabled`, `listen` default
+  `0.0.0.0:9464`, `OPEN_SHEN__METRICS__LISTEN` per process). `docs/wiki/` has no `INDEX.md`, so
+  the page is listed on the `wiki/` entry of `docs/INDEX.md`.
