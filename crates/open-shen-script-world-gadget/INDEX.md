@@ -19,6 +19,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     hole 85004 so its option 171 shows, then walk away until the group unloads and come back;
     `GROUP_LOAD_85010` sees `HoleHasShowed` at 1 and sets the non-persistent hole to
     `GearAction1` through `SetGadgetStateByConfigId`, so it shows open with option 171 again.
+    Waits on the ability invoke path and 053's `GadgetLuaCall` executor, which drive the hole to
+    `GearAction1`.
   - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit
     and the chest appears when all are lit.
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
