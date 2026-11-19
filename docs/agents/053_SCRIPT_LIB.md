@@ -824,7 +824,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
 |---|---|---|
 | `CreateMonster` | `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`, own | 0, -1 |
 | `CreateMonsterByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1 |
-| `CreateMonsterByConfigIdByPosByBornType` | `(config_id, pos, rot, born_type)`, own | 0, -1 |
+| `CreateMonsterByConfigIdByPosByBornType` | `(config_id, pos, rot, born_type)`, own | 0, -1, -2 for a live one |
 | `GetGroupMonsterCount` | `()`, own | living monsters, 0 without a group |
 | `GetGroupMonsterCountByGroupId` | `(group_id)`, 0 own | living monsters, 0 for a missing group |
 | `GetGroupAliveMonsterList` | `(group_id)`, named | config ids by entity id, `{}` |
