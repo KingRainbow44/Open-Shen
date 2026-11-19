@@ -19,7 +19,8 @@ elemental energy and in-scene stamina.
   - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal;
     the debt bar fills, then drains, and HP does not rise until the debt is paid.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
-  (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar or the scene team), `clear_energy`.
+  (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
+  or the scene team), `clear_energy`, `zero_energy` (on an avatar's death).
   - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
     same element and an off-field one; the on-field burst bar fills about three times as much per
     particle as the off-field bar of an avatar of another element.
@@ -29,11 +30,13 @@ elemental energy and in-scene stamina.
 - `src/error.rs`: `CombatError`.
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`.
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
-  then the notify forwarded whole about no creature (the combined one always `TO_ALL`).
+  then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
+  taken only up to official's 50). A dropped hit is forwarded with its damage cleared.
 - `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`) and the `ENTITY_MOVE` fall damage handler,
-  registered before stamina's.
-  - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing, and
-    from high enough it dies (fall death type), the party bar greys it out.
+  which hurts on every `LAND_SPEED` entry with no repeat check, as official.
+  - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
+    client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
+    greys it out.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
 - `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
   `GmInvincible` on the player entity.
@@ -58,7 +61,9 @@ elemental energy and in-scene stamina.
     its HP bar stops at the threshold during that phase and drops again after it.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
-  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player.
+  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player. An avatar's death zeroes its energy.
+  - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
+    its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
     loading screen no monster hit lowers HP. Holds until the seam's revive calls
     `start_die_invincible`.
