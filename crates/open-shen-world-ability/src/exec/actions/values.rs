@@ -287,7 +287,7 @@ pub(super) fn set_crash_damage(
     Ok(())
 }
 
-/// Not in 3.4; Starlight (kitkat-multiverse) on 7.0. A source we can't resolve stays relayed.
+/// No 3.4 handler; Starlight (kitkat-multiverse) on 7.0. A source we can't resolve stays relayed.
 pub(super) fn get_fight_property(
     world: &mut World,
     ctx: &ExecCtx,
@@ -304,6 +304,7 @@ pub(super) fn get_fight_property(
         return Ok(());
     }
     let source = match params.source {
+        FightPropSource::Self_ => Some(ctx.entity),
         FightPropSource::Target => Some(ctx.target),
         FightPropSource::Caster => Some(ctx.caster),
         FightPropSource::CasterOriginOwner => top_owner(world, ctx.caster),
@@ -394,20 +395,22 @@ fn set_server_override(world: &mut World, ctx: &ExecCtx, key: &str, value: f32) 
 mod tests {
     use open_shen_ecs::seam::{PropMap, PropSource, PropSources};
     use open_shen_proto::game::{
-        AbilityActionSetRandomOverrideMapValue, ServerGlobalValueChangeNotify, Vector,
+        AbilityActionSetRandomOverrideMapValue, AbilityInvokeEntryHead,
+        ServerGlobalValueChangeNotify, Vector,
     };
     use open_shen_resources::{
         ActionKind, CrashDamageParams, DynamicFloat, FightPropSource, FightPropertyParams,
-        GlobalValueToOverrideMapParams, GlobalValueV2Params, RandomOverrideMapValueParams,
+        GlobalValueToOverrideMapParams, GlobalValueV2Params, LocalId, RandomOverrideMapValueParams,
         ResetAbilitySpecialParams, SetOverrideMapValueParams, Site, TargetDistanceParams,
         TeamFightPropertyParams, TeamMaxEnergyParams,
     };
     use open_shen_types::Vec3;
 
     use super::*;
-    use crate::exec::testing::{Stage, action, on_added};
+    use crate::exec::testing::{Stage, TESTED, action, on_added};
     use crate::ids::InstancedAbilityId;
-    use crate::testing::GUEST;
+    use crate::modifier::{AppliedModifier, apply_modifier};
+    use crate::testing::{GUEST, modifier};
     use crate::values::{GlobalValues, ServerGlobalValues};
 
     const BASE: [(FightProp, f32); 2] =
@@ -881,6 +884,38 @@ mod tests {
 
         assert_eq!(global(&stage, monster, "_MaxHp"), Some(2000.0));
         assert_eq!(global(&stage, avatar, "_MaxHp"), None);
+    }
+
+    #[test]
+    fn get_fight_property_reads_its_own_entity_by_default() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        stage.props(avatar, &[(FightProp::BaseHp, 2000.0)]);
+        let site = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let id = stage.ability(
+            avatar,
+            vec![(site, fight_property(FightPropSource::Self_))],
+            &[],
+        );
+        let applied = AppliedModifier {
+            parent_name: TESTED,
+            ..modifier(avatar, id, 7)
+        };
+        apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
+        let head = AbilityInvokeEntryHead {
+            instanced_modifier_id: 7,
+            local_id: site.encode(),
+            target_id: stage.harness.entity_id(avatar),
+            ..AbilityInvokeEntryHead::default()
+        };
+
+        stage.invoke_head(monster, head, AbilityData::default());
+
+        assert_eq!(global(&stage, avatar, "_MaxHp"), Some(1000.0));
     }
 
     #[test]

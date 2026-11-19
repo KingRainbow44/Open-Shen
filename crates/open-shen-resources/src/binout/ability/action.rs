@@ -433,10 +433,12 @@ pub struct FightPropertyParams {
     pub source: FightPropSource,
 }
 
-/// Whose prop `GetFightProperty` reads; the value is still written under the target.
+/// Whose prop `GetFightProperty` reads, official `Self` when absent; written under the target.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum FightPropSource {
     #[default]
+    #[serde(rename = "Self")]
+    Self_,
     Target,
     Caster,
     CasterOriginOwner,
@@ -862,6 +864,15 @@ mod tests {
             panic!("{other:?}");
         };
         assert_eq!(other.source, FightPropSource::Other);
+        for json in [
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP" }"#,
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "fightPropSourceTarget": "Self" }"#,
+        ] {
+            let ActionParams::FightProperty(own) = parse("GetFightProperty", json) else {
+                panic!("{json}");
+            };
+            assert_eq!(own.source, FightPropSource::Self_);
+        }
         let set = parse(
             "SetGlobalValueV2",
             r#"{ "key": "_Phase", "value": [1.0, "Step", "ADD"], "maxValue": 3.4,
