@@ -15,7 +15,7 @@ use crate::state::{set_state, write_interactable};
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Chest {
-    /// The script's `chest_drop_id`; its `drop_id` is the death drop, never the chest's.
+    /// The script's nonzero `chest_drop_id`; its `drop_id` is the death drop, never the chest's.
     pub drop: Option<DropId>,
     pub drop_tag: Option<String>,
     /// The script's `level`, which picks the `drop_tag` row.
@@ -34,7 +34,10 @@ pub enum ChestKind {
 impl Chest {
     pub(crate) fn from_script(script: Option<&GadgetScript>) -> Self {
         Self {
-            drop: script.and_then(|script| script.chest_drop_id).map(DropId),
+            drop: script
+                .and_then(|script| script.chest_drop_id)
+                .filter(|id| *id != 0)
+                .map(DropId),
             drop_tag: script.and_then(|script| script.drop_tag.clone()),
             level: script.map_or(0, |script| script.level),
             kind: match script {
@@ -396,6 +399,8 @@ mod tests {
         assert_eq!(both.drop, Some(DropId(1)));
         let death_drop = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
         assert_eq!(death_drop.drop, None);
+        let zero = Chest::from_script(Some(&script(Some(0), None, Some("tag"))));
+        assert_eq!(zero.drop, None);
         let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))));
         assert_eq!(tag_only.drop, None);
         assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
