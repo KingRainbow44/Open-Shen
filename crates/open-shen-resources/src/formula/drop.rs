@@ -241,12 +241,18 @@ mod tests {
             .unwrap(),
             reliquaries: Table::from_rows(
                 "ReliquaryExcelConfigData.json",
-                vec![ReliquaryRow { id: ItemId(RELIC) }],
+                vec![ReliquaryRow {
+                    id: ItemId(RELIC),
+                    ..ReliquaryRow::default()
+                }],
             )
             .unwrap(),
             furniture: Table::from_rows(
                 "HomeWorldFurnitureExcelConfigData.json",
-                vec![FurnitureRow { id: ItemId(CHAIR) }],
+                vec![FurnitureRow {
+                    id: ItemId(CHAIR),
+                    ..FurnitureRow::default()
+                }],
             )
             .unwrap(),
             ..ItemTables::default()

@@ -13,7 +13,9 @@ use crate::excel::avatar::{
     AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
-use crate::excel::item::{ConstValues, FurnitureRow, MaterialRow, ReliquaryRow};
+use crate::excel::item::{
+    ConstValues, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow,
+};
 use crate::excel::monster::{
     MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
 };
@@ -31,6 +33,7 @@ use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::chest_drop::ChestDrops;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
+use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
 
@@ -110,6 +113,8 @@ const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
 const FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldFurnitureExcelConfigData.json";
+const RELIQUARY_MAIN_PROP_EXCEL: &str = "ExcelBinOutput/ReliquaryMainPropExcelConfigData.json";
+const RELIQUARY_AFFIX_EXCEL: &str = "ExcelBinOutput/ReliquaryAffixExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
@@ -130,6 +135,8 @@ const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
+const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
+const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -169,6 +176,8 @@ pub struct ItemTables {
     pub materials: Table<MaterialRow>,
     pub reliquaries: Table<ReliquaryRow>,
     pub furniture: Table<FurnitureRow>,
+    pub reliquary_main_props: Table<ReliquaryMainPropRow>,
+    pub reliquary_affixes: Table<ReliquaryAffixRow>,
 }
 
 #[derive(Debug, Default)]
@@ -318,6 +327,14 @@ const MATERIAL_UNKNOWN: &[UnknownField<MaterialRow>] = &[("itemType", |row| {
     usize::from(row.item_type == ItemType::Unknown)
 })];
 
+const MAIN_PROP_UNKNOWN: &[UnknownField<ReliquaryMainPropRow>] = &[("propType", |row| {
+    usize::from(row.prop_type == FightProp::Unknown)
+})];
+
+const AFFIX_UNKNOWN: &[UnknownField<ReliquaryAffixRow>] = &[("propType", |row| {
+    usize::from(row.prop_type == FightProp::Unknown)
+})];
+
 const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
     row.weapon_prop
         .iter()
@@ -411,11 +428,25 @@ impl ItemTables {
             });
         let materials: Vec<MaterialRow> = load.rows(MATERIAL_EXCEL);
         warn_unknown(MATERIAL_EXCEL, &materials, MATERIAL_UNKNOWN);
+        let mut main_props: Vec<ReliquaryMainPropRow> = load.rows(RELIQUARY_MAIN_PROP_EXCEL);
+        warn_unknown(RELIQUARY_MAIN_PROP_EXCEL, &main_props, MAIN_PROP_UNKNOWN);
+        let weighed =
+            read_rows(pack, MAIN_STAT_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
+                weigh_main_props(MAIN_STAT_WEIGHT_OVERLAY, &mut main_props, weights)
+            });
+        load.errors.extend(weighed.err());
+        let mut affixes: Vec<ReliquaryAffixRow> = load.rows(RELIQUARY_AFFIX_EXCEL);
+        warn_unknown(RELIQUARY_AFFIX_EXCEL, &affixes, AFFIX_UNKNOWN);
+        let weighed = read_rows(pack, SUB_STAT_WEIGHT_OVERLAY, Presence::Optional)
+            .and_then(|weights| weigh_affixes(SUB_STAT_WEIGHT_OVERLAY, &mut affixes, weights));
+        load.errors.extend(weighed.err());
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
             reliquaries: load.read_table(RELIQUARY_EXCEL),
             furniture: load.read_table(FURNITURE_EXCEL),
+            reliquary_main_props: load.table(RELIQUARY_MAIN_PROP_EXCEL, main_props),
+            reliquary_affixes: load.table(RELIQUARY_AFFIX_EXCEL, affixes),
         };
         load.finish(tables)
     }
@@ -426,6 +457,8 @@ impl ItemTables {
             self.materials.len(),
             self.reliquaries.len(),
             self.furniture.len(),
+            self.reliquary_main_props.len(),
+            self.reliquary_affixes.len(),
         ]
     }
 }

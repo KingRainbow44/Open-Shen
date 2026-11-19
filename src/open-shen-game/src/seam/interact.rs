@@ -154,10 +154,18 @@ mod tests {
             stack_limit: 1,
             use_on_gain: false,
         };
+        let relic = ReliquaryRow {
+            id: RELIC,
+            ..ReliquaryRow::default()
+        };
+        let chair = FurnitureRow {
+            id: CHAIR,
+            ..FurnitureRow::default()
+        };
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![ore, one_per_stack]).unwrap(),
-            reliquaries: Table::from_rows("reliquaries", vec![ReliquaryRow { id: RELIC }]).unwrap(),
-            furniture: Table::from_rows("furniture", vec![FurnitureRow { id: CHAIR }]).unwrap(),
+            reliquaries: Table::from_rows("reliquaries", vec![relic]).unwrap(),
+            furniture: Table::from_rows("furniture", vec![chair]).unwrap(),
             ..ItemTables::default()
         });
         pack.set_weapon(WeaponTables::default());
