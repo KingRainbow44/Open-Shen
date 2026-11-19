@@ -109,7 +109,9 @@ and the save parts.
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
 - `src/tide.rs`: `MonsterTides`, `tide_spawn_plan`, `start_tide` (an index is refused until it
-  finished with no member alive; a total of 0 never ends), tide deaths.
+  finished with no member alive; a total of 0 never ends), `finish_tide` (official
+  `finishMonsterTide`), `kill_tide` (official `delMonsterTide`, members leave without a death),
+  tide deaths.
 - `src/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
   - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
     reset when the time runs out.

@@ -9,7 +9,7 @@ use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::Group;
-use crate::spawn::{SpawnSource, spawn_member};
+use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
 /// Official `checkAndAddTideMonster` caps one refill at this many spawns.
 const MAX_SPAWNS_PER_FILL: usize = 100;
@@ -88,11 +88,7 @@ pub fn start_tide(
     let mut tides = world
         .get_mut::<MonsterTides>(group)
         .ok_or(GroupError::NotAGroup(group))?;
-    if tides
-        .0
-        .get(&index)
-        .is_some_and(|tide| tide.state != TideState::Finished || !tide.alive.is_empty())
-    {
+    if tides.0.get(&index).is_some_and(held) {
         return Err(GroupError::TideExists(group, index));
     }
 
@@ -125,6 +121,53 @@ pub fn resume_tide(world: &mut World, group: Entity, index: u32) -> bool {
     resumed
 }
 
+/// Official `finishMonsterTide`: false for no held tide or one already finished.
+pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) -> bool {
+    let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
+        return false;
+    };
+    let Some(tide) = tides.0.get_mut(&index) else {
+        return false;
+    };
+    if tide.state == TideState::Finished {
+        return false;
+    }
+
+    tide.state = TideState::Finished;
+    let gone = tide.created.saturating_sub(tide.alive.len() as u32);
+    let evt = ScriptEvent {
+        source_name: index.to_string(),
+        param1: end_type.into(),
+        param2: gone.into(),
+        ..ScriptEvent::default()
+    };
+    let over = GroupEvent::new(EventType::MonsterTideOver, GroupTarget::Group(group), evt);
+    raise(world, over);
+
+    true
+}
+
+/// Official `delMonsterTide`: false for no held tide; live members leave with `VISION_MISS`.
+pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool {
+    let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
+        return false;
+    };
+    if !tides.0.get(&index).is_some_and(held) {
+        return false;
+    }
+
+    let tide = tides.0.remove(&index).expect("checked above");
+    for member in tide.alive.into_values() {
+        remove_member(world, member, RemoveMode::Silent);
+    }
+    true
+}
+
+/// Official deletes a finished tide once its last member is gone.
+fn held(tide: &MonsterTide) -> bool {
+    tide.state != TideState::Finished || !tide.alive.is_empty()
+}
+
 fn set_state(world: &mut World, group: Entity, index: u32, from: TideState, to: TideState) -> bool {
     let Some(mut tides) = world.get_mut::<MonsterTides>(group) else {
         return false;
@@ -151,7 +194,8 @@ pub(crate) fn on_tide_member_died(world: &mut World, group: Entity, member: Enti
             .map(|(config, _)| *config)?;
         tide.alive.remove(&config);
         tide.killed += 1;
-        let finished = tide.total != 0 && tide.killed >= tide.total;
+        let finished =
+            tide.state != TideState::Finished && tide.total != 0 && tide.killed >= tide.total;
         if finished {
             tide.state = TideState::Finished;
         }
@@ -417,6 +461,104 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
         let tide = &harness.world.get::<MonsterTides>(group).unwrap().0[&1];
         assert_eq!((tide.state, tide.killed), (TideState::Running, 0));
         assert!(tide.alive.contains_key(&ConfigId(2)));
+    }
+
+    const ENDED: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, monster_id = 1, pos = { x = 155, y = 0, z = 150 }, level = 1 },
+}
+triggers = {
+    { config_id = 11, name = "over", event = EventType.EVENT_MONSTER_TIDE_OVER, source = "1", action = "action_over", trigger_count = 0 },
+    { config_id = 12, name = "died", event = EventType.EVENT_MONSTER_TIDE_DIE, source = "1", action = "action_died", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "over", "died" }, rand_weight = 100 } }
+function action_over(context, evt) Record(context, "over " .. evt.param1 .. " " .. evt.param2) end
+function action_died(context, evt) Record(context, "died " .. evt.param1) end
+"#;
+
+    fn ended_group() -> (crate::testing::Harness, Entity) {
+        use crate::testing::{Harness, Setup};
+        use open_shen_types::Vec3;
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ENDED)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        (harness, group)
+    }
+
+    fn group_log(harness: &mut crate::testing::Harness) -> Vec<String> {
+        harness
+            .log()
+            .into_iter()
+            .filter(|line| line.starts_with("7 ") || line.starts_with("remove"))
+            .collect()
+    }
+
+    #[test]
+    fn a_finished_tide_raises_its_end_type_and_never_finishes_again() {
+        let (mut harness, group) = ended_group();
+        let configs = vec![ConfigId(1), ConfigId(2)];
+        start_tide(&mut harness.world, group, 1, configs, 2, 2, 2).unwrap();
+        harness.settle();
+        harness.log();
+
+        assert!(finish_tide(&mut harness.world, group, 1, 4));
+        assert!(!finish_tide(&mut harness.world, group, 1, 4));
+        assert!(!finish_tide(&mut harness.world, group, 2, 4));
+        harness.settle();
+        let alive: Vec<Entity> = harness.world.get::<MonsterTides>(group).unwrap().0[&1]
+            .alive
+            .values()
+            .copied()
+            .collect();
+        for member in alive {
+            harness.kill(member);
+        }
+
+        assert_eq!(
+            group_log(&mut harness),
+            ["7 over 4 0", "7 died 1", "7 died 2"]
+        );
+        let tide = &harness.world.get::<MonsterTides>(group).unwrap().0[&1];
+        assert_eq!((tide.state, tide.created), (TideState::Finished, 2));
+        assert!(!kill_tide(&mut harness.world, group, 1));
+    }
+
+    #[test]
+    fn a_killed_tide_removes_its_members_without_a_death() {
+        let (mut harness, group) = ended_group();
+        let configs = vec![ConfigId(1), ConfigId(2)];
+        start_tide(&mut harness.world, group, 1, configs, 0, 2, 2).unwrap();
+        harness.settle();
+        harness.log();
+
+        assert!(kill_tide(&mut harness.world, group, 1));
+        assert!(!kill_tide(&mut harness.world, group, 1));
+        harness.settle();
+
+        let log = group_log(&mut harness);
+        assert_eq!(log.len(), 2);
+        assert!(log.iter().all(|line| line.starts_with("remove Silent")));
+        assert!(
+            harness
+                .member(group, crate::group::MemberKind::Monster, 1)
+                .is_none()
+        );
+        assert!(
+            !harness
+                .world
+                .get::<MonsterTides>(group)
+                .unwrap()
+                .0
+                .contains_key(&1)
+        );
+        assert!(!finish_tide(&mut harness.world, group, 1, 0));
     }
 
     #[test]
