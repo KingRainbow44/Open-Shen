@@ -735,7 +735,7 @@ pub(crate) fn set_var(
     value: i32,
 ) -> Result<(), Retcode> {
     let data = tables(world);
-    if index + 1 > DailyConsts::of(&data).var_num || !data.quest().daily.tasks.contains(task) {
+    if index >= DailyConsts::of(&data).var_num || !data.quest().daily.tasks.contains(task) {
         return Err(Retcode::FAIL);
     }
     let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
@@ -1332,9 +1332,11 @@ mod tests {
         let player = harness.player;
 
         let past = set_var(&mut harness.world, player, DAILY_SCENE, 5, 1);
+        let far = set_var(&mut harness.world, player, DAILY_SCENE, u32::MAX, 1);
         let unknown = set_var(&mut harness.world, player, 4242, 0, 1);
 
-        assert_eq!((past, unknown), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!((past, far), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(unknown, Err(Retcode::FAIL));
         assert!(harness.sent().is_empty());
     }
 
