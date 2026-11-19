@@ -21,6 +21,7 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_world_group::VmInstallers;
+use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
     MemberBuilders, RemoveMode, SpawnError as GroupSpawnError, SpawnSource, SpawnSpec,
 };
@@ -67,6 +68,10 @@ fn init(world: &mut World, _: &WorldInit) {
         .resource_mut::<VmInstallers>()
         .0
         .push(consts::install_tables);
+    world
+        .resource_mut::<GroupLoadHooks>()
+        .restored
+        .push(gather::refresh_at_load);
     world.resource_mut::<InfoHooks>().entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
         monster::scene_monster_info,

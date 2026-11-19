@@ -193,6 +193,15 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     }
 }
 
+/// `GroupLoadHooks::restored`, official `refreshDeletedGatherInfo`: due points spawn with the load.
+pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
+    let now = world.resource::<WallClock>().now();
+    let respawn_after = world.resource::<GatherConfig>().respawn_after;
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        clear_due(&mut records, now, respawn_after);
+    }
+}
+
 /// Drops the records of points due by `now`; the ones a one-off record keeps dead are not returned.
 fn clear_due(
     records: &mut GroupRecords,
@@ -251,6 +260,8 @@ fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -
 mod tests {
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
+
+    use open_shen_world_group::load::{UnloadReason, unload_group};
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
@@ -359,6 +370,33 @@ mod tests {
         let (mut harness, _, flower) = harness(1001);
         pick(&mut harness, OWNER, flower).unwrap();
         assert_eq!(harness.log(), ["7 died 1", "7 gathered 1"]);
+    }
+
+    #[test]
+    fn a_due_gather_point_is_back_as_soon_as_its_group_loads() {
+        let (mut harness, group, flower) = harness(1001);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(3600),
+        });
+        pick(&mut harness, OWNER, flower).unwrap();
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+
+        // The owner's anchor reloads the group within the unload's settle.
+        let reload_after = |harness: &mut Harness, group: Entity, secs: u64| {
+            let now = harness.world.resource::<WallClock>().now();
+            let later = now.saturating_add(Duration::from_secs(secs));
+            harness.world.resource_mut::<WallClock>().set(later);
+            unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+            harness.settle();
+            harness.load(scene, 7)
+        };
+        let group = reload_after(&mut harness, group, 30);
+        assert!(harness.gadget(group, 1).is_none());
+        let group = reload_after(&mut harness, group, 60);
+        assert!(harness.gadget(group, 1).is_some());
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.gather_refresh.is_empty());
     }
 
     #[test]

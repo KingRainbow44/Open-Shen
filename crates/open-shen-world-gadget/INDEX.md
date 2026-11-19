@@ -79,15 +79,16 @@ monster weapons and the monster death pipeline.
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
-  gadget replaces the script's placeholder), the gather check and pick, and the respawn timer.
+  gadget replaces the script's placeholder), the gather check and pick, the respawn timer and
+  the load-time refresh of due points (`GroupLoadHooks::restored`).
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
   - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears, one is added to the bag, and a
     script watching `ANY_GADGET_DIE` reacts.
-  - [ ] **In-game:** pick a plant, wait past `respawn_after` and return to its group; the plant
-    is back within `check_every` (60 s) of the group loading, not at once.
+  - [ ] **In-game:** pick a plant, leave until its group unloads, wait past `respawn_after` and
+    return; the plant is there as soon as the group loads.
   - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
     `point_type` 4001001); it vanishes and item 107001 is in the bag.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
