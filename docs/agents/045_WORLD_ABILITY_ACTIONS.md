@@ -1255,8 +1255,8 @@ switch covers only its own keys until talents seed the server map. Rejected: see
 into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-changed specials.
 - [11-19-2026] (04:21:35) Design for `GenerateElemBall` and the HP debt hooks (branch
   `feat/world-combat-energy-particles`), official 3.4 `generateElemBallHandler`:
-  - 017: `ActionKind::GenerateElemBall`, `ElemBallParams { config_id, base_energy, ratio
-    (default 1), drop_type }`, `DropElemBallType { LevelControl (default), BigWorldOnly,
+  - 017: `ActionKind::GenerateElemBall`, `ElemBallParams { config_id, base_energy (default 10),
+    ratio (default 1), drop_type }`, `DropElemBallType { LevelControl (default), BigWorldOnly,
     ForceDrop }`; `ItemUseOp::{AddElemEnergy, AddAllEnergy}`.
   - The executor lives in world-gadget (`elem_ball.rs`), registered from its init as
     `ChangeGadgetState` is, so no `SpawnTrifles` intent: it reads `exec::eval`, now public.

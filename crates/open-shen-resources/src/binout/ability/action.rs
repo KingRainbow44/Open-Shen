@@ -232,7 +232,7 @@ impl Default for ElemBallParams {
     fn default() -> Self {
         Self {
             config_id: ItemId(0),
-            base_energy: 0.0,
+            base_energy: 10.0,
             ratio: DynamicFloat::Const(1.0),
             drop_type: DropElemBallType::LevelControl,
         }
@@ -446,6 +446,7 @@ mod tests {
         let ActionParams::ElemBall(plain) = plain else {
             panic!("{plain:?}");
         };
+        assert_eq!(plain.base_energy, 10.0);
         assert_eq!(plain.ratio, DynamicFloat::Const(1.0));
         assert_eq!(plain.drop_type, DropElemBallType::LevelControl);
     }
