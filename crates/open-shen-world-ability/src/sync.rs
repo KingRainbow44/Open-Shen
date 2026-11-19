@@ -9,7 +9,8 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::AbilityKey;
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
+use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState};
@@ -144,6 +145,9 @@ fn override_string(key: AbilityKey) -> AbilityString {
 }
 
 fn entity_id(world: &World, entity: Entity) -> u32 {
+    if world.get::<SceneRoot>(entity).is_some() {
+        return SCENE_ENTITY_ID.raw();
+    }
     world
         .get::<InScene>(entity)
         .map_or(0, |in_scene| in_scene.id.raw())
@@ -275,6 +279,22 @@ mod tests {
         assert_eq!(first.sbuff_uid, 5);
         assert_eq!(first.exist_duration, 1.5);
         assert_eq!(info.applied_modifiers[1].instanced_modifier_id, 4);
+    }
+
+    #[test]
+    fn a_modifier_parented_by_the_scene_syncs_the_scene_entity_id() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let modifier = testing::modifier(scene, InstancedAbilityId(1), 3);
+        apply_modifier(&mut harness.world, avatar, modifier).unwrap();
+
+        let info = ability_sync_state(&harness.world, avatar);
+
+        assert_eq!(
+            info.applied_modifiers[0].parent_ability_entity_id,
+            SCENE_ENTITY_ID.raw()
+        );
     }
 
     #[test]
