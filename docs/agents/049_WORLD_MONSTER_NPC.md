@@ -598,3 +598,6 @@ None.
   catching gadget env animals is listed as not built; the test list matches the file.
 - [11-18-2026] (22:03:19) Plan fix: the caught env animal's dead record covers any script member,
   not only init-suite ones as official; plan 046 now names `capture` as its one recording removal.
+- [11-19-2026] (00:05:27) Scope (human-accepted): the `WorldSpawns` overlay is out of M2 and is its
+  own task, spanning 017's `WorldSpawnRow` and `Area::WorldSpawns`, 022's `[game.world]
+  world_spawns` switch and 046's `GroupOrigin::Overlay`; its design and tasks above stay as written.
