@@ -246,7 +246,7 @@ impl Mailbox {
         delivered
     }
 
-    /// Makes room by dropping the oldest read mail, one without unclaimed items first.
+    /// At the cap it first drops one mail to make room; `Full` when none may go.
     pub(crate) fn insert(
         &mut self,
         mail: NewMail,
@@ -286,23 +286,16 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Unread, `Claiming` and collected mails are never dropped for room.
+    /// Soonest to expire first, as official `ensureSpaceForNewMail`; items not yet granted stay.
     fn make_room(&mut self) -> Result<(), MailError> {
-        let removable = |mail: &&Mail, unclaimed_too: bool| {
-            let attachment_ok = match mail.attachment {
-                Attachment::Claiming(_) => false,
-                Attachment::Unclaimed => unclaimed_too,
-                Attachment::None | Attachment::Claimed => true,
-            };
-            mail.read == ReadState::Read && mail.collect != CollectState::Collected && attachment_ok
-        };
-        let oldest = self
+        let soonest = self
             .mails()
-            .find(|mail| removable(mail, false))
-            .or_else(|| self.mails().find(|mail| removable(mail, true)))
+            .filter(|mail| matches!(mail.attachment, Attachment::None | Attachment::Claimed))
+            .filter(|mail| mail.collect != CollectState::Collected)
+            .min_by_key(|mail| (mail.expire_at, mail.id))
             .map(|mail| mail.id);
 
-        let id = oldest.ok_or(MailError::Full)?;
+        let id = soonest.ok_or(MailError::Full)?;
         self.mails.remove(&id);
 
         Ok(())
@@ -586,21 +579,41 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn making_room_removes_the_oldest_read_mail_without_unclaimed_items_first() {
-        let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![], vec![], vec![]]);
-        mailbox.update(MailUpdate::MarkRead, &[id(1), id(2), id(3)]);
+    fn making_room_removes_the_soonest_expiring_mail_without_unclaimed_items() {
+        let mut mailbox = Mailbox::default();
+        let lifetimes = [
+            (vec![item(201, 1)], 1),
+            (vec![], 3),
+            (vec![], 2),
+            (vec![item(202, 1)], 4),
+        ];
+        for (items, days) in lifetimes {
+            let mail = NewMail {
+                lifetime: DAY * days,
+                ..new_mail(items)
+            };
+            mailbox.insert(mail, NOW, caps(10)).unwrap();
+        }
+        mailbox.update(MailUpdate::Star, &[id(3)]);
+        mailbox.claim(&[id(4)], NOW, request(1));
+        mailbox.confirm(request(1));
 
-        mailbox.insert(new_mail(vec![]), NOW, caps(4)).unwrap();
-        assert_eq!(ids(&mailbox), [1, 3, 4, 5]);
-        mailbox.insert(new_mail(vec![]), NOW, caps(4)).unwrap();
+        let late = NewMail {
+            lifetime: DAY * 10,
+            ..new_mail(vec![])
+        };
+        mailbox.insert(late.clone(), NOW, caps(4)).unwrap();
+        assert_eq!(ids(&mailbox), [1, 2, 4, 5]);
+        mailbox.insert(late.clone(), NOW, caps(4)).unwrap();
         assert_eq!(ids(&mailbox), [1, 4, 5, 6]);
-        mailbox.insert(new_mail(vec![]), NOW, caps(4)).unwrap();
-        assert_eq!(ids(&mailbox), [4, 5, 6, 7]);
+        mailbox.insert(late, NOW, caps(4)).unwrap();
+        assert_eq!(ids(&mailbox), [1, 5, 6, 7]);
     }
 
     #[test]
-    fn an_unread_mailbox_at_the_cap_refuses_a_new_mail_with_full() {
-        let mut mailbox = mailbox_of(&[vec![], vec![]]);
+    fn a_mailbox_of_unclaimed_items_at_the_cap_refuses_a_new_mail_with_full() {
+        let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![item(202, 1)]]);
+        mailbox.update(MailUpdate::MarkRead, &[id(1), id(2)]);
         let refused = mailbox.insert(new_mail(vec![]), NOW, caps(2));
         assert_eq!(refused, Err(MailError::Full));
         assert_eq!(ids(&mailbox), [1, 2]);
@@ -728,7 +741,7 @@ pub(crate) mod tests {
     #[test]
     fn an_offline_send_mail_op_is_inserted_once_per_seq() {
         let mut mailbox = Mailbox::default();
-        let first = mailbox.insert_from_op(4, new_mail(vec![]), NOW, caps(10));
+        let first = mailbox.insert_from_op(4, new_mail(vec![item(201, 1)]), NOW, caps(10));
         assert_eq!(first, Ok(Some(id(1))));
         assert_eq!(
             mailbox.insert_from_op(4, new_mail(vec![]), NOW, caps(10)),
@@ -831,12 +844,13 @@ pub(crate) mod tests {
         #[test]
         fn a_global_mail_that_finds_the_mailbox_full_waits_for_room() {
             let window = global(3, NOW, NOW.saturating_add(DAY));
-            let mut mailbox = mailbox_of(&[vec![]]);
+            let mut mailbox = mailbox_of(&[vec![item(201, 1)]]);
             let full =
                 mailbox.deliver_global(std::slice::from_ref(&window), UnixMillis(0), NOW, caps(1));
             assert!(full.is_empty());
 
-            mailbox.update(MailUpdate::MarkRead, &[id(1)]);
+            mailbox.claim(&[id(1)], NOW, request(1));
+            mailbox.confirm(request(1));
             let delivered = mailbox.deliver_global(&[window], UnixMillis(0), NOW, caps(1));
             assert_eq!(delivered, [id(2)]);
         }
