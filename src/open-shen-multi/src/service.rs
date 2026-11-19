@@ -121,12 +121,13 @@ pub(crate) async fn ensure_alone(
     Ok(())
 }
 
-/// Subscribes before returning, so a later multi's `ensure_alone` already sees this one.
+/// Subscribes before returning, so a later multi's `ensure_alone` already sees this one; the
+/// task ends, naming its pair, only when the subscription closes.
 pub(crate) async fn serve_alive(
     broker: &Broker,
     service: MultiService,
     partition: Partition,
-    tasks: &mut JoinSet<()>,
+    tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
     let route = broker.route_part(&service.alive(), partition.0);
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
@@ -137,6 +138,8 @@ pub(crate) async fn serve_alive(
                 debug!("{} alive reply failed: {error}", service.label());
             }
         }
+
+        (service, partition)
     });
 
     Ok(())

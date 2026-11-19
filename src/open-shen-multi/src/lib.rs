@@ -13,7 +13,7 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
 use tokio::sync::{mpsc, watch};
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
@@ -40,6 +40,10 @@ pub enum MultiError {
     Broker(#[from] BrokerError),
     #[error("another multi registered with this id")]
     Superseded,
+    #[error("{0:?} partition {1:?} stopped answering its alive subject")]
+    ServiceStopped(MultiService, Partition),
+    #[error("service task: {0}")]
+    Task(#[from] JoinError),
 }
 
 /// Serves until `shutdown` or a newer multi takes this id; refuses to start beside a twin.
@@ -110,7 +114,7 @@ async fn serve(
         load,
         config.heartbeat_interval,
     );
-    let followed = follow_presence(events, stop).await;
+    let followed = follow_presence(events, &mut tasks, stop).await;
     presence.stop().await;
 
     followed
@@ -143,13 +147,24 @@ fn warn_skipped(services: &[MultiService], assignments: &[(MultiService, Partiti
     }
 }
 
+/// Ends on `stop`, on `Superseded`, or with an error once any service task finishes.
 async fn follow_presence(
     mut events: mpsc::Receiver<PresenceEvent>,
+    tasks: &mut JoinSet<(MultiService, Partition)>,
     stop: &CancellationToken,
 ) -> Result<(), MultiError> {
     loop {
         let event = tokio::select! {
             () = stop.cancelled() => return Ok(()),
+            Some(finished) = tasks.join_next() => {
+                let (service, partition) = finished?;
+                error!(
+                    "{} partition {} stopped serving, shutting down",
+                    service.label(),
+                    partition.0
+                );
+                return Err(MultiError::ServiceStopped(service, partition));
+            }
             event = events.recv() => event,
         };
         match event {
@@ -168,5 +183,26 @@ async fn follow_presence(
                 return Ok(());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_finished_alive_task_stops_the_run() {
+        let (_registered, events) = mpsc::channel(1);
+        let mut tasks = JoinSet::new();
+        tasks.spawn(async { (MultiService::Mail, Partition(1)) });
+
+        let stopped = follow_presence(events, &mut tasks, &CancellationToken::new()).await;
+        assert!(
+            matches!(
+                stopped,
+                Err(MultiError::ServiceStopped(MultiService::Mail, Partition(1)))
+            ),
+            "{stopped:?}"
+        );
     }
 }
