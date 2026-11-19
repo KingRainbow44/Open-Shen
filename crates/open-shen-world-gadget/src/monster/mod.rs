@@ -81,6 +81,7 @@ pub struct Monster {
     pub is_elite: bool,
     pub title_id: u32,
     pub special_name_id: u32,
+    pub ai_config_id: u32,
     /// The script's nonzero `drop_id`.
     pub drop: Option<DropId>,
     pub weapons: Vec<Entity>,
@@ -161,6 +162,7 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         special_name_id: script
             .and_then(|script| script.special_name_id)
             .unwrap_or(0),
+        ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
         drop: script
             .and_then(|script| script.drop_id)
             .filter(|id| *id != 0)
@@ -336,6 +338,7 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         block_id,
         title_id: monster.title_id,
         special_name_id: monster.special_name_id,
+        ai_config_id: monster.ai_config_id,
         init_pose_id: monster.init_pose_id,
         ..SceneMonsterInfo::default()
     };
@@ -408,7 +411,7 @@ mod tests {
         let source = group(&format!(
             "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 12, pose_id = 9003, affix = {{ 1001 }}, is_elite = true, title_id = 3, \
-               special_name_id = 4 }}"
+               special_name_id = 4, ai_config_id = 21001001 }}"
         ));
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
@@ -426,6 +429,8 @@ mod tests {
         assert_eq!(state.affixes, [1001, 9009]);
         assert!(state.is_elite);
         assert_eq!((state.title_id, state.special_name_id), (3, 4));
+        let sent = info(&harness.world, monster);
+        assert_eq!((sent.ai_config_id, sent.level_route_id), (21001001, 0));
         assert_eq!(state.born, MonsterBornType::DEFAULT);
         assert!(state.weapons.is_empty());
         assert_eq!(
