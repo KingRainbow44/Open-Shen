@@ -13,6 +13,7 @@ mod identity;
 mod in_process;
 mod incoming;
 mod metrics;
+pub mod multi;
 mod payload;
 mod presence;
 pub mod proto;

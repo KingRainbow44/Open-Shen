@@ -17,6 +17,14 @@ message AccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message AddOfflineOpReq
+  field 1 uid uint32 implicit
+  field 2 op OfflineOp implicit
+  field 3 request_id fixed64 implicit
+message AddOfflineOpRsp
+  field 1 retcode int32 implicit
+  field 2 seq uint64 implicit
+  field 3 duplicate bool implicit
 message AdminCommandReq
   field 1 uid uint32 implicit
   field 2 caller CallerInfo implicit
@@ -86,6 +94,9 @@ message BlockSaveResult
   field 1 block_id uint32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message CalendarKeyBin
+  field 1 kind uint32 implicit
+  field 2 id uint32 implicit
 message CallerInfo
   field 1 player_uid uint32 implicit oneof who
   field 2 console_server_id uint32 implicit oneof who
@@ -143,10 +154,22 @@ message DeleteBlocksReq
 message DeleteBlocksRsp
   field 1 retcode int32 implicit
   field 2 deleted uint32 implicit
+message DeleteBlueprintReq
+  field 1 uid uint32 implicit
+  field 2 share_code string implicit
+message DeleteBlueprintRsp
+  field 1 retcode int32 implicit
 message DeleteDeadOfflineOpReq
   field 1 uid uint32 implicit
   field 2 seq uint64 implicit
 message DeleteDeadOfflineOpRsp
+  field 1 retcode int32 implicit
+  field 2 deleted bool implicit
+message DeleteMultiBlobReq
+  field 1 kind uint32 implicit
+  field 2 owner uint32 implicit
+  field 3 key uint32 implicit
+message DeleteMultiBlobRsp
   field 1 retcode int32 implicit
   field 2 deleted bool implicit
 message DropHomeNotify
@@ -191,6 +214,11 @@ message GetAccountReq
 message GetAccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
+message GetGlobalActivityReq
+message GetGlobalActivityRsp
+  field 1 retcode int32 implicit
+  field 2 revision uint64 implicit
+  field 3 entries open_shen.common.CalendarEntryBin repeated
 message GetPlayerUidReq
   field 1 account_id uint32 implicit
 message GetPlayerUidRsp
@@ -301,6 +329,13 @@ message LoadHomeRsp
   field 2 exists bool implicit
   field 3 data_version uint32 implicit
   field 4 blob bytes implicit
+message LoadMultiBlobsReq
+  field 1 kind uint32 implicit
+  field 2 owner uint32 implicit
+  field 3 keys uint32 repeated
+message LoadMultiBlobsRsp
+  field 1 retcode int32 implicit
+  field 2 blobs MultiBlob repeated
 message LoadPlayerReq
   field 1 uid uint32 implicit
 message LoadPlayerRsp
@@ -346,6 +381,18 @@ message LoginCommitRsp
   field 1 retcode int32 implicit
   field 2 outcome CommitOutcome implicit
   field 3 current_epoch fixed64 implicit
+message LookupBlueprintReq
+  field 1 uid uint32 implicit
+  field 2 share_code string implicit
+message LookupBlueprintRsp
+  field 1 retcode int32 implicit
+  field 2 blueprint open_shen.common.BlueprintBin implicit
+message MultiBlob
+  field 1 kind uint32 implicit
+  field 2 owner uint32 implicit
+  field 3 key uint32 implicit
+  field 4 data_version uint32 implicit
+  field 5 blob bytes implicit
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp
@@ -418,6 +465,14 @@ message ProtoRemapReq
 message ProtoRemapRsp
   field 1 retcode int32 implicit
   field 2 error string implicit
+message PublishBlueprintReq
+  field 1 uid uint32 implicit
+  field 2 module_id uint32 implicit
+  field 3 scene_id uint32 implicit
+  field 4 arrangement bytes implicit
+message PublishBlueprintRsp
+  field 1 retcode int32 implicit
+  field 2 share_code string implicit
 message PutSettingReq
   field 1 key string implicit
   field 2 value_json string implicit
@@ -443,12 +498,21 @@ message RegisteredCommand
 message ReleaseHomeNotify
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
+message RemoveCalendarEntriesReq
+  field 1 keys CalendarKeyBin repeated
+message RemoveCalendarEntriesRsp
+  field 1 retcode int32 implicit
+  field 2 revision uint64 implicit
 message ReplacePermissionsReq
   field 1 from string implicit
   field 2 to string implicit
 message ReplacePermissionsRsp
   field 1 retcode int32 implicit
   field 2 changed uint32 implicit
+message RevokeGlobalMailReq
+  field 1 id uint32 implicit
+message RevokeGlobalMailRsp
+  field 1 retcode int32 implicit
 message RunCommandReq
   field 1 caller CallerInfo implicit
   field 2 permissions string implicit
@@ -473,6 +537,12 @@ message SaveHomeRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message SaveMultiBlobReq
+  field 1 blob MultiBlob implicit
+message SaveMultiBlobRsp
+  field 1 retcode int32 implicit
+  field 2 result SaveResult implicit
+  field 3 stored_data_version uint32 implicit
 message SavePlayerReq
   field 1 uid uint32 implicit
   field 2 data_version uint32 implicit
@@ -483,6 +553,22 @@ message SavePlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message SendGlobalMailReq
+  field 1 mail open_shen.common.MailBody implicit
+  field 2 begin_at_ms uint64 implicit
+  field 3 end_at_ms uint64 implicit
+  field 4 created_before_ms uint64 implicit
+message SendGlobalMailRsp
+  field 1 retcode int32 implicit
+  field 2 id uint32 implicit
+message SendMailReq
+  field 1 to_uid uint32 implicit
+  field 2 mail open_shen.common.MailBody implicit
+  field 3 from_offline_op_seq uint64 implicit
+message SendMailRsp
+  field 1 retcode int32 implicit
+  field 2 mail_id uint32 implicit
+  field 3 duplicate bool implicit
 message ServerAnnounce
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -511,6 +597,14 @@ message ServerUnreachableNotify
   field 1 kind uint32 implicit
   field 2 server_id uint32 implicit
   field 3 incarnation fixed64 implicit
+message ServiceAliveReq
+message ServiceAliveRsp
+  field 1 retcode int32 implicit
+message SetCalendarEntriesReq
+  field 1 entries open_shen.common.CalendarEntryBin repeated
+message SetCalendarEntriesRsp
+  field 1 retcode int32 implicit
+  field 2 revision uint64 implicit
 message SetPermissionsReq
   field 1 account_id uint32 implicit
   field 2 permissions string implicit

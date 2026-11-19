@@ -1,0 +1,10 @@
+# open_shen.multi; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message CalendarBin
+  field 1 revision uint64 implicit
+  field 2 entries open_shen.common.CalendarEntryBin repeated
+message GlobalMailBin
+  field 1 id uint32 implicit
+  field 2 mail open_shen.common.MailBody implicit
+  field 3 begin_at_ms uint64 implicit
+  field 4 end_at_ms uint64 implicit
+  field 5 created_before_ms uint64 implicit

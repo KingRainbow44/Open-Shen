@@ -2023,6 +2023,7 @@ dependencies = [
  "open-shen-feature-social",
  "open-shen-game",
  "open-shen-gate",
+ "open-shen-multi",
  "open-shen-node",
  "open-shen-player-core",
  "open-shen-proto",
@@ -2291,6 +2292,21 @@ dependencies = [
 [[package]]
 name = "open-shen-multi"
 version = "0.1.0"
+dependencies = [
+ "open-shen-bootstrap",
+ "open-shen-common",
+ "open-shen-data",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-transport",
+ "open-shen-types",
+ "serde",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+]
 
 [[package]]
 name = "open-shen-node"

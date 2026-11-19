@@ -20,9 +20,9 @@ pub use config::{Backend, DatabaseConfig};
 pub use error::DataError;
 pub use rows::{
     AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, BlockRecord, BlockWrite, DataVersion,
-    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, NewAccount,
-    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite,
-    SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
+    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, MultiBlobKey,
+    MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord,
+    PlayerSummary, PlayerWrite, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
 };
 #[cfg(any(feature = "sqlite", feature = "postgres"))]
 pub use store::Store;

@@ -1,0 +1,66 @@
+syntax = "proto3";
+package open_shen.transport;
+
+import "offline_op.proto";
+import "open_shen/common.proto";
+
+// What game and admin send multi, and multi's own guard; multi's stored records are its own.
+
+// Any answer on `R.multi.{part}.<service>.alive` means another multi serves that partition.
+message ServiceAliveReq {}
+message ServiceAliveRsp { int32 retcode = 1; }
+
+message SendMailReq {
+  uint32 to_uid = 1;
+  open_shen.common.MailBody mail = 2;
+  uint64 from_offline_op_seq = 3;  // 0: a plain send; else the SendMail op it applies
+}
+message SendMailRsp {
+  int32 retcode = 1;               // MAIL_FULL, PLAYER_NOT_EXIST or SUCC
+  uint32 mail_id = 2;
+  bool duplicate = 3;
+}
+
+// Partition 0 only.
+message SendGlobalMailReq {
+  open_shen.common.MailBody mail = 1;
+  uint64 begin_at_ms = 2;
+  uint64 end_at_ms = 3;
+  uint64 created_before_ms = 4;    // accounts created at or after it never receive the mail
+}
+message SendGlobalMailRsp { int32 retcode = 1; uint32 id = 2; }
+message RevokeGlobalMailReq { uint32 id = 1; }
+message RevokeGlobalMailRsp { int32 retcode = 1; }
+
+message AddOfflineOpReq {
+  uint32 uid = 1;
+  OfflineOp op = 2;
+  fixed64 request_id = 3;          // 0: multi draws one; a dead-letter replay passes replay_request
+}
+message AddOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; bool duplicate = 3; }
+
+// Partition 0 only; multi sets each entry's origin to operator.
+message SetCalendarEntriesReq { repeated open_shen.common.CalendarEntryBin entries = 1; }
+message SetCalendarEntriesRsp { int32 retcode = 1; uint64 revision = 2; }
+message CalendarKeyBin { uint32 kind = 1; uint32 id = 2; }
+message RemoveCalendarEntriesReq { repeated CalendarKeyBin keys = 1; }
+message RemoveCalendarEntriesRsp { int32 retcode = 1; uint64 revision = 2; }
+message GetGlobalActivityReq {}
+message GetGlobalActivityRsp {
+  int32 retcode = 1;
+  uint64 revision = 2;
+  repeated open_shen.common.CalendarEntryBin entries = 3;
+}
+
+// Partition 0 only; `share_code` is the client's ten digits.
+message PublishBlueprintReq {
+  uint32 uid = 1;
+  uint32 module_id = 2;
+  uint32 scene_id = 3;
+  bytes arrangement = 4;           // HomeSceneArrangementInfo, base encoding, never decoded here
+}
+message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
+message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
+message LookupBlueprintRsp { int32 retcode = 1; open_shen.common.BlueprintBin blueprint = 2; }
+message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
+message DeleteBlueprintRsp { int32 retcode = 1; }

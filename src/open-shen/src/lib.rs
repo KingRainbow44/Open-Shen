@@ -32,6 +32,8 @@ pub mod servers {
     pub use open_shen_dispatch as dispatch;
     #[cfg(feature = "gate")]
     pub use open_shen_gate as gate;
+    #[cfg(feature = "multi")]
+    pub use open_shen_multi as multi;
     #[cfg(feature = "node")]
     pub use open_shen_node as node;
     #[cfg(feature = "sdk")]

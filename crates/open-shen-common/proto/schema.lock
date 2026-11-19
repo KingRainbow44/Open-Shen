@@ -1,10 +1,45 @@
 # open_shen.common; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BlueprintBin
+  field 1 owner_uid uint32 implicit
+  field 2 module_id uint32 implicit
+  field 3 scene_id uint32 implicit
+  field 4 arrangement bytes implicit
+  field 5 published_at_ms uint64 implicit
+message CalendarEntryBin
+  field 1 kind uint32 implicit
+  field 2 id uint32 implicit
+  field 3 ref_id uint32 implicit
+  field 4 begin_ms uint64 implicit
+  field 5 end_ms uint64 implicit
+  field 6 conditions EntryConditionBin repeated
+  field 7 payload bytes implicit
+  field 8 origin uint32 implicit
 message CountBin
   field 1 key uint32 implicit
   field 2 value uint32 implicit
+message EntryConditionBin
+  field 1 kind uint32 implicit
+  field 2 params uint32 repeated
 message ItemCount
   field 1 item uint32 implicit
   field 2 count uint32 implicit
+message MailAttachment
+  field 1 item ItemCount implicit
+  field 2 level uint32 implicit
+  field 3 promote_level uint32 implicit
+message MailBody
+  field 1 template MailTemplate implicit oneof content
+  field 2 text MailText implicit oneof content
+  field 3 items MailAttachment repeated
+  field 4 expire_days uint32 implicit
+  field 5 importance MailImportance implicit
+message MailTemplate
+  field 1 config_id uint32 implicit
+  field 2 arguments string repeated
+message MailText
+  field 1 title string implicit
+  field 2 content string implicit
+  field 3 sender string implicit
 message PingReq
 message PingRsp
   field 1 incarnation fixed64 implicit
@@ -13,3 +48,7 @@ message VecBin
   field 1 x float implicit
   field 2 y float implicit
   field 3 z float implicit
+enum MailImportance
+  value 0 MAIL_IMPORTANCE_NONE
+  value 1 MAIL_IMPORTANCE_NORMAL
+  value 2 MAIL_IMPORTANCE_STARRED

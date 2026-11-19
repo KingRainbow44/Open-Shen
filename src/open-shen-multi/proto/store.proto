@@ -1,0 +1,20 @@
+syntax = "proto3";
+package open_shen.multi;
+
+import "open_shen/common.proto";
+
+// Payloads of multi's `multi_blob` rows, read back by later builds.
+
+message GlobalMailBin {
+  uint32 id = 1;
+  open_shen.common.MailBody mail = 2;
+  uint64 begin_at_ms = 3;
+  uint64 end_at_ms = 4;
+  uint64 created_before_ms = 5;    // accounts created at or after it never receive the mail
+}
+
+// Operator entries only; pack entries are rebuilt from the pack at start.
+message CalendarBin {
+  uint64 revision = 1;
+  repeated open_shen.common.CalendarEntryBin entries = 2;
+}

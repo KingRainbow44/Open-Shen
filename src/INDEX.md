@@ -23,7 +23,8 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
 - `open-shen-game/`: The game server: world tasks, login and save, offline operations.
 - `open-shen-gate/`: The gate server: the client UDP socket over KCP, one task per session, frame
   keys, version detection, the per-version decode and encode.
-- `open-shen-multi/`: The multi server binary.
+- `open-shen-multi/`: The multi server: uid partitions, the per-partition guard, dbgate-backed
+  records, the slot cache and pushes to a player's game.
 - `open-shen-node/`: The region's node server: the server registry and command table, the online
   and home maps, login arbitration, kick routing.
 - `open-shen-sdk/`: The sdk server: accounts, password logins, session, combo and authkey tokens,

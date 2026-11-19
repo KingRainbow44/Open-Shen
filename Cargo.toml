@@ -35,6 +35,7 @@ open-shen-game = { path = "src/open-shen-game" }
 open-shen-gate = { path = "src/open-shen-gate" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
 open-shen-lua = { path = "crates/open-shen-lua" }
+open-shen-multi = { path = "src/open-shen-multi" }
 open-shen-node = { path = "src/open-shen-node" }
 open-shen-player-core = { path = "crates/open-shen-player-core" }
 open-shen-player-quest = { path = "crates/open-shen-player-quest" }

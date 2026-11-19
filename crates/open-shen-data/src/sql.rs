@@ -10,9 +10,9 @@ use tracing::warn;
 
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
-    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, NewAccount,
-    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary, PlayerWrite,
-    SaveOutcome, SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
+    DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, MultiBlobKey,
+    MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord,
+    PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 const INSERT_ATTEMPTS: u32 = 8;
@@ -145,6 +145,24 @@ const SAVE_HOME: &str = "INSERT INTO home (uid, data_version, blob, updated_at) 
     data_version = excluded.data_version, blob = excluded.blob, updated_at = excluded.updated_at \
     WHERE home.data_version <= excluded.data_version RETURNING uid";
 const HOME_VERSION: &str = "SELECT data_version FROM home WHERE uid = $1";
+
+macro_rules! select_multi_blob {
+    () => {
+        "SELECT kind, owner, key, data_version, blob FROM multi_blob WHERE kind = $1 AND owner = $2"
+    };
+}
+
+const LOAD_MULTI_BLOB: &str = concat!(select_multi_blob!(), " AND key = $3");
+const LOAD_MULTI_BLOBS: &str = concat!(select_multi_blob!(), " ORDER BY key");
+const SAVE_MULTI_BLOB: &str = "INSERT INTO multi_blob \
+    (kind, owner, key, data_version, blob, updated_at) VALUES ($1, $2, $3, $4, $5, $6) \
+    ON CONFLICT (kind, owner, key) DO UPDATE SET data_version = excluded.data_version, \
+    blob = excluded.blob, updated_at = excluded.updated_at \
+    WHERE multi_blob.data_version <= excluded.data_version RETURNING kind";
+const MULTI_BLOB_VERSION: &str =
+    "SELECT data_version FROM multi_blob WHERE kind = $1 AND owner = $2 AND key = $3";
+const DELETE_MULTI_BLOB: &str =
+    "DELETE FROM multi_blob WHERE kind = $1 AND owner = $2 AND key = $3 RETURNING kind";
 
 // One statement so racers can't overfill or slip under the trim mark; seq clashes retry.
 const APPEND_OFFLINE_OP: &str = "INSERT INTO offline_op \
@@ -858,15 +876,94 @@ where
         self.stale(stored, "home", write.uid).await
     }
 
+    pub async fn load_multi_blob(
+        &self,
+        key: MultiBlobKey,
+    ) -> Result<Option<MultiBlobRecord>, DataError> {
+        let row = sqlx::query(LOAD_MULTI_BLOB)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|row| multi_blob_record(&row)).transpose()
+    }
+
+    pub async fn load_multi_blobs(
+        &self,
+        kind: u16,
+        owner: u32,
+        keys: &[u32],
+    ) -> Result<Vec<MultiBlobRecord>, DataError> {
+        if keys.is_empty() {
+            let rows = sqlx::query(LOAD_MULTI_BLOBS)
+                .bind(i64::from(kind))
+                .bind(i64::from(owner))
+                .fetch_all(&self.pool)
+                .await?;
+            return rows.iter().map(multi_blob_record).collect();
+        }
+
+        let mut keys = keys.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        let mut records = Vec::with_capacity(keys.len());
+        for key in keys {
+            let found = self
+                .load_multi_blob(MultiBlobKey { kind, owner, key })
+                .await?;
+            records.extend(found);
+        }
+
+        Ok(records)
+    }
+
+    pub async fn save_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let key = record.key;
+        let written = sqlx::query(SAVE_MULTI_BLOB)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .bind(i64::from(record.data_version.0))
+            .bind(record.blob.as_slice())
+            .bind(sql_millis(now))
+            .fetch_optional(&self.pool)
+            .await?;
+        if written.is_some() {
+            return Ok(SaveOutcome::Written);
+        }
+
+        let stored = sqlx::query(MULTI_BLOB_VERSION)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key));
+        self.stale(stored, "multi_blob", multi_blob_label(key))
+            .await
+    }
+
+    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
+        let row = sqlx::query(DELETE_MULTI_BLOB)
+            .bind(i64::from(key.kind))
+            .bind(i64::from(key.owner))
+            .bind(i64::from(key.key))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
     /// The upsert's `WHERE` failed, so a row exists and holds a newer version.
     async fn stale<'q>(
         &self,
         version: sqlx::query::Query<'q, DB, DB::Arguments>,
         table: &'static str,
-        uid: Uid,
+        key: impl Display,
     ) -> Result<SaveOutcome, DataError> {
         let row = version.fetch_one(&self.pool).await?;
-        let stored = Columns::new(&row, table, uid).u32("data_version")?;
+        let stored = Columns::new(&row, table, key).u32("data_version")?;
         Ok(SaveOutcome::Stale {
             stored: DataVersion(stored),
         })
@@ -1222,6 +1319,36 @@ where
     fn bytes(&self, column: &'static str) -> Result<Vec<u8>, DataError> {
         Ok(self.row.try_get(column)?)
     }
+}
+
+fn multi_blob_label(key: MultiBlobKey) -> String {
+    format!("{}/{}/{}", key.kind, key.owner, key.key)
+}
+
+fn multi_blob_record<R>(row: &R) -> Result<MultiBlobRecord, DataError>
+where
+    R: Row,
+    for<'a> &'a str: ColumnIndex<R>,
+    for<'a> i64: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> String: Decode<'a, R::Database> + Type<R::Database>,
+    for<'a> Vec<u8>: Decode<'a, R::Database> + Type<R::Database>,
+{
+    let kind: i64 = row.try_get("kind")?;
+    let owner: i64 = row.try_get("owner")?;
+    let key: i64 = row.try_get("key")?;
+    let columns = Columns::new(row, "multi_blob", format!("{kind}/{owner}/{key}"));
+    let kind = u16::try_from(kind).map_err(|_| columns.corrupt("kind", kind))?;
+    let key = MultiBlobKey {
+        kind,
+        owner: columns.u32("owner")?,
+        key: columns.u32("key")?,
+    };
+
+    Ok(MultiBlobRecord {
+        key,
+        data_version: DataVersion(columns.u32("data_version")?),
+        blob: columns.bytes("blob")?,
+    })
 }
 
 fn account_row<R>(row: &R) -> Result<AccountRow, DataError>

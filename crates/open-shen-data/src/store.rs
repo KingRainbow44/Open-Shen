@@ -11,8 +11,8 @@ use crate::sqlite::SqliteStore;
 use crate::{
     AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
     DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
-    NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord, PlayerSummary,
-    PlayerWrite, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
+    MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq,
+    PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SettingRow, TokenKind, TokenRow, UidRow,
 };
 
 pub enum Store {
@@ -305,6 +305,35 @@ impl Store {
         let outcome = forward!(self.save_home(write, now))?;
         count_save("home", write.uid, write.data_version, outcome);
         Ok(outcome)
+    }
+
+    pub async fn load_multi_blob(
+        &self,
+        key: MultiBlobKey,
+    ) -> Result<Option<MultiBlobRecord>, DataError> {
+        forward!(self.load_multi_blob(key))
+    }
+
+    /// Records of `(kind, owner)` with a key in `keys` (empty: every key), ascending by key.
+    pub async fn load_multi_blobs(
+        &self,
+        kind: u16,
+        owner: u32,
+        keys: &[u32],
+    ) -> Result<Vec<MultiBlobRecord>, DataError> {
+        forward!(self.load_multi_blobs(kind, owner, keys))
+    }
+
+    pub async fn save_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        forward!(self.save_multi_blob(record, now))
+    }
+
+    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
+        forward!(self.delete_multi_blob(key))
     }
 
     pub async fn find_players_by_nickname(

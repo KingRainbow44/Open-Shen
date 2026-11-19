@@ -14,11 +14,16 @@ the `Broker` handle and its hub and in-process backends.
   prop, custom, godmode so far), `AdminErrorCode`, `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`,
   `ServerAnnounce`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
-  offline ops and their dead-letter list, find, import, bans and deletes, wish history.
+  offline ops and their dead-letter list, find, import, bans and deletes, wish history, multi's
+  `MultiBlob` records.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
+- `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, mail sends
+  (`SendMailReq`, global mail), `AddOfflineOpReq`, the calendar set, remove and get requests,
+  blueprint publish, lookup and delete; the mail body, calendar entry and blueprint shapes are
+  common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
   `CommandInfo`.
@@ -63,6 +68,8 @@ the `Broker` handle and its hub and in-process backends.
   undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
+- `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `REGION`) and the
+  `partitions` endpoint a multi registers, written by `endpoint` and read by `from_servers`.
 - `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
