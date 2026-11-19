@@ -63,9 +63,9 @@ the avatar save part and the avatar login notifies.
   `PropSources::Talent`, `AddAbility` hashes into `GrantedAbilities`, open configs with `paramList`
   into `GrantedTalents`), `fight_prop_map` totals (the `Ability` source reaches only max HP and
   max energy, as official).
-  - [ ] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins;
-    the host's avatar on the guest's screen deals the same damage as on the host's, so the
-    field's ATK bonus is not counted twice.
+  - [ ] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins,
+    which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed
+    value, as official.
   - [ ] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
     shown includes the Dull Blade's 23 base ATK.
   - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows
