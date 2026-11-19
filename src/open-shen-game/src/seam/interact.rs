@@ -52,7 +52,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         )?),
         None => None,
     };
-    let items = reward_items(world, player, &plan.reward);
+    let items = reward_items(world, player, &plan.reward)?;
     check_loose(world, player, &items, ActionReason::new(REASON))?;
     if let Some(token) = token {
         pay(world, token);
@@ -64,17 +64,26 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     Ok(())
 }
 
-/// A drop is rolled at the interacting player's level; the roll only advances `WorldRng`.
-fn reward_items(world: &mut World, player: Entity, reward: &InteractReward) -> Vec<ItemCount> {
+/// Rolled at the interacting player's level; a drop the pack lacks refuses, as opening is final.
+fn reward_items(
+    world: &mut World,
+    player: Entity,
+    reward: &InteractReward,
+) -> Result<Vec<ItemCount>, Retcode> {
     let (drop, count) = match reward {
-        InteractReward::None => return Vec::new(),
-        InteractReward::Items { items, .. } => return items.clone(),
+        InteractReward::None => return Ok(Vec::new()),
+        InteractReward::Items { items, .. } => return Ok(items.clone()),
         InteractReward::Drop { drop, count, .. } => (*drop, *count),
     };
     let data = world.resource::<GameData>().0.clone();
+    if !data.drops().drops.contains(drop) {
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut rng = world.resource_mut::<WorldRng>();
-    drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound))
+    Ok(drop::roll(&data, drop, count, level, &mut |bound| {
+        rng.below(bound)
+    }))
 }
 
 #[cfg(test)]
@@ -117,7 +126,7 @@ mod tests {
             }],
             ..DropRow::default()
         };
-        pack.set_drop(DropTables {
+        pack.set_drops(DropTables {
             drops: Table::from_rows("drops", vec![chest]).unwrap(),
         });
         let mut world = World::new();
@@ -138,7 +147,7 @@ mod tests {
     #[test]
     fn a_drop_reward_rolls_its_count_at_the_interacting_players_level() {
         let (mut world, player) = world_at(30);
-        let rolled = reward_items(&mut world, player, &drop_reward(3));
+        let rolled = reward_items(&mut world, player, &drop_reward(3)).unwrap();
         assert_eq!(
             rolled,
             [ItemCount {
@@ -148,7 +157,22 @@ mod tests {
         );
 
         let (mut world, player) = world_at(29);
-        assert!(reward_items(&mut world, player, &drop_reward(1)).is_empty());
+        let below_level = reward_items(&mut world, player, &drop_reward(1));
+        assert_eq!(below_level, Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_drop_the_pack_lacks_refuses_instead_of_opening_empty() {
+        let (mut world, player) = world_at(30);
+        let missing = InteractReward::Drop {
+            drop: DropId(404),
+            count: 1,
+            owner_items: ItemLimit::Chest,
+        };
+        assert_eq!(
+            reward_items(&mut world, player, &missing),
+            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
+        );
     }
 
     #[test]
@@ -162,7 +186,8 @@ mod tests {
             items: items.clone(),
             limit: ItemLimit::Gather,
         };
-        assert_eq!(reward_items(&mut world, player, &reward), items);
-        assert!(reward_items(&mut world, player, &InteractReward::None).is_empty());
+        assert_eq!(reward_items(&mut world, player, &reward), Ok(items));
+        let none = reward_items(&mut world, player, &InteractReward::None);
+        assert_eq!(none, Ok(Vec::new()));
     }
 }

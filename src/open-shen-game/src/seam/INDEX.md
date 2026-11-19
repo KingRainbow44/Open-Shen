@@ -28,12 +28,12 @@ and info hooks, and the moderation callout.
   `RuntimeEnv::audits`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
-  `check_loose`; only then `pay`, world-gadget's `apply` and `grant`. Every item goes to the bag
-  until world drops exist.
+  `check_loose`; only then `pay`, world-gadget's `apply` and `grant`. A drop id the pack lacks
+  refuses, so the chest stays closed. Every item goes to the bag until world drops exist.
   - [ ] **In-game:** with a pack whose `Server/DropTable.json` is seeded, open a common chest
-    whose script names a `chest_drop_id`; it opens and its items reach the bag. Chests that name
-    only a `drop_tag` refuse until a chest drop mapping exists, and the 7.2.0 pack has no drop
-    overlay yet.
+    whose script names a `chest_drop_id`; it opens and its items reach the bag. On the 7.2.0
+    pack, which has no drop overlay yet, the same chest refuses and stays closed. Chests that
+    name only a `drop_tag` refuse until a chest drop mapping exists.
   - [ ] **In-game:** with the material bag at its kind limit (lower `[game.player.bag]`), open a
     chest that drops a material you do not hold; the full-bag notice shows, the chest stays
     closed, and it opens once a material kind is freed.
