@@ -292,7 +292,19 @@ fn first_packet_candidates_follow_an_installed_cmd_table_until_cleared() {
 }
 
 #[test]
-fn installed_cmd_table_hides_compiled_ids_it_moved_or_dropped() {
+fn installed_schema_keeps_the_compiled_cmd_id_of_a_command_it_strips() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "stripped", |text| {
+        text.replace("  option (open_shen.cmd_id) = 102;\n", "")
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    assert_eq!(Version::V99.kind(CmdId(102)), Some(MessageKind::PingRsp));
+    assert_eq!(Version::V99.cmd_id(MessageKind::PingRsp), Some(CmdId(102)));
+    assert_eq!(encode(Version::V99, PingRsp::default()).0, CmdId(102));
+}
+
+#[test]
+fn installed_cmd_table_hides_compiled_ids_it_moved_or_reassigned() {
     let _turn = turn();
     let dir = edited_copy("v99", "reassigned", |text| {
         text.replace("  option (open_shen.cmd_id) = 102;\n", "")
