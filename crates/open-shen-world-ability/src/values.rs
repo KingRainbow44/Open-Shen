@@ -7,8 +7,8 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{AbilityKey, key_hash};
 use open_shen_types::AbilityHash;
-use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
+use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
 
 use crate::error::AbilityError;
@@ -129,9 +129,24 @@ pub(crate) fn clear_global_value(
     Ok(())
 }
 
-/// Sends `ServerGlobalValueChangeNotify` to the entity's viewers.
-pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) {
-    let key = key_hash(key);
+/// Official `Creature::setServerGlobalValue`: false for a key without the `SGV_` prefix.
+pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) -> bool {
+    if !key.starts_with(SERVER_GLOBAL_PREFIX) {
+        debug!("{entity}: server global value {key:?} is not an SGV_ key, refused");
+        return false;
+    }
+
+    write_server_global_value(world, entity, key_hash(key), value);
+    true
+}
+
+/// Stores under any key and sends `ServerGlobalValueChangeNotify` to every player in the scene.
+pub(crate) fn write_server_global_value(
+    world: &mut World,
+    entity: Entity,
+    key: AbilityKey,
+    value: f32,
+) {
     world
         .entity_mut(entity)
         .entry::<ServerGlobalValues>()
@@ -140,17 +155,49 @@ pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, val
         .0
         .insert(key, value);
 
-    let entity_id = world
-        .get::<InScene>(entity)
-        .map_or(0, |in_scene| in_scene.id.raw());
+    let Some((scene, entity_id)) = scene_and_id(world, entity) else {
+        debug!("{entity}: server global value {key:?} set outside a scene, not sent");
+        return;
+    };
     let notify = ServerGlobalValueChangeNotify {
         entity_id,
         key_hash: key.0.0,
         value,
         ..ServerGlobalValueChangeNotify::default()
     };
-    let viewers = viewers_of(world, entity);
-    send(world, Recipient::Players(viewers), notify);
+    send(
+        world,
+        Recipient::Scene {
+            scene,
+            except: None,
+        },
+        notify,
+    );
+}
+
+/// The entity's scene and the id clients know it by; the scene root is `SCENE_ENTITY_ID`.
+pub(crate) fn scene_and_id(world: &World, entity: Entity) -> Option<(Entity, u32)> {
+    if world.get::<SceneRoot>(entity).is_some() {
+        return Some((entity, SCENE_ENTITY_ID.raw()));
+    }
+    let in_scene = world.get::<InScene>(entity)?;
+    Some((in_scene.scene, in_scene.id.raw()))
+}
+
+/// Client global values, then our `SGV_` store (official keeps both in one map).
+pub(crate) fn dynamic_value(world: &World, entity: Entity, key: AbilityKey) -> Option<f32> {
+    let client = world.get::<GlobalValues>(entity);
+    let server = world.get::<ServerGlobalValues>(entity);
+    client
+        .and_then(|values| values.get(key))
+        .or_else(|| server.and_then(|values| values.get(key)))
+}
+
+/// Official `createOrSetDynamicValue`, which takes any key, `SGV_` ones included.
+pub(crate) fn set_dynamic_value(world: &mut World, entity: Entity, key: AbilityKey, value: f32) {
+    let mut entity = world.entity_mut(entity);
+    let mut values = entity.entry::<GlobalValues>().or_default().into_mut();
+    values.0.insert(key, value);
 }
 
 /// A float entry as sync messages carry it, keys sorted by hash.
@@ -253,21 +300,62 @@ mod tests {
     }
 
     #[test]
-    fn a_server_global_value_reaches_the_viewers() {
+    fn a_server_global_value_reaches_every_scene_player() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        harness.clear_sent();
+
+        assert!(set_server_global_value(
+            &mut harness.world,
+            team,
+            "SGV_Shield",
+            4.0
+        ));
+
+        let sent = harness.sent::<ServerGlobalValueChangeNotify>();
+        let everyone = Recipient::Scene {
+            scene,
+            except: None,
+        };
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, everyone);
+        assert_eq!(sent[0].1.key_hash, key_hash("SGV_Shield").0.0);
+        assert_eq!(sent[0].1.value, 4.0);
+        assert_eq!(sent[0].1.entity_id, harness.entity_id(team));
+        let values = harness.world.get::<ServerGlobalValues>(team).unwrap();
+        assert_eq!(values.get(key_hash("SGV_Shield")), Some(4.0));
+    }
+
+    #[test]
+    fn a_key_without_the_sgv_prefix_is_refused() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
         harness.clear_sent();
 
-        set_server_global_value(&mut harness.world, avatar, "SGV_Shield", 4.0);
+        assert!(!set_server_global_value(
+            &mut harness.world,
+            avatar,
+            "Shield",
+            4.0
+        ));
+
+        assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+        assert!(harness.world.get::<ServerGlobalValues>(avatar).is_none());
+    }
+
+    #[test]
+    fn a_scene_value_names_the_scene_entity() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.clear_sent();
+
+        set_server_global_value(&mut harness.world, scene, "SGV_Weather", 1.0);
 
         let sent = harness.sent::<ServerGlobalValueChangeNotify>();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
-        assert_eq!(sent[0].1.key_hash, key_hash("SGV_Shield").0.0);
-        assert_eq!(sent[0].1.value, 4.0);
-        assert_eq!(sent[0].1.entity_id, harness.entity_id(avatar));
-        let values = harness.world.get::<ServerGlobalValues>(avatar).unwrap();
-        assert_eq!(values.get(key_hash("SGV_Shield")), Some(4.0));
+        assert_eq!(sent[0].1.entity_id, SCENE_ENTITY_ID.raw());
     }
 }

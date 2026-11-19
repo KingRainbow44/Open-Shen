@@ -1173,13 +1173,17 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(total, 383_657);
     let expected = [
         ("AddHPDebts", (22, 0)),
+        ("AttackByEnergy", (19, 0)),
         ("AvatarSkillStart", (843, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("CostStaminaMixin", (46, 0)),
         ("DebugLog", (5_577, 0)),
         ("DeductStamina", (11, 0)),
+        ("EquipAffixStart", (50, 0)),
         ("ExecuteGadgetLua", (963, 0)),
         ("GenerateElemBall", (422, 0)),
+        ("GetFightProperty", (299, 0)),
+        ("GetTeamTotalMaxEnergyToOverridemap", (3, 0)),
         ("HealHP", (740, 0)),
         ("KillSelf", (5_399, 0)),
         ("LoseHP", (534, 0)),
@@ -1189,7 +1193,13 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ReviveElemEnergy", (341, 0)),
         ("ReviveStamina", (73, 0)),
         ("ServerMonsterLog", (743, 0)),
+        ("SetCrashDamage", (1, 0)),
+        ("SetGlobalValueByTargetDistance", (81, 0)),
+        ("SetGlobalValueToOverrideMap", (1_879, 0)),
+        ("SetGlobalValueV2", (15_022, 0)),
         ("SetOverrideMapValue", (2_377, 0)),
+        ("SetRandomOverrideMapValue", (425, 0)),
+        ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()

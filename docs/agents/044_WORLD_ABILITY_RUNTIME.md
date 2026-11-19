@@ -494,7 +494,7 @@ pub struct GlobalValues(BTreeMap<AbilityKey, f32>);  // per entity, client-repor
 #[derive(Component, Clone, Debug, Default)]
 pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);   // SGV_*, server-owned
 
-pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32);
+pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) -> bool;
 pub fn eval(value: &DynamicFloat, scope: &EvalScope) -> f32;
 pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a GlobalValues,
     pub sgv: &'a ServerGlobalValues, pub props: Option<&'a FightProps> }
@@ -521,6 +521,12 @@ official, not by adjusting the specials (Starlight (kitkat-multiverse), 7.0, adj
 fallback). A client write to a key starting `SGV_` is ignored (the official
 `isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
 `ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
+that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry,
+as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiverse), 7.0). A
+client write to a key starting `SGV_` is ignored (the official
+`isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` refuses a
+key without that prefix and sends `ServerGlobalValueChangeNotify { entity_id, key_hash, value }`
+to every player in the entity's scene.
 
 ### Invoke stream (`invoke.rs`, `meta.rs`)
 
@@ -1214,3 +1220,14 @@ None.
   `a_talent_change_in_scene_only_overwrites_the_server_overrides` pins the in-scene side (seen
   failing with the clear made unconditional); the instance sketch and the eval note now name the
   server map as where talents land.
+- [11-19-2026] (10:23:16) E24 on `feat/world-ability-s1-actions`, design step, official
+  `Creature::setServerGlobalValue`: `set_server_global_value` refuses a key without the `SGV_`
+  prefix (returns `false`, official -1), stores it, then sends `ServerGlobalValueChangeNotify` to
+  every player in the entity's scene (official `Scene::notifyAllPlayer`, not the viewers, so a
+  hidden team entity and the scene entity reach the clients), with `SCENE_ENTITY_ID` for the
+  scene root. 045's `GetFightProperty` writes `ServerGlobalValues` under a non-`SGV_` key, so the
+  store and notify sit in a crate-private step it calls directly. Tests
+  `a_server_global_value_reaches_every_scene_player`, `a_key_without_the_sgv_prefix_is_refused`,
+  `a_scene_value_names_the_scene_entity`.
+- [11-19-2026] (10:40:11) E24 built as designed at 10:23:16. `set_server_global_value` still has
+  no ScriptLib caller.

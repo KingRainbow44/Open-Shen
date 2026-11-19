@@ -717,7 +717,8 @@ mod tests {
         assert_eq!(eval_out(&mut stage, "FIGHT_PROP_MAX_HP"), Some(1000.0));
 
         let max_hp = "FIGHT_PROP_MAX_HP";
-        set_server_global_value(&mut stage.harness.world, avatar, max_hp, 3.0);
+        let world = &mut stage.harness.world;
+        crate::values::write_server_global_value(world, avatar, key_hash(max_hp), 3.0);
 
         assert_eq!(eval_out(&mut stage, max_hp), Some(0.0));
     }
