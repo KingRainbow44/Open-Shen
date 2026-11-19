@@ -88,7 +88,7 @@ struct Delayed {
 fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let config_id = required::<u32>(&params, "config_id")?;
-    // Official reads an unsigned int here; a fractional delay truncates like its cast.
+    // Official reads an unsigned int; what its Lua makes of 1.5 is unknown, so we truncate.
     let delay_s = required::<f64>(&params, "delay_time")? as u64;
     let param = MonsterParam {
         config_id: ConfigId(config_id),
