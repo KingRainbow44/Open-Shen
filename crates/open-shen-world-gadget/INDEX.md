@@ -99,8 +99,11 @@ pipeline.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
   simulates the movement.
-  - [ ] **In-game:** walk up to a seelie; it starts moving when you approach (its region enter
-    calls `StartPlatform`) and stops at its court.
+  - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
+    the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
+    `StartPlatform` moves it on to its next waiting point.
+  - [ ] **In-game:** lead a seelie to its court; until `PLATFORM_REACH_POINT` is built the court
+    stays dark and no chest appears.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
