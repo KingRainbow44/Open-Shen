@@ -24,3 +24,5 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/lib.rs`: `PLUGIN`.
 - `src/proto.rs`: Generated `open_shen.player_core` messages and the lock test.
 - `src/team/`: The `player-core/teams` part, indexed in `src/team/INDEX.md`.
+- `tests/pack.rs`: Ignored, against `OPEN_SHEN_TEST_PACK`: every item a `解谜低级蒙德` chest can
+  drop at levels 1 to 25 classifies, artifacts among them.

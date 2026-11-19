@@ -1,0 +1,34 @@
+use open_shen_player_core::item::{ItemClass, classify};
+use open_shen_resources::formula::drop::reachable_items;
+use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
+use open_shen_types::ItemId;
+
+/// The common Mondstadt puzzle chest, whose drops include 1 and 2 star artifacts.
+const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Drop]).unwrap();
+
+    let mut artifacts = 0;
+    let mut unclassified: Vec<(u32, ItemId)> = Vec::new();
+    for level in 1..=25 {
+        let chest = data
+            .drops()
+            .chest_drops
+            .find(MONDSTADT_COMMON_CHEST, level)
+            .unwrap();
+        for item in reachable_items(&data, chest.drop_id) {
+            match classify(&data, item) {
+                Some(ItemClass::Reliquary) => artifacts += 1,
+                Some(_) => {}
+                None => unclassified.push((level, item)),
+            }
+        }
+    }
+    assert!(artifacts > 0);
+    assert!(unclassified.is_empty(), "{unclassified:?}");
+}
