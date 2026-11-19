@@ -699,7 +699,11 @@ In-game checks:
 - [x] `formula/prop.rs` with the Ayaka golden test red, then green.
 - [x] Scene points binout with the `$type` enum.
 - [ ] M5: `ScenePointArrays` from `BinOutput/Scene/PointArray`, tests first (041).
-- [ ] M2 rows: gadget, monster, npc, world level, binout gadget and monster configs.
+- [x] M2 rows: monster (`MonsterTables`: monster, curve, describe, affix, multi player), npc and
+  world level (`SceneTables::world_levels`), with parse tests and an ignored real pack test (049).
+- [ ] M2 binout gadget and monster configs (`BinOutput/Gadget`, `BinOutput/Monster`): no M2
+  reader needs them yet; 044 and 048's gadget configs bring them.
+- [ ] `monster_base_props` and its test, with 042.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
@@ -859,3 +863,10 @@ In-game checks:
 - [11-18-2026] (13:45:52) `WeaponRow.gadget_id` (`gadgetId`) added for 055's field weapon, with a made-up
   fixture value and the 7.2 golden (11101 -> 50011101, 11509 -> 50011509); the golden passes
   against the 7.2.0 directory and zip. Gate passes.
+- [11-18-2026] (19:27:56) 049 build: the M2 monster rows are in. `MonsterRow` declares 049's fields
+  (`type` as the name string, `equips` and `affix` with their 0 slots, `kill_drop_id`, `hp_drops`
+  with the `{}` padding dropped, `describe_id`, `is_invisible_reset`, `vision_level`);
+  `MonsterCurveRow` is `AvatarCurveRow`, as the weapon curves are; `MonsterMultiPlayerRow` reads
+  the PascalCase `Id` and `PropPer`. `NpcRow` is the id alone, in `NpcTables` (`Area::Npc`).
+  `WorldLevelRow` sits in `SceneTables`, the area the table above names. `monster_base_props`
+  waits for 042, its first reader. The real pack test passes against the 7.2.0 directory.

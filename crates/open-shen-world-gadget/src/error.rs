@@ -1,13 +1,30 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::GadgetId;
+use open_shen_types::{GadgetId, MonsterId, NpcId};
+use open_shen_world_group::spawn::SpawnError as GroupSpawnError;
 use open_shen_world_scene::error::SceneError;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpawnError {
     #[error("gadget {0} is not in GadgetExcelConfigData")]
     UnknownGadget(GadgetId),
+    #[error("monster {0} is not in MonsterExcelConfigData")]
+    UnknownMonster(MonsterId),
+    #[error("npc {0} is not in NpcExcelConfigData")]
+    UnknownNpc(NpcId),
     #[error(transparent)]
     Scene(#[from] SceneError),
+}
+
+impl From<SpawnError> for GroupSpawnError {
+    fn from(error: SpawnError) -> Self {
+        let (table, id) = match error {
+            SpawnError::UnknownGadget(id) => ("GadgetExcelConfigData", id.0),
+            SpawnError::UnknownMonster(id) => ("MonsterExcelConfigData", id.0),
+            SpawnError::UnknownNpc(id) => ("NpcExcelConfigData", id.0),
+            SpawnError::Scene(error) => return Self::Scene(error),
+        };
+        Self::NoRow { table, id }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

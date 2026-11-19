@@ -1,8 +1,9 @@
 # Index of `open-shen-world-gadget/`
 
-Gadgets for one world task (plan 048, M2): spawning from group members, gadget states and
-interactability, the interact check and apply halves, chests, gather points with respawn,
-worktops and the group save part.
+Gadgets, monsters and NPCs for one world task (plans 048 and 049, M2): spawning from group
+members, gadget states and interactability, the interact check and apply halves, chests, gather
+points with respawn, worktops, the group save part, monster weapons and the monster death
+pipeline.
 
 ## Notes
 
@@ -31,7 +32,7 @@ worktops and the group save part.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` Lua
   table and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
-- `src/error.rs`: `SpawnError`, `GadgetError`.
+- `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`.
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,
   046's spawn and remove builders, `report_death` and the `SceneGadgetInfo` hook.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -49,7 +50,25 @@ worktops and the group save part.
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
   `GadgetInteractReq`, and `GadgetInteracted`.
-- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-gadget`).
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
+  dispatch by kind, `is_alive` (monsters live until killed).
+- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order without combat and
+  drops, and `MonsterDied`.
+  - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
+    animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires,
+    the server log shows the trigger).
+  - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
+    stays empty until its refresh time.
+- `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
+  `spawn_monster` with its weapons, `affix_list`, the group builder raising `ANY_MONSTER_LIVE`
+  and the `SceneMonsterInfo` hook.
+  - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
+    script poses with their clubs as you approach and vanish once out of range.
+  - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
+    opened). Holds until 042 sends fight props.
+- `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
+  - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
+    stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
   per group, saved from live members and applied once, to each member's first spawn after load.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.

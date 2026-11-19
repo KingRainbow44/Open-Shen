@@ -345,8 +345,7 @@ The load mesh is built once with it, as the official server builds it at config 
   logs once at `warn!`. Its default is Normal (agent), the level a row without `visionLevel` reads
   as, so the unknown level behaves as unset rather than as a guessed range. A monster
   or gadget whose row is missing ends the fill there, so the members after it add no cells, as
-  official. Known gap: the game has no monster rows until 017 phase 2 (030's Task), so every
-  group with monsters stops at its first monster today.
+  official. The game fills the monster rows from `MonsterExcelConfigData` (049).
 - `load_range(level)` is that level's `range_m` over the width of the group's mesh, in integer
   division (official `getGridLoadRange` applies `ceil` after the division, so it rounds down),
   never below 1.
@@ -1214,7 +1213,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_budget_error_fails_only_that_call_and_the_trigger_stays_enabled`.
 - `scripts.rs`: `the_mesh_origin_snaps_to_the_vision_anchor_in_1000_m_steps`,
   `a_coordinate_truncates_toward_zero`, `load_range_rounds_down_and_is_never_below_one`,
-  `a_monster_fills_its_load_range_plus_one_cells`, `a_region_fills_its_bounding_cells_plus_one`,
+  `a_monster_fills_its_load_range_plus_one_cells`,
+  `a_script_vision_level_on_a_monster_wins_over_its_row`,
+  `a_region_fills_its_bounding_cells_plus_one`,
   `a_missing_monster_row_ends_the_fill`, `cells_outside_the_map_are_skipped`,
   `groups_at_reads_one_cell_of_each_of_the_four_meshes`,
   `only_normal_and_little_remote_cells_count_as_a_coordinate_change`,
@@ -1342,7 +1343,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, and
   040 to rewrite `LoadAnchor.pos` on every eye position change (Loading and unloading): 019
   reads `vision_level` and tasks the reload flag, 040 moves the anchor on every eye move.
-- [ ] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
+- [x] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
 - [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
   lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
   in-game, and retire `half_remote_level` once 040 carries the level.
@@ -1361,10 +1362,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   031's block rows).
 - [ ] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
 - [ ] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
-- [ ] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first;
-  019's field is on main but not on this branch's base, so it waits for the merge.
+- [x] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first.
 - [ ] Region enter of `is_trigger_reload_group` sets `GroupReload.requested`, with
-  `a_reload_region_reloads_on_the_next_anchor_move`; 019's field waits for the same merge.
+  `a_reload_region_reloads_on_the_next_anchor_move`.
 - [ ] Region `vision_type_list`: add and remove the player's types through 040's
   `add_region_group_vision_types` and `del_region_group_vision_types` (waits on 040).
 - [ ] The big region eye point: `clear_eye_point` when the avatar leaves (waits on 040's
@@ -1422,3 +1422,12 @@ None.
 - [11-18-2026] (19:00:25) Second review fixes: `kill_extra_suite` removes an extra suite's NPCs
   silently instead of passing them `KillIfAlive`; `RemoveMode::Kill` gives a member `alive`
   rejects no death, and the missing `deleted_entity_record_map_` is recorded.
+- [11-18-2026] (19:27:56) 049 build: world-gadget's `MemberBuilders` now build monsters (`ANY_MONSTER_LIVE` on
+  spawn, tide monsters the same way) and NPCs; `alive` answers true for a monster until it is
+  killed and false for gadgets and NPCs, so `KillIfAlive` and `Kill` run 049's death pipeline
+  for monsters, which calls `on_member_died` after the `VISION_DIE` despawn. The game fills
+  `MemberLevels.monsters`, closing the monster fill gap. `GroupOrigin::Overlay` is still not built
+  (049's `WorldSpawns` overlay, skipped below in 049).
+- [11-18-2026] (19:47:04) 049 review fix: the fill's monster loop takes the script's
+  `vision_level` before the `MonsterRow` level, as the member level rule above and the gadget
+  loop already did.

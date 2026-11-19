@@ -8,8 +8,8 @@ use open_shen_resources::{
     ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, PointId,
-    RewardId, SceneId, SceneType, SkillDepotId, SkillId,
+    AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, MainQuestId,
+    MonsterId, NpcId, PointId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -202,6 +202,33 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
     assert_fixture_weapon_rows(resources);
+    assert_fixture_monster_rows(resources);
+}
+
+fn assert_fixture_monster_rows(resources: &ResourcePack) {
+    let monster = resources.monster();
+    let hili = monster.monsters.get(MonsterId(21010101)).unwrap();
+    assert_eq!(hili.monster_type, "MONSTER_ORDINARY");
+    assert_eq!(hili.equips, [GadgetId(50004025), GadgetId(0)]);
+    assert_eq!(hili.hp_drops.len(), 1);
+    assert_eq!(
+        monster.curves.get(1).unwrap().value("GROW_CURVE_HP"),
+        Some(5.0)
+    );
+    assert_eq!(
+        monster.describes.get(hili.describe_id).unwrap().title_id,
+        1001
+    );
+    assert_eq!(
+        monster.affixes.get(9009).unwrap().ability_name,
+        ["MonsterAffix_Fixture"]
+    );
+    assert_eq!(monster.multi_players.len(), 1);
+    assert!(resources.npc().npcs.contains(NpcId(1)));
+    assert_eq!(
+        resources.scene().world_levels.get(9).unwrap().monster_level,
+        100
+    );
 }
 
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
@@ -691,6 +718,49 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         gadget.interacts.get(1).unwrap().action_list[0].param,
         [201, 0]
     );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_monster_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Monster, Area::Npc, Area::Scene]).unwrap();
+
+    let monster = resources.monster();
+    assert_eq!(monster.monsters.len(), 3518);
+    let hili = monster.monsters.get(MonsterId(21010101)).unwrap();
+    assert_eq!(hili.monster_name, "Hili_None_01");
+    assert_eq!(hili.monster_type, "MONSTER_ORDINARY");
+    assert_eq!(hili.kill_drop_id, DropId(22010010));
+    assert_eq!(hili.hp_drops.len(), 1);
+    assert_eq!(hili.describe_id, 10101);
+    let slippie = monster.monsters.get(MonsterId(25010105)).unwrap();
+    assert_eq!(slippie.equips, [GadgetId(50004025), GadgetId(0)]);
+    assert_eq!(slippie.affix, [5152]);
+    let with_level = monster
+        .monsters
+        .iter()
+        .filter(|row| !row.vision_level.is_empty());
+    assert_eq!(with_level.count(), 768);
+    assert_eq!(monster.curves.len(), 200);
+    let describe = monster.describes.get(10101).unwrap();
+    assert_eq!(
+        (describe.title_id, describe.special_name_lab_id),
+        (3001, 3001)
+    );
+    assert_eq!(monster.affixes.len(), 1795);
+    assert_eq!(
+        monster.affixes.get(1001).unwrap().ability_name,
+        ["MonsterAffix_Bash"]
+    );
+    assert_eq!(monster.multi_players.len(), 5);
+    assert_eq!(resources.npc().npcs.len(), 15494);
+    let world_levels = &resources.scene().world_levels;
+    assert_eq!(world_levels.len(), 9);
+    assert_eq!(world_levels.get(1).unwrap().monster_level, 26);
+    assert_eq!(world_levels.get(9).unwrap().monster_level, 100);
 }
 
 #[test]

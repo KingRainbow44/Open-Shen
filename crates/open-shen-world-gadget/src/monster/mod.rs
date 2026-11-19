@@ -1,0 +1,531 @@
+//! The monster entity: `spawn_monster`, its weapons, the group builder and `SceneMonsterInfo`.
+
+pub mod death;
+
+use std::collections::BTreeSet;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::{MonsterScript, ScriptEvent};
+use open_shen_proto::game::{
+    MonsterBornType, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo, SceneWeaponInfo,
+    scene_entity_info,
+};
+use open_shen_types::{EntityCategory, GadgetId, MonsterId, Vec3};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::group::{FromGroup, Group};
+use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
+use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel};
+use open_shen_world_scene::authority::{Authority, AuthorityRule};
+use open_shen_world_scene::entity::{
+    BornPos, SpawnId, SpawnSpec, Transform, despawn_entities, spawn_entities,
+};
+use open_shen_world_scene::ids::InScene;
+
+use crate::error::SpawnError;
+use crate::gadget::{BORN, MISS, vision_level};
+
+macro_rules! monster_kinds {
+    ($($variant:ident = $code:literal => $name:literal,)*) => {
+        /// The excel `type`, coded as official 3.4 `MonsterType`; a newer name reads as `Unknown`.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum MonsterKind {
+            $($variant,)*
+            Unknown,
+        }
+
+        impl MonsterKind {
+            pub fn from_name(name: &str) -> Self {
+                match name {
+                    $($name => Self::$variant,)*
+                    _ => Self::Unknown,
+                }
+            }
+
+            /// 0 is official `MONSTER_NONE`.
+            pub const fn code(self) -> u32 {
+                match self {
+                    $(Self::$variant => $code,)*
+                    Self::Unknown => 0,
+                }
+            }
+        }
+    };
+}
+
+monster_kinds! {
+    Ordinary = 1 => "MONSTER_ORDINARY",
+    Boss = 2 => "MONSTER_BOSS",
+    EnvAnimal = 3 => "MONSTER_ENV_ANIMAL",
+    LittleMonster = 4 => "MONSTER_LITTLE_MONSTER",
+    Fish = 5 => "MONSTER_FISH",
+    Partner = 6 => "MONSTER_PARTNER",
+}
+
+#[derive(Component, Clone, Debug)]
+pub struct Monster {
+    pub monster_id: MonsterId,
+    pub kind: MonsterKind,
+    pub born: MonsterBornType,
+    /// The script level; world level scaling waits for 042's formula.
+    pub level: u32,
+    pub pose_id: u32,
+    pub init_pose_id: u32,
+    pub affixes: Vec<u32>,
+    pub is_elite: bool,
+    pub title_id: u32,
+    pub special_name_id: u32,
+    pub weapons: Vec<Entity>,
+}
+
+/// On each weapon entity of a monster; the weapon rides in its `SceneMonsterInfo`, never alone.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MonsterWeapon {
+    pub gadget_id: GadgetId,
+    pub monster: Entity,
+}
+
+/// `script` is the group entry for group monsters; `entity` an entity to spawn onto.
+pub struct MonsterSpawn<'a> {
+    pub entity: Option<Entity>,
+    pub scene: Entity,
+    pub monster_id: MonsterId,
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub level: u32,
+    pub born: MonsterBornType,
+    pub script: Option<&'a MonsterScript>,
+}
+
+/// Official `affix_set_`, a sorted set of the excel and script affixes; 0 is padding.
+pub fn affix_list(excel: &[u32], script: &[u32]) -> Vec<u32> {
+    let set: BTreeSet<u32> = excel.iter().chain(script).copied().collect();
+    set.into_iter().filter(|affix| *affix != 0).collect()
+}
+
+/// Spawns the monster and one weapon per non-zero `equips` entry, all or nothing.
+pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, SpawnError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .monster()
+        .monsters
+        .get(spawn.monster_id)
+        .ok_or(SpawnError::UnknownMonster(spawn.monster_id))?;
+    let equips: Vec<GadgetId> = row.equips.iter().copied().filter(|id| id.0 != 0).collect();
+    // Official `addWeaponGadget` fails the whole monster on a weapon gadget it cannot find.
+    if let Some(missing) = equips
+        .iter()
+        .find(|id| data.gadget().gadgets.get(**id).is_none())
+    {
+        return Err(SpawnError::UnknownGadget(*missing));
+    }
+    let script = spawn.script;
+    let level = script
+        .and_then(|script| script.vision_level)
+        .and_then(VisionLevel::from_code)
+        .unwrap_or_else(|| vision_level(world, &row.vision_level));
+    let pose_id = script.and_then(|script| script.pose_id).unwrap_or(0);
+    let script_affix = script.map_or(&[][..], |script| script.affix.as_slice());
+    let monster = match spawn.entity {
+        Some(entity) => entity,
+        None => world.spawn_empty().id(),
+    };
+    let weapons: Vec<Entity> = equips
+        .iter()
+        .map(|gadget_id| {
+            let weapon = MonsterWeapon {
+                gadget_id: *gadget_id,
+                monster,
+            };
+            world.spawn(weapon).id()
+        })
+        .collect();
+    let state = Monster {
+        monster_id: spawn.monster_id,
+        kind: MonsterKind::from_name(&row.monster_type),
+        born: spawn.born,
+        level: spawn.level,
+        pose_id,
+        init_pose_id: pose_id,
+        affixes: affix_list(&row.affix, script_affix),
+        is_elite: script.is_some_and(|script| script.is_elite),
+        title_id: script.and_then(|script| script.title_id).unwrap_or(0),
+        special_name_id: script
+            .and_then(|script| script.special_name_id)
+            .unwrap_or(0),
+        weapons: weapons.clone(),
+    };
+    world
+        .entity_mut(monster)
+        .insert((state, BornPos(spawn.pos)));
+    let transform = Transform {
+        pos: spawn.pos,
+        rot: spawn.rot,
+    };
+    let spec = |category, visibility| SpawnSpec {
+        scene: spawn.scene,
+        category,
+        transform,
+        visibility,
+        authority: AuthorityRule::Viewer,
+        id: SpawnId::Allocate,
+    };
+    let mut specs = vec![(
+        Some(monster),
+        spec(EntityCategory::Monster, Visibility::Range(level)),
+    )];
+    for weapon in &weapons {
+        specs.push((
+            Some(*weapon),
+            spec(EntityCategory::Weapon, Visibility::Hidden),
+        ));
+    }
+    match spawn_entities(world, specs, BORN) {
+        Ok(spawned) => Ok(spawned[0]),
+        Err(error) => {
+            for weapon in weapons {
+                world.despawn(weapon);
+            }
+            if spawn.entity.is_none() {
+                world.despawn(monster);
+            } else {
+                world.entity_mut(monster).remove::<(Monster, BornPos)>();
+            }
+            Err(error.into())
+        }
+    }
+}
+
+/// `MemberBuilders::spawn` for a monster or tide monster entry; raises `ANY_MONSTER_LIVE`.
+pub(crate) fn build_member(
+    world: &mut World,
+    spec: &MemberSpec,
+    script: &MonsterScript,
+) -> Result<Entity, GroupSpawnError> {
+    let spawn = MonsterSpawn {
+        entity: Some(spec.entity),
+        scene: spec.scene,
+        monster_id: script.monster_id,
+        pos: script.pos,
+        rot: script.rot,
+        level: spec.level,
+        born: MonsterBornType::DEFAULT,
+        script: Some(script),
+    };
+    let monster = spawn_monster(world, spawn)?;
+    let kind = world
+        .get::<Monster>(monster)
+        .map_or(0, |state| state.kind.code());
+    let evt = ScriptEvent {
+        param1: spec.config_id.0.into(),
+        param4: kind.into(),
+        source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
+        ..ScriptEvent::default()
+    };
+    let target = GroupTarget::Group(spec.group);
+    raise(
+        world,
+        GroupEvent::new(EventType::AnyMonsterLive, target, evt),
+    );
+    Ok(monster)
+}
+
+/// `MemberBuilders::remove`: any mode but `Silent` runs the death pipeline.
+pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode) {
+    match mode {
+        RemoveMode::Silent => {
+            let leaving = with_weapons(world, monster);
+            despawn_entities(world, &leaving, MISS);
+        }
+        RemoveMode::Kill | RemoveMode::KillIfAlive => death::kill_monster(world, monster, None),
+    }
+}
+
+/// The monster and its weapons, in that order.
+pub(crate) fn with_weapons(world: &World, monster: Entity) -> Vec<Entity> {
+    let mut entities = vec![monster];
+    if let Some(state) = world.get::<Monster>(monster) {
+        entities.extend(&state.weapons);
+    }
+    entities
+}
+
+/// 039's `InfoHooks::entity`: the monster member of appear notifies.
+pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+    let Some(monster) = world.get::<Monster>(entity) else {
+        return;
+    };
+    let from = world.get::<FromGroup>(entity);
+    let block_id = from
+        .and_then(|from| world.get::<Group>(from.group))
+        .map_or(0, |group| group.block.0);
+    let weapon_list = monster
+        .weapons
+        .iter()
+        .filter_map(|weapon| {
+            let in_scene = world.get::<InScene>(*weapon)?;
+            let gadget = world.get::<MonsterWeapon>(*weapon)?;
+            Some(SceneWeaponInfo {
+                entity_id: in_scene.id.raw(),
+                gadget_id: gadget.gadget_id.0,
+                ability_info: Some(Default::default()),
+                ..SceneWeaponInfo::default()
+            })
+        })
+        .collect();
+    let monster_info = SceneMonsterInfo {
+        monster_id: monster.monster_id.0,
+        group_id: from.map_or(0, |from| from.group_id.0),
+        config_id: from.map_or(0, |from| from.config_id.0),
+        weapon_list,
+        authority_peer_id: world.get::<Authority>(entity).map_or(0, |peer| peer.0.0),
+        affix_list: monster.affixes.clone(),
+        is_elite: monster.is_elite,
+        pose_id: monster.pose_id,
+        born_type: monster.born,
+        block_id,
+        title_id: monster.title_id,
+        special_name_id: monster.special_name_id,
+        init_pose_id: monster.init_pose_id,
+        ..SceneMonsterInfo::default()
+    };
+    info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
+    // Official `Entity::toClient` sends every entity with its AI open.
+    if let Some(authority) = info.entity_authority_info.as_mut() {
+        authority.ai_info = Some(SceneEntityAiInfo {
+            is_ai_open: true,
+            born_pos: authority.born_pos.clone(),
+            ..SceneEntityAiInfo::default()
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::SceneEntityAppearNotify;
+    use open_shen_types::ConfigId;
+
+    use super::*;
+    use crate::testing::{HILI, Harness, MONSTER_WEAPON, OWNER, SLIME, WEAPON_HILI};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn group(monster: &str) -> String {
+        format!(
+            "monsters = {{ {monster} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"live\", \
+               event = EventType.EVENT_ANY_MONSTER_LIVE, source = \"\", \
+               action = \"action_live\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"live\" }}, rand_weight = 100 }} }}\n\
+             function action_live(context, evt) \
+               Record(context, \"live \" .. evt.param1 .. \" \" .. evt.param4) end\n"
+        )
+    }
+
+    fn info(world: &World, monster: Entity) -> SceneMonsterInfo {
+        let mut info = SceneEntityInfo::default();
+        scene_monster_info(world, monster, &mut info);
+        let Some(scene_entity_info::Entity::Monster(monster)) = info.entity else {
+            panic!("no monster member");
+        };
+        monster
+    }
+
+    #[test]
+    fn affixes_merge_into_a_sorted_set_without_padding() {
+        assert_eq!(
+            affix_list(&[9009, 0], &[5152, 9009, 1001]),
+            [1001, 5152, 9009]
+        );
+        assert!(affix_list(&[0, 0], &[]).is_empty());
+    }
+
+    #[test]
+    fn monster_kinds_take_the_official_codes() {
+        assert_eq!(MonsterKind::from_name("MONSTER_ORDINARY").code(), 1);
+        assert_eq!(MonsterKind::from_name("MONSTER_PARTNER").code(), 6);
+        assert_eq!(
+            MonsterKind::from_name("MONSTER_NEWER"),
+            MonsterKind::Unknown
+        );
+        assert_eq!(MonsterKind::Unknown.code(), 0);
+    }
+
+    #[test]
+    fn a_group_monster_spawns_with_its_script_pose_and_affixes() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 12, pose_id = 9003, affix = {{ 1001 }}, is_elite = true, title_id = 3, \
+               special_name_id = 4 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).expect("spawned by the builder");
+        let state = harness.world.get::<Monster>(monster).unwrap();
+        assert_eq!(
+            (state.monster_id, state.kind),
+            (HILI, MonsterKind::Ordinary)
+        );
+        assert_eq!(
+            (state.level, state.pose_id, state.init_pose_id),
+            (12, 9003, 9003)
+        );
+        assert_eq!(state.affixes, [1001, 9009]);
+        assert!(state.is_elite);
+        assert_eq!((state.title_id, state.special_name_id), (3, 4));
+        assert_eq!(state.born, MonsterBornType::DEFAULT);
+        assert!(state.weapons.is_empty());
+        assert_eq!(
+            harness.world.get::<Visibility>(monster),
+            Some(&Visibility::Range(VisionLevel::Remote))
+        );
+        assert_eq!(harness.world.get::<BornPos>(monster), Some(&BornPos(AT)));
+    }
+
+    #[test]
+    fn a_script_vision_level_wins_over_the_row() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, vision_level = 3 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        assert_eq!(
+            harness.world.get::<Visibility>(monster),
+            Some(&Visibility::Range(VisionLevel::Super))
+        );
+    }
+
+    #[test]
+    fn a_spawned_group_monster_raises_any_monster_live() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {SLIME}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.load(scene, 7);
+        assert_eq!(harness.log(), ["7 live 1 1"]);
+    }
+
+    #[test]
+    fn an_unknown_monster_id_fails_to_spawn() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let before = harness.world.entities().len();
+        let spawn = MonsterSpawn {
+            entity: None,
+            scene,
+            monster_id: MonsterId(1),
+            pos: AT,
+            rot: Vec3::ZERO,
+            level: 1,
+            born: MonsterBornType::DEFAULT,
+            script: None,
+        };
+        let error = spawn_monster(&mut harness.world, spawn).unwrap_err();
+        assert!(matches!(error, SpawnError::UnknownMonster(MonsterId(1))));
+        assert_eq!(harness.world.entities().len(), before);
+    }
+
+    #[test]
+    fn scene_monster_info_lists_weapon_entity_ids() {
+        let source = group(&format!(
+            "{{ config_id = 1, monster_id = {WEAPON_HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }}"
+        ));
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let monster = harness.monster(group, 1).unwrap();
+        let weapons = harness
+            .world
+            .get::<Monster>(monster)
+            .unwrap()
+            .weapons
+            .clone();
+        assert_eq!(weapons.len(), 1);
+        let weapon_id = harness.entity_id(weapons[0]);
+        assert_eq!(weapon_id.category(), Some(EntityCategory::Weapon));
+        assert_eq!(
+            harness.world.get::<Visibility>(weapons[0]),
+            Some(&Visibility::Hidden)
+        );
+        let info = info(&harness.world, monster);
+        assert_eq!(info.weapon_list.len(), 1);
+        assert_eq!(info.weapon_list[0].entity_id, weapon_id.raw());
+        assert_eq!(info.weapon_list[0].gadget_id, MONSTER_WEAPON.0);
+        assert_eq!(
+            (
+                info.monster_id,
+                info.group_id,
+                info.config_id,
+                info.block_id
+            ),
+            (WEAPON_HILI.0, 7, 1, 1)
+        );
+        assert_ne!(info.authority_peer_id, 0, "the entering player holds it");
+        harness.tick();
+        let id = harness.entity_id(monster).raw();
+        let appeared: Vec<SceneEntityInfo> = harness
+            .sent::<SceneEntityAppearNotify>()
+            .into_iter()
+            .flat_map(|(_, notify)| notify.entity_list)
+            .filter(|entity| entity.entity_id == id)
+            .collect();
+        assert_eq!(appeared.len(), 1, "one appear for the monster");
+        let ai = appeared[0]
+            .entity_authority_info
+            .as_ref()
+            .and_then(|authority| authority.ai_info.as_ref())
+            .expect("monsters carry their AI info");
+        assert!(ai.is_ai_open);
+        let none_for_weapon = harness
+            .sent::<SceneEntityAppearNotify>()
+            .into_iter()
+            .flat_map(|(_, notify)| notify.entity_list)
+            .all(|entity| entity.entity_id != weapon_id.raw());
+        assert!(none_for_weapon);
+        assert_eq!(
+            harness
+                .world
+                .get::<FromGroup>(monster)
+                .map(|from| from.config_id),
+            Some(ConfigId(1))
+        );
+    }
+
+    #[test]
+    fn a_silent_removal_takes_the_weapons_and_raises_no_die() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {WEAPON_HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"died\", \
+               event = EventType.EVENT_ANY_MONSTER_DIE, source = \"\", \
+               action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
+             function action_died(context, evt) Record(context, \"died\") end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        let weapon = harness.world.get::<Monster>(monster).unwrap().weapons[0];
+        open_shen_world_group::spawn::remove_member(
+            &mut harness.world,
+            monster,
+            RemoveMode::Silent,
+        );
+        harness.settle();
+        assert!(harness.world.get_entity(monster).is_err());
+        assert!(harness.world.get_entity(weapon).is_err());
+        assert!(harness.log().is_empty());
+    }
+}

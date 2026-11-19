@@ -11,8 +11,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
-  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`) with their loaders, which collect
-  every error of the area.
+  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`) with
+  their loaders, which collect every error of the area.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
@@ -26,10 +26,14 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `SpeedLimits`.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
+- `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `MonsterCurveRow`,
+  `MonsterDescribeRow`, `MonsterAffixRow`, `MonsterMultiPlayerRow` with `MultiPlayerProp`.
+- `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
-  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`.
+  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
+  `WorldLevelRow` keyed by world level.
 - `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows.

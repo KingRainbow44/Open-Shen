@@ -11,12 +11,12 @@ use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     ConstValueRow, ConstValues, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow,
-    InteractAction, InteractCond, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    InteractAction, InteractCond, ItemTables, MonsterRow, MonsterTables, NpcRow, NpcTables,
+    ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, MonsterId, NpcId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -48,6 +48,14 @@ pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
+pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
+
+/// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
+pub(crate) const HILI: MonsterId = MonsterId(21010101);
+pub(crate) const SLIME: MonsterId = MonsterId(20010101);
+/// Holds `MONSTER_WEAPON`.
+pub(crate) const WEAPON_HILI: MonsterId = MonsterId(25010105);
+pub(crate) const NPC: NpcId = NpcId(1);
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
 const GATHERS: [(u32, bool, bool); 3] = [
@@ -90,6 +98,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::gather::Gathered>);
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
+        r.on_event(record::<crate::monster::death::MonsterDied>);
     },
 };
 
@@ -142,6 +151,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(SEARCH_POINT, "Chest", ""),
         gadget_row(FLOWER, "GatherObject", ""),
         gadget_row(WORKTOP, "Worktop", ""),
+        gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -204,6 +214,29 @@ fn const_values() -> ConstValues {
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
 
+fn monster_tables() -> MonsterTables {
+    let monster = |id, monster_type: &str, vision_level: &str| MonsterRow {
+        id,
+        monster_type: monster_type.to_owned(),
+        vision_level: vision_level.to_owned(),
+        equips: vec![GadgetId(0), GadgetId(0)],
+        ..MonsterRow::default()
+    };
+    let hili = MonsterRow {
+        affix: vec![9009],
+        ..monster(HILI, "MONSTER_ORDINARY", "VISION_LEVEL_REMOTE")
+    };
+    let weapon_hili = MonsterRow {
+        equips: vec![MONSTER_WEAPON, GadgetId(0)],
+        ..monster(WEAPON_HILI, "MONSTER_ORDINARY", "")
+    };
+    let rows = vec![hili, monster(SLIME, "MONSTER_ORDINARY", ""), weapon_hili];
+    MonsterTables {
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
+        ..MonsterTables::default()
+    }
+}
+
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scene = SceneRow {
@@ -219,6 +252,11 @@ fn pack() -> ResourcePack {
         const_values: const_values(),
     });
     pack.set_gadget(gadget_tables());
+    pack.set_monster(monster_tables());
+    let npcs = vec![NpcRow { id: NPC }];
+    pack.set_npc(NpcTables {
+        npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
+    });
     pack
 }
 
@@ -265,6 +303,11 @@ fn levels() -> MemberLevels {
         levels
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));
+    }
+    for monster in [HILI, SLIME, WEAPON_HILI] {
+        levels
+            .monsters
+            .insert(monster, RowLevel::Level(VisionLevel::Normal));
     }
     levels
 }
@@ -410,6 +453,14 @@ impl Harness {
 
     pub fn gadget(&self, group: Entity, config: u32) -> Option<Entity> {
         open_shen_world_group::member(&self.world, group, MemberKind::Gadget, ConfigId(config))
+    }
+
+    pub fn monster(&self, group: Entity, config: u32) -> Option<Entity> {
+        open_shen_world_group::member(&self.world, group, MemberKind::Monster, ConfigId(config))
+    }
+
+    pub fn npc(&self, group: Entity, config: u32) -> Option<Entity> {
+        open_shen_world_group::member(&self.world, group, MemberKind::Npc, ConfigId(config))
     }
 
     pub fn entity_id(&self, entity: Entity) -> EntityId {

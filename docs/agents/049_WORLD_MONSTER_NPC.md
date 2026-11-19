@@ -150,8 +150,24 @@ The group builder (registered with 048's in `MemberBuilders`) maps a `MonsterScr
 `level_policy` is `Fixed` in dungeon scenes and for groups with `is_ignore_world_level_revise`.
 A non-zero `spec.vision_type` (046) is inserted as 040's `GroupVisionType` before
 `spawn_monster`'s step 3. After spawning it raises `ANY_MONSTER_LIVE { param1: config_id,
-source_eid }` to the group (Grasscutter and AstaPS raise it on creation). A tide monster
+param2: is_from_script, param4: monster type code, source_eid }` to the group, as official
+`Group::createMonster` (`is_from_script` is 0 for suite spawns). A tide monster
 (`SpawnSource::TideMonster`) is the same spawn; 046 raises the tide event.
+
+M2 shape (built): `Monster` holds `monster_id`, `kind`, `born`, `level` (the script level),
+`pose_id`, `init_pose_id`, `affixes`, `is_elite`, `title_id`, `special_name_id` and `weapons`;
+`drop`, `ai` and `summoner` arrive with their milestones. `MonsterKind` carries official 3.4
+`MonsterType` codes (`Ordinary` 1 to `Partner` 6, `LittleMonster` 4, `Unknown` 0). The spawn
+level waits for 042's formula and 050's override, so `MonsterSpawn` takes the level and no
+`LevelPolicy` yet. The vision level is the script's `vision_level` (official
+`MonsterScriptConfig::getVisionLevel`), else the row's, mapped as 048 maps gadget rows. A
+monster carries `BornPos`, and its hook opens its AI (`ai_info.is_ai_open`, born pos), as official
+`Entity::toClient` does for every entity. Weapons are `MonsterWeapon` entities (category
+`Weapon`, `Visibility::Hidden`) spawned in one batch with the monster, so a refusal spawns
+neither; a weapon gadget missing from `GadgetExcelConfigData` fails the monster, as official
+`addWeaponGadget` failing fails `onBeforeEnterScene` (7.2: every `equips` id has a row). A
+weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_info`, as official
+`WeaponGadget::toClient`. No `GroupVisionType` is inserted: 040 has none yet.
 
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
@@ -160,6 +176,9 @@ source_eid }` to the group (Grasscutter and AstaPS raise it on creation). A tide
 their milestones.
 
 ### Level and scaling (`level.rs`)
+
+Not built in M2: the world level formula is 042's and `SpawnLevelOverride` is set first by 050,
+so a monster keeps its script level until then.
 
 ```rust
 /// On a scene entity: every monster and client gadget spawned there takes this level (050 sets it
@@ -193,8 +212,9 @@ pub fn affix_abilities(pack: &ResourcePack, row: &MonsterRow, script_affix: &[u3
     -> Vec<AbilityHash>;   // pure, tested
 ```
 
-The list is the excel `affix` followed by the script's, duplicates removed in first-seen order;
-each id maps to `MonsterAffixExcelConfigData.abilityName` (7.2: 1,795 rows), hashed with
+The list is official `affix_set_`: the excel `affix` and the script's in one sorted set, the 0
+padding dropped (M2: `monster::affix_list`, the plan's first-seen order was not official); each id
+maps to `MonsterAffixExcelConfigData.abilityName` (7.2: 1,795 rows), hashed with
 `AbilityHash::of`. An unknown affix id is skipped with a counted `warn!`. `SceneMonsterInfo` sends
 the merged id list.
 
@@ -248,15 +268,25 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
 6. Challenge input: 047 `challenge::on_monster_died(world, &MonsterDeath { cause, .. })`, `cause`
    `DeathCause::Unnatural` when `DieReason` is fall or drown (feeds `UnnaturalCount`), else
    `Natural`.
-7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, source_eid }`.
+7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, param2: killer uid, param3:
+   die reason, param4: monster type code, source_eid }`, with no `uid`.
 8. Leave the scene at once: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
    monster and its weapons, inside the death handling, with no delay (official calls its
    leave-scene with `VISION_DIE` here). The client plays the death animation from the `Die`
    disappear; queued group events carry the entity id by value.
 9. Group records and tides: 046 `on_member_died(member, Killed)` (official tide counters update
    after the monster left the scene).
-10. Raise `ANY_MONSTER_DIE { param1: config_id, param2: kill_self_type, source_eid, uid: killer }`
-    to the group.
+10. Raise `ANY_MONSTER_DIE { param1: config_id, param2: kill_self_type, param3: die reason,
+    param4: monster type code, source_eid, uid: killer }` to the group.
+
+M2 build (`death::kill_monster(world, monster, killer)`, also `MemberBuilders::remove` for
+`Kill` and `KillIfAlive`): steps 3 (`MonsterDied`, owners the killer else the world owner, no
+drop fields), 7, 8, 9 and 10. Both events carry `param4`, the monster type code, as official
+`onDie`; `param3`, the die reason, is 0 until 043, and so is `ANY_MONSTER_DIE`'s `param2` until
+043's kill-self. Steps 1, 2, 4,
+5 and 6 wait for 042, the alert set, 019's controller keys, summons and 047. A monster already
+gone is left alone, so a second kill does nothing. `Silent` removes the monster and its weapons
+with `VISION_MISS` and no events.
 
 A kill-self of type `Disappear` skips steps 3 and 5 (official branches on `kill_self_type`); the
 exact set it skips is copied from `Monster::onDie` with the task below.
@@ -332,6 +362,10 @@ pub fn scene_npc_info(world: &World, npc: Entity) -> Option<SceneNpcInfo>;
 - Talk hooks: this plan supplies `npc_at(world, entity_id) -> Option<(Entity, NpcId)>` and the
   `Npc` component; the talk flow, `NpcTalkReq` and quest conditions are 060's.
 - NPCs never die; removing an NPC is 046's `RemoveMode::Silent`.
+- M2 build: `Npc { npc_id, block_id }` (the block from the group), `NpcSpawn`, `spawn_npc`
+  (`Visibility::Range(Normal)`, `AuthorityRule::Viewer`) and `SceneNpcInfo { npc_id, block_id }`.
+  `room_id` and `parent_quest_id` stay 0: 019's `NpcScript` has no room and no M2 group names a
+  parent quest, so `scope.rs` and `npc_at` wait for M5 and 060.
 
 ### Errors
 
@@ -350,7 +384,7 @@ Published (mechanism 1), types in this crate:
 
 - `MonsterDied { scene: Entity, pos: Vec3, killer: Option<Uid>, monster_id, group_id,
   config_id, drop: Option<DropId>, drop_tag: Option<Arc<str>>, owners: Vec<Uid>, kind:
-  MonsterKind }`: 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
+  MonsterKind }` (M2 without `drop` and `drop_tag`, which M3 adds with the drop route): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
   `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
   This is the kill event 059 calls `KillMonster`; there is no event of that name.
 - `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
@@ -397,18 +431,23 @@ Unit tests:
 
 - `monster/mod.rs`: `a_group_monster_spawns_with_its_script_pose_and_affixes`,
   `an_unknown_monster_id_fails_to_spawn`, `scene_monster_info_lists_weapon_entity_ids`,
-  `a_spawned_group_monster_raises_any_monster_live`.
+  `a_spawned_group_monster_raises_any_monster_live`, `a_script_vision_level_wins_over_the_row`,
+  `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
+  `affixes_merge_into_a_sorted_set_without_padding`.
 - `level.rs`: `a_fixed_policy_keeps_the_script_level`,
   `a_world_level_policy_uses_the_combat_formula` (stub formula),
   `a_scene_level_override_wins_over_the_policy`.
-- `affix.rs`: `excel_affixes_come_before_script_affixes_without_duplicates`,
-  `an_unknown_affix_id_is_skipped`.
+- `affix.rs` (with 044's `affix_abilities`): `an_unknown_affix_id_is_skipped`.
 - `alert.rs`: `the_first_alert_raises_monster_battle_once`,
   `an_alert_for_an_unseen_monster_is_ignored`,
   `engaged_players_include_damage_dealers_still_in_the_scene`.
-- `death.rs`: `a_monster_death_runs_the_official_order`,
-  `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
-  `a_dead_monster_disappears_before_any_monster_die_is_raised`,
+- `death.rs` (M2, built): `a_killed_monster_raises_die_before_leave_scene_then_any_monster_die`,
+  `a_killed_monster_disappears_with_its_weapons_as_a_death`,
+  `a_killed_monster_is_recorded_dead_and_the_kill_event_names_its_owners`,
+  `the_killer_owns_the_kill_and_rides_on_any_monster_die`,
+  `kill_if_alive_kills_a_group_monster_through_the_pipeline`,
+  `a_second_kill_of_the_same_monster_does_nothing`.
+- `death.rs` (M3): `drop_owners_fall_back_to_the_killer_then_the_world_owner`,
   `summons_living_by_their_owner_die_with_it`, `a_fall_death_is_not_natural`,
   `every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players`,
   `a_disappear_kill_emits_no_boss_killed_by_hate`.
@@ -477,15 +516,17 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 
 ## Tasks
 
-- [ ] 017 rows: `MonsterRow` additions, `MonsterAffixRow`, `NpcRow`, `WorldLevelRow`,
+- [x] 017 rows: `MonsterRow` additions, `MonsterAffixRow`, `NpcRow`, `WorldLevelRow`,
   `MonsterMultiPlayerRow`, with parse tests.
-- [ ] `monster/affix.rs` and `level.rs`: pure tests, then the functions (stub 042's formula).
-- [ ] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
-- [ ] `npc/mod.rs`: group NPC spawn; `npc/scope.rs` test, then quest groups spawning NPCs with
-  `Visibility::Quest`.
+- [x] `affix_list` (in `monster/mod.rs`): pure test, then the function.
+- [ ] `monster/affix.rs` `affix_abilities` (044) and `level.rs` (042's formula, 050's override).
+- [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
+- [x] `npc/mod.rs`: group NPC spawn.
+- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5).
 - [ ] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
-- [ ] `death.rs`: order tests with stub routes, then the pipeline (M2 without drops, M3 with);
-  copy what a `Disappear` kill-self skips from `Monster::onDie`.
+- [x] `death.rs` M2: order tests, then the pipeline without drops.
+- [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
+  what a `Disappear` kill-self skips, copied from `Monster::onDie`.
 - [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
 - [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
   switch on; tests first.
@@ -493,7 +534,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `hp_drop.rs` (M3), `env_animal.rs` (M4).
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
-- [ ] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
+- [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
 
 ## Open questions
@@ -504,3 +545,19 @@ None.
 
 - [11-17-2026] (22:14:11) 017 review knock-on: `WorldSpawnRow` and its own area,
   `Area::WorldSpawns`, are this plan's to add under 017's rule (017 and 046 now name 049).
+- [11-18-2026] (19:27:56) M2 build: 017's monster, npc and world level rows; `monster/mod.rs` (spawn, weapons,
+  builder with `ANY_MONSTER_LIVE`, `SceneMonsterInfo` with the AI opened), `monster/death.rs`
+  (`kill_monster`, `MonsterDied`) and `npc/mod.rs`; `MemberBuilders::alive` answers for monsters
+  only; the game fills `MemberLevels.monsters`. Design corrections from official 3.4: the affix
+  list is a sorted set, and `MONSTER_DIE_BEFORE_LEAVE_SCENE` carries the killer uid and monster
+  type. Not built: `level.rs` (042, 050), `alert.rs` (hate list and alert, M3), quest-scoped NPCs
+  (M5) and the `WorldSpawns` overlay, this plan's own unbuilt work, which spans resources, the
+  facade config and world-group (`GroupOrigin::Overlay` and the mesh input, per 046).
+  Monsters appear with no fight props until 042, so the client may show them without HP.
+- [11-18-2026] (19:47:04) Review fixes: `ANY_MONSTER_DIE` and `ANY_MONSTER_LIVE` carry the monster
+  type in `param4` and only `ANY_MONSTER_DIE` carries the killer uid, as official; a suite refresh
+  that removes only monsters still drops the saved gadget parts; 046's mesh fill takes a monster's
+  script `vision_level` first. The `WorldSpawns` overlay is still unbuilt and waits on a scoping
+  decision.
+- [11-18-2026] (19:54:43) Review fix: 046's Tasks list ticks the `MonsterRow.vision_level` and
+  script `vision_level` fill items, both built, and drops its stale merge waits.

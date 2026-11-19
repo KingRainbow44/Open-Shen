@@ -211,7 +211,8 @@ async fn load_pack(
         let scenes: Vec<SceneId> = metas.iter().map(|meta| meta.scene).collect();
         let layouts = preset::scene_layouts(metas, limits)?;
         preset::require_main_scene(&layouts)?;
-        let levels = preset::member_levels(data.gadget().gadgets.iter());
+        let levels =
+            preset::member_levels(data.monster().monsters.iter(), data.gadget().gadgets.iter());
         let scripts = pack.read_scripts()?;
         let scripts = preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;
         Ok((Arc::new(data), layouts, vision, scripts))

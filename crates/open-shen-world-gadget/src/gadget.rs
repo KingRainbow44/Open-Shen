@@ -6,7 +6,6 @@ use open_shen_proto::game::{
     GadgetBornType, GatherGadgetInfo, SceneEntityInfo, SceneGadgetInfo, VisionType, WorktopInfo,
     scene_entity_info, scene_gadget_info,
 };
-use open_shen_resources::GadgetRow;
 use open_shen_types::{EntityCategory, EntityId, GadgetId, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -14,7 +13,7 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::records::{DeathKind, on_member_died};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
-use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError, SpawnSource};
+use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::entity::{
@@ -26,7 +25,7 @@ use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, gather_row_for};
-use crate::persist::{SavedGadgets, forget_on_refresh};
+use crate::persist::SavedGadgets;
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -76,7 +75,7 @@ pub struct GadgetSpawn<'a> {
     pub script: Option<&'a GadgetScript>,
 }
 
-const BORN: VisionContext = VisionContext {
+pub(crate) const BORN: VisionContext = VisionContext {
     kind: VisionType::BORN,
     param: 0,
 };
@@ -99,7 +98,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
-    let level = vision_level(world, row);
+    let level = vision_level(world, &row.vision_level);
     let gadget = Gadget {
         gadget_id: spawn.gadget_id,
         kind,
@@ -142,11 +141,11 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
 }
 
 /// An empty name is Normal; a name 040 lacks takes 046's `half_remote_level`.
-fn vision_level(world: &World, row: &GadgetRow) -> VisionLevel {
-    if row.vision_level.is_empty() {
+pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
+    if name.is_empty() {
         return VisionLevel::Normal;
     }
-    VisionLevel::from_name(&row.vision_level).unwrap_or_else(|| {
+    VisionLevel::from_name(name).unwrap_or_else(|| {
         world
             .get_resource::<GroupLoadConfig>()
             .map_or(VisionLevel::Normal, |config| config.half_remote_level)
@@ -194,14 +193,12 @@ pub(crate) fn script_start(world: &World, script: &GadgetScript) -> (u32, Intera
     (state, interact)
 }
 
-/// `MemberBuilders::spawn`: gadgets here; monsters and NPCs wait for 049.
+/// `MemberBuilders::spawn` for a gadget entry.
 pub(crate) fn build_member(
     world: &mut World,
     spec: &MemberSpec,
+    script: &GadgetScript,
 ) -> Result<Entity, GroupSpawnError> {
-    let SpawnSource::Gadget(script) = spec.source else {
-        return Err(GroupSpawnError::NoBuilders);
-    };
     let (mut state, mut interact) = script_start(world, script);
     let part = world
         .get_mut::<SavedGadgets>(spec.group)
@@ -230,13 +227,7 @@ pub(crate) fn build_member(
         owner: None,
         script: Some(script),
     };
-    let gadget = spawn_gadget(world, spawn).map_err(|error| match error {
-        SpawnError::UnknownGadget(id) => GroupSpawnError::NoRow {
-            table: "GadgetExcelConfigData",
-            id: id.0,
-        },
-        SpawnError::Scene(error) => GroupSpawnError::Scene(error),
-    })?;
+    let gadget = spawn_gadget(world, spawn)?;
     let evt = ScriptEvent {
         param1: spec.config_id.0.into(),
         source_eid: world.get::<InScene>(gadget).map(|in_scene| in_scene.id),
@@ -249,23 +240,17 @@ pub(crate) fn build_member(
 
 /// `MemberBuilders::remove`: an HP-less kill only leaves with `VISION_DIE`, as official.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
-    forget_on_refresh(world, entity);
     let from = world.get::<FromGroup>(entity).copied();
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);
         return;
     }
-    let alive = is_alive(world, entity);
+    let alive = crate::is_alive(world, entity);
     let source_eid = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
     despawn_entities(world, &[entity], DIE);
     if alive && let Some(from) = from {
         report_death(world, entity, from, source_eid);
     }
-}
-
-/// `MemberBuilders::alive`: no gadget has HP before 042, so only 049's monsters live.
-pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
-    world.get::<Gadget>(entity).is_none()
 }
 
 /// Records the death and raises `ANY_GADGET_DIE`; the entity may already be gone.
