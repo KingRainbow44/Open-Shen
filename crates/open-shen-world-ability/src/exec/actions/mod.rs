@@ -11,6 +11,7 @@ mod values;
 
 pub use debt::HpDebtHooks;
 pub(crate) use stamina::change_avatar_stamina;
+pub(crate) use values::top_owner;
 
 use open_shen_resources::ActionKind;
 

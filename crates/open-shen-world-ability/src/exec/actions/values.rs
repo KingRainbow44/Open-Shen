@@ -79,7 +79,7 @@ pub(super) fn set_global_value_to_override_map(
 }
 
 /// Official `findTopOwner`: `None` for an unowned entity or a chain past 10 owners.
-fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
+pub(crate) fn top_owner(world: &World, entity: Entity) -> Option<Entity> {
     let owner_of = world.get_resource::<KillHooks>()?.gadget_owner?;
     let mut owner = owner_of(world, entity)?;
     for _ in 0..MAX_OWNER_HOPS {

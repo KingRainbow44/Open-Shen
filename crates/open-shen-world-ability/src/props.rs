@@ -515,6 +515,7 @@ mod tests {
                 ("Actor_HpThresholdRatio".to_owned(), constant(0.3)),
             ],
             is_limited_properties: true,
+            element: None,
         };
 
         let evaluated = evaluate(&config, |_, value| match value {

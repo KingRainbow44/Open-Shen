@@ -9,7 +9,9 @@ use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, trace, warn};
 
+use crate::exec::mixins::detach_ability;
 use crate::grant::{avatar_wanted, reconcile};
+use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, InitState};
 use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
 use crate::modifier::{AppliedModifier, ModifierKey, Modifiers, remove_modifier};
@@ -181,6 +183,13 @@ pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
         .unwrap_or_default();
     for key in keys {
         remove_modifier(world, avatar, key);
+    }
+    let held: Vec<InstancedAbilityId> = world
+        .get::<Abilities>(avatar)
+        .map(|abilities| abilities.iter().map(|instance| instance.id).collect())
+        .unwrap_or_default();
+    for id in held {
+        detach_ability(world, avatar, id);
     }
 
     world

@@ -29,7 +29,11 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use error::AbilityError;
 pub use exec::actions::HpDebtHooks;
-pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, UnimplementedStats};
+pub use exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates};
+pub use exec::predicates::{
+    FeatureTags, GadgetEntityType, PredicateCtx, PredicateFn, run_predicates,
+};
+pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, MixinHooks, UnimplementedStats};
 pub use grant::{MonsterEmbryos, init_gadget_abilities, init_monster_abilities};
 pub use group::{SkillLock, set_allow_use_skill};
 pub use ids::{InstancedAbilityId, InstancedModifierId};

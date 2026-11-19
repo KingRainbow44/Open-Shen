@@ -12,6 +12,7 @@ use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::mixins::{attach_ability, detach_ability};
 use crate::exec::{ExecError, eval_with, run_lose_hp};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{
@@ -319,6 +320,12 @@ fn modifier_change(
         .map(|duration| eval("duration", duration))
         .filter(|seconds| *seconds > 0.0)
         .and_then(|seconds| Duration::try_from_secs_f32(seconds).ok());
+    let element = modifier_config.element.as_ref().map(|element| {
+        (
+            element.element,
+            eval("elementDurability", &element.durability),
+        )
+    });
     let properties = change
         .properties
         .iter()
@@ -346,6 +353,7 @@ fn modifier_change(
         hp_threshold_ratio,
         ability_properties,
         duration,
+        element,
         applied_at: world.resource::<WallClock>().now(),
     };
     apply_modifier(world, entity, modifier)?;
@@ -381,13 +389,17 @@ fn add_new_ability(
 
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
-    let mut entity = world.entity_mut(entity);
-    let mut abilities = entity.entry::<Abilities>().or_default().into_mut();
+    if let Some(id) = id {
+        detach_ability(world, entity, id);
+    }
+    let mut holder = world.entity_mut(entity);
+    let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
     let id = abilities.insert(id, config, override_name, Origin::Client);
     let instance = abilities.get_mut(id).expect("inserted above");
     for (key, value) in overrides {
         instance.overrides.set(key, value);
     }
+    attach_ability(world, entity, id);
     Ok(())
 }
 

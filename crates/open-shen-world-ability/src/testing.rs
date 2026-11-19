@@ -10,9 +10,9 @@ use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityProps, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow,
     AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities,
-    DynamicFloat, EntityAbility, GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow,
-    MonsterTables, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
-    ServerBuffType, Sites, Table, key_hash,
+    DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables,
+    ItemTables, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex, PathHashRow,
+    ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites, Table, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -130,6 +130,7 @@ fn plain_modifier() -> ConfigModifier {
         duration: None,
         properties: Vec::new(),
         is_limited_properties: false,
+        element: None,
     }
 }
 
@@ -224,8 +225,19 @@ pub(crate) fn ability_tables() -> AbilityTables {
             ..DefaultAbilities::default()
         },
         props: AbilityProps::default(),
+        feature_tags: FeatureTagGroups::from_rows(
+            "test",
+            vec![FeatureTagGroupRow {
+                group_id: FEATURE_GROUP,
+                tag_ids: vec![1051, 0],
+            }],
+        )
+        .unwrap(),
     }
 }
+
+/// The feature tag group of the test avatar and monster rows.
+pub(crate) const FEATURE_GROUP: u32 = 10_000_002;
 
 fn skills() -> Vec<AvatarSkillRow> {
     let stamina = AvatarSkillRow {
@@ -246,6 +258,7 @@ fn monster_tables() -> MonsterTables {
     let row = MonsterRow {
         id: MONSTER,
         combat_config_hash: PathHash(2),
+        feature_tag_group_id: FEATURE_GROUP,
         ..MonsterRow::default()
     };
     let affix = |id, name: &str, pre_add| MonsterAffixRow {
@@ -307,6 +320,7 @@ pub(crate) fn pack() -> ResourcePack {
     let avatar = AvatarRow {
         id: AVATAR,
         combat_config_hash: PathHash(1),
+        feature_tag_group_id: FEATURE_GROUP,
         ..AvatarRow::default()
     };
     pack.set_avatar(AvatarTables {
@@ -352,6 +366,7 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
         hp_threshold_ratio: None,
         ability_properties: Vec::new(),
         duration: None,
+        element: None,
         applied_at: START,
     }
 }

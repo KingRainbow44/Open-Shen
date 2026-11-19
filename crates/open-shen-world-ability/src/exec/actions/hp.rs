@@ -9,6 +9,7 @@ use open_shen_world_combat::{
 use tracing::debug;
 
 use crate::exec::actions::HpDebtHooks;
+use crate::exec::mixins::debt::switch_heal;
 use crate::exec::{ExecCtx, ExecError, eval, prop};
 use crate::instance::Abilities;
 use crate::modifier::Modifiers;
@@ -36,6 +37,10 @@ pub(super) fn heal_hp(
         .is_some_and(|guards| guards.lock_heal.is_set());
     if dead || locked {
         debug!("{target}: heal of {amount} skipped, dead {dead}, heal locked {locked}");
+        return Ok(());
+    }
+    // 7.2 hides `HealHP`'s heal tag, so every switch sees an empty one.
+    if world.get::<Avatar>(target).is_some() && switch_heal(world, target, amount, "") {
         return Ok(());
     }
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
