@@ -25,6 +25,8 @@ pub enum ArgError {
     UnknownChoice(String),
     #[error("no {what} is called {name}")]
     UnknownName { what: &'static str, name: String },
+    #[error("{0} is not set through props")]
+    NotSettable(&'static str),
     #[error("{name} could be {}", .candidates.join(", "))]
     AmbiguousName {
         name: String,

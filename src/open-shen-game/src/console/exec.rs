@@ -192,7 +192,7 @@ fn spawn_one(
 fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>, ExecError> {
     let prop =
         PlayerProp::from_name(&op.prop).ok_or_else(|| ExecError::UnknownProp(op.prop.clone()))?;
-    if !matches!(prop.owner(), PropOwner::Basic | PropOwner::Feature) {
+    if !settable(prop) {
         return Err(ExecError::NotSettable(prop.name()));
     }
     if let Some((min, max)) = prop.bounds()
@@ -207,6 +207,11 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
     set_prop(world, player, prop, op.value);
 
     Ok(vec![format!("set PROP_{} to {}", prop.name(), op.value)])
+}
+
+/// Currency props live in the bag and stamina in its component, so `set_prop` skips them.
+pub(super) fn settable(prop: PlayerProp) -> bool {
+    matches!(prop.owner(), PropOwner::Basic | PropOwner::Feature)
 }
 
 /// By canonical name only: on this game the name may be another command's alias.

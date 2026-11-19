@@ -8,6 +8,7 @@ use open_shen_transport::admin::{
 use open_shen_types::{ItemCount, ItemId};
 
 use super::args::{ArgError, ArgReader, Names};
+use super::exec::settable;
 use super::{Builtin, CommandSpec, SpecKind, TargetRule};
 
 const GIVE_COUNT: std::ops::RangeInclusive<u32> = 1..=1_000_000;
@@ -144,6 +145,9 @@ fn prop(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
         what: "prop",
         name: name.to_owned(),
     })?;
+    if !settable(prop) {
+        return Err(ArgError::NotSettable(prop.name()));
+    }
     let value = args.i64("value")?;
 
     Ok(op(admin_op::Op::SetProp(SetPropOp {
@@ -298,6 +302,18 @@ mod tests {
                 what: "prop",
                 name: "player_height".to_owned()
             })
+        );
+    }
+
+    #[test]
+    fn prop_refuses_currency_and_stamina_props_before_routing() {
+        assert_eq!(
+            parse(prop, "player_scoin 1000000"),
+            Err(ArgError::NotSettable("PLAYER_SCOIN"))
+        );
+        assert_eq!(
+            parse(prop, "cur_persist_stamina 100"),
+            Err(ArgError::NotSettable("CUR_PERSIST_STAMINA"))
         );
     }
 
