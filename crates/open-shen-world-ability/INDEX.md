@@ -70,7 +70,8 @@ authorities read.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, `MixinHooks` per `MixinKind`,
   one `PredicateFn` per `PredicateKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`,
   `run_site` (invokes with a `local_id`; an unstored modifier or team instance is unseen; a mixin
-  invoke runs only on a mixin of its modifier or ability, as official `getMixin`),
+  invoke runs only on a mixin of its modifier or ability, as official `getMixin`, an ability
+  mixin on the ability's caster),
   `run_lose_hp` (official `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its
   parent instance or else its named config, where `LoseHP` reads fixed values only) and `eval`
   (or `eval_with` on a given instance and config specials) of a `DynamicFloat` (a malformed one
