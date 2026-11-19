@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, MonsterScript, NpcScript, RegionScript};
 use open_shen_proto::game::{MonsterBornType, VisionType};
 use open_shen_types::{ConfigId, EntityCategory, GroupId};
+use open_shen_world_ability::seed_server_global_values;
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{
@@ -14,7 +16,7 @@ use open_shen_world_scene::error::SceneError;
 use tracing::warn;
 
 use crate::error::GroupError;
-use crate::group::{FromGroup, GroupMembers, MemberKind};
+use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
 use crate::region::{RegionMembers, ScriptRegion};
 
 /// What a builder spawns; `entity` already carries `FromGroup` and is the one to spawn onto.
@@ -114,47 +116,94 @@ pub fn spawn_member(
     vision_type: u32,
     source: SpawnSource,
 ) -> Result<Entity, GroupError> {
-    let config_id = config_of(&source);
-    let kind = source.kind();
-    let builders = world.get_resource::<MemberBuilders>().copied();
-    if kind != MemberKind::Region && builders.is_none() {
-        return Err(spawn_error(group_id, config_id, SpawnError::NoBuilders));
-    }
-    let entity = world
-        .spawn(FromGroup {
-            group,
-            group_id,
-            config_id,
-            kind,
-        })
-        .id();
+    let entity = placeholder(world, group, group_id, &source)?;
     let spec = SpawnSpec {
         entity,
         scene,
         group,
         group_id,
-        config_id,
+        config_id: config_of(&source),
         level,
         source,
         vision_type,
     };
+    build(world, spec)
+}
+
+/// `spawn_member` in the group's scene, its `SGV_` values in the appear as official's create param.
+pub fn spawn_member_with_values(
+    world: &mut World,
+    group: Entity,
+    level: u32,
+    source: SpawnSource,
+    values: &BTreeMap<String, f32>,
+) -> Result<Entity, GroupError> {
+    let held = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    let (scene, group_id) = (held.key.scene, held.key.group);
+    let vision_type = held.entry.vision_type.unwrap_or_default();
+
+    let entity = placeholder(world, group, group_id, &source)?;
+    seed_server_global_values(world, entity, values);
+
+    let spec = SpawnSpec {
+        entity,
+        scene,
+        group,
+        group_id,
+        config_id: config_of(&source),
+        level,
+        source,
+        vision_type,
+    };
+    build(world, spec)
+}
+
+/// The `FromGroup` entity a builder spawns onto; refused up front when no builder would run.
+fn placeholder(
+    world: &mut World,
+    group: Entity,
+    group_id: GroupId,
+    source: &SpawnSource,
+) -> Result<Entity, GroupError> {
+    let config_id = config_of(source);
+    let kind = source.kind();
+    if kind != MemberKind::Region && world.get_resource::<MemberBuilders>().is_none() {
+        return Err(spawn_error(group_id, config_id, SpawnError::NoBuilders));
+    }
+
+    let from = FromGroup {
+        group,
+        group_id,
+        config_id,
+        kind,
+    };
+    Ok(world.spawn(from).id())
+}
+
+fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
+    let builders = world.get_resource::<MemberBuilders>().copied();
     let built = match (&spec.source, builders) {
         (SpawnSource::Region(region), _) => spawn_region(world, &spec, region),
         (_, Some(builders)) => (builders.spawn)(world, &spec),
-        (_, None) => unreachable!("checked above"),
+        (_, None) => unreachable!("checked by `placeholder`"),
     };
     let spawned = match built {
         Ok(spawned) => spawned,
         Err(error) => {
-            if let Ok(placeholder) = world.get_entity_mut(entity) {
+            if let Ok(placeholder) = world.get_entity_mut(spec.entity) {
                 placeholder.despawn();
             }
-            return Err(spawn_error(group_id, config_id, error));
+            return Err(spawn_error(spec.group_id, spec.config_id, error));
         }
     };
-    if let Some(mut members) = world.get_mut::<GroupMembers>(group) {
-        members.0.insert((kind, config_id), spawned);
+
+    let key = (spec.source.kind(), spec.config_id);
+    if let Some(mut members) = world.get_mut::<GroupMembers>(spec.group) {
+        members.0.insert(key, spawned);
     }
+
     Ok(spawned)
 }
 
