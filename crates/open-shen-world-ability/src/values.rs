@@ -184,6 +184,22 @@ pub(crate) fn scene_and_id(world: &World, entity: Entity) -> Option<(Entity, u32
     Some((in_scene.scene, in_scene.id.raw()))
 }
 
+/// Official `getDynamicValue`: the client's global values, then the server's `SGV_` ones.
+pub(crate) fn dynamic_value(world: &World, entity: Entity, key: AbilityKey) -> Option<f32> {
+    let client = world.get::<GlobalValues>(entity);
+    let server = world.get::<ServerGlobalValues>(entity);
+    client
+        .and_then(|values| values.get(key))
+        .or_else(|| server.and_then(|values| values.get(key)))
+}
+
+/// Official `createOrSetDynamicValue`, which takes any key, `SGV_` ones included.
+pub(crate) fn set_dynamic_value(world: &mut World, entity: Entity, key: AbilityKey, value: f32) {
+    let mut entity = world.entity_mut(entity);
+    let mut values = entity.entry::<GlobalValues>().or_default().into_mut();
+    values.0.insert(key, value);
+}
+
 /// A float entry as sync messages carry it, keys sorted by hash.
 pub(crate) fn scalar_entries(
     values: impl Iterator<Item = (AbilityKey, f32)>,

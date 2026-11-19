@@ -12,12 +12,23 @@ authorities read.
 ---
 
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
-- `src/exec/actions/`: Stage 1 action executors: `HealHP` and `LoseHP` (`hp.rs`),
-  `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and `DeductStamina`
-  (`stamina.rs`), `SetOverrideMapValue` into the server override map (`values.rs`), `DebugLog`
-  and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and `ReduceHPDebts` through `HpDebtHooks`,
-  which init fills with world-combat's debt calls (`HpDebtHooks::COMBAT`), as does `HealHP` on
-  an avatar (`debt.rs`), `ReviveAvatar` and `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+- `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
+  (`hp.rs`), `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and
+  `DeductStamina` (`stamina.rs`), the server override map and global value actions
+  (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
+  `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
+  `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
+  `GetFightProperty`, `SetGlobalValueV2`, in `values.rs`), `EquipAffixStart` with the runtime
+  `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
+  `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
+  (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
+  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+  - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a
+    crit that procs it; particles drop, and the passive does not proc again until its 12 s
+    cooldown ends.
+  - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
+    effects play as before on both clients while the server sends `ServerUpdateGlobalValueNotify`
+    for each `SetGlobalValueV2`, and the server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
@@ -100,4 +111,6 @@ authorities read.
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
-  `set_global_value` (client writes to `SGV_` keys are ignored) and `set_server_global_value`.
+  `set_global_value` (client writes to `SGV_` keys are ignored), `set_server_global_value`
+  (`SGV_` keys only, sent to every player in the scene) and the server-side global value writes
+  the value actions share.

@@ -1,8 +1,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
+use open_shen_proto::game::PropChangeReason;
 use open_shen_resources::{ActionParams, ConfigAction, ConfigTypeName, HealHpParams};
 use open_shen_types::{FightProp, LifeState};
-use open_shen_world_combat::{FightProps, HpChange, HpGuards, HpReason, Life, change_hp};
+use open_shen_world_combat::{
+    EnergyGain, FightProps, HpChange, HpGuards, HpReason, Life, add_energy, change_hp,
+};
 use tracing::debug;
 
 use crate::exec::actions::HpDebtHooks;
@@ -113,6 +116,55 @@ pub(super) fn lose_hp(
     Ok(())
 }
 
+/// Official `attackByEnergyHandler`: energy first, the uncovered rest is lost as HP.
+pub(super) fn attack_by_energy(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::AttackByEnergy(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    let target = ctx.target;
+    let cost = eval(world, ctx, &action.type_name, &params.energy).max(0.0);
+    if cost < f32::EPSILON {
+        debug!("{target}: attack by energy costing nothing skipped");
+        return Ok(());
+    }
+    let energy = world
+        .get::<FightProps>(target)
+        .and_then(FightProps::energy)
+        .map_or(0.0, |(_, cur, _)| cur);
+    if energy >= cost - f32::EPSILON {
+        spend_energy(world, target, cost);
+        return Ok(());
+    }
+
+    spend_energy(world, target, energy);
+    let rest = cost - energy;
+    let loss = (params.over_damage_ratio * rest
+        + params.over_damage_max_hp_ratio * (rest / cost * max_hp(world, target)))
+    .min(MAX_LOSS);
+    let guards = world.get::<HpGuards>(target).copied().unwrap_or_default();
+    if guards.blocks_damage() {
+        debug!("{target}: attack by energy of {loss} HP blocked by its HP guards");
+        return Ok(());
+    }
+
+    let change = HpChange {
+        source: Some(ctx.caster),
+        ..HpChange::new(-loss, HpReason::AttackByEnergy)
+    };
+    change_hp(world, target, change);
+    Ok(())
+}
+
+/// Official `changeCurEnergy(-amount, notify)`, which names no reason.
+fn spend_energy(world: &mut World, entity: Entity, amount: f32) {
+    let gain = EnergyGain::Flat(-amount);
+    add_energy(world, entity, gain, PropChangeReason::NONE, &[]);
+}
+
 fn max_hp(world: &World, entity: Entity) -> f32 {
     world
         .get::<FightProps>(entity)
@@ -128,7 +180,9 @@ fn cur_hp(world: &World, entity: Entity) -> f32 {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, LoseHpParams};
+    use open_shen_resources::{
+        ActionKind, AttackByEnergyParams, DynamicFloat, HealHpParams, LoseHpParams,
+    };
     use open_shen_world_combat::PileSlot;
 
     use super::*;
@@ -343,6 +397,92 @@ mod tests {
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
         assert_eq!(stage.hp(avatar), 300.0);
+    }
+
+    fn attack_by_energy(cost: f32) -> open_shen_resources::Site {
+        let params = AttackByEnergyParams {
+            energy: DynamicFloat::Const(cost),
+            over_damage_ratio: 2.0,
+            over_damage_max_hp_ratio: 0.1,
+        };
+        action(
+            ActionKind::AttackByEnergy,
+            ActionParams::AttackByEnergy(Box::new(params)),
+        )
+    }
+
+    fn energy(stage: &Stage) -> f32 {
+        let props = stage.harness.world.get::<FightProps>(stage.avatar).unwrap();
+        props.energy().unwrap().1
+    }
+
+    #[test]
+    fn attack_by_energy_spends_energy_before_hp() {
+        let mut stage = Stage::new(&[
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::MaxFireEnergy, 60.0),
+        ]);
+        let avatar = stage.avatar;
+        let world = &mut stage.harness.world;
+        add_energy(
+            world,
+            avatar,
+            EnergyGain::Flat(30.0),
+            PropChangeReason::NONE,
+            &[],
+        );
+        let sites = vec![
+            (on_added(1), attack_by_energy(20.0)),
+            (on_added(2), attack_by_energy(40.0)),
+        ];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        assert_eq!((energy(&stage), stage.hp(avatar)), (10.0, 1000.0));
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+
+        // 30 of 40 uncovered: 2 * 30 + 0.1 * 30 / 40 * 1000.
+        assert_eq!((energy(&stage), stage.hp(avatar)), (0.0, 1000.0 - 135.0));
+    }
+
+    #[test]
+    fn attack_by_energy_skips_an_invincible_target() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        stage
+            .harness
+            .world
+            .get_mut::<HpGuards>(monster)
+            .unwrap()
+            .invincible
+            .set(PileSlot::Base, true);
+        let id = stage.ability(avatar, vec![(on_added(1), attack_by_energy(10.0))], &[]);
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+        assert_eq!(stage.hp(monster), 1000.0);
+        stage
+            .harness
+            .world
+            .get_mut::<HpGuards>(monster)
+            .unwrap()
+            .invincible
+            .set(PileSlot::Base, false);
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        // No energy at all: 2 * 10 + 0.1 * 1000.
+        assert_eq!(stage.hp(monster), 1000.0 - 120.0);
     }
 
     #[test]
