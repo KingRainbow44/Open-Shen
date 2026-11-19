@@ -1038,8 +1038,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     back after its respawn time.
   - [ ] **In-game:** pick a gather point a group script watches with an `ANY_GADGET_DIE` trigger;
     the script reacts (both events raised).
-  - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
-    `point_type` 4001001); it vanishes and item 107001 is in the bag.
+  - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
+    `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
+    is in the bag.
+  - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
 - `env_animal.rs`:
   - [ ] **In-game:** spawn a butterfly (gadget 70590006; no 7.2 group places one) and catch it;
     it vanishes and item 100072 is in the bag.
