@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent};
+use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
@@ -33,7 +33,7 @@ use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
 use crate::variable::{TempValues, Variables, reset_variables};
-use crate::vm::{ScriptInputs, ScriptVm, lua_running, with_vm};
+use crate::vm::{RunningLua, ScriptInputs, ScriptVm, lua_running, with_vm};
 
 /// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -385,7 +385,7 @@ pub fn load_group(
         ))
         .id();
     if deferred {
-        emit(world, LoadChunk(group));
+        load_chunk_in_call(world, group, scene_id, group_id);
     }
     let envelope = saved_envelope(world, scene, &groups, group_id);
     let registry = world.resource::<RegistryRef>().0.clone();
@@ -445,7 +445,16 @@ fn cached_script(
     inputs.cache.group(&path).ok_or(GroupError::LuaRunning)
 }
 
-/// Private: the chunk of a group loaded while a Lua call held the VM.
+/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
+fn load_chunk_in_call(world: &mut World, group: Entity, scene_id: SceneId, group_id: GroupId) {
+    if let Some(RunningLua(lua)) = world.get_resource::<RunningLua>().cloned() {
+        // 019 logs a failed load once per path; `LoadChunk` tries again after the call.
+        let _ = load_group_chunk(&lua, scene_id, group_id);
+    }
+    emit(world, LoadChunk(group));
+}
+
+/// Private: the `Vm` takes in the chunk of a group loaded while a Lua call held it.
 #[derive(Debug)]
 pub(crate) struct LoadChunk(pub Entity);
 

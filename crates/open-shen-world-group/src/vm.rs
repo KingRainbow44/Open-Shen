@@ -3,6 +3,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::Lua;
 use open_shen_lua::{
     ChunkKey, ContextFields, LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits,
 };
@@ -37,6 +38,10 @@ pub struct CurrentCall {
     /// The trigger whose condition or action runs, official `ScriptContext::trigger_wtr`.
     pub trigger: Arc<str>,
 }
+
+/// The running call's state, so a group loaded inside the call gets its chunk at once.
+#[derive(Resource, Clone)]
+pub(crate) struct RunningLua(pub Lua);
 
 pub type VmInstaller = fn(&mut Vm) -> Result<(), LuaError>;
 
@@ -155,11 +160,14 @@ fn call<T>(
         group_id,
     };
     let key = ChunkKey::Group(group_id);
+    let lua = world.resource::<ScriptVm>().0.lua().clone();
+    world.insert_resource(RunningLua(lua));
     // `resource_scope` puts the VM back on a panic, but `CurrentCall` would stay without this.
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
         world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, &key, world, &context))
     }));
     world.remove_resource::<CurrentCall>();
+    world.remove_resource::<RunningLua>();
     let result = result.unwrap_or_else(|payload| panic::resume_unwind(payload));
     result.map_err(|error| GroupError::Lua(group_id, error))
 }

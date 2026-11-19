@@ -288,9 +288,8 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
         assert_eq!(harness.log(), ["7 -1"]);
     }
 
-    /// Official returns 3 on the first call too; 046 loads the chunk only after the call.
     #[test]
-    fn execute_group_lua_loads_a_registered_group_and_runs_it_from_the_next_call() {
+    fn execute_group_lua_loads_a_registered_group_and_runs_it_in_the_same_call() {
         let caller =
             caller("Record(context, ScriptLib.ExecuteGroupLua(context, 9, 'Sum', { 1, 2 }))");
         let target = group_script(&[], &[], TARGET);
@@ -298,7 +297,7 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
         let seven = harness.load(7);
         harness.notify(seven);
         harness.notify(seven);
-        assert_eq!(harness.log(), ["7 -1", "7 3"]);
+        assert_eq!(harness.log(), ["7 3", "7 3"]);
     }
 
     #[test]
