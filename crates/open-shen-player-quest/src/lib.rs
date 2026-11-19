@@ -6,6 +6,7 @@ mod chapter;
 pub mod cond;
 mod cond_meet;
 pub mod content;
+pub mod daily;
 pub mod error;
 pub mod event;
 pub mod exec;
