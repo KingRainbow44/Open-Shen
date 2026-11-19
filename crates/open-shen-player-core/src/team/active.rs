@@ -39,6 +39,7 @@ pub(super) fn team_map(world: &World, player: Entity, teams: &Teams) -> BTreeMap
 pub(super) fn avatar_team(world: &World, player: Entity, preset: &TeamPreset) -> AvatarTeam {
     AvatarTeam {
         avatar_guid_list: shown_guids(world, player, &preset.avatars),
+        team_name: preset.name.clone(),
         ..Default::default()
     }
 }

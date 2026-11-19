@@ -17,10 +17,11 @@ use tracing::warn;
 pub use active::{active_avatars, fill_avatar_data};
 pub use persist::TEAMS;
 pub use presets::{
-    LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, set_up_team,
+    LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, rename, set_up_team,
 };
 
 const CHANGE_AVATAR_CD: &str = "CONST_VALUE_CHANGE_AVATAR_CD";
+const TEAM_NAME_MAX_LENGTH: &str = "CONST_VALUE_TEAMNAME_MAX_LENGTH";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TeamId(pub u32);
@@ -33,6 +34,7 @@ impl TeamId {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TeamPreset {
     pub avatars: Vec<Guid>,
+    pub name: String,
     pub last_current: Option<Guid>,
 }
 
@@ -43,13 +45,14 @@ pub struct Teams {
     pub backup_order: Vec<TeamId>,
 }
 
-/// Official formal teams 1 to 4 and backups up to 10; the cooldown is 7.2's constant.
+/// Official formal teams 1 to 4 and backups up to 10; the cooldown and name length are 7.2's.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamRules {
     pub team_size: usize,
     pub default_teams: u32,
     pub max_teams: u32,
     pub change_avatar_cd: Duration,
+    pub name_max_chars: usize,
 }
 
 impl Default for TeamRules {
@@ -59,6 +62,7 @@ impl Default for TeamRules {
             default_teams: 4,
             max_teams: 10,
             change_avatar_cd: Duration::from_secs(1),
+            name_max_chars: 16,
         }
     }
 }
@@ -71,8 +75,12 @@ impl TeamRules {
             .map_or(defaults.change_avatar_cd, |secs| {
                 Duration::from_secs(secs.into())
             });
+        let name_max_chars = consts
+            .u32(TEAM_NAME_MAX_LENGTH)
+            .map_or(defaults.name_max_chars, |chars| chars as usize);
         Self {
             change_avatar_cd,
+            name_max_chars,
             ..defaults
         }
     }
@@ -99,6 +107,7 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid) {
         TeamPreset {
             avatars: vec![main],
             last_current: Some(main),
+            ..TeamPreset::default()
         },
     );
     let teams = Teams {
@@ -164,14 +173,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_change_avatar_cooldown_is_read_in_seconds() {
-        let row = ConstValueRow {
-            name: CHANGE_AVATAR_CD.to_owned(),
-            value: vec!["3".to_owned()],
+    fn the_cooldown_in_seconds_and_the_name_length_come_from_the_consts() {
+        let row = |name: &str, value: &str| ConstValueRow {
+            name: name.to_owned(),
+            value: vec![value.to_owned()],
         };
-        let consts = ConstValues::from_rows("consts", vec![row]).unwrap();
+        let rows = vec![row(CHANGE_AVATAR_CD, "3"), row(TEAM_NAME_MAX_LENGTH, "12")];
+        let consts = ConstValues::from_rows("consts", rows).unwrap();
         let rules = TeamRules::from_consts(&consts);
         assert_eq!(rules.change_avatar_cd, Duration::from_secs(3));
+        assert_eq!(rules.name_max_chars, 12);
         let missing = TeamRules::from_consts(&ConstValues::default());
         assert_eq!(missing, TeamRules::default());
     }

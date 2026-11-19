@@ -84,6 +84,7 @@ message TeamCompBin
   field 3 backup_order uint32 repeated
 message TeamPresetBin
   field 1 avatars fixed64 repeated
+  field 2 name string implicit
   field 3 last_current fixed64 implicit
 message WeaponBin
   field 1 guid fixed64 implicit

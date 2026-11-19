@@ -134,6 +134,7 @@ message TeamCompBin {
 
 message TeamPresetBin {
   repeated fixed64 avatars = 1;
+  string name = 2;
   // 0 when the preset has no avatar.
   fixed64 last_current = 3;
 }

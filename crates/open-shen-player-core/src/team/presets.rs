@@ -8,6 +8,7 @@ use open_shen_types::{Guid, UnixMillis};
 use super::active::{avatar_team, team_map, write_active};
 use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
+use crate::basic::profile::{CharError, check_chars};
 
 /// Official `last_change_avatar_time_ms_`, unsaved unlike official: a relog outlasts its cooldown.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +126,35 @@ pub fn change_avatar(
     });
     refresh_active(world, player);
     Ok(())
+}
+
+/// Official `onChangeTeamNameReq` without the word filter; returns the trimmed name it saved.
+pub fn rename(
+    world: &mut World,
+    player: Entity,
+    team: TeamId,
+    name: &str,
+) -> Result<String, Retcode> {
+    let max_chars = world.resource::<TeamRules>().name_max_chars;
+    let mut teams = world.get_mut::<Teams>(player).ok_or(Retcode::FAIL)?;
+    let preset = teams
+        .presets
+        .get_mut(&team)
+        .ok_or(Retcode::CAN_NOT_FIND_TEAM)?;
+
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+    match check_chars(name, max_chars) {
+        Err(CharError::Bad) => return Err(Retcode::NICKNAME_UTF8_ERROR),
+        Err(CharError::TooMany) => return Err(Retcode::NICKNAME_TOO_LONG),
+        Ok(()) => {}
+    }
+
+    preset.name = name.to_owned();
+
+    Ok(preset.name.clone())
 }
 
 /// Official `addBackupAvatarTeam`: the lowest free id past the formal teams.
@@ -483,6 +513,52 @@ mod tests {
         let dead_current = change_avatar(world, player, other, only_other);
         assert_eq!(dead_current, Err(Retcode::CUR_AVATAR_NOT_ALIVE));
         assert_eq!(current(&harness), traveler);
+    }
+
+    fn rename_team(harness: &mut Harness, team: u32, name: &str) -> Result<String, Retcode> {
+        rename(&mut harness.world, harness.player, TeamId(team), name)
+    }
+
+    #[test]
+    fn a_team_name_over_sixteen_chars_is_refused() {
+        let (mut harness, _) = party();
+        let sixteen = "Sixteen chars ok";
+        assert_eq!(
+            rename_team(&mut harness, 2, sixteen),
+            Ok(sixteen.to_owned())
+        );
+        let refused = rename_team(&mut harness, 2, "Seventeen chars!!");
+        assert_eq!(refused, Err(Retcode::NICKNAME_TOO_LONG));
+        assert_eq!(teams(&harness).presets[&TeamId(2)].name, sixteen);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_team_name_is_trimmed_and_shown_in_the_team_map() {
+        let (mut harness, _) = party();
+        assert_eq!(
+            rename_team(&mut harness, 1, "  Main  "),
+            Ok("Main".to_owned())
+        );
+        add_backup(&mut harness.world, harness.player).unwrap();
+        let sent = harness.sent();
+        let all = AvatarTeamAllDataNotify::try_from(sent.last().unwrap().clone()).unwrap();
+        assert_eq!(all.avatar_team_map[&1].team_name, "Main");
+    }
+
+    #[test]
+    fn a_team_name_is_refused_in_the_official_order() {
+        let (mut harness, _) = party();
+        let cases = [
+            (9, "Name", Retcode::CAN_NOT_FIND_TEAM),
+            (1, "   ", Retcode::FAIL),
+            (1, "Tab\tname", Retcode::NICKNAME_UTF8_ERROR),
+            (1, "Crab \u{1F980}", Retcode::NICKNAME_UTF8_ERROR),
+        ];
+        for (team, name, code) in cases {
+            assert_eq!(rename_team(&mut harness, team, name), Err(code));
+        }
+        assert!(teams(&harness).presets[&TeamId(1)].name.is_empty());
     }
 
     #[test]

@@ -173,13 +173,13 @@ pub fn check_signature(text: &str) -> Result<(), ProfileError> {
     }
 }
 
-enum CharError {
+pub(crate) enum CharError {
     Bad,
     TooMany,
 }
 
 /// The official `checkStrUtf8Len`: the first char that is `<= 0x1F`, 4-byte or past `max` fails.
-fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
+pub(crate) fn check_chars(text: &str, max: usize) -> Result<(), CharError> {
     for (index, character) in text.chars().enumerate() {
         if u32::from(character) <= 0x1F || character.len_utf8() == 4 {
             return Err(CharError::Bad);

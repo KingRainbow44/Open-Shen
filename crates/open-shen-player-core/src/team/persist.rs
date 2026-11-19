@@ -55,6 +55,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 fn preset_to_bin(preset: &TeamPreset) -> TeamPresetBin {
     TeamPresetBin {
         avatars: preset.avatars.iter().map(|guid| guid.0).collect(),
+        name: preset.name.clone(),
         last_current: preset.last_current.map_or(0, |guid| guid.0),
         ..Default::default()
     }
@@ -63,6 +64,7 @@ fn preset_to_bin(preset: &TeamPreset) -> TeamPresetBin {
 fn preset_from_bin(bin: TeamPresetBin) -> TeamPreset {
     TeamPreset {
         avatars: bin.avatars.into_iter().map(Guid).collect(),
+        name: bin.name,
         last_current: (bin.last_current != 0).then_some(Guid(bin.last_current)),
     }
 }
@@ -113,6 +115,7 @@ mod tests {
         let third = teams.presets.get_mut(&TeamId(3)).unwrap();
         third.avatars.push(guid);
         third.last_current = Some(guid);
+        third.name = "Third".to_owned();
         teams.presets.insert(TeamId(5), TeamPreset::default());
         teams.backup_order.push(TeamId(5));
         let saved = harness.world.get::<Teams>(player).unwrap().clone();
