@@ -1350,6 +1350,14 @@ None.
   knows furniture and every artifact the pack's weights can roll, so the pre-roll check in
   `interact.rs` passes a drop that can reach them and only refuses one that can reach an
   unrollable artifact or a `useOnGain` material; no seam code changed, its test pack and the
-  pre-roll tests did (`a_drop_that_can_reach_an_artifact_or_furniture_rolls`). On the 7.2.0 pack,
-  which lacks 018's reliquary weight overlays, Mondstadt common chests still refuse until they are
-  seeded.
+  pre-roll tests did (`a_drop_that_can_reach_an_artifact_or_furniture_rolls`). The 7.2.0 pack
+  now carries 018's drop and reliquary weight overlays, so Mondstadt common chests pass it.
+- [11-18-2026] (22:52:21) From 048 (`fix/world-gadget-chest-official-drop`, human: follow
+  official): `act` now grants before world-gadget's `apply`, since official `ChestComp`,
+  `GatherComp` and `MonsterEnvAnimalComp::interact` add the items before the die event, so the
+  order to the player is cost notifies, grant notifies, `GadgetStateNotify`, the death and
+  disappear, quest updates, `GadgetInteractRsp`; the worked example's apply step and its `Order:`
+  line still name the old order. A chest's `Drop` count is now 1 for a `chest_drop_id` (the
+  script's `drop_count` is the death drop's) or the tag row's, and a chest with neither id nor
+  resolvable tag answers `FAIL` from 048's `plan`. Wiring only, no seam test; the chest in-game
+  check in `seam/INDEX.md` now reflects the seeded pack.
