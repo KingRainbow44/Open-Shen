@@ -161,7 +161,7 @@ impl Default for CombatSection {
     }
 }
 
-/// Unset is the official unbounded id.
+/// Unset is no bound; official refuses ids above `modifier_id_error_num`, 2000 by default.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AbilitySection {
