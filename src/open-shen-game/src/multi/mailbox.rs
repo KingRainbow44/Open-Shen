@@ -20,7 +20,7 @@ use tracing::{debug, warn};
 use super::request_part;
 use crate::login::language::PlayerCreatedAt;
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
-use crate::save::offline::{OfflineApplyError, apply_through, deliver_offline_ops};
+use crate::save::offline::{OfflineApplyError, apply_through, catch_up, deliver_offline_ops};
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(fetch_mailbox);
@@ -65,12 +65,17 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
 
     spawn(world, move |env| async move {
         let changed = request_part(&env.broker, uid, &multi::MAIL_UPDATE, &request).await;
+        let lost = changed.is_err();
         let updated = answered(uid, "update", changed, |rsp| rsp.retcode).map(|rsp| Updated {
             ids: rsp.mail_ids,
             mails: rsp.mails.into_iter().map(mail_data).collect(),
         });
+
         on_player(&env, uid, player, move |cx| {
             reply::on_mails_updated(cx.world, player, op, ctx, updated);
+            if lost {
+                reply::refetch(cx.world, player);
+            }
         })
         .await;
     });
@@ -91,6 +96,7 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
 
     spawn(world, move |env| async move {
         let claimed = request_part(&env.broker, uid, &multi::MAIL_CLAIM, &request).await;
+        let lost = claimed.is_err();
         let claimed = answered(uid, "claim", claimed, |rsp| rsp.retcode);
         let grant = match &claimed {
             Ok(rsp) if rsp.seq != 0 => rsp.op.clone().map(|op| (OfflineOpSeq(rsp.seq), op)),
@@ -113,6 +119,11 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
         });
         on_player(&env, uid, player, move |cx| {
             reply::on_mails_claimed(cx.world, player, &ids, ctx, claimed);
+            // Multi may have claimed anyway, so its mailbox and grant are fetched again.
+            if lost {
+                reply::refetch(cx.world, player);
+                catch_up(cx, uid);
+            }
         })
         .await;
     });
@@ -494,6 +505,43 @@ mod tests {
         asked.reply(&claimed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(state(&harness).await, (3, OfflineOpSeq(1)));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_whose_reply_is_lost_refetches_and_lists_the_offline_ops() {
+        let (harness, mut multi) = logged_in().await;
+        let claim = ClaimMails {
+            uid: Uid(UID),
+            ids: vec![4],
+            ctx: ctx(&harness).await,
+        };
+
+        push(&harness, claim).await;
+
+        drop(multi.next_claim().await);
+        // Past the broker's request timeout, which `next_list`'s own wait would race.
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        let list = multi.next_list().await;
+        assert_eq!(list.message.uid, UID);
+        until(|| harness.dbgate.lists() == 3).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_update_multi_never_answers_refetches_the_mailbox() {
+        let (harness, mut multi) = logged_in().await;
+        let update = UpdateMails {
+            uid: Uid(UID),
+            op: MailOp::MarkRead,
+            ids: vec![4],
+            ctx: None,
+        };
+
+        push(&harness, update).await;
+
+        let list = multi.next_list().await;
+        assert_eq!(list.message.uid, UID);
         harness.shutdown().await;
     }
 }
