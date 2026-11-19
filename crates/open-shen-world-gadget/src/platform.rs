@@ -13,7 +13,7 @@ use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
-use open_shen_world_scene::aoi::viewers_of;
+use open_shen_world_scene::aoi::{SceneSight, viewers_of};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
@@ -763,13 +763,21 @@ pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
 /// 040's `ViewHooks::exited`: official `onExitPlayerView` updates a platform still in the scene.
 pub(crate) fn on_exited_view(world: &mut World, _: Uid, entities: &[Entity]) {
     for entity in entities {
-        if world.get::<InScene>(*entity).is_none() {
+        if !in_sight(world, *entity) {
             continue;
         }
         if let Ok(route) = route(world, *entity) {
             update_and_check(world, *entity, &route);
         }
     }
+}
+
+/// Official `isOnScene`: a despawn takes the entity out of its scene's sight before the exit hooks.
+fn in_sight(world: &World, entity: Entity) -> bool {
+    world
+        .get::<InScene>(entity)
+        .and_then(|in_scene| world.get::<SceneSight>(in_scene.scene))
+        .is_some_and(|sight| sight.placement(entity).is_some())
 }
 
 #[derive(Clone, Copy)]
@@ -1575,6 +1583,34 @@ mod tests {
         on_exited_view(&mut harness.world, OWNER, &[gadget]);
         assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
     }
+    #[test]
+    fn a_platform_leaving_the_scene_is_not_updated_on_its_way_out() {
+        let (mut harness, gadget) = seelie();
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        start(&mut harness.world, gadget).unwrap();
+        let timer = harness
+            .world
+            .get_mut::<Platform>(gadget)
+            .unwrap()
+            .reach_timer
+            .take()
+            .unwrap();
+        cancel(&mut harness.world, timer);
+        harness.advance(Duration::from_secs(5));
+        harness.log();
+        harness.sent_kinds();
+
+        let removed = open_shen_world_scene::entity::VisionContext {
+            kind: open_shen_proto::game::VisionType::REMOVE,
+            param: 0,
+        };
+        open_shen_world_scene::entity::despawn_entities(&mut harness.world, &[gadget], removed);
+        harness.settle();
+        assert!(harness.log().is_empty(), "no arrival from a vanishing platform");
+        assert!(harness.sent::<PlatformStopRouteNotify>().is_empty());
+    }
+
     #[test]
     fn a_flow_disk_platform_spawns_at_its_route_index_in_its_run_state() {
         let source = format!(
