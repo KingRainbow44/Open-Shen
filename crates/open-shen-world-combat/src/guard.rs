@@ -1,26 +1,32 @@
 //! HP guards: the ability state piles and godmode.
 
 use open_shen_ecs::prelude::*;
-use tracing::warn;
 
-/// Counter that reads true while above zero, as the official `PileBoolValue(OnceTrue)`.
+/// The slot a writer owns, numbered as official `PileBoolValue::set(idx, value)` numbers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PileSlot {
+    /// Entity configs, scripts, GM and the `LockHP` and `NoHeal` ability states share it.
+    Base = 0,
+    /// The `Invincible` ability state.
+    InvincibleState = 1,
+}
+
+/// Official `PileBoolValue(OnceTrue)`: set while any slot is; a slot set twice clears at once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Pile(u16);
+pub struct Pile(u8);
 
 impl Pile {
-    pub fn push(&mut self) {
-        self.0 = self.0.saturating_add(1);
-    }
-
-    pub fn pop(&mut self) {
-        match self.0.checked_sub(1) {
-            Some(count) => self.0 = count,
-            None => warn!("popped an HP guard pile that was already empty"),
+    pub fn set(&mut self, slot: PileSlot, on: bool) {
+        let bit = 1 << slot as u8;
+        if on {
+            self.0 |= bit;
+        } else {
+            self.0 &= !bit;
         }
     }
 
     pub fn is_set(self) -> bool {
-        self.0 > 0
+        self.0 != 0
     }
 }
 
@@ -51,25 +57,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pile_stays_set_until_every_push_is_popped() {
+    fn a_pile_is_set_while_any_slot_is() {
         let mut pile = Pile::default();
-        pile.push();
-        pile.push();
-        pile.pop();
+        pile.set(PileSlot::Base, true);
+        pile.set(PileSlot::InvincibleState, true);
+        pile.set(PileSlot::Base, false);
         assert!(pile.is_set());
 
-        pile.pop();
+        pile.set(PileSlot::InvincibleState, false);
         assert!(!pile.is_set());
     }
 
     #[test]
-    fn popping_an_empty_pile_stays_zero() {
+    fn a_slot_set_twice_clears_at_once_as_official() {
         let mut pile = Pile::default();
-        pile.pop();
-        assert_eq!(pile, Pile::default());
+        pile.set(PileSlot::Base, true);
+        pile.set(PileSlot::Base, true);
+        pile.set(PileSlot::Base, false);
+        assert!(!pile.is_set());
 
-        pile.push();
-        assert!(pile.is_set());
+        pile.set(PileSlot::InvincibleState, false);
+        assert_eq!(pile, Pile::default());
     }
 
     #[test]
@@ -77,14 +85,14 @@ mod tests {
         let mut guards = HpGuards::default();
         assert!(!guards.blocks_damage());
 
-        guards.lock_heal.push();
-        guards.limbo.push();
+        guards.lock_heal.set(PileSlot::Base, true);
+        guards.limbo.set(PileSlot::Base, true);
         assert!(!guards.blocks_damage());
 
-        guards.invincible.push();
+        guards.invincible.set(PileSlot::InvincibleState, true);
         assert!(guards.blocks_damage());
-        guards.invincible.pop();
-        guards.lock_hp.push();
+        guards.invincible.set(PileSlot::InvincibleState, false);
+        guards.lock_hp.set(PileSlot::Base, true);
         assert!(guards.blocks_damage());
     }
 }

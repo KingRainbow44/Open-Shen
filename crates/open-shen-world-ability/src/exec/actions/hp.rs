@@ -118,6 +118,7 @@ fn cur_hp(world: &World, entity: Entity) -> f32 {
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, LoseHpParams};
+    use open_shen_world_combat::PileSlot;
 
     use super::*;
     use crate::exec::testing::{Stage, action, on_added};
@@ -200,7 +201,7 @@ mod tests {
             .get_mut::<HpGuards>(avatar)
             .unwrap()
             .lock_heal
-            .push();
+            .set(PileSlot::Base, true);
         stage.harness.world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
         let params = HealHpParams {
             amount: DynamicFloat::Const(100.0),
@@ -343,7 +344,7 @@ mod tests {
             .get_mut::<HpGuards>(avatar)
             .unwrap()
             .invincible
-            .push();
+            .set(PileSlot::Base, true);
         let honoured = LoseHpParams {
             amount: DynamicFloat::Const(100.0),
             enable_invincible: true,

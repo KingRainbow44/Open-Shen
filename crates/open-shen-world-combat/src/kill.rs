@@ -216,7 +216,7 @@ mod tests {
     use open_shen_types::{FightProp, LifeState};
 
     use super::*;
-    use crate::guard::{GmInvincible, HpGuards};
+    use crate::guard::{GmInvincible, HpGuards, PileSlot};
     use crate::life::Life;
     use crate::props::testing::with_base;
     use crate::testing::{GUID, OWNER, Scene};
@@ -238,8 +238,8 @@ mod tests {
         let mut scene = Scene::new();
         let monster = scene.monster(props());
         let mut guards = scene.world.get_mut::<HpGuards>(monster).unwrap();
-        guards.invincible.push();
-        guards.lock_hp.push();
+        guards.invincible.set(PileSlot::Base, true);
+        guards.lock_hp.set(PileSlot::Base, true);
 
         let outcome = kill(&mut scene.world, monster, HpReason::SubScript, None);
 
