@@ -89,7 +89,7 @@ pub struct ForgeTake {
     pub returned: Vec<ItemCount>,
 }
 
-/// What the 7.2 take-all claimed, and one retcode per queue it could not claim.
+/// What the take-all claimed, and one retcode per queue it could not claim.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ForgeTakeAll {
     pub take: ForgeTake,
@@ -419,7 +419,7 @@ pub fn manipulate(
     Ok(take)
 }
 
-/// The 7.2 take-all: claims each queue with finished items in id order; the rest keep running.
+/// The take-all (not in 3.4): claims each queue with finished items in id order; the rest wait.
 pub fn take_all(world: &mut World, player: Entity) -> ForgeTakeAll {
     sync(world, player);
 
