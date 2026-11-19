@@ -1290,3 +1290,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   drop still refuse (4,974 before the seed): 392 can reach the `useOnGain` material 2024 and 18
   each the virtual items 131 and 145, which `classify` does not know. 183 boss and blossom chests
   refuse as not built (048), 3,585 have no drop, and 14 name a drop id the drop tables lack.
+- [11-19-2026] (00:05:27) Sweep (`chore/m2-sweep-small-gaps`): the `[game.player.bag]` store limits
+  were parsed and then ignored. The world preset now inserts them as player-core's `BagOverrides`,
+  and `init_world` merges them onto `BagLimits::from_consts` with `BagLimits::overridden` (each set
+  store replaces both its limits, `weight` stays the pack's); a world given `BagLimits` keeps them.
+  Tests `an_override_replaces_only_its_own_store_and_never_the_weight`,
+  `a_world_takes_the_pack_limits_under_the_preset_overrides` and the game's
+  `a_preset_world_carries_the_bag_store_overrides`, seen failing first; in-game check on the game's
+  `preset.rs` entry, not run. `tests/pack.rs` now skips with a line when `OPEN_SHEN_TEST_PACK` is
+  unset instead of being `#[ignore]` (016 and 019 human answer).
