@@ -21,8 +21,8 @@ the `Broker` handle and its hub and in-process backends.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, mail sends
-  (`SendMailReq`, global mail), `AddOfflineOpReq`, the calendar set, remove and get requests;
-  the mail body and calendar entry shapes are common's.
+  (`SendMailReq`, global mail), `AddOfflineOpReq`, the calendar set, remove and get requests,
+  blueprint publish, lookup and delete; the mail body and calendar entry shapes are common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
   `CommandInfo`.
