@@ -8,6 +8,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::players_in_scene;
 
+use crate::buff::server_buff_list;
 use crate::error::CombatError;
 use crate::events::LifeStateChanged;
 use crate::hp::{HpReason, write_hp};
@@ -131,6 +132,7 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
         .map_or(0, |in_scene| in_scene.id.raw());
     let die_type = game::PlayerDieType(info.die_type.code() as i32);
     let attack_tag = info.attack_tag.clone().unwrap_or_default();
+    let server_buff_list = server_buff_list(world, entity);
 
     if let Some(in_scene) = world.get::<InScene>(entity).copied() {
         let viewers = viewers_of(world, entity);
@@ -142,6 +144,7 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
                 move_reliable_seq: info.move_reliable_seq,
                 die_type,
                 entity_id: in_scene.id.raw(),
+                server_buff_list: server_buff_list.clone(),
                 ..LifeStateChangeNotify::default()
             };
             send(world, Recipient::Players(viewers), notify);
@@ -158,6 +161,7 @@ fn notify(world: &mut World, entity: Entity, shown: LifeState, info: &DieInfo) {
         move_reliable_seq: info.move_reliable_seq,
         die_type,
         avatar_guid: guid,
+        server_buff_list,
         ..AvatarLifeStateChangeNotify::default()
     };
     let to = match avatar_scene(world, entity) {

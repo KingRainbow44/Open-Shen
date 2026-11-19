@@ -1,5 +1,6 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
+pub mod buff;
 pub mod config;
 pub mod debt;
 pub mod energy;
@@ -32,6 +33,10 @@ use open_shen_world_scene::invoke::CombatInvokeRoutes;
 use open_shen_world_scene::world::WorldState;
 use tracing::error;
 
+pub use buff::{
+    AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
+    add_avatar_buff, add_team_buff, buff_modifier_id, record_modifier_added, server_buff_list,
+};
 pub use config::CombatConfig;
 pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
@@ -103,6 +108,8 @@ fn build(r: &mut Registrar) {
     r.on_notify(evt::on_being_hit);
     r.on_notify(evt::on_being_hits_combine);
     forward::register(r);
+    r.on_event(buff::on_team_changed);
+    r.on_event(buff::on_left_scene);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
@@ -149,7 +156,11 @@ fn init(world: &mut World, _: &WorldInit) {
 
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
+    hooks.entity.push(buff::fill_entity_info);
+    hooks.avatar_enter.push(buff::fill_enter_info);
+    hooks.team_avatar.push(buff::fill_team_avatar);
     hooks.joined.push(revive::revive_on_entry);
+    hooks.joined.push(buff::recover_on_entry);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
