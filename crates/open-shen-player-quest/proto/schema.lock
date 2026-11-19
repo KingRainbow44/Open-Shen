@@ -3,6 +3,36 @@ message ChapterBin
   field 1 chapter_id uint32 implicit
   field 2 state uint32 implicit
   field 3 notified bool implicit
+message CoopChapterBin
+  field 1 chapter_id uint32 implicit
+  field 2 state uint32 implicit
+  field 3 finished_ends uint32 repeated
+  field 4 taken_rewards uint32 repeated
+message CoopCompBin
+  field 1 chapters CoopChapterBin repeated
+  field 2 viewed uint32 repeated
+  field 3 point uint32 implicit
+  field 4 main MainCoopBin implicit
+message DailyTaskBin
+  field 1 task_id uint32 implicit
+  field 2 progress uint32 implicit
+  field 3 finished bool implicit
+  field 4 drop_id uint32 implicit
+  field 5 preview_reward_id uint32 implicit
+message DailyTaskCompBin
+  field 1 tasks DailyTaskBin repeated
+  field 2 vars DailyTaskVarBin repeated
+  field 3 last_refresh_ms uint64 implicit
+  field 4 refresh_times uint32 implicit
+  field 5 total_reward_num uint32 implicit
+  field 6 score_level uint32 implicit
+  field 7 score_taken bool implicit
+  field 8 finished_num uint32 implicit
+  field 9 filter_city uint32 implicit
+  field 10 random_city uint32 implicit
+message DailyTaskVarBin
+  field 1 task_id uint32 implicit
+  field 2 values sint32 repeated
 message GivingCompBin
   field 1 records GivingRecordBin repeated
 message GivingRecordBin
@@ -16,6 +46,10 @@ message InferenceWordBin
   field 4 associated bool implicit
   field 5 submitted bool implicit
   field 6 associated_with uint32 implicit
+message MainCoopBin
+  field 1 id uint32 implicit
+  field 2 status uint32 implicit
+  field 3 save_points uint32 repeated
 message ParentQuestBin
   field 1 main_id uint32 implicit
   field 2 state uint32 implicit
@@ -29,11 +63,17 @@ message ParentQuestBin
   field 11 accept_time_secs uint32 implicit
   field 14 inference_words InferenceWordBin repeated
   field 15 inference_conclusions uint32 repeated
+message PersonalLineCompBin
+  field 1 unlocked uint32 repeated
+  field 2 finished_daily_tasks uint32 implicit
 message QuestCompBin
   field 1 quests SubQuestBin repeated
   field 2 parents ParentQuestBin repeated
   field 3 chapters ChapterBin repeated
   field 4 global_vars map<uint32,sint32> repeated
+message RandTaskCompBin
+  field 1 reward_num uint32 implicit
+  field 2 last_reward_ms uint64 implicit
 message SubQuestBin
   field 1 quest_id uint32 implicit
   field 2 state uint32 implicit

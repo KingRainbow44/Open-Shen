@@ -1,0 +1,4 @@
+[
+  {"id": 930101, "chapterId": 9301, "rewardId": 90001,
+   "rewardCond": [{"args": [9301, 1], "condType": "COOP_COND_CHAPTER_END_FINISH_COUNT"}]}
+]

@@ -37,6 +37,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest burst.
   - [ ] **In-game:** with a quest that a talk accepts and whose other conds hold, walk up to its
     NPC; the NPC offers the quest's talk, and finishing the talk accepts the quest.
+- `config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
+  `has_passed` (blank or unparsable has passed).
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
   official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
   guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check)
@@ -65,9 +67,42 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `isGameTimeTickParamMatch`).
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
+- `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
+  current point, the running coop), opening chapters by begin time, the coop conds and 1-based
+  lock reasons, every opening chapter sent `COND_NOT_MEET` while no graph exists, the burst's
+  `CoopDataNotify` and `MainCoopUpdateNotify`, `refresh` (a chapter whose reasons changed is
+  resent on level up and quest finish), the unlock, point start, save, finish, cancel, reward and
+  viewed requests (every graph step refuses: the 7.2 pack has no point graphs, and a point start
+  answers `COOP_POINT_LOCKED`), the progress clear (the coop sent `INVALID`, its quest series
+  cancelled), the `MAIN_COOP_START` and `MAIN_COOP_ENTER_SAVE_POINT` conds and the
+  `FAIL_MAINCOOP` exec (its text param on `MainCoopFailNotify`).
+  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps the coop
+    requests; then open the co-op story page; each opened chapter shows its unmet conditions,
+    marking one viewed survives a relog, and unlocking any chapter is refused with nothing paid.
+- `daily.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`, `try_refresh`
+  (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and before
+  each progress event), the clear, generation and start (scene groups as
+  `RegisterDailyTaskGroups` with the level's group revise level, quest tasks through the
+  `DAILY_TASK_START` accepts), `on_event` with `DailyEvent` (owner's own world, the task's
+  groups, the finish type's match), progress, the host and guest reward with the daily cap, the
+  1800 s delayed unregister flushed at `Leaving`, the score reward, vars with their conds and
+  quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and its unregistered handler, and the
+  burst.
+  - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
+    daily reset; the first refresh's four commissions show in the handbook and on the map.
+  - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the
+    commission completes and its reward lands in the bag.
+  - [ ] **In-game:** with four commissions done, claim the daily bonus from Katheryne; the bonus
+    is granted once and a second claim is refused.
+  - [ ] **In-game:** on the day after the first commissions, open the commission list; it is
+    empty and the menu does not hang.
+- `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
+  refresh count, then the common pool by weight with the city's backup list), `open_cities`; the
+  common pool is not run live as 7.2 rows have no weights.
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
-  `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `BargainFinished`.
+  `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `BargainFinished`,
+  `DailyTaskFinished`, `DailyTaskVarChanged`, `PersonalLineUnlocked`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
   `splitToList`), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
@@ -115,9 +150,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
-  `LockWeather`, `LockGameTime`, `SetGameTime`.
+  `LockWeather`, `LockGameTime`, `SetGameTime`, `RegisterDailyTaskGroups`,
+  `UnregisterDailyTaskGroups`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, the daily reset of
-  `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
+  `today_finish_count` and the daily task refresh, the level up and quest finish rechecks of
+  personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
@@ -144,9 +181,25 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
   dropped, progress counters are fitted to the row.
-- `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`) and
-  `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped).
+- `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
+  `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
+  (`player-quest/daily-tasks`, a task the pack lacks dropped), `RAND_TASKS`
+  (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`, also seeding the
+  locked set) and `COOP` (`player-quest/coop`).
+- `personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,
+  `check_unlockable` (start time 8006, chapter level 8005, then, for a line with a start quest,
+  pre quests 8007 with the lowest-level chapter under the level limit), `unlock` (open state 57,
+  one story key, `PersonalLineUnlocked`), `redeem` (8003, the key cap), the rewarded commission
+  counter and prop 10041, `all_data` (repairs lines whose start quest was accepted), `refresh`
+  (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before), the
+  `PERSONAL_LINE_UNLOCK` cond and the three request handlers.
+  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
+    `PersonalLineAllDataReq`, `UnlockPersonalLineReq` and `RedeemLegendaryKeyReq`; then open the
+    story quest page with a story key; locked stories show their level or quest, unlocking one
+    spends the key and accepts its first quest, and eight rewarded commissions redeem a key.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
+- `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
+  `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
   current avatar on scene and group reach reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once

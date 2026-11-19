@@ -1,15 +1,22 @@
-//! The `player-quest/talks` and `player-quest/givings` save parts.
+//! The task save parts: talks, givings, daily tasks, rand tasks, personal lines and coop.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_resources::GivingTables;
-use open_shen_types::TalkId;
+use open_shen_resources::{DailyTaskTables, GivingTables};
+use open_shen_types::{DropId, RewardId, TalkId, UnixMillis};
 use tracing::warn;
 
 use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
+use crate::coop::{CoopBook, CoopChapter, MainCoop};
+use crate::daily::{DailyTask, DailyTasks};
 use crate::giving::{GivingRecord, Givings};
-use crate::proto::{GivingCompBin, GivingRecordBin, TalkCompBin};
+use crate::personal_line::{Locked, PersonalLines};
+use crate::proto::{
+    CoopChapterBin, CoopCompBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin,
+    GivingRecordBin, MainCoopBin, PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
+};
+use crate::rand_task::RandTasks;
 use crate::tables;
 use crate::talk::TalkBook;
 
@@ -32,6 +39,47 @@ pub const GIVINGS: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<Givings>(cx),
     save: save_givings,
     load: load_givings,
+};
+
+pub const DAILY_TASKS: PersistEntry = PersistEntry {
+    tag: "player-quest/daily-tasks",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<DailyTasks>(cx),
+    save: save_daily,
+    load: load_daily,
+};
+
+/// Also seeds the runtime-only locked set.
+pub const PERSONAL_LINES: PersistEntry = PersistEntry {
+    tag: "player-quest/personal-lines",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<PersonalLines>(cx),
+    save: save_personal_lines,
+    load: load_personal_lines,
+};
+
+pub const RAND_TASKS: PersistEntry = PersistEntry {
+    tag: "player-quest/rand-tasks",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<RandTasks>(cx),
+    save: save_rand_tasks,
+    load: load_rand_tasks,
+};
+
+pub const COOP: PersistEntry = PersistEntry {
+    tag: "player-quest/coop",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<CoopBook>(cx),
+    save: save_coop,
+    load: load_coop,
 };
 
 fn save_talks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -61,6 +109,217 @@ fn load_givings(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let givings = givings_from_bin(GivingCompBin::decode(bytes)?, &data.quest().giving);
     world.entity_mut(root).insert(givings);
     Ok(())
+}
+
+fn save_daily(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let tasks = cx.root().get::<DailyTasks>().cloned().unwrap_or_default();
+    daily_to_bin(&tasks).encode(out);
+    Ok(())
+}
+
+fn load_daily(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let world = cx.world();
+    let data = tables(world);
+    let tasks = daily_from_bin(DailyTaskCompBin::decode(bytes)?, &data.quest().daily);
+    world.entity_mut(root).insert(tasks);
+    Ok(())
+}
+
+pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
+    let tasks = daily.tasks.iter().map(|(&task_id, task)| DailyTaskBin {
+        task_id,
+        progress: task.progress,
+        finished: task.finished,
+        drop_id: task.drop_id.0,
+        preview_reward_id: task.preview_reward_id.0,
+        ..Default::default()
+    });
+    let vars = daily.vars.iter().map(|(&task_id, values)| DailyTaskVarBin {
+        task_id,
+        values: values.clone(),
+        ..Default::default()
+    });
+    DailyTaskCompBin {
+        tasks: tasks.collect(),
+        vars: vars.collect(),
+        last_refresh_ms: daily.last_refresh.0,
+        refresh_times: daily.refresh_times,
+        total_reward_num: daily.total_reward_num,
+        score_level: daily.score_level,
+        score_taken: daily.score_taken,
+        finished_num: daily.finished_num,
+        filter_city: daily.filter_city,
+        random_city: daily.random_city,
+        ..Default::default()
+    }
+}
+
+/// A task the pack no longer has is dropped; its vars stay, as official keys them by id only.
+pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) -> DailyTasks {
+    let mut daily = DailyTasks {
+        last_refresh: UnixMillis(bin.last_refresh_ms),
+        refresh_times: bin.refresh_times,
+        total_reward_num: bin.total_reward_num,
+        score_level: bin.score_level,
+        score_taken: bin.score_taken,
+        finished_num: bin.finished_num,
+        filter_city: bin.filter_city,
+        random_city: bin.random_city,
+        ..DailyTasks::default()
+    };
+    for saved in bin.tasks {
+        if !tables.tasks.contains(saved.task_id) {
+            warn!(
+                "dropped saved daily task {}, which the pack lacks",
+                saved.task_id
+            );
+            continue;
+        }
+        let task = DailyTask {
+            progress: saved.progress,
+            finished: saved.finished,
+            drop_id: DropId(saved.drop_id),
+            preview_reward_id: RewardId(saved.preview_reward_id),
+        };
+        daily.tasks.insert(saved.task_id, task);
+    }
+    for saved in bin.vars {
+        daily.vars.insert(saved.task_id, saved.values);
+    }
+    daily
+}
+
+fn save_personal_lines(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let lines = cx
+        .root()
+        .get::<PersonalLines>()
+        .cloned()
+        .unwrap_or_default();
+    personal_lines_to_bin(&lines).encode(out);
+    Ok(())
+}
+
+fn load_personal_lines(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let lines = personal_lines_from_bin(PersonalLineCompBin::decode(bytes)?);
+    cx.world()
+        .entity_mut(root)
+        .insert((lines, Locked::default()));
+    Ok(())
+}
+
+pub(crate) fn personal_lines_to_bin(lines: &PersonalLines) -> PersonalLineCompBin {
+    PersonalLineCompBin {
+        unlocked: lines.unlocked.iter().copied().collect(),
+        finished_daily_tasks: lines.finished_daily_tasks,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn personal_lines_from_bin(bin: PersonalLineCompBin) -> PersonalLines {
+    PersonalLines {
+        unlocked: bin.unlocked.into_iter().collect(),
+        finished_daily_tasks: bin.finished_daily_tasks,
+    }
+}
+
+fn save_rand_tasks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let tasks = cx.root().get::<RandTasks>().copied().unwrap_or_default();
+    rand_tasks_to_bin(tasks).encode(out);
+    Ok(())
+}
+
+fn load_rand_tasks(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let tasks = rand_tasks_from_bin(RandTaskCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(tasks);
+    Ok(())
+}
+
+pub(crate) fn rand_tasks_to_bin(tasks: RandTasks) -> RandTaskCompBin {
+    RandTaskCompBin {
+        reward_num: tasks.reward_num,
+        last_reward_ms: tasks.last_reward.0,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn rand_tasks_from_bin(bin: RandTaskCompBin) -> RandTasks {
+    RandTasks {
+        reward_num: bin.reward_num,
+        last_reward: UnixMillis(bin.last_reward_ms),
+    }
+}
+
+fn save_coop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let book = cx.root().get::<CoopBook>().cloned().unwrap_or_default();
+    coop_to_bin(&book).encode(out);
+    Ok(())
+}
+
+fn load_coop(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let book = coop_from_bin(CoopCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(book);
+    Ok(())
+}
+
+/// Official `CoopChapter::State::STATE_ACCEPT`, the only state a saved chapter has.
+const CHAPTER_ACCEPT: u32 = 3;
+/// Official `MainCoop::Status`.
+const COOP_RUNNING: u32 = 1;
+const COOP_FINISHED: u32 = 2;
+
+pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
+    let chapters = book
+        .chapters
+        .iter()
+        .map(|(&chapter_id, chapter)| CoopChapterBin {
+            chapter_id,
+            state: CHAPTER_ACCEPT,
+            finished_ends: chapter.finished_ends.iter().copied().collect(),
+            taken_rewards: chapter.taken_rewards.iter().copied().collect(),
+            ..Default::default()
+        });
+    let main = book.main.as_ref().map(|main| MainCoopBin {
+        id: main.id,
+        status: if main.running {
+            COOP_RUNNING
+        } else {
+            COOP_FINISHED
+        },
+        save_points: main.save_points.clone(),
+        ..Default::default()
+    });
+    CoopCompBin {
+        chapters: chapters.collect(),
+        viewed: book.viewed.iter().copied().collect(),
+        point: book.point,
+        main,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn coop_from_bin(bin: CoopCompBin) -> CoopBook {
+    let chapters = bin.chapters.into_iter().map(|chapter| {
+        let state = CoopChapter {
+            finished_ends: chapter.finished_ends.into_iter().collect(),
+            taken_rewards: chapter.taken_rewards.into_iter().collect(),
+        };
+        (chapter.chapter_id, state)
+    });
+    let main = bin.main.map(|main| MainCoop {
+        id: main.id,
+        running: main.status == COOP_RUNNING,
+        save_points: main.save_points,
+    });
+    CoopBook {
+        chapters: chapters.collect(),
+        viewed: bin.viewed.into_iter().collect(),
+        point: bin.point,
+        main,
+    }
 }
 
 pub(crate) fn talks_to_bin(book: &TalkBook) -> TalkCompBin {
@@ -120,7 +379,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::testing::{GIVE_EXACT, GIVE_RESET, TALK_SAVE, test_tables};
+    use crate::testing::{DAILY_SCENE, GIVE_EXACT, GIVE_RESET, TALK_SAVE, test_tables};
 
     #[test]
     fn talks_round_trip_without_the_running_talk() {
@@ -165,5 +424,93 @@ mod tests {
             (GIVE_RESET, record(false, 0)),
         ]);
         assert_eq!(loaded, Givings(kept));
+    }
+
+    #[test]
+    fn daily_tasks_round_trip_and_drop_a_task_the_pack_lacks() {
+        let task = DailyTask {
+            progress: 1,
+            finished: false,
+            drop_id: DropId(30),
+            preview_reward_id: RewardId(31),
+        };
+        let daily = DailyTasks {
+            tasks: BTreeMap::from([(DAILY_SCENE, task), (4242, task)]),
+            vars: BTreeMap::from([(4242, vec![0, -3])]),
+            last_refresh: UnixMillis(1_795_003_200_000),
+            refresh_times: 2,
+            total_reward_num: 9,
+            score_level: 1,
+            score_taken: true,
+            finished_num: 3,
+            filter_city: 1,
+            random_city: 2,
+        };
+        let mut bytes = Vec::new();
+        daily_to_bin(&daily).encode(&mut bytes);
+
+        let bin = DailyTaskCompBin::decode(&bytes[..]).unwrap();
+        let loaded = daily_from_bin(bin, &test_tables().daily);
+
+        let kept = BTreeMap::from([(DAILY_SCENE, task)]);
+        assert_eq!(
+            loaded,
+            DailyTasks {
+                tasks: kept,
+                ..daily
+            }
+        );
+    }
+
+    #[test]
+    fn personal_lines_round_trip() {
+        let lines = PersonalLines {
+            unlocked: BTreeSet::from([1, 50]),
+            finished_daily_tasks: 7,
+        };
+        let mut bytes = Vec::new();
+        personal_lines_to_bin(&lines).encode(&mut bytes);
+
+        let bin = PersonalLineCompBin::decode(&bytes[..]).unwrap();
+
+        assert_eq!(personal_lines_from_bin(bin), lines);
+    }
+
+    #[test]
+    fn rand_tasks_round_trip() {
+        let tasks = RandTasks {
+            reward_num: 4,
+            last_reward: UnixMillis(1_795_003_200_000),
+        };
+        let mut bytes = Vec::new();
+        rand_tasks_to_bin(tasks).encode(&mut bytes);
+
+        let bin = RandTaskCompBin::decode(&bytes[..]).unwrap();
+
+        assert_eq!(rand_tasks_from_bin(bin), tasks);
+    }
+
+    #[test]
+    fn coop_round_trips_with_its_running_coop() {
+        let chapter = CoopChapter {
+            finished_ends: BTreeSet::from([4]),
+            taken_rewards: BTreeSet::from([7, 8]),
+        };
+        let book = CoopBook {
+            chapters: BTreeMap::from([(103201, chapter)]),
+            viewed: BTreeSet::from([103201, 103202]),
+            point: 1032010,
+            main: Some(MainCoop {
+                id: 103201,
+                running: true,
+                save_points: vec![2, 5],
+            }),
+        };
+        let mut bytes = Vec::new();
+        coop_to_bin(&book).encode(&mut bytes);
+
+        let bin = CoopCompBin::decode(&bytes[..]).unwrap();
+
+        assert_eq!(coop_from_bin(bin), book);
     }
 }

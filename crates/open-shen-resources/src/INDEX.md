@@ -85,9 +85,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
+- `excel/coop.rs`: `MainCoopRow` (`mainQuestSeries`), `CoopChapterRow` (begin time, unlock
+  cost, `CoopCond`s without padding), `CoopPointRow`, `CoopRewardRow`, `CoopCondType`,
+  `CoopPointType` and `CoopTables` with `end_count` and `main_of_series`.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`.
+- `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
+  `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
+  backup list) and `DailyTaskTables` with official `findTaskReward`, `findScoreConfig` and
+  `findGroupReviseLevel`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
@@ -119,6 +126,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
 - `excel/npc.rs`: `NpcRow`, the id alone.
+- `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
@@ -127,6 +135,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
+- `excel/rand_task.rs`: `RandTaskRow`, `RandTaskRewardRow` and `RandTaskTables` with official
+  `findDropId`.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/scene.rs`: `SceneRow` with type, subtype and `is_transient_dungeon`, `WorldAreaRow` and
@@ -178,7 +188,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, the inference tables, and
-  the talk, giving and bargain tables.
+  the talk, giving, bargain, daily task, rand task, coop and personal line tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

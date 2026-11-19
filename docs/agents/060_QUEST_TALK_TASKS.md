@@ -485,17 +485,17 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 
 ## Tasks
 
-- [ ] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
+- [x] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
 - [x] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; the `NpcTalkReq`
   handler (in this crate, no 032 seam handler).
 - [x] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
 - [x] `giving.rs`: `check_offer` tests, then the request handlers.
 - [x] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
-- [ ] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
-- [ ] `coop.rs`: state machine tests, then handlers.
-- [ ] `personal_line.rs`, `rand_task.rs`: tests, then code.
-- [ ] `persist_tasks.rs` and messages: round-trip tests, then entries; burst hooks.
-- [ ] Wire 059's M5+ handlers to these modules; record the in-game items; full gate.
+- [x] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
+- [x] `coop.rs`: state machine tests, then handlers.
+- [x] `personal_line.rs`, `rand_task.rs`: tests, then code.
+- [x] `persist_tasks.rs` and messages: round-trip tests, then entries; burst hooks.
+- [x] Wire 059's M5+ handlers to these modules; record the in-game items; full gate.
 
 ## Open questions
 
@@ -622,3 +622,156 @@ None.
   reads 0 here; the 7.2 data has only clean hours); giving lines are checked one at a time; a talk
   `NOTIFY_GROUP_LUA` group out of reach fails the talk; the cond-meet flush waits for the last
   queued `QuestOp::CondMeet`, so a quest checked again in one drain is judged after its accepts.
+- [11-19-2026] (14:48:53) Slice B design, each official 3.4 (`PlayerDailyTaskComp`,
+  `PlayerRandTaskComp`, `PlayerCoopComp` with `CoopHandler`, `PlayerPersonalLineComp` with
+  `QuestHandler`, `PlayerQuestComp` and `PlayerTalkComp` for the hooks) where it disagrees with
+  the text above:
+  - Resources: `DailyTaskRow` (no `type` is a quest task, finished by one notify),
+    `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (7.2 ships it; its one scrambled
+    list, `MHICGGPGPLA`, is 3.4's `backupVec`), `RandTaskRow`, `RandTaskRewardRow`, `MainCoopRow`,
+    `CoopChapterRow`, `CoopPointRow`, `CoopRewardRow`, `PersonalLineRow`, all in `QuestTables`.
+  - Daily pools: 3.4 has no pool table. Generation runs the refresh-times pool
+    (`CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`, one list per refresh count, so the first refresh
+    issues its four tasks), the sure pool, the possible pools, then the common pool (a random
+    unlocked city, `num` of its `poolId`s by selection sampling, one task per pool by `weight`,
+    the city's backup list when a pool has no candidate). 7.2 rows carry no `weight`, tags,
+    satisfied conds, finish actions or cycle counts, so: the sure and possible pools (fed only by
+    finish actions) and the finish actions are not built; the common pool is built and tested but
+    not run live, as 7.2 has no weights to draw by (reading them as 0 would issue the backup list
+    every day); tags, conds, cycle counts and exclusive NPCs are absent and pass. `generate` is
+    pure over `GenerateInput { count, rows, refresh_times, custom, common: Option<CommonPool> }`
+    with the draws passed in; maps official iterates unordered are walked in id order (agent).
+  - Daily state: `DailyTasks { tasks, vars, last_refresh, refresh_times, total_reward_num,
+    score_level, score_taken, finished_num, filter_city, random_city }`, saved as
+    `player-quest/daily-tasks`; runtime: the finished tasks whose groups wait 1800 s before
+    unregistering (a timer each, cleared at `Leaving`). Official `tryRefresh` is a same-day check
+    on `last_refresh` against 054's `DailyRules`; it runs on `DailyRefresh`, at `Login` (silent,
+    before the burst), when a city's open quest finishes with no task held, on the score talk,
+    and before every progress event, which is dropped when it refreshed. A refresh clears
+    (unregisters scene groups, cancels quest tasks' parents, resets score and finished count;
+    vars, refresh count and filter city stay), then stops unless a city is open, generates, sets
+    `last_refresh` only when a task was issued, starts (scene tasks push
+    `RegisterDailyTaskGroups { uid, task_id, scene_id, groups, revise_level }`, the scene of the
+    first group from `WorldReads::group_scene`; quest tasks run the `DAILY_TASK_START` accepts)
+    and broadcasts. Official 3.4 has no centre or distances on the intent; `revise_level` is
+    official `findGroupReviseLevel` of the player's level (7.2 ships `groupReviseLevel` on 11 of
+    the 12 level rows), and world-group does not apply it yet.
+  - Progress: `daily::on_event(world, player, DailyEvent)` with `Monster`, `Gadget`, `Chest` and
+    `Challenge` (success only), routed by the seam to the world owner; the task must be started
+    and the event's group in its `newGroupVec`; `MONSTER_NUM` any, `MONSTER_ID_NUM` and
+    `MONSTER_CONFIG_NUM` param 0 or the id, `GADGET_ID_NUM` and `GADGET_CONFIG_NUM` the id,
+    `CHEST_CONFIG` the config id, `CHALLENGE` the challenge and group. `GATHER` is not built (no
+    7.2 use, no point type on the world event). Each match adds 1; at `finishProgress`:
+    `DailyTaskProgressNotify`, the reward, the delayed unregister, then the same notify to guests.
+  - Reward: the host, then each guest in the host's world, count `finished_num`; under
+    `CONST_VALUE_DAILY_TASK_PARAM[3]` and with a city open, the task's drop (the player level band
+    when the task was issued) rolls with `DAILY_TASK_HOST` or `DAILY_TASK_GUEST`, else
+    `ShowMessageNotify` 3; each emits `DailyTaskFinished { uid, task_id, rewarded }`. Score: the
+    talk `PARAM[2]` refreshes, then needs the own world, `PARAM[1]` finished (1330) and not taken
+    (1331), marks it taken, checks and grants the level row's score drop (`DAILY_TASK_SCORE`) and
+    sends `DailyTaskScoreRewardNotify`. `PARAM` indices 0, 1 and 3 all read 4 in 7.2.
+  - Vars (official `setDailyTaskVar`): an index past `CONST_VALUE_DAILY_TASK_PARAM2[0]` or a task
+    the pack lacks refuses; `TaskVarNotify`, `DailyTaskVarChanged`, then the `DAILY_TASK_VAR_EQ`,
+    `GT`, `LT` accepts and `start_all`. Quest and talk `SET_DAILY_TASK_VAR` take task, index,
+    value; `INC` and `DEC` take task and index and move by 1. Conds `DAILY_TASK_START` (held and
+    unfinished) and `DAILY_TASK_VAR_*` (missing reads 0). Exec `NOTIFY_DAILY_TASK` adds progress
+    to a quest task when the running quest is finished, the player is home, and no refresh ran.
+    The other `DAILY_TASK_*` conds and `DAILY_TASK_COMP_FINISH` have no 3.4 handling.
+  - `DailyTaskFilterCityReq`: the same city is 0; an unknown city 5, one whose quest is not
+    finished 1333; set, no notify. Burst 1700: `DailyTaskUnlockedCitiesNotify`,
+    `DailyTaskDataNotify`, `TaskVarNotify`, then `WorldOwnerDailyTaskNotify` to the owner (official
+    sends that one on world entry, and it is the only task list the client gets; agent).
+  - Rand tasks: `RandTasks { reward_num, last_reward }` saved; `reward_num` reads 0 on another day
+    (054's boundary) and `record_reward` adds one, as official `getRewardNum`, `updateRewardNum`;
+    `RandTaskTables::drop_id` is official `findDropId`. `can_reward` and the grant are not built:
+    official `getRandTaskRewardMaxNum`'s const row is unrecovered.
+  - Coop: `CoopBook { chapters, viewed, point, mains, opening }` (`mains` key 0 the live coop),
+    saved as `player-quest/coop`. Chapters open by `beginTimeStr`, read at login; conds
+    `FINISH_QUEST`, `PLAYER_LEVEL`, `COOP_POINT_FINISH`, `CHAPTER_END_ALL_FINISH`,
+    `CHAPTER_END_FINISH_COUNT` (`AVATAR_FETTER_LEVEL` false: no fetter level); an opening chapter
+    not unlocked is sent `COND_NOT_MEET` (never `COND_MEET` while no graph exists, as the text
+    above asks) with its 1-based lock reasons in
+    `CoopDataNotify`, rechecked on level up and quest finish with `CoopChapterUpdateNotify`.
+    Every graph step refuses: `UnlockCoopChapterReq` runs 9601, the unlocked check, 9602 and the
+    cost check, then `FAIL` where official reads the graph's start confidence, paying nothing;
+    `StartCoopPointReq` checks multiplayer, the point row, 9601 and the current point, then answers
+    `COOP_POINT_LOCKED` as the text above asks (official answers `FAIL`, as no chapter unlocks);
+    `SaveMainCoopReq` `FAIL` (its first check is the graph's save points); `FinishMainCoopReq`,
+    `CancelCoopTaskReq`, `TakeCoopRewardReq` (grant once, 9605, 9602) and
+    `SetCoopChapterViewedReq` are official over state no request can fill; `SaveCoopDialogReq` 0.
+    Conds `MAIN_COOP_START`, `MAIN_COOP_ENTER_SAVE_POINT`, contents
+    `MAIN_COOP_ENTER_SAVE_POINT`, `MAIN_COOP_ENTER_ANY_SAVE_POINT` and exec `FAIL_MAINCOOP` read
+    the live coop. Not built: CGs, the 60 s opening timer (every 7.2 chapter has opened), point
+    entry on quest start and the rollback hooks.
+  - Personal lines: `PersonalLines { unlocked, finished_daily_tasks }` saved, a runtime
+    unlockable-check set. Unlock (official `unlockPersonalLine`): open state 57 (8004), row
+    (`FAIL`), already unlocked (`FAIL`), the line's `startTime` (8006), the chapter's level (8005
+    with the level), the first unfinished pre quest under the lowest chapter level (8007 with the
+    chapter), then one key paid (`UNLOCK_PERSON_LINE`), the `PERSONAL_LINE_UNLOCK` accepts and
+    `start_all`; no notify. Redeem: open state, `CONST_VALUE_PERSONAL_LINE_CONFIG[1]` finished
+    commissions (8003; the client text says one key per 8), the key cap through player-core's
+    check (8002), grant one key (`DAILY_TASK_EXCHANGE_LEGENDARY_KEY`), counter to 0, prop 10041.
+    A rewarded commission adds one, capped there. `PersonalLineAllDataReq` lists ongoing,
+    unlockable and locked lines. Level up and a pre quest finishing recheck the lines and send
+    `PersonalLineNewUnlockNotify` for those that became unlockable. Not built: chapter pre-open
+    (activities), the start time timer (every 7.2 line has started).
+  - The 7.2 dump maps no `DailyTaskFilterCityReq`, `UnlockCoopChapterReq`, `CancelCoopTaskReq`,
+    `TakeCoopRewardReq`, `SaveCoopDialogReq`, `SetCoopChapterViewedReq`,
+    `UnlockPersonalLineReq`, `RedeemLegendaryKeyReq` or `PersonalLineAllDataReq`; their handlers
+    are registered and wait on recovery.
+  - Tests: `generate` per stage; progress matching; reward counting and the guest reason; score;
+    vars and the conds and execs over them; filter city; personal line unlock order, redeem and
+    the counter cap; rand reward count across a day; coop opening chapters, lock reasons, the
+    refusals; one save round trip per new tag.
+- [11-19-2026] (15:17:33) Slice B built as designed above; `daily.rs`, `personal_line.rs` and
+  `coop.rs` were written before their tests, so those tests were never seen failing first. The
+  gate is recorded below. Gaps and picks:
+  - Blocked by data: the common daily pool is built and tested but not run (7.2 rows carry no
+    `weight`), so only the first refresh's custom pool issues tasks; the sure and possible pools
+    and finish actions (no 7.2 fields); the rand task cap and grant (const row unrecovered); every
+    coop graph step (no point graphs, so no chapter unlocks and `StartCoopPointReq` answers
+    `COOP_POINT_LOCKED`); the coop save point contents (no graph to raise them).
+  - Blocked by protocol: the base schema gives `DailyTaskFilterCityReq` and `SaveCoopDialogReq`
+    no command id, so neither handler is registered (`daily::on_filter_city` is ready); the
+    other unmapped requests are registered and wait on the 7.2 dump.
+  - Not built: `GATHER` progress (no point type on the world event), guest-side commission tests
+    (the harness holds one player), chapter pre-open and the personal line and coop opening
+    timers.
+  - Agent picks: login seeds the personal line unlockable set silently and later rechecks notify
+    only new lines; coop chapter updates go out only when a chapter's lock reasons changed;
+    `is_have_progress` reads a non-zero current point; the 8007 chapter is the lowest-level one
+    with no level-limit floor; a blank or unparsable start time has passed; quest tasks count no
+    world events.
+  - Gate: fmt, workspace clippy and workspace tests pass with the 7.2 pack set (5150
+    passed, postgres tests skipped without a URL); every in-game item is recorded unticked.
+- [11-19-2026] (15:54:37) Review fixes on `feat/player-quest-daily-coop`; each behaviour change
+  had its test seen failing first, while the tests added for unchanged paths cover code-first
+  code. These supersede the entries above where they disagree:
+  - Daily: `DailyTaskLevelRow` reads `groupReviseLevel`; `RegisterDailyTaskGroups` carries
+    `revise_level` from `DailyTaskTables::group_revise_level`. The seam does not forward it:
+    world-group's dynamic groups take no revise level and nothing applies
+    `GroupRecords::revise_level` to spawns yet (world-group follow-up). A var index at or past
+    `CONST_VALUE_DAILY_TASK_PARAM2[0]` is refused before any arithmetic. The test pack gives
+    `PARAM` slots 0, 1 and 3 their own values; login, `DailyRefresh`, the score talk and the
+    1800 s unregister timer have tests.
+  - Personal lines: `refresh` follows official `refreshPersonalLineAndRefreshTime`: no open state
+    check, a runtime locked set (official `cannot_unlock_personal_line_set_`) seeded silently at
+    login, and only lines leaving it are announced. `check_unlockable` follows official
+    `isPersonlineUnlockable`: a line with no start quest skips the pre quests, and only an
+    unfinished pre quest whose chapter needs less than the player's level limit (and less than
+    the best so far) refuses with 8007; none is success. `unlock` emits `PersonalLineUnlocked`.
+  - Coop: opening chapters are always `COND_NOT_MEET` while no graph exists. `FAIL_MAINCOOP`
+    needs param 0 and sends it as `textmap_id`; clearing progress sends the coop `INVALID` in
+    `MainCoopUpdateNotify` and cancels the live parents of its quest series, then the fail sends
+    `CoopProgressUpdateNotify`, `CoopChapterUpdateNotify` and `MainCoopFailNotify`.
+    `is_have_progress` is true while a coop is held, official's `main_coop_map` check.
+  - Agent pick: the story key price is `CONST_VALUE_PERSONAL_LINE_CONFIG[1]` (8 in 7.2).
+    hk4e-sources calls `getDailyTaskTransferLegendaryKeyNum` without showing its row; the 7.2
+    client text says one key per 8 commissions, the only 8 in the row.
+  - The Data table's "legendary key constant: gap" and "daily pools: commissions issue nothing"
+    rows are superseded: the key constant is the pick above, and the first refresh's custom pool
+    (`CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`) issues tasks while every later day stays empty.
+    The earlier picks on the unlockable set, `is_have_progress` and the 8007 level floor are
+    replaced by the entries above.
+- [11-19-2026] (16:05:16) Second review fix: a `FAIL_MAINCOOP` sends `CoopChapterUpdateNotify`
+  only for an unlocked chapter, as official `notifyChapterUpdate` does; a locked one sends nothing.

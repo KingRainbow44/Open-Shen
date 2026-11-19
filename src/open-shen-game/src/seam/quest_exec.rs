@@ -4,11 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_quest::intent::{
     AreaState, ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
-    RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    UnregisterDailyTaskGroups,
 };
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_group::api::{find_group, notify_lua};
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::dynamic::{register_daily_task_groups, unregister_daily_task_groups};
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::GroupIndex;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
@@ -35,6 +37,22 @@ pub(super) fn register(r: &mut Registrar) {
 pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(refresh_group_suite);
     r.on_intent(notify_group_lua);
+    r.on_intent(register_daily_groups);
+    r.on_intent(unregister_daily_groups);
+}
+
+fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {
+    let registered = register_daily_task_groups(world, intent.uid, intent.scene_id, &intent.groups);
+    if let Err(error) = registered {
+        warn!(
+            "daily task {}: groups not registered: {error}",
+            intent.task_id
+        );
+    }
+}
+
+fn unregister_daily_groups(world: &mut World, intent: UnregisterDailyTaskGroups) {
+    unregister_daily_task_groups(world, intent.uid, intent.scene_id, &intent.groups);
 }
 
 /// Official `getPersonalScene`: a player's scenes, tags and clock live in their own world only.

@@ -9,12 +9,15 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, ConstValueRow, ConstValues, DropTables, InferenceAction,
-    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
-    InferenceWordRow, ItemTables, LogicType, MainQuestRow, MaterialRow, OverlaySource, PlayMode,
-    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table, TypeName,
-    WeaponTables,
+    AcceptData, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
+    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
+    DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
+    DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
+    PersonalLineRow, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
+    TypeName, WeaponTables,
 };
 use open_shen_types::{
     ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
@@ -22,20 +25,21 @@ use open_shen_types::{
 };
 
 use crate::cond::{CondCx, CondHandler};
-use crate::event::{ParentQuestStateChanged, QuestStateChanged};
+use crate::event::{ParentQuestStateChanged, PersonalLineUnlocked, QuestStateChanged};
 use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite, SetGameTime,
-    SetSceneTag, SetWeatherArea, UnregisterQuestSceneRange,
+    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite,
+    RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, UnregisterDailyTaskGroups,
+    UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
 };
-use open_shen_types::TalkId;
+use open_shen_types::{DropId, GroupId, TalkId};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -131,6 +135,42 @@ pub(crate) const GIVE_RESET: u32 = 9302;
 pub(crate) const GIVE_KEEP: u32 = 9303;
 /// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
 pub(crate) const BARGAIN: u32 = 93;
+/// City 1 opens on `DAILY_CITY_QUEST`; the first refresh issues both daily tasks.
+pub(crate) const DAILY_SCENE: u32 = 9101;
+pub(crate) const DAILY_QUEST: u32 = 9102;
+pub(crate) const DAILY_GROUP: GroupId = GroupId(133000101);
+/// Accepted by `DAILY_TASK_START` of `DAILY_QUEST`.
+pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
+const DAILY_MAIN: MainQuestId = MainQuestId(936);
+pub(crate) const DAILY_CITY_QUEST: QuestId = QuestId(93701);
+const DAILY_CITY_MAIN: MainQuestId = MainQuestId(937);
+/// In `CHAPTER`, waits on `QUEST`; unlocking it accepts `LINE_QUEST`.
+pub(crate) const LINE: u32 = 1;
+pub(crate) const LINE_QUEST: QuestId = QuestId(93801);
+const LINE_MAIN: MainQuestId = MainQuestId(938);
+/// In `HIGH_CHAPTER`, no pre quests.
+pub(crate) const LINE_HIGH: u32 = 2;
+/// Starts in 2099.
+pub(crate) const LINE_LATER: u32 = 3;
+/// In `CHAPTER`, waits on `DAILY_CITY_QUEST`, whose main has no chapter, so it never holds.
+pub(crate) const LINE_LOOSE: u32 = 4;
+/// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL`; one ending.
+pub(crate) const COOP_CHAPTER: u32 = 9401;
+pub(crate) const COOP_POINT: u32 = 940101;
+/// Opens in 2099.
+pub(crate) const COOP_LATER: u32 = 9402;
+/// Of series 94, `COOP_CHAPTER`'s.
+pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
+/// GM-only, in `COOP_MAIN`.
+pub(crate) const COOP_QUEST: QuestId = QuestId(93901);
+/// `COOP_CHAPTER`'s, no conds, grants `REWARD`.
+pub(crate) const COOP_REWARD: u32 = 94001;
+/// Each task drops one `MATERIAL` and shows this reward.
+pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
+pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
+pub(crate) const DAILY_REVISE_LEVEL: u32 = 7;
+/// The score talk; the test `PARAM` row issues 2 tasks a day, scores at 3, rewards up to 4.
+pub(crate) const DAILY_SCORE_TALK: TalkId = TalkId(93118);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -328,6 +368,13 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BARGAIN_MAIN, PlayMode::All),
         main_row(TALK_BLOCKED_MAIN, PlayMode::All),
         main_row(PROGRESS_MAIN, PlayMode::All),
+        main_row(DAILY_MAIN, PlayMode::All),
+        main_row(DAILY_CITY_MAIN, PlayMode::All),
+        main_row(LINE_MAIN, PlayMode::All),
+        MainQuestRow {
+            series: 94,
+            ..main_row(COOP_MAIN, PlayMode::All)
+        },
     ];
     let chapters = vec![
         ChapterRow {
@@ -363,7 +410,136 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.talk = test_talks();
     tables.giving = test_givings();
     tables.bargains = Table::from_rows("bargains", vec![test_bargain()]).unwrap();
+    tables.daily = test_daily();
+    tables.personal_lines = Table::from_rows("personal lines", test_lines()).unwrap();
+    tables.coop = test_coop();
     tables
+}
+
+fn test_coop() -> CoopTables {
+    let coop_cond = |cond_type, arg| CoopCond {
+        cond_type,
+        args: vec![arg, 0],
+    };
+    let chapter = |id, begin: &str, unlock_cond| CoopChapterRow {
+        id,
+        begin_time_str: begin.to_owned(),
+        open_material_id: MATERIAL,
+        open_material_num: 1,
+        unlock_cond,
+    };
+    let conds = vec![
+        coop_cond(CoopCondType::FinishQuest, QUEST.0),
+        coop_cond(CoopCondType::PlayerLevel, 2),
+    ];
+    let chapters = vec![
+        chapter(COOP_CHAPTER, "2021-03-16 00:00:00", conds),
+        chapter(COOP_LATER, "2099-01-01 00:00:00", Vec::new()),
+    ];
+    let point = |id, chapter_id, point_type| CoopPointRow {
+        id,
+        chapter_id,
+        point_type,
+    };
+    let points = vec![
+        point(COOP_POINT, COOP_CHAPTER, CoopPointType::Start),
+        point(940102, COOP_CHAPTER, CoopPointType::End),
+        point(940201, COOP_LATER, CoopPointType::Start),
+    ];
+    let main = MainCoopRow {
+        id: COOP_CHAPTER,
+        main_quest_series: 94,
+    };
+    let reward = CoopRewardRow {
+        id: COOP_REWARD,
+        chapter_id: COOP_CHAPTER,
+        reward_cond: Vec::new(),
+        reward_id: REWARD,
+    };
+    CoopTables {
+        mains: Table::from_rows("main coops", vec![main]).unwrap(),
+        chapters: Table::from_rows("coop chapters", chapters).unwrap(),
+        points: Table::from_rows("coop points", points).unwrap(),
+        rewards: Table::from_rows("coop rewards", vec![reward]).unwrap(),
+    }
+}
+
+fn test_lines() -> Vec<PersonalLineRow> {
+    let line = |id, chapter_id, pre_quest_id, start_time: &str| PersonalLineRow {
+        id,
+        chapter_id,
+        pre_quest_id,
+        start_quest_id: QuestId(0),
+        start_time: start_time.to_owned(),
+    };
+    vec![
+        PersonalLineRow {
+            start_quest_id: LINE_QUEST,
+            ..line(LINE, CHAPTER, vec![QUEST], "")
+        },
+        line(LINE_HIGH, HIGH_CHAPTER, Vec::new(), "2021-01-01 00:00:00"),
+        line(LINE_LATER, CHAPTER, Vec::new(), "2099-01-01 00:00:00"),
+        PersonalLineRow {
+            start_quest_id: QuestId(93802),
+            ..line(LINE_LOOSE, CHAPTER, vec![DAILY_CITY_QUEST], "")
+        },
+    ]
+}
+
+/// Two kills in `DAILY_GROUP` finish `DAILY_SCENE`; `DAILY_QUEST` finishes on its notify.
+fn test_daily() -> DailyTaskTables {
+    let task = |id, task_type, finish_type, finish_progress| DailyTaskRow {
+        id,
+        city_id: 1,
+        pool_id: 1,
+        task_type,
+        new_group_vec: vec![DAILY_GROUP],
+        finish_type,
+        finish_progress,
+        task_reward_id: 1,
+        ..DailyTaskRow::default()
+    };
+    let quest_task = DailyTaskRow {
+        quest_id: DAILY_QUEST_STEP,
+        ..task(DAILY_QUEST, DailyTaskType::Quest, DailyFinishType::None, 0)
+    };
+    let tasks = vec![
+        task(
+            DAILY_SCENE,
+            DailyTaskType::Scene,
+            DailyFinishType::MonsterNum,
+            2,
+        ),
+        quest_task,
+        task(9103, DailyTaskType::Scene, DailyFinishType::MonsterNum, 1),
+    ];
+    let drop = DailyTaskDrop {
+        drop_id: DropId(MATERIAL.0),
+        preview_reward_id: DAILY_PREVIEW,
+    };
+    let reward = DailyTaskRewardRow {
+        id: 1,
+        drop_vec: vec![drop],
+    };
+    let level = DailyTaskLevelRow {
+        id: 1,
+        min_player_level: 1,
+        max_player_level: 60,
+        group_revise_level: DAILY_REVISE_LEVEL,
+        score_drop_id: DropId(MATERIAL.0),
+        score_preview_reward_id: SCORE_PREVIEW,
+    };
+    let city = CityTaskOpenRow {
+        city_id: 1,
+        quest_id: DAILY_CITY_QUEST,
+        backup_vec: vec![9103],
+    };
+    DailyTaskTables {
+        tasks: Table::from_rows("daily tasks", tasks).unwrap(),
+        levels: Table::from_rows("daily levels", vec![level]).unwrap(),
+        rewards: Table::from_rows("daily rewards", vec![reward]).unwrap(),
+        cities: vec![city],
+    }
 }
 
 /// The talk, giving and bargain quests; none accepts on a fresh account.
@@ -412,8 +588,16 @@ fn task_subs(
     haggle.finish_cond = vec![content(QuestContentType::BargainSucc, &bargain)];
     haggle.fail_cond = vec![content(QuestContentType::BargainFail, &bargain)];
     let blocked = sub(QuestId(93501), TALK_BLOCKED_MAIN, 1, level());
+    let daily_start = cond(QuestCondType::DailyTaskStart, &[i64::from(DAILY_QUEST)]);
+    let daily = sub(DAILY_QUEST_STEP, DAILY_MAIN, 1, vec![daily_start]);
+    let city = sub(DAILY_CITY_QUEST, DAILY_CITY_MAIN, 1, by_gm());
+    let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
+    let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
+    let coop = sub(COOP_QUEST, COOP_MAIN, 1, by_gm());
 
-    vec![step, next, into, unoffered, give, haggle, blocked]
+    vec![
+        step, next, into, unoffered, give, haggle, blocked, daily, city, line, coop,
+    ]
 }
 
 fn test_talks() -> TalkTables {
@@ -546,7 +730,21 @@ fn test_inference() -> InferenceTables {
 
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables::default());
+    let personal_line = OpenStateRow {
+        id: 57,
+        ..OpenStateRow::default()
+    };
+    let level_lock = LevelLockRow {
+        world_level: 0,
+        player_level_upper_limit: 60,
+        unlock_player_level: 0,
+        unlock_main_quest_id: MainQuestId(0),
+    };
+    pack.set_avatar(AvatarTables {
+        open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
+        level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
+        ..AvatarTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     let material = MaterialRow {
         id: MATERIAL,
@@ -564,6 +762,16 @@ fn test_pack() -> ResourcePack {
         limit("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
         limit("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
         limit("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+        limit(
+            "CONST_VALUE_DAILY_TASK_PARAM",
+            &["2", "3", &DAILY_SCORE_TALK.0.to_string(), "4", "5"],
+        ),
+        limit("CONST_VALUE_DAILY_TASK_PARAM2", &["5"]),
+        limit(
+            "CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL",
+            &["9101,9102,9103"],
+        ),
+        limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
     ];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
@@ -624,7 +832,15 @@ const fn cond_entry(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) 
 static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::StateEqual, state_equal),
     cond_entry(QuestCondType::StateNotEqual, state_not_equal),
+    cond_entry(
+        QuestCondType::DailyTaskStart,
+        crate::daily::daily_task_start,
+    ),
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_holds),
+    cond_entry(
+        QuestCondType::PersonalLineUnlock,
+        crate::personal_line::personal_line_unlock,
+    ),
 ];
 
 static REFUSE_CONDS: &[CondHandler] = &[
@@ -646,6 +862,7 @@ struct StateLog {
     parents: Vec<(MainQuestId, ParentQuestState)>,
     cleared_ranges: Vec<QuestId>,
     intents: Vec<String>,
+    unlocked_lines: Vec<u32>,
 }
 
 fn log_intent<I: Intent>(world: &mut World, intent: I) {
@@ -673,6 +890,10 @@ const TEST_PLUGIN: Plugin = Plugin {
             let cleared = &mut world.get_resource_or_init::<StateLog>().cleared_ranges;
             cleared.push(intent.quest);
         });
+        registrar.on_event::<PersonalLineUnlocked>(|world, event| {
+            let unlocked = &mut world.get_resource_or_init::<StateLog>().unlocked_lines;
+            unlocked.push(event.id);
+        });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
         registrar.on_intent(log_intent::<NotifyGroupLua>);
         registrar.on_intent(log_intent::<SetSceneTag>);
@@ -681,6 +902,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<LockWeather>);
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);
+        registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
+        registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
     },
 };
 
@@ -860,6 +1083,11 @@ impl Harness {
     /// Each world intent the quest pushed since the last `clear_events`, as its `Debug` form.
     pub fn intents(&self) -> Vec<String> {
         self.world.resource::<StateLog>().intents.clone()
+    }
+
+    /// Each `PersonalLineUnlocked` since the last `clear_events`, by line id.
+    pub fn unlocked_lines(&self) -> Vec<u32> {
+        self.world.resource::<StateLog>().unlocked_lines.clone()
     }
 
     /// Every quest whose scene range an `UnregisterQuestSceneRange` cleared, in request order.

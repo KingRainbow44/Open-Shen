@@ -121,8 +121,10 @@ and info hooks, and the moderation callout.
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetStateChanged`, `GroupMonstersCleared`,
-  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s, the
-  scene range intents to world-scene, and `raise` for the other seam files.
+  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s,
+  `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
+  events to the owner, the scene range intents to world-scene, and `raise` for the other seam
+  files.
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective
     ticks and the next step starts.
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint;
@@ -131,7 +133,11 @@ and info hooks, and the moderation callout.
   only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
-  set; `reaches_group` gives the talk exec the same group lookup.
+  set, and the daily task groups registered and unregistered through world-group's dynamic
+  groups (the intent's revise level is not applied: world-group takes none); `reaches_group` gives
+  the talk exec the same group lookup.
+  - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
+    marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
     gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's

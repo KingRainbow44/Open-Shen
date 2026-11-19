@@ -15,7 +15,7 @@ use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{bargain, giving};
+use crate::{bargain, coop, daily, giving};
 
 pub(crate) use quest::change_global_var;
 pub(crate) use world::request_game_time;
@@ -169,6 +169,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::SetGameTime, world::set_game_time),
     official(QuestExecType::SetWeatherGadget, world::set_weather_gadget),
     official(QuestExecType::AddQuestProgress, quest::add_quest_progress),
+    official(QuestExecType::NotifyDailyTask, daily::notify_daily_task),
     official(
         QuestExecType::RefreshGroupSuiteRandom,
         world::refresh_group_suite_random,
@@ -186,6 +187,9 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::UpdateParentQuestRewardIndex,
         quest::update_parent_quest_reward_index,
     ),
+    official(QuestExecType::SetDailyTaskVar, daily::set_daily_task_var),
+    official(QuestExecType::IncDailyTaskVar, daily::inc_daily_task_var),
+    official(QuestExecType::DecDailyTaskVar, daily::dec_daily_task_var),
     official(QuestExecType::StartBargain, bargain::start_bargain),
     official(QuestExecType::StopBargain, bargain::stop_bargain),
     official(
@@ -214,6 +218,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::ChangeSceneLevelTag,
         world::change_scene_level_tag,
     ),
+    official(QuestExecType::FailMaincoop, coop::fail_maincoop),
     official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
     official(
         QuestExecType::RandomClosedQuestVar,

@@ -127,3 +127,27 @@ pub struct SetGameTime {
 }
 
 impl Intent for SetGameTime {}
+
+/// Official `registerTaskGroups`: the owner's daily task groups load in their scene.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegisterDailyTaskGroups {
+    pub uid: Uid,
+    pub task_id: u32,
+    pub scene_id: SceneId,
+    pub groups: Vec<GroupId>,
+    /// Official `findGroupReviseLevel` of the player's level when the task starts.
+    pub revise_level: u32,
+}
+
+impl Intent for RegisterDailyTaskGroups {}
+
+/// Official `unregisterTaskGroups`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnregisterDailyTaskGroups {
+    pub uid: Uid,
+    pub task_id: u32,
+    pub scene_id: SceneId,
+    pub groups: Vec<GroupId>,
+}
+
+impl Intent for UnregisterDailyTaskGroups {}

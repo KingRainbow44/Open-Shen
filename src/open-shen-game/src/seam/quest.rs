@@ -1,14 +1,17 @@
-//! World events turned into quest triggers, the quest's world reads and its scene range intents.
+//! World events into quest triggers and daily progress; the quest's world reads and range intents.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_quest::daily::{self, DailyEvent};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
 use open_shen_resources::SceneTables;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
 use open_shen_world_gadget::GadgetDied;
+use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
 use open_shen_world_group::api::member;
+use open_shen_world_group::challenge::{ChallengeFinished, ChallengeResult};
 use open_shen_world_group::event::{GroupMonstersCleared, GroupTriggerFired};
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::scripts::SceneScripts;
@@ -32,6 +35,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(group_monsters_cleared);
     r.on_event(monster_died);
     r.on_event(gadget_died);
+    r.on_event(chest_opened);
+    r.on_event(challenge_finished);
     r.on_event(level_tag_changed);
     r.on_event(game_hour_passed);
     r.on_event(game_time_changed);
@@ -146,12 +151,52 @@ fn monster_died(world: &mut World, event: &MonsterDied) {
         to_player(world, killer, QuestTrigger::KillMonster { monster_id });
     }
     to_owner(world, QuestTrigger::MonsterDie { monster_id });
+    let daily = DailyEvent::Monster {
+        monster_id,
+        config_id: event.config_id,
+        group_id: event.group_id,
+    };
+    daily_to_owner(world, daily);
 }
 
 /// Official `Gadget::onDie`: the scene owner hears every gadget's death by its gadget id.
 fn gadget_died(world: &mut World, event: &GadgetDied) {
     let gadget_id = event.gadget_id;
     to_owner(world, QuestTrigger::GadgetDestroyed { gadget_id });
+    let daily = DailyEvent::Gadget {
+        gadget_id,
+        config_id: event.config_id,
+        group_id: event.group_id,
+    };
+    daily_to_owner(world, daily);
+}
+
+/// Official `PlayerDailyTaskComp`'s scene hooks: the scene owner's commissions count.
+fn daily_to_owner(world: &mut World, event: DailyEvent) {
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    daily::on_event(world, player, event);
+}
+
+fn chest_opened(world: &mut World, event: &ChestOpened) {
+    let daily = DailyEvent::Chest {
+        config_id: event.config_id,
+        group_id: event.group_id,
+    };
+    daily_to_owner(world, daily);
+}
+
+fn challenge_finished(world: &mut World, event: &ChallengeFinished) {
+    if event.result != ChallengeResult::Success {
+        return;
+    }
+    let daily = DailyEvent::Challenge {
+        challenge_id: event.challenge_id.0,
+        group_id: event.group_id,
+    };
+    daily_to_owner(world, daily);
 }
 
 fn level_tag_changed(world: &mut World, event: &LevelTagChanged) {
