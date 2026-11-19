@@ -330,7 +330,8 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   yet) and `LifeStateChangeNotify` (042).
 - `checkAndDisappearOnTime` (death once every player is far away) runs officially only from
   `SceneEnvAnimalComp::refreshEnvAnimal`, over the animals that scene component spawned; a group
-  monster env animal never times out, so it waits with the scene env animals below.
+  monster env animal never times out (human, 2026-11-19: keep official, no timeout for
+  group-placed monster env animals), so it waits with the scene env animals below.
 - Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) are 048's `env_animal.rs`,
   official `GadgetEnvAnimalComp`. Crystalflies are gather points, not env animals.
 - Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
@@ -632,3 +633,5 @@ None.
   (scene 3 areas up to 24), every `envType` with a 7.2 weight row; the later 7.2 areas have none.
   048's butterfly catch check runs through 034's console `spawn gadget <id>`; its other checks
   need a script spawn away from the avatar.
+- [11-19-2026] (02:47:00) Human answer: group-placed monster env animals keep official 3.4, with
+  no `checkAndDisappearOnTime` timeout; the sweep gap is closed with nothing to build.
