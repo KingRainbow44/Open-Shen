@@ -1288,3 +1288,5 @@ None.
   `grant`; a full bag refuses the interaction before `apply` and the chest stays closed. Written
   into the worked example; `interact.rs` is not built yet. The game now registers world-gadget's
   and script's plugins, so the M2 gadget in-game checks wait only on this handler.
+- [11-18-2026] (19:50:05) From 031 (login save): `RequestSave` now has its executor,
+  `save::cadence::request_save`, registered in `seam/intents.rs`.
