@@ -18,8 +18,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap) and `[multi.mail]` (`MailConfig`), `load_config` and its checks; `[broker]
   heartbeat_interval_ms` as `heartbeat_interval`.
-- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail
-  service, node presence with the `services` and `partitions` endpoints) and `MultiError`.
+- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail and
+  offline services, node presence with the `services` and `partitions` endpoints) and
+  `MultiError`.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves
@@ -53,7 +54,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     login, and an account created afterwards does not.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
-  answer judged queued, refused or unsettled.
+  answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
+  drawn request id for 0, retcodes for a full queue or a missing player, the `OfflineOpNotify`
+  push).
+  - [ ] **In-game:** with the player logged out, grant items through admin; at the next login
+    they are in the bag, once.
+  - [ ] **In-game:** with the player online, charge back some Mora through admin; the Mora count
+    drops without relogging.
 - `src/partition.rs`: The served partition list and the count check against node's server list.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the

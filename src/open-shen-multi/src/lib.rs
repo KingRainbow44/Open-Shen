@@ -102,6 +102,8 @@ async fn serve(
         .map(|&(_, partition)| partition)
         .collect();
     mail::start(broker, config, &mail, &mut tasks).await?;
+    let offline = served_by(assignments, MultiService::Offline);
+    offline::start(broker, config, &offline, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -143,6 +145,14 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
         address: labels.join(","),
         ..Endpoint::default()
     }
+}
+
+fn served_by(assignments: &[(MultiService, Partition)], service: MultiService) -> Vec<Partition> {
+    assignments
+        .iter()
+        .filter(|&&(running, _)| running == service)
+        .map(|&(_, partition)| partition)
+        .collect()
 }
 
 fn warn_skipped(services: &[MultiService], assignments: &[(MultiService, Partition)]) {
