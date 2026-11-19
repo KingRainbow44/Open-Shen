@@ -546,11 +546,14 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   answers -1); a banned one-off loot record refuses the same way (not built in M2).
 - Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
   seam grants it through `check_grant` and `grant` (official `GatherComp` checks strictly).
-- Apply, in the official `GatherComp` order: record `gather_refresh[config] = now` in the group's
-  records; the gadget dies through `death.rs` with `DieCause::Gathered` (records, `ANY_GADGET_DIE`,
-  `VISION_DIE`, no drops; official `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`);
-  then raise `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both
-  events, `ANY_GADGET_DIE` first.
+- Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list: [item], position }`
+  at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, right after the
+  grant; its absence is the suspected cause of an Oculus vanishing unanimated); record
+  `gather_refresh[config] = now` in the group's records; the gadget dies through `death.rs` with
+  `DieCause::Gathered` (records, `ANY_GADGET_DIE`, `VISION_DIE`, no drops; official
+  `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`); then raise
+  `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both events,
+  `ANY_GADGET_DIE` first.
 - Respawn: every `check_every` for active groups, a gathered point older than `respawn_after` is
   spawned again in the active suites and its record cleared; a one-off point never comes back.
   Official also respawns at group load (`refreshDeletedGatherInfo`); that needs a 046 hook between
@@ -877,7 +880,8 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
 
 ## Packets
 
-- Sent: `GadgetStateNotify` (state change, interactability change), `LifeStateChangeNotify`
+- Sent: `DropHintNotify` (to the gatherer, before a gathered point dies), `GadgetStateNotify`
+  (state change, interactability change), `LifeStateChangeNotify`
   (dead, before a gathered point or opened chest leaves; 042's once built), `WorktopOptionNotify`,
   `PlatformStartRouteNotify`, `PlatformStopRouteNotify`, `PlatformChangeRouteNotify`,
   `AvatarEquipChangeNotify` (with the weapon respawn), forwarded `EvtCreateGadgetNotify` and
