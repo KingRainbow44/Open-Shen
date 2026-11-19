@@ -1,5 +1,6 @@
 pub(crate) mod action;
 pub(crate) mod dynamic;
+mod non_action;
 pub(crate) mod site;
 
 use std::collections::{BTreeMap, HashMap};

@@ -10,6 +10,7 @@ use crate::binout::ability::LocalId;
 use crate::binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, MixinKind, MixinParams, TypeName,
 };
+use crate::binout::ability::non_action::NON_ACTION_TYPES;
 use Member::{Batches, List, Lists, One, States};
 
 /// Official `ConfigAbilityImpl::iterateAbilitySubActions` order; the index is the config id.
@@ -511,8 +512,8 @@ fn type_of(object: &Map<String, Value>) -> &str {
     object.get("$type").and_then(Value::as_str).unwrap_or("")
 }
 
-/// Whose `getAllSubActions` reads the fields.
-#[derive(Clone, Copy)]
+/// Whose `getAllSubActions` reads the fields; only a mixin's counts a single action.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Owner {
     Action,
     Mixin,
@@ -545,6 +546,8 @@ fn nested_lists(object: &Map<String, Value>, owner: Owner) -> Vec<&[Value]> {
         }
         if is_action_lists(key, value) {
             push_lists(value, &mut lists);
+        } else if owner == Owner::Mixin && value.as_object().is_some_and(is_action) {
+            lists.push(slice::from_ref(value));
         }
     }
     lists
@@ -580,26 +583,27 @@ fn push_lists<'v>(value: &'v Value, lists: &mut Vec<&'v [Value]>) {
     }
 }
 
-/// Predicate lists hold `By*` kinds or sit under a `predicate` key, obfuscated or not.
+/// Not under a `predicate` key, and every config in it an action, obfuscated names included.
 fn is_action_lists(key: &str, value: &Value) -> bool {
     if key.to_ascii_lowercase().contains("predicate") {
         return false;
     }
-    let Some(items) = value.as_array().filter(|items| !items.is_empty()) else {
-        return false;
-    };
-    let first = match items.first() {
-        Some(Value::Array(inner)) => inner.first(),
-        first => first,
-    };
-    first.and_then(Value::as_object).is_some_and(is_action)
+    let mut configs = elements(Some(value))
+        .iter()
+        .flat_map(|item| match item {
+            Value::Array(inner) => inner.as_slice(),
+            single => slice::from_ref(single),
+        })
+        .filter_map(Value::as_object)
+        .peekable();
+    configs.peek().is_some() && configs.all(is_action)
 }
 
 fn is_action(object: &Map<String, Value>) -> bool {
     let Some(name) = object.get("$type").and_then(Value::as_str) else {
         return false;
     };
-    !name.starts_with("By")
+    !name.starts_with("By") && NON_ACTION_TYPES.binary_search(&name).is_err()
 }
 
 #[cfg(test)]
@@ -736,6 +740,40 @@ mod tests {
         assert_eq!(type_at(&sites, at(2, 0, 1)), "F");
         assert_eq!(type_at(&sites, at(2, 1, 2)), "G");
         assert_eq!(type_at(&sites, at(2, 2, 3)), "H");
+    }
+
+    #[test]
+    fn an_obfuscated_predicate_or_config_list_is_not_numbered() {
+        let sites = sites(
+            r#"{ "onAdded": [{ "$type": "PredicatedBySelectTarget",
+                    "EHPLPPELMLJ": [{ "$type": "OLEJKJFOBPF", "configIdArray": [1] }],
+                    "successActions": [{ "$type": "ChangeGadgetState", "state": 201 }] }],
+                 "abilityMixins": [{ "$type": "NewMixin",
+                    "AAAAAAAAAAA": [{ "$type": "EAAKGBCMGIP" }],
+                    "born": { "$type": "ConfigBornBySelf" },
+                    "zeta": [{ "$type": "Z" }] }] }"#,
+        );
+        assert_eq!(type_at(&sites, action(0, 2)), "ChangeGadgetState");
+        assert_eq!(type_at(&sites, mixin(0, 1)), "Z");
+        assert_eq!(sites.len(), 4);
+    }
+
+    #[test]
+    fn a_7_2_mixin_member_holding_one_action_is_a_list_of_one() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "NewMixin",
+                    "born": { "$type": "ConfigBornBySelf" },
+                    "trigger": { "$type": "ServerLuaTriggerEvent" },
+                    "zeta": [{ "$type": "Z" }] }] }"#,
+        );
+        assert_eq!(type_at(&sites, mixin(0, 1)), "ServerLuaTriggerEvent");
+        assert_eq!(type_at(&sites, mixin(1, 2)), "Z");
+        assert_eq!(sites.len(), 3);
+    }
+
+    #[test]
+    fn non_action_types_are_sorted_for_binary_search() {
+        assert!(NON_ACTION_TYPES.is_sorted());
     }
 
     #[test]

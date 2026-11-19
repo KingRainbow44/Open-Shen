@@ -847,7 +847,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         }
     }
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
-    assert_eq!(total, 383_780);
+    assert_eq!(total, 383_657);
     let expected = [
         ("AvatarSkillStart", (843, 0)),
         ("ChangeGadgetState", (2_114, 0)),
