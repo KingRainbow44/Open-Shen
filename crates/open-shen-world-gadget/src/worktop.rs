@@ -191,6 +191,7 @@ mod tests {
             uid,
             player: harness.player(uid),
             client_seq: Default::default(),
+            sent_ms: None,
         };
         let req = SelectWorktopOptionReq {
             gadget_entity_id: harness.entity_id(worktop).raw(),

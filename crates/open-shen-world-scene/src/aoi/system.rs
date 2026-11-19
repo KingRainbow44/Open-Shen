@@ -861,6 +861,7 @@ mod tests {
             uid,
             player: harness.player(uid),
             client_seq: ClientSeq(1),
+            sent_ms: None,
         };
         let lamp_to_two = EntityMoveRoomNotify {
             entity_id: id_of(&harness, lamp),

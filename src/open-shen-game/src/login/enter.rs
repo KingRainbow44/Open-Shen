@@ -252,6 +252,7 @@ fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, rsp: Player
         uid: input.uid,
         player,
         client_seq: input.req_seq,
+        sent_ms: None,
     };
     let rsp = with_versions(rsp, input.hotfix.as_ref());
     cx.world.resource_mut::<Outbox>().respond(&ctx, rsp);

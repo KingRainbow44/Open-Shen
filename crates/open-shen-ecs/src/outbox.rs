@@ -154,6 +154,7 @@ mod tests {
             uid: Uid(5),
             player: world.spawn_empty().id(),
             client_seq: ClientSeq(42),
+            sent_ms: None,
         };
         let mut outbox = Outbox::default();
         outbox.respond_packet(&ctx, PingRsp::default().into());

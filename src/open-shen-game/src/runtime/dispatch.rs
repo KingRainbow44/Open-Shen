@@ -42,6 +42,7 @@ impl WorldTask {
             uid: input.uid,
             player,
             client_seq: input.client_seq,
+            sent_ms: None,
         };
         let response = match handler {
             Handler::Notify(notify) => {

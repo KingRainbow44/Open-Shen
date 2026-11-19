@@ -109,6 +109,7 @@ mod tests {
             uid: Uid(10001),
             player,
             client_seq: ClientSeq(9),
+            sent_ms: None,
         };
         (world, ctx)
     }
@@ -130,6 +131,7 @@ mod tests {
             uid: Uid(10001),
             player,
             client_seq: ClientSeq(9),
+            sent_ms: None,
         };
         let req = PingReq {
             seq: 4,
