@@ -73,7 +73,8 @@ pub use revive::{
 };
 pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
 pub use stamina::{
-    StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit, set_temporary_stamina,
+    StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_stamina, set_limit,
+    set_temporary_stamina,
 };
 
 /// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
@@ -154,6 +155,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<DieRecords>();
     world.init_resource::<KillHooks>();
     world.init_resource::<ReviveHooks>();
+    world.init_resource::<stamina::StaminaHooks>();
     world.init_resource::<hit::PendingHits>();
 
     let mut hooks = world.resource_mut::<InfoHooks>();

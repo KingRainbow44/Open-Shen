@@ -29,7 +29,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::ActionKind;
 use open_shen_types::LifeState;
 use open_shen_world_ability::Executors;
-use open_shen_world_combat::{KillHooks, Life};
+use open_shen_world_combat::{KillHooks, Life, StaminaHooks};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -126,6 +126,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut kill_hooks = world.resource_mut::<KillHooks>();
     kill_hooks.gadget_owner = Some(gadget::owner);
     kill_hooks.gadget_type = Some(gadget::gadget_type);
+    world.resource_mut::<StaminaHooks>().in_monster_alert = Some(monster::alert::player_in_alert);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);

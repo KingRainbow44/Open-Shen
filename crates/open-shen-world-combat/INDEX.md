@@ -183,7 +183,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
     is refused, and after about thirty seconds plus the decay time eating works again.
   - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
-- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
+- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
+  monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains

@@ -61,6 +61,21 @@ pub(crate) fn on_alert_change(
     }
 }
 
+/// 042's `StaminaHooks::in_monster_alert`, official `getMonsterAlertCount` not 0.
+pub(crate) fn player_in_alert(world: &World, player: Entity) -> bool {
+    let Some(scene) = world.get::<ScenePresence>(player).map(|at| at.scene) else {
+        return false;
+    };
+    let Some(mut monsters) = world.try_query::<(&MonsterAlert, &InScene)>() else {
+        return false;
+    };
+    let owned = |avatar: &Entity| owner_of(world, *avatar).is_some_and(|(of, _)| of == player);
+
+    monsters
+        .iter(world)
+        .any(|(alert, at)| at.scene == scene && alert.0.iter().any(owned))
+}
+
 /// Official `Monster::onMonsterAlertChange`: the add to an empty set raises `MONSTER_BATTLE`.
 fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool) {
     let mut entry = world.entity_mut(monster);
@@ -169,6 +184,27 @@ mod tests {
 
         assert!(harness.log().is_empty());
         assert!(harness.world.get::<MonsterAlert>(monster).is_none());
+    }
+
+    #[test]
+    fn a_player_is_in_alert_while_a_monster_of_its_scene_is_alert_to_its_avatar() {
+        let (mut harness, avatar, monster) = camp();
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let (owner, guest) = (harness.player(OWNER), harness.player(GUEST));
+
+        alert(&mut harness, OWNER, avatar, monster, true);
+        assert!(player_in_alert(&harness.world, owner));
+        assert!(!player_in_alert(&harness.world, guest));
+
+        let elsewhere = harness.world.spawn_empty().id();
+        harness.world.get_mut::<ScenePresence>(owner).unwrap().scene = elsewhere;
+        assert!(!player_in_alert(&harness.world, owner));
+        harness.world.get_mut::<ScenePresence>(owner).unwrap().scene = scene;
+
+        alert(&mut harness, OWNER, avatar, monster, false);
+        assert!(!player_in_alert(&harness.world, owner));
     }
 
     #[test]
