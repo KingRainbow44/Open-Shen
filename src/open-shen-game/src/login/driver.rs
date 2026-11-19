@@ -154,16 +154,19 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         .await
         .map_err(uncommitted)?;
     let checked = Box::pin(async { Ok(account::check(&env, opened.account).await) });
-    let refused = before_commit(checked, &closed, &reason, deadline)
+    let checked = before_commit(checked, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
-    if let Some(retcode) = refused {
-        return Err(Failure {
-            error: LoginError::AccountClosed(retcode),
-            commit: Commit::Before,
-            req_seq: Some(req_seq),
-        });
-    }
+    let permissions = match checked {
+        Ok(permissions) => permissions,
+        Err(retcode) => {
+            return Err(Failure {
+                error: LoginError::AccountClosed(retcode),
+                commit: Commit::Before,
+                req_seq: Some(req_seq),
+            });
+        }
+    };
     let uid_lock = env.login.uid_lock(uid);
     let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
     let _locked = before_commit(locked, &closed, &reason, deadline)
@@ -193,6 +196,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         world,
         epoch: opened.epoch,
         account: opened.account,
+        permissions: permissions.clone(),
         created_at: UnixMillis(0),
         req_seq,
         req: req.clone(),
@@ -750,6 +754,7 @@ mod tests {
             session: None,
             epoch: LoginEpoch::new(3).unwrap(),
             account: open_shen_types::AccountId(10001),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: open_shen_types::UnixMillis(42),
         };
         harness.env.login.locator.insert(Uid(10001), online);

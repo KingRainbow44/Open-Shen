@@ -834,6 +834,7 @@ mod tests {
             session: None,
             epoch: crate::login::LoginEpoch::new(1).unwrap(),
             account: open_shen_types::AccountId(1),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         env.login.locator.insert(Uid(10001), online);
@@ -863,6 +864,7 @@ mod tests {
                 session: None,
                 epoch: crate::login::LoginEpoch::new(5).unwrap(),
                 account: open_shen_types::AccountId(uid),
+                permissions: open_shen_types::PermissionSet::empty(),
                 created_at: UnixMillis(0),
             };
             harness.env.login.locator.insert(Uid(uid), online);

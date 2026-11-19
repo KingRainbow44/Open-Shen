@@ -10,8 +10,9 @@ node bookkeeping, kicks, ping and the client language.
 ---
 
 - `account.rs`: sdk's `account.get` ban and delete check at login (a ban refused `BLACK_UID`, a
-  delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked); `kick_account` and the
-  `AccountChangedNotify` ban and delete kicks.
+  delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked) that also reads the
+  account's permission set; `kick_account`, the `AccountChangedNotify` ban and delete kicks and
+  the permissions refresh.
   - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
     disconnected, and the next attempt passes the account login but stops at the gate's
     black-uid prompt with the ban's end date and reason.
@@ -54,7 +55,8 @@ node bookkeeping, kicks, ping and the client language.
 - `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.
 - `load.rs`: `load`: the save-wait entry, else dbgate's `player.load` opened with `open_player`.
 - `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries), `LoginEpoch`,
-  `PlayerLocator`, `OnlineEntry`, `on_session_open` (picks the session's hotfix entry by the
+  `PlayerLocator` (`set_permissions`), `OnlineEntry` (with the account's permissions),
+  `on_session_open` (picks the session's hotfix entry by the
   ticket's client version), `on_frame`, `on_session_closed`, the reconnect hold timer (none
   armed once stopping), the game's own `plugin`.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`

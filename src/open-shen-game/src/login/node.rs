@@ -422,6 +422,7 @@ mod tests {
             session: None,
             epoch: LoginEpoch::new(3).unwrap(),
             account: AccountId(10001),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         harness.env.login.locator.insert(Uid(10001), online);

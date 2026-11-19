@@ -23,7 +23,7 @@ use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetP
 use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
 use open_shen_transport::{HotfixConfig, hotfix_for};
-use open_shen_types::{AccountId, Uid, UnixMillis};
+use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
@@ -81,6 +81,8 @@ pub struct OnlineEntry {
     pub session: Option<SessionRef>,
     pub epoch: LoginEpoch,
     pub account: AccountId,
+    /// From sdk at login, replaced on `AccountChangedNotify`; what chat commands check.
+    pub permissions: PermissionSet,
     pub created_at: UnixMillis,
 }
 
@@ -128,6 +130,19 @@ impl PlayerLocator {
         entries
             .extract_if(|_, entry| entry.world.id() == world)
             .collect()
+    }
+
+    /// Returns how many online players of `account` now hold `permissions`.
+    pub(crate) fn set_permissions(&self, account: AccountId, permissions: &PermissionSet) -> usize {
+        let mut updated = 0;
+        for entry in self.write().values_mut() {
+            if entry.account == account {
+                entry.permissions = permissions.clone();
+                updated += 1;
+            }
+        }
+
+        updated
     }
 
     pub(crate) fn set_session(&self, uid: Uid, session: Option<SessionRef>) {
@@ -504,6 +519,7 @@ mod tests {
             session: None,
             epoch: LoginEpoch::new(1).unwrap(),
             account: AccountId(1),
+            permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         env.login.locator.insert(Uid(10001), entry);

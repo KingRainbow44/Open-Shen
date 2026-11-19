@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
 use open_shen_transport::HotfixConfig;
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use tracing::{debug, warn};
 
@@ -51,6 +51,7 @@ pub(crate) struct LoginInput {
     pub world: WorldHandle,
     pub epoch: LoginEpoch,
     pub account: AccountId,
+    pub permissions: PermissionSet,
     pub created_at: UnixMillis,
     pub req_seq: ClientSeq,
     pub req: PlayerLoginReq,
@@ -100,6 +101,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         session: Some(input.session.clone()),
         epoch: input.epoch,
         account: input.account,
+        permissions: input.permissions.clone(),
         created_at: input.created_at,
     };
     // Before attach: a leave from here on puts its own entry in at this same version.
@@ -146,6 +148,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         session: Some(input.session.clone()),
         epoch: input.epoch,
         account: input.account,
+        permissions: input.permissions.clone(),
         created_at: input.created_at,
     };
     if !attach(cx, &input, online) {
