@@ -5,7 +5,7 @@ use open_shen_world_combat::adjust_monster_level;
 use open_shen_world_group::group::Group;
 use open_shen_world_scene::kind::SceneKind;
 
-/// The script level lifted by the world owner's world level, unless the group opts out.
+/// The script level lifted by the world owner's world level, except opted-out or dungeon groups.
 pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
     // Official `DungeonScene::getGroupInitWorldLevel` is 0 unless the dungeon is dynamic level.
     let ignored = world.get::<Group>(group).is_some_and(|group| {
