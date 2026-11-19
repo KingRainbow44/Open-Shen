@@ -281,17 +281,22 @@ in flight is applied after it.
 - A runtime window whose time is over is simply not active; admin clears it (035) to fall back to
   the config's.
 - `Maintenance` sits in a `std::sync::Mutex` beside the gate table, never held across an await.
-- Warnings are throttled per kind (sdk not answering, a bad value) with the gate list's
-  power-of-two `Failures`, and reset by the next good list.
+- Warnings are throttled per kind (sdk not answering, a bad listed value) with the gate list's
+  power-of-two `Failures`, and reset by the next good list. A list counts once however many bad
+  values it holds, and its warning names each of them; a bad value in a change is warned every
+  time, unthrottled, since each change is one put.
 - The change feed ending (broker closed) is warned once; the 60 s list keeps running.
 
 ### Node presence (`presence.rs`)
 
-`start` spawns one `register_with_node` per key of `dispatch.regions` into `background`: a
+`start` spawns one `register_with_node` per key of `dispatch.regions`: a
 `Presence` with no endpoints, no commands and the default load, at `[broker]
 heartbeat_interval_ms`, as sdk's (023). It logs `Registered` and `NodeRestarted`, stops the
 presence on `shutdown` (node gets `R.node.server.unregister`), and on `Superseded` stops it and
-ends with `DispatchError::Superseded(region)`, which ends dispatch (`serve_http`'s first error).
+ends with `DispatchError::Superseded(region)`. As in sdk, the gate list polls, the presences and
+`follow` run under a `stopping` child token in one inner `JoinSet`, and `background` holds one
+`join_all` over it: the first error cancels `stopping`, waits for every task to end (each other
+region's node gets its unregister), then ends dispatch (`serve_http`'s first error).
 
 ### Client version (`version.rs`)
 
@@ -743,12 +748,16 @@ Unit tests:
   proxy forwards and refuses the same address sent straight; the third request a minute from one
   address answers 429 under a limit of 2. A fake sdk serves `G.sdk.setting.list`: a
   `maintenance/dev` window it lists at start turns the answer into `STOP_SERVER` with the
-  window's message, and an empty value published on `G.sdk.setting.changed` serves again; with sdk
+  window's message, and an empty value published on `G.sdk.setting.changed` serves again; a
+  `maintenance/dev` setting published on `G.sdk.setting.changed` turns the next answer into
+  `STOP_SERVER` with no list between; a list sdk fails after one that held a window keeps that
+  window; with sdk
   failing the list at start dispatch serves on the config window, takes sdk's window at the next
   60 s list, and falls back to the config window on an empty change. Two regions' fake nodes each
   receive `R.node.server.register` from dispatch's global identity with no endpoints, then a
-  heartbeat, then `R.node.server.unregister` on shutdown; a `SUPERSEDED` heartbeat answer ends
-  the background with `DispatchError::Superseded`.
+  heartbeat, then `R.node.server.unregister` on shutdown; a `SUPERSEDED` heartbeat answer in one
+  of two regions ends the background with `DispatchError::Superseded`, after the other region's
+  node got `R.node.server.unregister`.
 
 In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_region.rs`,
 `src/gates.rs`, `src/maintenance.rs` and `src/seal.rs`:
@@ -1019,3 +1028,13 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
     section, which `load_config` requires, as gate's and sdk's do.
   - In-game check added on `src/maintenance.rs` (a `maintenance/dev` row in sdk's `setting`
     table), unticked; no admin command writes settings yet (035).
+- [11-18-2026] (19:54:27) Review fixes on the M1 audit gaps.
+  - `lib.rs`: the background tasks join under a `stopping` child token as in sdk, so a
+    superseded region ends dispatch only after every other region's presence unregistered.
+  - `maintenance.rs`: a list's bad values count once and are named in one warning; a bad change
+    is warned unthrottled, so the list's count cannot hide an operator's put.
+  - Tests added in `tests/dispatch.rs`:
+    `a_window_sdk_publishes_stops_the_region_before_the_next_list` and
+    `a_failed_list_keeps_the_windows_sdk_listed_last` (both seen failing against a broken
+    `follow`); the superseded test now runs two regions. The warning change gets no test
+    (log output, `testing.md`).
