@@ -1,5 +1,4 @@
 use open_shen_ecs::prelude::*;
-use open_shen_resources::ScenePointKind;
 use open_shen_types::{PointId, Retcode, SceneId};
 use tracing::debug;
 
@@ -12,7 +11,7 @@ use crate::team::current_avatar;
 /// Unlock reach in metres; official reads it from server config.
 pub const POINT_REACH: f32 = 20.0;
 
-/// A trans point with the current avatar within `POINT_REACH`; its scene only if strict.
+/// Any point with the current avatar within `POINT_REACH`; its scene only if strict.
 pub fn check_point_reach(
     world: &World,
     player: Entity,
@@ -32,12 +31,6 @@ pub fn check_point_reach(
         .points
         .get(&scene_id)
         .and_then(|points| points.get(point_id))
-        .filter(|point| {
-            matches!(
-                point.kind,
-                ScenePointKind::SceneTransPoint | ScenePointKind::VirtualTransPoint
-            )
-        })
         .ok_or(Retcode::NOT_FOUND_CONFIG)?;
     let at = current_avatar(world, player)
         .and_then(|avatar| world.get::<Transform>(avatar))
@@ -95,7 +88,7 @@ mod tests {
         );
         assert_eq!(
             check_point_reach(&harness.world, owner, scene, testing::JUMP_POINT),
-            Err(Retcode::NOT_FOUND_CONFIG)
+            Err(Retcode::POINT_TOO_FAR)
         );
         assert_eq!(
             check_point_reach(&harness.world, owner, scene, PointId(404)),
