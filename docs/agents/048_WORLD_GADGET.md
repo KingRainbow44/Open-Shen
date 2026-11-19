@@ -257,8 +257,9 @@ as official's `LIFE_ALIVE` policy lambdas do; it answers true for anything else 
 `mark_flag`, `prop_owner_entity_id`, `authority_peer_id`, and the `content` oneof from the kind
 component: `trifle_item`, `gather_gadget { item_id, is_forbid_guest }`, `worktop { option_list,
 is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`. It also gives the
-entity an empty `EntityAuthorityInfo.ability_info`, as official `Creature::toClient` always
-does, until 044's hook fills it: the bramble, frozen and rock chests (states 104 to 106) turn
+entity an `EntityAuthorityInfo.ability_info`, as official `Creature::toClient` always does,
+defaulting it to empty only when no other hook filled it, so 044's hook keeps its sync state in
+either registration order: the bramble, frozen and rock chests (states 104 to 106) turn
 their prompt off only through a gadget ability (`AttachToGadgetStateMixin` adding
 `EnableGadgetInteeMp`), and without the block the 7.2 client showed their prompt.
 
@@ -870,7 +871,8 @@ Unit tests:
   `a_gather_point_takes_its_scripts_vision_level_not_its_rows`,
   `an_in_air_gather_point_appears_born_in_air`,
   `scene_gadget_info_fills_the_worktop_content`, `an_unknown_gadget_id_fails_to_spawn`,
-  `a_bramble_chest_appears_with_its_state_and_an_empty_ability_info`.
+  `a_bramble_chest_appears_with_its_state_and_an_empty_ability_info`,
+  `scene_gadget_info_keeps_an_ability_info_another_hook_filled`.
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
   `revert_to_script_restores_state_and_options`.
@@ -1207,3 +1209,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `scene_gadget_info` now sends it empty. Burning the brambles still needs 045's
   `ExecuteGadgetLua`. Monsters and avatars lack the block too; left to 044. In-game checks
   recorded on `gadget.rs`, not run.
+- [11-18-2026] (23:18:58) Review fixes on `fix/world-gadget-locked-chest-prompt`:
+  `scene_gadget_info` now only defaults `ability_info`, so a block 044's hook fills survives in
+  either hook order. Since every gadget now gets the block, a regression check for plain chests,
+  Sweet Flowers and investigation points is recorded on `gadget.rs`, not run.

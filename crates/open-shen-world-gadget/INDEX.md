@@ -52,6 +52,8 @@ pipeline.
     `GadgetState.ChestBramble`); the client offers no interact prompt.
   - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until 045
     runs `ExecuteGadgetLua`, which sets the chest to `Default` through its gadget script.
+  - [ ] **In-game:** after the `ability_info` change, a plain chest, a Sweet Flower and an
+    investigation point still show their prompt and still open, pick or search as before.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick, and the respawn timer.
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
