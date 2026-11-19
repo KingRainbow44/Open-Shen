@@ -10,13 +10,17 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, FailStatus, Identity, InProcessBus, Incarnation, QueueGroup,
-    Region, Scope, Sender, ServerId, ServiceKind,
+    Region, Request, Scope, Sender, ServerId, ServiceKind,
 };
 use tokio::task::JoinSet;
 
 use super::service::MailService;
 use crate::config::MultiConfig;
 use crate::proto::MailboxBin;
+
+const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
+const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
+const ADMIN_OR_MULTI: &[ServiceKind] = &[ServiceKind::Admin, ServiceKind::Multi];
 
 /// What the fake dbgate holds and how it misbehaves next.
 #[derive(Debug)]
@@ -152,6 +156,9 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let state = Arc::clone(&db);
     tasks.spawn(async move {
         while let Some(request) = load.next().await {
+            let Some(request) = admitted(request, MULTI).await else {
+                continue;
+            };
             let asked = &request.message;
             let blobs = state
                 .lock()
@@ -179,6 +186,9 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let state = Arc::clone(&db);
     tasks.spawn(async move {
         while let Some(request) = save.next().await {
+            let Some(request) = admitted(request, MULTI).await else {
+                continue;
+            };
             let blob = request.message.blob.clone().unwrap_or_default();
             let reply = save_row(&mut state.lock().unwrap(), blob);
             match reply {
@@ -191,6 +201,9 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let state = Arc::clone(&db);
     tasks.spawn(async move {
         while let Some(request) = delete.next().await {
+            let Some(request) = admitted(request, MULTI).await else {
+                continue;
+            };
             let asked = &request.message;
             let removed = state
                 .lock()
@@ -208,6 +221,9 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let state = Arc::clone(&db);
     tasks.spawn(async move {
         while let Some(request) = append.next().await {
+            let Some(request) = admitted(request, MULTI_OR_GAME).await else {
+                continue;
+            };
             let asked = &request.message;
             let reply = append_op(&mut state.lock().unwrap(), asked.uid, asked.request_id);
             if let Some(reply) = reply {
@@ -218,6 +234,9 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
 
     tasks.spawn(async move {
         while let Some(request) = find.next().await {
+            let Some(request) = admitted(request, ADMIN_OR_MULTI).await else {
+                continue;
+            };
             let Some(find_player_req::By::Uid(uid)) = request.message.by else {
                 request
                     .fail(FailStatus::BadRequest, "uid only")
@@ -240,6 +259,23 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
             request.reply(&reply).await.unwrap();
         }
     });
+}
+
+/// dbgate refuses a caller kind outside the subject's list with `BadRequest`; so does the fake.
+async fn admitted<Q, R: Message>(
+    request: Request<Q, R>,
+    callers: &[ServiceKind],
+) -> Option<Request<Q, R>> {
+    if callers.contains(&request.sender.kind) {
+        return Some(request);
+    }
+
+    let refusal = format!("{:?} may not call this subject", request.sender.kind);
+    request
+        .fail(FailStatus::BadRequest, &refusal)
+        .await
+        .unwrap();
+    None
 }
 
 /// `None` answers the save with a failure.
