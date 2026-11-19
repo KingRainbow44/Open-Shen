@@ -19,9 +19,9 @@ use open_shen_transport::catalogue::{dbgate, multi};
 use open_shen_transport::proto::{
     AppendOfflineOpReq, AppendResult, OfflineOp, SendMail as SendMailOp, SendMailReq, offline_op,
 };
-use open_shen_transport::{Broker, BrokerError, Context};
+use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use super::request_part;
 use crate::config::{FirstLoginMail, MailSection, MailTextSection};
@@ -29,8 +29,10 @@ use crate::runtime::{RuntimeEnv, defer};
 use crate::save::SaveVersions;
 use crate::save::offline::{OfflineOpKind, deliver_offline_ops};
 
-const APPEND_TRIES: u32 = 3;
+/// With pauses doubling from 1 s to 30 s, about a minute and a half of dbgate outage.
+const APPEND_TRIES: u32 = 8;
 const APPEND_PAUSE: Duration = Duration::from_secs(1);
+const APPEND_PAUSE_CAP: Duration = Duration::from_secs(30);
 
 /// What multi made of a relayed `SendMail` op.
 #[derive(Debug, PartialEq, Eq)]
@@ -136,7 +138,7 @@ fn queue(world: &mut World, to: Uid, op: OfflineOp, request_id: Option<u64>) {
     });
 }
 
-/// Retries a timeout under one request id, which dbgate answers `DUPLICATE` once stored.
+/// Retries a failed call under one request id, which dbgate answers `DUPLICATE` once stored.
 async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
     let request = AppendOfflineOpReq {
         uid: to.0,
@@ -148,11 +150,14 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
     let route = env.broker.route(&dbgate::OFFLINE_OP_APPEND);
     let context = Context::for_player(to);
     let mut tries = 1;
+    let mut pause = APPEND_PAUSE;
     let failure = loop {
         match env.broker.request(&route, &request, &context).await {
-            Err(BrokerError::Timeout { .. }) if tries < APPEND_TRIES => {
+            Err(error) if retryable(&error) && tries < APPEND_TRIES => {
+                debug!("append of a mail to {to} failed, try {tries}: {error}");
                 tries += 1;
-                tokio::time::sleep(APPEND_PAUSE).await;
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(APPEND_PAUSE_CAP);
             }
             Err(error) => break error.to_string(),
             Ok(rsp) if rsp.retcode != Retcode::SUCC.0 => {
@@ -172,6 +177,17 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
     let items = mail.map(|mail| mail.items.as_slice()).unwrap_or_default();
     let title = mail.map(title).unwrap_or_default();
     error!("mail {title:?} to {to} lost with its items {items:?}: {failure}");
+}
+
+/// A dbgate restarting or a database error, which a later try may get past.
+fn retryable(error: &BrokerError) -> bool {
+    match error {
+        BrokerError::Timeout { .. } | BrokerError::NoResponders { .. } => true,
+        BrokerError::Remote { status, .. } => {
+            matches!(status, FailStatus::Unavailable | FailStatus::Internal)
+        }
+        _ => false,
+    }
 }
 
 /// Sends a queued `SendMail` op to the recipient's multi partition as that op's seq.
@@ -477,6 +493,32 @@ mod tests {
         assert_eq!((body.items.len(), body.expire_days), (2, 7));
         assert_eq!(title(&body), "Welcome");
         multi.no_send().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_append_dbgate_fails_is_sent_again_under_the_same_request_id() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        push(
+            &harness,
+            SendMail {
+                to: Uid(UID),
+                mail: outgoing(&[(104_001, 1)]),
+            },
+        )
+        .await;
+
+        let first = harness.dbgate.next_append().await;
+        let request_id = first.message.request_id;
+        first
+            .fail(FailStatus::Unavailable, "restarting")
+            .await
+            .unwrap();
+        let second = harness.dbgate.next_append().await;
+        assert_eq!(second.message.request_id, request_id);
+        second.fail(FailStatus::Internal, "pool").await.unwrap();
+        let third = harness.dbgate.next_append().await;
+        assert_eq!(third.message.request_id, request_id);
         harness.shutdown().await;
     }
 
