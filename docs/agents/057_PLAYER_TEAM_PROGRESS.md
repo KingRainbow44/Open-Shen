@@ -141,7 +141,8 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid);
 pub fn check_setup(world: &World, player: Entity, team: TeamId, avatars: &[Guid],
     current: Option<Guid>) -> Result<SetupPlan, Retcode>;
 pub fn set_team(world: &mut World, plan: SetupPlan);
-pub fn rename(world: &mut World, player: Entity, team: TeamId, name: &str) -> Result<(), Retcode>;
+pub fn rename(world: &mut World, player: Entity, team: TeamId, name: &str)
+    -> Result<String, Retcode>;
 pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode>;
 pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(), Retcode>;
 ```
@@ -159,7 +160,10 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   `write_active` runs, so 041's `sync_scene_team` places the avatars. Sends
   `AvatarTeamUpdateNotify { avatar_team_map, temp_avatar_guid_list }`. 032 sends the response
   last.
-- `rename`: up to `name_max_chars` chars, no control chars (`TEAM_NAME_ILLEGAL`).
+- `rename` (official `onChangeTeamNameReq`): the team must exist (`CAN_NOT_FIND_TEAM`); the
+  trimmed name is checked by official `checkStrUtf8Len`: empty is `FAIL`, a control char or a
+  4-byte char `NICKNAME_UTF8_ERROR`, past `name_max_chars` `NICKNAME_TOO_LONG`. It answers the
+  trimmed name and sends no notify. `TEAM_NAME_ILLEGAL` comes only from the word filter, not built.
 - Deleting the selected backup team is `FAIL`.
 - `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is `FAIL`.
   `del_backup` of an id that is not a backup team is `FAIL`.
@@ -493,9 +497,9 @@ message SceneProgressCompBin {
   map<uint32, ScenePointsBin> scenes = 1;  repeated uint32 map_areas = 2;
   repeated MapMarkBin marks = 3;
 }
-message ScenePointsBin { bool unlocked = 1; repeated uint32 points = 2; repeated uint32 locked = 3;
-  repeated uint32 hidden = 4; repeated uint32 unhidden = 5; repeated uint32 areas = 6;
-  repeated uint32 forces = 7; }
+message ScenePointsBin { repeated uint32 points = 1; repeated uint32 locked_points = 2;
+  repeated uint32 areas = 3; bool unlocked = 4; repeated uint32 hidden = 5;
+  repeated uint32 unhidden = 6; repeated uint32 forces = 7; }
 message MapMarkBin { uint32 scene_id = 1; string name = 2; float x = 3; float y = 4; float z = 5;
   uint32 kind = 6; uint32 monster_id = 7; uint32 from = 8; uint32 quest_id = 9; }
 message DungeonRecordsCompBin {
@@ -792,3 +796,31 @@ None.
     quit point and `ChangeAvatarReq.is_move`.
   - In co-op, set up and choose rewrite `ActiveTeam` like solo; official leaves the scene team
     alone and switches only inside the on-field share.
+- [11-19-2026] (05:33:45) Review fixes on the M4 build, all against official 3.4 unless marked:
+  - `SceneTransToPointReq` into another scene needs a world or room scene (official
+    `jumpToScene`); point 0 there is its born spot, a dungeon is `FAIL`.
+  - A waypoint out of reach answers `DISTANCE_LONG` (520), not world-scene's `POINT_TOO_FAR`.
+  - `GetScenePointRsp.belong_uid` names the owner of the list: with 0 the 7.2 client draws no
+    waypoint or statue (AstaPS, from live 7.2 sessions; 3.4 leaves it unset).
+  - `AvatarTeamAllDataNotify.cur_avatar_team_id` carries the current team (3.4 has no such
+    field; AstaPS sets it on 7.2).
+  - `choose_team` passes over preset guids the pack hides, as `write_active` does.
+  - `ChangeAvatarReq` needs the avatar on the field (official `isMyAvatarInSceneTeam`), so a
+    co-op player switches only inside their share.
+  - Built `ChangeTeamNameReq`, `rename` and `TeamPresetBin.name` (field 2), with
+    `TeamRules.name_max_chars` from `CONST_VALUE_TEAMNAME_MAX_LENGTH` (16 in 7.2). Correction to
+    the entry above: the constant is in the 7.2 const values.
+  - `ScenePointsBin` is numbered `points` 1, `locked_points` 2, `areas` 3, as built; the
+    Persistence section now gives the unbuilt fields 4 to 7.
+  - `LastAvatarChange` stays unsaved: official saves it (`PlayerAvatarCompBin`), but a relog
+    outlasts the one-second cooldown.
+
+  Not built:
+  - Statues of The Seven: `TOWER` points refuse `UnlockTransPointReq` as official, and nothing
+    else unlocks them yet (official: quests and `GadgetInteractComp::interact`), so the seam
+    teleport check covers ordinary waypoints only.
+  - In co-op, set up and choose still rewrite `ActiveTeam`; official stores the team and leaves
+    the scene team alone while in MP mode. Nothing sets the world to MP mode yet, and the resync
+    when co-op ends is undecided, so it waits for the co-op team.
+  - `PointUnlocked` has no consumer, so the quest contents `QUEST_CONTENT_UNLOCK_TRANS_POINT` and
+    `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT` never advance (player-quest).

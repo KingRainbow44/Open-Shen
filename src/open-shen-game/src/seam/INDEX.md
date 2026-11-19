@@ -100,13 +100,15 @@ and info hooks, and the moderation callout.
     before that), alone in your world, open the Paimon menu and wait one in-game hour's worth of
     seconds; the clock in the time menu has not moved.
 - `scene.rs`: The `UnlockTransPointReq` handler (official `onUnlockTransPointReq`: own world only,
-  player-core's `check_client_unlock`, world-scene's reach, then `unlock_point` and
-  `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot, the world owner's
-  unlocks, `begin_transfer` with `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq`
-  (without open hours), the `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and
-  `GetMapAreaReq` from player-core's `map_areas`.
+  player-core's `check_client_unlock`, world-scene's reach answered as `DISTANCE_LONG`, then
+  `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
+  another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
+  `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
+  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
+  player-core's `map_areas`.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
-    teleport to it from the map; the loading screen clears on the waypoint.
+    teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
+    only: nothing unlocks a Statue of The Seven yet.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
     locked and nothing moves.
   - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
