@@ -548,8 +548,9 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
 - **Block delete.** Refused unless the uid is held offline: dbgate first sends
   `R.node.player.hold { uid, hold_ms: 30000 }` (028), which succeeds only for a uid with no
   online, save-wait or pending entry and leaves it held. `ANOTHER_LOGIN` answers
-  `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable, or silent for 1 s
-  (the hold waits on the player's lane, agent), is `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)` removes the listed blocks of that uid
+  `DeleteBlocksRsp { retcode: ANOTHER_LOGIN, deleted: 0 }`; node unreachable, or silent for
+  `[broker] request_timeout_ms` capped at 1 s (the hold waits on the player's lane, agent), is
+  `FailStatus::Unavailable`. Then `delete_blocks(uid, ids)` removes the listed blocks of that uid
   and returns the count; ids it does not hold count 0, so a retry is harmless. Only the admin
   import calls it (035), for the blocks the database holds and the export does not, so an import
   replaces the whole player.
@@ -678,6 +679,8 @@ pub struct DbgateConfig {
     pub delete_grace_secs: u64,       // 604800, 7 days, as sdk's (023)
     #[serde(skip)]
     pub heartbeat_interval: Duration, // [broker] heartbeat_interval_ms, 0 refused, as sdk's
+    #[serde(skip)]
+    pub node_hold_timeout: Duration,  // [broker] request_timeout_ms, at most 1 s
 }
 
 pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError>;
@@ -972,3 +975,8 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   60 s after its `player.load`; the dbgate presence in-game check reads node's
   `open_shen_node_servers` gauge, since the admin CLI is M6. Tests seen failing first:
   `block_delete_gives_up_on_a_slow_node_before_the_caller_times_out` and the login page tests.
+- [11-18-2026] (20:05:39) Second review fixes: the block delete's node hold waits
+  `[broker] request_timeout_ms` capped at 1 s (`node_hold_timeout`), never longer than the
+  region's own timeout; the unfinished login test now checks the prune itself. Tests seen failing
+  first: `the_node_hold_timeout_is_the_broker_request_timeout_up_to_a_second` and
+  `a_login_left_unfinished_is_forgotten_once_another_starts_later` (without the prune).
