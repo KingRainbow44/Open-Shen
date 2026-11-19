@@ -955,7 +955,14 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `GetServerTimeByDate` | `(year, month, day)` | Unix seconds of local midnight, as `u32` | seconds, 0 for a date that does not exist |
 | `GetServerTimeByWeek` | `()` | local weekday, Monday 1 to Sunday 7 | 1 to 7 |
 | `GetGmtOffset` | `()` | the region offset in seconds, as `u32` | seconds |
-| `GetPlayerItemNum` | `(uid, item_id)` | player-core `item::count` | count, -1 for a player not in this world |
+| `GetPlayerItemNum` | `(uid, item_id)` | player-core `item::count` | count, -1 for a player not in this world or an id in no item table |
+| `ShowCommonPlayerTips` | `(notify_type, {text_map_id, ...})` | `CommonPlayerTipsNotify` to the owner | 0, -1 with no owner |
+| `NotifyAllPlayerPerformOperation` | `(entity_id, operate_type, index, pos, rot)` | `PerformOperationNotify` to the scene | 0, -1 |
+| `SetPlayerInteractOption` | `(option)` | `LuaSetOptionNotify { option_type: PLAYER_INPUT, lua_set_param }` to the scene | 0 |
+| `SetEnvironmentEffectState` | `(type, effect_alias, {float, ...}, {int, ...})` | `LuaEnvironmentEffectNotify` to the scene | 0 |
+| `IsPlayerTransmittable` | `(uid)` | the player is in the frame's scene and world-scene `is_entering` is false | true, false |
+| `GetSceneTimeSeconds` | `()` | the scene's `PausableClock` / 1000, as `u32` (0 without one) | seconds |
+| `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
 
 - Camera looks read the table as official: `look_configid` first, then `look_pos`; both
   failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
@@ -964,7 +971,12 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   otherwise); the template variant needs `is_broadcast`. Every other key is optional with
   official's defaults (`is_recover_keep_current` true, the rest zero), each read on its own
   (agent: official reads them in one call whose failure it ignores). A `keep_rot_type` or
-  `follow_type` outside its enum is -1.
+  `follow_type` outside its enum is -1. The `KeepRotType` Lua global holds official's
+  `KEEP_ROT_X` (0) and `KEEP_ROT_XY` (1), which 84 pack calls pass.
+- The 7.2 `BeginCameraSceneLookNotify` maps only `other_params`, `keep_rot_type`, `entity_id` and
+  `duration`; `look_pos`, `is_force`, `follow_pos` and the flags are dropped on the 7.2 wire
+  until 009 recovers them, so only a look by `look_configid` reaches the 7.2 client with a
+  target. The template notify likewise lacks `look_pos` and `follow_pos`.
 - Recipients: `is_broadcast` sends to the scene, else the notify player, resolved when the
   notify goes out.
 - `delay` (whole seconds) above 0 schedules the send on the scene's game clock instead (official
@@ -973,12 +985,16 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   timer clears it when it fires.
 - The region offset is player-core's `DailyRules::utc_offset_minutes` (official
   `TimeUtils::gmtoff`); a world without the resource reads 0.
-- `GetPlayerItemNum` has no decompiled body; this follows the plan's "direct read, `NoPlayer`
-  when the player is not in this world" and counts what `item::count` holds, currencies
-  included.
-- Not built: `LockForce` and `UnlockForce` (no decompiled body, and official's force state is
-  unknown), `AssignPlayerShowTemplateReminder` and `RevokePlayerShowTemplateReminder` (not in
-  the re-sweep's list; 7.2's `ShowTemplateReminderNotify` has no `is_revoke`).
+- `GetPlayerItemNum` is official's: -1 when `findOnlinePlayer` fails (`NoPlayer`), -1 when
+  `ItemExcelConfigMgr::findItemConfig` has no row (`NoItem`: the material, weapon, reliquary
+  and furniture tables), else what `item::count` holds, currencies included.
+- `NotifyAllPlayerPerformOperation` refuses an `operate_type` other than `OPERATE_TYPE_EFFECT`
+  and a `pos` or `rot` without all three axes, as official.
+- Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
+  waits on 057's force record), `AssignPlayerShowTemplateReminder` and
+  `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
+  `ShowTemplateReminderNotify` has no `is_revoke`), and the other catalogue-M2 names listed
+  under Unbuilt names.
 - Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
   tutorial with no uids goes to the owner and with uids to each one in the scene; a template
   reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
@@ -986,8 +1002,13 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   delayed look goes out only after its delay and a second one while it waits is -1;
   `GetSceneOwnerUid`, `GetGameHour` and `GetGameTimePassed` read the owner and the clock;
   `GetServerTimeByDate` of a real and an impossible date; `GetServerTimeByWeek` on a known
-  Monday and Sunday; `GetPlayerItemNum` of a held item and of an absent player. In-game: a
-  camera look, the common tips and a sound (`crates/open-shen-script/INDEX.md`).
+  Monday and Sunday; `GetPlayerItemNum` of an unheld item, an absent player and an id in no
+  table; `KeepRotType` members reach the notify; the player tips go to the owner; a perform
+  operation of a bad type or a short vector is -1; the option and effect notifies reach the
+  scene; a player is transmittable in the scene until a transfer starts; `GetSceneTimeSeconds`
+  and `GetTimeOffsetSec` read the scene clock and the reset hour.
+  In-game: camera looks, the common tips, a sound, the rain effect and the interact option
+  (`crates/open-shen-script/INDEX.md`).
 
 ### Staging
 
@@ -1039,7 +1060,14 @@ catalogue's `Milestone` column matches this table. Built since and left out: `St
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
-| `LockForce`, `UnlockForce` | a decompiled official body: the 3.4 source has none, and what official keeps of a scene force is unknown | M2 |
+| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes | M2 |
+| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`), which resources does not load | M2 |
+| `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
+| `IsPlayerAllAvatarDie` | 042 life state across the player's team (official `PlayerAvatarComp::isAllAvatarDead`) | M2 |
+| `UpdatePlayerValidPos` | a 039 write of the player's last valid location and the current avatar's (official `Scene::isPosValid`, `setPlayerLastValidLocation`, `Avatar::setLastValidPos`) | M2 |
+| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType`) | M2 |
+| `GetPlayerVehicleType` | player vehicles (official `PlayerVehicleComp::getCurVehicleType`), which nothing builds before `CreateVehicle` | M2 |
+| `SwitchSceneEnvAnimal` | 049's env animal refresh switch (official `SceneEnvAnimalComp::setIsEnableRefreshEnvAnimal`, `clearEnvAnimals`) | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
@@ -1212,7 +1240,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] The other buildable catalogue-M2 names: `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `ScenePlaySound`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset`,
-  `GetPlayerItemNum`.
+  `GetPlayerItemNum`, `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
+  `GetSceneTimeSeconds`, `GetTimeOffsetSec`, and the `KeepRotType` global.
+- [ ] Once 009 maps the 7.2 `BeginCameraSceneLookNotify` `look_pos`, `is_force`, `follow_pos`
+  and flag fields (and the template notify's `look_pos` and `follow_pos`), run the look by
+  position check in `crates/open-shen-script/INDEX.md`.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
   `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
   list stays `Kill`, which leaves an HP-less gadget with no death.
@@ -1374,3 +1407,21 @@ unless a binding crate is named; they exercise 046 and 048 too):
   without its `look_pos` until the protocol maps the rest. `LockForce`, `UnlockForce` and the
   per-player template reminders stay unbuilt (Unbuilt names). Tasks housekeeping: the duplicate
   region line dropped, `EndAllTimeAxis` split off and ticked, the recovered-name lines merged.
+- [11-19-2026] (04:05:00) Review fixes on the M2 re-sweep names. `GetPlayerItemNum` follows
+  official's decompiled body (`script_lib.cpp`): -1 also for an id in no item table (new
+  `ScriptError::NoItem`). New `KeepRotType` Lua global (`KEEP_ROT_X` 0, `KEEP_ROT_XY` 1, as
+  official `script_lib_base`), without which 84 pack calls failed in Lua before the binding.
+  Bound from official `script_lib.cpp`: `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
+  `GetSceneTimeSeconds`, `GetTimeOffsetSec`; the other catalogue-M2 names the sweep missed went
+  into Unbuilt names, and the `LockForce` row now names official's body and the 057 force record
+  it waits on. The look by position in-game check waits on 009 mapping the 7.2 camera look
+  fields; a `look_configid` check is added. Tests:
+  `get_player_item_num_is_minus_one_for_an_absent_player_or_an_item_in_no_table`,
+  `keep_rot_type_is_a_global_with_officials_two_members`,
+  `common_player_tips_go_to_the_owner_with_their_text_map_ids`,
+  `a_perform_operation_needs_the_effect_type_and_full_vectors`,
+  `an_interact_option_and_an_environment_effect_go_to_the_whole_scene`,
+  `a_player_in_the_scene_is_transmittable_until_a_transfer_starts`,
+  `scene_time_is_the_scene_clock_in_seconds_and_the_offset_is_the_reset_hour`, each seen failing
+  first (a wrong value, a Lua error or a `todo!()` stub).

@@ -22,11 +22,20 @@ unbound name.
   `ENVS_REGISTRY` with a pushed `CallFrame`.
 - `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
   `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
-  (to the owner), `ShowClientGuide`, `ShowClientTutorial`, `ShowTemplateReminder`,
-  `ScenePlaySound` and the two camera looks, a delayed look waiting as `PendingCameraLook` on
-  the scene.
+  and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
+  `ShowTemplateReminder`, `ScenePlaySound`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
+  look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
-    axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back.
+    axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back. Waits
+    on the 7.2 `BeginCameraSceneLookNotify` `look_pos` and `is_force` fields, which the protocol
+    does not map yet (009).
+  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
+    `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
+  - [ ] **In-game:** fight monster 22001 of group 133212022 (scene 3, near x -3694, z -1763);
+    as its `RainState` variable changes, the heavy rain effect around it changes with it.
+  - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the
+    player input its script disabled comes back.
   - [ ] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548);
     the horn sound `LevelHornSound001` plays at x 1868, z -1548.
   - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
@@ -66,10 +75,11 @@ unbound name.
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
-  `GetPlayerItemNum` (player-core's `item::count`).
+  `GetPlayerItemNum` (player-core's `item::count`, -1 for an id in no item table),
+  `IsPlayerTransmittable` (in the scene and not entering).
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
-  offset from player-core's `DailyRules`).
+  offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource`, `CallStack`,
   `current_frame` over 046's `CurrentCall`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
