@@ -187,6 +187,8 @@ mod tests {
         let action = ConfigAction {
             kind: ActionKind::KillSelf,
             type_name: ConfigTypeName("KillSelf".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
             params: ActionParams::KillSelf(params),
         };
         let payload = AbilityData::default();

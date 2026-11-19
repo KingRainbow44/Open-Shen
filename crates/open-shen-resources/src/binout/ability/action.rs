@@ -8,6 +8,7 @@ use serde_json::Value;
 use tracing::debug;
 
 use crate::binout::ability::dynamic::DynamicFloat;
+use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate};
 
 /// Interned `$type`, kept for logs and for kinds the enums do not name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -133,6 +134,9 @@ impl ActionKind {
 pub struct ConfigAction {
     pub kind: ActionKind,
     pub type_name: ConfigTypeName,
+    /// Official never reads it: an invoke runs on its head target.
+    pub target: ActionTarget,
+    pub predicates: Vec<ConfigPredicate>,
     pub params: ActionParams,
 }
 
@@ -547,17 +551,61 @@ fn typed<T: serde::de::DeserializeOwned>(object: &Value) -> Option<T> {
 /// One variant per mixin kind the server runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MixinKind {
+    AvatarCombat,
+    AvatarSteerByCamera,
     CostStamina,
+    Debug,
+    ElementShield,
+    EliteShield,
+    GlobalMainShield,
+    GlobalSubShield,
+    LimitHpDebtsByTag,
+    ReviveElemEnergy,
+    ShieldBar,
+    SwitchHealToHpDebts,
     Other,
 }
 
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
+    pub const SERVER: [Self; 12] = [
+        Self::AvatarCombat,
+        Self::AvatarSteerByCamera,
+        Self::CostStamina,
+        Self::Debug,
+        Self::ElementShield,
+        Self::EliteShield,
+        Self::GlobalMainShield,
+        Self::GlobalSubShield,
+        Self::LimitHpDebtsByTag,
+        Self::ReviveElemEnergy,
+        Self::ShieldBar,
+        Self::SwitchHealToHpDebts,
+    ];
+
     pub fn from_type(name: &str) -> Self {
-        match name {
-            "CostStaminaMixin" => Self::CostStamina,
-            _ => Self::Other,
+        Self::SERVER
+            .into_iter()
+            .find(|kind| kind.type_name() == name)
+            .unwrap_or(Self::Other)
+    }
+
+    pub const fn type_name(self) -> &'static str {
+        match self {
+            Self::AvatarCombat => "AvatarCombatMixin",
+            Self::AvatarSteerByCamera => "AvatarSteerByCameraMixin",
+            Self::CostStamina => "CostStaminaMixin",
+            Self::Debug => "DebugMixin",
+            Self::ElementShield => "ElementShieldMixin",
+            Self::EliteShield => "EliteShieldMixin",
+            Self::GlobalMainShield => "GlobalMainShieldMixin",
+            Self::GlobalSubShield => "GlobalSubShieldMixin",
+            Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
+            Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
+            Self::ShieldBar => "ShieldBarMixin",
+            Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
+            Self::Other => "Other",
         }
     }
 }
@@ -566,6 +614,7 @@ impl MixinKind {
 pub struct ConfigMixin {
     pub kind: MixinKind,
     pub type_name: ConfigTypeName,
+    pub predicates: Vec<ConfigPredicate>,
     pub params: MixinParams,
 }
 
@@ -575,6 +624,12 @@ pub enum MixinParams {
     None,
     Invalid,
     CostStamina(CostStaminaParams),
+    ReviveElemEnergy(ReviveElemEnergyParams),
+    /// `EliteShieldMixin` and `GlobalMainShieldMixin`.
+    Shield(Box<ShieldParams>),
+    Steer(SteerParams),
+    LimitHpDebts(LimitHpDebtsParams),
+    SwitchHeal(SwitchHealParams),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -584,12 +639,74 @@ pub struct CostStaminaParams {
     pub cost_stamina_ratio: DynamicFloat,
 }
 
+/// `period` and `type` are not read: official adds once per client invoke.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReviveElemEnergyParams {
+    pub base_energy: DynamicFloat,
+    pub ratio: DynamicFloat,
+}
+
+impl Default for ReviveElemEnergyParams {
+    fn default() -> Self {
+        Self {
+            base_energy: DynamicFloat::default(),
+            ratio: DynamicFloat::Const(1.0),
+        }
+    }
+}
+
+/// The shield's start value: `shieldHPRatio` of a max HP, plus `shieldHP`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShieldParams {
+    #[serde(rename = "shieldHP")]
+    pub shield_hp: DynamicFloat,
+    #[serde(rename = "shieldHPRatio")]
+    pub shield_hp_ratio: DynamicFloat,
+    pub infinite_shield: bool,
+    pub cost_shield_ratio_name: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SteerParams {
+    pub can_revive_stamina: bool,
+}
+
+/// 7.2 obfuscates both keys, so a 7.2 config reads `None` and an empty list.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LimitHpDebtsParams {
+    pub max_hp_debt_ratio: Option<DynamicFloat>,
+    pub hp_debt_tags: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct SwitchHealParams {
+    pub ratio: DynamicFloat,
+}
+
 impl MixinParams {
     pub fn parse(kind: MixinKind, object: &Value) -> Self {
-        match kind {
-            MixinKind::CostStamina => typed(object).map_or(Self::Invalid, Self::CostStamina),
-            MixinKind::Other => Self::None,
-        }
+        let parsed = match kind {
+            MixinKind::CostStamina => typed(object).map(Self::CostStamina),
+            MixinKind::ReviveElemEnergy => typed(object).map(Self::ReviveElemEnergy),
+            MixinKind::EliteShield | MixinKind::GlobalMainShield => {
+                typed(object).map(|params| Self::Shield(Box::new(params)))
+            }
+            MixinKind::AvatarSteerByCamera => typed(object).map(Self::Steer),
+            MixinKind::LimitHpDebtsByTag => typed(object).map(Self::LimitHpDebts),
+            MixinKind::SwitchHealToHpDebts => typed(object).map(Self::SwitchHeal),
+            MixinKind::AvatarCombat
+            | MixinKind::Debug
+            | MixinKind::ElementShield
+            | MixinKind::GlobalSubShield
+            | MixinKind::ShieldBar
+            | MixinKind::Other => return Self::None,
+        };
+        parsed.unwrap_or(Self::Invalid)
     }
 }
 
@@ -635,10 +752,10 @@ mod tests {
             assert_eq!(ActionKind::from_type(kind.type_name()), kind);
         }
         assert_eq!(ActionKind::SERVER.len() + 1, ActionKind::COUNT);
-        assert_eq!(
-            MixinKind::from_type("CostStaminaMixin"),
-            MixinKind::CostStamina
-        );
+        for kind in MixinKind::SERVER {
+            assert_eq!(MixinKind::from_type(kind.type_name()), kind);
+        }
+        assert_eq!(MixinKind::SERVER.len() + 1, MixinKind::COUNT);
     }
 
     #[test]
@@ -920,6 +1037,85 @@ mod tests {
 
         assert_eq!(keyed, expected(DynamicFloat::Key(key_hash("CDTime"))));
         assert_eq!(official, expected(DynamicFloat::Const(10.0)));
+    }
+
+    #[test]
+    fn the_s1_mixins_read_their_params() {
+        let parse = |json: &str| {
+            let object = object(json);
+            let kind = MixinKind::from_type(object["$type"].as_str().unwrap());
+            MixinParams::parse(kind, &object)
+        };
+
+        let revive = parse(
+            r#"{ "$type": "ReviveElemEnergyMixin", "baseEnergy": 1.0,
+                                "period": 10.0, "ratio": "Barbara_Ratio" }"#,
+        );
+        let expected = ReviveElemEnergyParams {
+            base_energy: DynamicFloat::Const(1.0),
+            ratio: DynamicFloat::Key(key_hash("Barbara_Ratio")),
+        };
+        assert_eq!(revive, MixinParams::ReviveElemEnergy(expected));
+        let bare = parse(r#"{ "$type": "ReviveElemEnergyMixin" }"#);
+        assert_eq!(
+            bare,
+            MixinParams::ReviveElemEnergy(ReviveElemEnergyParams::default())
+        );
+        let shield = parse(
+            r#"{ "$type": "EliteShieldMixin", "costShieldRatioName": "Cost", "shieldAngle": 360.0,
+                 "shieldHP": "Shield_HP_Delta", "shieldHPRatio": 0.5, "infiniteShield": true }"#,
+        );
+        let expected = ShieldParams {
+            shield_hp: DynamicFloat::Key(key_hash("Shield_HP_Delta")),
+            shield_hp_ratio: DynamicFloat::Const(0.5),
+            infinite_shield: true,
+            cost_shield_ratio_name: "Cost".to_owned(),
+        };
+        assert_eq!(shield, MixinParams::Shield(Box::new(expected)));
+        let main = parse(r#"{ "$type": "GlobalMainShieldMixin", "shieldOwner": "X" }"#);
+        assert_eq!(main, MixinParams::Shield(Box::default()));
+        let steer = parse(r#"{ "$type": "AvatarSteerByCameraMixin", "canReviveStamina": true }"#);
+        assert_eq!(
+            steer,
+            MixinParams::Steer(SteerParams {
+                can_revive_stamina: true
+            })
+        );
+        let limit = parse(
+            r#"{ "$type": "LimitHpDebtsByTagMixin", "GLMIOJMEJMA": ["Mark"],
+                 "LEKFLPFPKLC": "Max_Ratio" }"#,
+        );
+        assert_eq!(
+            limit,
+            MixinParams::LimitHpDebts(LimitHpDebtsParams::default())
+        );
+        let named = parse(
+            r#"{ "$type": "LimitHpDebtsByTagMixin", "hpDebtTags": ["Mark"], "maxHpDebtRatio": 0.5 }"#,
+        );
+        let expected = LimitHpDebtsParams {
+            max_hp_debt_ratio: Some(DynamicFloat::Const(0.5)),
+            hp_debt_tags: vec!["Mark".to_owned()],
+        };
+        assert_eq!(named, MixinParams::LimitHpDebts(expected));
+        let switch = parse(
+            r#"{ "$type": "SwitchHealToHPDebtsMixin", "CNJHPKGJDFF": 2.0,
+                                "ratio": "Final" }"#,
+        );
+        let expected = SwitchHealParams {
+            ratio: DynamicFloat::Key(key_hash("Final")),
+        };
+        assert_eq!(switch, MixinParams::SwitchHeal(expected));
+        for name in [
+            "AvatarCombatMixin",
+            "DebugMixin",
+            "ElementShieldMixin",
+            "ShieldBarMixin",
+        ] {
+            assert_eq!(
+                parse(&format!(r#"{{ "$type": "{name}" }}"#)),
+                MixinParams::None
+            );
+        }
     }
 
     #[test]

@@ -194,6 +194,8 @@ mod tests {
         ConfigAction {
             kind: ActionKind::GenerateElemBall,
             type_name: ConfigTypeName("GenerateElemBall".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
             params: ActionParams::ElemBall(params),
         }
     }

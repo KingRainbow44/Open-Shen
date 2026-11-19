@@ -21,20 +21,26 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
   `ConfigModifier`s (state, `Actor_HpThresholdRatio`, `duration`, `properties` and
-  `isLimitedProperties`), `abilitySpecials` defaults and invoke `Sites`, `AbilityState`,
-  `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing); `AbilityProps`
-  from `AbilityPropExcelConfigData` when the pack has it.
+  `isLimitedProperties`, `ModifierElement`), `abilitySpecials` defaults and invoke `Sites`,
+  `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID`
+  packing); `AbilityProps` from `AbilityPropExcelConfigData` and `FeatureTagGroups` when the
+  pack has them.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
-  for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params
-  (`ElemBallParams` with `DropElemBallType` for `GenerateElemBall`).
+  for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
+  `predicates`, and their typed params (`ElemBallParams` with `DropElemBallType` for
+  `GenerateElemBall`, the Stage 1 shield, energy, steer and HP debt mixin params).
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`; a `%` string is the key after it, a numeric string a
   constant, as official `createNodeFromStr`.
 - `binout/ability/non_action.rs`: `NON_ACTION_TYPES`, plan 045's 7.2 predicate and config family
   names without a `By` prefix, which `site.rs` never numbers.
-- `binout/ability/site.rs`: `Site`, `Sites` and the numbering of every action and mixin by local
-  id: official 3.4 list orders, every 3.4 action-holding member (absent or empty ones keep their
-  config id), 7.2's `onBeingHealed`, key order for types and fields 3.4 lacks.
+- `binout/ability/predicate.rs`: `ConfigPredicate` with `PredicateKind` and `PredicateParams`
+  (the 16 Stage 1 `By*` predicates, nested ones parsed), `ActionTarget`, `RelationalOperator`,
+  `RelationType` and `HasShieldType`.
+- `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
+  the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
+  action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
+  order for types and fields 3.4 lacks.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
   (`CombatProperty`) and its `move` type (`ConfigMove`).
@@ -82,6 +88,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
+- `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
+  `featureTagGroupID` with the zero padding dropped.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and

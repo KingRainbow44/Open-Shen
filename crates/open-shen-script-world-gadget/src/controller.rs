@@ -263,6 +263,8 @@ mod tests {
         let action = ConfigAction {
             kind: ActionKind::ExecuteGadgetLua,
             type_name: ConfigTypeName("ExecuteGadgetLua".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
             params: ActionParams::GadgetLua(GadgetLuaParams {
                 param1: 5,
                 param2: 6,

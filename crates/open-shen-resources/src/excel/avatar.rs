@@ -31,6 +31,9 @@ pub struct AvatarRow {
     pub combat_config_hash: PathHash,
     /// Stamina points regained per second; every 7.2 row says 25.
     pub stamina_recover_speed: f32,
+    /// A `FeatureTagGroupExcelConfigData` group; 0 is none.
+    #[serde(rename = "featureTagGroupID")]
+    pub feature_tag_group_id: u32,
 }
 
 /// `QUALITY_ORANGE` and `QUALITY_ORANGE_SP` are five-star.
