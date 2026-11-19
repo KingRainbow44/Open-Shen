@@ -45,11 +45,16 @@ pub(crate) fn emit_version(
         .first_packets
         .iter()
         .filter_map(|name| schema.by_name.get(&format!("{}.{name}", schema.package)))
-        .filter_map(|id| numbering.cmd_ids.get(id))
-        .map(|cmd_id| format!("{RT}::CmdId({cmd_id})"))
+        .filter_map(|id| {
+            let cmd_id = numbering.cmd_ids.get(id)?;
+            let kind = variant(schema, *id);
+            Some(format!(
+                "({base}::MessageKind::{kind}, {RT}::CmdId({cmd_id}))"
+            ))
+        })
         .collect();
     w.line(format!(
-        "pub const FIRST_PACKETS: &[{RT}::CmdId] = &[{}];",
+        "pub const FIRST_PACKETS: &[({base}::MessageKind, {RT}::CmdId)] = &[{}];",
         first.join(", ")
     ));
     w.line("static ENTITY_DROPS: ::core::sync::atomic::AtomicU64 = ::core::sync::atomic::AtomicU64::new(0);");

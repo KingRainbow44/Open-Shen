@@ -98,7 +98,7 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     }
     each(
         &mut w,
-        &format!("fn first_packets(self) -> &'static [{RT}::CmdId]"),
+        &format!("fn first_packets(self) -> &'static [({base}::MessageKind, {RT}::CmdId)]"),
         &|v| format!("{}::FIRST_PACKETS", crate_of(v)),
     );
     w.open(format!(
@@ -110,7 +110,7 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     w.open("let table = TABLE.get_or_init(|| {");
     w.line(format!("let mut table: ::std::vec::Vec<({RT}::CmdId, ::std::vec::Vec<Version>)> = ::std::vec::Vec::new();"));
     w.open("for &version in Self::ALL {");
-    w.open("for &first in version.first_packets() {");
+    w.open("for &(_, first) in version.first_packets() {");
     w.open("match table.binary_search_by_key(&first, |entry| entry.0) {");
     w.line("Ok(index) => table[index].1.push(version),");
     w.line("Err(index) => table.insert(index, (first, ::std::vec![version])),");
@@ -182,11 +182,9 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
             "pub fn load_schema(self, dir: &::std::path::Path) -> ::core::result::Result<{runtime}::LoadReport, {runtime}::LoadError>"
         ),
         &|v| {
-            let first: Vec<String> = v.first_packets.iter().map(|name| literal(name)).collect();
             format!(
-                "{runtime}::load_version_schema(&{base}::DESCRIPTORS, {base}::SHARED_FILES, &{runtime}::CompiledVersion {{ name: {0}::NAME, set: &{0}::DESCRIPTORS, first_packets: &[{1}] }}, dir).map(|outcome| {{ {0}::install_schema(outcome.schema); outcome.report }})",
-                crate_of(v),
-                first.join(", ")
+                "{runtime}::load_version_schema(&{base}::DESCRIPTORS, {base}::SHARED_FILES, &{runtime}::CompiledVersion {{ name: {0}::NAME, set: &{0}::DESCRIPTORS, first_packets: &{0}::FIRST_PACKETS.iter().map(|&(kind, cmd_id)| (kind.to_u16(), cmd_id.0)).collect::<::std::vec::Vec<_>>() }}, dir).map(|outcome| {{ {0}::install_schema(outcome.schema); outcome.report }})",
+                crate_of(v)
             )
         },
     );

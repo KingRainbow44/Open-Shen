@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use open_shen_protobuf::CmdId;
+use open_shen_protobuf::reflect::DescriptorSet;
 use open_shen_protobuf_compiler::DiagnosticKind;
 use open_shen_protobuf_compiler::runtime::{CompiledVersion, LoadError, load_version_schema};
 use open_shen_protobuf_fixtures::game::{EnterSceneDoneRsp, OnlyInV99Req, PingReq, PingRsp};
@@ -50,20 +51,20 @@ fn edited_copy(version: &str, name: &str, edit: impl FnOnce(String) -> String) -
     dir
 }
 
-/// What the facade's `load_schema` passes for `version`.
-fn compiled(version: Version) -> CompiledVersion<'static> {
-    match version {
-        Version::V98 => CompiledVersion {
-            name: "v98",
-            set: &open_shen_protobuf_fixtures_v98::DESCRIPTORS,
-            first_packets: &["PingReq"],
-        },
-        Version::V99 => CompiledVersion {
-            name: "v99",
-            set: &open_shen_protobuf_fixtures_v99::DESCRIPTORS,
-            first_packets: &["PingReq", "OnlyInV99Req"],
-        },
-    }
+/// The compiled set and first packets the facade's `load_schema` passes for `version`.
+fn compiled(version: Version) -> (&'static DescriptorSet, Vec<(u16, u16)>) {
+    let (set, first) = match version {
+        Version::V98 => (
+            &open_shen_protobuf_fixtures_v98::DESCRIPTORS,
+            open_shen_protobuf_fixtures_v98::FIRST_PACKETS,
+        ),
+        Version::V99 => (
+            &open_shen_protobuf_fixtures_v99::DESCRIPTORS,
+            open_shen_protobuf_fixtures_v99::FIRST_PACKETS,
+        ),
+    };
+    let first = first.iter().map(|&(kind, id)| (kind.to_u16(), id.0));
+    (set, first.collect())
 }
 
 fn message_index(kind: MessageKind) -> u32 {
@@ -86,14 +87,15 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
     let _turn = turn();
     for version in [Version::V98, Version::V99] {
         let name = version.name();
-        let outcome = load_version_schema(
-            &DESCRIPTORS,
-            SHARED_FILES,
-            &compiled(version),
-            &proto_dir(name),
-        )
-        .expect("the fixture version loads");
-        assert_eq!(outcome.schema.set, *compiled(version).set, "{name}");
+        let (set, first_packets) = compiled(version);
+        let compiled = CompiledVersion {
+            name,
+            set,
+            first_packets: &first_packets,
+        };
+        let outcome = load_version_schema(&DESCRIPTORS, SHARED_FILES, &compiled, &proto_dir(name))
+            .expect("the fixture version loads");
+        assert_eq!(outcome.schema.set, *set, "{name}");
         let mut cmd_ids: Vec<(u32, u16)> = MessageKind::ALL
             .iter()
             .filter_map(|&kind| Some((message_index(kind), version.cmd_id(kind)?.0)))
@@ -101,13 +103,13 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
         cmd_ids.sort_unstable();
         assert_eq!(outcome.schema.cmd_ids, cmd_ids, "{name}");
     }
-    let v98 = load_version_schema(
-        &DESCRIPTORS,
-        SHARED_FILES,
-        &compiled(Version::V98),
-        &proto_dir("v98"),
-    )
-    .unwrap();
+    let (set, first_packets) = compiled(Version::V98);
+    let v98 = CompiledVersion {
+        name: "v98",
+        set,
+        first_packets: &first_packets,
+    };
+    let v98 = load_version_schema(&DESCRIPTORS, SHARED_FILES, &v98, &proto_dir("v98")).unwrap();
     let kinds: Vec<DiagnosticKind> = v98.report.warnings.iter().map(|w| w.kind).collect();
     assert_eq!(
         kinds,
@@ -170,13 +172,40 @@ fn runtime_loader_refuses_a_schema_that_leaves_a_first_packet_without_a_cmd_id()
     let _turn = turn();
     let dir = edited_copy("v99", "no-first-packet", |text| {
         text.replace("  option (open_shen.cmd_id) = 101;\n", "")
+            .replace("(open_shen.cmd_id) = 102;", "(open_shen.cmd_id) = 101;")
+            .replace("uint32 seq = 4;", "uint32 seq = 20;")
     });
     let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
-        panic!("a schema without PingReq's cmd id loads");
+        panic!("a schema giving PingReq's cmd id to PingRsp loads");
     };
     let kinds: Vec<DiagnosticKind> = errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [DiagnosticKind::Manifest], "{errors:?}");
-    assert_eq!(encode(Version::V99, ping()).0, CmdId(101));
+    assert_eq!(
+        encode(Version::V99, ping()),
+        (CmdId(101), vec![0x20, 0x96, 0x01])
+    );
+}
+
+#[test]
+fn installed_partial_directory_leaves_omitted_first_packets_on_their_compiled_cmd_ids() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "partial", |text| {
+        let header_end = text.find("enum EnterType").expect("fixture has it");
+        let start = text
+            .find("message EnterSceneDoneRsp")
+            .expect("fixture has it");
+        let end = start + text[start..].find("}\n").expect("message closes") + 2;
+        format!("{}{}", &text[..header_end], &text[start..end])
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    assert_eq!(
+        encode(Version::V99, ping()),
+        (CmdId(101), vec![0x20, 0x96, 0x01])
+    );
+    assert_eq!(
+        Version::V99.kind(CmdId(106)),
+        Some(MessageKind::OnlyInV99Req)
+    );
 }
 
 #[test]

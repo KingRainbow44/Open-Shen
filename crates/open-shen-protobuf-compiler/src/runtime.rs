@@ -51,8 +51,8 @@ pub struct CompiledVersion<'a> {
     pub name: &'a str,
     /// The version crate's `DESCRIPTORS`, parallel to base.
     pub set: &'a DescriptorSet,
-    /// Base message names from the manifest; each must get a cmd id, as in the build.
-    pub first_packets: &'a [&'a str],
+    /// The version crate's `FIRST_PACKETS` as (base `command` number, compiled cmd id).
+    pub first_packets: &'a [(u16, u16)],
 }
 
 /// Pairs `version_dir` with `base` by the build's rules; `shared_files` is base's `SHARED_FILES`.
@@ -127,22 +127,33 @@ fn load(
     ))
 }
 
-/// A first packet the load gives no cmd id could never select the version.
+/// A first packet with no cmd id once installed could never select the version.
 fn check_first_packets(
     base: &DescriptorSet,
     compiled: &CompiledVersion<'_>,
     pairing: &Pairing,
     diags: &mut Diagnostics,
 ) {
-    for &name in compiled.first_packets {
+    let taken = |cmd_id: u16| {
+        pairing.numbering.cmd_ids.values().any(|&id| id == cmd_id)
+            || pairing
+                .version_only_commands
+                .iter()
+                .any(|&(_, id)| id == cmd_id)
+    };
+    for &(command, cmd_id) in compiled.first_packets {
         let index = base
             .messages
             .iter()
-            .position(|message| message.name == name);
-        if !index.is_some_and(|index| pairing.numbering.cmd_ids.contains_key(&MessageId(index))) {
-            let text = format!("{}: first packet {name} has no cmd id", compiled.name);
-            diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
+            .position(|message| message.command == Some(command))
+            .expect("first packets are base commands");
+        // Left without an id, it keeps the compiled one unless the load gave that away.
+        if pairing.numbering.cmd_ids.contains_key(&MessageId(index)) || !taken(cmd_id) {
+            continue;
         }
+        let name = &base.messages[index].name;
+        let text = format!("{}: first packet {name} has no cmd id", compiled.name);
+        diags.error(DiagnosticKind::Manifest, "protocol.toml", text);
     }
 }
 
