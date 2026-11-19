@@ -77,7 +77,7 @@ pub(crate) const MORA_DROP: GadgetId = GadgetId(70590011);
 pub(crate) const ORE: ItemId = ItemId(101003);
 pub(crate) const ORE_DROP: GadgetId = GadgetId(70560002);
 /// `autoEnterBag` through the overlay, like the Anemo Sigil.
-pub(crate) const SIGIL: ItemId = ItemId(221001);
+pub(crate) const SIGIL: ItemId = ItemId(305);
 /// `MATERIAL_FAKE_ABSORBATE` and `autoEnterBag`: bag, plus a fake trifle.
 pub(crate) const FAKE: ItemId = ItemId(145);
 pub(crate) const FAKE_DROP: GadgetId = GadgetId(70590029);
