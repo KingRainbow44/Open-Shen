@@ -221,7 +221,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, one flat period until the gather save types are recovered) | 048 |
 | `[game.world.interact_log]` | `interval_ms = 60000`, `limit = 1`, `min_count = 1` (048's `InteractLogLimit`, no official values in 3.4) | 048 |
 | `[game.combat]` | `check_hit_sender = false`, `max_hit_damage` unset, `recompute_damage = false`, `abyss_kill_limbo_monster = true` | 043, 042 |
-| `[game.ability]` | `max_instanced_modifier_id = 2000` (official `modifier_id_error_num` without a config; 4294967295 lifts it) | 044 |
+| `[game.ability]` | `max_instanced_modifier_id` unset | 044 |
 | `[game.groups]` | 046's `GroupLoadConfig`: `unload_delay_ms = 10000`, `max_unloads_per_pass = 50`, `pass_every_ms = 1000`, `half_remote_level = "VISION_LEVEL_NORMAL"` (stands in for `VISION_LEVEL_HALF_REMOTE`, read by 040's `VisionLevel::from_name` names); 049's `SpawnTableMode` once defined | 046, 049 |
 | `[game.audit]` | `url` unset (audit off), `timeout_ms = 5000`, `language = ""`, `nickname_monthly_limit = 5`, `signature_monthly_limit = 5`, `auto_pass_hours = 72` | 054, 032 |
 | `[game.daily]` | `utc_offset_minutes = 0` | 054 |
@@ -1120,3 +1120,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-18-2026] (21:08:21) `load_pack` with the 7.2.0 pack fits the all-in-one's world ready wait
   again (`WORLD_READY_TIMEOUT` unchanged): 046's mesh fill and parallel group loads plus 019's
   parallel compile; `group_scripts` is unchanged. In-game check on `src/lib.rs` in the index.
+- [11-19-2026] (01:42:12) From 044: `[game.ability] max_instanced_modifier_id` now defaults to 2000
+  (official `modifier_id_error_num`, `4294967295` lifts it); the `[game.ability]` row of the
+  config table above is stale.

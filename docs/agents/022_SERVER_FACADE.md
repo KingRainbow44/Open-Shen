@@ -210,7 +210,7 @@ check_hit_sender = false
 recompute_damage = false
 abyss_kill_limbo_monster = true
 [game.ability]                # 044
-max_instanced_modifier_id = 2000   # official modifier_id_error_num; 4294967295 lifts it
+# max_instanced_modifier_id = 2000   unset: no bound
 [game.groups]                 # 046 GroupLoadConfig, 049 SpawnTableMode
 [game.audit]                  # 054, executed by 032
 # url = "https://moderation.example/audit"   unset: audit off
@@ -1374,3 +1374,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `Cargo.toml` has a logic or script feature, and making world-group, world-gadget and script
   optional needs `#[cfg]` gates in the game's preset and pack load. `add` carries
   `#[allow(clippy::should_implement_trait)]`, the plan's name.
+- [11-19-2026] (01:42:12) From 044: `[game.ability] max_instanced_modifier_id` now defaults to 2000
+  (official `modifier_id_error_num`, `4294967295` lifts it); the `[game.ability]` line of the
+  TOML sample above is stale.
