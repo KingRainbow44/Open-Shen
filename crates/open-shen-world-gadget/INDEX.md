@@ -50,6 +50,8 @@ pipeline.
   - [ ] **In-game:** spawn a butterfly (gadget 70590006; no 7.2 group places one) and catch it;
     it vanishes and item 100072 is in the bag.
   - [ ] **In-game:** spawn a butterfly, walk more than 40 m away and wait 7 s; it disappears.
+  - [ ] **In-game:** spawn a butterfly and stay between 5 m and 40 m from it for 61 s; it flies
+    off (gather escape) without a death.
   - [ ] **In-game:** spawn a butterfly and step within 4 m of it; it flies off and is gone
     within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`.
