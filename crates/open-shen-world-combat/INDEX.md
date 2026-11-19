@@ -55,7 +55,8 @@ elemental energy and in-scene stamina.
   - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
     not move and the server log warns of hits over the limit.
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
-  `change_hp` with the official limbo rules, `heal`, `set_hp_ratio`, the HP reason notify.
+  `change_hp` with the official limbo rules and `Avatar::onDie` die types, `heal`, `set_hp_ratio`,
+  the HP reason notify.
   - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
@@ -63,7 +64,7 @@ elemental energy and in-scene stamina.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
-  of the player's last avatar death), `KillHooks` and `murderer` (official
+  of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
   `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.

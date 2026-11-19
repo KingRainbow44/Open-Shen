@@ -10,7 +10,7 @@ use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
 use open_shen_world_scene::ids::InScene;
 
 use crate::energy::zero_energy;
-use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
+use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, forced_die_type};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 
@@ -94,16 +94,24 @@ pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
 }
 
-/// Official `getDieInfoFromAttacker`: a monster is itself, a gadget its owner, anyone else none.
-pub(crate) fn murderer(world: &World, attacker: Entity) -> Option<Entity> {
+/// Official `getDieInfoFromAttacker`: a monster kills as itself, a gadget as its owner, if any.
+pub(crate) fn attacker_die_info(
+    world: &World,
+    attacker: Entity,
+) -> (PlayerDieType, Option<Entity>) {
     match world.get::<EntityKind>(attacker).map(|kind| kind.0) {
-        Some(EntityCategory::Monster) => Some(attacker),
-        Some(EntityCategory::Gadget) => {
-            let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
-            owner(world, attacker)
-        }
-        _ => None,
+        Some(EntityCategory::Monster) => (PlayerDieType::KillByMonster, Some(attacker)),
+        Some(EntityCategory::Gadget) => match gadget_owner(world, attacker) {
+            Some(owner) => (PlayerDieType::KillByMonster, Some(owner)),
+            None => (PlayerDieType::KillByGear, None),
+        },
+        _ => (PlayerDieType::None, None),
     }
+}
+
+fn gadget_owner(world: &World, gadget: Entity) -> Option<Entity> {
+    let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
+    owner(world, gadget)
 }
 
 /// HP to zero under `reason`, as official `subCurHpToZero`; limbo and godmode still apply.
@@ -164,10 +172,11 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         };
         emit(world, died);
         if let Some((player, _)) = owner_of(world, entity) {
-            let last = LastDeath {
-                die_type,
-                murderer: change.source.and_then(|source| murderer(world, source)),
-            };
+            let murderer = change
+                .source
+                .filter(|_| forced_die_type(change.reason).is_none())
+                .and_then(|source| attacker_die_info(world, source).1);
+            let last = LastDeath { die_type, murderer };
             world.entity_mut(player).insert(last);
         }
         zero_energy(world, entity);
@@ -518,6 +527,44 @@ mod tests {
             murderer: None,
         };
         assert_eq!(by_unowned, expected);
+    }
+
+    #[test]
+    fn any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(props());
+        let unowned = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
+
+        let by_monster = killed_by(&mut scene, 1, HpReason::SubAbility, monster);
+        let by_gadget = killed_by(&mut scene, 2, HpReason::SubAbility, unowned);
+
+        let expected = LastDeath {
+            die_type: PlayerDieType::KillByMonster,
+            murderer: Some(monster),
+        };
+        assert_eq!(by_monster, expected);
+        let expected = LastDeath {
+            die_type: PlayerDieType::KillByGear,
+            murderer: None,
+        };
+        assert_eq!(by_gadget, expected);
+    }
+
+    #[test]
+    fn a_fall_drown_abyss_or_gm_death_names_no_murderer() {
+        for (index, reason) in (1..).zip([
+            HpReason::SubFall,
+            HpReason::SubDrawn,
+            HpReason::SubAbyss,
+            HpReason::SubGm,
+        ]) {
+            let mut scene = Scene::new();
+            let monster = scene.monster(props());
+
+            let last = killed_by(&mut scene, index, reason, monster);
+
+            assert_eq!(last.murderer, None, "{reason:?}");
+        }
     }
 
     #[test]

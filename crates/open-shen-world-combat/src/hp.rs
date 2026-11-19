@@ -12,7 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::config::CombatConfig;
 use crate::events::{AvatarHpChanged, HpRatioChanged};
 use crate::guard::{GmInvincible, HpGuards};
-use crate::kill::{murderer, on_killed};
+use crate::kill::{attacker_die_info, on_killed};
 use crate::life::{DieInfo, Life, is_alive, set_life_state};
 use crate::props::FightProps;
 use crate::props::formula::{hp_ratio, normalise_hp};
@@ -159,35 +159,49 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
     HpOutcome::Killed { real_delta }
 }
 
-/// Official `changeCurHp`: an avatar's unset die type, or a monster's drown or abyss, by reason.
+/// Official `changeCurHp`, then `Avatar::onDie` for an avatar.
 fn die_type(world: &World, entity: Entity, change: &HpChange) -> PlayerDieType {
-    let kind = world.get::<EntityKind>(entity).map(|kind| kind.0);
-    let from_reason = match kind {
-        Some(EntityCategory::Avatar) => change.die_type == PlayerDieType::None,
-        Some(EntityCategory::Monster) => {
-            matches!(change.reason, HpReason::SubDrawn | HpReason::SubAbyss)
-        }
-        _ => false,
-    };
-    if !from_reason {
+    match world.get::<EntityKind>(entity).map(|kind| kind.0) {
+        Some(EntityCategory::Avatar) => avatar_die_type(world, change),
+        Some(EntityCategory::Monster) => match change.reason {
+            HpReason::SubDrawn => PlayerDieType::Drawn,
+            HpReason::SubAbyss => PlayerDieType::Abyss,
+            _ => change.die_type,
+        },
+        _ => change.die_type,
+    }
+}
+
+fn avatar_die_type(world: &World, change: &HpChange) -> PlayerDieType {
+    if let Some(forced) = forced_die_type(change.reason) {
+        return forced;
+    }
+
+    let by_attacker = change.source.map_or(PlayerDieType::None, |source| {
+        attacker_die_info(world, source).0
+    });
+    if by_attacker != PlayerDieType::None {
+        return by_attacker;
+    }
+    if change.die_type != PlayerDieType::None {
         return change.die_type;
     }
 
-    let owned_gadget = || {
-        change
-            .source
-            .and_then(|source| murderer(world, source))
-            .is_some()
-    };
     match change.reason {
         HpReason::SubMonster => PlayerDieType::KillByMonster,
-        HpReason::SubGear if owned_gadget() => PlayerDieType::KillByMonster,
         HpReason::SubGear => PlayerDieType::KillByGear,
-        HpReason::SubFall => PlayerDieType::Fall,
-        HpReason::SubDrawn => PlayerDieType::Drawn,
-        HpReason::SubAbyss => PlayerDieType::Abyss,
-        HpReason::SubGm => PlayerDieType::Gm,
         _ => PlayerDieType::None,
+    }
+}
+
+/// Official `Avatar::onDie` forces these over any preset or attacker, and names no murderer.
+pub(crate) const fn forced_die_type(reason: HpReason) -> Option<PlayerDieType> {
+    match reason {
+        HpReason::SubFall => Some(PlayerDieType::Fall),
+        HpReason::SubDrawn => Some(PlayerDieType::Drawn),
+        HpReason::SubAbyss => Some(PlayerDieType::Abyss),
+        HpReason::SubGm => Some(PlayerDieType::Gm),
+        _ => None,
     }
 }
 
@@ -573,6 +587,20 @@ mod tests {
             let life = scene.world.get::<Life>(avatar).unwrap();
             assert_eq!(life.die_type, expected, "{reason:?}");
         }
+    }
+
+    #[test]
+    fn a_fall_drown_abyss_or_gm_death_overrides_a_preset_die_type() {
+        let mut scene = Scene::new();
+        let (avatar, monster) = creature(&mut scene);
+        let mut change = HpChange::new(-5000.0, HpReason::SubDrawn);
+        change.source = Some(monster);
+        change.die_type = PlayerDieType::KillByGear;
+
+        change_hp(&mut scene.world, avatar, change);
+
+        let life = scene.world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.die_type, PlayerDieType::Drawn);
     }
 
     #[test]
