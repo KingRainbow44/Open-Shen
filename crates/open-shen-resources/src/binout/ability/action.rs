@@ -216,12 +216,14 @@ pub struct HpDebtsParams {
     pub hp_debt_tag: String,
 }
 
-/// 7.2 obfuscates `banDrop`, so it is not read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+/// 7.2 obfuscates `banDrop`; its `hideEntity` and `doOffStage` are not in 3.4 and not read.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
     pub kill_self_type: KillSelfType,
+    /// 7.2 only, meaning unrecovered; read as the gadget or monster ids it may kill.
+    pub config_id_array: Vec<u32>,
 }
 
 /// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
@@ -415,11 +417,27 @@ mod tests {
         let expected = KillSelfParams {
             duration: 1.5,
             kill_self_type: KillSelfType::Disappear,
+            ..KillSelfParams::default()
         };
         assert_eq!(params, ActionParams::KillSelf(expected));
         assert_eq!(KillSelfType::Disappear.code(), 2);
         let plain = ActionParams::parse(ActionKind::KillSelf, &object("{}"));
         assert_eq!(plain, ActionParams::KillSelf(KillSelfParams::default()));
+    }
+
+    #[test]
+    fn kill_self_reads_its_config_id_array() {
+        let params = ActionParams::parse(
+            ActionKind::KillSelf,
+            &object(
+                r#"{ "$type": "KillSelf", "configIdArray": [80001024, 70290001],
+                     "hideEntity": true, "doOffStage": true }"#,
+            ),
+        );
+        let ActionParams::KillSelf(params) = params else {
+            panic!("{params:?}");
+        };
+        assert_eq!(params.config_id_array, [80001024, 70290001]);
     }
 
     #[test]
