@@ -881,3 +881,28 @@ None.
   - Unit tests per the Tests list for each piece built; the rest of the list waits with its code.
     In-game checks: the `invoke.rs`, `team.rs` (first item) and `sync.rs` items above, plus one
     each for normal attacks, skills and gadget or monster ability sync.
+- [11-19-2026] (03:10:00) M3 first slice built on `feat/world-ability-runtime`: the resources
+  area and the `open-shen-world-ability` crate as designed above, registered first among the
+  stock plugins, with `[game.ability]` preset as `AbilityConfig`. Where official 3.4
+  (hk4e-sources) disagrees with this plan, official was built:
+  - `onAbilityInvocationsNotify` drops a notify of more than 49 entries whole, not the entries
+    past 50.
+  - An entry is dispatched when `is_ignore_auth` is set or `canHandleAbilityInvoke` passes (team,
+    mp level and scene entities, weather, the sender's own entities, its authority); forwarding
+    runs for every entry first, either way.
+  - `AbilityInvocationFixedNotify` is dispatched, then forwarded as an `AbilityInvocationsNotify`.
+  - Modifier id 0 is refused. Official also refuses ids above `modifier_id_error_num` (2000
+    without a config); `max_instanced_modifier_id` stays unset by default, as the plan said.
+  - In `ModifierChange`, `head.target_id` names the parent ability's owner and the modifier is
+    stored on the entry's entity; a missing parent instance falls back to `parent_ability_name`.
+  - `SpecialFloatArgument` sets the instance's argument while `is_on`, not an override key.
+  - Init finish caps at 50 invokes, 500 for the team entity, each invoke resolving its own entity;
+    combine at 50 entities of 50 invokes; `ClientAbilityChangeNotify` only for avatars and the
+    team entity. Each forwards the notify once to the entity's other viewers.
+  - Deviations: grants carry `Origin::Granted` without their source, a client-added instance is
+    never an embryo, `PoseParameters` keeps the value pairs only, and the boss cap of 200 waits
+    for 049's monster kinds.
+  - Left for later: 042 and 043 call sites (`HpGuards`, `ElementAura`, props, buff modifiers,
+    `kill`), meta rows 9, 11, 19, 20 and 21, 045's executor, 056 and 057 grants, the monster and
+    gadget `init_creature_abilities` callers, pose parameter replay, ability groups, modifier
+    expiry and the level entity lists.
