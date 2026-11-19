@@ -75,7 +75,7 @@ pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
     plan
 }
 
-/// Official `addMonsterTide`; official deletes a finished tide, so only a live index is refused.
+/// Official `addMonsterTide`; official deletes a finished tide once its last monster is gone.
 pub fn start_tide(
     world: &mut World,
     group: Entity,
@@ -91,7 +91,7 @@ pub fn start_tide(
     if tides
         .0
         .get(&index)
-        .is_some_and(|tide| tide.state != TideState::Finished)
+        .is_some_and(|tide| tide.state != TideState::Finished || !tide.alive.is_empty())
     {
         return Err(GroupError::TideExists(group, index));
     }
@@ -350,6 +350,26 @@ function action_died(context, evt) Record(context, "died " .. evt.param1) end
 
         assert!(matches!(again, Err(GroupError::TideExists(_, 1))));
         assert!(matches!(paused, Err(GroupError::TideExists(_, 1))));
+        let tide = &world.get::<MonsterTides>(group).unwrap().0[&1];
+        assert_eq!(tide.configs, [ConfigId(1)]);
+    }
+
+    #[test]
+    fn a_finished_tide_index_with_monsters_alive_cannot_start_again() {
+        let (mut harness, group) = tide_group();
+        let world = &mut harness.world;
+        start_tide(world, group, 1, vec![ConfigId(1)], 3, 1, 1).unwrap();
+        world
+            .get_mut::<MonsterTides>(group)
+            .unwrap()
+            .0
+            .get_mut(&1)
+            .unwrap()
+            .state = TideState::Finished;
+
+        let again = start_tide(world, group, 1, vec![ConfigId(2)], 3, 1, 1);
+
+        assert!(matches!(again, Err(GroupError::TideExists(_, 1))));
         let tide = &world.get::<MonsterTides>(group).unwrap().0[&1];
         assert_eq!(tide.configs, [ConfigId(1)]);
     }
