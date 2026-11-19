@@ -167,7 +167,8 @@ impl DailyTaskTables {
 
     /// Official `findGroupReviseLevel`, the same band walk as `score_level`; 0 below the first.
     pub fn group_revise_level(&self, level: u32) -> u32 {
-        self.score_level(level).map_or(0, |row| row.group_revise_level)
+        self.score_level(level)
+            .map_or(0, |row| row.group_revise_level)
     }
 
     pub fn city(&self, city: u32) -> Option<&CityTaskOpenRow> {
