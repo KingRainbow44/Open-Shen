@@ -9,6 +9,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward,
 };
@@ -75,6 +76,14 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         pay(world, token);
     }
 
+    if plan.kind == InteractKind::OpenChest
+        && auto_picked(world, player, plan.gadget, &items, reason)
+    {
+        grant(world, player, &items, reason);
+        interact::apply(world, plan);
+        return Ok(());
+    }
+
     // Official chest, gather, env animal and trifle comps add the items before the die event.
     let bag = bag_items(&kept);
     if !bag.is_empty() {
@@ -94,6 +103,20 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     interact::apply(world, plan);
 
     Ok(())
+}
+
+/// Official `is_auto_pick_`: the whole roll skips `dropItems` when the strict check passes.
+fn auto_picked(
+    world: &mut World,
+    player: Entity,
+    gadget: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> bool {
+    let auto_pick = world
+        .get::<Chest>(gadget)
+        .is_some_and(|chest| chest.auto_pick);
+    auto_pick && check_grant(world, player, items, reason).is_ok()
 }
 
 /// A chest roll splits and lands as official `dropItems`; any other reward goes to the bag.
@@ -227,6 +250,7 @@ mod tests {
         ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table, WeaponTables,
     };
     use open_shen_types::{DropId, FightProp, ItemType};
+    use open_shen_world_gadget::chest::ChestKind;
     use open_shen_world_gadget::interact::ItemLimit;
 
     use super::*;
@@ -571,6 +595,43 @@ mod tests {
             bag_items(&kept),
             [line(SIGIL, 1), line(UNKNOWN_BAG_ITEM, 1)]
         );
+    }
+
+    fn chest(world: &mut World, auto_pick: bool) -> Entity {
+        let chest = Chest {
+            drop: None,
+            drop_tag: None,
+            level: 1,
+            kind: ChestKind::Common,
+            auto_pick,
+        };
+        world.spawn(chest).id()
+    }
+
+    #[test]
+    fn an_auto_pick_chest_takes_the_whole_roll_when_the_bag_takes_it() {
+        let (mut world, player) = world_at(1);
+        let reason = ActionReason::new(ActionReasonType::OPEN_CHEST);
+        let gadget = chest(&mut world, true);
+        let fits = [line(ORE, 3), line(SIGIL, 1)];
+        assert!(auto_picked(&mut world, player, gadget, &fits, reason));
+
+        let plain = chest(&mut world, false);
+        assert!(!auto_picked(&mut world, player, plain, &fits, reason));
+    }
+
+    #[test]
+    fn an_auto_pick_chest_drops_its_roll_when_the_bag_refuses_any_of_it() {
+        let (mut world, player) = world_at(1);
+        let reason = ActionReason::new(ActionReasonType::OPEN_CHEST);
+        let gadget = chest(&mut world, true);
+        for refused in [line(ONE_PER_STACK, 2), line(PARTICLE, 1)] {
+            let roll = [line(ORE, 1), refused];
+            assert!(
+                !auto_picked(&mut world, player, gadget, &roll, reason),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]
