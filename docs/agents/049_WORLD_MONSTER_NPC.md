@@ -945,3 +945,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   script kill through HP records a one-off dead at the kill and the deferred pipeline passes
   `DeathKind::Removed` for a refilled slot, as the gadget path; the HP change percent is worded as
   near official with the exact form a task. New tests seen failing first; no new in-game checks.
+- [11-19-2026] (12:05:30) 042 knock-on on `fix/world-combat-small-gaps`: `alert.rs` fills
+  world-combat's `StaminaHooks::in_monster_alert` with `player_in_alert` (a monster in the
+  player's scene has one of its avatars in `MonsterAlert`), and `gadget.rs` fills
+  `KillHooks::gadget_type` for 043's `SubEnvir`. Test
+  `a_player_is_in_alert_while_a_monster_of_its_scene_is_alert_to_its_avatar`.

@@ -1237,3 +1237,7 @@ None.
   `addModifierOnIndex` (a holder with no `ServerBuffs`, not an avatar, is left alone). Tests
   `an_added_server_buff_modifier_records_the_buff_as_added`,
   `a_server_buff_modifier_that_fails_to_apply_leaves_the_buff_pending`.
+- [11-19-2026] (12:05:30) 043 knock-on on `fix/world-combat-small-gaps`: `props.rs` keeps
+  `Actor_FallingDamageRatio`, a prop with no fight prop, in its piles (official `Sum`, default 0)
+  and writes its value to world-combat's `FallingDamageRatio` on every add and remove, which fall
+  damage reads. Test `a_falling_damage_ratio_property_lands_on_its_entity`.

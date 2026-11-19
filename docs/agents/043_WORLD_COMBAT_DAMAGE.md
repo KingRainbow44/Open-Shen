@@ -283,8 +283,9 @@ to `PendingHits`. `apply_pending_hits` skips a defender an earlier hit killed, e
 `CreatureDamaged { target, attacker, attacker_uid, amount, element }`, and for an avatar defender
 also `AvatarBeaten { uid, scene, avatar, attacker }`, then calls `change_hp(defender, HpChange {
 delta: -damage, reason, source: attacker, .. })` per hit in arrival order. `reason` follows
-`getAttackerChangeHpReason`: `SubAvatar` for an avatar or a player-owned gadget, `SubMonster` for
-a monster, else `SubGear`; a dead attacker's comes from its die record. A killing hit reaches
+`getAttackerChangeHpReason`: `SubAvatar` for an avatar, `SubMonster` for a monster, `SubEnvir` for
+a `Lightning` gadget, any other gadget its owner's (an avatar's or a monster's), else `SubGear`; a
+dead attacker's comes from its die record. A killing hit reaches
 `on_killed` through `change_hp` (042), as every other HP loss does.
 
 Grasscutter's `Scene.handleAttack` applies `result.getDamage()` to the defender with no check of
@@ -312,9 +313,10 @@ pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
-/// world-gadget fills `gadget_owner` from `Gadget::owner`, which this crate can't read.
+/// world-gadget fills both from `Gadget`, which this crate can't read.
 #[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>> }
+pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
+    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>> }   // official `EntityType` code
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
@@ -1058,3 +1060,21 @@ None.
   (`fix/m3-followups`): world-ability's `meta.rs` calls it with the change's `server_buff_uid`
   once the modifier applied, so a buff's copy stops being pending. The rest of the "Still not
   built" list above stands.
+- [11-19-2026] (11:44:10) Design on `fix/world-combat-small-gaps`, from official 3.4:
+  - `attacker_reason` follows `getAttackerChangeHpReason` whole: an avatar is `SubAvatar`, a
+    monster `SubMonster`, a gadget of type 39 (`Lightning`) `SubEnvir`, any other gadget takes its
+    owner's kind (avatar `SubAvatar`, monster `SubMonster`), and the rest `SubGear`. A
+    player-owned gadget with no owner is `SubGear`, since official reads only `getOwner`.
+    `KillHooks` gains `gadget_type`, which world-gadget fills with `GadgetType::code`. Tests
+    `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`.
+  - Fall damage is scaled by `max(0, 1 + Actor_FallingDamageRatio)`, as official
+    `Avatar::setMotionState`. The prop is a `Sum` pile with default 0 (official
+    `defineActorProperty`); world-ability keeps it in its piles beside the fight prop ones and
+    writes its value to world-combat's new `FallingDamageRatio` component, as it writes
+    `HpGuards.hp_threshold_ratio`. Tests `a_falling_damage_ratio_scales_the_hurt`,
+    `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp`, and world-ability's
+    `a_falling_damage_ratio_property_lands_on_its_entity`. In-game check on `fall.rs`.
+- [11-19-2026] (12:05:30) Built as designed above on `fix/world-combat-small-gaps`; the tests were
+  seen failing first. A `Lightning` gadget's hits and late hits now count as `SubEnvir`, and a
+  gadget owned by a monster as `SubMonster`. The `fall.rs` in-game check uses Shikanoin Heizou's
+  burst, one of the 7.2 modifiers that set the prop to -1. Not run in-game.

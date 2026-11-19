@@ -483,7 +483,8 @@ lists hold; everything else recovers after the wait; the dash flag (official `se
 (official `procStaminaStep`: the `CLIMB_COST_STAMINA_FORMULA` over the slope angle, or
 `SWIM_COST_STAMINA`), and motion changes through an `ENTITY_MOVE` handler after 039's (official
 `Avatar::setMotionState`: climb jump, swim dash, crouch roll, dash start, the walk-to-swim
-bonus). No hate list exists yet, so the out-of-alert slot of each pair is used. Ability-driven
+bonus). The in-alert slot of each pair is used while a monster in the player's scene is alert to
+one of its avatars (`StaminaHooks`, filled by 049), else the out-of-alert one. Ability-driven
 changes (`ReviveStamina`, `DeductStamina`, `CostStaminaMixin`) call `change_stamina` from 045.
 
 ### Initial props (`props/init.rs`)
@@ -942,3 +943,16 @@ None.
   check can run.
 - [11-19-2026] (10:30:00) Review fix on `feat/game-godmode`: step 4's revive note no longer calls
   a 0 seq official for every revive; official's ability revive carries its context and the seq.
+- [11-19-2026] (11:44:10) Design for the stamina alert slot on `fix/world-combat-small-gaps`:
+  official picks slot 0 of `CONST_VALUE_DASH_COST_STAMINA` (the 200 ms timer) and
+  `CONST_VALUE_DASH_BS_COST_STAMINA` (`DASH_BEFORE_SHAKE`) while
+  `PlayerAvatarComp::getMonsterAlertCount` is not 0, else slot 1. A new `StaminaHooks` resource
+  holds `in_monster_alert`, which world-gadget fills: a monster in the player's scene has one of
+  the player's avatars in its `MonsterAlert`. Unset, a player is never in alert. `motion_cost`
+  takes the answer. The 7.2 pairs are equal, so nothing changes in game and no in-game check is
+  added. Official's player set is filled by monster id from the notify, so a second avatar alerted
+  by the same monster can clear it; here the monsters' sets are read, so it stays. Tests
+  `dashing_in_a_monsters_alert_costs_the_alert_rate`, `a_dash_start_costs_the_slot_of_the_alert`,
+  and world-gadget's `a_player_is_in_alert_while_a_monster_of_its_scene_is_alert_to_its_avatar`.
+- [11-19-2026] (12:05:30) The stamina alert slot is built as designed above, tests seen failing
+  first; the Stamina section says which slot is used.
