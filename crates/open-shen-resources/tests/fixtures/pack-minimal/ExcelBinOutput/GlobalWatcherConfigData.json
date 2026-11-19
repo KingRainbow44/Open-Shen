@@ -1,0 +1,23 @@
+[
+  {
+    "id": 901,
+    "predicateConfigs": [
+      { "paramList": [9001, 0], "predicateType": "PREDICATE_QUEST_FINISH" },
+      { "paramList": [0] }
+    ],
+    "progress": 3,
+    "triggerConfig": {
+      "paramList": ["101", "", "", "", ""],
+      "triggerType": "TRIGGER_OBTAIN_MATERIAL_NUM"
+    }
+  },
+  {
+    "id": 902,
+    "isDisuse": true,
+    "predicateConfigs": [{ "paramList": [0, 0] }, { "paramList": [0] }],
+    "triggerConfig": {
+      "paramList": ["", "", "", "", ""],
+      "triggerType": "TRIGGER_LOGIN"
+    }
+  }
+]

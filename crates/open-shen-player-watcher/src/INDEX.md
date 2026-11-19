@@ -1,0 +1,56 @@
+# Index of `src/`
+
+Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the burst at rank
+2400 runs the global pass and lists them.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
+  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report` and
+  `report_with` (`Leaf` kinds only), `finish`, `finish_raw`, `Step`, and `apply`, which emits
+  `WatcherProgressed` and retires a finished global watcher.
+  - [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062
+    exists); the progress is unchanged.
+- `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
+  `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every live watcher.
+  - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
+    2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
+- `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
+- `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
+  `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips); only
+  `PREDICATE_QUEST_FINISH` is evaluated, so current avatar and card game level rows stay off.
+  - [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
+    `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the
+    tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
+  - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
+    watcher), relog, then ride an airflow; tip 1026 enters the tips list. The relog is needed:
+    the 7.2 `WatcherChangeNotify` has no fields, so a mid-session enable never reaches the client.
+- `input.rs`: `WatcherEvent`, `EventKind`, `SceneClass`, `feed` (official `onBaseEvent`) and the
+  `PlayerEvent` translation (forge and furniture make reasons skipped, as official).
+- `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst.
+- `persist.rs`: `WATCHERS`, the `player-watcher/watchers` entry: every watcher loads dormant,
+  tips the pack lost are dropped, an unknown tip state loads `Finish`.
+- `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
+- `push_tips.rs`: `PushTipsState`, `PushTips`, `start` (official `internalAddPushTips` and its
+  change notify), `PushTipsAllDataNotify`.
+- `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
+  moves them.
+- `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
+  `WatcherStatus`, `Watchers`, `WatcherIndex`.
+- `table.rs`: `TriggerHandler`, `TriggerMode` (`Server` with an optional refresh, `Client`,
+  `Leaf`), `Provenance`, `Cx`, the sorted `HANDLERS` and `handler`; `table/` holds the handlers.
+- `table/avatar.rs`: `PLAYER_LEVEL`, `AVATAR_UPGRADE`, `AVATAR_PROMOTE` and their refreshes.
+- `table/item.rs`: `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`, `POSSESS_MATERIAL_NUM`,
+  `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`.
+- `table/quest.rs`: `FINISH_QUEST_AND`, `FINISH_QUEST_OR`, `FINISH_PARENT_QUEST_AND`,
+  `FINISH_PARENT_QUEST_OR`, through player-core's quest conds.
+- `table/scene.rs`: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`,
+  `KILLED_BY_CERTAIN_MONSTER`, `ENTER_SCENE_NOT_DUNGEON`, `UNLOCK_SPECIFIC_TRANS_POINT`.
+  - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
+    unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
+- `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
+  two waypoints.

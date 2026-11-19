@@ -1,0 +1,269 @@
+//! The handler table: what moves a watcher of each trigger type.
+
+mod avatar;
+mod item;
+mod quest;
+mod scene;
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::WatcherTriggerType;
+
+use crate::api::Step;
+use crate::input::{EventKind, WatcherEvent};
+use crate::state::WatcherConfig;
+
+/// What a handler reads: the player and the watcher's progress before the step.
+pub struct Cx<'w> {
+    pub world: &'w World,
+    pub player: Entity,
+    pub cur: u32,
+}
+
+pub type StepFn = fn(&Cx, &WatcherConfig, &WatcherEvent) -> Option<Step>;
+pub type RefreshFn = fn(&Cx, &WatcherConfig) -> Option<Step>;
+
+/// Official: transcribed from the 3.4 class. Recovered: a post-3.4 type, read off the 7.2 client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provenance {
+    Official,
+    Recovered,
+}
+
+pub enum TriggerMode {
+    /// Official `ServerWatcher`; a `RefreshableServerWatcher` also recomputes on add.
+    Server {
+        on: EventKind,
+        step: StepFn,
+        refresh: Option<RefreshFn>,
+    },
+    /// Official `ClientWatcher`: only `WatcherEventNotify` moves it.
+    Client,
+    /// A leaf crate moves it through `report` or `report_with`.
+    Leaf,
+}
+
+pub struct TriggerHandler {
+    pub kind: WatcherTriggerType,
+    pub provenance: Provenance,
+    pub mode: TriggerMode,
+}
+
+const fn server(
+    kind: WatcherTriggerType,
+    on: EventKind,
+    step: StepFn,
+    refresh: Option<RefreshFn>,
+) -> TriggerHandler {
+    TriggerHandler {
+        kind,
+        provenance: Provenance::Official,
+        mode: TriggerMode::Server { on, step, refresh },
+    }
+}
+
+const fn client(kind: WatcherTriggerType) -> TriggerHandler {
+    TriggerHandler {
+        kind,
+        provenance: Provenance::Official,
+        mode: TriggerMode::Client,
+    }
+}
+
+use EventKind as On;
+use WatcherTriggerType as T;
+
+/// Sorted by kind, which is the 3.4 code order; a test keeps it so.
+pub(crate) static HANDLERS: &[TriggerHandler] = &[
+    client(T::CombatConfigCommon),
+    client(T::ElementView),
+    client(T::EnterAirflow),
+    client(T::NewMonster),
+    client(T::NewAffix),
+    client(T::ChangeInputDeviceType),
+    client(T::PaimonAngryVoiceEasterEgg),
+    client(T::WindCrystal),
+    client(T::TakePhoto),
+    client(T::GeneralGadget),
+    client(T::GeneralGadgetOr),
+    server(
+        T::UnlockSpecificTransPoint,
+        On::PointUnlocked,
+        scene::unlock_specific_trans_point,
+        Some(scene::unlock_specific_trans_point_refresh),
+    ),
+    server(
+        T::PlayerLevel,
+        On::LevelUp,
+        avatar::player_level,
+        Some(avatar::player_level_refresh),
+    ),
+    server(
+        T::AvatarUpgrade,
+        On::AvatarLevelUp,
+        avatar::avatar_upgrade,
+        Some(avatar::avatar_upgrade_refresh),
+    ),
+    server(
+        T::AvatarPromote,
+        On::AvatarPromoted,
+        avatar::avatar_promote,
+        Some(avatar::avatar_promote_refresh),
+    ),
+    server(
+        T::ObtainMaterialNum,
+        On::ItemsObtained,
+        item::obtain_listed,
+        None,
+    ),
+    server(
+        T::ObtainReliquaryNum,
+        On::ItemsObtained,
+        item::obtain_reliquary,
+        None,
+    ),
+    server(
+        T::PossessMaterialNum,
+        On::ItemsObtained,
+        item::possess_material,
+        Some(item::possess_material_refresh),
+    ),
+    server(
+        T::ObtainItemNum,
+        On::ItemsObtained,
+        item::obtain_listed,
+        None,
+    ),
+    server(
+        T::KillGroupMonster,
+        On::MonsterKilled,
+        scene::kill_group,
+        None,
+    ),
+    server(
+        T::KillGroupSpecificMonster,
+        On::MonsterKilled,
+        scene::kill_group_specific,
+        None,
+    ),
+    server(T::CostMaterial, On::ItemsLost, item::cost_listed, None),
+    server(T::UseItem, On::ItemUsed, item::use_listed, None),
+    server(
+        T::FinishQuestAnd,
+        On::QuestFinished,
+        quest::finish_quest_and,
+        Some(quest::finish_quest_and_refresh),
+    ),
+    server(
+        T::FinishQuestOr,
+        On::QuestFinished,
+        quest::finish_quest_or,
+        Some(quest::finish_quest_or_refresh),
+    ),
+    server(
+        T::FinishParentQuestAnd,
+        On::ParentQuestFinished,
+        quest::finish_parent_and,
+        Some(quest::finish_parent_and_refresh),
+    ),
+    server(
+        T::FinishParentQuestOr,
+        On::ParentQuestFinished,
+        quest::finish_parent_or,
+        Some(quest::finish_parent_or_refresh),
+    ),
+    server(
+        T::KilledByCertainMonster,
+        On::AvatarKilled,
+        scene::killed_by_monster,
+        None,
+    ),
+    client(T::FishingKeepBonus),
+    client(T::GcgShareDeck),
+    server(
+        T::EnterSceneNotDungeon,
+        On::SceneEntered,
+        scene::enter_scene_not_dungeon,
+        Some(scene::enter_scene_not_dungeon_refresh),
+    ),
+];
+
+/// Binary search; `None` means watchers of `kind` never progress.
+pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler> {
+    let index = HANDLERS
+        .binary_search_by(|entry| entry.kind.cmp(&kind))
+        .ok()?;
+    Some(&HANDLERS[index])
+}
+
+/// The ids a `;` or `,` separated param holds; the 3.4 data uses both.
+pub(crate) fn id_set(config: &WatcherConfig, slot: usize) -> Vec<u32> {
+    let Some(param) = config.params.get(slot) else {
+        return Vec::new();
+    };
+    param
+        .split([';', ','])
+        .filter_map(|id| id.trim().parse().ok())
+        .collect()
+}
+
+/// Official crossing checks: the event moved the value from below `target` to at least it.
+pub(crate) fn crossed(old: u32, new: u32, target: u32) -> bool {
+    old < target && target <= new
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::TypeName;
+
+    use super::*;
+
+    #[test]
+    fn handler_table_is_sorted_and_unique() {
+        assert!(HANDLERS.windows(2).all(|pair| pair[0].kind < pair[1].kind));
+    }
+
+    #[test]
+    fn every_entry_is_an_official_3_4_type() {
+        for entry in HANDLERS {
+            assert!(entry.kind.is_official(), "{:?}", entry.kind);
+            assert_eq!(entry.provenance, Provenance::Official);
+        }
+    }
+
+    #[test]
+    fn an_unsupported_kind_has_no_handler() {
+        assert!(handler(T::GachaNum).is_none());
+        assert!(handler(T::FinishQuestAnd).is_some());
+    }
+
+    #[test]
+    fn the_3_4_client_watchers_are_the_thirteen_client_entries() {
+        let clients = HANDLERS
+            .iter()
+            .filter(|entry| matches!(entry.mode, TriggerMode::Client))
+            .count();
+
+        assert_eq!(clients, 13);
+    }
+
+    #[test]
+    fn id_sets_read_both_separators() {
+        let config = WatcherConfig {
+            trigger: TypeName::Known(T::ObtainMaterialNum),
+            params: ["101;102", "7,8", "", "", ""].map(Box::from),
+            progress: 1,
+        };
+
+        assert_eq!(id_set(&config, 0), [101, 102]);
+        assert_eq!(id_set(&config, 1), [7, 8]);
+        assert!(id_set(&config, 2).is_empty());
+    }
+
+    #[test]
+    fn a_crossing_needs_the_target_inside_the_step() {
+        assert!(crossed(19, 20, 20));
+        assert!(crossed(10, 30, 20));
+        assert!(!crossed(20, 21, 20));
+        assert!(!crossed(10, 19, 20));
+    }
+}

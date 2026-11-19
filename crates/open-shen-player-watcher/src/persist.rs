@@ -1,0 +1,180 @@
+//! The `player-watcher/watchers` save part.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_protobuf::Message;
+use open_shen_resources::ResourcePack;
+use tracing::warn;
+
+use crate::proto::{WatcherCompBin, WatcherProgressBin};
+use crate::push_tips::{PushTips, PushTipsState};
+use crate::state::{WatcherId, WatcherKind, Watchers};
+
+pub const WATCHERS: PersistEntry = PersistEntry {
+    tag: "player-watcher/watchers",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Watchers>(cx) || changed_on_root::<PushTips>(cx),
+    save,
+    load,
+};
+
+fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let root = cx.root();
+    let watchers = root.get::<Watchers>().cloned().unwrap_or_default();
+    let tips = root.get::<PushTips>().cloned().unwrap_or_default();
+    to_bin(&watchers, &tips).encode(out);
+    Ok(())
+}
+
+fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let world = cx.world();
+    let bin = WatcherCompBin::decode(bytes)?;
+    let data = world.resource::<GameData>().0.clone();
+    let (watchers, tips) = from_bin(bin, &data)?;
+    world.entity_mut(root).insert((watchers, tips));
+    Ok(())
+}
+
+pub(crate) fn to_bin(watchers: &Watchers, tips: &PushTips) -> WatcherCompBin {
+    let live = watchers.active.iter().map(|(id, state)| (*id, state.cur));
+    let dormant = watchers.dormant.iter().map(|(id, cur)| (*id, *cur));
+    WatcherCompBin {
+        progress: live
+            .chain(dormant)
+            .map(|(id, cur)| WatcherProgressBin {
+                kind: id.kind.code(),
+                id: id.id,
+                cur,
+                ..Default::default()
+            })
+            .collect(),
+        finished_global: watchers.finished_global.iter().copied().collect(),
+        push_tips: tips
+            .0
+            .iter()
+            .map(|(&tip, &state)| (tip, state.code()))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// Every watcher loads dormant; official `init` drops tips the pack lost and finishes odd states.
+pub(crate) fn from_bin(
+    bin: WatcherCompBin,
+    data: &ResourcePack,
+) -> Result<(Watchers, PushTips), PartError> {
+    let mut watchers = Watchers::default();
+    for saved in bin.progress {
+        let kind = WatcherKind::from_code(saved.kind).ok_or(PartError::Invalid("watcher kind"))?;
+        watchers
+            .dormant
+            .insert(WatcherId::new(kind, saved.id), saved.cur);
+    }
+    watchers.finished_global = bin.finished_global.into_iter().collect();
+
+    let mut tips = BTreeMap::new();
+    for (tip, code) in bin.push_tips {
+        if !data.watcher().push_tips.contains(tip) {
+            warn!("saved push tip {tip} has no row in this pack, dropped");
+            continue;
+        }
+        let state = PushTipsState::from_code(code).unwrap_or(PushTipsState::Finish);
+        tips.insert(tip, state);
+    }
+    Ok((watchers, PushTips(tips)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_resources::WatcherTriggerType;
+
+    use super::*;
+    use crate::state::WatcherState;
+    use crate::testing::{TIP, config, test_pack};
+
+    fn sample() -> (Watchers, PushTips) {
+        let mut watchers = Watchers::default();
+        let live = WatcherState {
+            config: Arc::new(config(
+                WatcherTriggerType::ObtainMaterialNum,
+                ["900001", "", "", "", ""],
+                10,
+            )),
+            cur: 3,
+        };
+        watchers
+            .active
+            .insert(WatcherId::new(WatcherKind::Achievement, 81001), live);
+        watchers
+            .dormant
+            .insert(WatcherId::new(WatcherKind::Activity, 81001), 7);
+        watchers.finished_global.insert(1001);
+        let tips = PushTips(BTreeMap::from([(TIP, PushTipsState::Read)]));
+        (watchers, tips)
+    }
+
+    fn round_trip(bin: WatcherCompBin) -> Result<(Watchers, PushTips), PartError> {
+        let mut bytes = Vec::new();
+        bin.encode(&mut bytes);
+        from_bin(WatcherCompBin::decode(&bytes).unwrap(), &test_pack())
+    }
+
+    #[test]
+    fn watchers_round_trip_through_their_save_bin() {
+        let (watchers, tips) = sample();
+
+        let (loaded, loaded_tips) = round_trip(to_bin(&watchers, &tips)).unwrap();
+
+        assert_eq!(loaded.finished_global, watchers.finished_global);
+        assert_eq!(loaded_tips, tips);
+        assert_eq!(loaded.dormant.len(), 2);
+    }
+
+    #[test]
+    fn loaded_progress_is_dormant_until_re_added() {
+        let (watchers, tips) = sample();
+
+        let (loaded, _) = round_trip(to_bin(&watchers, &tips)).unwrap();
+
+        assert!(loaded.active.is_empty());
+        let id = WatcherId::new(WatcherKind::Achievement, 81001);
+        assert_eq!(loaded.dormant.get(&id), Some(&3));
+    }
+
+    #[test]
+    fn a_dormant_watcher_no_owner_re_adds_is_saved_again() {
+        let (watchers, tips) = sample();
+        let (loaded, loaded_tips) = round_trip(to_bin(&watchers, &tips)).unwrap();
+
+        let (again, _) = round_trip(to_bin(&loaded, &loaded_tips)).unwrap();
+
+        let id = WatcherId::new(WatcherKind::Activity, 81001);
+        assert_eq!(again.dormant.get(&id), Some(&7));
+    }
+
+    #[test]
+    fn an_unknown_kind_code_fails_the_part() {
+        let (watchers, tips) = sample();
+        let mut bin = to_bin(&watchers, &tips);
+        bin.progress[0].kind = 99;
+
+        assert!(matches!(round_trip(bin), Err(PartError::Invalid(_))));
+    }
+
+    #[test]
+    fn a_push_tip_in_an_unknown_state_loads_finished() {
+        let (watchers, tips) = sample();
+        let mut bin = to_bin(&watchers, &tips);
+        bin.push_tips.insert(TIP, 9);
+
+        let (_, loaded) = round_trip(bin).unwrap();
+
+        assert_eq!(loaded.state(TIP), PushTipsState::Finish);
+    }
+}

@@ -12,6 +12,7 @@ mod revive;
 mod routes;
 mod scene;
 mod team;
+mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
@@ -40,6 +41,14 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_player_quest::PLUGIN.name) {
         quest::register(r);
     }
+    if r.has(open_shen_player_watcher::PLUGIN.name) {
+        if r.has(open_shen_player_quest::PLUGIN.name) {
+            watcher::register_quest(r);
+        }
+        if r.has(open_shen_world_gadget::PLUGIN.name) {
+            watcher::register_world(r);
+        }
+    }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {
         r.on_intent(crate::console::chat::on_contact_message);
@@ -66,6 +75,7 @@ mod tests {
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
             "player-quest",
+            "player-watcher",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
             #[cfg(feature = "feature-social")]

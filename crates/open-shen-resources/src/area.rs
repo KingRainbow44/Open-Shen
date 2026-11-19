@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use open_shen_types::{
-    ElementType, EquipType, FightProp, GroupId, ItemType, SceneId, SceneType, WeaponType,
+    ElementType, EquipType, FightProp, GroupId, ItemType, MonsterId, SceneId, SceneType, WeaponType,
 };
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
@@ -32,7 +32,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
 };
 use crate::excel::monster::{
-    EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
+    AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
     MonsterMultiPlayerRow, MonsterRow,
 };
 use crate::excel::npc::NpcRow;
@@ -44,6 +44,7 @@ use crate::excel::scene::{
     LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow,
     WorldAreaType, WorldLevelRow,
 };
+use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
@@ -80,10 +81,11 @@ pub enum Area {
     Gcg,
     Names,
     Craft,
+    Watcher,
 }
 
 impl Area {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -104,6 +106,7 @@ impl Area {
         Self::Gcg,
         Self::Names,
         Self::Craft,
+        Self::Watcher,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
@@ -159,6 +162,7 @@ const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
+const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
@@ -171,6 +175,8 @@ const COMPOUND_BOOST_EXCEL: &str = "ExcelBinOutput/CompoundBoostExcelConfigData.
 const FORGE_EXCEL: &str = "ExcelBinOutput/ForgeExcelConfigData.json";
 const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json";
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
+const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
+const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -281,6 +287,7 @@ pub struct MonsterTables {
     pub curves: Table<MonsterCurveRow>,
     /// Keyed by `MonsterRow::describe_id`.
     pub describes: Table<MonsterDescribeRow>,
+    pub animal_describes: Table<AnimalDescribeRow>,
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<MonsterMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
@@ -307,6 +314,12 @@ pub struct CraftTables {
     /// Keyed by player level.
     pub forge_updates: Table<ForgeUpdateRow>,
     pub combines: Table<CombineRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct WatcherTables {
+    pub globals: Table<GlobalWatcherRow>,
+    pub push_tips: Table<PushTipsRow>,
 }
 
 #[derive(Debug, Default)]
@@ -720,6 +733,7 @@ impl MonsterTables {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
             describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
+            animal_describes: load.read_table(ANIMAL_DESCRIBE_EXCEL),
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
             multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
@@ -727,11 +741,22 @@ impl MonsterTables {
         load.finish(tables)
     }
 
+    /// Official `getCreatureDescribeId`: an animal's own id, else digits 2 to 6 of the id.
+    pub fn creature_describe_id(&self, monster_id: MonsterId) -> Option<u32> {
+        if self.animal_describes.contains(monster_id.0) {
+            return Some(monster_id.0);
+        }
+        let digits = monster_id.0.to_string();
+        let type_id = digits.get(1..6)?.parse().ok()?;
+        self.describes.contains(type_id).then_some(type_id)
+    }
+
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.monsters.len(),
             self.curves.len(),
             self.describes.len(),
+            self.animal_describes.len(),
             self.affixes.len(),
             self.multi_players.len(),
             self.env_animal_gathers.len(),
@@ -778,6 +803,21 @@ impl CraftTables {
             self.forge_updates.len(),
             self.combines.len(),
         ]
+    }
+}
+
+impl WatcherTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            globals: load.read_table(GLOBAL_WATCHER_EXCEL),
+            push_tips: load.read_table(PUSH_TIPS_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.globals.len(), self.push_tips.len()]
     }
 }
 
@@ -1001,6 +1041,21 @@ mod tests {
 
     fn parse<R: DeserializeOwned>(json: &str) -> Vec<R> {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_creature_describe_id_is_the_animal_id_or_the_monster_type_id() {
+        let tables = MonsterTables {
+            describes: Table::from_rows("describes", parse(r#"[{"id": 10101}]"#)).unwrap(),
+            animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
+            ..MonsterTables::default()
+        };
+        let describe = |id| tables.creature_describe_id(MonsterId(id));
+
+        assert_eq!(describe(28020307), Some(28020307));
+        assert_eq!(describe(21010101), Some(10101));
+        assert_eq!(describe(21010201), None);
+        assert_eq!(describe(10101), None);
     }
 
     #[test]

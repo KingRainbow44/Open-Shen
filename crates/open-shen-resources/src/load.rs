@@ -6,7 +6,7 @@ use tracing::{info, warn};
 
 use crate::area::{
     Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
-    MonsterTables, NpcTables, SceneTables, WeaponTables,
+    MonsterTables, NpcTables, SceneTables, WatcherTables, WeaponTables,
 };
 use crate::binout::ability::AbilityTables;
 use crate::config::ResourcesConfig;
@@ -33,6 +33,7 @@ pub struct ResourcePack {
     quest: Option<QuestTables>,
     names: Option<NameIndex>,
     craft: Option<CraftTables>,
+    watcher: Option<WatcherTables>,
 }
 
 type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
@@ -64,6 +65,7 @@ impl ResourcePack {
             quest,
             names,
             craft,
+            watcher,
         ) = thread::scope(|scope| {
             let path_hashes = needs_path_hashes
                 .then(|| scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error])));
@@ -80,6 +82,7 @@ impl ResourcePack {
             let quest = wants(Area::Quest).then(|| scope.spawn(|| QuestTables::load(pack)));
             let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
             let craft = wants(Area::Craft).then(|| scope.spawn(|| CraftTables::load(pack)));
+            let watcher = wants(Area::Watcher).then(|| scope.spawn(|| WatcherTables::load(pack)));
             (
                 join(path_hashes),
                 join(avatar),
@@ -95,6 +98,7 @@ impl ResourcePack {
                 join(quest),
                 join(names),
                 join(craft),
+                join(watcher),
             )
         });
 
@@ -114,6 +118,7 @@ impl ResourcePack {
             quest: collect(quest, &mut errors),
             names: collect(names, &mut errors),
             craft: collect(craft, &mut errors),
+            watcher: collect(watcher, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
         if !errors.is_empty() {
@@ -153,6 +158,7 @@ impl ResourcePack {
             quest: None,
             names: None,
             craft: None,
+            watcher: None,
         }
     }
 
@@ -206,6 +212,10 @@ impl ResourcePack {
 
     pub fn set_craft(&mut self, tables: CraftTables) {
         self.craft = Some(tables);
+    }
+
+    pub fn set_watcher(&mut self, tables: WatcherTables) {
+        self.watcher = Some(tables);
     }
 
     pub fn set_names(&mut self, names: NameIndex) {
@@ -292,6 +302,12 @@ impl ResourcePack {
             .expect("quest tables requested at startup")
     }
 
+    pub fn watcher(&self) -> &WatcherTables {
+        self.watcher
+            .as_ref()
+            .expect("watcher tables requested at startup")
+    }
+
     pub fn names(&self) -> &NameIndex {
         self.names
             .as_ref()
@@ -372,6 +388,9 @@ impl ResourcePack {
         }
         if let Some(craft) = &self.craft {
             counts.extend(craft.row_counts());
+        }
+        if let Some(watcher) = &self.watcher {
+            counts.extend(watcher.row_counts());
         }
         counts
     }
