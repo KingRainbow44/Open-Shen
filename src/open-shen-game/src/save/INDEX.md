@@ -24,10 +24,11 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
     where it stood and the server log shows a load, not a rebind.
 - `offline.rs`: Offline ops: `OfflineOpKind`, `OfflineOpCursor` and its `OFFLINE_OP_CURSOR` part,
-  `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`, `apply`), the login list,
-  the driver (park through dbgate, a 60 s retry while held), `apply_through` and
-  `deliver_offline_ops` for pushes, `after_ack` and `trim`, the `GrantItems` handler, the
-  `open_shen_game_offline_op*` counters.
+  `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`, `apply`), the login list
+  and its `catch_up` once attached, the driver (park through dbgate after the flush, a 60 s retry
+  while held, nothing applied on the born screen), `apply_through` and `deliver_offline_ops` for
+  pushes, `after_ack` and `trim` (asked by every save until dbgate confirms it), the `GrantItems`
+  handler, the `open_shen_game_offline_op*` counters.
   - [ ] **In-game:** with the player logged out, append a `GrantItems` op of 100 Mora (item 202)
     for its uid through dbgate's `offline_op.append`, log in; the Mora counter shows 100 more than
     before, and a relog does not add it again.

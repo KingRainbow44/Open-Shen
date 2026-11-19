@@ -403,10 +403,11 @@ Flow:
    burst (031), the game pages through `offline_ops_after(uid, cursor, 100)`.
 4. Ops apply in `seq` order, each as one transaction (032) by the `OfflineOpHandler` registered for
    its kind. A seq at or below `OfflineOpCursor` is skipped, which makes the push in step 2 and the
-   fetch in step 3 safe to overlap. A rejected op (unknown item in this pack, bag full) or one
-   of a non-handoff kind with no handler is logged at `warn!` with uid, seq and reason and parked
-   (below): the game sends `R.dbgate.offline_op.park` and waits for the reply before the cursor
-   moves past it. Applying stops at a rejected op until its park is confirmed, so later ops keep
+   fetch in step 3 safe to overlap; a push that lands before the login has attached finds no
+   player and is dropped, so the login lists once more after its attach (031). A rejected op
+   (unknown item in this pack, bag full) or one of a non-handoff kind with no handler is logged
+   at `warn!` with uid, seq and reason and parked (below): the game sends
+   `R.dbgate.offline_op.park` and waits for the reply before the cursor moves past it. Applying stops at a rejected op until its park is confirmed, so later ops keep
    their order. If the park fails, the cursor stays before the op and the run ends; it is retried
    on the next push, the next login, or a 60 s world timer while the player stays online. The
    cursor never passes an op that is neither applied nor parked, and a failed park never fails a
@@ -691,3 +692,9 @@ None.
   Not built: `OpOutcome::Handoff`, `is_handoff`, `RunStop::Relay` and the `SendMail` relay with its
   tests (065); the `ChargeBack` handler (055's `charge_back` does not exist, so such an op parks);
   `save_sealed_bytes` (the other save branch).
+- [11-18-2026] (20:20:59) Review fixes (031 has the driver ones). `OfflineOp` no longer carries
+  `reserved 2, 3, 4`: the lock never drops a reserved number, so 074, 075 and 065 could not add
+  their bodies there; the numbers are left unused and the lock lines are gone. Step 4 says a push
+  before the login's attach is dropped and the login lists again after it. The trim is asked by
+  every save until dbgate confirms one up to the cursor, so a save replaced in the queue, retried
+  or failed no longer loses it.

@@ -19,7 +19,7 @@ node bookkeeping, kicks, ping and the client language.
     screen after pressing enter; the client is disconnected and never enters the world.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
-  response.
+  response, then the offline ops the born screen held.
   - [x] **In-game:** log in on a new account; the character choice screen appears; pick a
     traveler and a name; the intro plays to its end and the avatar spawns in the world with that
     name, without a reconnect and without the intro being cut short.
@@ -33,10 +33,10 @@ node bookkeeping, kicks, ping and the client language.
   failure response, node abort or status.
   - [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
     the saved position, and the inventory and party match the last session.
-- `enter.rs`: `enter_world` (restore, silent stage with the listed offline ops, then the born
-  notify for a player without an avatar, else the burst and 041's `begin_login_enter`,
-  `PlayerLoginRsp` last) and `rebind`, both on the world task; `burst_and_enter`,
-  `refuse_entry`; `LoginInput`, `LoginInfo`, `LoginKind`, `ClientToken`.
+- `enter.rs`: `enter_world` (restore, silent stage with the listed offline ops, attach and an
+  offline op catch-up list, then the born notify for a player without an avatar, else the burst
+  and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`, both on the world task;
+  `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`, `LoginKind`, `ClientToken`.
   - [x] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the

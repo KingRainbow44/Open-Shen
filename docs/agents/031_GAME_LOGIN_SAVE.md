@@ -802,8 +802,9 @@ interval and is used by:
 
 A save of a present player: `needs_save`; `snapshot_player`; versions plus one;
 for the owner also `collect_dirty_blocks` with block versions plus one; `basic::summary` for the
-promoted columns; submit with `AfterAck::TrimOfflineOps { upto: cursor }` when the cursor moved
-since the last trimmed save.
+promoted columns; submit with `AfterAck::TrimOfflineOps { upto: cursor }` while the cursor is
+past the last trim dbgate confirmed, so a save replaced in the queue, retried or refused loses
+nothing.
 
 A Home world (033) runs the same timer for its root instead, with `home_save_interval` (300 s,
 the official `home_timer_save_time_interval`): 021's `needs_save` and `snapshot` on 052's
@@ -911,10 +912,15 @@ pub async fn deliver_offline_ops(env: &RuntimeEnv, uid: Uid, seq: OfflineOpSeq);
 The ops run in `world.run`, outside the silent stage, so their change notifies reach the client.
 They stop at a `Park` or `Relay` exactly as at login and go to the driver below.
 Ops at or below the cursor are skipped, so a push racing the login list applies nothing twice
-(015). A uid that is not online here is ignored; its next login lists the queue.
+(015). A uid that is not online here is ignored; its next login lists the queue. A push between
+the login's list and its attach finds no player too, so `enter_world` lists once more right
+after the attach (`offline::catch_up`). While the player has `AwaitingBornData` the ops wait;
+the born handler resumes them after its burst.
 
 The offline op driver (`save/offline.rs`) finishes a stop off the world task, one per player at
-a time, through `defer` (030), as 015's flow step 4 sets out:
+a time, through `defer` (030), as 015's flow step 4 sets out. The answer goes back to the world
+that parked and is dropped unless that same player entity is still there, so a park left over
+from an earlier session of the uid never touches the new one:
 
 - `Park { op, reason }`: `R.dbgate.offline_op.park` (`ParkOfflineOpReq`, 015) with the row's uid,
   seq, kind and payload as stored, the reason, a random nonzero `replay_request` and the row's
@@ -1061,7 +1067,8 @@ Unit tests:
   `born_data_sends_the_burst_and_the_scene_entry_before_its_response`,
   `an_audited_nickname_is_answered_after_the_audit_returns`,
   `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
-  `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`.
+  `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`,
+  `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
   `ping_checks_off_never_runs_the_timescale_check`,
   `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`,
@@ -1134,7 +1141,12 @@ Unit tests:
   `a_failed_park_keeps_the_cursor_and_retries_after_sixty_seconds`,
   `a_send_mail_op_moves_the_cursor_only_after_multi_answers_succ`,
   `a_mail_full_reply_parks_the_send_mail_op`,
-  `the_retry_timer_stops_when_the_player_leaves`.
+  `the_retry_timer_stops_when_the_player_leaves`,
+  `a_park_answered_before_the_player_is_in_the_locator_still_moves_the_cursor`,
+  `a_park_answer_for_a_session_that_left_is_dropped`,
+  `an_op_queued_after_the_login_listed_applies_without_a_push`,
+  `every_save_asks_for_the_trim_until_dbgate_confirms_it`,
+  `a_save_retried_behind_a_newer_one_still_trims`.
 - `save/cadence.rs`: `a_clean_player_is_not_saved`, `a_dirty_player_waits_for_the_save_interval`,
   `request_save_ignores_the_interval`, `a_home_root_waits_for_the_home_save_interval`.
 - `save/shutdown.rs`: `shutdown_moves_every_present_player_to_save_wait`,
@@ -1576,3 +1588,25 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_parked_op_holds_later_ops_without_failing_the_login` and
   `the_login_hook_runs_after_the_offline_ops` are not written. In-game check recorded unticked in
   `save/INDEX.md`; not run.
+- [11-18-2026] (20:20:59) Review fixes in `save/offline.rs`: a park starts through `defer`, after
+  the login's flush, and its answer returns to the world that parked by handle (not the locator)
+  and only to the same player entity, so an answer before the attach is no longer lost and a
+  stale one no longer clears a newer session's park. `enter_world` runs `offline::catch_up` after
+  the attach, one more list from the cursor, so a push dropped before the attach is applied
+  (agent pick: an extra list per login over tracking pushes per committed attempt). Ops wait
+  while `AwaitingBornData` is on the player and `login/born.rs` resumes them after its burst. The
+  trim is asked by every save until dbgate confirms it (`trim` records the confirmed cursor).
+  Tests, each seen failing against the old driver first:
+  `a_park_answered_before_the_player_is_in_the_locator_still_moves_the_cursor`,
+  `a_park_answer_for_a_session_that_left_is_dropped`,
+  `an_op_queued_after_the_login_listed_applies_without_a_push`,
+  `every_save_asks_for_the_trim_until_dbgate_confirms_it`,
+  `a_save_retried_behind_a_newer_one_still_trims` and
+  `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`.
+  `the_retry_timer_stops_when_the_player_leaves` now logs the uid back in on the same world before
+  the old retry is due, and was seen failing with the timer owned by another entity. The enter.rs
+  tests `offline_ops_apply_before_the_burst_shows_the_state`,
+  `a_parked_op_holds_later_ops_without_failing_the_login` and
+  `the_login_hook_runs_after_the_offline_ops` are written; they cover behaviour that was already
+  built, so they passed from the start. The stock test harness now carries the stock offline op
+  table.
