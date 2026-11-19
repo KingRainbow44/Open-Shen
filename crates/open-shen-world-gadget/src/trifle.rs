@@ -178,67 +178,81 @@ pub fn drop_origin(
 
 /// One owner-only trifle per ground or shown line; a gadget the excel lacks is skipped.
 pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed]) -> Vec<Entity> {
-    let data = world.resource::<GameData>().0.clone();
     let mut spawned = Vec::new();
     for (index, drop) in drops.iter().enumerate() {
         if drop.landing == Landing::Bag {
             continue;
         }
-
-        let gadget_id = gadget_of(&data, drop.item.item);
-        let Some(row) = data.gadget().gadgets.get(gadget_id) else {
-            warn!(
-                "item {} drops as gadget {gadget_id}, which is not in the excel",
-                drop.item.item
-            );
-            continue;
+        let at = DropOrigin {
+            pos: scatter(world, origin.pos, index),
+            ..*origin
         };
-
-        let pos = scatter(world, origin.pos, index);
-        let level = vision_level(world, &row.vision_level);
-        let gadget = Gadget {
-            gadget_id,
-            kind: GadgetType::from_name(&row.gadget_type),
-            born: origin.born,
-            owner: None,
-            mark_flag: 0,
-            interact_id: None,
-        };
-        let trifle = Trifle {
-            item: drop.item,
-            source: origin.source,
-            reason: origin.reason,
-            fake: drop.landing == Landing::ShownInBag,
-        };
-        let entity = world
-            .spawn((gadget, GadgetStateComp(0), Interactable::Enabled, trifle))
-            .id();
-
-        let spec = SpawnSpec {
-            scene: origin.scene,
-            category: EntityCategory::Gadget,
-            transform: Transform {
-                pos,
-                rot: origin.rot,
-            },
-            visibility: Visibility::OwnerOnly {
-                uid: origin.owner,
-                level,
-            },
-            authority: AuthorityRule::Viewer,
-            id: SpawnId::Allocate,
-        };
-        if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
-            warn!("item {} not dropped: {error}", drop.item.item);
-            world.despawn(entity);
-            continue;
-        }
-
-        schedule_expiry(world, entity);
-        spawned.push(entity);
+        let fake = drop.landing == Landing::ShownInBag;
+        spawned.extend(spawn_trifle(world, &at, drop.item, fake));
     }
 
     spawned
+}
+
+/// Official `createTrifle` at exactly `origin.pos`; None for a gadget the excel lacks.
+pub(crate) fn spawn_trifle(
+    world: &mut World,
+    origin: &DropOrigin,
+    item: ItemCount,
+    fake: bool,
+) -> Option<Entity> {
+    let data = world.resource::<GameData>().0.clone();
+    let gadget_id = gadget_of(&data, item.item);
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        warn!(
+            "item {} drops as gadget {gadget_id}, which is not in the excel",
+            item.item
+        );
+        return None;
+    };
+
+    let level = vision_level(world, &row.vision_level);
+    let gadget = Gadget {
+        gadget_id,
+        kind: GadgetType::from_name(&row.gadget_type),
+        born: origin.born,
+        owner: None,
+        mark_flag: 0,
+        interact_id: None,
+    };
+    let trifle = Trifle {
+        item,
+        source: origin.source,
+        reason: origin.reason,
+        fake,
+    };
+    let entity = world
+        .spawn((gadget, GadgetStateComp(0), Interactable::Enabled, trifle))
+        .id();
+
+    let spec = SpawnSpec {
+        scene: origin.scene,
+        category: EntityCategory::Gadget,
+        transform: Transform {
+            pos: origin.pos,
+            rot: origin.rot,
+        },
+        visibility: Visibility::OwnerOnly {
+            uid: origin.owner,
+            level,
+        },
+        authority: AuthorityRule::Viewer,
+        id: SpawnId::Allocate,
+    };
+    if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
+        warn!("item {} not dropped: {error}", item.item);
+        world.despawn(entity);
+        return None;
+    }
+
+    schedule_expiry(world, entity);
+
+    Some(entity)
 }
 
 /// Official `createTrifle`: the item's own gadget, else the default material gadget.
