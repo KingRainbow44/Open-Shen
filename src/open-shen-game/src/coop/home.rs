@@ -75,6 +75,19 @@ fn back_to_own_world(cx: &mut WorldCx<'_>, uid: Uid, at: Option<(SceneId, Vec3, 
 /// `R.game.{id}.home.drop`: only a home world whose claim names this owner and epoch is picked.
 pub(crate) async fn on_drop(env: &RuntimeEnv, notify: DropHomeNotify) {
     let owner = Uid(notify.owner_uid);
+    drop_home(env, owner, Some(notify.home_epoch)).await;
+}
+
+/// `ReannounceRsp.conflicting_homes`: node now names another game for each of these owners.
+pub(crate) fn on_conflicting_homes(env: &RuntimeEnv, owners: &[u32]) {
+    for owner in owners.iter().copied().map(Uid) {
+        let dropping = env.clone();
+        env.login
+            .spawn(async move { drop_home(&dropping, owner, None).await });
+    }
+}
+
+async fn drop_home(env: &RuntimeEnv, owner: Uid, epoch: Option<u64>) {
     let claim = match hosted(env, owner) {
         Some(world) => world
             .run(|cx| cx.world.get_resource::<HomeClaim>().copied())
@@ -83,25 +96,11 @@ pub(crate) async fn on_drop(env: &RuntimeEnv, notify: DropHomeNotify) {
             .flatten(),
         None => None,
     };
-    if !drops(claim, owner, Some(notify.home_epoch)) {
-        debug!(
-            "home drop for {owner} at epoch {} ignored",
-            notify.home_epoch
-        );
+    if !drops(claim, owner, epoch) {
+        debug!("home drop for {owner} at epoch {epoch:?} ignored");
         return;
     }
     unload_blocked(owner);
-}
-
-/// `ReannounceRsp.conflicting_homes`: node now names another game for each of these owners.
-pub(crate) fn on_conflicting_homes(env: &RuntimeEnv, owners: &[u32]) {
-    for owner in owners.iter().copied().map(Uid) {
-        if hosted(env, owner).is_some() {
-            unload_blocked(owner);
-        } else {
-            debug!("node gave the home of {owner} to another game; it is not hosted here");
-        }
-    }
 }
 
 fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
