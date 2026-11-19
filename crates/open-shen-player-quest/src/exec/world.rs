@@ -259,14 +259,7 @@ mod tests {
         let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
         book.quests.get_mut(&QUEST).unwrap().state = QuestState::Failed;
 
-        run_exec(
-            &mut harness,
-            QUEST,
-            MAIN,
-            notify_group_lua,
-            &["3", "133103908"],
-        )
-        .unwrap();
+        run_exec(&mut harness, QUEST, MAIN, notify_group_lua, groups).unwrap();
         let gone = run_exec(&mut harness, QuestId(1), MAIN, notify_group_lua, groups);
 
         let notify = |group, event| {
@@ -281,7 +274,10 @@ mod tests {
         };
         assert_eq!(
             harness.intents(),
-            [notify(133103908, QuestLuaEvent::Failed)]
+            [
+                notify(133103908, QuestLuaEvent::Failed),
+                notify(133103913, QuestLuaEvent::Failed)
+            ]
         );
         assert!(matches!(gone, Err(ExecError::Refused(_))));
     }
