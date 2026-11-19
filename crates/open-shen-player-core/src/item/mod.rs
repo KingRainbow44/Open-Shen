@@ -36,7 +36,9 @@ pub use relic_upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
 };
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count, set_debt};
-pub use use_item::{ItemEffect, UseOpClaims, UsePlan, check_use, claim_use_op, consume};
+pub use use_item::{
+    ItemEffect, UseOpClaims, UsePlan, UseTarget, UseTargets, check_use, claim_use_op, consume,
+};
 pub use weapon::{
     FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
     on_calc_return_items, on_weapon_promote, on_weapon_upgrade,

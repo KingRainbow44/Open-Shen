@@ -1,9 +1,9 @@
-//! Item use, official `checkUseItem` and `useItem`, for the ops that need no server buff.
+//! Item use, official `checkUseItem` and `useItem`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::{ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, ResourcePack, drop};
-use open_shen_types::{DropId, Guid, ItemCount, ItemId, ItemType};
+use open_shen_types::{DropId, Guid, ItemCount, ItemId, ItemType, LifeState};
 use tracing::warn;
 
 use super::cooldown::{in_cooldown, start};
@@ -15,13 +15,61 @@ use crate::event::{PlayerEventKind, emit_player};
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemEffect {
     /// `ITEM_USE_ADD_ELEM_ENERGY` on the scene team: `same` for the element's avatars.
-    ElemEnergy { element: u32, same: f32, other: f32 },
+    ElemEnergy {
+        element: u32,
+        same: f32,
+        other: f32,
+    },
     /// `ITEM_USE_ADD_ALL_ENERGY` on the scene team.
-    AllEnergy { value: f32 },
+    AllEnergy {
+        value: f32,
+    },
     /// `ITEM_USE_ADD_CUR_STAMINA`, in stamina points, not times the count.
-    Stamina { points: f32 },
-    /// `ITEM_USE_ADD_CUR_HP` on the scene team's living avatars.
-    CurHp { hp: f32 },
+    Stamina {
+        points: f32,
+    },
+    /// `ITEM_USE_ADD_CUR_HP` on the targets; the seam's heal skips the dead.
+    CurHp {
+        hp: f32,
+        avatars: Vec<Guid>,
+    },
+    Relive {
+        avatars: Vec<Guid>,
+    },
+    /// 0 ms takes the buff row's time; never times the count.
+    TeamBuff {
+        buff: u32,
+        duration_ms: u32,
+    },
+    AvatarBuff {
+        buff: u32,
+        duration_ms: u32,
+        avatars: Vec<Guid>,
+    },
+    /// Official `afterUseItem`, after every op.
+    Satiation {
+        avatars: Vec<Guid>,
+        param_a: f32,
+        param_b: f32,
+        count: u32,
+    },
+}
+
+/// One of the player's avatars as the world sees it; the seam fills it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UseTarget {
+    pub guid: Guid,
+    pub life: LifeState,
+    pub satiation_full: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UseTargets {
+    /// Official `foreachMyAvatarInSceneTeam`: the player's field avatars in slot order.
+    pub team: Vec<UseTarget>,
+    pub current: Option<UseTarget>,
+    /// `target_guid`'s avatar, when it is one of the player's.
+    pub chosen: Option<UseTarget>,
 }
 
 /// Ops a feature outside this module runs on `ItemUsed`; any other unbuilt op refuses the item.
@@ -41,6 +89,7 @@ pub struct UsePlan {
     item: ItemId,
     count: u32,
     cost: CostToken,
+    targets: Vec<Guid>,
 }
 
 impl UsePlan {
@@ -51,14 +100,16 @@ impl UsePlan {
 
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
-/// Not built: dishes that fill satiation (042), single avatar targets, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 6] = [
+/// Not built: the `PLAYER_AVATAR` target, an unknown target, unclaimed ops.
+const BUILT_OPS: [ItemUseOp; 8] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::AddElemEnergy,
     ItemUseOp::AddAllEnergy,
     ItemUseOp::AddCurStamina,
     ItemUseOp::AddCurHp,
+    ItemUseOp::ReliveAvatar,
+    ItemUseOp::AddServerBuff,
 ];
 
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
@@ -67,6 +118,7 @@ pub fn check_use(
     player: Entity,
     guid: Guid,
     count: u32,
+    targets: &UseTargets,
 ) -> Result<UsePlan, Retcode> {
     if count == 0 {
         return Err(Retcode::FAIL);
@@ -108,11 +160,56 @@ pub fn check_use(
     if !is_built(world, row) {
         return Err(Retcode::ITEM_NOT_USABLE);
     }
+    let chosen = use_targets(row.use_target, targets)?;
+    let chosen = filter_satiated(row, chosen)?;
     for item_use in &row.item_use {
-        check_op(world, player, &data, item_use, count)?;
+        check_op(world, player, &data, item_use, count, targets)?;
     }
 
-    Ok(UsePlan { item, count, cost })
+    let targets = chosen.iter().map(|target| target.guid).collect();
+    Ok(UsePlan {
+        item,
+        count,
+        cost,
+        targets,
+    })
+}
+
+/// Official `getUseTarget`.
+fn use_targets(kind: ItemUseTarget, targets: &UseTargets) -> Result<Vec<UseTarget>, Retcode> {
+    let one = |target: Option<UseTarget>| target.map(|target| vec![target]);
+    let found = match kind {
+        ItemUseTarget::None => Some(Vec::new()),
+        ItemUseTarget::CurTeam => Some(targets.team.clone()),
+        ItemUseTarget::CurAvatar => one(targets.current),
+        ItemUseTarget::SpecifyAvatar
+        | ItemUseTarget::SpecifyAliveAvatar
+        | ItemUseTarget::SpecifyDeadAvatar => one(targets.chosen),
+        ItemUseTarget::PlayerAvatar | ItemUseTarget::Other => None,
+    };
+    let found = found.ok_or(Retcode::ITEM_INVALID_TARGET)?;
+    let alive = found.iter().all(|target| target.life == LifeState::Alive);
+    let dead = found.iter().all(|target| target.life == LifeState::Dead);
+    match kind {
+        ItemUseTarget::SpecifyAliveAvatar if !alive => Err(Retcode::AVATAR_NOT_ALIVE),
+        ItemUseTarget::SpecifyDeadAvatar if !dead => Err(Retcode::AVATAR_NOT_DEAD),
+        _ => Ok(found),
+    }
+}
+
+/// Official `filterUseTarget`: a satiation dish feeds only the living who are not full.
+fn filter_satiated(row: &MaterialRow, targets: Vec<UseTarget>) -> Result<Vec<UseTarget>, Retcode> {
+    if row.satiation_params.is_empty() {
+        return Ok(targets);
+    }
+    let hungry: Vec<_> = targets
+        .into_iter()
+        .filter(|target| !target.satiation_full && target.life == LifeState::Alive)
+        .collect();
+    if hungry.is_empty() {
+        return Err(Retcode::ALL_TARGET_SATIATION_FULL);
+    }
+    Ok(hungry)
 }
 
 fn is_built(world: &World, row: &MaterialRow) -> bool {
@@ -120,10 +217,10 @@ fn is_built(world: &World, row: &MaterialRow) -> bool {
     let runs = |op: ItemUseOp| {
         BUILT_OPS.contains(&op) || claims.is_some_and(|claims| claims.0.contains(&op))
     };
-    let target = matches!(row.use_target, ItemUseTarget::None | ItemUseTarget::CurTeam);
-    row.satiation_params.is_empty()
-        && target
-        && row.item_use.iter().all(|item_use| runs(item_use.use_op))
+    !matches!(
+        row.use_target,
+        ItemUseTarget::PlayerAvatar | ItemUseTarget::Other
+    ) && row.item_use.iter().all(|item_use| runs(item_use.use_op))
 }
 
 /// Official `checkItemUseConfig` and the chest's `checkFrontLooseGrantDropItems`.
@@ -133,6 +230,7 @@ fn check_op(
     data: &ResourcePack,
     item_use: &ItemUse,
     count: u32,
+    targets: &UseTargets,
 ) -> Result<(), Retcode> {
     match item_use.use_op {
         ItemUseOp::AddItem => {
@@ -157,13 +255,38 @@ fn check_op(
             }
             check_loose(world, player, &reachable, REASON.into())
         }
+        ItemUseOp::ReliveAvatar => check_relive(targets),
         _ => Ok(()),
     }
 }
 
+/// Official `checkItemUseConfig` for `ITEM_USE_RELIVE_AVATAR`.
+fn check_relive(targets: &UseTargets) -> Result<(), Retcode> {
+    if targets
+        .team
+        .iter()
+        .all(|target| target.life != LifeState::Alive)
+    {
+        return Err(Retcode::AVATAR_IS_REVIVING);
+    }
+    let chosen = targets.chosen.ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    if targets
+        .current
+        .is_some_and(|current| current.guid == chosen.guid)
+    {
+        return Err(Retcode::CAN_NOT_USE_REVIVE_ITEM_FOR_CUR_AVATAR);
+    }
+    Ok(())
+}
+
 /// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
-    let UsePlan { item, count, cost } = plan;
+    let UsePlan {
+        item,
+        count,
+        cost,
+        targets,
+    } = plan;
     let player = cost.player();
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.item().materials.get(item) else {
@@ -191,10 +314,27 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
             }
             ItemUseOp::AddCurHp => {
                 let hp = param_f32(item_use, 0).map(|hp| hp * count as f32);
-                effects.extend(hp.map(|hp| ItemEffect::CurHp { hp }));
+                effects.extend(hp.map(|hp| ItemEffect::CurHp {
+                    hp,
+                    avatars: targets.clone(),
+                }));
+            }
+            ItemUseOp::ReliveAvatar => effects.push(ItemEffect::Relive {
+                avatars: targets.clone(),
+            }),
+            ItemUseOp::AddServerBuff => {
+                effects.extend(server_buff(item_use, row.use_target, &targets));
             }
             _ => {}
         }
+    }
+    if let [param_a, param_b, ..] = row.satiation_params[..] {
+        effects.push(ItemEffect::Satiation {
+            avatars: targets,
+            param_a,
+            param_b,
+            count,
+        });
     }
     emit_player(world, player, PlayerEventKind::ItemUsed { item, count });
     start(world, player, row.cd_group, row.cd_time_s);
@@ -247,6 +387,23 @@ fn elem_energy(item_use: &ItemUse, count: u32) -> Option<ItemEffect> {
     })
 }
 
+/// `["100102", "31"]`: the buff and its seconds, blank for the row's time.
+fn server_buff(item_use: &ItemUse, target: ItemUseTarget, avatars: &[Guid]) -> Option<ItemEffect> {
+    let buff: u32 = item_use.use_param.first()?.parse().ok()?;
+    if buff == 0 {
+        return None;
+    }
+    let duration_ms = (param_f32(item_use, 1).unwrap_or(0.0) * 1000.0) as i32 as u32;
+    Some(match target {
+        ItemUseTarget::CurTeam => ItemEffect::TeamBuff { buff, duration_ms },
+        _ => ItemEffect::AvatarBuff {
+            buff,
+            duration_ms,
+            avatars: avatars.to_vec(),
+        },
+    })
+}
+
 fn param_f32(item_use: &ItemUse, slot: usize) -> Option<f32> {
     item_use.use_param.get(slot)?.parse().ok()
 }
@@ -258,8 +415,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        BUFF_DISH, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, HP_ITEM, Harness, LOOT_CHEST,
-        ORE, STAMINA_DISH,
+        BUFF_DISH, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, HEAL_DISH, HP_ITEM, Harness,
+        LOOT_CHEST, ORE, REVIVE_DISH, STAMINA_DISH,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
 
@@ -291,10 +448,44 @@ mod tests {
         item: ItemId,
         count: u32,
     ) -> Result<Vec<ItemEffect>, Retcode> {
+        use_on(harness, item, count, &UseTargets::default())
+    }
+
+    fn use_on(
+        harness: &mut Harness,
+        item: ItemId,
+        count: u32,
+        targets: &UseTargets,
+    ) -> Result<Vec<ItemEffect>, Retcode> {
         let player = harness.player;
         let guid = guid_of(harness, item);
-        let plan = check_use(&mut harness.world, player, guid, count)?;
+        let plan = check_use(&mut harness.world, player, guid, count, targets)?;
         Ok(consume(&mut harness.world, plan))
+    }
+
+    const ALIVE: UseTarget = UseTarget {
+        guid: Guid(11),
+        life: LifeState::Alive,
+        satiation_full: false,
+    };
+    const FULL: UseTarget = UseTarget {
+        guid: Guid(12),
+        satiation_full: true,
+        ..ALIVE
+    };
+    const DEAD: UseTarget = UseTarget {
+        guid: Guid(13),
+        life: LifeState::Dead,
+        ..ALIVE
+    };
+
+    /// `ALIVE` is current; `chosen` is the request's target.
+    fn team_of(team: &[UseTarget], chosen: Option<UseTarget>) -> UseTargets {
+        UseTargets {
+            team: team.to_vec(),
+            current: team.first().copied(),
+            chosen,
+        }
     }
 
     #[test]
@@ -349,7 +540,13 @@ mod tests {
             Retcode::ITEM_INVALID_USE_COUNT
         );
         let player = harness.player;
-        let nothing = check_use(&mut harness.world, player, Guid(42), 1);
+        let nothing = check_use(
+            &mut harness.world,
+            player,
+            Guid(42),
+            1,
+            &UseTargets::default(),
+        );
         assert_eq!(nothing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
     }
 
@@ -365,24 +562,142 @@ mod tests {
         );
         let guid = blade.obtained[0].guid.unwrap();
 
-        let refused = check_use(&mut harness.world, player, guid, 1);
+        let refused = check_use(&mut harness.world, player, guid, 1, &UseTargets::default());
         assert_eq!(refused.unwrap_err(), Retcode::ITEM_NOT_USABLE);
     }
 
     #[test]
     fn a_team_hp_item_heals_its_param_times_the_count() {
         let mut harness = holding(&[(HP_ITEM, 2)]);
-        let effects = try_use(&mut harness, HP_ITEM, 2).unwrap();
-        assert_eq!(effects, [ItemEffect::CurHp { hp: 600.0 }]);
+        let targets = team_of(&[ALIVE, DEAD], None);
+
+        let effects = use_on(&mut harness, HP_ITEM, 2, &targets).unwrap();
+
+        let heal = ItemEffect::CurHp {
+            hp: 600.0,
+            avatars: vec![ALIVE.guid, DEAD.guid],
+        };
+        assert_eq!(effects, [heal]);
         assert_eq!(count(&harness.world, harness.player, HP_ITEM), 0);
     }
 
     #[test]
-    fn a_buff_dish_is_refused_and_kept_until_server_buffs_exist() {
+    fn a_team_dish_adds_a_team_buff_with_its_own_time() {
         let mut harness = holding(&[(BUFF_DISH, 1)]);
-        let refused = try_use(&mut harness, BUFF_DISH, 1);
-        assert_eq!(refused.unwrap_err(), Retcode::ITEM_NOT_USABLE);
-        assert_eq!(count(&harness.world, harness.player, BUFF_DISH), 1);
+        let targets = team_of(&[ALIVE], None);
+
+        let effects = use_on(&mut harness, BUFF_DISH, 1, &targets).unwrap();
+
+        let buff = ItemEffect::TeamBuff {
+            buff: 120_201,
+            duration_ms: 300_000,
+        };
+        assert_eq!(effects, [buff]);
+    }
+
+    #[test]
+    fn a_healing_dish_buffs_its_chosen_avatar_and_fills_its_satiation() {
+        let mut harness = holding(&[(HEAL_DISH, 1)]);
+        let targets = team_of(&[ALIVE, FULL], Some(ALIVE));
+
+        let effects = use_on(&mut harness, HEAL_DISH, 1, &targets).unwrap();
+
+        let avatars = vec![ALIVE.guid];
+        let buff = ItemEffect::AvatarBuff {
+            buff: 100_102,
+            duration_ms: 31_000,
+            avatars: avatars.clone(),
+        };
+        let satiation = ItemEffect::Satiation {
+            avatars,
+            param_a: 14.0,
+            param_b: 69_000.0,
+            count: 1,
+        };
+        assert_eq!(effects, [buff, satiation]);
+    }
+
+    #[test]
+    fn a_full_avatar_refuses_a_satiation_dish() {
+        let mut harness = holding(&[(HEAL_DISH, 1)]);
+        let targets = team_of(&[ALIVE, FULL], Some(FULL));
+
+        let refused = use_on(&mut harness, HEAL_DISH, 1, &targets);
+
+        assert_eq!(refused.unwrap_err(), Retcode::ALL_TARGET_SATIATION_FULL);
+        assert_eq!(count(&harness.world, harness.player, HEAL_DISH), 1);
+    }
+
+    #[test]
+    fn a_dead_avatar_target_is_refused_for_a_healing_item() {
+        let mut harness = holding(&[(HEAL_DISH, 1)]);
+        let targets = team_of(&[ALIVE, DEAD], Some(DEAD));
+
+        let refused = use_on(&mut harness, HEAL_DISH, 1, &targets);
+
+        assert_eq!(refused.unwrap_err(), Retcode::AVATAR_NOT_ALIVE);
+    }
+
+    #[test]
+    fn a_missing_target_is_an_invalid_target() {
+        let mut harness = holding(&[(HEAL_DISH, 1), (REVIVE_DISH, 1)]);
+        let targets = team_of(&[ALIVE], None);
+
+        let heal = use_on(&mut harness, HEAL_DISH, 1, &targets);
+        let revive = use_on(&mut harness, REVIVE_DISH, 1, &targets);
+
+        assert_eq!(heal.unwrap_err(), Retcode::ITEM_INVALID_TARGET);
+        assert_eq!(revive.unwrap_err(), Retcode::ITEM_INVALID_TARGET);
+    }
+
+    #[test]
+    fn a_revive_item_needs_a_dead_target() {
+        let mut harness = holding(&[(REVIVE_DISH, 1)]);
+        let targets = team_of(&[ALIVE, FULL], Some(FULL));
+
+        let refused = use_on(&mut harness, REVIVE_DISH, 1, &targets);
+
+        assert_eq!(refused.unwrap_err(), Retcode::AVATAR_NOT_DEAD);
+    }
+
+    #[test]
+    fn a_revive_dish_relives_then_buffs_its_dead_target() {
+        let mut harness = holding(&[(REVIVE_DISH, 1)]);
+        let targets = team_of(&[ALIVE, DEAD], Some(DEAD));
+
+        let effects = use_on(&mut harness, REVIVE_DISH, 1, &targets).unwrap();
+
+        let avatars = vec![DEAD.guid];
+        let relive = ItemEffect::Relive {
+            avatars: avatars.clone(),
+        };
+        let buff = ItemEffect::AvatarBuff {
+            buff: 200_102,
+            duration_ms: 0,
+            avatars,
+        };
+        assert_eq!(effects, [relive, buff]);
+        assert_eq!(count(&harness.world, harness.player, REVIVE_DISH), 0);
+    }
+
+    #[test]
+    fn a_revive_dish_is_refused_for_the_current_avatar_or_a_dead_team() {
+        let mut harness = holding(&[(REVIVE_DISH, 1)]);
+        let dead_current = UseTargets {
+            current: Some(DEAD),
+            ..team_of(&[ALIVE, DEAD], Some(DEAD))
+        };
+        let all_dead = team_of(&[DEAD], Some(DEAD));
+
+        let current = use_on(&mut harness, REVIVE_DISH, 1, &dead_current);
+        let team = use_on(&mut harness, REVIVE_DISH, 1, &all_dead);
+
+        assert_eq!(
+            current.unwrap_err(),
+            Retcode::CAN_NOT_USE_REVIVE_ITEM_FOR_CUR_AVATAR
+        );
+        assert_eq!(team.unwrap_err(), Retcode::AVATAR_IS_REVIVING);
+        assert_eq!(count(&harness.world, harness.player, REVIVE_DISH), 1);
     }
 
     #[test]
