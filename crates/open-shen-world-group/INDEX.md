@@ -112,4 +112,5 @@ and the save parts.
 - `src/variable.rs`: `Variables`, `variable`, `set_variable`, `change_variable`,
   `create_variable`, `is_logic_state`, the unsaved `TempValues`.
 - `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
-  `ensure_vm` and the condition and action calls.
+  `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
+  running the same way).

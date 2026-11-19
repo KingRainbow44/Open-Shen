@@ -49,9 +49,9 @@ pub type VmInstaller = fn(&mut Vm) -> Result<(), LuaError>;
 #[derive(Resource, Default)]
 pub struct VmInstallers(pub Vec<VmInstaller>);
 
-/// Holding `ScriptVm` out of the world is what marks a call as running.
+/// A trigger call or `run_lua_call` holds `ScriptVm` out of the world until it returns.
 pub fn lua_running(world: &World) -> bool {
-    world.contains_resource::<CurrentCall>()
+    world.contains_resource::<RunningLua>()
 }
 
 /// Builds `ScriptVm` on first use; while a call holds it, nested use is `LuaRunning`.
@@ -97,6 +97,22 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
 pub(crate) fn with_vm<T>(world: &mut World, f: impl FnOnce(&mut Vm) -> T) -> Result<T, GroupError> {
     ensure_vm(world)?;
     Ok(f(&mut world.resource_mut::<ScriptVm>().0))
+}
+
+/// A call that is no trigger's (a gadget controller), marked running as a trigger call is.
+pub fn run_lua_call<T>(
+    world: &mut World,
+    body: impl FnOnce(&mut Vm, &mut World) -> T,
+) -> Result<T, GroupError> {
+    ensure_vm(world)?;
+    let lua = world.resource::<ScriptVm>().0.lua().clone();
+    world.insert_resource(RunningLua(lua));
+    let result = panic::catch_unwind(AssertUnwindSafe(|| {
+        world.resource_scope(|world, mut vm: Mut<ScriptVm>| body(&mut vm.0, world))
+    }));
+    world.remove_resource::<RunningLua>();
+
+    Ok(result.unwrap_or_else(|payload| panic::resume_unwind(payload)))
 }
 
 /// One trigger's condition or action: the trigger it belongs to and the Lua function.
@@ -265,6 +281,45 @@ function action_spin(context, evt) while true do end end
         .unwrap();
         assert!(matches!(nested, Err(GroupError::LuaRunning)));
         assert!(!lua_running(&harness.world));
+    }
+
+    #[test]
+    fn a_non_trigger_call_runs_marked_running_and_leaves_nothing_behind() {
+        let (mut harness, _) = harness(VmLimits::default());
+        let inside = run_lua_call(&mut harness.world, |vm, world| {
+            (
+                lua_running(world),
+                vm.is_loaded(&ChunkKey::Group(GroupId(7))),
+            )
+        });
+        assert_eq!(inside.unwrap(), (true, true));
+        assert!(!lua_running(&harness.world));
+        assert!(harness.world.contains_resource::<ScriptVm>());
+    }
+
+    #[test]
+    fn a_non_trigger_call_inside_a_call_is_refused() {
+        let (mut harness, group) = harness(VmLimits::default());
+        let nested = call(
+            &mut harness.world,
+            group,
+            PING,
+            &ScriptEvent::default(),
+            |_, _, world, _| Ok(run_lua_call(world, |_, _| ()).map(drop)),
+        )
+        .unwrap();
+        assert!(matches!(nested, Err(GroupError::LuaRunning)));
+    }
+
+    #[test]
+    fn a_panic_inside_a_non_trigger_call_leaves_lua_not_running() {
+        let (mut harness, _) = harness(VmLimits::default());
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_lua_call(&mut harness.world, |_, _| panic!("a binding panicked"))
+        }));
+        assert!(unwound.is_err());
+        assert!(!lua_running(&harness.world));
+        assert!(harness.world.contains_resource::<ScriptVm>());
     }
 
     static INSTALLER_RAN: AtomicBool = AtomicBool::new(false);
