@@ -34,8 +34,9 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
     import the export; logging in shows the chest closed again (its block was deleted).
 - `src/paging.rs`: `BlockPage` and the block page cursor rule.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
-- `src/service.rs`: `Shared`, `serve`: one listener per subject, the caller kind check,
-  validation, lane submit, the supersede skip, replies, metrics and the shutdown drain.
+- `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject, the caller
+  kind check, validation, lane submit, the supersede skip, replies, metrics and the shutdown
+  drain.
   - [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
     through both (log lines from each), log out and in; progress from the last minute is there.
   - [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,

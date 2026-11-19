@@ -49,7 +49,13 @@ pub async fn run(
     );
     let purge = tokio::spawn(purge::run_purge(Arc::clone(&store), stop.clone()));
     let shared = Shared::new(Arc::clone(&store), &config);
-    let served = service::serve(&broker, shared, stop.clone()).await;
+    let served = match service::subscribe(&broker, shared, stop.clone()).await {
+        Ok(serving) => {
+            serving.drain().await;
+            Ok(())
+        }
+        Err(error) => Err(error),
+    };
     stop.cancel();
     for (task, finished) in [("purge", purge.await), ("ping", ping.await)] {
         if let Err(error) = finished {

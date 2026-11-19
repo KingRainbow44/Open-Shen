@@ -102,17 +102,40 @@ impl<R> Planned<R> {
     }
 }
 
-/// Serves every subject until `shutdown`, then unsubscribes all of them and drains the lanes.
-pub(crate) async fn serve(
+/// Every subject's listener, each serving until the token given to `subscribe`.
+pub(crate) struct Serving {
+    shared: Arc<Shared>,
+    tasks: JoinSet<()>,
+}
+
+impl Serving {
+    /// Waits for every listener to unsubscribe, then drains the lanes.
+    pub(crate) async fn drain(mut self) {
+        while let Some(finished) = self.tasks.join_next().await {
+            if let Err(error) = finished {
+                error!("a dbgate listener failed: {error}");
+            }
+        }
+        let shared =
+            Arc::into_inner(self.shared).expect("every listener holding `Shared` has finished");
+        let abandoned = shared.lanes.drain(shared.drain_timeout).await;
+        if abandoned > 0 {
+            error!("{abandoned} queued dbgate jobs abandoned at shutdown");
+        }
+    }
+}
+
+/// Subscribes every subject; each stays served until `unsubscribe` is cancelled.
+pub(crate) async fn subscribe(
     broker: &Broker,
     shared: Shared,
-    shutdown: CancellationToken,
-) -> Result<(), BrokerError> {
+    unsubscribe: CancellationToken,
+) -> Result<Serving, BrokerError> {
     let shared = Arc::new(shared);
     let mut listeners = Listeners {
         broker,
         shared: &shared,
-        shutdown: &shutdown,
+        shutdown: &unsubscribe,
         tasks: JoinSet::new(),
     };
     listeners
@@ -218,19 +241,8 @@ pub(crate) async fn serve(
     listeners
         .add("gacha.list", SDK, &dbgate::GACHA_LIST, gacha_list)
         .await?;
-    let mut tasks = listeners.tasks;
-    while let Some(finished) = tasks.join_next().await {
-        if let Err(error) = finished {
-            error!("a dbgate listener failed: {error}");
-        }
-    }
-
-    let shared = Arc::into_inner(shared).expect("every listener holding `Shared` has finished");
-    let abandoned = shared.lanes.drain(shared.drain_timeout).await;
-    if abandoned > 0 {
-        error!("{abandoned} queued dbgate jobs abandoned at shutdown");
-    }
-    Ok(())
+    let tasks = listeners.tasks;
+    Ok(Serving { shared, tasks })
 }
 
 struct Listeners<'a> {
@@ -865,7 +877,10 @@ mod tests {
         shutdown: &CancellationToken,
     ) -> JoinHandle<Result<(), BrokerError>> {
         let shutdown = shutdown.clone();
-        tokio::spawn(async move { serve(&server, shared, shutdown).await })
+        tokio::spawn(async move {
+            subscribe(&server, shared, shutdown).await?.drain().await;
+            Ok(())
+        })
     }
 
     /// `player.save` is subscribed after `player.uid` and `player.load`, the other probes.
