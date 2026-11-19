@@ -4,14 +4,14 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, ReliquaryUpgradeReq, ReliquaryUpgradeRsp, Retcode};
-use open_shen_resources::{ItemUseOp, MaterialRow, ResourcePack};
+use open_shen_resources::{ItemUseOp, MaterialRow, ReliquaryPowerupRow, ResourcePack};
 use open_shen_types::{FightProp, Guid, ItemCount, ItemId};
 
 use super::Reliquary;
 use super::equipment::relic_summary;
 use super::notify::queue_change;
 use super::pay::{Cost, CostToken, check_cost, check_equipment_cost, owned_equipment, pay};
-use super::relic::{affix_depot, roll_append};
+use super::relic::{affix_depot, pick, roll_append};
 use super::weapon::{
     FoodWeapon, const_f32, food_exp, mora_exp, total_exp, upgrade_exp, upgrade_mora, wastes_a_food,
 };
@@ -78,12 +78,16 @@ pub fn apply_exp(
     applied
 }
 
+/// Official `randomPowerUpRate`: a weighted multiple, 1 when no row carries a weight.
+pub fn roll_power_up(rows: &[ReliquaryPowerupRow], below: &mut dyn FnMut(u32) -> u32) -> u32 {
+    let rows: Vec<_> = rows.iter().collect();
+    pick(&rows, |row| row.weight, below).map_or(1, |row| row.powerup_multiple)
+}
+
 const MORA: ItemId = ItemId(202);
 const OPEN_STATE_RELIQUARY_UPGRADE: OpenStateId = OpenStateId(11);
 const LEVELUP_COST: &str = "CONST_VALUE_RELIQUARY_LEVELUP_COST";
 const FOOD_DISCOUNT: &str = "CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM";
-/// Official `randomPowerUpRate` weights are server-only and no pack carries them yet.
-const POWER_UP_RATE: u32 = 1;
 
 /// The exp of one artifact exp material: its only use, `ITEM_USE_ADD_RELIQUARY_EXP`.
 fn material_exp(row: &MaterialRow) -> Option<u32> {
@@ -230,7 +234,10 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     let Some(row) = data.item().reliquaries.get(before.item_id) else {
         return Upgraded::default();
     };
-    let gain = exp.saturating_mul(POWER_UP_RATE);
+    let mut rng = world.resource_mut::<WorldRng>();
+    let mut below = |bound| rng.below(bound);
+    let power_up_rate = roll_power_up(&data.item().reliquary_powerups, &mut below);
+    let gain = exp.saturating_mul(power_up_rate);
     let required = level_exp(&data, row.rank_level);
     let applied = apply_exp(
         &required,
@@ -247,8 +254,6 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
         .map_or(FightProp::Unknown, |main| main.prop_type);
     let depot = affix_depot(&data, row.append_prop_depot_id);
     let mut append_props = before.append_props.clone();
-    let mut rng = world.resource_mut::<WorldRng>();
-    let mut below = |bound| rng.below(bound);
     for _ in 0..applied.append_rolls {
         // An exotic depot with nothing left to roll still levels, as official.
         if let Some(rolled) = roll_append(&depot, main_prop, &append_props, &mut below) {
@@ -281,7 +286,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     Upgraded {
         old_level: before.level,
         cur_level: after.level,
-        power_up_rate: POWER_UP_RATE,
+        power_up_rate,
         old_append_props: before.append_props,
         cur_append_props: after.append_props,
     }
@@ -487,5 +492,30 @@ mod tests {
         let nobody = Guid(food.0 + 1000);
         let stranger = check_upgrade(&harness.world, player, guid, &[nobody], &[]);
         assert_eq!(stranger.unwrap_err(), Retcode::FAIL);
+    }
+
+    fn powerup(powerup_multiple: u32, weight: u32) -> ReliquaryPowerupRow {
+        ReliquaryPowerupRow {
+            powerup_multiple,
+            weight,
+        }
+    }
+
+    #[test]
+    fn the_power_up_walks_the_weights_and_is_1_without_any() {
+        let rows = [powerup(1, 90), powerup(2, 9), powerup(5, 1)];
+        let roll = |draw| {
+            roll_power_up(&rows, &mut |bound| {
+                assert_eq!(bound, 100);
+                draw
+            })
+        };
+        assert_eq!(
+            [roll(0), roll(89), roll(90), roll(98), roll(99)],
+            [1, 1, 2, 2, 5]
+        );
+        let unweighted = [powerup(1, 0), powerup(2, 0), powerup(5, 0)];
+        assert_eq!(roll_power_up(&unweighted, &mut |_| unreachable!()), 1);
+        assert_eq!(roll_power_up(&[], &mut |_| unreachable!()), 1);
     }
 }
