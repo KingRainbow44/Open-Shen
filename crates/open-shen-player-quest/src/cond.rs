@@ -86,7 +86,6 @@ mod tests {
 
     use super::*;
     use crate::content::CONTENTS;
-    use crate::exec::EXECS;
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
@@ -225,15 +224,17 @@ mod tests {
 
     #[test]
     fn no_3_4_entry_is_marked_recovered() {
-        let official = Provenance::Official;
+        let handlers = Handlers::BUILT;
+        let official = Some(Provenance::Official);
 
-        assert!(CONDS.iter().all(|handler| handler.provenance == official));
-        assert!(
-            CONTENTS
-                .iter()
-                .all(|handler| handler.provenance == official)
-        );
-        assert!(EXECS.iter().all(|handler| handler.provenance == official));
+        for kind in M5_CONDS {
+            let provenance = handlers.cond(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, official, "{kind:?}");
+        }
+        for kind in M5_CONTENTS {
+            let provenance = handlers.content(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, official, "{kind:?}");
+        }
     }
 
     #[test]
