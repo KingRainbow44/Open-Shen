@@ -98,7 +98,8 @@ and stubs, the executors, `ExecuteGroupLua`, and the classes those crates provid
 stateless client notifies, group, region, challenge (046, 047), scene, player (the world-side
 player functions and `GetPlayerItemNum`) and entity. The skill lock and the server global value
 calls are world-ability's and live in `open-shen-script-world-ability`, below (human: abilities
-are not necessarily scripts), though `world-group` always brings world-ability. A dependency is added with the first binding that calls it: stage 1 needs `open-shen-lua`,
+are not necessarily scripts), though `world-group` always brings world-ability. A dependency is
+added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 `open-shen-ecs`, `open-shen-proto`, `open-shen-types`, `open-shen-world-scene` and
 `open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
@@ -1698,9 +1699,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   as their provider. Tests in `skill.rs` and `values.rs`, each seen failing first. Not built:
   `GetTeamServerGlobalValue` (not in this slice) and the `SetIsAllowUseSkill` resend official
   makes for an argument other than 0 or 1 (no 7.2 script passes one).
-- [11-19-2026) (11:41:01] Review fixes on `feat/script-world-ability`, after merging main: the crate stays
-  (human), so 001, 022 and the core paragraph above now name it. `GetTeamServerGlobalValue` is
-  bound (0.0 on any miss; test `get_team_reads_the_held_value_back_and_0_on_any_miss`, seen
+- [11-19-2026] (11:41:01) Review fixes on `feat/script-world-ability`, after merging main: the
+  crate stays (human), so 001, 022 and the core paragraph above now name it.
+  `GetTeamServerGlobalValue` is bound (0.0 on any miss; test
+  `get_team_reads_the_held_value_back_and_0_on_any_miss`, seen
   failing first). `ByEntityId` finds the scene entity by its `SceneRoot` (test
   `by_entity_id_sets_the_scene_entity`, which failed with monster ids refused). Tests
   `team_calls_miss_a_player_standing_in_another_scene` and

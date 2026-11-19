@@ -1249,7 +1249,7 @@ None.
   `adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero`, seen failing
   first. Official's `TeamServerGlobalValueChangeEvent` (a team value change raised to the
   player's watchers) is not built.
-- [11-19-2026) (11:41:01] E31 review fixes: `add_server_global_value` reads the held value through
+- [11-19-2026] (11:41:01) E31 review fixes: `add_server_global_value` reads the held value through
   `dynamic_value` (official's single map) and returns `None` on `set_server_global_value`'s
   refusal; `is_server_global_key` is gone. `set_server_global_value` overwrites a global values
   copy of its key. `dynamic_value` is public for 053's `GetTeamServerGlobalValue`. Test

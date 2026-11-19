@@ -845,8 +845,10 @@ nats = ["open-shen-transport/nats"]
 - Every world crate is its own feature, and scene Lua is split per crate along the same lines
   (human). `world-group` pulls only the core `open-shen-script`, which binds what `world-group`
   and the crates below it provide (log, the client notifies, group, region, challenge, scene and
-  the world-side player functions); it forces no player or leaf feature. Each provider crate Lua
-  reaches beyond those has its own binding crate `open-shen-script-<provider>` (053; separate
+  the world-side player functions), world-ability's skill lock and server global values aside
+  (those are `open-shen-script-world-ability`); it forces no player or leaf feature. Each
+  provider crate Lua reaches beyond those has its own binding crate
+  `open-shen-script-<provider>` (053; separate
   crates, not features of one crate, human), compiled in
   by a `script-<provider>` feature that turns on `world-group` and that provider, so the binding
   is present exactly when both are. `all-scripts` lists every one and `full` includes it.
@@ -1385,3 +1387,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-19-2026] (11:34:29) Human decision on `feat/script-world-ability`: world-ability's
   bindings keep their own crate (abilities are not necessarily scripts), so `all-scripts` and the
   feature block gain `script-world-ability`, which needs `world-group` and `world-ability`.
+- [11-19-2026] (11:47:33) Keep-crate follow-up: the core `open-shen-script` no longer lists
+  world-ability; its skill lock and server global value calls are bound in
+  `open-shen-script-world-ability` (human).
