@@ -411,8 +411,9 @@ pub struct AbilityStates(pub BTreeMap<AbilityState, Pile>);
 Stacking (`Unique` 8,651 uses, `Multiple` 1,835, `RefreshUniqueDurability` 518, ...) is decided by
 the client, which sends add and remove for each instance; the server mirrors what it is told and
 does not re-run stacking, as under the official model the authority client owns modifier
-lifetimes. The server only expires a modifier whose `duration` ran out without a remove, after a
-grace of one second, as a leak guard (`tick_modifiers`).
+lifetimes. Official never expires a modifier; as a leak guard, off by default, the server can
+expire one whose `duration` ran out without a remove, after a grace of one second
+(`tick_modifiers`).
 
 ### Ability props (`props.rs`)
 
@@ -437,9 +438,13 @@ official `Top` pile (default 0 at index 0, each modifier at the lowest free inde
 index wins), and its value is written to 042's `HpGuards::hp_threshold_ratio`, which the limbo
 rule reads.
 
-`PropSource::Ability` is the per-fight-prop sum over every applied modifier, clamped to the row's
-`overallMin`..`overallMax` from `AbilityPropExcelConfigData` (63 rows) when the modifier has
-`isLimitedProperties` (agent reading of `AbilityClampFightPropValue`). It is written through 020's
+`PropSource::Ability` follows official `AbilityComp::addProperty` and `FightPropComp`: each
+ability prop is a `Sum` pile per entity, its unlimited entries summed and its limited ones
+(`isLimitedProperties` with an `AbilityPropExcelConfigData` row, 63 rows) summed and clamped to
+that row's `overallMin`..`overallMax`; each fight prop sums the piles of every prop naming it,
+and the fight props official defines with `defineAbilityClampFightProp` (crit, crit hurt, anti
+crit, charge efficiency, element and physical add and sub hurt, skill CD and shield cost) clamp
+that sum to their prop's row. Only the 3.4 prop names count. It is written through 020's
 `PropSources::set`, so an unchanged sum costs nothing downstream.
 
 ### Values (`values.rs`)
@@ -464,10 +469,12 @@ pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a Glob
 
 `DynamicFloat` (045) is a number, a key, or a postfix expression (`[0.2, "HealAmount", "MUL"]`;
 8,267 expressions in 7.2 using `MUL`, `ADD`, `SUB`, `DIV` and fight prop names). `eval` resolves a
-key in order: override map, global values, server global values, fight props by name, else 0 with
-a throttled `debug!`. Before the lookup, a `%key` reads `key` and `-%key` reads it negated; a key
-that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry,
-as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiverse), 7.0). A
+key in official `evaluateFloatSpecial` order: server overrides under the switch, the override
+map, the ability's `abilitySpecials` entry (as adjusted by talent `ModifyAbility`), the entity's
+dynamic value (held when a global or server global value is; the client's value, or the server
+global value under official `is_use_server_dynamic_value`, off by default), fight props by name,
+else 0. A `%key` string reads `key` and a string that parses as a number is that constant
+(official `createNodeFromStr`); official has no `-%key`. A
 client write to a key starting `SGV_` is ignored (the official
 `isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
 `ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
@@ -765,7 +772,7 @@ Unit tests:
   `unmapped_ability_props_do_not_touch_fight_props`.
 - `values.rs`: `eval_resolves_overrides_before_globals`, `eval_computes_a_postfix_expression`,
   `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`,
-  `minus_percent_prefix_negates_the_override`, `a_numeric_key_is_a_key_hash`,
+  `a_percent_string_is_the_key_without_its_prefix`, `a_numeric_string_is_a_constant_as_official`,
   `ability_specials_are_the_last_fallback`.
 - `invoke.rs`: `only_fifty_entries_are_handled`,
   `a_non_authority_invoke_is_neither_forwarded_nor_dispatched`,
@@ -1038,3 +1045,58 @@ None.
   threshold on the named config's `abilitySpecials`, so the keyed limbo lines of
   `Watcher_Primo_02` and `Volkodlak` hold at 60% and 25%, not 1 HP. Test
   `a_threshold_modifier_change_without_an_instance_reads_the_named_config_specials`.
+- [11-19-2026] (09:58:33) Modifier props, branch `feat/world-ability-modifier-props`, design step,
+  against official 3.4 (the Design text above now says the same):
+  - Resources: `ConfigModifier` gains `duration`, `properties` (every entry, by name, as
+    `DynamicFloat`) and `is_limited_properties`; `element`, `stacking` and `think_interval` stay
+    unread until a reader exists (043 `element.rs`). `AbilityTables.props` holds
+    `AbilityPropRow { prop_name, overall_min, overall_max }` from `AbilityPropExcelConfigData` by
+    name (a missing field is 0, a missing file loads empty, a name twice keeps the first: 7.2
+    repeats `Actor_MaxHPRatio`, which official's loader refuses). Tests
+    `a_modifier_reads_its_duration_and_properties`, `ability_prop_rows_load_by_name`,
+    `a_repeated_ability_prop_row_keeps_the_first`.
+  - `DynamicFloat` strings as official `createNodeFromStr`: `%key` is `key`, a numeric string is
+    a constant (not a key hash, Starlight's reading); `-%key` has no official form and stays a
+    plain key; 3.4 infix strings do not occur in 7.2 and are not built. Tests
+    `a_percent_string_is_the_key_without_its_prefix`, `a_numeric_string_is_a_constant_as_official`.
+  - `eval_with` as official `evaluateFloatSpecial`: a key held in `GlobalValues` or
+    `ServerGlobalValues` reads the client value (0 if only the server holds it), or the server
+    value when `AbilitySwitches::use_server_dynamic_value` (official `is_use_server_dynamic_value`,
+    off like `use_server_override_map`; `[game.ability]` wiring is left to the 022/030 owner).
+    Tests `a_server_global_value_is_read_only_under_the_switch`,
+    `a_key_held_only_as_a_server_global_value_reads_zero_by_default`.
+  - `props.rs` (official `ActorModifier::addProperties`, `AbilityComp::addProperty`,
+    `PileValue::updateValue`, the `AbilityDataMgr` constructor, `AbilityClampFightPropValue`):
+    `AppliedModifier.ability_properties` holds each config property official's 3.4 table maps to a
+    fight prop, evaluated like the threshold (parent instance, else the named config's specials);
+    `AbilityProps` keeps one `Sum` pile per prop (limited entries clamped by the last row set, as
+    `setLimit` leaves it); the per fight prop sum, clamped for the clamp props, is written as
+    `PropSource::Ability` without zeros. A max HP property refills a non-avatar to full (official
+    `setCurHpFull`). Props 7.2 added, props without a fight prop and the reaction crit props
+    `FightProp` lacks change nothing. Official moves fight props only after server ability init;
+    here every modifier arrives after it. Tests `modifier_properties_sum_into_the_ability_source`,
+    `limited_properties_are_clamped_by_the_ability_prop_row`,
+    `a_clamp_prop_clamps_the_whole_fight_prop_ability_value`,
+    `unmapped_ability_props_do_not_touch_fight_props`,
+    `removing_a_modifier_takes_its_properties_back`,
+    `a_max_hp_property_refills_a_monster_but_not_an_avatar`,
+    `modifier_change_evaluates_its_config_properties_on_the_parent_instance`.
+  - E21 `tick_modifiers` in the tick schedule: official never expires, so it runs only under
+    `AbilitySwitches::expire_modifiers` (off); the config `duration`, evaluated at apply, counts
+    when above 0, plus one second. Tests `a_modifier_past_its_duration_and_grace_is_expired`,
+    `modifiers_never_expire_by_default`.
+  - T10e: `sync_granted_abilities` runs `.before(CombatSet::Recalc)`; in-game check only.
+  - E12 row 21 (official `metaHandleLoseHp`): the head's modifier (none: "ability config not
+    found"), the site at `lose_hp_config_idx` in its parent config (none, or not `LoseHP`: fail),
+    run through 045's `LoseHP` executor with the entry's entity, the modifier's parent holder as
+    caster and `target_id` (else the entity) as target. Tests
+    `lose_hp_runs_the_lose_hp_site_of_the_modifier`, `lose_hp_without_the_modifier_fails`,
+    `lose_hp_at_a_site_that_is_not_lose_hp_fails`.
+  - E35b (official `EntityAnimatorComp::toClient`): `PoseParameters` fill
+    `EntityAuthorityInfo.pose_para_list` in name id order. Test
+    `entity_info_replays_pose_parameters_in_name_id_order`.
+- [11-19-2026] (10:12:00) Modifier props built as designed at 09:58:33. `meta::handle` now
+  returns `ExecError` so row 21's failures reach `AbilityInvocationFailNotify`; `invoke.rs`
+  drops its now identity `map_err`. `AbilitySwitches` is a resource of its own because
+  `AbilityConfig` is built field by field in the game preset; wiring both switches into
+  `[game.ability]` is left to the 022/030 owner.
