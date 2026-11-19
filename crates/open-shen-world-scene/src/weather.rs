@@ -1,4 +1,5 @@
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::SceneAreaWeatherNotify;
@@ -7,6 +8,7 @@ use open_shen_types::{SceneId, Vec2, Vec3};
 use tracing::debug;
 
 use crate::enter::ScenePresence;
+use crate::error::SceneError;
 use crate::ids::WeatherAreaId;
 use crate::world::{owned_world, owned_world_mut};
 
@@ -51,6 +53,90 @@ pub struct PlayerWeather {
     pub climate: ClimateType,
 }
 
+/// Official `weather_area_map_` and `closed_weather_area_set_` of one scene.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WeatherAreas {
+    /// Height areas, a weather row's `areaID`.
+    pub open: BTreeSet<WeatherAreaId>,
+    /// A weather row's `weatherAreaId`.
+    pub closed: BTreeSet<u32>,
+}
+
+impl WeatherAreas {
+    /// Official `initWeatherArea` over this state: rows of `scene` it does not name take defaults.
+    pub fn init(mut self, tables: &SceneTables, scene: SceneId) -> Self {
+        for row in tables.weathers.iter().filter(|row| row.scene_id == scene) {
+            let height = WeatherAreaId(row.area_id);
+            if self.open.contains(&height) || self.closed.contains(&row.weather_area_id) {
+                continue;
+            }
+
+            if row.is_default_valid {
+                self.open.insert(height);
+            } else {
+                self.closed.insert(row.weather_area_id);
+            }
+        }
+
+        self
+    }
+}
+
+/// The owner's stored state with `init` over it; the defaults with the owner away.
+pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
+    let stored = owned_world(world)
+        .and_then(|owned| owned.scenes.get(&scene))
+        .and_then(|owned| owned.weather_areas.clone())
+        .unwrap_or_default();
+    let tables = world.resource::<GameData>().0.scene();
+    stored.init(tables, scene)
+}
+
+/// Official `Scene::addWeatherArea` on the row's scene of the owned world.
+pub fn open_weather_area(world: &mut World, area: WeatherAreaId) -> Result<(), SceneError> {
+    edit_weather_areas(world, area, |areas, weather_area| {
+        if !areas.open.insert(area) {
+            return Err(SceneError::WeatherAreaOpen(area));
+        }
+        areas.closed.remove(&weather_area);
+        Ok(())
+    })
+}
+
+/// Official `Scene::removeWeatherArea`: closes the row's whole weather area, not only its height.
+pub fn close_weather_area(world: &mut World, area: WeatherAreaId) -> Result<(), SceneError> {
+    edit_weather_areas(world, area, |areas, weather_area| {
+        if !areas.open.remove(&area) {
+            return Err(SceneError::WeatherAreaNotOpen(area));
+        }
+        areas.closed.insert(weather_area);
+        Ok(())
+    })
+}
+
+/// `edit` gets the scene's state and the row's `weatherAreaId`; the owner away changes nothing.
+fn edit_weather_areas(
+    world: &mut World,
+    area: WeatherAreaId,
+    edit: impl FnOnce(&mut WeatherAreas, u32) -> Result<(), SceneError>,
+) -> Result<(), SceneError> {
+    let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
+    let Some((scene, weather_area)) = row.map(|row| (row.scene_id, row.weather_area_id)) else {
+        return Err(SceneError::UnknownWeatherArea(area));
+    };
+    if owned_world(world).is_none() {
+        debug!("weather area {area:?} with the owner away, ignored");
+        return Ok(());
+    }
+
+    let mut areas = scene_weather_areas(world, scene);
+    edit(&mut areas, weather_area)?;
+
+    let mut owned = owned_world_mut(world).expect("the owned world was read above");
+    owned.scenes.entry(scene).or_default().weather_areas = Some(areas);
+    Ok(())
+}
+
 /// The Normal load mesh cell holding a position, corners on x and z.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeshCell {
@@ -58,8 +144,14 @@ pub struct MeshCell {
     pub high: Vec2,
 }
 
-/// Official `Scene::findWeatherByPosition` with the areas open at scene init; `NONE` with none.
-pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell) -> ClimateType {
+/// Official `Scene::findWeatherByPosition` over the scene's `areas`; `NONE` with no open area.
+pub fn climate_at(
+    tables: &SceneTables,
+    scene: SceneId,
+    pos: Vec3,
+    cell: MeshCell,
+    areas: &WeatherAreas,
+) -> ClimateType {
     let Some(shapes) = tables.weather_areas.get(&scene) else {
         return ClimateType::NONE;
     };
@@ -95,17 +187,17 @@ pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCel
     candidates.sort_by_key(|&(priority, area, ..)| Reverse((priority, area)));
 
     for (_, area, shape, border) in candidates {
-        let named = rows_of(area);
-        let closed = named.iter().any(|row| !row.is_default_valid);
         let outside = border && !(shape.is_accurate_border && shape.polygon.contains(pos));
-        if closed || outside || !shape.holds_height(pos.y) {
+        if areas.closed.contains(&area) || outside || !shape.holds_height(pos.y) {
             continue;
         }
 
+        let named = rows_of(area);
         let height_area = named
             .iter()
             .find(|row| ceiling(row) >= pos.y)
-            .or(named.last());
+            .or(named.last())
+            .filter(|row| areas.open.contains(&WeatherAreaId(row.area_id)));
         return height_area.map_or(ClimateType::NONE, |row| default_climate(row));
     }
 
@@ -409,9 +501,28 @@ mod tests {
         }
     }
 
+    /// With the areas open and closed at scene init.
     fn at(tables: &SceneTables, x: f32, y: f32, z: f32) -> ClimateType {
+        let defaults = WeatherAreas::default().init(tables, SCENE);
+        at_in(tables, &defaults, x, y, z)
+    }
+
+    fn at_in(tables: &SceneTables, areas: &WeatherAreas, x: f32, y: f32, z: f32) -> ClimateType {
         let low = |value: f32| (value / 20.0).floor() * 20.0;
-        climate_at(tables, SCENE, Vec3::new(x, y, z), cell(low(x), low(z)))
+        climate_at(
+            tables,
+            SCENE,
+            Vec3::new(x, y, z),
+            cell(low(x), low(z)),
+            areas,
+        )
+    }
+
+    fn areas(open: &[u32], closed: &[u32]) -> WeatherAreas {
+        WeatherAreas {
+            open: open.iter().copied().map(WeatherAreaId).collect(),
+            closed: closed.iter().copied().collect(),
+        }
     }
 
     const SUNNY: ClimateType = ClimateType(1);
@@ -432,6 +543,7 @@ mod tests {
             SceneId(5),
             Vec3::new(50.0, 0.0, 50.0),
             cell(40.0, 40.0),
+            &areas(&[1], &[]),
         );
         assert_eq!(other, ClimateType::NONE);
     }
@@ -522,5 +634,103 @@ mod tests {
         assert_eq!(at(&layered, 100.0, 9000.0, 100.0), SUNNY);
         let unnamed = tables(vec![area(8, 0.0, 200.0)], Vec::new());
         assert_eq!(at(&unnamed, 100.0, 0.0, 100.0), ClimateType::NONE);
+    }
+
+    #[test]
+    fn init_opens_valid_height_areas_and_closes_the_rest() {
+        let closed = WeatherRow {
+            is_default_valid: false,
+            ..row(3, 30, "CLIMATE_SUNNY", 1)
+        };
+        let elsewhere = WeatherRow {
+            scene_id: SceneId(5),
+            ..row(4, 40, "CLIMATE_SUNNY", 1)
+        };
+        let rows = vec![
+            row(1, 10, "CLIMATE_RAIN", 1),
+            row(2, 10, "CLIMATE_RAIN", 1),
+            closed,
+            elsewhere,
+            row(5, 50, "CLIMATE_RAIN", 1),
+        ];
+        let tables = tables(Vec::new(), rows);
+
+        let fresh = WeatherAreas::default().init(&tables, SCENE);
+        assert_eq!(fresh, areas(&[1, 2, 5], &[30]));
+
+        let saved = areas(&[2], &[10, 30]);
+        assert_eq!(saved.init(&tables, SCENE), areas(&[2, 5], &[10, 30]));
+    }
+
+    #[test]
+    fn climate_at_skips_a_closed_weather_area_and_reads_an_opened_one() {
+        let shut = WeatherRow {
+            is_default_valid: false,
+            ..row(2, 2, "CLIMATE_SUNNY", 20)
+        };
+        let rows = vec![row(1, 1, "CLIMATE_RAIN", 10), shut];
+        let tables = tables(vec![area(1, 0.0, 200.0), area(2, 0.0, 200.0)], rows);
+
+        assert_eq!(at(&tables, 100.0, 0.0, 100.0), RAIN);
+        assert_eq!(
+            at_in(&tables, &areas(&[1, 2], &[]), 100.0, 0.0, 100.0),
+            SUNNY
+        );
+        assert_eq!(
+            at_in(&tables, &areas(&[1, 2], &[2]), 100.0, 0.0, 100.0),
+            RAIN
+        );
+    }
+
+    #[test]
+    fn a_height_area_not_open_is_climate_none() {
+        let capped = WeatherRow {
+            max_height: Some(100.0),
+            ..row(7, 7, "CLIMATE_RAIN", 20)
+        };
+        let rows = vec![
+            row(1, 1, "CLIMATE_SUNNY", 10),
+            capped,
+            row(107, 7, "CLIMATE_CLOUDY", 20),
+        ];
+        let tables = tables(vec![area(1, 0.0, 200.0), area(7, 0.0, 200.0)], rows);
+        let lower_shut = areas(&[1, 107], &[]);
+
+        assert_eq!(
+            at_in(&tables, &lower_shut, 100.0, 50.0, 100.0),
+            ClimateType::NONE
+        );
+        assert_eq!(at_in(&tables, &lower_shut, 100.0, 150.0, 100.0), CLOUDY);
+    }
+
+    #[test]
+    fn opening_and_closing_moves_the_owner_scene_weather_areas() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let world = &mut harness.world;
+        let rainy = testing::RAINY.0;
+        let three = SceneId(3);
+        assert_eq!(
+            scene_weather_areas(world, three),
+            areas(&[], &[rainy + 100])
+        );
+
+        let shut = close_weather_area(world, testing::RAINY);
+        assert!(matches!(shut, Err(SceneError::WeatherAreaNotOpen(_))));
+        open_weather_area(world, testing::RAINY).unwrap();
+        assert_eq!(scene_weather_areas(world, three), areas(&[rainy], &[]));
+        let again = open_weather_area(world, testing::RAINY);
+        assert!(matches!(again, Err(SceneError::WeatherAreaOpen(_))));
+
+        close_weather_area(world, testing::RAINY).unwrap();
+        assert_eq!(
+            scene_weather_areas(world, three),
+            areas(&[], &[rainy + 100])
+        );
+        let unknown = open_weather_area(world, WeatherAreaId(99));
+        assert!(matches!(unknown, Err(SceneError::UnknownWeatherArea(_))));
+        let snowy = testing::LOCKED_WORLD_WEATHER.0;
+        let untouched = scene_weather_areas(world, testing::LOCKED_WORLD);
+        assert_eq!(untouched, areas(&[], &[snowy + 100]));
     }
 }

@@ -328,7 +328,8 @@ fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
         return ClimateType::NONE;
     };
     let tables = world.resource::<GameData>().0.scene();
-    weather::climate_at(tables, groups.scene.scene, pos, cell)
+    let areas = weather::scene_weather_areas(world, groups.scene.scene);
+    weather::climate_at(tables, groups.scene.scene, pos, cell, &areas)
 }
 
 /// Official `isGroupLoadStrategyValid`: single groups stay out of co-op, multi groups out of solo.

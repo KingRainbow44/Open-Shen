@@ -36,6 +36,15 @@ message OwnedSceneBin {
   repeated SceneTagOpBin tag_ops = 3;
   // Area, force and lock records, kept by the scene progress of player-core.
   reserved 4, 5, 6;
+  // Absent until a weather area of the scene is opened or closed.
+  SceneWeatherAreasBin weather_areas = 7;
+}
+
+message SceneWeatherAreasBin {
+  // Open height areas, a weather row's `areaID`, ascending.
+  repeated uint32 open_areas = 1;
+  // Closed weather areas, a weather row's `weatherAreaId`, ascending.
+  repeated uint32 closed_weather_areas = 2;
 }
 
 message SceneTagOpBin {

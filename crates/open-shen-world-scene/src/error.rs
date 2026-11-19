@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityId, Retcode, SceneId, SceneType, Uid};
 
-use crate::ids::{LevelTagId, SceneTagId};
+use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SceneError {
@@ -33,6 +33,12 @@ pub enum SceneError {
     ForeignLevelTag { scene: SceneId, tag: LevelTagId },
     #[error("level tag {0:?} is already active")]
     LevelTagActive(LevelTagId),
+    #[error("weather area {0:?} has no row")]
+    UnknownWeatherArea(WeatherAreaId),
+    #[error("weather area {0:?} is already open")]
+    WeatherAreaOpen(WeatherAreaId),
+    #[error("weather area {0:?} is not open")]
+    WeatherAreaNotOpen(WeatherAreaId),
 }
 
 impl SceneError {
