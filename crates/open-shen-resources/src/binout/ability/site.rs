@@ -1,6 +1,7 @@
 //! Invoke sites: every action and mixin of an ability config by the local id the client sends.
 
 use std::collections::HashMap;
+use std::slice;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
@@ -9,6 +10,7 @@ use crate::binout::ability::LocalId;
 use crate::binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, MixinKind, MixinParams, TypeName,
 };
+use Member::{Batches, List, Lists, One, States};
 
 /// Official `ConfigAbilityImpl::iterateAbilitySubActions` order; the index is the config id.
 const ABILITY_LISTS: [&str; 13] = [
@@ -49,147 +51,291 @@ const MODIFIER_LISTS: [&str; 18] = [
     "onBeingHealed",
 ];
 
-/// Nested action lists of the 3.4 action classes, in the order their `foreachMember` visits them.
-const ACTION_NESTING: &[(&str, &[&str])] = &[
-    ("Predicated", &["successActions", "failActions"]),
-    ("CreateMovingPlatform", &["failActions"]),
+/// An action-holding field of a 3.4 config class, as official `getAllSubActions` reads it.
+#[derive(Clone, Copy)]
+enum Member {
+    List(&'static str),
+    /// A list of lists, a config id each.
+    Lists(&'static str),
+    /// One action, numbered as a list of one.
+    One(&'static str),
+    /// `ConfigAbilityStateToActions`: each struct's `actions`, a config id each.
+    States(&'static str),
+    /// `ElementBatchPredicated`: each struct's `successActions`, then its `failActions`.
+    Batches(&'static str),
+}
+
+impl Member {
+    const fn key(self) -> &'static str {
+        match self {
+            List(key) | Lists(key) | One(key) | States(key) | Batches(key) => key,
+        }
+    }
+}
+
+/// The 3.4 `foreachMember` order of every action and mixin class holding actions, parents first.
+const ACTION_NESTING: &[(&str, &[Member])] = &[
+    ("CreateMovingPlatform", &[List("failActions")]),
+    ("DoActionsLocal", &[List("actionList")]),
+    ("DummyAction", &[List("actionList")]),
+    ("Predicated", &[List("successActions"), List("failActions")]),
+    ("Randomed", &[List("successActions"), List("failActions")]),
+    ("Repeated", &[List("actions")]),
+    ("TryTriggerPlatformStartMove", &[List("failActions")]),
     (
         "TryTriggerTrampolineJump",
-        &["failActions", "successActions"],
+        &[List("failActions"), List("successActions")],
     ),
-    ("Randomed", &["successActions", "failActions"]),
-    ("Repeated", &["actions"]),
-    ("DummyAction", &["actionList"]),
-    ("DoActionsLocal", &["actionList"]),
-    ("RandomActionGroup", &["actionQueue"]),
 ];
 
-/// The same for the 3.4 mixin classes.
-const MIXIN_NESTING: &[(&str, &[&str])] = &[
-    ("DoActionByEventMixin", &["actions"]),
+const MIXIN_NESTING: &[(&str, &[Member])] = &[
+    ("ActivityBreakoutBossMixin", &[List("onHit")]),
+    (
+        "AttachActionToModifierMixin",
+        &[List("onAdded"), List("onRemoved")],
+    ),
+    ("AttachModifierByStackingMixin", &[List("actionQueue")]),
+    ("AttachModifierToGlobalValueMixin", &[Lists("actionQueues")]),
+    (
+        "AttachModifierToPredicateMixin",
+        &[
+            States("onAbilityStateAdded"),
+            States("onAbilityStateRemoved"),
+        ],
+    ),
+    (
+        "AttachModifierToSelfGlobalValueAndTalkStateMixin",
+        &[Lists("actionQueues")],
+    ),
+    (
+        "AttachModifierToSelfGlobalValueAndTalkStateNoInitMixin",
+        &[Lists("actionQueues")],
+    ),
+    (
+        "AttachModifierToSelfGlobalValueMixin",
+        &[Lists("actionQueues")],
+    ),
+    (
+        "AttachModifierToSelfGlobalValueNoInitMixin",
+        &[Lists("actionQueues")],
+    ),
+    ("AttachToPlayStageMixin", &[List("actions")]),
+    (
+        "AttachToWidgetStateMixin",
+        &[List("onActive"), List("onDisable"), List("onRemoved")],
+    ),
+    ("AttackChainMixin", &[List("actionQueue")]),
+    ("AttackChainReceiverMixin", &[List("actionQueue")]),
+    ("AttackHittingSceneMixin", &[List("onHittingScene")]),
+    ("AttackReviveEnergyMixin", &[One("reviveAction")]),
+    (
+        "AvatarCombatMixin",
+        &[List("onEnterCombat"), List("onExitCombat")],
+    ),
+    ("AvatarCountsMixin", &[List("actionList")]),
+    ("AvatarStrafeFuelMixin", &[List("onEmptied")]),
+    ("AvatarStrafeMixin", &[List("onExitStrafeStates")]),
+    (
+        "BeingHitMixin",
+        &[
+            List("toAttacker"),
+            List("toAttackerOwner"),
+            List("toAttackerOriginOwner"),
+        ],
+    ),
     (
         "ButtonHoldChargeMixin",
         &[
-            "onBeginUncharged",
-            "onReleaseUncharged",
-            "onBeginCharged",
-            "onReleaseCharged",
-            "onBeginSecondCharged",
-            "onReleaseSecondCharged",
-            "onCancelCharged",
+            List("onBeginUncharged"),
+            List("onReleaseUncharged"),
+            List("onBeginCharged"),
+            List("onReleaseCharged"),
+            List("onBeginSecondCharged"),
+            List("onReleaseSecondCharged"),
+            List("onCancelCharged"),
         ],
     ),
-    ("ShieldBarMixin", &["onShieldBroken"]),
-    (
-        "ElementShieldMixin",
-        &["onShieldBroken", "onShieldSuccess", "onShieldFailed"],
-    ),
-    ("EliteShieldMixin", &["onShieldBroken"]),
-    ("WindZoneMixin", &["onThinkInterval"]),
-    ("CollisionMixin", &["onCollision"]),
-    ("VelocityDetectMixin", &["onPoseedge", "onNegedge"]),
-    ("WeightDetectRegionMixin", &["onWeightChanged"]),
-    (
-        "OnAvatarUseSkillMixin",
-        &[
-            "onTriggerNormalAttack",
-            "onTriggerSkill",
-            "onTriggerUltimateSkill",
-        ],
-    ),
-    ("CostStaminaMixin", &["onStaminaEmpty"]),
-    ("MonsterDefendMixin", &["onDefendSucceded"]),
-    (
-        "BeingHitMixin",
-        &["toAttacker", "toAttackerOwner", "toAttackerOriginOwner"],
-    ),
-    ("AttackHittingSceneMixin", &["onHittingScene"]),
-    (
-        "ModifyDamageCountMixin",
-        &["successActions", "maxCountActions"],
-    ),
-    ("ClusterTriggerMixin", &["actionQueue"]),
-    ("DoReviveMixin", &["onKillActions", "onReviveActions"]),
-    (
-        "FireworksLauncherMixin",
-        &["onEvtStartCountDown", "onAllBulletsFired"],
-    ),
-    ("StageReadyMixin", &["onStageReady"]),
-    ("DoActionByStateIDMixin", &["enterActions", "exitActions"]),
-    ("DoActionByPoseIDMixin", &["enterActions", "exitActions"]),
-    ("GlobalMainShieldMixin", &["onShieldBroken"]),
-    ("DoActionByTeamStatusMixin", &["actions"]),
-    ("DoTileActionManagerMixin", &["actions"]),
-    ("MonsterReadyMixin", &["onMonsterReady"]),
-    ("DoActionByKillingMixin", &["onKill"]),
-    ("PlayerUidNotifyMixin", &["actions"]),
-    ("AttachToPlayStageMixin", &["actions"]),
-    ("ElementBatchPredicated", &["successActions", "failActions"]),
-    ("DummyMixin", &["actionList"]),
-    ("UrgentHotFixMixin", &["actionList"]),
-    ("TDPlayMixin", &["onFireActions"]),
-    ("TDPlayMixinV2", &["onFireActions"]),
-    (
-        "AttachToWidgetStateMixin",
-        &["onActive", "onDisable", "onRemoved"],
-    ),
-    ("WidgetMpSupportMixin", &["succActions", "failActions"]),
-    (
-        "ElectricCoreMoveMixin",
-        &[
-            "onCoreEnter",
-            "onInterrupted",
-            "onStartSuccess",
-            "onStartFailed",
-        ],
-    ),
-    ("DoActionByEntityKillMixin", &["actionQueue"]),
-    ("AvatarCombatMixin", &["onEnterCombat", "onExitCombat"]),
-    ("EntityDisplacementMixin", &["actionList"]),
-    ("OnLevelTagChangeMixin", &["actions"]),
-    ("MonsterLaunchMixin", &["onMotionChange"]),
-    ("MonsterLandMixin", &["onMotionChange"]),
-    ("GrapplingHookMoveMixin", &["onArrived"]),
-    ("AvatarStrafeFuelMixin", &["onEmptied"]),
-    ("AvatarStrafeMixin", &["onExitStrafeStates"]),
-    ("CountCheckEventMixin", &["actionQueue"]),
-    ("OnParentAbilityStartMixin", &["actionList"]),
-    ("UIInteractMixin", &["actionList"]),
-    ("ShootFromCameraMixin", &["actionList"]),
     (
         "CheckGrapplingHookMixin",
-        &["onEnterHookArea", "onExitHookArea"],
+        &[List("onEnterHookArea"), List("onExitHookArea")],
     ),
-    ("ThrowGrapplingHookMixin", &["onHookReached"]),
-    ("AvatarCountsMixin", &["actionList"]),
-    ("MultiAvatarCountsMixin", &["actionList"]),
-    ("DamageStatisticsMixin", &["onExitActions"]),
-    ("DeathZoneMixin", &["disactiveHaloTrigger"]),
+    ("ClusterTriggerMixin", &[List("actionQueue")]),
+    ("CollisionMixin", &[List("onCollision")]),
+    ("CostStaminaMixin", &[List("onStaminaEmpty")]),
+    ("CountCheckEventMixin", &[List("actionQueue")]),
+    ("DamageStatisticsMixin", &[List("onExitActions")]),
+    ("DeathZoneMixin", &[List("disactiveHaloTrigger")]),
     (
-        "TumbleweedMoveMixin",
-        &["onDirectionChanged", "onStartMove", "onStopMove"],
+        "DigAttachModifierToTargetDistanceMixin",
+        &[List("unfoundActionArray"), List("foundActionArray")],
     ),
-    ("ListenWindZoneMixin", &["onWindZone"]),
-    ("ListenFallOnGroundMixin", &["onGround"]),
-    ("ThinkIntervalMixin", &["onThinkInterval"]),
-    ("LaserMixin", &["onLaserHit", "onLaserLeave"]),
-    ("ActivityBreakoutBossMixin", &["onHit"]),
-    (
-        "EraseBrickActivityMixin",
-        &["onStaminaBroken", "stateSwitchActionArray"],
-    ),
-    ("EraseBrickActivitySubMixin", &["actions"]),
-    ("AttackChainMixin", &["actionQueue"]),
     (
         "DoActionByAimMixin",
         &[
-            "actionQueue",
-            "onLeaveScopeActionQueue",
-            "onRemoveActionQueue",
+            List("actionQueue"),
+            List("onLeaveScopeActionQueue"),
+            List("onRemoveActionQueue"),
         ],
     ),
-    ("AttackChainReceiverMixin", &["actionQueue"]),
-    ("HittingOtherMixin", &["onHittingOther"]),
+    (
+        "DoActionByAnimatorStateIDMixin",
+        &[List("enterActions"), List("exitActions")],
+    ),
+    ("DoActionByCreateGadgetMixin", &[List("actionQueue")]),
+    ("DoActionByDamageReceivedMixin", &[List("actionQueue")]),
+    ("DoActionByElementReactionMixin", &[List("actions")]),
+    (
+        "DoActionByEnergyChangeMixin",
+        &[
+            List("onGainEnergyByBall"),
+            List("onGainEnergyByOther"),
+            List("onGainEnergyByAll"),
+            List("onGainEnergyMax"),
+        ],
+    ),
+    ("DoActionByEntityKillMixin", &[List("actionQueue")]),
+    (
+        "DoActionByEventMixin",
+        &[
+            List("actions"),
+            States("onAbilityStateAdded"),
+            States("onAbilityStateRemoved"),
+        ],
+    ),
+    ("DoActionByGainCrystalSeedMixin", &[List("actions")]),
+    ("DoActionByKillingMixin", &[List("onKill")]),
+    (
+        "DoActionByPoseIDMixin",
+        &[List("enterActions"), List("exitActions")],
+    ),
+    ("DoActionBySelfElementReactionMixin", &[List("actionQueue")]),
+    (
+        "DoActionBySelfModifierElementDurabilityRatioMixin",
+        &[Lists("actionQueues")],
+    ),
+    (
+        "DoActionByStateIDMixin",
+        &[List("enterActions"), List("exitActions")],
+    ),
+    ("DoActionByTeamStatusMixin", &[List("actions")]),
+    ("DoActionOnGlobalValueChangeMixin", &[List("actions")]),
+    (
+        "DoReviveMixin",
+        &[List("onKillActions"), List("onReviveActions")],
+    ),
+    ("DoTileActionManagerMixin", &[List("actions")]),
+    ("DummyMixin", &[Lists("actionList")]),
+    (
+        "ElectricCoreMoveMixin",
+        &[
+            List("onCoreEnter"),
+            List("onInterrupted"),
+            List("onStartSuccess"),
+            List("onStartFailed"),
+        ],
+    ),
+    (
+        "ElementHittingOtherPredicatedMixin",
+        &[
+            Batches("elementBatchPredicateds"),
+            List("batchSuccessActions"),
+        ],
+    ),
+    (
+        "ElementReactionShockMixin",
+        &[One("attackAction"), One("conductAction")],
+    ),
+    (
+        "ElementShieldMixin",
+        &[
+            List("onShieldBroken"),
+            List("onShieldSuccess"),
+            List("onShieldFailed"),
+        ],
+    ),
+    ("EliteShieldMixin", &[List("onShieldBroken")]),
+    ("EntityDisplacementMixin", &[List("actionList")]),
+    (
+        "EraseBrickActivityMixin",
+        &[List("onStaminaBroken"), Lists("stateSwitchActionArray")],
+    ),
+    ("EraseBrickActivitySubMixin", &[List("actions")]),
+    (
+        "FieldEntityCountChangeMixin",
+        &[List("onFieldEnter"), List("onFieldExit")],
+    ),
+    (
+        "FireworksLauncherMixin",
+        &[List("onEvtStartCountDown"), List("onAllBulletsFired")],
+    ),
+    ("GlobalMainShieldMixin", &[List("onShieldBroken")]),
+    ("GrapplingHookMoveMixin", &[List("onArrived")]),
+    ("HittingOtherMixin", &[List("onHittingOther")]),
+    ("IceFloorMixin", &[One("doAction")]),
+    (
+        "InputActionHoldChargeMixin",
+        &[
+            List("onBeginUncharged"),
+            List("onReleaseUncharged"),
+            List("onBeginCharged"),
+            List("onReleaseCharged"),
+            List("onBeginSecondCharged"),
+            List("onReleaseSecondCharged"),
+            List("onCancelCharged"),
+        ],
+    ),
+    ("LaserMixin", &[List("onLaserHit"), List("onLaserLeave")]),
+    ("ListenFallOnGroundMixin", &[List("onGround")]),
+    ("ListenWindZoneMixin", &[List("onWindZone")]),
+    (
+        "ModifyDamageCountMixin",
+        &[List("successActions"), List("maxCountActions")],
+    ),
+    ("MonsterDefendMixin", &[List("onDefendSucceded")]),
+    ("MonsterLandMixin", &[List("onMotionChange")]),
+    ("MonsterLaunchMixin", &[List("onMotionChange")]),
+    ("MonsterReadyMixin", &[List("onMonsterReady")]),
+    ("MultiAvatarCountsMixin", &[List("actionList")]),
+    (
+        "OnAvatarUseSkillMixin",
+        &[
+            List("onTriggerNormalAttack"),
+            List("onTriggerSkill"),
+            List("onTriggerUltimateSkill"),
+        ],
+    ),
+    ("OnLevelTagChangeMixin", &[List("actions")]),
+    ("OnLocalAvatarAddedShieldMixin", &[List("actions")]),
+    ("OnParentAbilityStartMixin", &[List("actionList")]),
+    ("PlayerUidNotifyMixin", &[List("actions")]),
+    ("ShieldBarMixin", &[List("onShieldBroken")]),
+    ("ShootFromCameraMixin", &[List("actionList")]),
+    ("StageReadyMixin", &[List("onStageReady")]),
+    ("TDPlayMixin", &[List("onFireActions")]),
+    ("TDPlayMixinV2", &[List("onFireActions")]),
+    ("ThinkIntervalMixin", &[List("onThinkInterval")]),
+    ("ThrowGrapplingHookMixin", &[List("onHookReached")]),
+    ("TriggerWidgetMusicGameMixin", &[List("onSuccess")]),
+    (
+        "TumbleweedMoveMixin",
+        &[
+            List("onDirectionChanged"),
+            List("onStartMove"),
+            List("onStopMove"),
+        ],
+    ),
+    ("UIInteractMixin", &[List("actionList")]),
+    ("UrgentHotFixMixin", &[List("actionList")]),
+    (
+        "VelocityDetectMixin",
+        &[List("onPoseedge"), List("onNegedge")],
+    ),
+    ("WeightDetectRegionMixin", &[List("onWeightChanged")]),
+    (
+        "WidgetMpSupportMixin",
+        &[List("succActions"), List("failActions")],
+    ),
+    ("WindZoneMixin", &[List("onThinkInterval")]),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -319,7 +465,7 @@ impl Numbering<'_> {
             self.sites
                 .insert(id(*counter).encode(), Site::Action(action));
 
-            for nested in nested_lists(object, ACTION_NESTING) {
+            for nested in nested_lists(object, Owner::Action) {
                 self.actions(nested, counter, id);
             }
         }
@@ -342,17 +488,18 @@ impl Numbering<'_> {
         self.sites.insert(id(0, 0).encode(), Site::Mixin(mixin));
 
         let mut counter = 0;
-        for (config, nested) in (0u8..).zip(nested_lists(object, MIXIN_NESTING)) {
+        for (config, nested) in (0u8..).zip(nested_lists(object, Owner::Mixin)) {
             self.actions(nested, &mut counter, &|action| id(config, action));
         }
     }
 }
 
 fn list_of<'v>(object: &'v Map<String, Value>, key: &str) -> &'v [Value] {
-    object
-        .get(key)
-        .and_then(Value::as_array)
-        .map_or(&[], Vec::as_slice)
+    elements(object.get(key))
+}
+
+fn elements(value: Option<&Value>) -> &[Value] {
+    value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
 fn objects(list: &[Value]) -> impl Iterator<Item = (&Value, &Map<String, Value>)> {
@@ -364,35 +511,70 @@ fn type_of(object: &Map<String, Value>) -> &str {
     object.get("$type").and_then(Value::as_str).unwrap_or("")
 }
 
-/// The 3.4 field order where the type has one, then every other action list in key order.
-fn nested_lists<'v>(
-    object: &'v Map<String, Value>,
-    table: &[(&str, &'static [&'static str])],
-) -> Vec<&'v [Value]> {
-    let known: &[&str] = table
+/// Whose `getAllSubActions` reads the fields.
+#[derive(Clone, Copy)]
+enum Owner {
+    Action,
+    Mixin,
+}
+
+impl Owner {
+    fn table(self) -> &'static [(&'static str, &'static [Member])] {
+        match self {
+            Self::Action => ACTION_NESTING,
+            Self::Mixin => MIXIN_NESTING,
+        }
+    }
+}
+
+/// The 3.4 members of a 3.4 type, present or not, then every other action list in key order.
+fn nested_lists(object: &Map<String, Value>, owner: Owner) -> Vec<&[Value]> {
+    let known: &[Member] = owner
+        .table()
         .iter()
         .find(|(name, _)| *name == type_of(object))
-        .map_or(&[], |(_, keys)| keys);
+        .map_or(&[], |(_, members)| members);
 
     let mut lists = Vec::new();
-    for key in known {
-        push_lists(object.get(*key), &mut lists);
+    for member in known {
+        push_member(object.get(member.key()), *member, &mut lists);
     }
     for (key, value) in object {
-        if !known.contains(&key.as_str()) && is_action_lists(key, value) {
-            push_lists(Some(value), &mut lists);
+        if known.iter().any(|member| member.key() == key) {
+            continue;
+        }
+        if is_action_lists(key, value) {
+            push_lists(value, &mut lists);
         }
     }
     lists
 }
 
+/// An absent `List` or `One` still takes its config id, as official counts every member.
+fn push_member<'v>(value: Option<&'v Value>, member: Member, lists: &mut Vec<&'v [Value]>) {
+    match member {
+        List(_) => lists.push(elements(value)),
+        Lists(_) => lists.extend(elements(value).iter().map(|inner| elements(Some(inner)))),
+        One(_) => lists.push(value.map_or(&[], slice::from_ref)),
+        States(_) => {
+            for state in elements(value) {
+                lists.push(elements(state.get("actions")));
+            }
+        }
+        Batches(_) => {
+            for batch in elements(value) {
+                lists.push(elements(batch.get("successActions")));
+                lists.push(elements(batch.get("failActions")));
+            }
+        }
+    }
+}
+
 /// A list of lists is several lists in order, as official `getAllSubActions` flattens it.
-fn push_lists<'v>(value: Option<&'v Value>, lists: &mut Vec<&'v [Value]>) {
-    let Some(items) = value.and_then(Value::as_array) else {
-        return;
-    };
+fn push_lists<'v>(value: &'v Value, lists: &mut Vec<&'v [Value]>) {
+    let items = elements(Some(value));
     if items.iter().all(Value::is_array) {
-        lists.extend(items.iter().filter_map(Value::as_array).map(Vec::as_slice));
+        lists.extend(items.iter().map(|inner| elements(Some(inner))));
     } else {
         lists.push(items);
     }
@@ -410,10 +592,14 @@ fn is_action_lists(key: &str, value: &Value) -> bool {
         Some(Value::Array(inner)) => inner.first(),
         first => first,
     };
-    match first.and_then(Value::as_object) {
-        Some(object) => object.contains_key("$type") && !type_of(object).starts_with("By"),
-        None => false,
-    }
+    first.and_then(Value::as_object).is_some_and(is_action)
+}
+
+fn is_action(object: &Map<String, Value>) -> bool {
+    let Some(name) = object.get("$type").and_then(Value::as_str) else {
+        return false;
+    };
+    !name.starts_with("By")
 }
 
 #[cfg(test)]
@@ -489,6 +675,67 @@ mod tests {
             panic!("no CostStaminaMixin site");
         };
         assert_eq!(cost.kind, MixinKind::CostStamina);
+    }
+
+    fn mixin(config: u8, action: u32) -> LocalId {
+        LocalId::AbilityMixin {
+            mixin: 0,
+            config,
+            action,
+        }
+    }
+
+    #[test]
+    fn a_3_4_mixin_list_takes_its_config_id_even_when_an_earlier_one_is_absent() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "ButtonHoldChargeMixin",
+                    "onBeginUncharged": [],
+                    "onBeginCharged": [{ "$type": "A" }], "onReleaseCharged": [{ "$type": "B" }] }] }"#,
+        );
+        assert_eq!(type_at(&sites, mixin(2, 1)), "A");
+        assert_eq!(type_at(&sites, mixin(3, 2)), "B");
+    }
+
+    #[test]
+    fn a_single_action_member_of_a_mixin_is_a_list_of_one() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "AttackReviveEnergyMixin",
+                    "reviveAction": { "$type": "ReviveElemEnergy", "value": 1 } }] }"#,
+        );
+        let Some(Site::Action(revive)) = sites.get(mixin(0, 1).encode()) else {
+            panic!("no ReviveElemEnergy site");
+        };
+        assert_eq!(revive.kind, ActionKind::ReviveElemEnergy);
+    }
+
+    #[test]
+    fn nested_lists_and_structs_of_a_mixin_take_one_config_each() {
+        let sites = sites(
+            r#"{ "abilityMixins": [
+                    { "$type": "DoActionByEventMixin", "actions": [{ "$type": "A" }],
+                      "onAbilityStateAdded": [{ "state": "X", "actions": [{ "$type": "B" }] },
+                                              { "actions": [{ "$type": "C" }] }] },
+                    { "$type": "AttachModifierToGlobalValueMixin",
+                      "actionQueues": [[{ "$type": "D" }], [], [{ "$type": "E" }]] },
+                    { "$type": "ElementHittingOtherPredicatedMixin",
+                      "batchSuccessActions": [{ "$type": "H" }],
+                      "elementBatchPredicateds": [{ "successActions": [{ "$type": "F" }],
+                                                    "failActions": [{ "$type": "G" }] }] }
+                ] }"#,
+        );
+        let at = |mixin, config, action| LocalId::AbilityMixin {
+            mixin,
+            config,
+            action,
+        };
+        assert_eq!(type_at(&sites, at(0, 0, 1)), "A");
+        assert_eq!(type_at(&sites, at(0, 1, 2)), "B");
+        assert_eq!(type_at(&sites, at(0, 2, 3)), "C");
+        assert_eq!(type_at(&sites, at(1, 0, 1)), "D");
+        assert_eq!(type_at(&sites, at(1, 2, 2)), "E");
+        assert_eq!(type_at(&sites, at(2, 0, 1)), "F");
+        assert_eq!(type_at(&sites, at(2, 1, 2)), "G");
+        assert_eq!(type_at(&sites, at(2, 2, 3)), "H");
     }
 
     #[test]

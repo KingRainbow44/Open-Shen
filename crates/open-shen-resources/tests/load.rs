@@ -847,19 +847,19 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         }
     }
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
-    assert_eq!(total, 383_442);
+    assert_eq!(total, 383_780);
     let expected = [
         ("AvatarSkillStart", (843, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("CostStaminaMixin", (46, 0)),
-        ("DebugLog", (5_576, 0)),
+        ("DebugLog", (5_577, 0)),
         ("DeductStamina", (11, 0)),
         ("HealHP", (740, 0)),
         ("LoseHP", (534, 0)),
-        ("ReviveElemEnergy", (336, 0)),
+        ("ReviveElemEnergy", (341, 0)),
         ("ReviveStamina", (73, 0)),
         ("ServerMonsterLog", (743, 0)),
-        ("SetOverrideMapValue", (2_329, 0)),
+        ("SetOverrideMapValue", (2_377, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()

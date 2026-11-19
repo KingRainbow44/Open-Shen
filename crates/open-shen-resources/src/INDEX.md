@@ -24,8 +24,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`.
 - `binout/ability/site.rs`: `Site`, `Sites` and the numbering of every action and mixin by local
-  id: official 3.4 list orders and nested field orders, 7.2's `onBeingHealed`, key order for
-  types 3.4 lacks.
+  id: official 3.4 list orders, every 3.4 action-holding member (absent or empty ones keep their
+  config id), 7.2's `onBeingHealed`, key order for types and fields 3.4 lacks.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
