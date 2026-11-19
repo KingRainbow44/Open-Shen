@@ -48,8 +48,9 @@ authorities read.
     `AbilityInvocationFailNotify` "no instance" line for it.
   - [ ] **In-game:** log in fresh and swap through the team; each avatar's normal attack combo
     plays and hits, with no `AbilityInvocationFailNotify` in the server log.
-  - [ ] **In-game:** unlock a constellation that raises a skill level through admin commands; the
-    skill's level on the talents page rises by three.
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second
+    constellation through admin commands and drop him below 70% HP; Energy Recharge on the
+    attributes page rises by 30%.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the
     field, then use its skill and burst; both play and hit, and the server log has no
     `AbilityInvocationFailNotify`.
@@ -89,10 +90,10 @@ authorities read.
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `apply_modifier` and `remove_modifier`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
-  `TalentParams` (ability name and `talentParam` pairs, for `ByUnlockTalentParam`),
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
   official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
-  (`Top`), which sets `HpGuards::hp_threshold_ratio` and so the limbo line.
+  (`Top`), which sets `HpGuards::hp_threshold_ratio` and so the limbo line; `TalentParams`
+  (ability name and `talentParam` pairs, for `ByUnlockTalentParam`).
   - [ ] **In-game:** dash through a monster's attack (the sprint's `Avatar_SprintBS_Invincible`
     state); no HP is lost, and the HP bar after a relog shows the same value.
   - [ ] **In-game:** fight a boss into a phase change that holds it at an HP line (an invincible
