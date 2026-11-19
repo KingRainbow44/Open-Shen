@@ -1740,3 +1740,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   row not `isDefaultValid`, as official `initWeatherArea` does (no 7.2 area mixes the two, so the
   five groups land as before). The in-game check for 111101113 now expects an empty suite 1, and
   a scene 3 check for 133217118 staying out is added.
+- [11-19-2026] (03:27:32) `weathers` second review fix: `is_valid` logs each gated group's
+  climate and verdict at debug (`passes` or `held back`), so both in-game checks quote a line
+  the server really writes.
