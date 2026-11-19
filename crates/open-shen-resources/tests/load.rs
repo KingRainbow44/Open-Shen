@@ -928,6 +928,11 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!(virtual_rows.count(), 134);
     let on_gain = item.materials.iter().filter(|row| row.use_on_gain);
     assert_eq!(on_gain.count(), 3378);
+    // Phlogiston (`ITEM_USE_ADD_PHLOGISTON`) and a codex book page are used on gain, ore is not.
+    for (id, use_on_gain) in [(120961, true), (100178, true), (104013, false)] {
+        let row = item.materials.get(ItemId(id)).unwrap();
+        assert_eq!(row.use_on_gain, use_on_gain, "{id}");
+    }
     let ore = item.materials.get(ItemId(104013)).unwrap();
     assert_eq!(
         (ore.item_type, ore.stack_limit),
