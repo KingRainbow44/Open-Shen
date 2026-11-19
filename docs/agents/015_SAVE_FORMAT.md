@@ -492,7 +492,7 @@ Recorded by the game binary through the `metrics` facade and exported on `/metri
 
 | Name | Kind | Labels | Counts |
 |---|---|---|---|
-| `save_sealed_bytes` | histogram | kind | sealed size of each `player`, `block`, `home` save |
+| `open_shen_game_save_sealed_bytes` | histogram | kind | sealed size of each `player`, `block`, `home` save; `block` and `home` once 046 and 052 seal them |
 | `offline_ops_applied_total` | counter | kind | ops applied by their handler, or by multi for `SendMail` |
 | `offline_ops_parked_total` | counter | kind | ops parked after a rejection, a mail refusal or a missing handler |
 | `offline_op_holds_total` | counter | step (`park`, `relay`) | parks and mail relays that failed and held the cursor |
