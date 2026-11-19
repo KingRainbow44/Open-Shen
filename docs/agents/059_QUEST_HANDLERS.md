@@ -879,11 +879,12 @@ Unit tests, each in the file of the handler group:
   `history_got_any_item_holds_after_the_item_is_spent`.
 - `content.rs`: `an_event_step_is_not_capped_at_the_target` (official has no cap),
   `a_state_content_is_refreshed_on_start`, `progress_is_notified_before_the_finish`,
-  `a_guest_does_not_progress_single_mode_quests`, `a_finished_quest_ignores_later_triggers`.
+  `a_guest_does_not_progress_any_quest`, `a_single_mode_quest_does_not_progress_in_multiplayer`,
+  `a_finished_quest_ignores_later_triggers`.
 - As built, the event and state tests sit in `content/group.rs`, `content/items.rs` and
   `content/scene.rs`; `kill_monster_counts_one_per_kill` is in `content/group.rs`.
 - `content/event.rs`: `lua_notify_matches_on_param_str_only`,
-  `complete_any_talk_matches_any_listed_talk`, `kill_monster_counts_one_per_kill`,
+  `complete_any_talk_matches_any_listed_talk`,
   `worktop_select_needs_both_config_and_option`,
   `game_time_tick_matches_a_window_that_wraps_midnight`.
 - `content/state.rs`: `obtain_item_progress_is_the_held_count`,
@@ -1022,3 +1023,6 @@ None.
   `content_type` 0; the tables are pinned to the M5 catalog rows and all `Official`. Agent pick
   pending a human ruling: `WorldReads` instead of 058's `QuestFacts` (001 section 5, 032, 058).
   Not built: the named dummy point form of `LEAVE_SCENE_RANGE`, which still passes the gate.
+- [11-19-2026] (09:55:52) Second review fixes: `no_3_4_entry_is_marked_recovered` checks only the
+  M5 3.4 cond and content kinds, so a later `Recovered` entry passes it; the test list and 058's
+  var and blocked-on-059 sentences match the build.

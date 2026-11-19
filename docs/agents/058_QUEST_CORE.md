@@ -341,7 +341,7 @@ finish removes it.
 - Quest vars: `ParentQuest::quest_vars`, length from the main quest row. Writes come from execs
   (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every server write
   (execs, talk execs) bumps `quest_var_seq` once per call, notifies
-  `QuestUpdateQuestVarNotify { parent_quest_id, quest_var, parent_quest_var_seq }`, and runs 059
+  `QuestUpdateQuestVarNotify { parent_quest_id, quest_var, parent_quest_var_seq }`, and runs
   059's `quest_var_changed` (official `onQuestVarUpdate`): the parent's children are tried for
   accept, then `QuestOp::Update(ContentEvent::QuestVar { main })` moves its `QUEST_VAR_*`
   contents (no `RefreshKey`; superseded by 059's slice A build). A server write (`updateQuestVarByServer`) bumps
@@ -355,8 +355,9 @@ finish removes it.
   adds to the var as it stood before the request, so two adds to one index count once. Response
   `QuestUpdateQuestVarRsp { retcode, .. }` echoes the request's ids and sequence.
 - Global vars: `set_global_var(world, player, key, value)` notifies
-  `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, runs
-  re-runs the accepts of a key with a row and queues `QuestOp::Update(ContentEvent::GlobalVar)`
+  `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, then,
+  for a key with a row, re-runs the global var accepts and queues
+  `QuestOp::Update(ContentEvent::GlobalVar)`
   (no `RefreshKey`; superseded by 059's slice A build).
 - Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars_secs[index] = now`. Notify
   `QuestUpdateQuestTimeVarNotify { parent_quest_id, time_var_map }`. Contents and conds
@@ -979,10 +980,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   unknown strings, so the type enums have no `Unknown` variant; `QuestError` gains
   `ParentNotLive`; `Retcode::QUEST_NOT_EXIST` (401) added to `open-shen-types`.
 - [11-19-2026] (01:01:19) Not built yet, by reason. Needs 017's reward table (`RewardExcelConfigData`
-  rows and `reward::items`): `reward.rs`. Needs 059's types (superseded: 059 built
-  `ContentEvent`, `QuestOp::Update`, no `RefreshKey`, `QuestIndex` or `ContentMode`; see 059 Progress) (`QuestTrigger`, `RefreshKey`,
+  rows and `reward::items`): `reward.rs`. Needs 059's types (`QuestTrigger`, `RefreshKey`,
   `ContentUpdate`, `QuestIndex`, the handler entries and `CondHandler.on`, `ContentMode`,
-  `CondCx.raised`, `QuestExecFailures`): content updates, `QuestProgressUpdateNotify`, state-driven
+  `CondCx.raised`, `QuestExecFailures`; superseded: 059 built `ContentEvent` and
+  `QuestOp::Update`, no `RefreshKey`, `QuestIndex` or `ContentMode`, see 059 Progress): content updates, `QuestProgressUpdateNotify`, state-driven
   refresh on start and login, `AddQuestContentProgressReq`, `report_live`, scene ranges. Needs the
   v72 mapping of `QuestUpdateQuestTimeVarNotify` and `QuestProgressUpdateNotify.fail_progress_list`,
   which the 7.2 dump lacks: time vars. Needs 032's seam and 039's clock: `QuestFacts`,
