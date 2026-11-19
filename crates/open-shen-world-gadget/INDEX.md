@@ -104,5 +104,5 @@ pipeline.
   and `WorktopSelected`. Options start empty until 019 parses the script's `worktop_config`.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
-- `tests/pack.rs`: Ignored, against `OPEN_SHEN_TEST_PACK`: every scene 3 gather point spawns as
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.

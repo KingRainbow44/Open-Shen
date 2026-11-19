@@ -115,9 +115,11 @@ fn comments_are_skipped_and_strings_are_kept() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn every_function_the_pack_calls_is_in_the_catalogue() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
     let scripts = Path::new(&pack).join("Scripts");
     let mut calls = BTreeMap::new();
     for tree in TREES {
