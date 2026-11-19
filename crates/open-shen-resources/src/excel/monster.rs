@@ -27,6 +27,9 @@ pub struct MonsterRow {
     #[serde(deserialize_with = "hp_drops")]
     pub hp_drops: Vec<HpDrop>,
     pub combat_config_hash: PathHash,
+    /// A `FeatureTagGroupExcelConfigData` group; 0 is none.
+    #[serde(rename = "featureTagGroupID")]
+    pub feature_tag_group_id: u32,
     pub describe_id: u32,
     pub is_invisible_reset: bool,
     /// `VISION_LEVEL_SUPER` and the like; empty when absent.

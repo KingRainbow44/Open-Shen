@@ -1,13 +1,385 @@
-//! Stage 1 mixins the server runs on their invokes.
+//! Stage 1 mixins the server runs: their invokes, their add and remove hooks, and their state.
 
+mod combat;
+pub(crate) mod debt;
+mod debug;
+mod energy;
+mod shield;
 mod stamina;
+mod steer;
 
-use open_shen_resources::MixinKind;
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use crate::exec::Executors;
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ability_invoke_entry::AbilityData;
+use open_shen_proto::game::{AbilityMixinRecoverInfo, ability_mixin_recover_info};
+use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, Site};
+use tracing::debug;
+
+use crate::exec::{ExecCtx, Executors, MixinFn, MixinHooks, eval_with};
+use crate::ids::InstancedAbilityId;
+use crate::instance::Abilities;
+use crate::modifier::{AppliedModifier, ModifierKey, ModifierScope, Modifiers};
 
 pub(super) fn register(executors: &mut Executors) {
-    executors
-        .mixin(MixinKind::CostStamina, stamina::cost_stamina)
-        .expect("one executor per ability mixin kind");
+    let own: [(MixinKind, MixinHooks); 12] = [
+        (MixinKind::AvatarCombat, combat::HOOKS),
+        (MixinKind::AvatarSteerByCamera, steer::HOOKS),
+        (MixinKind::CostStamina, invoke_only(stamina::cost_stamina)),
+        (MixinKind::Debug, debug::HOOKS),
+        (MixinKind::ElementShield, shield::PLAYER_NUM),
+        (MixinKind::EliteShield, shield::ELITE),
+        (MixinKind::GlobalMainShield, shield::GLOBAL_MAIN),
+        (MixinKind::GlobalSubShield, shield::GLOBAL_SUB),
+        (MixinKind::LimitHpDebtsByTag, debt::LIMIT),
+        (
+            MixinKind::ReviveElemEnergy,
+            invoke_only(energy::revive_elem_energy),
+        ),
+        (MixinKind::ShieldBar, shield::PLAYER_NUM),
+        (MixinKind::SwitchHealToHpDebts, debt::SWITCH),
+    ];
+    for (kind, hooks) in own {
+        executors
+            .mixin(kind, hooks)
+            .expect("one executor per ability mixin kind");
+    }
+}
+
+const fn invoke_only(on_invoke: MixinFn) -> MixinHooks {
+    MixinHooks {
+        on_invoke: Some(on_invoke),
+        on_added: None,
+        on_removed: None,
+    }
+}
+
+/// Whose mixin list holds the mixin: an ability instance or an applied modifier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MixinSource {
+    Ability(InstancedAbilityId),
+    Modifier(ModifierKey),
+}
+
+impl MixinSource {
+    /// Official `foreachMixin`: abilities, then server buff modifiers, then ability modifiers.
+    fn rank(self) -> (u8, u32) {
+        match self {
+            Self::Ability(id) => (0, id.0),
+            Self::Modifier((ModifierScope::ServerBuff, id)) => (1, id.0),
+            Self::Modifier((ModifierScope::Ability, id)) => (2, id.0),
+        }
+    }
+}
+
+impl Ord for MixinSource {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.rank().cmp(&other.rank())
+    }
+}
+
+impl PartialOrd for MixinSource {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// One mixin of one ability or modifier on its actor, as official `BaseAbilityMixin`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MixinSlot {
+    pub source: MixinSource,
+    pub local_id: i32,
+}
+
+/// What a held mixin keeps between invokes; the data official `fillRecoverInfo` reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MixinState {
+    /// `ElementShieldMixin` and `ShieldBarMixin`: the client's `player_num`.
+    PlayerNum(u32),
+    /// `EliteShieldMixin` and `GlobalMainShieldMixin`.
+    Shield { cur: f32, max: f32 },
+    /// `AvatarCombatMixin`'s `is_enter_combat`.
+    InCombat(bool),
+    /// Held with nothing to keep: `GlobalSubShieldMixin`, `SwitchHealToHPDebtsMixin`.
+    Held,
+}
+
+/// Held stateful mixins in `MixinSource` order, as official `foreachMixin` walks them.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct MixinStates(BTreeMap<MixinSlot, (MixinKind, MixinState)>);
+
+impl MixinStates {
+    pub fn get(&self, slot: MixinSlot) -> Option<MixinState> {
+        self.0.get(&slot).map(|(_, state)| *state)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (MixinSlot, MixinKind, MixinState)> + '_ {
+        self.0
+            .iter()
+            .map(|(slot, (kind, state))| (*slot, *kind, *state))
+    }
+
+    pub fn holds(&self, kind: MixinKind) -> bool {
+        self.0.values().any(|(held, _)| *held == kind)
+    }
+}
+
+pub(crate) fn set_state(
+    world: &mut World,
+    actor: Entity,
+    slot: MixinSlot,
+    kind: MixinKind,
+    state: MixinState,
+) {
+    let Ok(mut actor) = world.get_entity_mut(actor) else {
+        return;
+    };
+    actor
+        .entry::<MixinStates>()
+        .or_default()
+        .into_mut()
+        .0
+        .insert(slot, (kind, state));
+}
+
+pub(super) fn remove_state(world: &mut World, actor: Entity, slot: MixinSlot) {
+    if let Some(mut states) = world.get_mut::<MixinStates>(actor) {
+        states.0.remove(&slot);
+    }
+}
+
+/// Official `addMixins` for an ability instance just added to `holder`.
+pub(crate) fn attach_ability(world: &mut World, holder: Entity, id: InstancedAbilityId) {
+    let Some(config) = instance_config(world, holder, id) else {
+        return;
+    };
+    let ctx = hook_ctx(holder, holder, id, None);
+    for local_id in config.sites.ability_mixins() {
+        let slot = MixinSlot {
+            source: MixinSource::Ability(id),
+            local_id: *local_id,
+        };
+        run_hook(world, &config, &ctx, slot, Hook::Added);
+    }
+}
+
+/// Official `removeMixins` for an ability instance still held by `holder`.
+pub(crate) fn detach_ability(world: &mut World, holder: Entity, id: InstancedAbilityId) {
+    let Some(config) = instance_config(world, holder, id) else {
+        return;
+    };
+    let ctx = hook_ctx(holder, holder, id, None);
+    for local_id in config.sites.ability_mixins() {
+        let slot = MixinSlot {
+            source: MixinSource::Ability(id),
+            local_id: *local_id,
+        };
+        run_hook(world, &config, &ctx, slot, Hook::Removed);
+        remove_state(world, holder, slot);
+    }
+}
+
+/// Official `addMixins` for a modifier just applied to `holder`.
+pub(crate) fn attach_modifier(world: &mut World, holder: Entity, modifier: &AppliedModifier) {
+    modifier_hooks(world, holder, modifier, Hook::Added);
+}
+
+/// Official `removeMixins` for a modifier just taken off `holder`.
+pub(crate) fn detach_modifier(world: &mut World, holder: Entity, modifier: &AppliedModifier) {
+    modifier_hooks(world, holder, modifier, Hook::Removed);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hook {
+    Added,
+    Removed,
+}
+
+fn modifier_hooks(world: &mut World, holder: Entity, modifier: &AppliedModifier, hook: Hook) {
+    let Some(config) = modifier_config(world, modifier) else {
+        return;
+    };
+    let caster = modifier.parent_entity.unwrap_or(holder);
+    let ctx = hook_ctx(
+        holder,
+        caster,
+        modifier.parent_ability,
+        Some(modifier.key()),
+    );
+    for local_id in config.sites.modifier_mixins(modifier.config_index) {
+        let slot = MixinSlot {
+            source: MixinSource::Modifier(modifier.key()),
+            local_id: *local_id,
+        };
+        run_hook(world, &config, &ctx, slot, hook);
+        if hook == Hook::Removed {
+            remove_state(world, holder, slot);
+        }
+    }
+}
+
+fn run_hook(world: &mut World, config: &ConfigAbility, ctx: &ExecCtx, slot: MixinSlot, hook: Hook) {
+    let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
+        return;
+    };
+    let hooks = world.resource::<Executors>().hooks(mixin.kind);
+    let run = match hook {
+        Hook::Added => hooks.on_added,
+        Hook::Removed => hooks.on_removed,
+    };
+    let Some(run) = run else {
+        return;
+    };
+    if let Err(error) = run(world, ctx, mixin, slot) {
+        debug!(
+            "{}: mixin {} hook failed: {error}",
+            ctx.entity, mixin.type_name
+        );
+    }
+}
+
+static NO_PAYLOAD: AbilityData = AbilityData::Raw {
+    argument: open_shen_proto::game::AbilityInvokeArgument(0),
+    origin: 0,
+    bytes: Vec::new(),
+};
+
+/// A server hook's context: the actor is both the entity and the target, with no payload.
+pub(crate) fn hook_ctx(
+    actor: Entity,
+    caster: Entity,
+    ability: InstancedAbilityId,
+    modifier: Option<ModifierKey>,
+) -> ExecCtx<'static> {
+    ExecCtx {
+        entity: actor,
+        caster,
+        target: actor,
+        ability,
+        modifier,
+        payload: &NO_PAYLOAD,
+    }
+}
+
+fn instance_config(
+    world: &World,
+    holder: Entity,
+    id: InstancedAbilityId,
+) -> Option<Arc<ConfigAbility>> {
+    let abilities = world.get::<Abilities>(holder)?;
+    Some(abilities.get(id)?.config.clone())
+}
+
+/// The parent's held config, else the named one, as official `getParentConfig`.
+pub(crate) fn modifier_config(
+    world: &World,
+    modifier: &AppliedModifier,
+) -> Option<Arc<ConfigAbility>> {
+    let held = modifier
+        .parent_entity
+        .and_then(|parent| instance_config(world, parent, modifier.parent_ability))
+        .filter(|config| config.hash == modifier.parent_name);
+    if held.is_some() {
+        return held;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    data.ability()
+        .configs
+        .by_hash(modifier.parent_name)
+        .cloned()
+}
+
+/// The config of the mixin at `slot` on `holder`, with the ability config holding it.
+pub(crate) fn slot_config(
+    world: &World,
+    holder: Entity,
+    slot: MixinSlot,
+) -> Option<Arc<ConfigAbility>> {
+    match slot.source {
+        MixinSource::Ability(id) => instance_config(world, holder, id),
+        MixinSource::Modifier(key) => {
+            let modifier = world.get::<Modifiers>(holder)?.get(key)?;
+            modifier_config(world, modifier)
+        }
+    }
+}
+
+/// `eval` in a hook: the held instance's values, else the named config's specials.
+pub(crate) fn hook_eval(
+    world: &World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    value: &DynamicFloat,
+) -> f32 {
+    let instance = world
+        .get::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.get(ctx.ability));
+    let named = match (instance, ctx.modifier) {
+        (None, Some(key)) => world
+            .get::<Modifiers>(ctx.entity)
+            .and_then(|modifiers| modifiers.get(key))
+            .and_then(|modifier| modifier_config(world, modifier)),
+        _ => None,
+    };
+    let specials = instance
+        .map(|instance| &instance.config.specials)
+        .or(named.as_ref().map(|config| &config.specials));
+    eval_with(
+        world,
+        ctx.caster,
+        instance,
+        specials,
+        &mixin.type_name,
+        value,
+    )
+}
+
+/// Official `toClient`'s `mixin_recover_infos`, for the mixins whose `isNeedRecover` is true.
+pub(crate) fn recover_infos(world: &World, entity: Entity) -> Vec<AbilityMixinRecoverInfo> {
+    let Some(states) = world.get::<MixinStates>(entity) else {
+        return Vec::new();
+    };
+    let mut infos = Vec::new();
+    for (slot, kind, state) in states.iter() {
+        let Some(data_list) = recover_data(kind, state) else {
+            continue;
+        };
+        let (source, is_serverbuff_modifier) = match slot.source {
+            MixinSource::Ability(id) => (
+                ability_mixin_recover_info::Source::InstancedAbilityId(id.0),
+                false,
+            ),
+            MixinSource::Modifier((scope, id)) => (
+                ability_mixin_recover_info::Source::InstancedModifierId(id.0),
+                scope == ModifierScope::ServerBuff,
+            ),
+        };
+        infos.push(AbilityMixinRecoverInfo {
+            source: Some(source),
+            local_id: slot.local_id as u32,
+            data_list,
+            is_serverbuff_modifier,
+            ..AbilityMixinRecoverInfo::default()
+        });
+    }
+    infos
+}
+
+/// Official `fillRecoverInfo` of each mixin kind that has one.
+fn recover_data(kind: MixinKind, state: MixinState) -> Option<Vec<u32>> {
+    let data = match (kind, state) {
+        (MixinKind::ElementShield | MixinKind::ShieldBar, MixinState::PlayerNum(num)) => vec![num],
+        // Official divides in float, so a full shield reads 10000, not 9999.
+        (MixinKind::EliteShield, MixinState::Shield { cur, max }) => {
+            vec![(10_000.0 * (cur / (max + 1e-6))) as i32 as u32]
+        }
+        (MixinKind::GlobalMainShield, MixinState::Shield { cur, max }) => {
+            vec![(cur * 1000.0) as i32 as u32, (max * 1000.0) as i32 as u32]
+        }
+        (MixinKind::AvatarCombat, MixinState::InCombat(flag)) => vec![u32::from(flag)],
+        _ => return None,
+    };
+    Some(data)
 }

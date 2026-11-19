@@ -6,6 +6,7 @@ use open_shen_world_combat::StaminaRecovery;
 use tracing::debug;
 
 use crate::exec::actions::change_avatar_stamina;
+use crate::exec::mixins::MixinSlot;
 use crate::exec::{ExecCtx, ExecError, eval};
 
 /// Official `AbilityCostStaminaMixin::INTERVAL_TIME`, seconds per client invoke.
@@ -16,6 +17,7 @@ pub(super) fn cost_stamina(
     world: &mut World,
     ctx: &ExecCtx,
     mixin: &ConfigMixin,
+    _: MixinSlot,
 ) -> Result<(), ExecError> {
     let MixinParams::CostStamina(params) = &mixin.params else {
         return Err(ExecError::Invalid(mixin.type_name.clone()));

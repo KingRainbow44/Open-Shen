@@ -13,6 +13,7 @@ use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
+use crate::exec::mixins::recover_infos;
 use crate::instance::{Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState};
 use crate::modifier::{AbilityConfig, AppliedModifier, ModifierScope, Modifiers};
 use crate::values::{GlobalValues, ServerGlobalValues, scalar_entries};
@@ -93,6 +94,7 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
     if let Some(values) = world.get::<ServerGlobalValues>(entity) {
         info.sgv_dynamic_value_map = scalar_entries(sorted(values.iter()));
     }
+    info.mixin_recover_infos = recover_infos(world, entity);
     info
 }
 
@@ -250,6 +252,79 @@ mod tests {
             [
                 (1, SWORD.0, AbilityHash::of("Default").0),
                 (2, SHIELD.0, elite.0.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn sync_state_recovers_ability_then_server_buff_then_ability_modifier_mixins() {
+        use open_shen_proto::game::ability_mixin_recover_info::Source;
+        use open_shen_resources::MixinKind;
+
+        use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, set_state};
+        use crate::ids::InstancedModifierId;
+        use crate::modifier::ModifierScope;
+
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let modifier = MixinSlot {
+            source: MixinSource::Modifier((ModifierScope::Ability, InstancedModifierId(4))),
+            local_id: 7,
+        };
+        let ability = MixinSlot {
+            source: MixinSource::Ability(InstancedAbilityId(2)),
+            local_id: 3,
+        };
+        let world = &mut harness.world;
+        set_state(
+            world,
+            entity,
+            modifier,
+            MixinKind::ShieldBar,
+            MixinState::PlayerNum(2),
+        );
+        set_state(
+            world,
+            entity,
+            ability,
+            MixinKind::AvatarCombat,
+            MixinState::InCombat(true),
+        );
+        let held = MixinSlot {
+            local_id: 5,
+            ..ability
+        };
+        set_state(
+            world,
+            entity,
+            held,
+            MixinKind::GlobalSubShield,
+            MixinState::Held,
+        );
+        let buff = MixinSlot {
+            source: MixinSource::Modifier((ModifierScope::ServerBuff, InstancedModifierId(9))),
+            local_id: 1,
+        };
+        set_state(
+            world,
+            entity,
+            buff,
+            MixinKind::ElementShield,
+            MixinState::PlayerNum(1),
+        );
+
+        let infos = ability_sync_state(world, entity).mixin_recover_infos;
+
+        let got: Vec<_> = infos
+            .into_iter()
+            .map(|info| (info.source, info.local_id, info.data_list))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (Some(Source::InstancedAbilityId(2)), 3, vec![1]),
+                (Some(Source::InstancedModifierId(9)), 1, vec![1]),
+                (Some(Source::InstancedModifierId(4)), 7, vec![2]),
             ]
         );
     }

@@ -3,6 +3,7 @@ pub(crate) mod avatar;
 pub(crate) mod bargain;
 pub(crate) mod craft;
 pub(crate) mod dungeon;
+pub(crate) mod feature_tag;
 pub(crate) mod gadget;
 pub(crate) mod giving;
 pub(crate) mod inference;

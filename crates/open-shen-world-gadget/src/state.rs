@@ -370,6 +370,8 @@ mod tests {
         let action = ConfigAction {
             kind: ActionKind::ChangeGadgetState,
             type_name: ConfigTypeName("ChangeGadgetState".into()),
+            target: open_shen_resources::ActionTarget::SelfEntity,
+            predicates: Vec::new(),
             params: ActionParams::GadgetState(GadgetStateParams {
                 state: GadgetState::GEAR_START,
             }),

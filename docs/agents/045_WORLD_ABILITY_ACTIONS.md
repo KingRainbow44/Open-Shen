@@ -396,8 +396,8 @@ Predicates, all registered by world-ability:
 | `ByAttackTags`, `ByAttackType`, `ByHitBoxType`, `ByHitElement`, `ByElementReactionType` | 1,589, 64, 34, 477, 11 | S4 | only meaningful with a hit context |
 
 Talent mixins: `AddAbility`, `ModifyAbility` (`paramSpecial` gets `paramDelta` added or
-`paramRatio` multiplied), `UnlockTalentParam`, `ModifySkillCD`, `UnlockControllerConditions` in S1
-by world-ability; `ModifySkillCost` (not in 7.2 talent files) in S4; `AddTalentExtraLevel` and
+`paramRatio` multiplied), `UnlockTalentParam`, `ModifySkillCD` in S1 by world-ability;
+`UnlockControllerConditions` stays `Other` (no official server effect, 044); `ModifySkillCost` (not in 7.2 talent files) in S4; `AddTalentExtraLevel` and
 `ModifySkillPoint` are read by player-core (056), not executed here.
 
 ## Persistence
@@ -1147,12 +1147,19 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Resources: `action.rs` typed params for the built server kinds, `Other` with its
   `ConfigTypeName` for the rest; `site.rs` numbers every 7.2 file's sites, pinned by the real-pack
   inventory test.
-- [ ] Resources: `predicate.rs` and `talent.rs`; time the 7.2 load and record it here; count
-  gadget, monster and level configs for the five kinds absent from ability files.
+- [x] Resources: `predicate.rs` (the 16 S1 kinds). `talent.rs` is not built: `ModifyAbility` and
+  `UnlockTalentParam` landed with the talent params (11:51:21 entry); `UnlockControllerConditions`
+  stays `Other` (no official server effect, 044); `ModifySkillCD` waits on S4.
+- [ ] Resources: time the 7.2 load and record it here; count gadget, monster and level configs
+  for the five kinds absent from ability files. Not part of the trigger path slice; left for the
+  resources pass.
 - [x] `exec/mod.rs`: tests, then the tables, registration and `run_site`, wired to 044's
   `dispatch`.
-- [ ] `exec/target.rs` and the server trigger path (`Trigger::ServerHook`, `run_predicates`).
-- [ ] `predicates.rs`: S1 predicate tests, then implementations.
+- [x] The server trigger path as official 3.4 runs it: `ConfigAction.target` and `predicates`
+  parsed, mixin add and remove hooks, `run_predicates`. `exec/target.rs` and
+  `Trigger::ServerHook` are not built: official resolves no action target on the server
+  (11:51:21 entry).
+- [x] `predicates.rs`: S1 predicate tests, then implementations.
 - [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
   `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`,
   `ReviveAvatar`, `ReviveDeadAvatar`, and `ChangeGadgetState` from world-gadget.
@@ -1162,12 +1169,15 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `KillSelf`, `GenerateElemBall`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`,
   `GetFightProperty`, `SetGlobalValueV2` and the other value actions are built.
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
-- [ ] S1 mixins left and talent mixins: tests, then implementations.
+- [x] S1 mixins: `ReviveElemEnergyMixin`, the five shield mixins, `AvatarCombatMixin` writing
+  `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
+- [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
+  with the talent params (044's `grant.rs`); `UnlockControllerConditions` stays `Other` (no
+  official server effect, 044); `ModifySkillCD` waits on S4.
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
-- [ ] HP debts left: fill `HpDebtHooks` from 043's `debt.rs` once it is on main;
-  `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP` hook and
-  `LimitHpDebtsByTagMixin`.
+- [x] HP debts: `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP`
+  hook and `LimitHpDebtsByTagMixin`.
 - [x] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
 - [ ] S2: `exec/lua.rs` types, then `ServerLuaCall` (intent; `ExecuteGadgetLua` is 053's), and
   `ChangeTag` with `EntityTags`; the rest are tasks of 046, 048 and 049, registered from their
@@ -1439,3 +1449,152 @@ expects no `ServerUpdateGlobalValueNotify` for a `randomInRange` site. Not run i
   `set_weather_area` is removed. Weather areas are per scene (`open_weather_area`,
   `close_weather_area`), so `ChangeEnviroWeather` needs a climate setter on the scene's weather
   area (039, not built) instead of the "Depends on" and catalogue rows naming `set_weather_area`.
+
+[11-19-2026] (11:51:21) Server trigger path, S1 predicates and S1 mixins on
+`feat/world-ability-trigger-path`, design step, against official 3.4. Where official disagrees with
+the design above, official is built:
+
+- Official never reads an action's `target` or `otherTargets` and evaluates action `predicates`
+  on no server path: an invoke runs its site on the head target, and the only server hooks that
+  evaluate predicates (`ModifyDamage`, `ServerFinishWatcher`) are S4 and S2. So
+  `Trigger::ServerHook`, `resolve_targets` and running config actions from a hook are not built;
+  `ConfigAction` gains `target` (`ActionTarget`, default `Self`) and `predicates`, parsed for the
+  S2 and S4 hooks that will read them.
+- Official mixins have no tick: `ReviveElemEnergyMixin` adds `baseEnergy * ratio` per client
+  invoke (`handleMixinInvokeEntry`), `period` unread. No `on_tick`; `on_owner_killed` waits for
+  048's `ServerCreateGadgetOnKillMixin`, its only user.
+- Resources: `binout/ability/predicate.rs` with `PredicateKind` (the 16 S1 kinds, `Other`),
+  `ConfigPredicate { kind, type_name, target, params }` and `PredicateParams`; `ActionTarget` is
+  official `AbilityTargetting` (23 names, `Unknown` for 7.2's additions); `RelationalOperator`
+  (`logic`, default `Greater`), `RelationType` (`compareType`, default `Equal`), `HasShieldType`.
+  `ConfigMixin` gains `predicates`. `MixinKind` gains the S1 mixins with typed params where the
+  server reads a field. `Sites` indexes each ability's and each modifier's mixin local ids.
+  `ConfigModifier` gains `element` (`elementType` hash and `elementDurability`). Official reads
+  feature tags from excel, not `ConfigEntity`: `AvatarRow` and `MonsterRow` gain
+  `featureTagGroupID`, and `AbilityTables.feature_tags` holds
+  `FeatureTagGroupExcelConfigData` (`groupID` to its non-zero `tagIDs`). `talent.rs` is
+  superseded: talent mixins land through 044's `grant.rs` (talent params, merged), so no
+  `TalentFn`.
+- `exec/predicates.rs`, official `evaluatePredicates`: a list is an AND that stops at the first
+  false (empty is true); each entry resolves its own `target` (`getSelectedPredicateParam`: `Self`
+  the source, `OriginOwner` and `TargetOriginOwner` the top owner, `Team` and `TargetTeam` the
+  player's team entity, `MPLevel` the scene's, any other name keeps the target), then checks. A
+  kind with no executor is true, as official's base `check` (logged once), not false as above.
+  `PredicateCtx { exec, target, attack_angle }`; `PredicateFn = fn(&World, &PredicateCtx,
+  &ConfigPredicate) -> bool`, one per `PredicateKind` in `Executors`. A missing target is false.
+  The 16, as official `config_ability_predicate_impl.cpp`:
+  - `ByAnd` re-resolves each child; `ByAny` (empty false) and `ByNot` (false if any child is true)
+    check children on the parent's target.
+  - `ByTargetIsSelf` and `ByTargetIsCaster` compare with the source or the ability's caster.
+  - `ByEntityTypes`: the target's client type name (`Avatar`, `Monster`, `NPC`, a gadget's excel
+    `type` or `Gadget`, `Team`, `MPLevel`) in `entityTypes`, flipped by `reject`.
+  - `ByTargetGlobalValue`: the target's (or under `forceByCaster` the caster's) global value of
+    `key` (under `use_server_dynamic_value` the server value when held, else the client value)
+    against `value` and `maxValue` by `compareType`; a key the entity lacks matches only
+    `NoneOrEqual`. 7.2's `ratio` is not read.
+  - `ByTargetHPRatio`: `cur / max` (0 at no max HP) against `hpRatio` (3.4 `HPRatio`) by `logic`;
+    `Equal` is false, as official.
+  - `ByHasAbilityState`: 044's `AbilityStates`.
+  - `ByHasElement`: an applied modifier whose config `elementType` matches and that is not flagged
+    durability-zero (official `hasElementTypeModifiers(element, true)` reads only that flag), not
+    043's aura.
+  - `ByHasFeatureTag`: `FeatureTags`, the excel tags of an avatar (inserted with its grants) or a
+    monster (inserted by `init_monster_abilities`); anything else has none.
+  - `ByHasShield`: a held `EliteShieldMixin`, `ElementShieldMixin` or `GlobalSubShieldMixin` by
+    `type` (`All` any); 7.2's `FrequencyShield` and `DamageShield` are false.
+  - `ByUnlockTalentParam`: 044's `TalentParams` of the caster, or its top owner, for the current
+    ability's name.
+  - `ByCompareWithTarget`: source (or its owner under `useOwner`) HP ratio against the target's
+    by `logic`, `Equal` exact.
+  - `ByTargetLayoutArea`: only a monster; climate areas are not loaded, so every monster reads
+    official's `Normal` climate in area 0.
+  - `ByTargetForwardAndSelfPosition`: the attack's hit angle against `value` by `logic`; false
+    without an attack, which every S1 caller is.
+- Mixin hooks: `MixinHooks { on_invoke, on_added, on_removed }` per `MixinKind`, each a `MixinFn =
+  fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot)`. A modifier's mixins attach in
+  `apply_modifier` and detach in `remove_modifier`; an ability's in every instance add and
+  removal (official `addMixins`, `removeMixins`). The actor is the modifier's holder or the
+  ability's holder; hooks get an `ExecCtx` with an empty payload. `MixinStates` on the actor keeps
+  each stateful mixin by `MixinSlot` (ability id or modifier key, then local id). An invoke runs
+  on the mixin in its modifier's own list, else in its ability's (official `getMixin`); any other
+  local id fails the invoke. A kind with add or remove hooks and no invoke hook is server run, not
+  counted as unimplemented.
+- S1 mixins:
+  - `ReviveElemEnergyMixin` invoke: `add_energy(Flat(baseEnergy * ratio))` on the actor.
+  - `ElementShieldMixin` and `ShieldBarMixin` invoke: keep `player_num`; recover `[player_num]`.
+  - `EliteShieldMixin` added: `max = actor MAX_HP * shieldHPRatio + shieldHP` (`f32::MAX` under
+    `infiniteShield`), `cur = max`; recover `[10000 * cur / (max + 1e-6)]`. `GlobalMainShieldMixin`
+    the same on the caster's MAX_HP; recover `[cur * 1000, max * 1000]`. Both clear
+    `costShieldRatioName` from the parent's server override map on removal. Their damage side
+    (`onBeingHit`, `ShieldAbsorbed`) is S4. `GlobalMainShieldMixin`'s invoke is not run: 7.2 does
+    not map `max_shield`, its only field.
+  - `GlobalSubShieldMixin`: held only, for `ByHasShield`.
+  - `AvatarCombatMixin` invoke: `is_enter_combat`; recover `[flag]`; world-combat's `InCombat` is
+    on the actor while any of its flags is set.
+  - `AvatarSteerByCameraMixin` invoke: a direction outside -1..1 or not finite is refused;
+    otherwise, unless `canReviveStamina`, stamina recovery waits one second. Its rotation and move
+    are not built (official `setRotation(rotationToDirection(dir))` reads a direction as euler
+    angles; the client's own move follows).
+  - `DebugMixin`: `debug!` on add and remove.
+  - `LimitHpDebtsByTagMixin` (Starlight (kitkat-multiverse), 7.0): added `set_hp_debt_limit
+    (maxHpDebtRatio, hpDebtTags)`, removed `clear_hp_debt_limit`; 7.2 obfuscates both keys, so
+    without `maxHpDebtRatio` nothing is set.
+  - `SwitchHealToHPDebtsMixin` (Starlight): `HealHP` on an avatar at full HP without debt does
+    nothing, as Starlight's guard order; otherwise it asks every held switch, and each whose
+    predicates pass with the heal's tag adds `change_hp_debts(+heal * ratio)`; if any did, no HP
+    is healed. Its invoke (hand-decoded: field 1 `heal_amount`, field 2 `heal_tag`) runs its own
+    switch. A switch whose predicates hold a kind the server cannot read is inert: 7.2 hides
+    `HealHP`'s tag (`AMAHJLOKEIE`) and both 7.2 switches wrap the unnamed tag check
+    (`EKFEGIIACOL`) in `ByNot`, so on 7.2 no heal is switched (14:32:20 entry).
+- 044 E20 is the hooks above with the debt pair; E35c fills `mixin_recover_infos` from
+  `MixinStates` in official `foreachMixin` order (abilities, then server buff modifiers, then
+  ability modifiers), as official `toClient`.
+- Left for the next wave: 043 recompute and `LevelSuppress`, S4, `ShieldAbsorbed` and the shield
+  damage side.
+- Tests: resources `predicates_parse_their_fields_and_targets`,
+  `an_action_reads_its_target_and_predicates`, `the_s1_mixins_read_their_params`,
+  `sites_list_each_ability_and_modifier_mixin`, `a_modifier_reads_its_element`,
+  `feature_tag_groups_load_without_zero_tags`; world-ability `exec/predicates.rs` one per kind
+  plus `an_unimplemented_predicate_is_true_as_official`, `a_predicate_list_stops_at_the_first_false`
+  and `a_predicate_target_resolves_as_official`; `exec/mod.rs`
+  `an_invoke_triggered_action_skips_its_predicates`; `exec/mixins/` per mixin; `sync.rs`
+  `mixin_recover_infos_follow_the_mixin_states`.
+- In-game (unticked): Barbara's burst field refills energy (`ReviveElemEnergyMixin`); a co-op
+  guest joining sees a host's shield bar and elite shield; Clorinde's or Arlecchino's debt.
+- [11-19-2026] (12:34:30) Built as designed at 11:51:21 on `feat/world-ability-trigger-path`, with
+  two changes. `SwitchHealToHPDebtsMixin`'s invoke reads its key as a varint and refuses an amount
+  that is negative or not finite (a client heal is never either). The `sync.rs` test is
+  `sync_state_recovers_ability_mixins_before_modifier_mixins`. Grant tests
+  `a_monster_gets_its_excel_feature_tags_even_without_abilities` and
+  `an_avatar_gets_its_excel_feature_tags_with_its_grants`. The in-game checks are recorded in
+  `crates/open-shen-world-ability/INDEX.md`, none run. Still left for the next wave: 043
+  recompute and `LevelSuppress`, S4, `ShieldAbsorbed` and the shield damage side.
+- [11-19-2026] (14:32:20) Review fixes on `feat/world-ability-trigger-path`:
+  - `SwitchHealToHPDebtsMixin` is inert on 7.2. The 7.2 pack holds six `EKFEGIIACOL` objects:
+    five with one string-array field `IGECLMHPMKP` (the two switches under `ByNot`, plus one
+    each under `AttachModifier`, `SetGlobalValue` and `Predicated`, the last tagged
+    `Furina_GoddessStatue`) and one with no field (under `ModifyDamageCountMixin`). Not every
+    instance has the tag-list shape, so it is not read as a heal tag check until 018 names it.
+    Both switches name `ratio` (Clorinde `SwitchHealToHPDebtsRatio_Final`, Arlecchino 0); the
+    extra numeric `CNJHPKGJDFF` (2.0, 0.0) is not read, as aliasing it is not settled either.
+  - `HealHP` skips a full avatar without debt before the switches and runs every held switch.
+  - A mixin invoke resolves its slot as official `getMixin`; a hooked kind without an invoke
+    hook is no longer counted unimplemented.
+  - `ByHasElement` reads only the durability-zero flag; `ByTargetGlobalValue` falls back to the
+    client value under `use_server_dynamic_value`.
+  - `mixin_recover_infos` puts server buff modifiers before ability modifiers.
+  - The shield and debt in-game checks are reworded to what this slice delivers: shield values
+    recover full until S4 and `ShieldAbsorbed`, and the debt checks wait on 018's names.
+  - Tests `a_switch_with_an_unread_heal_tag_check_stays_inert`,
+    `a_full_avatar_without_debt_skips_the_switch`, `every_held_switch_turns_the_heal_into_debt`,
+    `a_mixin_invoke_runs_only_on_a_mixin_of_its_modifier_or_ability`,
+    `a_server_run_mixin_without_an_invoke_hook_is_not_counted_unimplemented`,
+    `by_has_element_reads_element_modifiers_not_flagged_durability_zero`,
+    `by_target_global_value_reads_a_client_only_value_under_the_server_switch`,
+    `sync_state_recovers_ability_then_server_buff_then_ability_modifier_mixins`, and resources
+    `clorindes_7_2_heal_switch_reads_its_ratio_and_an_unnamed_tag_check`. Not run in-game.
+- [11-19-2026] (14:51:26) Second review fixes: an ability mixin reached through a modifier invoke
+  runs on the ability's caster with no modifier, as official `getMixin` falls back to the
+  caster's mixin, so its state never lands on another holder (test
+  `an_ability_mixin_reached_through_a_modifier_runs_on_the_caster`). `UnlockControllerConditions`
+  is no longer listed as open S1 work. Not run in-game.

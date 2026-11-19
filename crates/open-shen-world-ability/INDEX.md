@@ -44,23 +44,50 @@ authorities read.
     there after swapping avatars.
   - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
-- `src/exec/mixins/`: Stage 1 mixin executors: `CostStaminaMixin` invokes (`stamina.rs`).
-- `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
-  `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
-  `local_id`; an unstored modifier or team instance is unseen), `run_lose_hp` (official
-  `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its parent instance or else its
-  named config, where `LoseHP` reads fixed values only) and `eval` (or `eval_with` on a
-  given instance and config specials) of a `DynamicFloat` (a malformed one is 0; a server global
-  value is read only under `use_server_dynamic_value`); test `Stage`.
+- `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
+  (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
+  `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
+  `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
+  element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
+  stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
+  `switch_heal` `HealHP` asks first (`debt.rs`; inert while its predicates hold a kind the server
+  cannot read, as 7.2's unnamed heal tag check).
+  - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
+    bar fills while it lasts and holds the same value after swapping avatars.
+  - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
+    the guest joins; the guest sees the mage's shield bar.
+  - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest
+    joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
+  - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up;
+    the heal lands as HP (the switch stays inert). Once 018 names the heal tag check, the heal
+    becomes Bond of Life instead, and the bond is still there after a relog.
+  - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an
+    avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the
+    bond stops at the cap while the modifier lasts.
+  - [ ] **In-game:** steer an ability that holds `AvatarSteerByCameraMixin` (no
+    `canReviveStamina`); stamina does not refill while steering and resumes about a second
+    after.
+- `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, `MixinHooks` per `MixinKind`,
+  one `PredicateFn` per `PredicateKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`,
+  `run_site` (invokes with a `local_id`; an unstored modifier or team instance is unseen; a mixin
+  invoke runs only on a mixin of its modifier or ability, as official `getMixin`, an ability
+  mixin on the ability's caster),
+  `run_lose_hp` (official `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its
+  parent instance or else its named config, where `LoseHP` reads fixed values only) and `eval`
+  (or `eval_with` on a given instance and config specials) of a `DynamicFloat` (a malformed one
+  is 0; a server global value is read only under `use_server_dynamic_value`); test `Stage`.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, fight until a monster's modifier sends
     an `ABILITY_META_LOSE_HP` invoke; its HP bar drops and the server log has no
     `AbilityInvocationFailNotify` for it.
+- `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
+  `PredicateCtx`, official target resolution), `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
   order; talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `init_monster_abilities` and
-  `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
+  `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `GadgetEntityType` on
+  gadgets; official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, as 7.2 does, nor for a gadget
   whose move type 7.2 obfuscates), the embryo diff
   `reconcile` and its once-per-hash warning for an ability the pack lacks.
@@ -116,8 +143,8 @@ authorities read.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
-  `apply_modifier`, `remove_modifier` and `tick_modifiers`, which under `expire_modifiers` removes
-  a modifier one second past its `duration`.
+  `apply_modifier` and `remove_modifier` (with their mixin hooks), `tick_modifiers`, which under
+  `expire_modifiers` removes a modifier one second past its `duration`.
 - `src/props.rs`: `ModifierProperty`, `PropPiles` (official `PileValue` sums, limited entries in
   their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props, the
   max HP refill of a non-avatar, and `Actor_FallingDamageRatio` into world-combat's
@@ -134,7 +161,8 @@ authorities read.
   - [ ] **In-game:** fight a boss into a phase change that holds it at an HP line (an invincible
     or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
     and the next phase does not end on the first hit.
-- `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
+- `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state` (with
+  `mixin_recover_infos`), `send_ability_change`,
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest

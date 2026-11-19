@@ -1273,3 +1273,13 @@ None.
   `Actor_FallingDamageRatio`, a prop with no fight prop, in its piles (official `Sum`, default 0)
   and writes its value to world-combat's `FallingDamageRatio` on every add and remove, which fall
   damage reads. Test `a_falling_damage_ratio_property_lands_on_its_entity`.
+- [11-19-2026] (12:34:30) E20 and E35c built with 045's S1 mixins on
+  `feat/world-ability-trigger-path` (045's 11:51:21 entry). E20: `MixinHooks` run on every
+  modifier apply and removal and every ability instance add and removal (official `addMixins`,
+  `removeMixins`), `LimitHpDebtsByTagMixin` sets and clears world-combat's debt cap, and `HealHP`
+  on an avatar asks each held `SwitchHealToHPDebtsMixin` first. E35c: `ability_sync_state` fills
+  `mixin_recover_infos` from `MixinStates`, abilities then modifiers, as official `toClient`;
+  `is_serverbuff_modifier` is set for a server buff modifier, though 7.2 does not map it.
+- [11-19-2026] (14:32:20) E35c orders `mixin_recover_infos` as official `foreachMixin`: abilities,
+  then server buff modifiers, then ability modifiers; E20's `HealHP` runs every held switch, and a
+  switch is inert on 7.2 (045's 14:32:20 entry).

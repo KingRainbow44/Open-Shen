@@ -1,6 +1,7 @@
 pub(crate) mod action;
 pub(crate) mod dynamic;
 mod non_action;
+pub(crate) mod predicate;
 pub(crate) mod site;
 
 use std::collections::{BTreeMap, HashMap};
@@ -17,6 +18,7 @@ use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
 use crate::error::PackError;
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
+use crate::excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 use crate::json::{read_dir, read_json};
 use crate::pack::{Depth, PackDir, join};
 
@@ -25,6 +27,7 @@ const AVATAR_CONFIG_DIR: &str = "BinOutput/Avatar";
 const MONSTER_CONFIG_DIR: &str = "BinOutput/Monster";
 const GADGET_CONFIG_DIR: &str = "BinOutput/Gadget";
 const ABILITY_PROP_EXCEL: &str = "ExcelBinOutput/AbilityPropExcelConfigData.json";
+const FEATURE_TAG_GROUP_EXCEL: &str = "ExcelBinOutput/FeatureTagGroupExcelConfigData.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -36,6 +39,8 @@ pub struct AbilityTables {
     pub gadgets: HashMap<String, ConfigEntity>,
     pub defaults: DefaultAbilities,
     pub props: AbilityProps,
+    /// Read by `ByHasFeatureTag` through an avatar's or monster's `featureTagGroupID`.
+    pub feature_tags: FeatureTagGroups,
 }
 
 impl AbilityTables {
@@ -90,6 +95,15 @@ impl AbilityTables {
             }
         }
 
+        let mut feature_tags = FeatureTagGroups::default();
+        if pack.exists(FEATURE_TAG_GROUP_EXCEL) {
+            let rows = read_json::<Vec<FeatureTagGroupRow>>(pack, FEATURE_TAG_GROUP_EXCEL);
+            match rows.and_then(|rows| FeatureTagGroups::from_rows(FEATURE_TAG_GROUP_EXCEL, rows)) {
+                Ok(groups) => feature_tags = groups,
+                Err(error) => errors.push(error),
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -99,6 +113,7 @@ impl AbilityTables {
             gadgets,
             defaults,
             props,
+            feature_tags,
         })
     }
 
@@ -331,6 +346,14 @@ pub struct ConfigModifier {
     /// Every `properties` entry, by name.
     pub properties: Vec<(String, DynamicFloat)>,
     pub is_limited_properties: bool,
+    pub element: Option<ModifierElement>,
+}
+
+/// `elementType` (hashed, so 7.2's extra names compare) with its `elementDurability`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModifierElement {
+    pub element: AbilityHash,
+    pub durability: DynamicFloat,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -468,6 +491,10 @@ struct RawModifier {
     properties: BTreeMap<String, DynamicFloat>,
     #[serde(default)]
     is_limited_properties: bool,
+    #[serde(default)]
+    element_type: Option<String>,
+    #[serde(default)]
+    element_durability: DynamicFloat,
     #[serde(flatten)]
     lists: Map<String, Value>,
 }
@@ -500,6 +527,13 @@ fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
                 duration: modifier.duration,
                 properties: modifier.properties.into_iter().collect(),
                 is_limited_properties: modifier.is_limited_properties,
+                element: modifier
+                    .element_type
+                    .filter(|element| element != "None")
+                    .map(|element| ModifierElement {
+                        element: AbilityHash::of(&element),
+                        durability: modifier.element_durability,
+                    }),
             })
             .collect();
         configs.push(ConfigAbility {
@@ -586,6 +620,26 @@ mod tests {
                 None
             ]
         );
+    }
+
+    #[test]
+    fn a_modifier_reads_its_element() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A", "modifiers": {
+                "Burn": { "elementType": "Overdose", "elementDurability": "Gauge" },
+                "Dry": { "elementType": "None", "elementDurability": 1.0 },
+                "Plain": {}
+            } } }]"#,
+        );
+
+        let burn = configs[0].modifier(0).unwrap();
+        let expected = ModifierElement {
+            element: AbilityHash::of("Overdose"),
+            durability: DynamicFloat::Key(key_hash("Gauge")),
+        };
+        assert_eq!(burn.element, Some(expected));
+        assert_eq!(configs[0].modifier(1).unwrap().element, None);
+        assert_eq!(configs[0].modifier(2).unwrap().element, None);
     }
 
     #[test]

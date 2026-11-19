@@ -9,6 +9,7 @@ use open_shen_types::{AbilityHash, UnixMillis};
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::mixins::{attach_modifier, detach_modifier};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::props::{ModifierProperty, add_properties, remove_properties};
 use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
@@ -84,6 +85,8 @@ pub struct AppliedModifier {
     pub ability_properties: Vec<ModifierProperty>,
     /// The config `duration` when above 0, evaluated when applied.
     pub duration: Option<Duration>,
+    /// The config `elementType` hash with its `elementDurability`, evaluated when applied.
+    pub element: Option<(AbilityHash, f32)>,
     pub applied_at: UnixMillis,
 }
 
@@ -133,6 +136,7 @@ pub fn apply_modifier(
     }
     let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
     let properties = modifier.ability_properties.clone();
+    let mixins = modifier.clone();
     world
         .entity_mut(target)
         .entry::<Modifiers>()
@@ -149,6 +153,7 @@ pub fn apply_modifier(
     if let Some(state) = state {
         push_state(world, target, state);
     }
+    attach_modifier(world, target, &mixins);
     Ok(())
 }
 
@@ -158,6 +163,7 @@ pub fn remove_modifier(
     key: ModifierKey,
 ) -> Option<AppliedModifier> {
     let removed = world.get_mut::<Modifiers>(target)?.0.remove(&key)?;
+    detach_modifier(world, target, &removed);
     if removed.hp_threshold_ratio.is_some() {
         remove_threshold(world, target, key);
     }

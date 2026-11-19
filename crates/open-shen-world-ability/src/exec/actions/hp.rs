@@ -4,11 +4,12 @@ use open_shen_proto::game::PropChangeReason;
 use open_shen_resources::{ActionParams, ConfigAction, ConfigTypeName, DynamicFloat, HealHpParams};
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{
-    EnergyGain, FightProps, HpChange, HpGuards, HpReason, Life, add_energy, change_hp,
+    EnergyGain, FightProps, HpChange, HpGuards, HpReason, Layer, Life, add_energy, change_hp,
 };
 use tracing::debug;
 
 use crate::exec::actions::HpDebtHooks;
+use crate::exec::mixins::debt::switch_heal;
 use crate::exec::{ExecCtx, ExecError, eval, prop};
 use crate::instance::Abilities;
 use crate::modifier::Modifiers;
@@ -38,6 +39,15 @@ pub(super) fn heal_hp(
         debug!("{target}: heal of {amount} skipped, dead {dead}, heal locked {locked}");
         return Ok(());
     }
+    let avatar = world.get::<Avatar>(target).is_some();
+    if avatar && full_without_debt(world, target) {
+        debug!("{target}: heal of {amount} skipped at full HP without debt");
+        return Ok(());
+    }
+    // 7.2 hides `HealHP`'s heal tag, so every switch sees an empty one.
+    if avatar && switch_heal(world, target, amount, "") {
+        return Ok(());
+    }
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
     if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(target).is_some()) {
         heal_paying(world, target, amount, params.mute_heal_effect);
@@ -49,6 +59,13 @@ pub(super) fn heal_hp(
     };
     change_hp(world, target, change);
     Ok(())
+}
+
+/// Starlight's 7.0 guard, which runs before any heal switch.
+fn full_without_debt(world: &World, avatar: Entity) -> bool {
+    world.get::<FightProps>(avatar).is_some_and(|props| {
+        props.cur_hp() >= props.max_hp() && props.get(FightProp::CurHpDebts, Layer::Base) <= 0.0
+    })
 }
 
 /// Official `calcHealHpAmount` on `target`.

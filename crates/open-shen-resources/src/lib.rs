@@ -27,16 +27,21 @@ pub use binout::ability::action::{
     ConfigMixin, ConfigTypeName, CostStaminaParams, CrashDamageParams, DropElemBallType,
     ElemBallParams, FightPropSource, FightPropertyParams, GadgetLuaParams, GadgetStateParams,
     GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
-    KillSelfParams, KillSelfType, LoseHpParams, MixinKind, MixinParams,
-    RandomOverrideMapValueParams, ResetAbilitySpecialParams, SetOverrideMapValueParams,
-    SkillStartParams, TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams,
-    TeamPropPick, TeamType,
+    KillSelfParams, KillSelfType, LimitHpDebtsParams, LoseHpParams, MixinKind, MixinParams,
+    RandomOverrideMapValueParams, ResetAbilitySpecialParams, ReviveElemEnergyParams,
+    SetOverrideMapValueParams, ShieldParams, SkillStartParams, SteerParams, SwitchHealParams,
+    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
 };
 pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
+pub use binout::ability::predicate::{
+    ActionTarget, CompareWithTargetParams, ConfigPredicate, EntityTypesParams, ForwardParams,
+    GlobalValueParams, HasShieldType, HpRatioParams, LayoutAreaParams, PredicateKind,
+    PredicateParams, RelationType, RelationalOperator,
+};
 pub use binout::ability::site::{Site, Sites};
 pub use binout::ability::{
     AbilityConfigs, AbilityKey, AbilityState, AbilityTables, ConfigAbility, ConfigModifier,
-    LocalId, key_hash,
+    LocalId, ModifierElement, key_hash,
 };
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
 pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs};
@@ -61,6 +66,7 @@ pub use excel::craft::{
     CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUpdateRow, RecipeType,
 };
 pub use excel::dungeon::DungeonChallengeRow;
+pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gadget::{
     GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
     InteractAction, InteractCond,

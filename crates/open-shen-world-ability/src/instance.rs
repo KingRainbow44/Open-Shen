@@ -7,6 +7,7 @@ use open_shen_types::AbilityHash;
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::mixins::{attach_ability, detach_ability};
 use crate::ids::InstancedAbilityId;
 use crate::modifier::{Modifiers, remove_modifier};
 use crate::values::OverrideMap;
@@ -129,13 +130,16 @@ pub fn add_ability(
         .by_hash(name)
         .ok_or(AbilityError::UnknownAbility(name))?
         .clone();
-    let mut entity = world.entity_mut(entity);
-    let mut abilities = entity.entry::<Abilities>().or_default().into_mut();
-    Ok(abilities.insert(None, config, override_name, origin))
+    let mut holder = world.entity_mut(entity);
+    let mut abilities = holder.entry::<Abilities>().or_default().into_mut();
+    let id = abilities.insert(None, config, override_name, origin);
+    attach_ability(world, entity, id);
+    Ok(id)
 }
 
 /// Also removes every modifier on any entity that this instance is the parent of.
 pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId) -> bool {
+    detach_ability(world, entity, id);
     let Some(mut abilities) = world.get_mut::<Abilities>(entity) else {
         return false;
     };

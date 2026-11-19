@@ -10,6 +10,8 @@ use open_shen_types::{AbilityHash, GadgetId, MonsterId};
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
+use crate::exec::mixins::attach_ability;
+use crate::exec::predicates::{FeatureTags, GadgetEntityType};
 use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState, Origin, remove_ability};
 use crate::state::TalentParams;
@@ -141,6 +143,9 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
         let mut abilities = world.get_mut::<Abilities>(entity).expect("inserted above");
         added.push(abilities.insert(None, config.clone(), want.override_name, want.origin));
     }
+    for id in &added {
+        attach_ability(world, entity, *id);
+    }
 
     seed_talent_specials(world, entity, &added);
     changed || !added.is_empty()
@@ -159,6 +164,9 @@ pub(crate) fn sync_granted_abilities(
         })
         .collect();
     for (avatar, existed, talents_changed) in changed {
+        if world.get::<FeatureTags>(avatar).is_none() {
+            insert_avatar_feature_tags(world, avatar);
+        }
         let wanted = avatar_wanted(world, avatar);
         let refreshed = reconcile(world, avatar, &wanted);
         if talents_changed {
@@ -175,6 +183,27 @@ pub(crate) fn sync_granted_abilities(
     }
 }
 
+/// Official `getAvatarFeatures`: the excel row's `featureTagGroupID` tags.
+fn insert_avatar_feature_tags(world: &mut World, avatar: Entity) {
+    let Some(id) = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let group = data
+        .avatar()
+        .avatars
+        .get(id)
+        .map_or(0, |row| row.feature_tag_group_id);
+    let tags = data
+        .ability()
+        .feature_tags
+        .tags(group)
+        .iter()
+        .copied()
+        .collect();
+    world.entity_mut(avatar).insert(FeatureTags(tags));
+}
+
 /// What a monster's embryos depend on beyond its excel row; `affixes` sorted, as official.
 pub struct MonsterEmbryos<'a> {
     pub monster_id: MonsterId,
@@ -186,6 +215,19 @@ pub struct MonsterEmbryos<'a> {
 /// Official `getAllCommonAbility` for a monster; none while the pack hides the non-humanoid list.
 pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &MonsterEmbryos) {
     let data = world.resource::<GameData>().0.clone();
+    let group = data
+        .monster()
+        .monsters
+        .get(embryos.monster_id)
+        .map_or(0, |row| row.feature_tag_group_id);
+    let tags = data
+        .ability()
+        .feature_tags
+        .tags(group)
+        .iter()
+        .copied()
+        .collect();
+    world.entity_mut(monster).insert(FeatureTags(tags));
     let Some(non_humanoid) = non_humanoid_list(&data) else {
         return;
     };
@@ -234,6 +276,10 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
     let Some(row) = data.gadget().gadgets.get(gadget_id) else {
         return;
     };
+    if !row.gadget_type.is_empty() {
+        let kind = GadgetEntityType(row.gadget_type.clone());
+        world.entity_mut(gadget).insert(kind);
+    }
     let Some(config) = data.ability().gadgets.get(&row.json_name) else {
         return;
     };
@@ -734,6 +780,28 @@ mod tests {
         init_monster_abilities(&mut harness.world, entity, &monster(false, false));
 
         assert_eq!(embryo_names(&harness, entity), None);
+    }
+
+    #[test]
+    fn a_monster_gets_its_excel_feature_tags_even_without_abilities() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        init_monster_abilities(&mut harness.world, entity, &monster(false, false));
+
+        let tags = harness.world.get::<FeatureTags>(entity).unwrap();
+        assert_eq!(tags.0.iter().copied().collect::<Vec<_>>(), [1051]);
+    }
+
+    #[test]
+    fn an_avatar_gets_its_excel_feature_tags_with_its_grants() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+
+        let tags = harness.world.get::<FeatureTags>(avatar).unwrap();
+        assert_eq!(tags.0.iter().copied().collect::<Vec<_>>(), [1051]);
     }
 
     #[test]

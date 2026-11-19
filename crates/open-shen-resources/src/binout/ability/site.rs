@@ -11,6 +11,7 @@ use crate::binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, ConfigTypeName, MixinKind, MixinParams,
 };
 use crate::binout::ability::non_action::NON_ACTION_TYPES;
+use crate::binout::ability::predicate::{ActionTarget, ConfigPredicate, parse_predicates};
 use Member::{Batches, List, Lists, One, States};
 
 /// Official `ConfigAbilityImpl::iterateAbilitySubActions` order; the index is the config id.
@@ -345,31 +346,79 @@ pub enum Site {
     Mixin(ConfigMixin),
 }
 
-/// Keyed by the packed `AbilityCommonLocalID`.
+/// Keyed by the packed `AbilityCommonLocalID`, with each mixin's local id by its owner.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Sites(HashMap<i32, Site>);
+pub struct Sites {
+    sites: HashMap<i32, Site>,
+    ability_mixins: Vec<i32>,
+    modifier_mixins: HashMap<u8, Vec<i32>>,
+}
 
 impl Sites {
     pub fn get(&self, local_id: i32) -> Option<&Site> {
-        self.0.get(&local_id)
+        self.sites.get(&local_id)
     }
 
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.sites.len()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (i32, &Site)> {
-        self.0.iter().map(|(id, site)| (*id, site))
+        self.sites.iter().map(|(id, site)| (*id, site))
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.sites.is_empty()
+    }
+
+    /// The `abilityMixins` local ids, in list order.
+    pub fn ability_mixins(&self) -> &[i32] {
+        &self.ability_mixins
+    }
+
+    /// The `modifierMixins` local ids of the modifier at `index`, in list order.
+    pub fn modifier_mixins(&self, index: u32) -> &[i32] {
+        u8::try_from(index)
+            .ok()
+            .and_then(|index| self.modifier_mixins.get(&index))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn new(sites: HashMap<i32, Site>) -> Self {
+        let mut ability: Vec<(u8, i32)> = Vec::new();
+        let mut modifier: Vec<(u8, u8, i32)> = Vec::new();
+        for (id, site) in &sites {
+            if !matches!(site, Site::Mixin(_)) {
+                continue;
+            }
+            match LocalId::decode(*id) {
+                Some(LocalId::AbilityMixin { mixin, .. }) => ability.push((mixin, *id)),
+                Some(LocalId::ModifierMixin {
+                    modifier: index,
+                    mixin,
+                    ..
+                }) => modifier.push((index, mixin, *id)),
+                _ => {}
+            }
+        }
+        ability.sort_unstable();
+        modifier.sort_unstable();
+
+        let mut modifier_mixins: HashMap<u8, Vec<i32>> = HashMap::new();
+        for (index, _, id) in modifier {
+            modifier_mixins.entry(index).or_default().push(id);
+        }
+        Self {
+            sites,
+            ability_mixins: ability.into_iter().map(|(_, id)| id).collect(),
+            modifier_mixins,
+        }
     }
 }
 
 impl FromIterator<(LocalId, Site)> for Sites {
     fn from_iter<I: IntoIterator<Item = (LocalId, Site)>>(sites: I) -> Self {
-        Self(
+        Self::new(
             sites
                 .into_iter()
                 .map(|(id, site)| (id.encode(), site))
@@ -443,7 +492,7 @@ pub(crate) fn number_sites<'a>(
         }
     }
 
-    Sites(numbering.sites)
+    Sites::new(numbering.sites)
 }
 
 struct Numbering<'n> {
@@ -461,6 +510,8 @@ impl Numbering<'_> {
             let action = ConfigAction {
                 kind,
                 type_name: self.names.get(type_name),
+                target: ActionTarget::of(object, ActionTarget::SelfEntity),
+                predicates: self.predicates(object),
                 params: ActionParams::parse(kind, value),
             };
             self.sites
@@ -484,6 +535,7 @@ impl Numbering<'_> {
         let mixin = ConfigMixin {
             kind,
             type_name: self.names.get(type_name),
+            predicates: self.predicates(object),
             params: MixinParams::parse(kind, value),
         };
         self.sites.insert(id(0, 0).encode(), Site::Mixin(mixin));
@@ -492,6 +544,12 @@ impl Numbering<'_> {
         for (config, nested) in (0u8..).zip(nested_lists(object, Owner::Mixin)) {
             self.actions(nested, &mut counter, &|action| id(config, action));
         }
+    }
+
+    fn predicates(&mut self, object: &Map<String, Value>) -> Vec<ConfigPredicate> {
+        parse_predicates(list_of(object, "predicates"), &mut |name| {
+            self.names.get(name)
+        })
     }
 }
 
@@ -611,6 +669,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::binout::ability::action::SwitchHealParams;
+    use crate::binout::ability::dynamic::DynamicFloat;
+    use crate::binout::ability::key_hash;
+    use crate::binout::ability::predicate::{PredicateKind, PredicateParams};
 
     fn sites(json: &str) -> Sites {
         let ability: Map<String, Value> = serde_json::from_str(json).unwrap();
@@ -832,5 +894,91 @@ mod tests {
         let sites = sites(r#"{ "onAdded": [null, { "$type": "A" }] }"#);
         assert_eq!(type_at(&sites, action(0, 1)), "A");
         assert_eq!(sites.len(), 1);
+    }
+
+    #[test]
+    fn an_action_reads_its_target_and_predicates() {
+        let sites = sites(
+            r#"{ "onAdded": [
+                { "$type": "HealHP", "target": "Caster",
+                  "predicates": [{ "$type": "ByTargetHPRatio", "hpRatio": 0.5 }] },
+                { "$type": "HealHP", "target": "TempTarget" },
+                { "$type": "HealHP" } ] }"#,
+        );
+        let action_at = |index| match sites.get(action(0, index).encode()) {
+            Some(Site::Action(action)) => action.clone(),
+            other => panic!("{other:?}"),
+        };
+
+        let first = action_at(1);
+        assert_eq!(first.target, ActionTarget::Caster);
+        assert_eq!(first.predicates.len(), 1);
+        assert_eq!(first.predicates[0].type_name.0.as_ref(), "ByTargetHPRatio");
+        assert_eq!(action_at(2).target, ActionTarget::Unknown);
+        assert_eq!(action_at(3).target, ActionTarget::SelfEntity);
+        assert!(action_at(3).predicates.is_empty());
+    }
+
+    #[test]
+    fn sites_list_each_ability_and_modifier_mixin() {
+        let sites = sites(
+            r#"{ "abilityMixins": [{ "$type": "DebugMixin" }, { "$type": "AvatarCombatMixin" }],
+                 "modifiers": {
+                   "A": { "modifierMixins": [{ "$type": "ShieldBarMixin" }] },
+                   "B": { "modifierMixins": [{ "$type": "EliteShieldMixin",
+                          "predicates": [{ "$type": "ByNot", "predicates": [] }] },
+                          { "$type": "GlobalSubShieldMixin" }] } } }"#,
+        );
+        let mixin_type = |id: i32| match sites.get(id) {
+            Some(Site::Mixin(mixin)) => mixin.type_name.0.to_string(),
+            other => panic!("{other:?}"),
+        };
+
+        let ability: Vec<String> = sites
+            .ability_mixins()
+            .iter()
+            .map(|id| mixin_type(*id))
+            .collect();
+        assert_eq!(ability, ["DebugMixin", "AvatarCombatMixin"]);
+        let second: Vec<String> = sites
+            .modifier_mixins(1)
+            .iter()
+            .map(|id| mixin_type(*id))
+            .collect();
+        assert_eq!(second, ["EliteShieldMixin", "GlobalSubShieldMixin"]);
+        assert_eq!(sites.modifier_mixins(0).len(), 1);
+        assert!(sites.modifier_mixins(7).is_empty());
+        let Some(Site::Mixin(elite)) = sites.get(sites.modifier_mixins(1)[0]) else {
+            panic!("no elite shield");
+        };
+        assert_eq!(elite.predicates.len(), 1);
+    }
+
+    #[test]
+    fn clorindes_7_2_heal_switch_reads_its_ratio_and_an_unnamed_tag_check() {
+        let sites = sites(
+            r#"{ "modifiers": { "UNIQUE_Clorinde_ElementalArt_LifeTimeHandler": {
+                   "modifierMixins": [{ "$type": "SwitchHealToHPDebtsMixin", "CNJHPKGJDFF": 2.0,
+                     "predicates": [{ "$type": "ByNot", "predicates": [{ "$type": "EKFEGIIACOL",
+                       "IGECLMHPMKP": ["Clorinde_ElementalArt_Heal"] }] }],
+                     "ratio": "SwitchHealToHPDebtsRatio_Final" }] } } }"#,
+        );
+
+        let Some(Site::Mixin(switch)) = sites.get(sites.modifier_mixins(0)[0]) else {
+            panic!("no heal switch");
+        };
+        let expected = SwitchHealParams {
+            ratio: DynamicFloat::Key(key_hash("SwitchHealToHPDebtsRatio_Final")),
+        };
+        assert_eq!(switch.params, MixinParams::SwitchHeal(expected));
+        let [not] = switch.predicates.as_slice() else {
+            panic!("{:?}", switch.predicates);
+        };
+        assert_eq!(not.kind, PredicateKind::Not);
+        let PredicateParams::Nested(children) = &not.params else {
+            panic!("{:?}", not.params);
+        };
+        assert_eq!(children[0].kind, PredicateKind::Other);
+        assert_eq!(children[0].type_name.0.as_ref(), "EKFEGIIACOL");
     }
 }
