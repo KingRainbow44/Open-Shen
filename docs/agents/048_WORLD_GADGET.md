@@ -281,11 +281,11 @@ pub fn state_begin_time(world: &World, gadget: Entity) -> Option<u32>;
 
 State begin time (official `Gadget::state_begin_time_`, `GetGadgetStateBeginTime`): a
 `StateBeginTime(u32)` component in unix seconds of the `WallClock`, as official
-`TimeUtils::getNow`. `spawn_gadget` writes it (official `Gadget::init` runs
-`setState(state, is_update_start_time = true)`, and `GearComp::init` writes it again); every state
-change writes it whatever the caller (official writes it on any change); `reset_state` also writes
-it when the state is unchanged, and sends nothing then. Official saves it nowhere, so a gadget
-loaded from its saved part starts its clock at the spawn.
+`TimeUtils::getNow`. `spawn_gadget` and `spawn_world_drops` write it (official `Gadget::init`
+runs `setState(state, is_update_start_time = true)`, and `GearComp::init` writes it again); every
+state change writes it whatever the caller (official writes it on any change); `reset_state` also
+writes it when the state is unchanged, and sends nothing then. Official saves it nowhere, so a
+gadget loaded from its saved part starts its clock at the spawn.
 
 - Setting the current state is a no-op: no notify, no event (official `tryTriggerStateChangeEvent`
   fires on change only).
