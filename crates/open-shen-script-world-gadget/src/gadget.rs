@@ -1,10 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
-use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
+use open_shen_world_ability::set_server_global_value;
 use open_shen_world_gadget::{
     Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, reset_state,
     set_interactable, set_options, set_state, set_talk_state,
@@ -13,6 +14,8 @@ use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member};
 use open_shen_world_group::{GroupError, member, spawn_by_config};
+
+use crate::monster::required;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(
@@ -41,6 +44,18 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         set_gadget_talk_by_config_id,
     )?;
     bind(lua, lib, "CreateGadget", create_gadget)?;
+    bind(
+        lua,
+        lib,
+        "CreateGadgetWithGlobalValue",
+        create_gadget_with_global_value,
+    )?;
+    bind(
+        lua,
+        lib,
+        "CreateGadgetByParamTable",
+        create_gadget_by_param_table,
+    )?;
     bind(lua, lib, "CreateGather", create_gather)?;
     bind(
         lua,
@@ -218,6 +233,95 @@ fn create_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     }
     spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
     Ok(0)
+}
+
+/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read, as official.
+fn create_gadget_with_global_value(
+    cx: &mut ScriptCx,
+    (config_id, values): (u32, Value),
+) -> Result<i64, ScriptError> {
+    let config_id = ConfigId(config_id);
+    let group = cx.group()?;
+    if dead_oneoff_gadget(cx.world, group, config_id) {
+        return Ok(0);
+    }
+    let values = global_values(values)?;
+    if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
+        return Err(already_spawned());
+    }
+
+    let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
+    set_global_values(cx.world, gadget, &values);
+    Ok(0)
+}
+
+/// `{config_id, pos, rot, sgv_key, sgv_value}`, all required as official's one table read.
+fn create_gadget_by_param_table(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let config_id = ConfigId(required_config_id(&params)?);
+    let pos: Table = required(&params, "pos")?;
+    let rot: Table = required(&params, "rot")?;
+    let keys: Vec<String> = required(&params, "sgv_key")?;
+    let values: Vec<f32> = required(&params, "sgv_value")?;
+    if dead_oneoff_gadget(cx.world, group, config_id) {
+        return Ok(0);
+    }
+
+    let pos = vector("pos", Some(&pos))?;
+    let rot = vector("rot", Some(&rot))?;
+    if keys.len() != values.len() || keys.len() > MAX_PARAM_TABLE_VALUES {
+        return Err(ScriptError::BadArgument {
+            name: "sgv_key",
+            message: format!("{} keys for {} values", keys.len(), values.len()),
+        });
+    }
+    if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
+        return Err(already_spawned());
+    }
+
+    let gadget = spawn_gadget_at(cx.world, group, config_id, pos, rot)?;
+    let values = keys.into_iter().zip(values).collect();
+    set_global_values(cx.world, gadget, &values);
+    Ok(0)
+}
+
+/// Official `CreateGadgetByParamTable` refuses more server global values than this.
+const MAX_PARAM_TABLE_VALUES: usize = 100;
+
+/// Official `getTableValueAsMap<string, float>`, kept in key order as its `std::map`.
+pub(crate) fn global_values(values: Value) -> Result<BTreeMap<String, f32>, ScriptError> {
+    let Value::Table(table) = values else {
+        return Err(ScriptError::BadArgument {
+            name: "value_table",
+            message: format!("a {} is no table", values.type_name()),
+        });
+    };
+    table
+        .pairs::<String, f32>()
+        .collect::<mlua::Result<_>>()
+        .map_err(|error| bad("value_table", &error))
+}
+
+/// Official `EntityMgr` sets each through `setServerGlobalValue`, which refuses a non-`SGV_` key.
+pub(crate) fn set_global_values(world: &mut World, entity: Entity, values: &BTreeMap<String, f32>) {
+    for (key, value) in values {
+        set_server_global_value(world, entity, key, *value);
+    }
+}
+
+fn dead_oneoff_gadget(world: &World, group: Entity, config_id: ConfigId) -> bool {
+    world.get::<GroupRecords>(group).is_some_and(|records| {
+        records
+            .oneoff_dead
+            .contains_key(&(MemberKind::Gadget, config_id))
+    })
+}
+
+fn already_spawned() -> ScriptError {
+    ScriptError::BadArgument {
+        name: "config_id",
+        message: "already spawned".into(),
+    }
 }
 
 fn set_gadget_enable_interact(
@@ -481,7 +585,9 @@ mod tests {
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
+    use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
+    use open_shen_world_ability::dynamic_value;
     use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state, state_begin_time};
@@ -672,6 +778,72 @@ mod tests {
         };
         assert_eq!(talk(other), Some(TalkState(6800101)));
         assert_eq!(talk(own), Some(TalkState(6800102)));
+    }
+
+    fn global_value(harness: &Harness, entity: Entity, key: &str) -> Option<f32> {
+        dynamic_value(&harness.world, entity, key_hash(key))
+    }
+
+    #[test]
+    fn create_gadget_with_global_value_sets_them_on_the_new_gadget() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.CreateGadgetWithGlobalValue(context, 3, { SGV_A = 2 }))\n\
+             Record(context, ScriptLib.CreateGadgetWithGlobalValue(context, 3, {}))\n\
+             Record(context, ScriptLib.CreateGadgetWithGlobalValue(context, 4, 5))\n\
+             Record(context, ScriptLib.CreateGadgetWithGlobalValue(context, 5, 5))\n\
+             Record(context, ScriptLib.CreateGadgetWithGlobalValue(context, 99, {}))",
+        );
+        let own = harness.load(7);
+        let mut records = harness.world.get_mut::<GroupRecords>(own).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(4)), 0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1"]);
+        let gadget = harness.gadget(own, 3).unwrap();
+        assert_eq!(global_value(&harness, gadget, "SGV_A"), Some(2.0));
+        assert!(harness.gadget(own, 4).is_none());
+        assert!(harness.gadget(own, 5).is_none());
+    }
+
+    #[test]
+    fn create_gadget_by_param_table_needs_every_key_and_matching_value_lists() {
+        let mut harness = harness(
+            "local function create(t) return ScriptLib.CreateGadgetByParamTable(context, t) end\n\
+             local pos, rot = { x = 1, y = 2, z = 3 }, { x = 0, y = 90, z = 0 }\n\
+             Record(context, create({ config_id = 3, pos = pos, rot = rot, \
+               sgv_key = { 'SGV_B' }, sgv_value = { 4 } }))\n\
+             Record(context, create({ config_id = 3, pos = pos, rot = rot, \
+               sgv_key = {}, sgv_value = {} }))\n\
+             Record(context, create({ config_id = 4, pos = { x = 1 }, rot = rot, \
+               sgv_key = {}, sgv_value = {} }))\n\
+             Record(context, create({ config_id = 5, pos = pos, rot = rot }))\n\
+             Record(context, create({ config_id = 5, pos = pos, rot = rot, \
+               sgv_key = { 'SGV_B' }, sgv_value = {} }))\n\
+             Record(context, create({ config_id = 5, pos = { x = 1 }, rot = rot, \
+               sgv_key = {}, sgv_value = {} }))\n\
+             local keys, values = {}, {}\n\
+             for i = 1, 101 do keys[i] = 'SGV_K' .. i; values[i] = i end\n\
+             Record(context, create({ config_id = 5, pos = pos, rot = rot, \
+               sgv_key = keys, sgv_value = values }))",
+        );
+        let own = harness.load(7);
+        let mut records = harness.world.get_mut::<GroupRecords>(own).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(4)), 0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1", "-1", "-1"]);
+        let gadget = harness.gadget(own, 3).unwrap();
+        let transform = harness.world.get::<Transform>(gadget).unwrap();
+        assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(transform.rot, Vec3::new(0.0, 90.0, 0.0));
+        assert_eq!(global_value(&harness, gadget, "SGV_B"), Some(4.0));
+        assert!(harness.gadget(own, 5).is_none());
     }
 
     #[test]

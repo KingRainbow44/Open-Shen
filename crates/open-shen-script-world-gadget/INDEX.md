@@ -15,7 +15,13 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `CreateGadgetByConfigIdByPos`, `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
   `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId` (restarts the state
   begin time), `CreateGather`, `ChangeGroupGadget`'s gear maxima and last times,
-  `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`).
+  `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`),
+  `CreateGadgetWithGlobalValue` and `CreateGadgetByParamTable` (server global values through
+  world-ability's `set_server_global_value`; every table key required, at most 100 values).
+  - [ ] **In-game:** walk into sandworm region 293002 of group 133307293 (scene 3, near x -1462,
+    y 60, z 5149) and stay until the alert fills; `SandwormToolkit.lua` calls
+    `CreateGadgetByParamTable` with `SGV_Ambush_Times` and `SGV_Attack_Times`, and a sandworm
+    surfaces next to the avatar and attacks.
   - [ ] **In-game:** with quest 7330510 finished, load group 133307259 (scene 3, near x -1497,
     y 45, z 5614); `GROUP_LOAD_259005` calls `SetGadgetTalkByConfigId` with talk state 1 on 259001
     and 259003, and both offer their changed talk. Waits on 058's host quest state.
@@ -63,7 +69,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
   `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`, `GetMonsterIdByEntityId`,
-  `SetMonsterBattleByGroup`, `AutoMonsterTide` (world-group's `start_tide`; official refuses an
+  `SetMonsterBattleByGroup`, `CreateMonsterWithGlobalValue` (and `CreateMonster`'s
+  `server_global_value`, through world-ability's `set_server_global_value`), `AutoMonsterTide` (world-group's `start_tide`; official refuses an
   empty list or a `max_monster_count` above the list's length), `PauseAutoMonsterTide`,
   `ContinueAutoMonster`, `EndMonsterTide` and `KillMonsterTide` (group id 0 is the own group only
   for the kill).

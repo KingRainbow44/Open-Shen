@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::MonsterScript;
-use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_proto::game::MonsterBornType;
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
@@ -16,7 +16,7 @@ use open_shen_world_group::{
 };
 use tracing::debug;
 
-use crate::gadget::{bad, missing, own_config_id, vector};
+use crate::gadget::{bad, global_values, missing, own_config_id, set_global_values, vector};
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateMonster", create_monster)?;
@@ -64,6 +64,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "SetMonsterBattleByGroup",
         set_monster_battle_by_group,
     )?;
+    bind(
+        lua,
+        lib,
+        "CreateMonsterWithGlobalValue",
+        create_monster_with_global_value,
+    )?;
     bind(lua, lib, "AutoMonsterTide", auto_monster_tide)?;
     bind(lua, lib, "PauseAutoMonsterTide", pause_auto_monster_tide)?;
     bind(lua, lib, "ContinueAutoMonster", continue_auto_monster)?;
@@ -83,6 +89,8 @@ struct MonsterParam {
     rot: Option<Vec3>,
     /// NONE keeps the default, as official copies only a non-zero born type.
     born: MonsterBornType,
+    /// Server global values set on the spawned monster.
+    values: BTreeMap<String, f32>,
 }
 
 /// Spawns waiting on `CreateMonster`'s `delay_time`, keyed by the timer payload.
@@ -121,13 +129,11 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
         pos: optional_vector(&params, "pos")?,
         rot: optional_vector(&params, "rot")?,
         born: MonsterBornType::NONE,
+        values: params
+            .get::<Option<BTreeMap<String, f32>>>("server_global_value")
+            .map_err(|error| bad("server_global_value", &error))?
+            .unwrap_or_default(),
     };
-    let values: Option<HashMap<String, f32>> = params
-        .get("server_global_value")
-        .map_err(|error| bad("server_global_value", &error))?;
-    if let Some(values) = values {
-        debug!("CreateMonster {config_id}: server global values {values:?} are not kept yet");
-    }
 
     if dead_oneoff(cx.world, group, param.config_id) {
         return Ok(0);
@@ -138,6 +144,30 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
         schedule_spawn(cx.world, group, param, Duration::from_secs(delay_s))?;
     }
 
+    Ok(0)
+}
+
+/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read, as official.
+fn create_monster_with_global_value(
+    cx: &mut ScriptCx,
+    (config_id, values): (u32, Value),
+) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let config_id = ConfigId(config_id);
+    if dead_oneoff(cx.world, group, config_id) {
+        return Ok(0);
+    }
+
+    let param = MonsterParam {
+        config_id,
+        level: 0,
+        affixes: Vec::new(),
+        pos: None,
+        rot: None,
+        born: MonsterBornType::NONE,
+        values: global_values(values)?,
+    };
+    spawn(cx.world, group, &param)?;
     Ok(0)
 }
 
@@ -164,6 +194,7 @@ fn create_monster_by_config_id_by_pos_by_born_type(
         pos: Some(vector("pos", pos.as_ref())?),
         rot: Some(vector("rot", rot.as_ref())?),
         born: MonsterBornType(born_type as i32),
+        values: BTreeMap::new(),
     };
     if member(cx.world, group, MemberKind::Monster, param.config_id).is_some() {
         return Ok(-2);
@@ -319,15 +350,9 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         script: &script,
         born: param.born,
     };
-    Ok(spawn_member(
-        world,
-        scene,
-        group,
-        group_id,
-        level,
-        vision_type,
-        source,
-    )?)
+    let monster = spawn_member(world, scene, group, group_id, level, vision_type, source)?;
+    set_global_values(world, monster, &param.values);
+    Ok(monster)
 }
 
 /// Official `createMonsterDelay`: a timer on the scene's game clock, owned by the group.
@@ -412,7 +437,10 @@ fn forget_unloaded(world: &mut World) {
     }
 }
 
-fn required<T: mlua::FromLua>(params: &Table, name: &'static str) -> Result<T, ScriptError> {
+pub(crate) fn required<T: mlua::FromLua>(
+    params: &Table,
+    name: &'static str,
+) -> Result<T, ScriptError> {
     let value: Option<T> = params.get(name).map_err(|error| bad(name, &error))?;
     value.ok_or_else(|| missing(name))
 }
@@ -500,7 +528,9 @@ mod tests {
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::{MonsterBornType, scene_entity_info};
+    use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, Vec3};
+    use open_shen_world_ability::dynamic_value;
     use open_shen_world_gadget::Monster;
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
@@ -708,6 +738,34 @@ mod tests {
         let plain = harness.monster(own, 14).unwrap();
         let state = harness.world.get::<Monster>(plain).unwrap();
         assert_eq!((state.level, state.affixes.as_slice()), (5, &[9009][..]));
+        assert!(harness.monster(own, 13).is_none());
+        let alert = dynamic_value(&harness.world, plain, key_hash("SGV_Alert"));
+        assert_eq!(alert, Some(1.0));
+    }
+
+    #[test]
+    fn create_monster_with_global_value_sets_them_on_the_new_monster() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 11, { SGV_Stage = 2 }))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 11, {}))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 12, 5))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 13, 5))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 99, {}))",
+        );
+        harness
+            .world
+            .get_mut::<GroupRecords>(own)
+            .unwrap()
+            .oneoff_dead
+            .insert((MemberKind::Monster, ConfigId(12)), 0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1"]);
+        let monster = harness.monster(own, 11).unwrap();
+        let stage = dynamic_value(&harness.world, monster, key_hash("SGV_Stage"));
+        assert_eq!(stage, Some(2.0));
+        assert!(harness.monster(own, 12).is_none());
         assert!(harness.monster(own, 13).is_none());
     }
 
