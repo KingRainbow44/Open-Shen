@@ -1,6 +1,7 @@
 //! Death and revive: the die animation end, the revive button, the entry invincibility.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::scene_progress::is_point_unlocked;
 use open_shen_player_core::team::replace_current;
 use open_shen_proto::game::{
     AvatarDieAnimationEndReq, AvatarDieAnimationEndRsp, PlayerDieType, WorldPlayerDieNotify,
@@ -19,6 +20,8 @@ use open_shen_world_scene::enter::{
 use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::debug;
+
+use super::scene::owner_or;
 
 pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
@@ -107,11 +110,18 @@ fn world_player_revive(
     }
 }
 
-/// Official `rebornTeam`; no point counts as unlocked until 057's `is_point_unlocked` lands.
+/// Official `rebornTeam`, at the nearest point the world owner unlocked in this scene.
 fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let death = team_death(world, player);
-    let dest = revive_destination(world, player, death, &|_| false)?;
+    let owner = owner_or(world, player);
+    let scene = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let unlocked = |point| scene.is_some_and(|scene| is_point_unlocked(world, owner, scene, point));
+
+    let dest = revive_destination(world, player, death, &unlocked)?;
     begin_transfer(world, player, dest, TransferReason::Revival)?;
+
     Ok(())
 }
 

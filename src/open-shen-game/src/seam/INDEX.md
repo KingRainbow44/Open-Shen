@@ -96,16 +96,21 @@ and info hooks, and the moderation callout.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to its next living avatar, or for a dead team outside a dungeon
   the team revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id), the
-  `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` with
-  no point unlocked yet, then a `Revival` transfer), world-combat's `ReviveHooks::set_current`
-  (the entry revive's swap, through `replace_current`), and the `TransferFinished` route starting
-  the die invincibility after an all-dead entry.
+  `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
+  the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
+  transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
+  `replace_current`), and the `TransferFinished` route starting the die invincibility after an
+  all-dead entry.
   - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
     and pressing revive loads the team back at the born point with no error.
   - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
     after the loading screen no hit lowers HP.
   - [ ] **In-game:** with a two-avatar team, let the current avatar die; once its die animation
     ends, the other avatar is switched in on the same spot.
+  - [ ] **In-game:** unlock a waypoint, then let the whole team die to a hilichurl near it and
+    press revive; the loading screen clears on that waypoint, not the born point.
+  - [ ] **In-game:** once drowning kills the whole team, unlock a waypoint, bring every avatar to
+    a tenth of its max HP or less and drown the team near it; the team revives at that waypoint.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`.
