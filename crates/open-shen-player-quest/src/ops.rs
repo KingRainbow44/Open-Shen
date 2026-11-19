@@ -39,7 +39,7 @@ pub(crate) enum RemoveKind {
 }
 
 /// Official `QuestOperator` ops: quest state never changes re-entrantly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum QuestOp {
     Update(ContentEvent),
     Accept {
@@ -180,7 +180,7 @@ mod tests {
 
     /// Finishing 1 pushes 2 and 3; finishing 2 pushes 4.
     fn nest(world: &mut World, player: Entity, op: QuestOp) {
-        world.resource_mut::<Ran>().0.push(op);
+        world.resource_mut::<Ran>().0.push(op.clone());
         let QuestOp::Finish { quest } = op else {
             return;
         };
@@ -195,7 +195,7 @@ mod tests {
     }
 
     fn forever(world: &mut World, player: Entity, op: QuestOp) {
-        world.resource_mut::<Ran>().0.push(op);
+        world.resource_mut::<Ran>().0.push(op.clone());
         let QuestOp::Finish { quest } = op else {
             return;
         };

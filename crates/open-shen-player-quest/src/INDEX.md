@@ -46,7 +46,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
-  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id).
+  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
+  `LUA_NOTIFY` (its `param_str` key).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
   - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
@@ -171,9 +172,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     plays to its end and the objective moves to the next step.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, the world intents it logs, and `run_exec`.
-- `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `accept_by_cond` (official
-  `tryAcceptQuestByCond`), `quest_var_changed` (official `onQuestVarUpdate`), and the
-  player-core events turned into accepts and content events.
+- `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `lua_notify` (official `onLuaNotifyQuest`'s
+  content update), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
+  (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
   `quest_global_var`, `set_global_var` (a key with a row re-runs its accepts and contents), the
   var notifies and `QuestUpdateQuestVarReq` (no bump, no notify); every write runs
