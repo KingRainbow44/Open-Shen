@@ -284,7 +284,7 @@ pub fn point_array_point(
         .point(point_id)
 }
 
-/// Official `initByPointArray` and `ArrayRoutePoint::toClient`; `None` is a loop under two points.
+/// Official `initByPointArray`, `toClient` (no `has_reach_event`); `None`: loop under two points.
 pub(crate) fn build_route(
     points: &[&PlatformPoint],
     route_type: RouteType,
@@ -297,14 +297,7 @@ pub(crate) fn build_route(
     }
 
     let last = points.len().saturating_sub(1);
-    let mut route_points: Vec<RoutePoint> = points
-        .iter()
-        .enumerate()
-        .map(|(index, point)| {
-            let one_way_end = route_type == RouteType::OneWay && index == last;
-            route_point(point, point.is_reach_event || one_way_end)
-        })
-        .collect();
+    let mut route_points: Vec<RoutePoint> = points.iter().map(|point| route_point(point)).collect();
     if route_type == RouteType::Reciprocate {
         let inner = route_points[1..last]
             .iter()
@@ -326,7 +319,7 @@ pub(crate) fn build_route(
     })
 }
 
-fn route_point(point: &PlatformPoint, has_reach_event: bool) -> RoutePoint {
+fn route_point(point: &PlatformPoint) -> RoutePoint {
     let move_params = if point.velocity > 0.0 {
         Some(route_point::MoveParams::Velocity(point.velocity))
     } else if point.time > 0.0 {
@@ -352,7 +345,6 @@ fn route_point(point: &PlatformPoint, has_reach_event: bool) -> RoutePoint {
     RoutePoint {
         position: Some(to_vector(point.position)),
         arrive_range: point.arrive_range,
-        has_reach_event,
         move_params,
         rotate_params: Some(rotate_params),
         ..RoutePoint::default()
@@ -877,22 +869,21 @@ mod tests {
     }
 
     #[test]
-    fn a_one_way_route_raises_a_reach_event_on_its_last_point() {
+    fn a_platform_route_carries_no_reach_event_like_official_to_client() {
         let flagged = PlatformPoint {
             is_reach_event: true,
             ..point(Vec3::ZERO)
         };
         let plain = point(Vec3::ZERO);
-        let reach = |route_type| {
-            build_route(&[&flagged, &plain, &plain], route_type, false, AT)
-                .unwrap()
-                .route_points
-                .iter()
-                .map(|point| point.has_reach_event)
-                .collect::<Vec<bool>>()
-        };
-        assert_eq!(reach(RouteType::OneWay), [true, false, true]);
-        assert_eq!(reach(RouteType::Loop), [true, false, false]);
+        for route_type in [RouteType::OneWay, RouteType::Loop] {
+            let route = build_route(&[&flagged, &plain, &plain], route_type, false, AT).unwrap();
+            assert!(
+                route
+                    .route_points
+                    .iter()
+                    .all(|point| !point.has_reach_event)
+            );
+        }
     }
 
     #[test]

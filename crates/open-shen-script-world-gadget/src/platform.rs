@@ -237,7 +237,7 @@ mod tests {
         let route = platform(&harness, own, 3).point_array.unwrap().route;
         assert_eq!(route.route_type, 0);
         let last = route.route_points.last().unwrap();
-        assert!(last.has_reach_event);
+        assert!(!last.has_reach_event);
         assert_eq!(last.position.as_ref().unwrap().x, 160.0);
     }
 
