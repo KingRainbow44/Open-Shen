@@ -432,9 +432,10 @@ fight props map through a hand-written table (agent), the rest (`Actor_EndureDel
 | `Actor_<Element>AddHurtDelta`, `Actor_<Element>SubHurtDelta` (7 elements and physical) | `<ELEMENT>_ADD_HURT`, `<ELEMENT>_SUB_HURT` |
 | `Actor_SkillCDMinusRatio`, `Actor_ShieldCostMinusRatio` | `SKILL_CD_MINUS_RATIO`, `SHIELD_COST_MINUS_RATIO` |
 
-`Actor_HpThresholdRatio` (the official `ACTOR_HP_THRESHOLD_RATIO`) is not a fight prop: its sum
-over the applied modifiers, default 0, is written to 042's `HpGuards::hp_threshold_ratio`, which
-the limbo rule reads.
+`Actor_HpThresholdRatio` (the official `ACTOR_HP_THRESHOLD_RATIO`) is not a fight prop: it is an
+official `Top` pile (default 0 at index 0, each modifier at the lowest free index, the highest
+index wins), and its value is written to 042's `HpGuards::hp_threshold_ratio`, which the limbo
+rule reads.
 
 `PropSource::Ability` is the per-fight-prop sum over every applied modifier, clamped to the row's
 `overallMin`..`overallMax` from `AbilityPropExcelConfigData` (63 rows) when the modifier has
@@ -753,7 +754,7 @@ Unit tests:
   `a_new_player_is_allowed_to_use_skills`.
 - `modifier.rs`: `an_invincible_modifier_pushes_and_pops_the_guard`,
   `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
-  `hp_threshold_ratio_follows_the_summed_modifier_property`,
+  `the_threshold_ratio_is_the_highest_pile_index`,
   `server_buff_modifiers_use_their_own_id_space`, `an_element_modifier_attaches_an_aura`,
   `a_modifier_past_its_duration_and_grace_is_expired`,
   `a_modifier_id_above_2000_is_refused_by_default_as_official`,
@@ -1032,3 +1033,8 @@ None.
   moves and no abilities for an obfuscated one, the `Actor_HpThresholdRatio` pile behind the
   limbo line (so E16's limbo phases now hold at their line), and 045's `KillSelf` leave and
   `configIdArray` filter. Other modifier properties (`props.rs`) stay unread.
+- [11-19-2026] (05:38:42) Second review fixes: with no held parent instance (every 7.2 monster,
+  whose `Abilities` wait on the `nonHumanoidMoveAbilities` key), `modifier_change` evaluates the
+  threshold on the named config's `abilitySpecials`, so the keyed limbo lines of
+  `Watcher_Primo_02` and `Volkodlak` hold at 60% and 25%, not 1 HP. Test
+  `a_threshold_modifier_change_without_an_instance_reads_the_named_config_specials`.

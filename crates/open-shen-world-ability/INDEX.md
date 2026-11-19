@@ -30,7 +30,7 @@ authorities read.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
   `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
   `local_id`; an unstored modifier or team instance is unseen) and `eval` (or `eval_with` on a
-  given instance) of a `DynamicFloat` (a malformed one is 0); test `Stage`.
+  given instance and config specials) of a `DynamicFloat` (a malformed one is 0); test `Stage`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
   abilities, `defaultAvatarAbilities`, then grants in source order), `init_monster_abilities` and
   `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
