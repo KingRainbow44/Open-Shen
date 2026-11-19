@@ -55,9 +55,11 @@ fn time_running(cx: &DirtyCx) -> bool {
                 .iter()
                 .any(|buff| matches!(buff.source, BuffSource::Own(BuffTime::Until(_))))
         });
-        let satiation = object
-            .get::<Satiation>()
-            .is_some_and(|satiation| satiation.value > 0.0 || satiation.penalty_s > 0.0);
+        // A loaded one waits for the scene entry; a started one is written back once decayed.
+        let satiation = object.get::<Satiation>().is_some_and(|satiation| {
+            satiation.last_refresh_s.is_some()
+                && (satiation.value > 0.0 || satiation.penalty_s > 0.0)
+        });
         buffs || satiation
     });
 
@@ -692,6 +694,30 @@ mod tests {
         let bin = AvatarCombatStateCompBin::decode(&blob.data).unwrap();
         assert_eq!(bin.avatars[0].buffs[0].left_ms, 21_000);
         assert!(bin.avatars[0].satiation < 50.0);
+    }
+
+    #[test]
+    fn a_decayed_satiation_is_written_back_and_no_longer_encoded() {
+        use open_shen_types::UnixMillis;
+
+        use crate::satiation::add_satiation;
+
+        let registry = registry();
+        let (mut world, player, avatar) = fed_player(&registry);
+        add_satiation(&mut world, player, &[avatar], 30.0, 0.0, 1);
+        registry.snapshot_player(&mut world, player).unwrap();
+
+        let later = UnixMillis(crate::testing::START.0 + 102_000);
+        world.resource_mut::<WallClock>().set(later);
+        advance_clocks(&mut world);
+        fire_due(&mut world, &mut |_| {});
+        let settled = registry.snapshot_player(&mut world, player).unwrap();
+        let again = registry.snapshot_player(&mut world, player).unwrap();
+
+        let blob = &settled.envelope.components[AVATAR_COMBAT_STATE.tag];
+        let bin = AvatarCombatStateCompBin::decode(&blob.data).unwrap();
+        assert_eq!(bin.avatars[0].satiation, 0.0);
+        assert_eq!(again.encoded, 0);
     }
 
     #[test]

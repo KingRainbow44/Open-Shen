@@ -1,10 +1,12 @@
 //! Avatar satiation from food, official `Avatar::addSatiation` and its decay.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarPropNotify, AvatarSatiationData, AvatarSatiationDataNotify};
 use open_shen_resources::ConstValues;
+use tracing::debug;
 
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
@@ -120,6 +122,7 @@ pub fn add_satiation(
         refresh(&mut satiation, now_s, &params);
         add(&mut satiation, param_a, param_b, count, max_hp, &params);
         world.entity_mut(avatar).insert(satiation);
+        schedule_settle(world, player, avatar, &satiation, &params);
 
         notify_props(world, avatar, &satiation);
         satiation_data_list.extend(satiation_data(world, avatar, &satiation, now_s, &params));
@@ -181,10 +184,57 @@ pub(crate) fn start_decay_on_entry(world: &mut World, player: Entity) {
         .filter(|(avatar, _)| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
         .map(|(avatar, _)| avatar)
         .collect();
+    let params = *world.resource::<SatiationParams>();
     for avatar in unstarted {
-        if let Some(mut satiation) = world.get_mut::<Satiation>(avatar) {
-            satiation.last_refresh_s = Some(now_s);
-        }
+        let Some(mut satiation) = world.get_mut::<Satiation>(avatar) else {
+            continue;
+        };
+        satiation.last_refresh_s = Some(now_s);
+        let started = *satiation;
+        schedule_settle(world, player, avatar, &started, &params);
+    }
+}
+
+/// Past the decay's end, so the refresh lands on zero despite the f32 rounding.
+const SETTLE_MARGIN: Duration = Duration::from_secs(1);
+
+/// A game clock timer that writes the decayed satiation back, as official `toBin` refreshes it.
+fn schedule_settle(
+    world: &mut World,
+    player: Entity,
+    avatar: Entity,
+    satiation: &Satiation,
+    params: &SatiationParams,
+) {
+    if params.recover_per_s <= 0.0 {
+        return;
+    }
+    let left_s = satiation.penalty_s + satiation.value / params.recover_per_s;
+    let Ok(left) = Duration::try_from_secs_f32(left_s) else {
+        return;
+    };
+
+    let spec = TimerSpec {
+        clock: Clock::Game(player),
+        delay: left.saturating_add(SETTLE_MARGIN),
+        repeat: Repeat::Once,
+        owner: avatar,
+        callback: settle,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        debug!("{avatar}'s satiation settle was not scheduled: {error}");
+    }
+}
+
+/// An earlier meal's timer fires before the decay ends; the extra refresh changes nothing.
+fn settle(world: &mut World, fired: Fired) {
+    let Some(now_s) = player_now_s(world, fired.owner) else {
+        return;
+    };
+    let params = *world.resource::<SatiationParams>();
+    if let Some(mut satiation) = world.get_mut::<Satiation>(fired.owner) {
+        refresh(&mut satiation, now_s, &params);
     }
 }
 
