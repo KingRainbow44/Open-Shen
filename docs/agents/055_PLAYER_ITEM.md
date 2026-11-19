@@ -291,11 +291,11 @@ impl From<ActionReasonType> for ActionReason;
 /// Adds everything; bag limits are not checked. Never fails: unknown ids are reported.
 pub fn grant(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
     -> GrantReport;
-/// One piece of equipment with chosen stats (trials, admin, quest rewards with fixed props).
-pub fn grant_equipment(world: &mut World, player: Entity, item_id: ItemId, init: EquipInit,
-    reason: ActionReason) -> GrantReport;
+/// Past every bag limit; a weapon at its given level, or an artifact with rolled stats.
+pub fn grant_equipment(world: &mut World, player: Entity, item_id: ItemId, init: EquipInit)
+    -> GrantReport;
 /// Strict: an exceed code when anything would pass a soft limit, stack limit or cap; else `FAIL`
-/// for an id with no item row, Genesis or home exp.
+/// for an id with no item row, Genesis, home exp or `VirtualFurnitrue` furniture.
 pub fn check_grant(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
     -> Result<(), Retcode>;
 /// Loose: `ITEM_EXCEED_LIMIT` only when a store the batch needs is already at its soft limit;
@@ -375,9 +375,13 @@ rewards). Each plan names its check at the call site; 032's transactions run the
    reward holding it is mailed; recharge (064) adds it another way.
 6. `Material`, `Furniture`: a material is added whole and a count past `stackLimit` is kept and
    logged, as official `Material::addCount` does. Furniture added to a held stack is clipped at
-   `stackLimit` and the rest lost, as official `Furniture::merge` calls `addCount`, which sets
-   `min(held + count, stackLimit)`; a new furniture stack keeps its whole count, as official
-   `createItemBatch` sets it unclipped. A new kind past the hard kind limit is lost.
+   `stackLimit` with a `warn!`, as official `Furniture::merge` calls `addCount`, which sets
+   `min(held + count, stackLimit)`. Only a single new line keeps a count past `stackLimit`, as
+   official `createItemBatch` sets it unclipped: furniture lines are not merged, since official
+   `addItemBatch` merges nothing, so a later line for the same id clips as a held stack. Either
+   way the whole count is obtained (hint, event) and a store change is sent, as official
+   `AddItemResult.add_count` is the unclipped request. A new kind past the hard kind limit is
+   lost.
 7. `Weapon`, `Reliquary`: one entity per count (`EquipInit` defaults: level 1, promote 0,
    refinement 0, rolled main and append props); past the hard limit the rest is lost.
 8. Record the changes in the runtime `StoreBatch` component; emit `ItemsObtained { items, reason }`
@@ -910,8 +914,8 @@ allowed:
   seeded and marked fan-made, as the human allowed. AstaPS-Resource's
   `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` at `6cfecfb5` carries a `weight` on
   every row (0 on the flat HP, ATK and DEF of depot 1000, 1334 on its HP%), so the seed exists.
-  Until the pack holds the table, artifact drops with a rolled main stat are blocked; fixed main
-  stats (admin, trials, rewards with fixed props) work.
+  Until the pack holds the table no artifact can be granted, since fixed stats are not built
+  (M4).
 - Row shapes, read with the `Item` area, both optional, a row naming an id the excel table lacks
   or a repeated id failing the load: `Server/ReliquaryMainStatWeight.json`
   `[{"mainPropId": 10002, "weight": 1334}]`, `Server/ReliquarySubStatWeight.json`
@@ -1272,3 +1276,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   takes the worst draw, so a partial weight overlay keeps a chest closed rather than losing the
   artifact. The `equipment.rs`, `ItemError` and `relic.rs` blocks now match the built API; fixed
   main and sub stats are listed as not built.
+- [11-18-2026] (22:15:47) Second review fixes, test-first: clipped furniture now reports its
+  whole count as obtained with a store change, as official `AddItemResult.add_count`, and is no
+  longer counted lost; `grant` keeps furniture lines apart, so a second line for the same id clips
+  as a held stack. The `grant_equipment` and `check_grant` blocks and the weight overlay note match
+  the code.
