@@ -234,7 +234,7 @@ fn proto_retcode(code: open_shen_types::Retcode) -> Retcode {
     Retcode(code.0)
 }
 
-fn retcode(result: Result<(), Retcode>) -> i32 {
+pub(super) fn retcode(result: Result<(), Retcode>) -> i32 {
     match result {
         Ok(()) => Retcode::SUCC.0,
         Err(retcode) => retcode.0,

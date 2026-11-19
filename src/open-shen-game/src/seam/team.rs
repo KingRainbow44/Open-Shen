@@ -1,0 +1,147 @@
+//! Team requests: player-core edits the presets, the scene team follows `ActiveTeam`.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::team::{
+    TeamId, add_backup, change_avatar, choose_team, del_backup, set_up_team,
+};
+use open_shen_proto::game::{
+    AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
+    ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp, DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp,
+    Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
+};
+use open_shen_types::{Guid, LifeState};
+use open_shen_world_combat::{Life, saved_view};
+use open_shen_world_scene::enter::{in_dungeon, is_entering};
+use open_shen_world_scene::team::current_avatar;
+
+use super::scene::retcode;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_request(set_up_avatar_team);
+    r.on_request(choose_cur_avatar_team);
+    r.on_request(change_avatar_req);
+    r.on_request(add_backup_avatar_team);
+    r.on_request(del_backup_avatar_team);
+}
+
+fn set_up_avatar_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetUpAvatarTeamReq,
+) -> SetUpAvatarTeamRsp {
+    let guids: Vec<Guid> = req
+        .avatar_team_guid_list
+        .iter()
+        .copied()
+        .map(Guid)
+        .collect();
+    let result = check_safe_state(world, ctx.player).and_then(|()| {
+        let dead = dead_avatars(world);
+        let (team, lead) = (TeamId(req.team_id), Guid(req.cur_avatar_guid));
+        set_up_team(world, ctx.player, team, &guids, lead, |avatar| {
+            !dead.contains(&avatar)
+        })
+    });
+    SetUpAvatarTeamRsp {
+        avatar_team_guid_list: req.avatar_team_guid_list,
+        cur_avatar_guid: req.cur_avatar_guid,
+        team_id: req.team_id,
+        retcode: retcode(result),
+        ..SetUpAvatarTeamRsp::default()
+    }
+}
+
+fn choose_cur_avatar_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ChooseCurAvatarTeamReq,
+) -> ChooseCurAvatarTeamRsp {
+    let result = check_safe_state(world, ctx.player).and_then(|()| {
+        let dead = dead_avatars(world);
+        choose_team(world, ctx.player, TeamId(req.team_id), |avatar| {
+            !dead.contains(&avatar)
+        })
+    });
+    ChooseCurAvatarTeamRsp {
+        cur_team_id: if result.is_ok() { req.team_id } else { 0 },
+        retcode: retcode(result),
+        ..ChooseCurAvatarTeamRsp::default()
+    }
+}
+
+/// Official `onChangeAvatarReq`: a transfer refuses before the guid is echoed.
+fn change_avatar_req(world: &mut World, ctx: &HandlerCtx, req: ChangeAvatarReq) -> ChangeAvatarRsp {
+    if is_entering(world, ctx.player) {
+        return ChangeAvatarRsp {
+            retcode: Retcode::AVATAR_NOT_ON_SCENE.0,
+            ..ChangeAvatarRsp::default()
+        };
+    }
+    let dead = dead_avatars(world);
+    let result = change_avatar(world, ctx.player, Guid(req.guid), |avatar| {
+        !dead.contains(&avatar)
+    });
+    ChangeAvatarRsp {
+        cur_guid: req.guid,
+        skill_id: req.skill_id,
+        retcode: retcode(result),
+        ..ChangeAvatarRsp::default()
+    }
+}
+
+fn add_backup_avatar_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: AddBackupAvatarTeamReq,
+) -> AddBackupAvatarTeamRsp {
+    AddBackupAvatarTeamRsp {
+        retcode: retcode(add_backup(world, ctx.player).map(drop)),
+        ..AddBackupAvatarTeamRsp::default()
+    }
+}
+
+fn del_backup_avatar_team(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DelBackupAvatarTeamReq,
+) -> DelBackupAvatarTeamRsp {
+    let team = TeamId(req.backup_avatar_team_id);
+    DelBackupAvatarTeamRsp {
+        backup_avatar_team_id: req.backup_avatar_team_id,
+        retcode: retcode(del_backup(world, ctx.player, team)),
+        ..DelBackupAvatarTeamRsp::default()
+    }
+}
+
+/// Official `checkIsInSafeStateForChangeTeam`, short of locks and trial avatars, none built yet.
+fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
+    if in_dungeon(world, player) {
+        return Err(Retcode::IS_IN_DUNGEON);
+    }
+    if is_entering(world, player) {
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
+    }
+    let current = current_avatar(world, player).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    if dead_avatars(world).contains(&current) {
+        return Err(Retcode::AVATAR_NOT_ALIVE);
+    }
+    Ok(())
+}
+
+/// Live life where world-combat has it, else the saved one an off-field avatar keeps.
+fn dead_avatars(world: &mut World) -> Vec<Entity> {
+    let avatars: Vec<Entity> = world
+        .query_filtered::<Entity, With<Avatar>>()
+        .iter(world)
+        .collect();
+    avatars
+        .into_iter()
+        .filter(|avatar| {
+            let state = world
+                .get::<Life>(*avatar)
+                .map(|life| life.state)
+                .or_else(|| saved_view(world, *avatar).map(|(_, life)| life));
+            state.is_some_and(|state| state != LifeState::Alive)
+        })
+        .collect()
+}
