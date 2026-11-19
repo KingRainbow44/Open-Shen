@@ -19,7 +19,7 @@ use crate::item::{Cost, CostToken, check_cost, pay};
 
 const ACTIVE_SKILL_MAX_LEVEL: &str = "CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL";
 const OPEN_STATE_AVATAR_TALENT: OpenStateId = OpenStateId(4);
-/// The `talent_type` Grasscutter sends for `AvatarSkill`; 3.4's enum value is not recovered.
+/// Official `data::TalentType::AvatarSkill`; the 7.2 client switches on the same value.
 const TALENT_TYPE_AVATAR_SKILL: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
