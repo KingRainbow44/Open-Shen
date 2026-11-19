@@ -756,9 +756,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
     every avatar stands with about a third of its max HP.
   - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
     loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
-    the current avatar at or below a tenth of its max HP and another above; the living one loads
-    in as the current avatar.
+  - [ ] **In-game:** once drowning kills the whole team, drown it with the current avatar at or
+    below a tenth of its max HP and another above; the living one loads in as the current avatar.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -964,3 +963,7 @@ None.
   which the seam fills with 057's `replace_current`, and world-scene's `join_scene` moves the
   field's current avatar to match before the burst. Not built: `last_avatar_die_time_`, which
   nothing reads yet.
+- [11-19-2026] (06:41:21) Review fixes on `fix/game-revive-team-switch`: `is_all_dead` is removed,
+  since `after_die_animation` takes its answer from the first living field avatar and nothing else
+  called it. The in-game checks that waited on 057's switch and `is_point_unlocked` drop that
+  precondition, and the seam's whole-team revive check expects the nearest unlocked waypoint.

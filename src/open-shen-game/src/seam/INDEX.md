@@ -94,15 +94,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
-  player-core's `replace_current` to its next living avatar, or for a dead team outside a dungeon
-  the team revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id), the
+  player-core's `replace_current` to the first living field avatar in slot order, or for a dead
+  team outside a dungeon the team revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
   `replace_current`), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
   - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
-    and pressing revive loads the team back at the born point with no error.
+    and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when
+    none is unlocked, with no error.
   - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
     after the loading screen no hit lowers HP.
   - [ ] **In-game:** with a two-avatar team, let the current avatar die; once its die animation
