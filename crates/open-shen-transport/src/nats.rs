@@ -78,7 +78,7 @@ impl NatsBackend {
         let wait = Duration::from_millis(common.connect_timeout_ms);
         let first = connected_rx.wait_for(|connected| *connected);
         if !matches!(tokio::time::timeout(wait, first).await, Ok(Ok(_))) {
-            let urls = config.urls.join(", ");
+            let urls = config.printable_urls().join(", ");
             return Err(BrokerError::Connect(format!(
                 "no nats server on {urls} after {wait:?}"
             )));

@@ -40,7 +40,7 @@ pub enum BackendConfig {
     InProcess,
 }
 
-/// Debug never prints `token`, so a logged config cannot leak it.
+/// Debug never prints `token` or a URL's credentials, so a logged config cannot leak them.
 #[cfg(feature = "nats")]
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "NatsToml")]
@@ -145,10 +145,27 @@ impl TryFrom<NatsToml> for NatsConfig {
 }
 
 #[cfg(feature = "nats")]
+impl NatsConfig {
+    /// `nats://user:pass@host` and `nats://token@host` print as `nats://<redacted>@host`.
+    pub(crate) fn printable_urls(&self) -> Vec<String> {
+        self.urls.iter().map(|url| redact_userinfo(url)).collect()
+    }
+}
+
+#[cfg(feature = "nats")]
+fn redact_userinfo(url: &str) -> String {
+    let start = url.find("://").map_or(0, |at| at + "://".len());
+    match url[start..].rfind('@') {
+        Some(at) => format!("{}<redacted>{}", &url[..start], &url[start + at..]),
+        None => url.to_owned(),
+    }
+}
+
+#[cfg(feature = "nats")]
 impl fmt::Debug for NatsConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NatsConfig")
-            .field("urls", &self.urls)
+            .field("urls", &self.printable_urls())
             .field("credentials_file", &self.credentials_file)
             .field("token", &self.token.as_ref().map(|_| "<redacted>"))
             .finish()
@@ -302,14 +319,14 @@ mod tests {
 
     #[cfg(feature = "nats")]
     #[test]
-    fn nats_config_debug_never_prints_the_token() {
+    fn nats_config_debug_never_prints_a_credential() {
         let config = parse(
             r#"
             [broker]
             kind = "nats"
 
             [broker.nats]
-            urls = ["nats://nats:4222"]
+            urls = ["nats://nats:4222", "nats://u:s3cret@backup:4222", "t0ken@spare:4222"]
             token = "s3cret"
             "#,
         );
@@ -317,7 +334,13 @@ mod tests {
         let printed = format!("{config:?}");
 
         assert!(printed.contains("nats://nats:4222"), "{printed}");
+        assert!(
+            printed.contains("nats://<redacted>@backup:4222"),
+            "{printed}"
+        );
+        assert!(printed.contains("<redacted>@spare:4222"), "{printed}");
         assert!(!printed.contains("s3cret"), "{printed}");
+        assert!(!printed.contains("t0ken"), "{printed}");
     }
 
     #[test]
