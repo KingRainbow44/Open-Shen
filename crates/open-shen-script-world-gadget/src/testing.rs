@@ -9,11 +9,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
-    GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray,
-    ResourcePack, ScenePointArrays, SceneRow, SceneTables, Table as ResourceTable,
+    GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow, MonsterTables, PlatformPoint,
+    PointArray, ResourcePack, ScenePointArrays, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
@@ -37,6 +37,9 @@ pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
 pub(crate) const GEAR: GadgetId = GadgetId(70000002);
+pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
+/// The gather row that makes `FLOWER` a gather point.
+pub(crate) const FLOWER_POINT: u32 = 1001;
 /// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
 pub(crate) const POINT_ARRAY: u32 = 900;
 
@@ -120,9 +123,17 @@ fn pack() -> ResourcePack {
         row(WORKTOP, "Worktop"),
         row(PLATFORM, "Platform"),
         row(GEAR, "Gear"),
+        row(FLOWER, "GatherObject"),
     ];
+    let flower = GatherRow {
+        point_type: FLOWER_POINT,
+        gadget_id: FLOWER,
+        item_id: ItemId(101001),
+        ..GatherRow::default()
+    };
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
+        gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![flower]).unwrap(),
         ..GadgetTables::default()
     });
     let hili = MonsterRow {
@@ -209,7 +220,7 @@ impl Harness {
         };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
-        for gadget in [PLAIN, WORKTOP, PLATFORM, GEAR] {
+        for gadget in [PLAIN, WORKTOP, PLATFORM, GEAR, FLOWER] {
             levels
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));
