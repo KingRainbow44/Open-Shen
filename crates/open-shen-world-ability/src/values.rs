@@ -160,6 +160,23 @@ pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, val
     true
 }
 
+/// Official create param's `server_global_value_map`: `SGV_` keys only, no notify: not yet shown.
+pub fn seed_server_global_values(
+    world: &mut World,
+    entity: Entity,
+    values: &BTreeMap<String, f32>,
+) {
+    let mut entity = world.entity_mut(entity);
+    let mut seeded = entity.entry::<ServerGlobalValues>().or_default().into_mut();
+    for (key, value) in values {
+        if key.starts_with(SERVER_GLOBAL_PREFIX) {
+            seeded.0.insert(key_hash(key), *value);
+        } else {
+            debug!("server global value {key:?} is not an SGV_ key, refused");
+        }
+    }
+}
+
 /// Stores under any key and sends `ServerGlobalValueChangeNotify` to every player in the scene.
 pub(crate) fn write_server_global_value(
     world: &mut World,
@@ -415,6 +432,24 @@ mod tests {
 
         assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
         assert!(harness.world.get::<ServerGlobalValues>(avatar).is_none());
+    }
+
+    #[test]
+    fn seeding_keeps_the_sgv_keys_and_sends_nothing() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let values = BTreeMap::from([("SGV_Ambush".to_owned(), 2.0), ("Shield".to_owned(), 4.0)]);
+
+        seed_server_global_values(&mut harness.world, avatar, &values);
+
+        assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+        let values = harness.world.get::<ServerGlobalValues>(avatar).unwrap();
+        assert_eq!(
+            values.iter().collect::<Vec<_>>(),
+            [(key_hash("SGV_Ambush"), 2.0)]
+        );
     }
 
     #[test]
