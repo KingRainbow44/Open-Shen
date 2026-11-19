@@ -10,7 +10,7 @@ use crate::api::{Step, apply, is_announced};
 use crate::state::{WatcherId, Watchers};
 use crate::table::{TriggerMode, handler};
 
-/// Official `onWatcherEventNotify`, trusted as the 3.4 server trusted it; server watchers ignore it.
+/// Official `onWatcherEventNotify`: trusted, as 3.4 trusted it; server watchers ignore it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
     let ids = client_watchers(world, ctx.player, notify.watcher_id);
     if ids.is_empty() {

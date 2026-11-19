@@ -138,7 +138,7 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
     steps
 }
 
-/// Official fire sites skip forge returns and costs and furniture make, so the watchers never see them.
+/// Official fire sites skip forge returns and costs and furniture make; so does this.
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let Some(input) = translate(&event.kind) else {
         return;

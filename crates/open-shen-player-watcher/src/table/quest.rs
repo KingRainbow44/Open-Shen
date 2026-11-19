@@ -80,7 +80,7 @@ pub(super) fn finish_parent_or_refresh(cx: &Cx, config: &WatcherConfig) -> Optio
     finished_count(cx, config, CondKind::MainQuestFinished)
 }
 
-/// Official keeps the done ids in `var_map_`; finished quests stay finished, so state says the same.
+/// Official keeps the done ids in `var_map_`; quests stay finished, so state says the same.
 fn all_finished(cx: &Cx, config: &WatcherConfig, kind: CondKind) -> Option<Step> {
     let ids = id_set(config, 0);
     let all = !ids.is_empty() && ids.iter().all(|&id| finished(cx, kind, id));
