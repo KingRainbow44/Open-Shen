@@ -453,6 +453,24 @@ mod tests {
     }
 
     #[test]
+    fn a_flow_gadget_comes_back_in_its_disk_state_after_a_reload() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+             init_config = {{ io_type = 1, suite = 1 }}\n\
+             suite_disk = {{ [1] = {{ gadgets = {{ {{ config_id = 1, state = 0 }} }} }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
+        let group = reload(&mut harness, scene, group);
+        assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
+    }
+
+    #[test]
     fn a_non_persistent_gadget_is_not_saved() {
         let source = source();
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);

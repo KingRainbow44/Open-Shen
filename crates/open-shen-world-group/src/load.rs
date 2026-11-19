@@ -532,6 +532,12 @@ fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut s
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         *held = state;
     }
+
+    // Official `flowToBin` saves no gadgets, so 048's parts must not outlive the disk states.
+    let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
+    for hook in cleaned {
+        hook(world, group);
+    }
 }
 
 /// Official `cleanBin(this, 0)`; `GroupLoadHooks::cleaned` drops 048's gadget parts.
