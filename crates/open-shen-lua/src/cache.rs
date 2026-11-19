@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use mlua::chunk::ChunkMode;
 use mlua::{Function, Lua, Table};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::config::group::GroupScript;
 use crate::error::LuaError;
@@ -161,7 +161,7 @@ impl CompileFailure {
 
 type Compiled = (String, Result<Arc<CompiledScript>, CompileFailure>);
 
-/// One compiler state per thread, each taking the next path until none are left.
+/// One compiler state per thread, this one included, each taking the next unclaimed path.
 fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
     let paths: Vec<&String> = sources.keys().collect();
     let next = AtomicUsize::new(0);
@@ -170,28 +170,38 @@ fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
         .min(paths.len())
         .max(1);
     let (paths, next) = (&paths, &next);
+    let drain = move || {
+        let lua = Lua::new();
+        let mut compiled = Vec::new();
+        while let Some(path) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let entry = compile_one(&lua, path, &sources[*path], sources);
+            compiled.push(((*path).clone(), entry.map(Arc::new)));
+        }
+        compiled
+    };
     thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(move || {
-                    let lua = Lua::new();
-                    let mut compiled = Vec::new();
-                    while let Some(path) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let entry = compile_one(&lua, path, &sources[*path], sources);
-                        compiled.push(((*path).clone(), entry.map(Arc::new)));
-                    }
-                    compiled
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| {
+        let mut handles = Vec::new();
+        for _ in 1..workers {
+            match thread::Builder::new().spawn_scoped(scope, drain) {
+                Ok(handle) => handles.push(handle),
+                Err(error) => {
+                    warn!(
+                        "script compile runs on {} threads: {error}",
+                        handles.len() + 1
+                    );
+                    break;
+                }
+            }
+        }
+        let mut compiled = drain();
+        for handle in handles {
+            compiled.extend(
                 handle
                     .join()
-                    .unwrap_or_else(|panic| panic::resume_unwind(panic))
-            })
-            .collect()
+                    .unwrap_or_else(|panic| panic::resume_unwind(panic)),
+            );
+        }
+        compiled
     })
 }
 
