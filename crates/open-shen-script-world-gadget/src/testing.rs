@@ -36,6 +36,7 @@ pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 /// Its row carries affix 9009.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
+pub(crate) const GEAR: GadgetId = GadgetId(70000002);
 /// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
 pub(crate) const POINT_ARRAY: u32 = 900;
 
@@ -118,6 +119,7 @@ fn pack() -> ResourcePack {
         row(PLAIN, "Gadget"),
         row(WORKTOP, "Worktop"),
         row(PLATFORM, "Platform"),
+        row(GEAR, "Gear"),
     ];
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
@@ -207,7 +209,7 @@ impl Harness {
         };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
-        for gadget in [PLAIN, WORKTOP, PLATFORM] {
+        for gadget in [PLAIN, WORKTOP, PLATFORM, GEAR] {
             levels
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));

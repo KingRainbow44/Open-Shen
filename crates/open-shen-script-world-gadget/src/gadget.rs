@@ -6,8 +6,8 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
 use open_shen_world_gadget::{
-    Gadget, GadgetError, Interactable, del_option, gadget_state, set_interactable, set_options,
-    set_state, set_talk_state,
+    Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, set_interactable,
+    set_options, set_state, set_talk_state,
 };
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
@@ -116,14 +116,31 @@ fn get_gadget_state_by_config_id(
         .ok_or_else(|| no_entity(cx, group_id, config_id))
 }
 
-/// `{config_id, state}`; gear fields are ignored: world-gadget has no gear, no 7.1 call sets one.
+/// `{config_id, state, ..}`; the gear fields set a `Gear`'s maxima and last times, as official.
 fn change_group_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id = required_config_id(&params)?;
     let gadget = find_gadget(cx, 0, config_id)?;
-    // Official skips a `state` it cannot read instead of failing the call.
-    if let Ok(Some(state)) = params.get::<Option<u32>>("state") {
+    // Official skips a field it cannot read instead of failing the call.
+    let read = |key: &str| params.get::<Option<u32>>(key).ok().flatten();
+    if let Some(state) = read("state") {
         set_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
     }
+
+    if let Some(mut held) = cx.world.get_mut::<Gear>(gadget) {
+        let gear: &mut Gear = &mut held;
+        let fields = [
+            (&mut gear.max_start_value, "start_value"),
+            (&mut gear.start_last_time, "start_last_time"),
+            (&mut gear.max_stop_value, "stop_value"),
+            (&mut gear.stop_last_time, "stop_last_time"),
+        ];
+        for (field, key) in fields {
+            if let Some(value) = read(key) {
+                *field = value;
+            }
+        }
+    }
+
     Ok(0)
 }
 
@@ -409,14 +426,14 @@ mod tests {
     use open_shen_lua::ScriptEvent;
     use open_shen_types::{ConfigId, EntityId, Vec3};
     use open_shen_world_gadget::worktop::Worktop;
-    use open_shen_world_gadget::{Interactable, TalkState, gadget_state};
+    use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
 
-    use crate::testing::{Harness, PLAIN, WORKTOP};
+    use crate::testing::{GEAR, Harness, PLAIN, WORKTOP};
 
     fn own_group(body: &str) -> String {
         format!(
@@ -426,6 +443,8 @@ mod tests {
                {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, level = 1 }},\n\
                {{ config_id = 4, gadget_id = {PLAIN}, pos = {{ x = 153, y = 0, z = 150 }}, level = 1, \
                   isOneoff = true }},\n\
+               {{ config_id = 5, gadget_id = {GEAR}, pos = {{ x = 154, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
              }}\n\
              triggers = {{ {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
                source = \"\", action = \"action_call\", trigger_count = 0 }} }}\n\
@@ -491,6 +510,29 @@ mod tests {
         let own = harness.load(7);
         harness.notify(own);
         assert_eq!(harness.log(), ["0", "0", "201", "-1", "-1"]);
+    }
+
+    #[test]
+    fn change_group_gadget_sets_the_gear_maxima_and_last_times() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.CreateGadget(context, { config_id = 5 }))\n\
+             Record(context, ScriptLib.ChangeGroupGadget(context, { config_id = 5, \
+               start_value = 3, start_last_time = 4, stop_value = 5, stop_last_time = 6 }))\n\
+             Record(context, ScriptLib.ChangeGroupGadget(context, { config_id = 1, \
+               start_value = 3 }))",
+        );
+        let own = harness.load(7);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "0", "0"]);
+        let gear = harness.gadget(own, 5).unwrap();
+        let expected = Gear {
+            max_start_value: 3,
+            start_last_time: 4,
+            max_stop_value: 5,
+            stop_last_time: 6,
+            ..Gear::default()
+        };
+        assert_eq!(harness.world.get::<Gear>(gear), Some(&expected));
     }
 
     #[test]
