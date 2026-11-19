@@ -1134,3 +1134,7 @@ None.
   `.replace_permissions` take game as well as admin (assumed, recommended,
   023#permissions-from-game), since 034's `permission` command and 035's `R.game.{id}.admin.run`
   send them from the game; the caller column says so.
+- [11-18-2026] (19:37:54) From 029's branch: dbgate now serves `R.dbgate.block.delete` (admin)
+  and sends `R.node.player.hold` before it deletes, as the catalogue table's rows say, and
+  registers with node through the presence helper, so the discovery list names dbgate too. No
+  catalogue or proto change.

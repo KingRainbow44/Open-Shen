@@ -1346,3 +1346,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `[[dispatch.hotfix]]` from the shared file, absent as none, through `open-shen-transport`'s
   `HotfixConfig`; the config file section and the example layout say so. Test added in the
   game's `config.rs`: `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`.
+- [11-18-2026] (19:37:54) From 029's branch: dbgate's `load_config` reads `[broker]
+  heartbeat_interval_ms` for its node presence and refuses 0, as sdk's does; its `run` returns
+  `DbgateError::Superseded` when a newer dbgate takes its id. New metric
+  `open_shen_dbgate_login_block_pages` (histogram).
