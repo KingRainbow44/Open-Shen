@@ -11,7 +11,8 @@ use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
-use open_shen_world_group::records::{DeathKind, on_member_died};
+use open_shen_world_group::member;
+use open_shen_world_group::records::{DeathKind, on_member_died, record_oneoff_death};
 use open_shen_world_scene::entity::{Transform, despawn_entities};
 use open_shen_world_scene::ids::InScene;
 
@@ -69,11 +70,16 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
     let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
     let outcome = open_shen_world_combat::kill(world, monster, HpReason::SubScript, source);
-    if matches!(
-        outcome,
-        HpOutcome::Killed { .. } | HpOutcome::Unchanged(Blocked::Dead)
-    ) {
-        return;
+    match outcome {
+        // The pipeline waits for the settle; official records a one-off at the kill.
+        HpOutcome::Killed { .. } => {
+            if let Some(from) = world.get::<FromGroup>(monster).copied() {
+                record_oneoff_death(world, from);
+            }
+            return;
+        }
+        HpOutcome::Unchanged(Blocked::Dead) => return,
+        _ => {}
     }
 
     let death = Death {
@@ -149,7 +155,15 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     let Some(from) = from else {
         return;
     };
-    on_member_died(world, monster, from, DeathKind::Killed);
+    // A script kill settles after its action, so a create in that action may hold the slot.
+    let refilled =
+        member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != monster);
+    let death = if refilled {
+        DeathKind::Removed
+    } else {
+        DeathKind::Killed
+    };
+    on_member_died(world, monster, from, death);
     let died = ScriptEvent {
         uid: killer,
         ..event(kill_self_type.code().into())
@@ -211,6 +225,7 @@ mod tests {
         AttackResult, CombatInvocationsNotify, CombatInvokeEntry, EvtBeingHitInfo, ForwardType,
         SceneEntityDisappearNotify, VisionType,
     };
+    use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
@@ -373,6 +388,53 @@ mod tests {
         assert_eq!(harness.monster(group, 1), None);
         assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 0 1 0"]);
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
+    }
+
+    #[test]
+    fn a_create_after_a_script_kill_in_one_action_is_not_recorded_dead() {
+        let (mut harness, group, monster) = loaded(HILI);
+        harness.give_hp(monster, 100.0);
+
+        remove_member(&mut harness.world, monster, RemoveMode::Kill);
+        let created = spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(1));
+        harness.settle();
+
+        let created = created.unwrap();
+        assert_ne!(created, monster);
+        assert_eq!(harness.monster(group, 1), Some(created));
+        assert_eq!(harness.events::<MonsterDied>().len(), 1);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(!records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+    }
+
+    #[test]
+    fn a_one_off_killed_then_created_in_one_action_stays_dead() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, isOneoff = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+
+        remove_member(&mut harness.world, monster, RemoveMode::Kill);
+        let created = spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(1));
+        harness.settle();
+
+        assert!(created.is_err());
+        assert_eq!(harness.monster(group, 1), None);
+        assert_eq!(harness.events::<MonsterDied>().len(), 1);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(
+            records
+                .oneoff_dead
+                .contains_key(&(MemberKind::Monster, ConfigId(1)))
+        );
     }
 
     #[test]

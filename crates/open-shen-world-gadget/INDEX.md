@@ -165,7 +165,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;
     the host kills the hilichurl and the guest gets its drops too.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
-  zero through world-combat's `kill` with `SubScript`, one without runs the pipeline), the official
+  zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
+  runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
   `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players, else the
   killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
