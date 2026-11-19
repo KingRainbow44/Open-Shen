@@ -300,8 +300,19 @@ fn create_gadget_by_config_id_by_pos(
         return Ok(0);
     }
 
-    let held = cx
-        .world
+    spawn_gadget_at(cx.world, group, config_id, pos, rot)?;
+    Ok(0)
+}
+
+/// The group script's gadget, placed at `pos` and `rot` instead of its own.
+fn spawn_gadget_at(
+    world: &mut World,
+    group: Entity,
+    config_id: ConfigId,
+    pos: Vec3,
+    rot: Vec3,
+) -> Result<Entity, GroupError> {
+    let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
     let (scene, group_id) = (held.key.scene, held.key.group);
@@ -321,8 +332,7 @@ fn create_gadget_by_config_id_by_pos(
 
     let level = script.level;
     let source = SpawnSource::Gadget(&script);
-    spawn_member(cx.world, scene, group, group_id, level, vision_type, source)?;
-    Ok(0)
+    spawn_member(world, scene, group, group_id, level, vision_type, source)
 }
 
 /// On `context.source_entity_id`'s gadget, official's fallback outside a gadget call.
