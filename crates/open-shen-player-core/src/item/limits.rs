@@ -37,6 +37,15 @@ impl Default for BagLimits {
     }
 }
 
+/// `[game.player.bag]`; a store set here replaces the pack's limit for it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BagOverrides {
+    pub weapons: Option<Limit>,
+    pub relics: Option<Limit>,
+    pub material_kinds: Option<Limit>,
+    pub furniture_kinds: Option<Limit>,
+}
+
 /// Official `getLegendaryKeyLimit`; the 7.2 client has no such constant, so it is a setting.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LegendaryKeyLimit(pub u32);
@@ -69,6 +78,16 @@ impl BagLimits {
             furniture_kinds: limit(FURNITURE_LIMIT)?,
             weight: consts.u32(PACK_MAX_WEIGHT)?,
         })
+    }
+
+    pub fn overridden(self, overrides: &BagOverrides) -> Self {
+        Self {
+            weapons: overrides.weapons.unwrap_or(self.weapons),
+            relics: overrides.relics.unwrap_or(self.relics),
+            material_kinds: overrides.material_kinds.unwrap_or(self.material_kinds),
+            furniture_kinds: overrides.furniture_kinds.unwrap_or(self.furniture_kinds),
+            weight: self.weight,
+        }
     }
 
     /// The kind limit of a stack class; `None` for currencies, applied items and equipment.
@@ -139,5 +158,23 @@ mod tests {
         assert_eq!(BagLimits::from_consts(consts), Some(expected));
         assert_eq!(*harness.world.resource::<BagLimits>(), expected);
         assert_eq!(BagLimits::from_consts(&ConstValues::default()), None);
+    }
+
+    #[test]
+    fn an_override_replaces_only_its_own_store_and_never_the_weight() {
+        let small = Limit { soft: 1, hard: 2 };
+        let overrides = BagOverrides {
+            relics: Some(small),
+            furniture_kinds: Some(small),
+            ..BagOverrides::default()
+        };
+        let expected = BagLimits {
+            relics: small,
+            furniture_kinds: small,
+            ..BagLimits::default()
+        };
+        assert_eq!(BagLimits::default().overridden(&overrides), expected);
+        let none = BagOverrides::default();
+        assert_eq!(BagLimits::default().overridden(&none), BagLimits::default());
     }
 }

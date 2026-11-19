@@ -23,7 +23,7 @@ pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
     grant_or_mail, room_for,
 };
-pub use limits::{BagLimits, LegendaryKeyLimit, Limit};
+pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
@@ -148,26 +148,55 @@ pub(crate) fn register(registrar: &mut Registrar) {
     });
 }
 
-/// The world preset inserts the configured limits first; the pack's constants fill a bare world.
+/// The pack's constants under the preset's `BagOverrides`; a world given `BagLimits` keeps them.
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<LegendaryKeyLimit>();
     if world.contains_resource::<BagLimits>() {
         return;
     }
+
     let data = world.resource::<GameData>().0.clone();
     let limits = BagLimits::from_consts(&data.item().const_values).unwrap_or_else(|| {
         warn!("the pack lacks a bag limit const value; the 7.2 limits fill in");
         BagLimits::default()
     });
-    world.insert_resource(limits);
+    let overrides = world.get_resource::<BagOverrides>().copied();
+    world.insert_resource(limits.overridden(&overrides.unwrap_or_default()));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::basic::testing::{
-        CHAIR, DULL_BLADE, Harness, ON_GAIN, ORE, RELIC, UNWEIGHTED_RELIC,
+        CHAIR, DULL_BLADE, Harness, NOW, ON_GAIN, ORE, RELIC, UID, UNWEIGHTED_RELIC,
     };
+
+    #[test]
+    fn a_world_takes_the_pack_limits_under_the_preset_overrides() {
+        let data = Harness::spawned().world.resource::<GameData>().clone();
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: data.0.clone(),
+            now: NOW,
+        };
+        let small = Limit { soft: 1, hard: 2 };
+        let mut world = World::new();
+        world.insert_resource(data);
+        world.insert_resource(BagOverrides {
+            weapons: Some(small),
+            ..BagOverrides::default()
+        });
+
+        init_world(&mut world, &init);
+
+        let expected = BagLimits {
+            weapons: small,
+            ..BagLimits::default()
+        };
+        assert_eq!(*world.resource::<BagLimits>(), expected);
+    }
 
     #[test]
     fn the_burst_rank_matches_the_game_s_item_rank() {

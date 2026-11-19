@@ -36,8 +36,8 @@ The game server: world tasks, login and save, offline operations.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather and interact log sections,
-  `[game.groups]`, `[game.audit]`, `[game.daily]`, `[game] region_id` and `[game.player.bag]
-  legendary_key_limit` as world resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
+  `[game.groups]`, `[game.audit]`, `[game.daily]`, `[game] region_id` and `[game.player.bag]`
+  (the store overrides as `BagOverrides`, `legendary_key_limit`) as world resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

@@ -49,14 +49,15 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     limit and open a chest that drops a weapon; the client shows its full bag notice and nothing
     from the chest is picked up.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
-  constants and the pack weight, with the 7.2 values as defaults; `LegendaryKeyLimit`, default 3;
+  constants and the pack weight, with the 7.2 values as defaults; `BagOverrides` and
+  `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
   `stack_kinds`, the material or furniture stacks a kind limit counts, and the weapon and artifact
   counts.
 - `mod.rs`: `register`, the burst rank (the store, then 054's resin change), `ItemClass`,
   `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and artifacts the pack's
   weights can roll), `stack_limit` (material or furniture row),
-  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` and
-  `LegendaryKeyLimit` world defaults.
+  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits`
+  (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
