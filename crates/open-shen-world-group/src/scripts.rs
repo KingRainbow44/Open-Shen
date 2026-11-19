@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::{iter, panic, thread};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, RegionScript, SceneScript, Vm};
@@ -262,7 +264,7 @@ fn load_range(table: &VisionTable, level: VisionLevel, mesh_width: u32) -> i32 {
     i32::try_from(range).unwrap_or(i32::MAX).max(1)
 }
 
-/// The startup `Vm` loads every scene, block and group script once; failures skip that part.
+/// Loads scenes and blocks on `vm`, groups on it and its forks; a failure skips that part.
 pub fn load_scene_scripts(
     vm: &mut Vm,
     scenes: &[SceneId],
@@ -271,37 +273,142 @@ pub fn load_scene_scripts(
     config: &GroupLoadConfig,
 ) -> SceneScripts {
     let replacements = vm.load_replacements().unwrap_or_default();
+    let found: Vec<FoundScene> = scenes
+        .iter()
+        .filter_map(|scene| find_groups(vm, *scene))
+        .collect();
+    let mut scripts = load_groups(vm, &found).into_iter();
+    let scenes: Vec<_> = found
+        .into_iter()
+        .map(|found| {
+            let groups: Vec<_> = found
+                .listed
+                .iter()
+                .zip(scripts.by_ref())
+                .filter_map(|(entry, script)| Some((entry.clone(), script?)))
+                .collect();
+            (found, groups)
+        })
+        .collect();
+    let mut idle = vec![(); worker_count(scenes.len())];
+    let built = run_parallel(&mut idle, &scenes, |(), (found, groups)| {
+        let load_mesh = GroupLoadMesh::build(&found.scene, groups, levels, table, config);
+        (load_mesh, replacement_edges(&replacements, &found.entries))
+    });
     let mut loaded = HashMap::new();
-    for scene_id in scenes {
-        let Ok(scene) = vm.load_scene(*scene_id) else {
-            continue;
-        };
-        let mut entries = HashMap::new();
-        let mut groups = Vec::new();
-        for block in &scene.blocks {
-            let Ok(block_script) = vm.load_block(*scene_id, *block) else {
-                continue;
-            };
-            for entry in block_script.groups {
-                if let Ok(script) = vm.load_group(*scene_id, entry.id) {
-                    vm.unload(&ChunkKey::Group(entry.id));
-                    groups.push((entry.clone(), script));
-                }
-                entries.insert(entry.id, (*block, entry));
-            }
-        }
-        let load_mesh = GroupLoadMesh::build(&scene, &groups, levels, table, config);
-        let (replaces, replaced_by) = replacement_edges(&replacements, &entries);
+    for ((found, _), (load_mesh, (replaces, replaced_by))) in scenes.into_iter().zip(built) {
         let scene_groups = SceneGroups {
-            scene,
-            entries,
+            scene: found.scene,
+            entries: found.entries,
             load_mesh,
             replaces,
             replaced_by,
         };
-        loaded.insert(*scene_id, Arc::new(scene_groups));
+        loaded.insert(found.id, Arc::new(scene_groups));
     }
     SceneScripts(Arc::new(loaded))
+}
+
+struct FoundScene {
+    id: SceneId,
+    scene: SceneScript,
+    entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
+    /// Every block's entries in block order, an id listed twice kept twice.
+    listed: Vec<BlockGroupEntry>,
+}
+
+fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
+    let scene = vm.load_scene(id).ok()?;
+    let mut entries = HashMap::new();
+    let mut listed = Vec::new();
+    for block in &scene.blocks {
+        let Ok(block_script) = vm.load_block(id, *block) else {
+            continue;
+        };
+        for entry in block_script.groups {
+            listed.push(entry.clone());
+            entries.insert(entry.id, (*block, entry));
+        }
+    }
+    Some(FoundScene {
+        id,
+        scene,
+        entries,
+        listed,
+    })
+}
+
+/// Every listed group of every scene, in listing order; a fork that fails only costs a thread.
+fn load_groups(vm: &mut Vm, found: &[FoundScene]) -> Vec<Option<Arc<GroupScript>>> {
+    let jobs: Vec<(SceneId, GroupId)> = found
+        .iter()
+        .flat_map(|scene| scene.listed.iter().map(|entry| (scene.id, entry.id)))
+        .collect();
+    let mut forks = Vec::new();
+    for _ in 1..worker_count(jobs.len()) {
+        match vm.fork() {
+            Ok(fork) => forks.push(fork),
+            Err(error) => {
+                warn!(
+                    "startup group loads run on {} threads: {error}",
+                    forks.len() + 1
+                );
+                break;
+            }
+        }
+    }
+    let mut vms: Vec<&mut Vm> = iter::once(vm).chain(forks.iter_mut()).collect();
+    run_parallel(&mut vms, &jobs, |vm, &(scene, group)| {
+        let script = vm.load_group(scene, group).ok();
+        vm.unload(&ChunkKey::Group(group));
+        script
+    })
+}
+
+fn worker_count(jobs: usize) -> usize {
+    thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(jobs)
+        .max(1)
+}
+
+/// Runs `work` on every job, one thread per worker; the results keep the jobs' order.
+fn run_parallel<W: Send, J: Sync, R: Send>(
+    workers: &mut [W],
+    jobs: &[J],
+    work: impl Fn(&mut W, &J) -> R + Sync,
+) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let drain = |worker: &mut W| {
+        let mut done = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(job) = jobs.get(index) else {
+                return done;
+            };
+            done.push((index, work(worker, job)));
+        }
+    };
+    let drain = &drain;
+    let mut results: Vec<Option<R>> = iter::repeat_with(|| None).take(jobs.len()).collect();
+    thread::scope(|scope| {
+        let handles: Vec<_> = workers
+            .iter_mut()
+            .map(|worker| scope.spawn(move || drain(worker)))
+            .collect();
+        for handle in handles {
+            let done = handle
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic));
+            for (index, result) in done {
+                results[index] = Some(result);
+            }
+        }
+    });
+    results
+        .into_iter()
+        .map(|result| result.expect("every job ran on one worker"))
+        .collect()
 }
 
 type Edges = HashMap<GroupId, Vec<GroupId>>;
@@ -577,6 +684,18 @@ mod tests {
             }
         }
         cells
+    }
+
+    #[test]
+    fn run_parallel_runs_each_job_once_and_keeps_their_order() {
+        let jobs: Vec<u32> = (0..200).collect();
+        let mut workers = vec![0usize; 4];
+        let results = run_parallel(&mut workers, &jobs, |count, job| {
+            *count += 1;
+            job * 2
+        });
+        assert_eq!(results, jobs.iter().map(|job| job * 2).collect::<Vec<_>>());
+        assert_eq!(workers.iter().sum::<usize>(), jobs.len());
     }
 
     #[test]
