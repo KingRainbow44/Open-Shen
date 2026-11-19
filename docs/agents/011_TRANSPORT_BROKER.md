@@ -351,11 +351,13 @@ login reads as one trace across gate, node, dbgate and game. `Context::span` bui
 leaving an unset field empty, and each server's handler loop instruments its handling with it
 (agent). Gate's `session` span carries the session's trace too, and node's liveness probe and the
 `DOWN` it may cause go out on the unreachable report's trace, without its uid (agent). The game
-joins the gate's trace through `TunnelSessionOpen.trace_id` (013, human): its `login` span, sdk
-account check, node commit, dbgate load and a failed login's abort carry the gate session's trace
-with the player's uid, and a session open without one starts one trace for the whole login. The
-offline op list at login and a kick's leave, status publish and save keep per-player contexts
-(human: keep).
+joins the gate's trace (human: "the tunnel frame header carries the gate session's trace id"),
+carried in the `TunnelSessionOpen.trace_id` body field rather than the frame header (013, agent):
+its `login` span, sdk account check, node commit, dbgate load and a failed login's abort carry
+the gate session's trace with the player's uid, and a session open without one starts one trace
+for the whole login. A kick's leave, status publish and save keep per-player contexts (human:
+keep). Not carried yet: the offline op list at login and a failed login's status publish, both
+still on `Context::for_player` (agent, out of this slice).
 
 ### Typed subjects
 
@@ -1021,13 +1023,16 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] The game's login, its sdk account check, node commit, dbgate load and abort carry the gate
   session's trace from `TunnelSessionOpen.trace_id`; a kick's leave, status publish and save keep
   per-player contexts (human).
+- [ ] `offline::list` at login and a failed login's `publish_status` take the login's `Context`
+  (`save/offline.rs` belongs to the offline op trim work).
 - [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
   dispatch health checks probe `/healthz` instead of `--health`.
 
 ## Open questions
 
-None open. Answered (human): the tunnel carries the gate session's trace id (013); a kick's
-leave keeps its per-player context.
+None open. Answered (human): "the tunnel frame header carries the gate session's trace id" (013,
+carried in the `TunnelSessionOpen` body, agent; see 013's open questions); a kick's leave keeps
+its per-player context.
 
 ## Progress
 
@@ -1205,3 +1210,7 @@ leave keeps its per-player context.
   carried: the offline op list at login (`save/offline.rs`, another branch's file) and a failed
   login's status publish, both still on `Context::for_player`. Log check, not run: one fresh
   login's gate `session` lines, the game's `login` span and dbgate's `rpc` span show one `trace`.
+- [11-18-2026] (23:29:26) Review fixes, docs only: the trace's placement in the
+  `TunnelSessionOpen` body is marked as the agent's pick against the human's "frame header" and
+  asked in 013; the offline op list at login and a failed login's status publish are named as not
+  yet carried, with an unticked task, instead of as a human answer.

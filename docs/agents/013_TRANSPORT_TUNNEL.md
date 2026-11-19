@@ -321,7 +321,7 @@ message TunnelSessionOpen {
   bytes client_ip = 4;               // 4 or 16 bytes
   TransferTarget transfer = 5;       // unset for a fresh login
   string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one (031)
-  fixed64 trace_id = 7;              // the gate session's trace (011); 0 = none
+  fixed64 trace_id = 7;              // the gate session's trace (011; agent pick); 0 = none
 }
 message TransferTarget {
   oneof target {
@@ -846,6 +846,10 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 1. Past `max_handshakes`, the listener closes the dialer at once (agent). The answer gave the cap
    but not what happens past it; waiting in the listen backlog was tried first and blocked real
    gates behind idle dialers past their 5 s `hello_timeout`. Keep fail-fast, or queue with a bound?
+2. The human answered that "the tunnel frame header carries the gate session's trace id". It is
+   carried in the `TunnelSessionOpen` body as `trace_id = 7` instead (agent): the trace belongs
+   to the session, not each frame, and the 16-byte header has no spare field. Keep it in the
+   body, or add it to the header? Recommended: keep it in the body.
 
 ## Progress
 
@@ -888,3 +892,6 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   `received_frames_carry_the_gates_sent_ms`, `a_gate_built_before_sent_ms_is_refused`.
   `decode_rejects_unknown_flag_bits` now uses 0x04. No in-game check added here; 031's ping
   checks cover the field end to end.
+- [11-18-2026] (23:29:26) Review fixes: `a_session_open_golden_bytes_carry_the_trace_id_in_the_body`
+  pins a traced `SessionOpen` frame (tag 0x39, then 8 little-endian bytes); it passed from the
+  start, as the codec was already built. The body placement is open question 2.

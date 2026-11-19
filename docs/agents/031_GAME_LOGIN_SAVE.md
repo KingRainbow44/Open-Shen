@@ -421,7 +421,9 @@ Human: "Build it: shared config home." 025's `HotfixConfig`, `ResVersionConfigTo
   `resource_url` already carries the current branch, so the entry's `next_resource_url` is that
   same value and the game repeats it.
 - Left default: the ability hash fields, `sc_info` and `is_sc_open` (no security channel),
-  `is_audit`, `register_cps`, `total_tick_time`, `is_enable_client_hash_debug`.
+  `is_audit`, `register_cps`, `is_enable_client_hash_debug`.
+- `total_tick_time` is set by `enter.rs`'s `respond` on every login and rebind, from the
+  player's `TickPivot.total_tick_secs`, as official `fillLoginRsp` sends `getClientTotalTickTime`.
 - Tests (`login/hotfix.rs`): `a_hotfix_entry_fills_every_version_field_of_a_successful_login`,
   `the_response_fields_win_over_the_hotfix_fields`,
   `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`,
@@ -594,6 +596,8 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
   - Total tick time, the official `PlayerBasicComp::checkAndUpdateClientTotalTickTime`: a
     non-zero `total_tick_time` is compared with the wall clock as that function does. The pivot
     is player-core's `TickPivot`, saved in the basic part as `PlayerBasicCompBin` saves it (054).
+    It also keeps the highest `total_tick_time` seen, saved beside the pivot and sent back in
+    `PlayerLoginRsp.total_tick_time` so the client counts on from it instead of from 0.
 - The cadence timer (below) closes the session of an attached player whose `LastPing` is set and
   older than `ping_timeout` (120 s, the literal in the official `Player::onTimer`) with
   `CloseReason::PingTimeout` (10, the reason the official `disconnectSession` call passes). The
@@ -1065,7 +1069,8 @@ Unit tests:
   `a_parked_op_holds_later_ops_without_failing_the_login`,
   `the_login_hook_runs_after_the_offline_ops`,
   `the_player_carries_its_creation_time_and_client_language`,
-  `a_failed_restore_leaves_no_player_and_no_session`.
+  `a_failed_restore_leaves_no_player_and_no_session`,
+  `the_login_response_carries_the_highest_total_tick_time_seen`.
 - `login/born.rs`: `born_data_with_a_non_traveler_avatar_is_refused`,
   `born_data_twice_is_refused_the_second_time`,
   `born_data_sends_the_burst_and_the_scene_entry_before_its_response`,
@@ -1079,6 +1084,8 @@ Unit tests:
   `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
   `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
   `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
+  `the_highest_tick_time_seen_is_kept`,
+  `a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot`,
   `a_ping_check_failure_still_answers_the_ping`,
   `a_player_silent_past_the_ping_timeout_is_timed_out`,
   `a_player_that_never_pinged_is_not_timed_out`, `ping_checks_off_never_runs_the_timescale_check`,
@@ -1683,3 +1690,13 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   resumes its total tick time; the answer named the pivot only. If the 7.2 client restarts its
   total tick time at each login, the first tick time check after a relogin now fails once against
   the saved pivot; the relogin in-game check settles it.
+- [11-18-2026] (23:29:26) Review fix: the saved pivot alone failed the first tick time check
+  after every relogin, so the rest of the official port is built. `tick_time_ok` keeps
+  `max(total_tick_secs, total_tick_time)` as `checkAndUpdateClientTotalTickTime` does, player-core
+  saves it (054), and `respond` sends it as `PlayerLoginRsp.total_tick_time` on a login and a
+  rebind. Tests seen failing first: `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
+  `the_highest_tick_time_seen_is_kept` and
+  `the_login_response_carries_the_highest_total_tick_time_seen`;
+  `a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot` passed from the
+  start, as it checks the formula. That the 7.2 client counts on from the sent value is
+  unconfirmed; the relogin and rebind checks in `login/INDEX.md` settle it, not run.
