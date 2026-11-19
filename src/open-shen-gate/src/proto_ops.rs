@@ -1,6 +1,8 @@
 use std::io::BufRead;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+#[cfg(feature = "runtime-schema")]
+use open_shen_proto::LoadError;
 use open_shen_proto::{FieldRemap, RemapError, Version};
 use open_shen_transport::catalogue::gate;
 use open_shen_transport::proto::{
@@ -40,7 +42,7 @@ pub(crate) struct RemapEntry {
     pub number: u32,
 }
 
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum ProtoOpError {
     #[error("no enabled version {0:?}")]
     UnknownVersion(String),
@@ -48,6 +50,10 @@ pub(crate) enum ProtoOpError {
     Remap(#[from] RemapError),
     #[error("field number {0} is outside 1 to 2^29 - 1")]
     FieldNumber(u32),
+    #[cfg(feature = "runtime-schema")]
+    #[error("schema: {0}")]
+    Load(#[from] LoadError),
+    #[cfg(not(feature = "runtime-schema"))]
     #[error("runtime schema loading is not built into this gate (feature runtime-schema)")]
     NotBuilt,
     #[error("usage:\n{USAGE}")]
@@ -79,8 +85,19 @@ pub(crate) fn run_proto_command(command: &ProtoCommand) -> Result<Vec<String>, P
             version.clear_remaps();
             Ok(Vec::new())
         }
-        ProtoCommand::LoadSchema { .. } => Err(ProtoOpError::NotBuilt),
+        ProtoCommand::LoadSchema { version, dir } => load_schema(*version, dir),
     }
+}
+
+#[cfg(feature = "runtime-schema")]
+fn load_schema(version: Version, dir: &Path) -> Result<Vec<String>, ProtoOpError> {
+    let report = version.load_schema(dir)?;
+    Ok(report.warnings.iter().map(ToString::to_string).collect())
+}
+
+#[cfg(not(feature = "runtime-schema"))]
+fn load_schema(_version: Version, _dir: &Path) -> Result<Vec<String>, ProtoOpError> {
+    Err(ProtoOpError::NotBuilt)
 }
 
 /// The three `R.gate.{id}.proto.*` rpcs of this gate.
@@ -338,7 +355,7 @@ mod tests {
         let compiled = first_field_number(&done);
         assert_ne!(compiled, 15);
         let warnings = run_proto_command(&remap("EnterSceneDoneReq", "enter_scene_token", 15));
-        assert_eq!(warnings, Ok(Vec::new()));
+        assert!(warnings.unwrap().is_empty());
         assert_eq!(first_field_number(&done), 15);
         run_proto_command(&ProtoCommand::ClearRemaps { version: v72() }).unwrap();
         assert_eq!(first_field_number(&done), compiled);
@@ -355,7 +372,7 @@ mod tests {
         run_proto_command(&remap("PostEnterSceneReq", "enter_scene_token", 14)).unwrap();
         assert_eq!(first_field_number(&post), 14);
         let cleared = run_proto_command(&ProtoCommand::ClearRemaps { version: v72() });
-        assert_eq!(cleared, Ok(Vec::new()));
+        assert!(cleared.unwrap().is_empty());
         assert_eq!(first_field_number(&post), compiled);
         assert_eq!(post.kind(), MessageKind::PostEnterSceneReq);
     }
@@ -373,24 +390,55 @@ mod tests {
         for number in [0, 1 << 29] {
             let result =
                 run_proto_command(&remap("EnterSceneDoneReq", "enter_scene_token", number));
-            assert_eq!(result, Err(ProtoOpError::FieldNumber(number)));
+            assert!(
+                matches!(result, Err(ProtoOpError::FieldNumber(refused)) if refused == number),
+                "{result:?}"
+            );
         }
     }
 
+    #[cfg(not(feature = "runtime-schema"))]
     #[test]
     fn load_schema_without_the_runtime_schema_feature_is_refused() {
         let command = ProtoCommand::LoadSchema {
             version: v72(),
             dir: "proto".into(),
         };
-        assert_eq!(run_proto_command(&command), Err(ProtoOpError::NotBuilt));
+        let result = run_proto_command(&command);
+        assert!(matches!(result, Err(ProtoOpError::NotBuilt)), "{result:?}");
+    }
+
+    #[cfg(feature = "runtime-schema")]
+    #[test]
+    fn load_schema_returns_the_report_warnings() {
+        let _turn = remap_turn();
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/open-shen-proto/v72/proto"
+        );
+        let command = ProtoCommand::LoadSchema {
+            version: v72(),
+            dir: dir.into(),
+        };
+        let warnings = run_proto_command(&command).unwrap();
+        assert!(
+            warnings.iter().any(|line| line.contains("FieldMissing")),
+            "{warnings:?}"
+        );
+        let missing = ProtoCommand::LoadSchema {
+            version: v72(),
+            dir: "no/such/dir".into(),
+        };
+        let result = run_proto_command(&missing);
+        assert!(matches!(result, Err(ProtoOpError::Load(_))), "{result:?}");
     }
 
     #[test]
     fn an_unknown_version_name_is_refused() {
-        assert_eq!(
-            parse_line("proto clear v99"),
-            Err(ProtoOpError::UnknownVersion("v99".into()))
+        let result = parse_line("proto clear v99");
+        assert!(
+            matches!(&result, Err(ProtoOpError::UnknownVersion(name)) if name == "v99"),
+            "{result:?}"
         );
     }
 
@@ -410,15 +458,15 @@ mod tests {
             [("PingReq", "seq", 9), ("PingReq", "client_time", 10)]
         );
         assert_eq!(
-            parse_line("  proto clear v72 "),
-            Ok(ProtoCommand::ClearRemaps { version: v72() })
+            parse_line("  proto clear v72 ").unwrap(),
+            ProtoCommand::ClearRemaps { version: v72() }
         );
         assert_eq!(
-            parse_line("proto load v72 /srv/v72"),
-            Ok(ProtoCommand::LoadSchema {
+            parse_line("proto load v72 /srv/v72").unwrap(),
+            ProtoCommand::LoadSchema {
                 version: v72(),
                 dir: "/srv/v72".into()
-            })
+            }
         );
     }
 
@@ -493,7 +541,7 @@ mod tests {
             "proto load v72",
         ] {
             let error = parse_line(line).unwrap_err();
-            assert_eq!(error, ProtoOpError::Usage, "{line:?}");
+            assert!(matches!(error, ProtoOpError::Usage), "{line:?}");
             assert!(error.to_string().contains("proto remap <version>"));
         }
     }
