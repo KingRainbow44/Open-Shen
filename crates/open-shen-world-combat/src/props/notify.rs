@@ -88,6 +88,22 @@ pub fn send_full_avatar_props(world: &mut World, avatar: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
+/// Login burst: a held player's summed avatars replace player-core's full-HP snapshot.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let Some(children) = world.get::<Children>(player) else {
+        return;
+    };
+    let avatars: Vec<Entity> = children
+        .iter()
+        .copied()
+        .filter(|child| world.get::<Avatar>(*child).is_some())
+        .collect();
+
+    for avatar in avatars {
+        send_full_avatar_props(world, avatar);
+    }
+}
+
 /// The avatar's guid and its player's uid; `None` for anything but a player's avatar.
 pub(crate) fn avatar_owner(world: &World, entity: Entity) -> Option<(u64, open_shen_types::Uid)> {
     world.get::<Avatar>(entity)?;
@@ -99,7 +115,7 @@ pub(crate) fn avatar_owner(world: &World, entity: Entity) -> Option<(u64, open_s
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_types::FightProp;
+    use open_shen_types::{FightProp, Guid};
 
     use super::*;
     use crate::props::testing::with_base;
@@ -231,5 +247,24 @@ mod tests {
         let [(to, full)] = scene.sent::<AvatarFightPropNotify>().try_into().unwrap();
         assert_eq!(to, Recipient::Player(OWNER));
         assert_eq!((full.fight_prop_map, full.avatar_guid), (expected, GUID.0));
+    }
+
+    #[test]
+    fn the_login_burst_sends_full_props_only_for_summed_avatars() {
+        let mut scene = Scene::new();
+        let mut props = with_base(&[(FightProp::BaseHp, 10.0)]);
+        props.set_cur(FightProp::CurHp, 4.0);
+        let expected = props.client_map();
+        scene.avatar(props);
+        let unsummed = scene.avatar_with(Guid::new(OWNER, 8), FightProps::default());
+        scene.world.entity_mut(unsummed).remove::<FightProps>();
+        let player = scene.player;
+
+        notify_all(&mut scene.world, player);
+
+        let [(to, full)] = scene.sent::<AvatarFightPropNotify>().try_into().unwrap();
+        assert_eq!(to, Recipient::Player(OWNER));
+        assert_eq!((full.fight_prop_map, full.avatar_guid), (expected, GUID.0));
+        assert!(scene.kinds().is_empty());
     }
 }

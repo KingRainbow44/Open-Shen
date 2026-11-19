@@ -6,6 +6,8 @@ use open_shen_ecs::prelude::LoginRank;
 pub const RANK_BASIC: LoginRank = LoginRank(100);
 pub const RANK_ITEM: LoginRank = LoginRank(400);
 pub const RANK_AVATAR: LoginRank = LoginRank(500);
+/// No 3.4 component: a held player's live fight props, after the avatar burst's snapshot.
+pub const RANK_COMBAT: LoginRank = LoginRank(550);
 /// Not the official 300: the team notifies need the avatars before them.
 pub const RANK_SCENE: LoginRank = LoginRank(600);
 pub const RANK_QUEST: LoginRank = LoginRank(700);
@@ -41,10 +43,11 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 29] = [
+    const ALL: [LoginRank; 30] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
+        RANK_COMBAT,
         RANK_SCENE,
         RANK_QUEST,
         RANK_COOK,

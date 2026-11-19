@@ -42,6 +42,9 @@ pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refres
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
 pub use stamina::{StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit};
 
+/// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
+const BURST_RANK: LoginRank = LoginRank(550);
+
 pub const PLUGIN: Plugin = Plugin {
     name: "world-combat",
     api: 1,
@@ -64,6 +67,7 @@ fn build(r: &mut Registrar) {
         );
     });
     r.on_request(stamina::on_stamina_step);
+    r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
 }
@@ -125,6 +129,12 @@ mod tests {
     use super::*;
     use crate::props::testing::with_base;
     use crate::testing::Scene;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_s_combat_rank() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+        assert!(burst.contains("pub const RANK_COMBAT: LoginRank = LoginRank(550);"));
+    }
 
     #[test]
     fn appear_info_carries_live_hp_and_life_state() {
