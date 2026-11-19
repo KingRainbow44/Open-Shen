@@ -431,7 +431,8 @@ pub enum ChestKind { Common, Boss, Blossom }
 // Not built in M2: `showcutscene`, and any `Boss` or `Blossom` behaviour.
 ```
 
-- Drop id (human: follow official): the script's `chest_drop_id` with a count of 1; the script's
+- Drop id (human: follow official), looked up on `Finish` only: the script's nonzero
+  `chest_drop_id` with a count of 1 (official reads 0 as none); the script's
   `drop_id` and `drop_count` are its death drop (`death.rs`) and play no part. Without a
   `chest_drop_id`, `drop_tag` resolved through 017's `ChestDrops` (`Server/ChestDrop.json`) at
   the script's `level`: the tag's row at the highest `minLevel` not above it, with that row's
@@ -441,8 +442,8 @@ pub enum ChestKind { Common, Boss, Blossom }
   rejects, so `ChestComp::interact` returns -1 before any state change.
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
   opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a
-  one-off chest whose loot is banned by its record gets `Retcode::GADGET_NOT_INTERACTIVE` (not
-  built in M2).
+  one-off chest whose loot is banned by its record (official `isBanLootByOneoff`) opens without a
+  drop (not built in M2).
 - Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its
   script's `boss_chest.monster_config_id` is nonzero, else `BlossomChestComp` when
   `is_blossom_chest` is set, else `ChestComp`; `Chest.kind` copies that order from 019's
@@ -889,6 +890,7 @@ Unit tests:
   `a_chest_takes_only_its_chest_drop_id_never_the_death_drop_id`,
   `a_chest_drop_id_plans_a_count_of_one_whatever_the_drop_count`,
   `a_chest_without_a_chest_drop_id_or_drop_tag_refuses_with_fail`,
+  `a_chest_without_a_drop_starts_and_refuses_only_on_finish`,
   `opening_a_chest_follows_the_official_event_and_packet_order`,
   `a_drop_tag_chest_plans_the_tag_row_at_the_highest_min_level_not_above_its_level`,
   `a_chest_drop_id_wins_over_the_drop_tag`,
@@ -933,9 +935,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - `chest.rs`:
   - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation and
     fades, items appear in the inventory, and it is still gone after walking away and back.
-  - [ ] **In-game:** pick a Radiant Spincrystal; it vanishes at once and the spincrystal is in
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal is in
     the bag.
-  - [ ] **In-game:** investigate a search point; its sparkle is gone at once.
+  - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
+    (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+    has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** try a locked chest guarded by monsters; the client shows it locked and
     nothing is granted.
   - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
@@ -1060,6 +1066,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
   `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
   refusals (agent), or open them as common chests in the meantime?
+- 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
+  third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
+  official (agent), or have the pack fill in their drop fields?
 
 ## Progress
 
@@ -1207,3 +1216,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   pins the order through the harness's new `sequence` and `sent_kinds`. Not built: official's
   one-off loot ban (`isBanLootByOneoff`), which skips the drop and opens. In-game checks
   recorded, not run.
+- [11-18-2026] (23:08:54) Review fixes on `fix/world-gadget-chest-official-drop`: a
+  `chest_drop_id` of 0 counts as none and falls to the `drop_tag`, as official's
+  `if (fallback_drop_id)`. Start ops run only `chest::check`, as official runs only
+  `interactCheck` on `INTER_OP_START`, so a chest without a drop starts and refuses only on
+  `Finish`; the boss and blossom refusal moved into `check` so both ops still refuse them. The
+  one-off loot ban is reworded to open without a drop, never a retcode. In the 7.2.0 pack's scene
+  scripts 61 of 100 Radiant Spincrystals (70217013) and 1388 of 3923 search points (70210101),
+  plus 90, 41 and 54 of the 70211101, 70211111 and 70211001 chests, carry neither
+  `chest_drop_id` nor `drop_tag`, so they now refuse with `FAIL` where they used to open empty;
+  almost all sit in scene 3 and have only `state = 0`, which reads as fields the pack lost. Open
+  for the human: keep official, or ask for a pack fix. Spincrystal and search point in-game checks
+  now name a gadget with loot, plus one for a bare Spincrystal. 2 tests added to or extended,
+  seen failing first. In-game checks recorded, not run.

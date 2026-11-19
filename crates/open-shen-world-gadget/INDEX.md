@@ -13,18 +13,22 @@ pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
-- `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check, the reward (boss and
-  blossom chests refuse; the script's `chest_drop_id` once, else the `drop_tag` row of 017's
-  `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp` order (die
-  event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the opened chest
-  record that outranks script and saved state.
+- `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check (boss and blossom chests
+  refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
+  row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
+  order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
+  opened chest record that outranks script and saved state.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its items reach the bag.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its items reach the bag.
-  - [ ] **In-game:** pick a Radiant Spincrystal (gadget 70217013); it vanishes at once and the
-    spincrystal is in the bag.
-  - [ ] **In-game:** investigate a search point; its sparkle is gone at once.
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal is in
+    the bag.
+  - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
+    (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+    has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
   - [ ] **In-game:** open a chest whose group a script then refreshes keeping chest records
