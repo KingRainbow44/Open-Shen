@@ -18,7 +18,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
-  `ConfigModifier`s, `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
+  `ConfigModifier`s (state and `Actor_HpThresholdRatio`), `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
   `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing).
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params.

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use tracing::debug;
 
+use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::site::{Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
@@ -307,10 +308,12 @@ impl AbilityState {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigModifier {
     pub name: String,
     pub state: Option<AbilityState>,
+    /// `properties.Actor_HpThresholdRatio`, the limbo line; the other properties are not read.
+    pub hp_threshold_ratio: Option<DynamicFloat>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -441,8 +444,16 @@ struct RawAbility {
 struct RawModifier {
     #[serde(default)]
     state: Option<String>,
+    #[serde(default)]
+    properties: RawProperties,
     #[serde(flatten)]
     lists: Map<String, Value>,
+}
+
+#[derive(Default, Deserialize)]
+struct RawProperties {
+    #[serde(rename = "Actor_HpThresholdRatio")]
+    hp_threshold_ratio: Option<DynamicFloat>,
 }
 
 fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
@@ -467,6 +478,7 @@ fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
             .map(|(name, modifier)| ConfigModifier {
                 name,
                 state: modifier.state.as_deref().map(AbilityState::from_name),
+                hp_threshold_ratio: modifier.properties.hp_threshold_ratio,
             })
             .collect();
         configs.push(ConfigAbility {
@@ -528,6 +540,31 @@ mod tests {
         let zeta = configs[0].modifier(1).unwrap();
         assert_eq!(zeta.state, Some(AbilityState::Invincible));
         assert_eq!(configs[0].modifier(4), None);
+    }
+
+    #[test]
+    fn a_modifier_reads_its_hp_threshold_ratio() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A", "modifiers": {
+                "Const": { "state": "Limbo", "properties": { "Actor_HpThresholdRatio": 0.3 } },
+                "Keyed": { "properties": { "Actor_HpThresholdRatio": "LimboHPRatio",
+                                           "Actor_AttackRatio": 0.2 } },
+                "None": { "properties": { "Actor_AttackRatio": 0.2 } }
+            } } }]"#,
+        );
+        let ratios: Vec<_> = configs[0]
+            .modifiers
+            .iter()
+            .map(|modifier| modifier.hp_threshold_ratio.clone())
+            .collect();
+        assert_eq!(
+            ratios,
+            [
+                Some(DynamicFloat::Const(0.3)),
+                Some(DynamicFloat::Key(key_hash("LimboHPRatio"))),
+                None
+            ]
+        );
     }
 
     #[test]

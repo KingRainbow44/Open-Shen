@@ -137,10 +137,12 @@ pub(crate) fn ability_tables() -> AbilityTables {
             ConfigModifier {
                 name: "A_Plain".to_owned(),
                 state: None,
+                hp_threshold_ratio: None,
             },
             ConfigModifier {
                 name: "B_Guard".to_owned(),
                 state: Some(AbilityState::Invincible),
+                hp_threshold_ratio: None,
             },
         ],
         specials: BTreeMap::new(),
