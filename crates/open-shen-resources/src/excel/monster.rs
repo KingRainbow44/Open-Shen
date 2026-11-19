@@ -1,7 +1,8 @@
-use open_shen_types::{DropId, FightProp, GadgetId, MonsterId};
+use open_shen_types::{DropId, FightProp, GadgetId, ItemCount, MonsterId};
 use serde::{Deserialize, Deserializer};
 
 use crate::excel::avatar::{AvatarCurveRow, PropGrowCurve};
+use crate::excel::item_counts;
 use crate::index::PathHash;
 use crate::table::Row;
 
@@ -76,6 +77,26 @@ pub struct MultiPlayerProp {
     pub prop_value: Vec<f32>,
 }
 
+/// Keyed by entity type and id, as official `findEnvAnimalGatherConfig` looks it up.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EnvAnimalGatherRow {
+    /// A monster id for `Monster` rows, a gadget id for `Gadget` rows.
+    pub animal_id: u32,
+    pub entity_type: AnimalEntity,
+    #[serde(rename = "gatherItemList", deserialize_with = "item_counts")]
+    pub gather_items: Vec<ItemCount>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum AnimalEntity {
+    Monster,
+    Gadget,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
 fn hp_drops<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<HpDrop>, D::Error> {
     let mut drops = Vec::<HpDrop>::deserialize(deserializer)?;
     drops.retain(|drop| drop.drop_id.0 != 0);
@@ -86,6 +107,13 @@ impl Row for MonsterRow {
     type Key = MonsterId;
     fn key(&self) -> MonsterId {
         self.id
+    }
+}
+
+impl Row for EnvAnimalGatherRow {
+    type Key = (AnimalEntity, u32);
+    fn key(&self) -> (AnimalEntity, u32) {
+        (self.entity_type, self.animal_id)
     }
 }
 
@@ -149,6 +177,27 @@ mod tests {
         assert!(rows[1].hp_drops.is_empty());
         assert_eq!(rows[1].kill_drop_id, DropId(0));
         assert!(rows[1].vision_level.is_empty());
+    }
+
+    #[test]
+    fn an_env_animal_gather_row_is_keyed_by_entity_type_and_id_without_padding() {
+        let rows: Vec<EnvAnimalGatherRow> = serde_json::from_str(
+            r#"[{"animalId": 28010201, "areaId": 999, "entityType": "Monster",
+                 "gatherItemList": [{"count": 1, "id": 100083}, {}, {}]},
+                {"aliveTime": 60, "animalId": 70590006, "entityType": "Gadget",
+                 "escapeRadius": 4, "gatherItemList": [{}, {}, {}]},
+                {"animalId": 1, "entityType": "Avatar"}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].key(), (AnimalEntity::Monster, 28010201));
+        let tail = ItemCount {
+            item: open_shen_types::ItemId(100083),
+            count: 1,
+        };
+        assert_eq!(rows[0].gather_items, [tail]);
+        assert_eq!(rows[1].key(), (AnimalEntity::Gadget, 70590006));
+        assert!(rows[1].gather_items.is_empty());
+        assert_eq!(rows[2].entity_type, AnimalEntity::Unknown);
     }
 
     #[test]

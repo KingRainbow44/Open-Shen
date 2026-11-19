@@ -15,13 +15,16 @@ pipeline.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
 - `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check, the reward (boss and
   blossom chests refuse; drop id, else the `drop_tag` row of 017's `ChestDrops` at the script
-  level) and open, the opened chest record that
-  outranks script and saved state, and the opened chest cleanup once its group unloads.
+  level) and open, which leaves the scene with `VISION_DIE`, and the opened chest record that
+  outranks script and saved state.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation and its items reach the bag. Refuses
     (`GADGET_INTERACT_COND_NOT_MEET`) while 055 cannot grant the artifacts its drop can reach.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its items reach the bag.
+  - [ ] **In-game:** pick a Radiant Spincrystal (gadget 70217013); it vanishes at once and the
+    spincrystal is in the bag.
+  - [ ] **In-game:** investigate a search point; its sparkle is gone at once.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
   - [ ] **In-game:** open a chest whose group a script then refreshes keeping chest records
@@ -55,7 +58,7 @@ pipeline.
   - [ ] **In-game:** interact with a chest at the first moment the client offers it; the server
     never answers `DISTANCE_LONG`.
 - `src/interact/mod.rs`: `InteractPlan`, `plan` and `apply`, the two halves of 032's
-  `GadgetInteractReq`, and `GadgetInteracted`.
+  `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order without combat and
@@ -65,6 +68,13 @@ pipeline.
     the server log shows the trigger).
   - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
     stays empty until its refresh time.
+- `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
+  `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and
+  `capture`, recorded dead without a kill event, then gone with `VISION_PICKUP`.
+  - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
+  - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
+    is still gone.
 - `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons, `affix_list`, the group builder raising `ANY_MONSTER_LIVE`
   and the `SceneMonsterInfo` hook.

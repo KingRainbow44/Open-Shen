@@ -15,7 +15,8 @@ use crate::excel::avatar::{
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::{ConstValues, FurnitureRow, MaterialRow, ReliquaryRow};
 use crate::excel::monster::{
-    MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
+    EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
+    MonsterMultiPlayerRow, MonsterRow,
 };
 use crate::excel::npc::NpcRow;
 use crate::excel::player::{
@@ -121,6 +122,7 @@ const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.js
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
+const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
@@ -195,6 +197,7 @@ pub struct MonsterTables {
     pub describes: Table<MonsterDescribeRow>,
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<MonsterMultiPlayerRow>,
+    pub env_animal_gathers: Table<EnvAnimalGatherRow>,
 }
 
 #[derive(Debug, Default)]
@@ -485,6 +488,7 @@ impl MonsterTables {
             describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
             multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
+            env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
         };
         load.finish(tables)
     }
@@ -496,6 +500,7 @@ impl MonsterTables {
             self.describes.len(),
             self.affixes.len(),
             self.multi_players.len(),
+            self.env_animal_gathers.len(),
         ]
     }
 }

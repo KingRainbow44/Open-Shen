@@ -10,13 +10,14 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables, GadgetInteractRow, GadgetRow,
-    GadgetTables, GatherRow, InteractAction, InteractCond, ItemTables, MonsterRow, MonsterTables,
-    NpcRow, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
+    EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
+    InteractCond, ItemTables, MonsterRow, MonsterTables, NpcRow, NpcTables, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, MonsterId, NpcId,
-    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
+    MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -62,6 +63,11 @@ pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
 /// Holds `MONSTER_WEAPON`.
 pub(crate) const WEAPON_HILI: MonsterId = MonsterId(25010105);
+/// `MONSTER_ENV_ANIMAL` with a gather row giving one `LIZARD_TAIL`.
+pub(crate) const LIZARD: MonsterId = MonsterId(28010201);
+pub(crate) const LIZARD_TAIL: ItemId = ItemId(100083);
+/// `MONSTER_ENV_ANIMAL` without a gather row.
+pub(crate) const ROWLESS_ANIMAL: MonsterId = MonsterId(28010202);
 pub(crate) const NPC: NpcId = NpcId(1);
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
@@ -253,9 +259,38 @@ fn monster_tables() -> MonsterTables {
         equips: vec![MONSTER_WEAPON, GadgetId(0)],
         ..monster(WEAPON_HILI, "MONSTER_ORDINARY", "")
     };
-    let rows = vec![hili, monster(SLIME, "MONSTER_ORDINARY", ""), weapon_hili];
+    let rows = vec![
+        hili,
+        monster(SLIME, "MONSTER_ORDINARY", ""),
+        weapon_hili,
+        monster(LIZARD, "MONSTER_ENV_ANIMAL", ""),
+        monster(ROWLESS_ANIMAL, "MONSTER_ENV_ANIMAL", ""),
+    ];
+    let tail = ItemCount {
+        item: LIZARD_TAIL,
+        count: 1,
+    };
+    let unset = ItemCount {
+        item: ItemId(100084),
+        count: 0,
+    };
+    let lizard = EnvAnimalGatherRow {
+        animal_id: LIZARD.0,
+        entity_type: AnimalEntity::Monster,
+        gather_items: vec![tail, unset],
+    };
+    let same_id_gadget = EnvAnimalGatherRow {
+        animal_id: ROWLESS_ANIMAL.0,
+        entity_type: AnimalEntity::Gadget,
+        gather_items: vec![tail],
+    };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
+        env_animal_gathers: ResourceTable::from_rows(
+            "EnvAnimalGatherExcelConfigData.json",
+            vec![lizard, same_id_gadget],
+        )
+        .unwrap(),
         ..MonsterTables::default()
     }
 }
@@ -349,7 +384,7 @@ fn levels() -> MemberLevels {
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));
     }
-    for monster in [HILI, SLIME, WEAPON_HILI] {
+    for monster in [HILI, SLIME, WEAPON_HILI, LIZARD, ROWLESS_ANIMAL] {
         levels
             .monsters
             .insert(monster, RowLevel::Level(VisionLevel::Normal));

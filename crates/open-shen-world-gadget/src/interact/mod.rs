@@ -20,6 +20,7 @@ pub(crate) use check::{visible as visible_gadget, within_reach};
 use crate::chest::{self, Chest};
 use crate::gadget::{Gadget, Interactable};
 use crate::gather::{self, Gather};
+use crate::monster::{Monster, env_animal};
 use crate::state::set_state;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,12 +45,14 @@ pub enum InteractKind {
     None,
     Gather,
     OpenChest,
+    /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
+    EnvAnimal,
 }
 
 impl InteractKind {
     pub const fn code(self) -> InteractType {
         match self {
-            Self::None => InteractType::NONE,
+            Self::None | Self::EnvAnimal => InteractType::NONE,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
         }
@@ -68,6 +71,7 @@ pub enum ItemLimit {
     None,
     Chest,
     Gather,
+    EnvAnimal,
 }
 
 /// Rolled and bag-checked by the seam before `apply`, granted after it.
@@ -92,11 +96,13 @@ pub enum InteractEffect {
     SetState(u32),
     OpenChest,
     Gather,
+    Capture,
 }
 
 #[derive(Debug)]
 pub struct InteractPlan {
     pub uid: Uid,
+    /// The monster, for an env animal.
     pub gadget: Entity,
     pub gadget_id: GadgetId,
     pub kind: InteractKind,
@@ -136,6 +142,9 @@ pub fn plan(
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
     let gadget =
         visible_gadget(world, player, gadget_entity_id).ok_or(Retcode::ENTITY_NOT_EXIST)?;
+    if world.get::<Monster>(gadget).is_some() {
+        return env_animal::plan(world, player, uid, gadget, op);
+    }
     let held = world
         .get::<Gadget>(gadget)
         .ok_or(Retcode::ENTITY_NOT_EXIST)?;
@@ -246,8 +255,9 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         }
         InteractEffect::OpenChest => chest::open(world, gadget, plan.uid),
         InteractEffect::Gather => gather::gather(world, gadget, plan.uid),
+        InteractEffect::Capture => env_animal::capture(world, gadget),
     }
-    if plan.op == InteractOp::Finish {
+    if plan.op == InteractOp::Finish && plan.kind != InteractKind::EnvAnimal {
         let interacted = GadgetInteracted {
             uid: plan.uid,
             gadget_id: plan.gadget_id,

@@ -1,6 +1,7 @@
 //! The monster entity: `spawn_monster`, its weapons, the group builder and `SceneMonsterInfo`.
 
 pub mod death;
+pub(crate) mod env_animal;
 
 use std::collections::BTreeSet;
 

@@ -765,7 +765,8 @@ stays in `GroupMembers`; a region never lives. `Kill` (053's `KillGroupEntity` g
 a member `alive` accepts; any other leaves with the builder's vision and no death, so no die
 event and no dead or one-off record, as official lambda 6 gives a `LIFE_NONE` gadget only
 `VISION_DIE`. Official `Group::delEntity` also adds an init-suite monster or gadget to
-`deleted_entity_record_map_` on any removal; no such record is kept here yet.
+`deleted_entity_record_map_` on any removal; here only 049's `env_animal::capture` records its
+member, in `GroupRecords::dead`, and every other removal keeps no record yet.
 
 ### Deaths and records (`records.rs`)
 
@@ -1441,3 +1442,5 @@ None.
 - [11-18-2026] (21:16:55) Startup fix review: the parallel group load, mesh build and
   script compile spawn with `thread::Builder` and run the first worker on the calling thread, so
   a refused spawn logs a warning and the work runs on fewer threads instead of panicking.
+- [11-18-2026] (22:03:19) 049's `env_animal::capture` writes `GroupRecords::dead` for a caught
+  env animal, the one removal that stands in for official `Group::delEntity`'s record.

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, CountRange, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash,
-    QualityType, ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
+    AnimalEntity, Area, CountRange, Lang, NameKind, NameMatch, OpenStateCondType, PackDir,
+    PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -226,6 +226,11 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         ["MonsterAffix_Fixture"]
     );
     assert_eq!(monster.multi_players.len(), 1);
+    let lizard = monster
+        .env_animal_gathers
+        .get((AnimalEntity::Monster, 28010201))
+        .unwrap();
+    assert_eq!(lizard.gather_items[0].item, ItemId(100083));
     assert!(resources.npc().npcs.contains(NpcId(1)));
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
@@ -853,6 +858,18 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         ["MonsterAffix_Bash"]
     );
     assert_eq!(monster.multi_players.len(), 5);
+    assert_eq!(monster.env_animal_gathers.len(), 64);
+    let lizard = monster
+        .env_animal_gathers
+        .get((AnimalEntity::Monster, 28010201))
+        .unwrap();
+    let tail = ItemCount {
+        item: ItemId(100083),
+        count: 1,
+    };
+    assert_eq!(lizard.gather_items, [tail]);
+    let butterfly = (AnimalEntity::Gadget, 70590006);
+    assert!(monster.env_animal_gathers.contains(butterfly));
     assert_eq!(resources.npc().npcs.len(), 15494);
     let world_levels = &resources.scene().world_levels;
     assert_eq!(world_levels.len(), 9);

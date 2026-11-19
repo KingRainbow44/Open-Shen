@@ -70,7 +70,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     Ok(())
 }
 
-/// Official `GatherComp` checks strictly; chests take the loose world pickup check (human).
+/// Official `GatherComp` and env animals check strictly; chests take the loose check (human).
 fn check_reward(
     world: &mut World,
     player: Entity,
@@ -78,19 +78,20 @@ fn check_reward(
     items: &[ItemCount],
     reason: ActionReason,
 ) -> Result<(), Retcode> {
-    if kind == InteractKind::Gather {
+    if matches!(kind, InteractKind::Gather | InteractKind::EnvAnimal) {
         check_grant(world, player, items, reason)
     } else {
         check_loose(world, player, items, reason)
     }
 }
 
-/// Official `ChestComp` and `GatherComp` grant under these, not the cost's `GADGET_INTERACT`.
+/// Official reward reasons (`ChestComp`, `GatherComp`, `MonsterEnvAnimalComp`), not the cost's.
 const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     match kind {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
         InteractKind::Gather => ActionReasonType::GATHER,
         InteractKind::None => ActionReasonType::GADGET_INTERACT,
+        InteractKind::EnvAnimal => ActionReasonType::MONSTER_ENV_ANIMAL,
     }
 }
 
@@ -278,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn gathering_past_a_stack_limit_refuses_where_a_chest_takes_it() {
+    fn gathering_or_catching_past_a_stack_limit_refuses_where_a_chest_takes_it() {
         let items = [ItemCount {
             item: ONE_PER_STACK,
             count: 2,
@@ -286,6 +287,7 @@ mod tests {
         let (mut world, player) = world_at(1);
         for (kind, checked) in [
             (InteractKind::Gather, Err(Retcode::ITEM_EXCEED_LIMIT)),
+            (InteractKind::EnvAnimal, Err(Retcode::ITEM_EXCEED_LIMIT)),
             (InteractKind::OpenChest, Ok(())),
             (InteractKind::None, Ok(())),
         ] {
@@ -299,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn chests_and_gathering_grant_under_the_official_reasons() {
+    fn chests_gathering_and_env_animals_grant_under_the_official_reasons() {
         assert_eq!(
             reward_reason(InteractKind::OpenChest),
             ActionReasonType::OPEN_CHEST
@@ -311,6 +313,10 @@ mod tests {
         assert_eq!(
             reward_reason(InteractKind::None),
             ActionReasonType::GADGET_INTERACT
+        );
+        assert_eq!(
+            reward_reason(InteractKind::EnvAnimal),
+            ActionReasonType::MONSTER_ENV_ANIMAL
         );
     }
 

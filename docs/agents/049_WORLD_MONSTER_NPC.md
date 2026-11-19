@@ -300,21 +300,37 @@ every change of whole percent (agent; scripts compare `evt.param3` in some group
 ### Environment animals and capture (`env_animal.rs`)
 
 ```rust
-#[derive(Component, Clone, Debug)]
-pub struct EnvAnimal { pub capture: Option<CaptureRow>, pub escape_radius: f32,
-                       pub alive_until_ms: Option<u64> }
+pub(crate) fn plan(world: &World, player: Entity, uid: Uid, monster: Entity, op: InteractOp)
+    -> Result<InteractPlan, Retcode>;
+pub(crate) fn capture(world: &mut World, monster: Entity);
 ```
 
-- Env animal monsters (excel type `MONSTER_ENV_ANIMAL`, 60 rows: crabs, frogs, lizards) spawned by
-  groups get `EnvAnimal`. Capture is a `GadgetInteractReq` on the monster (kind `EnvAnimal`,
-  interact type 13): check visible and in range; plan rewards the `CaptureExcelConfigData` drop
-  or item for the monster (7.2: 151 rows; two of its fields are still obfuscated, so the item
-  versus drop choice needs 018's name map: blocked on data for those rows); apply raises
-  `ANY_MONSTER_CAPTURE { param1: config_id }` then removes the monster with
-  `VISION_REMOVE` and raises `ANY_MONSTER_CAPTURE_AND_DISAPPEAR`; emits `MonsterCaptured`.
-- Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) use 048's interaction with
-  `EnvAnimalGatherExcelConfigData` (64 rows: `gatherItemList`, `escapeRadius`, `aliveTime`,
-  `excludeWeathers`).
+- Official 3.4 `MonsterEnvAnimalComp`, which only monsters of excel type `MONSTER_ENV_ANIMAL`
+  carry (60 7.2 rows: crabs, frogs, lizards, wisps, fish). Catching one is a `GadgetInteractReq`
+  on the monster: 048's `interact::plan` hands a visible monster to `env_animal::plan`, which
+  checks the reject distance (official checks it for every entity but pickups), then answers
+  `FAIL` for any other monster (official `Monster::interact` with no component that accepts, -1).
+  A `Start` op on an env animal plans nothing (its `interactCheck` is 0, with no alert or escape
+  condition).
+- Finish: the `EnvAnimalGatherExcelConfigData` row by (`animalId`, `Monster`), else `FAIL`; the
+  reward is its `gatherItemList` without zero counts, `ItemLimit::EnvAnimal`, kind
+  `InteractKind::EnvAnimal`, which answers interact type 0 (official monsters keep
+  `Entity::getInteractType`). The seam checks it strictly with `check_grant` (official
+  `checkAddItemBatch`) under `MONSTER_ENV_ANIMAL` and grants it.
+- Apply (`capture`): out of its group's members with `DeathKind::Removed` and into
+  `GroupRecords::dead`, with no group event and no one-off record (official `leaveScene` ends in
+  `Group::delEntity`, whose `addDeletedEntityRecord` keeps an init-suite member out of later
+  loads; unlike official `isInitConfigId`, the record covers any script member, same as the kill
+  path), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
+  group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
+- Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
+  yet), `LifeStateChangeNotify` (042), and `checkAndDisappearOnTime` (despawn once every player is
+  far away).
+- Not built: catching gadget env animals (crystalflies, butterflies, fireflies: gadget type
+  `EnvAnimal`, the `AnimalEntity::Gadget` rows of `EnvAnimalGatherExcelConfigData`), official
+  `GadgetEnvAnimalComp`, which also leaves with `VISION_PICKUP`. A `GadgetInteractReq` on one still
+  answers `GADGET_INTERACT_COND_NOT_MEET`. Its `escapeRadius`, `aliveTime` and `excludeWeathers`
+  wait with it.
 - Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
   `EnvAnimalWeightExcelConfigData`, 15 rows by `envType`): the spawn points are not in any local
   data set, so this is blocked on data; M4 at the earliest.
@@ -388,7 +404,7 @@ Published (mechanism 1), types in this crate:
   `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
   This is the kill event 059 calls `KillMonster`; there is no event of that name.
 - `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
-- `MonsterCaptured { uid, monster_id }`: watcher, quest.
+- `MonsterCaptured { uid, monster_id }`: watcher, quest. Not built: no consumer exists yet.
 - `BossKilledByHate { monster_id, group_id, uids: Vec<Uid> }`: every monster death except a
   `Disappear` kill, `uids` the engaged players (official `MonsterBeKilledByHateListEvent`, M3+);
   032 routes it to the codex kill credit (067), the watcher (061) and boss reward qualification.
@@ -455,7 +471,12 @@ Unit tests:
 - `world_spawns.rs`: `a_block_without_a_script_loads_its_overlay_spawns_when_enabled`,
   `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
 - `hp_drop.rs`: `each_hp_threshold_drops_once`.
-- `env_animal.rs`: `capturing_removes_the_animal_and_raises_both_capture_events`.
+- `env_animal.rs`: `catching_an_env_animal_plans_its_gather_items`,
+  `catching_an_env_animal_removes_it_with_a_pickup_and_records_no_kill`,
+  `a_caught_env_animal_stays_gone_through_a_reload_until_a_refresh`,
+  `a_monster_that_is_not_an_env_animal_refuses_with_fail`,
+  `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
+  `an_env_animal_beyond_the_reject_distance_answers_distance_long`.
 - `equip_parts.rs`: `an_unknown_equip_part_does_nothing`.
 - `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
 
@@ -482,7 +503,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   - [ ] **In-game:** find an elite with affixes (shielded mage or an abyss herald); its shield and
     affix effects show.
 - `monster/env_animal.rs`:
+  - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
+    is still gone.
 - `npc/scope.rs`:
   - [ ] **In-game:** start a quest whose step places an NPC in the world; the NPC appears only for
     the player who has the quest, also when a co-op partner stands beside them.
@@ -531,7 +555,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
   switch on; tests first.
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
-- [ ] `hp_drop.rs` (M3), `env_animal.rs` (M4).
+- [ ] `hp_drop.rs` (M3).
+- [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
@@ -561,3 +586,15 @@ None.
   decision.
 - [11-18-2026] (19:54:43) Review fix: 046's Tasks list ticks the `MonsterRow.vision_level` and
   script `vision_level` fill items, both built, and drops its stale merge waits.
+- [11-18-2026] (21:40:00) In-game fix (human, 7.2 client): catching a lizard answered "This entity
+  has timed out and disappeared" (`ENTITY_NOT_EXIST`). Built `monster/env_animal.rs` from
+  official 3.4 `MonsterEnvAnimalComp`, which replaces the capture design: items from 017's
+  `EnvAnimalGatherRow` (not `CaptureExcelConfigData`), the strict check under
+  `MONSTER_ENV_ANIMAL`, no capture conditions, `VISION_PICKUP` (not `VISION_REMOVE`), no group
+  event and no dead record, so the animal is back when its group loads again. Any other monster
+  answers `FAIL`, official's -1. `MonsterCaptured` and official's player events are not built.
+- [11-18-2026] (22:30:00) Review fix: a caught env animal goes into `GroupRecords::dead` (official
+  `Group::delEntity` records it), so it stays gone through reloads until its group refreshes;
+  catching gadget env animals is listed as not built; the test list matches the file.
+- [11-18-2026] (22:03:19) Plan fix: the caught env animal's dead record covers any script member,
+  not only init-suite ones as official; plan 046 now names `capture` as its one recording removal.

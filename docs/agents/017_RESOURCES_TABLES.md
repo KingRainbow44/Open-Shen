@@ -536,6 +536,12 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056).
 - `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
   `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057).
+- `EnvAnimalGatherRow` (`EnvAnimalGatherExcelConfigData`, 64 7.2 rows) in `excel/monster.rs`,
+  `MonsterTables::env_animal_gathers`, keyed by (`entity_type`, `animal_id`) as official
+  `findEnvAnimalGatherConfig` keys it: `animal_id`, `entity_type` (`entityType`, an
+  `AnimalEntity` enum `Monster`, `Gadget` or `Unknown`) and `gather_items` (`gatherItemList`,
+  padding dropped). `escapeRadius`, `aliveTime` and `excludeWeathers` wait for the gadget env
+  animals (049).
 - `VisionRows` (`Server/VisionLevel.json`, 018's overlay, key `level`, in `server/vision.rs`),
   `SceneTables::vision`: rows `{ level, gridWidth, range }` read as `VisionRow { level,
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
@@ -999,3 +1005,6 @@ In-game checks:
   now names `a_level_one_id_twice_in_one_file_fails_its_read`.
 - [11-18-2026] (21:04:33) `GatherRow.point_location` (`pointLocation`, `POINT_AIR` on 329 of the
   763 7.2 rows, empty otherwise) for 048's in-air born type.
+- [11-18-2026] (21:40:00) `EnvAnimalGatherRow` and `MonsterTables::env_animal_gathers` (049),
+  keyed by (`AnimalEntity`, `animal_id`), with a parse test, a fixture row and the 7.2 counts in
+  the ignored real pack test (64 rows; lizard 28010201 gives one 100083).
