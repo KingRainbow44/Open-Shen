@@ -333,7 +333,8 @@ mod tests {
     use open_shen_types::{PointId, Uid, UnixMillis};
 
     use super::*;
-    use crate::testing;
+    use crate::team::current_avatar;
+    use crate::testing::{self, Harness};
 
     fn waypoint() -> TransferDest {
         TransferDest::Point {
@@ -586,6 +587,36 @@ mod tests {
                 .iter()
                 .all(|(_, notify)| !notify.is_first_login_enter_scene)
         );
+    }
+
+    /// Walks to `valid` and a step past it, then logs in again up to init finish.
+    fn relogged_after_walking(harness: &mut Harness, owner: Entity, valid: Vec3) -> Destination {
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let then = valid + Vec3::new(1.0, 0.0, 0.0);
+        harness.walk_past_last_valid(harness.owner, avatar, valid, then);
+        let relogin = LoginEnter {
+            kind: LoginEnterKind::Relogin,
+        };
+        begin_login_enter(&mut harness.world, owner, relogin).unwrap();
+        let dest = harness.world.get::<Entering>(owner).unwrap().dest;
+        harness.ready_and_init(harness.owner);
+        dest
+    }
+
+    #[test]
+    fn each_relogin_while_still_in_the_scene_resumes_at_the_live_last_valid_position() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let first = Vec3::new(11.0, 2.0, 3.0);
+        let dest = relogged_after_walking(&mut harness, owner, first);
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(3), first));
+        let location = harness.world.get::<PlayerLocation>(owner).unwrap();
+        assert_eq!(location.pos, first);
+
+        harness.done_and_post(harness.owner);
+        let second = Vec3::new(21.0, 2.0, 3.0);
+        let dest = relogged_after_walking(&mut harness, owner, second);
+        assert_eq!(dest.pos, second);
     }
 
     #[test]

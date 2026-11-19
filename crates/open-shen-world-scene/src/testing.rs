@@ -16,8 +16,8 @@ use open_shen_resources::{
     WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 
 use crate::aoi::{Visibility, VisionLevel, activate_view, seed_table};
@@ -28,8 +28,8 @@ use crate::enter::handlers::{
 };
 use crate::enter::membership::reserve_weapon_ids;
 use crate::enter::{
-    Arrival, LoginEnter, LoginEnterKind, TransferDest, TransferReason, TransferStart,
-    begin_arrival, begin_login_enter, begin_transfer,
+    Arrival, LoginEnter, LoginEnterKind, Resolved, TransferDest, TransferReason, TransferStart,
+    begin_arrival, begin_login_enter, begin_transfer, resolve,
 };
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
@@ -290,6 +290,10 @@ pub(crate) struct Restored {
 impl Restored {
     pub fn get<C: Component>(&self) -> Option<&C> {
         self.world.get::<C>(self.player)
+    }
+
+    pub fn resolve(&self, dest: &TransferDest) -> Result<Resolved, Retcode> {
+        resolve(&self.world, self.player, dest)
     }
 }
 
@@ -572,6 +576,17 @@ impl Harness {
             ..CombatInvocationsNotify::default()
         };
         self.invoke(uid, msg);
+    }
+
+    /// Leaves the last valid position at `valid` and the avatar at `then`, too soon after to follow.
+    pub fn walk_past_last_valid(&mut self, uid: Uid, avatar: Entity, valid: Vec3, then: Vec3) {
+        self.walk(uid, avatar, valid, MotionState::RUN);
+        let now = self.world.resource::<WallClock>().now().0;
+        self.world
+            .resource_mut::<WallClock>()
+            .set(UnixMillis(now + 1001));
+        self.walk(uid, avatar, valid, MotionState::RUN);
+        self.walk(uid, avatar, then, MotionState::RUN);
     }
 
     /// Takes the messages of kind `M` pushed so far; other kinds wait for their own call.

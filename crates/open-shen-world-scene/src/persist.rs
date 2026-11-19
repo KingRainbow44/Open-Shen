@@ -190,6 +190,8 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
+    use crate::enter::{Resolved, TransferDest};
+    use crate::team::current_avatar;
     use crate::testing;
 
     fn location(base: f32) -> SceneLocation {
@@ -289,6 +291,23 @@ mod tests {
         let restored = harness.restore(Uid(1), &envelope);
         let saved = &restored.get::<OwnedWorld>().unwrap().scenes[&SceneId(3)];
         assert_eq!(saved.owner_location.unwrap().pos, to);
+    }
+
+    #[test]
+    fn a_walked_owner_saved_and_restored_resumes_at_its_last_valid_position() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let valid = Vec3::new(11.0, 2.0, 3.0);
+        let then = Vec3::new(12.0, 2.0, 3.0);
+        harness.walk_past_last_valid(harness.owner, avatar, valid, then);
+
+        let envelope = harness.save(owner);
+        let restored = harness.restore(harness.owner, &envelope);
+        let Ok(Resolved::Here(dest)) = restored.resolve(&TransferDest::Resume) else {
+            panic!("resume did not resolve here");
+        };
+        assert_eq!((dest.scene_id, dest.pos), (SceneId(3), valid));
     }
 
     #[test]
