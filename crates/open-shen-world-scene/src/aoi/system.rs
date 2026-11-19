@@ -9,7 +9,7 @@ use open_shen_types::{EntityId, PeerId, Uid, Vec3};
 use tracing::{debug, trace, warn};
 
 use crate::aoi::anchor::set_anchor;
-use crate::aoi::batch::{push_appear, push_disappear};
+use crate::aoi::batch::{ViewHooks, push_appear, push_disappear};
 use crate::aoi::sight::{Eye, SceneSight};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
@@ -233,10 +233,18 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
     sync_view(world, player, uid);
 }
 
-/// Drops the view without notifies: the client unloads the old scene on its own.
+/// Drops the view without notifies (the client unloads the old scene), then runs the exit hooks.
 pub fn reset_view(world: &mut World, player: Entity) {
-    if let Some(mut view) = world.get_mut::<PlayerView>(player) {
-        *view = PlayerView::default();
+    let Some(mut view) = world.get_mut::<PlayerView>(player) else {
+        return;
+    };
+    let gone: Vec<Entity> = std::mem::take(&mut *view).visible.into_keys().collect();
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let hooks = world.resource::<ViewHooks>().exited.clone();
+    for hook in hooks {
+        hook(world, uid, &gone);
     }
 }
 
@@ -709,6 +717,33 @@ mod tests {
             harness.world.resource::<Exited>().0,
             [(harness.owner, vec![monster])]
         );
+    }
+
+    #[test]
+    fn a_view_reset_runs_the_exit_hooks_without_a_disappear() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.world.init_resource::<Exited>();
+        harness
+            .world
+            .resource_mut::<ViewHooks>()
+            .exited
+            .push(record_exit);
+        let avatar = harness.field_avatar(harness.owner, scene, at(0.0, 0.0));
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, at(0.0, 0.0));
+        drain(&mut harness);
+
+        let owner = harness.player(harness.owner);
+        reset_view(&mut harness.world, owner);
+
+        let exited = &harness.world.resource::<Exited>().0;
+        assert_eq!(exited.len(), 1);
+        assert_eq!(exited[0].0, harness.owner);
+        assert_eq!(
+            BTreeSet::from_iter(exited[0].1.clone()),
+            [avatar, monster].into()
+        );
+        assert!(disappeared(&mut harness, testing::OWNER).is_empty());
     }
 
     #[test]

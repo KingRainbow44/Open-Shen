@@ -1537,4 +1537,15 @@ function action_tagged(context, evt) return 0 end
         assert!(world.running(100));
         assert!(!world.running(101));
     }
+
+    #[test]
+    fn a_view_reset_fails_the_challenges_of_the_last_viewer() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        let player = world.harness.player(OWNER);
+        open_shen_world_scene::aoi::reset_view(&mut world.harness.world, player);
+        world.harness.settle();
+        assert_eq!(world.harness.log(), ["7 lost 1 2"]);
+        assert!(!world.running(1));
+    }
 }
