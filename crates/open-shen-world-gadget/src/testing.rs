@@ -211,6 +211,7 @@ fn gadget_row(id: GadgetId, gadget_type: &str, vision_level: &str) -> GadgetRow 
         id,
         gadget_type: gadget_type.to_owned(),
         vision_level: vision_level.to_owned(),
+        json_name: String::new(),
     }
 }
 
@@ -304,6 +305,7 @@ fn gadget_tables() -> GadgetTables {
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
         interacts: ResourceTable::from_rows("GadgetInteractExcelConfigData.json", interacts)
             .unwrap(),
+        ..GadgetTables::default()
     }
 }
 

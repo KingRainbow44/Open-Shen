@@ -30,6 +30,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   config id), 7.2's `onBeingHealed`, key order for types and fields 3.4 lacks.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config.
+- `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
+  attack, defense, lock HP, invincible, creator property) of each `BinOutput/Gadget` config by
+  name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
   names (`monterEliteAbilityName` as spelt).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
@@ -56,8 +59,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
-- `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
-  `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
+- `excel/gadget.rs`: `GadgetRow` (type name, vision level, config name), `GatherRow` keyed by
+  `pointType` (point location), `GadgetInteractRow` with `InteractAction` and `InteractCond`,
+  padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and `GadgetCurveRow`
+  by level with `GadgetCurveInfo`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped),

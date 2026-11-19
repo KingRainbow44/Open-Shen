@@ -6,6 +6,7 @@ use open_shen_types::{
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
+use crate::binout::gadget::GadgetConfigs;
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
@@ -17,7 +18,9 @@ use crate::excel::avatar::{
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
 use crate::excel::dungeon::DungeonChallengeRow;
-use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
+use crate::excel::gadget::{
+    GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
+};
 use crate::excel::item::{
     ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
     ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
@@ -119,6 +122,8 @@ const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
+const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
+const GADGET_CURVE_EXCEL: &str = "ExcelBinOutput/GadgetCurveExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
@@ -222,6 +227,11 @@ pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
     pub interacts: Table<GadgetInteractRow>,
+    pub props: Table<GadgetPropRow>,
+    /// Keyed by level.
+    pub curves: Table<GadgetCurveRow>,
+    /// Empty when the pack has no `BinOutput/Gadget`.
+    pub configs: GadgetConfigs,
 }
 
 #[derive(Debug, Default)]
@@ -579,16 +589,30 @@ impl DropTables {
 impl GadgetTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
+        let configs = GadgetConfigs::load(pack).unwrap_or_else(|mut errors| {
+            load.errors.append(&mut errors);
+            GadgetConfigs::default()
+        });
         let tables = Self {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
             interacts: load.read_table(GADGET_INTERACT_EXCEL),
+            props: load.read_table(GADGET_PROP_EXCEL),
+            curves: load.read_table(GADGET_CURVE_EXCEL),
+            configs,
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.gadgets.len(), self.gathers.len(), self.interacts.len()]
+        vec![
+            self.gadgets.len(),
+            self.gathers.len(),
+            self.interacts.len(),
+            self.props.len(),
+            self.curves.len(),
+            self.configs.len(),
+        ]
     }
 }
 

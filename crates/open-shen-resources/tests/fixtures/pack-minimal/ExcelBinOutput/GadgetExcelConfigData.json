@@ -1,4 +1,5 @@
 [
-  { "id": 70210101, "type": "Chest", "visionLevel": "VISION_LEVEL_LITTLE_REMOTE" },
-  { "id": 70520001, "type": "GatherObject" }
+  { "id": 70210101, "type": "Chest", "visionLevel": "VISION_LEVEL_LITTLE_REMOTE", "jsonName": "Fixture_Chest" },
+  { "id": 70220001, "type": "Gadget", "jsonName": "Fixture_Leaves" },
+  { "id": 70520001, "type": "GatherObject", "jsonName": "Fixture_Ore" }
 ]

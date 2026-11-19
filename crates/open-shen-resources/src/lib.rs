@@ -33,6 +33,7 @@ pub use binout::ability::{
     LocalId, key_hash,
 };
 pub use binout::entity::{ConfigEntity, EntityAbility};
+pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs};
 pub use binout::global_combat::DefaultAbilities;
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
@@ -47,7 +48,10 @@ pub use excel::avatar::{
     PropGrowCurve, ProudSkillRow, QualityType,
 };
 pub use excel::dungeon::DungeonChallengeRow;
-pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
+pub use excel::gadget::{
+    GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
+    InteractAction, InteractCond,
+};
 pub use excel::item::{
     ConstValueRow, ConstValues, EquipAffixRow, FurnitureRow, ItemUse, ItemUseOp, MaterialRow,
     MaterialType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow,

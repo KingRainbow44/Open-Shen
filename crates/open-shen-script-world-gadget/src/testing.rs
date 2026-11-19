@@ -116,6 +116,7 @@ fn pack() -> ResourcePack {
         id,
         gadget_type: gadget_type.to_owned(),
         vision_level: String::new(),
+        json_name: String::new(),
     };
     let gadgets = vec![
         row(PLAIN, "Gadget"),

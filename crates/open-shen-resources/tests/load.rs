@@ -212,7 +212,23 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_weapon_rows(resources);
     assert_fixture_monster_rows(resources);
     assert_fixture_item_and_drop_rows(resources);
+    assert_fixture_gadget_rows(resources);
     assert_fixture_quest_rows(resources);
+}
+
+fn assert_fixture_gadget_rows(resources: &ResourcePack) {
+    let gadget = resources.gadget();
+    let leaves = gadget.gadgets.get(GadgetId(70220001)).unwrap();
+    assert_eq!(leaves.json_name, "Fixture_Leaves");
+    let prop = gadget.props.get(GadgetId(70220001)).unwrap();
+    assert_eq!((prop.hp, prop.attack, prop.defense), (100.0, 0.0, 500.0));
+    assert_eq!(gadget.curves.len(), 2);
+    let hp = gadget.curves.get(2).unwrap().info("GROW_CURVE_HP").unwrap();
+    assert_eq!((hp.arith.as_str(), hp.value), ("ARITH_MULTI", 3.0));
+    assert_eq!(gadget.configs.len(), 2);
+    let chest = gadget.configs.property("Fixture_Chest").unwrap();
+    assert!(chest.is_lock_hp && chest.hp == 99999.0);
+    assert!(gadget.configs.property("Fixture_Plain").is_none());
 }
 
 fn assert_fixture_quest_rows(resources: &ResourcePack) {
@@ -636,6 +652,19 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
     assert!(resources.drops().drops.is_empty());
     assert!(resources.drops().chest_drops.is_empty());
     assert!(resources.drops().chest_drop_fixes.is_empty());
+}
+
+#[test]
+fn a_pack_without_gadget_configs_loads_them_empty() {
+    let pack = TempPack::new(
+        "no-gadget-configs",
+        &[("BinOutput/Gadget/ConfigGadget_Fixture.json", None)],
+    );
+
+    let resources = pack.load_areas(&[Area::Gadget]).unwrap();
+
+    assert!(resources.gadget().configs.is_empty());
+    assert_eq!(resources.gadget().props.len(), 1);
 }
 
 #[test]
@@ -1226,6 +1255,24 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         gadget.interacts.get(1).unwrap().action_list[0].param,
         [201, 0]
     );
+    assert_eq!(gadget.props.len(), 327);
+    let leaves = gadget.props.get(GadgetId(70220001)).unwrap();
+    assert_eq!(
+        (leaves.hp, leaves.hp_curve.as_str()),
+        (1358.4, "GROW_CURVE_HP")
+    );
+    assert_eq!(gadget.curves.len(), 200);
+    let level_1 = gadget.curves.get(1).unwrap().info("GROW_CURVE_HP").unwrap();
+    assert_eq!(
+        (level_1.arith.as_str(), level_1.value),
+        ("ARITH_MULTI", 5.367859)
+    );
+    assert_eq!(gadget.configs.len(), 12396);
+    let ore = gadget.gadgets.get(GadgetId(70520001)).unwrap();
+    assert_eq!(ore.json_name, "SceneObj_Gather_Default_Ore");
+    let ore = gadget.configs.property(&ore.json_name).unwrap();
+    assert_eq!(ore.hp, 99999.0);
+    assert!(!ore.is_lock_hp && !ore.use_creator_property);
 }
 
 #[test]
