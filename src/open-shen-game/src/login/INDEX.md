@@ -57,6 +57,9 @@ node bookkeeping, kicks, ping and the client language.
   status publishes, re-announce on a node restart, the save event consumer.
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
-- `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`.
+- `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource and the
+  total tick time check (`TickPivot`, `open_shen_game_ping_check_failures_total`).
   - [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
     display keeps updating.
+  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
+    minutes; the session stays open and the log shows no `total_tick_time` failure.

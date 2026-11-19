@@ -25,7 +25,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
-  `RuntimeEnv::audits`).
+  `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
   `check_loose` for a chest or `check_grant` for a gather point, under `OPEN_CHEST` or `GATHER`;

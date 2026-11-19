@@ -4,11 +4,19 @@ use open_shen_data::{BlobError, BlobKind, SealedBlob};
 use open_shen_ecs::prelude::{SaveEnvelope, SchemaVersion, StoredBlob};
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_types::Uid;
-use tracing::warn;
+use tracing::{error, warn};
 
 use crate::proto::{PartData, PlayerData};
 
 pub const PLAYER_FORMAT: u32 = 1;
+
+/// Turns one envelope format into the next; moves data between parts, which part steps can't.
+type FormatStep = fn(&mut SaveEnvelope) -> Result<(), String>;
+
+/// Entry `n` upgrades format `n + 1`, so a `PLAYER_FORMAT` bump appends exactly one.
+const FORMAT_STEPS: &[FormatStep] = &[];
+
+const _: () = assert!(FORMAT_STEPS.len() + 1 == PLAYER_FORMAT as usize);
 
 #[derive(Debug, thiserror::Error)]
 pub enum EnvelopeError {
@@ -18,6 +26,8 @@ pub enum EnvelopeError {
     Decode(#[from] DecodeError),
     #[error("envelope format {stored} is newer than {current}")]
     NewerFormat { stored: u32, current: u32 },
+    #[error("envelope format {from} to next: {message}")]
+    FormatStep { from: u32, message: String },
     #[error("part version {0} does not fit u16")]
     BadVersion(u32),
 }
@@ -44,12 +54,21 @@ pub fn encode_player(envelope: &SaveEnvelope) -> Vec<u8> {
 
 /// `uid` is only error context; the envelope itself names no player.
 pub fn decode_player(uid: Uid, bytes: &[u8]) -> Result<SaveEnvelope, EnvelopeError> {
+    decode_with(uid, bytes, FORMAT_STEPS, PLAYER_FORMAT)
+}
+
+fn decode_with(
+    uid: Uid,
+    bytes: &[u8],
+    steps: &[FormatStep],
+    current: u32,
+) -> Result<SaveEnvelope, EnvelopeError> {
     let data = PlayerData::decode(bytes)?;
-    if data.format > PLAYER_FORMAT {
+    if data.format > current {
         warn!("save of {} has envelope format {}", uid.0, data.format);
         return Err(EnvelopeError::NewerFormat {
             stored: data.format,
-            current: PLAYER_FORMAT,
+            current,
         });
     }
     let mut envelope = SaveEnvelope::default();
@@ -62,7 +81,29 @@ pub fn decode_player(uid: Uid, bytes: &[u8]) -> Result<SaveEnvelope, EnvelopeErr
         };
         envelope.components.insert(part.tag, blob);
     }
+    run_steps(uid, &mut envelope, data.format, steps, current)?;
     Ok(envelope)
+}
+
+/// Format 0 is an envelope written without the field, read as the first format.
+fn run_steps(
+    uid: Uid,
+    envelope: &mut SaveEnvelope,
+    stored: u32,
+    steps: &[FormatStep],
+    current: u32,
+) -> Result<(), EnvelopeError> {
+    for from in stored.max(1)..current {
+        let step = steps[from as usize - 1];
+        if let Err(message) = step(envelope) {
+            error!(
+                "save of {} failed envelope format step {from}: {message}",
+                uid.0
+            );
+            return Err(EnvelopeError::FormatStep { from, message });
+        }
+    }
+    Ok(())
 }
 
 pub fn seal_player(envelope: &SaveEnvelope) -> Result<SealedBlob, EnvelopeError> {
@@ -153,6 +194,82 @@ mod tests {
                 stored: 2,
                 current: 1
             }
+        ));
+    }
+
+    #[test]
+    fn an_unknown_part_survives_an_encode_and_decode_unchanged() {
+        let stored = PlayerData {
+            format: PLAYER_FORMAT,
+            parts: vec![PartData {
+                tag: "feature-not-built/part".to_owned(),
+                version: 7,
+                bytes: vec![0x0a, 0x03, 1, 2, 3],
+                ..PartData::default()
+            }],
+            ..PlayerData::default()
+        }
+        .encode_to_vec();
+        let decoded = decode_player(UID, &stored).unwrap();
+        assert_eq!(encode_player(&decoded), stored);
+    }
+
+    fn move_basic_to_profile(envelope: &mut SaveEnvelope) -> Result<(), String> {
+        let basic = envelope
+            .components
+            .remove("player-core/basic")
+            .ok_or("no basic part")?;
+        envelope
+            .components
+            .insert("player-core/profile".to_owned(), basic);
+        Ok(())
+    }
+
+    fn mark_second_format(envelope: &mut SaveEnvelope) -> Result<(), String> {
+        envelope
+            .components
+            .insert("game/format-two".to_owned(), part(1, b""));
+        Ok(())
+    }
+
+    fn refuse(_: &mut SaveEnvelope) -> Result<(), String> {
+        Err("cannot upgrade".to_owned())
+    }
+
+    fn stored_at(format: u32, envelope: &SaveEnvelope) -> Vec<u8> {
+        let mut data = PlayerData::decode(encode_player(envelope).as_slice()).unwrap();
+        data.format = format;
+        data.encode_to_vec()
+    }
+
+    #[test]
+    fn envelope_format_steps_run_before_the_snapshot_is_returned() {
+        let steps: &[FormatStep] = &[move_basic_to_profile, mark_second_format];
+        let stored = stored_at(1, &envelope(&[("player-core/basic", 1, b"profile")]));
+        let decoded = decode_with(UID, &stored, steps, 3).unwrap();
+        let expected = envelope(&[
+            ("game/format-two", 1, b""),
+            ("player-core/profile", 1, b"profile"),
+        ]);
+        assert_eq!(decoded, expected);
+    }
+
+    #[test]
+    fn only_the_steps_from_the_stored_format_up_run() {
+        let steps: &[FormatStep] = &[refuse, mark_second_format];
+        let stored = stored_at(2, &envelope(&[]));
+        let decoded = decode_with(UID, &stored, steps, 3).unwrap();
+        assert_eq!(decoded, envelope(&[("game/format-two", 1, b"")]));
+    }
+
+    #[test]
+    fn a_failing_format_step_is_refused_with_format_step() {
+        let steps: &[FormatStep] = &[mark_second_format, refuse];
+        let stored = stored_at(1, &envelope(&[]));
+        let error = decode_with(UID, &stored, steps, 3).unwrap_err();
+        assert!(matches!(
+            error,
+            EnvelopeError::FormatStep { from: 2, ref message } if message == "cannot upgrade"
         ));
     }
 

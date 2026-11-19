@@ -25,6 +25,7 @@ use tracing::warn;
 use crate::config::{
     AuditSection, DailySection, GameSections, GroupsSection, VisionLevelName, WorldSection,
 };
+use crate::login::ping::PingChecks;
 use crate::seam::audit::AuditCallout;
 
 /// `Default` is what the plugins' own `init_world` would fill in; tests build worlds with it.
@@ -44,6 +45,7 @@ pub struct WorldPreset {
     scripts: Option<GroupScripts>,
     region: RegionId,
     legendary_keys: LegendaryKeyLimit,
+    ping_checks: PingChecks,
 }
 
 /// The shared script cache and every scene's groups, built once at pack load.
@@ -89,6 +91,9 @@ impl WorldPreset {
             scripts: None,
             region: RegionId(game.region_id),
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
+            ping_checks: PingChecks {
+                enabled: game.login_save.ping_checks,
+            },
         }
     }
 
@@ -111,6 +116,7 @@ impl WorldPreset {
         }
         world.insert_resource(self.region);
         world.insert_resource(self.legendary_keys);
+        world.insert_resource(self.ping_checks);
     }
 }
 

@@ -1063,12 +1063,18 @@ Unit tests:
   `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
   `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
+  `ping_checks_off_never_runs_the_tick_time_check`,
+  `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
+  `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
+  `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
+  `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
+  `a_ping_check_failure_still_answers_the_ping`,
+  `a_player_silent_past_the_ping_timeout_is_timed_out`,
+  `a_player_that_never_pinged_is_not_timed_out`; unbuilt with the `ue_time` check:
   `ping_checks_off_never_runs_the_timescale_check`,
-  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`,
-  `a_ping_check_failure_keeps_the_session_open`,
-  `set_language_zero_or_unknown_is_refused`, `set_language_updates_client_language`,
-  `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`,
-  `a_player_that_never_pinged_is_not_timed_out`.
+  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`.
+- `login/language.rs`: `set_language_zero_or_unknown_is_refused`,
+  `set_language_updates_client_language`.
 - `login/driver.rs` (in-process broker, paused time, fake node and dbgate services):
   `a_superseded_commit_stops_before_loading`,
   `a_relogin_rebinds_and_closes_the_old_session_with_relogin`,
@@ -1256,7 +1262,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Open questions
 
-1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
+1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`,
    `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
    keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
@@ -1550,3 +1556,31 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `login/INDEX.md` say so. No game code changed. The hotfix review item (`next_resource_url` sent as
   is beside a next res version with a branch, its test restored) was already on main from the
   18:42:08 line.
+- [11-18-2026] (19:42:19) `RequestSave` and one ping check. `save::cadence::request_save`
+  defers `save_now`, registered by the seam's intents; test `request_save_ignores_the_interval`.
+  `[game.login_save] ping_checks` (default false) reaches `on_ping` as the `PingChecks` world
+  resource; with it on, the total tick time check runs as the official
+  `checkAndUpdateClientTotalTickTime` with its default `max_delay_time` of 30 s, pivot kept in the
+  runtime-only `TickPivot`, failures counted as `open_shen_game_ping_check_failures_total{check=
+  "tick_time"}` and logged at `warn!` behind the power-of-two throttle. The tick time check needs no
+  packet head: it compares `total_tick_time` with the server clock. Tests:
+  `ping_checks_off_never_runs_the_tick_time_check`,
+  `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
+  `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
+  `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
+  `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
+  `a_ping_check_failure_still_answers_the_ping`. In-game check recorded unticked in
+  `login/INDEX.md`; not run.
+- Not built: the `ue_time` check and `ping_timescale_limit`, since `delta` needs the packet head's
+  `sent_ms` and forwarding it changes the tunnel `Data` frame and `HandlerCtx`, more than a few
+  lines; the security channel check, since its white-box cipher (`SCSimpleWBDecrypt`) reads a
+  data table hk4e-sources does not hold, and the server would also have to open the channel at
+  login (`InitChannelInfo` into `PlayerLoginRsp.sc_info`), which it does not do;
+  `a_home_root_waits_for_the_home_save_interval` (033, 052).
+  Officially the tick pivot is saved in `PlayerBasicCompBin`; here it starts over each login.
+- [11-18-2026] (19:50:05) Review fixes: the not-built note names the real security channel gap
+  (the `SCSimpleWBDecrypt` data table and the unopened `sc_info`), the `login/ping.rs` test list
+  carries the built tick time tests, open question 1 no longer lists `ping_checks`, and 015's
+  metrics table names `open_shen_game_save_sealed_bytes`.
+- [11-18-2026] (19:52:43) Review fix: the `login/ping.rs` test list ends with its unbuilt
+  `ue_time` tests, names the built timeout test, and the language tests have their own bullet.

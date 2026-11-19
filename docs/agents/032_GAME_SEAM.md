@@ -1332,3 +1332,5 @@ None.
   (017's new `FurnitureRow`), so a chest that can roll furniture refuses every time instead of
   only on the draw. The strict or loose bag check is chosen in `check_reward`, tested with a gather
   past a stack limit that a chest takes.
+- [11-18-2026] (19:50:05) From 031 (login save): `RequestSave` now has its executor,
+  `save::cadence::request_save`, registered in `seam/intents.rs`.

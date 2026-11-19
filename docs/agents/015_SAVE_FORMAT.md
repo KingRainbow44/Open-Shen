@@ -492,7 +492,7 @@ Recorded by the game binary through the `metrics` facade and exported on `/metri
 
 | Name | Kind | Labels | Counts |
 |---|---|---|---|
-| `save_sealed_bytes` | histogram | kind | sealed size of each `player`, `block`, `home` save |
+| `open_shen_game_save_sealed_bytes` | histogram | kind | sealed size of each `player`, `block`, `home` save; `block` and `home` once 046 and 052 seal them |
 | `offline_ops_applied_total` | counter | kind | ops applied by their handler, or by multi for `SendMail` |
 | `offline_ops_parked_total` | counter | kind | ops parked after a rejection, a mail refusal or a missing handler |
 | `offline_op_holds_total` | counter | step (`park`, `relay`) | parks and mail relays that failed and held the cursor |
@@ -602,10 +602,10 @@ In-game checks:
 
 - [x] `open-shen-data::blob`: tests first (`todo!()` bodies), then `seal`, `verify`, `open`.
 - [x] `src/open-shen-game/proto/save.proto` with the envelope messages; build wiring per 010.
-- [ ] `save/envelope.rs`: tests red, then `encode_player`, `decode_player`, `seal_player`,
+- [x] `save/envelope.rs`: tests red, then `encode_player`, `decode_player`, `seal_player`,
   `open_player`; goldens.
 - [ ] Block and home envelope functions once 046 and 052 save their roots.
-- [ ] `save/retired.rs` with `RETIRED_TAGS` and its test against the finished registry.
+- [x] `save/retired.rs` with `RETIRED_TAGS` and its test against the finished registry.
 - [ ] `OfflineOp` `.proto` with its `schema.lock` lines, `OfflineOpKind`, `OfflineOpHandler`,
   `GrantItems` handler in the game binary; cursor tests. The `AuditResult` and `ChargeBack`
   handlers land with 054 and 055.
@@ -666,3 +666,15 @@ None.
   question 1 is new.
 - [11-18-2026] (17:06:24) Open question 1 answered (human): the envelope carries no uid; 031 drops
   `a_blob_sealed_for_another_uid_refuses_the_login`.
+- [11-18-2026] (19:42:19) Envelope format steps and retired tags. `EnvelopeError::FormatStep`
+  and the envelope step table `FORMAT_STEPS` (empty at `PLAYER_FORMAT` 1, its length pinned to
+  the format by a compile-time assert) in `save/envelope.rs`; `decode_player` runs the steps from
+  the stored format up, format 0 read as 1, and logs a failing step at `error!` with the uid.
+  `save/retired.rs` holds the empty `RETIRED_TAGS`. Tests, seen failing on `todo!()` first:
+  `an_unknown_part_survives_an_encode_and_decode_unchanged`,
+  `envelope_format_steps_run_before_the_snapshot_is_returned`,
+  `only_the_steps_from_the_stored_format_up_run`, `a_failing_format_step_is_refused_with_format_step`,
+  `no_registered_tag_appears_in_retired_tags` (against `stock_registry`). The `save_sealed_bytes`
+  histogram is recorded as `open_shen_game_save_sealed_bytes` (022's naming rule), `kind` `player`
+  only, since no block or home save is sealed yet. Still open: `block_and_home_envelopes_round_trip`
+  with 046 and 052, and the offline op counters (another branch).

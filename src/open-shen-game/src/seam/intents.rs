@@ -9,9 +9,11 @@ use tracing::debug;
 
 use super::audit::{self, AuditCallout, AuditRequest, Queue};
 use crate::runtime::defer;
+use crate::save::cadence::request_save;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(submit_audit);
+    r.on_intent(request_save);
 }
 
 /// Off the world task; the verdict comes back later as the `AuditResult` offline op.

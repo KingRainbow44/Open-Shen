@@ -10,8 +10,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 ---
 
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
-  passed, then the ping timeout.
-- `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
+  passed, then the ping timeout. `request_save`, the `RequestSave` executor.
+- `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
+  `seal_player`, `open_player`, `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
   `enter_save_wait`, the reconnect hold, the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
@@ -32,7 +33,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
-  sending `player.save`, `report_lost` for state dropped unsaved until a later save lands.
+  sending `player.save`, `report_lost` for state dropped unsaved until a later save lands,
+  `open_shen_game_save_sealed_bytes`.
+- `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left, refused or lost.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log
