@@ -487,6 +487,35 @@ mod tests {
         handler.await.unwrap();
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn reply_with_an_unknown_status_surfaces_as_unknown_with_its_value() {
+        let bus = InProcessBus::new();
+        let (server, client) = (
+            broker(&bus, ServiceKind::Game),
+            broker(&bus, ServiceKind::Gate),
+        );
+        let handler = serve_echo(&server, |request| {
+            tokio::spawn(async move {
+                request
+                    .fail(FailStatus::Unknown(9), "from a newer build")
+                    .await
+                    .unwrap();
+                false
+            })
+        })
+        .await;
+
+        let result = client
+            .request(&client.route(&ECHO), &numbered(1), &Context::default())
+            .await;
+
+        let Err(BrokerError::Remote { status, .. }) = result else {
+            panic!("expected a remote error, got {:?}", result.map(|_| ()));
+        };
+        assert_eq!(status, FailStatus::Unknown(9));
+        handler.await.unwrap();
+    }
+
     #[tokio::test]
     async fn undecodable_request_is_answered_with_bad_request() {
         let bus = InProcessBus::new();
