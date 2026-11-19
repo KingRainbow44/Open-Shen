@@ -1087,6 +1087,54 @@ Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `a_wrong_typed_speed_level_or_arrive_range_routes_the_monster_with_the_default`,
 `get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
 
+### M3 tide, HP and global value bindings (`open-shen-script-world-gadget`)
+
+Official 3.4 `script_lib.cpp` for each. "Own", "0 own" and "named" as in the monster section.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `PauseAutoMonsterTide` | `(group_id, tide_index)`, named | 046 `pause_tide` | 0, -1 |
+| `ContinueAutoMonster` | `(group_id, tide_index)`, named | 046 `resume_tide` | 0, -1 |
+| `EndMonsterTide` | `(group_id, tide_index, end_type)`, named | 046 `finish_tide` | 0, -1 |
+| `KillMonsterTide` | `(group_id, tide_index)`, 0 own | 046 `kill_tide` | 0, -1 |
+| `SetGadgetHp`, `SetMonsterHp` | `(group_id, config_id, hp_percent)`, 0 own | 042 `change_hp` | 0, -1 |
+| `GetGadgetHpPercent` | `(group_id, config_id)`, 0 own | `FightProps` | float percent, -1.0 |
+| `GetMonsterHpPercent` | `(group_id, config_id)`, 0 own | `FightProps` | ceiled percent, -1 |
+| `GetMonsterHp` | `(group_id, config_id)`, 0 own | `FightProps` | ceiled HP, -1 |
+| `LockMonsterHp`, `UnlockMonsterHp` | `(config_id)`, own | 042 `HpGuards` | 0, -1 |
+| `CreateMonsterWithGlobalValue` | `(config_id, {key = value})`, own | `CreateMonster`'s spawn | 0, -1 |
+| `CreateGadgetWithGlobalValue` | `(config_id, {key = value})`, own | 046 `spawn_by_config` | 0, -1 |
+| `CreateGadgetByParamTable` | `{config_id, pos, rot, sgv_key, sgv_value}`, own | the `ByPos` spawn | 0, -1 |
+
+- The setters are official `setCreatureHp`: a `hp_percent` below `FLT_EPSILON` is -1 before the
+  lookup, then `setCurHpPercent`: 042's `change_hp` by `max_hp * percent / 100 - cur_hp` with
+  `HpReason::ByLua`. Its outcome is ignored (official only logs it), so a dead or HP-less target is
+  still 0. The HP getters give 0 for a target with no max HP, as official.
+- Lock and unlock set or clear the `Base` slot of 042's `HpGuards::invincible` (official
+  `getIsInvincible().set(0, ..)`, not the lock HP pile), creating `HpGuards` when absent.
+- The three creates take a dead one-off as 0 with no spawn and a live member as -1, as official
+  `createMonster` and `createGadget`. The values go through 044's `set_server_global_value` on the
+  new entity, in key order (official `EntityMgr` calls `setServerGlobalValue` per entry; a key
+  without `SGV_` is refused there and logged). `CreateMonster`'s `server_global_value` takes the
+  same path. A value table that does not read as a string to number map is -1.
+  The script's own `server_global_value_map` (merged under the call's values by official
+  `Group::createMonster`) is not read by 019's group loader, so only the call's values apply.
+- `CreateGadgetByParamTable` reads all five keys as official's one `getTableValue` call, so a
+  missing `sgv_key` or `sgv_value` is -1 (official -1, `CoinCollect.lua`'s call included); a
+  dead one-off is 0 before `pos` and `rot` are read as `{x, y, z}`; key and value lists of
+  different lengths, or more than 100 keys, are -1.
+- Not bound: `DropSubfield` (no subfield drop runtime: official reads the gadget's or monster's
+  ability `subfield` config and its drop tree) and `CreateGadgetWave` (a random grid layout of a
+  suite's gadgets that kills the last wave by HP; no 7.1-era call). The pool tides stay stubs
+  until M7 (banked pick).
+
+Tests: one per row group with logic of its own: pause and continue and their refusals, the end
+event with `end_type` and the kill without die events, the 0-own lookup of `KillMonsterTide`, the
+HP percent setters and getters with their epsilon and missing-target values, lock and unlock on
+the invincible pile, the three creates with their values, dead one-offs and live refusals, and
+`CreateGadgetByParamTable`'s key checks. In-game: a camp tide paused and ended by its script,
+a monster whose HP a script sets, a locked boss that takes no damage.
+
 ### Client notifies and scene getters (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`)
 
 The M2 re-sweep names, as official `script_lib.cpp` writes each. "Owner" is the world owner

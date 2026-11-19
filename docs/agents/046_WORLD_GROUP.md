@@ -932,6 +932,22 @@ param1: killed }` and refills; when `killed == total` the tide finishes and rais
 `MONSTER_TIDE_OVER { source_name: index }`. Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
 (M7+, activity content).
 
+A tide is "held" until it is finished with no member alive (official deletes it then, through
+`delMonsterTide`). For 053's `EndMonsterTide` and `KillMonsterTide`:
+
+```rust
+/// Official `finishMonsterTide`: false for no held tide or one already finished.
+pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) -> bool;
+/// Official `delMonsterTide`: false for no held tide; live members leave with `VISION_MISS`.
+pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool;
+```
+
+`finish_tide` marks the tide finished and raises `MONSTER_TIDE_OVER { source_name: index,
+param1: end_type, param2: created - alive }`; its members stay, die as usual (`MONSTER_TIDE_DIE`)
+and refill nothing. A finished tide never finishes again, so no second `MONSTER_TIDE_OVER` comes
+from its last kills. `kill_tide` drops the tide, then removes each live member with
+`RemoveMode::Silent` (official's `VISION_MISS` virtual call): no death, no die events.
+
 ### Regions (`region.rs`)
 
 ```rust
@@ -1207,9 +1223,10 @@ for a `rand_suite` group or `end_suite = 0`, else `set_suite(init, Clear)`. `is_
 
 `refresh`, `set_suite`, `add_extra_suite`, `remove_extra_suite`, `kill_extra_suite`, `go_to_suite`,
 `variable`, `set_variable`, `change_variable`, `create_timer`, `cancel_timer`, the four time axis
-calls, `start_tide`, `pause_tide`, `resume_tide`, `register_dynamic_group`,
-`unregister_dynamic_group`, `register_daily_task_groups`, `unregister_daily_task_groups`,
-`create_pattern_group`, `remove_pattern_group`, `set_group_dead(world, scene, group) -> bool`,
+calls, `start_tide`, `pause_tide`, `resume_tide`, `finish_tide`, `kill_tide`,
+`register_dynamic_group`, `unregister_dynamic_group`, `register_daily_task_groups`,
+`unregister_daily_task_groups`, `create_pattern_group`, `remove_pattern_group`,
+`set_group_dead(world, scene, group) -> bool`,
 `is_group_dead`, `recover_dead_group`, `is_group_registered`, `find_or_load_group`,
 `add_default_trigger`, `create_variable`, the temp value calls, `end_all_time_axes`,
 `find_group(world, scene, GroupId) -> Option<Entity>`, `member(world, group, MemberKind,
