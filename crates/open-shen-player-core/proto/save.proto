@@ -15,6 +15,8 @@ message BasicCompBin {
   uint32 guid_seq = 8;
   // Levels whose reward was taken, official `reward_taken_level_set_`.
   repeated uint32 reward_taken_levels = 9;
+  // Was `world_level_adjust_cd_ms`, a copy of prop 10040.
+  reserved 10;
   fixed64 register_time_ms = 11;
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
