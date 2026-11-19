@@ -1251,8 +1251,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   counts each scene, block or group script that fails to load (1,469 on the 7.2.0 pack, all listed
   by a scene or block script but absent: 1,467 block scripts and 2 group scripts) and stops on a Lua
   memory failure, and every header states the count. `empty-drop-rows.md` gains a table column (841
-  `DropTable`, 568 `DropSubTable`, read from `Server/DropSubTable.json` through the now public
-  `PackDir::read`). The drop row headers point at the resource pack repository's
-  `overlay/common/<Table>.json` and 018's layout; `chest-drops.md` says where a script fix goes is
-  still open (new open question). Chest counts are unchanged; output identical from the 7.2.0
-  directory and zip. The design text no longer calls `tests/pack.rs` ignored.
+  `DropTable`, 568 `DropSubTable`, read from `Server/DropSubTable.json`). The drop row headers
+  point at the resource pack repository's `overlay/common/<Table>.json` and 018's layout;
+  `chest-drops.md` says where a script fix goes is still open (new open question). Chest counts
+  are unchanged; output identical from the 7.2.0 directory and zip. The design text no longer
+  calls `tests/pack.rs` ignored.
