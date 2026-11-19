@@ -116,15 +116,19 @@ elemental energy and in-scene stamina.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `is_all_dead`, `team_death`, the `InfoHooks::joined`
-  entry revive (official `initEnterSceneAvatar`) with `AllDiedEntry` and `take_all_died_entry`,
-  `ReviveAfterDie` with `mark_revive_after_die`, and `after_die_animation` (official
-  `procAfterAvatarDie` up to its choice).
+  entry revive (official `initEnterSceneAvatar` without its appear avatar swap, which waits on
+  057's switch) with `AllDiedEntry` and `take_all_died_entry`, `ReviveAfterDie` with
+  `mark_revive_after_die`, and `after_die_animation` (official `procAfterAvatarDie` up to its
+  choice).
   - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
     avatar revives at a statue/waypoint.
   - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
     every avatar stands with about a third of its max HP.
   - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
     loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
+    the current avatar at or below a tenth of its max HP and another above; the living one loads
+    in as the current avatar.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
   `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
