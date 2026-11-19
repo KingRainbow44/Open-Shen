@@ -25,7 +25,8 @@ names, the shared line path, the executor, the admin subjects and the stdin fron
   permission check with `.others`, parse), `required`, `render`, `LineInput`, `LineResult`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
-  rows, the node table refresh, ops routed on their own task past the reply deadline).
+  rows, the node table refresh, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
+  the reply deadline).
 - `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `OpParser`,
   `CustomExec`, `Builtin`, the `Commands` world resource.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)

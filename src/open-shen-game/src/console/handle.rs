@@ -196,10 +196,10 @@ impl Console {
         run_line(&self.env.commands, input)
     }
 
-    /// Spawned, so a late op still finishes and writes its audit row past the deadline.
+    /// On the audit tracker, so a late op still writes its row, at shutdown too.
     async fn route(&self, request: AdminRequest) -> Result<Vec<String>, AdminError> {
-        let router = self.router.clone();
-        let run = tokio::spawn(async move { router.run(request).await });
+        let (router, audits) = (self.router.clone(), &self.env.audits);
+        let run = audits.spawn(async move { router.run(request).await });
 
         match tokio::time::timeout(self.reply_timeout, run).await {
             Ok(Ok(outcome)) => outcome.map(|outcome| outcome.lines),
@@ -285,6 +285,7 @@ mod tests {
         let routed = console.route(give()).await;
 
         assert_eq!(routed, Err(AdminError::Timeout("the command")));
+        assert_eq!(console.env.audits.len(), 1, "the drain holds it");
         let asked = within(locates.next()).await.unwrap();
         let _ = asked.reply(&LocatePlayersRsp::default()).await;
         let audit = within(audits.next()).await.unwrap();
