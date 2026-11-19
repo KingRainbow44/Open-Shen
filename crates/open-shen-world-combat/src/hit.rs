@@ -12,9 +12,9 @@ use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict, controls};
 use tracing::{debug, warn};
 
 use crate::guard::HpGuards;
-use crate::hp::{Blocked, HpChange, HpOutcome, HpReason, change_hp};
+use crate::hp::{HpChange, HpReason, change_hp};
 use crate::kill::{DieRecord, DieRecords, attacker_reason, is_die_invincible, original_player};
-use crate::life::Life;
+use crate::life::{Life, is_alive};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 
@@ -273,18 +273,12 @@ pub(crate) fn on_being_hit(
 pub(crate) fn apply_pending_hits(world: &mut World) {
     let hits = std::mem::take(&mut world.resource_mut::<PendingHits>().0);
     for hit in hits {
-        let change = HpChange {
-            source: hit.attacker,
-            ..HpChange::new(-hit.damage, hit.reason)
-        };
-        let outcome = change_hp(world, hit.defender, change);
-        if matches!(
-            outcome,
-            HpOutcome::Unchanged(Blocked::Dead | Blocked::NotACreature)
-        ) {
+        // Official `doHurt` skips the dead; an earlier hit of this batch may have killed it.
+        if !is_alive(world, hit.defender) {
             continue;
         }
 
+        // Ahead of the HP change, so the killing hit is on the hate list before the death runs.
         let damaged = CreatureDamaged {
             target: hit.defender,
             attacker: hit.attacker,
@@ -303,6 +297,12 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
             };
             emit(world, beaten);
         }
+
+        let change = HpChange {
+            source: hit.attacker,
+            ..HpChange::new(-hit.damage, hit.reason)
+        };
+        change_hp(world, hit.defender, change);
     }
 }
 
