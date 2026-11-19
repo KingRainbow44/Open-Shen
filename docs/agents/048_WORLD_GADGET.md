@@ -1597,7 +1597,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   maxima and last times.
 - [x] Gadget state begin time: `StateBeginTime` at spawn and on every change, `reset_state` for
   053's `ResetGadgetStateByConfigId`, `state_begin_time`; tests first.
-- [ ] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
+- [x] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
   controller call and the context-gadget gear and begin time bindings in 053; tests first.
 - [x] `INDEX.md` with the in-game items; full gate.
 
@@ -2018,3 +2018,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   start their state clock at the spawn, as every official gadget does (new test seen failing
   first). Gears list the six `misc.gear` fields official `GearComp::initByConfig` copies and
   record why none is read here; 70900006's obfuscated `JDELNJFEIPI` is an open question.
+- [11-19-2026] (05:00:46) Gear `OnTimer` built: every `Gear` gets a one-second wall timer at
+  spawn emitting `GearTicked` (test seen failing first); 053 runs the controller from it. The
+  controller name comes from 017's optional `Server/GadgetController.json`, since no 7.2 excel
+  or config carries official `server_script`; the 7.2.0 pack does not ship it yet.

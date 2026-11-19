@@ -1373,7 +1373,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
   `ChangeGroupGadget`'s gear fields on 048's `Gear`; tests first.
 - [ ] `CreateMonsterFaceAvatar` as designed in 049, once its `zoneBitType` question is answered.
-- [ ] Gadget controller calls (`gadget.rs`), 046's `run_lua_call`, 019's `load_chunk_in_call`,
+- [x] Gadget controller calls (`gadget.rs`), 046's `run_lua_call`, 019's `load_chunk_in_call`,
   `ExecuteGadgetLuaReq`, the `ExecuteGadgetLua` action and ScriptLib function, the gear
   `OnTimer`, `GadgetLuaNotifyGroup` and the context-gadget bindings; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
@@ -1563,3 +1563,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   follows its group load and leave region triggers (nothing writes `RainState`, and no monster
   HP change is raised yet); the scene 1032 `unlock_input` check and a new task name the 050 or
   058 event it waits on. The `KeepRotType` pack count is 42, not 84.
+- [11-19-2026] (05:00:46) Gadget controller calls built (`feat/script-gadget-lua-call`), tests
+  first, each seen failing on a `todo!()` stub: core `gadget.rs` (`call_gadget`,
+  `call_gadget_in_call`, `GadgetLuaNotifyGroup`), `script-world-gadget`'s `controller.rs` (the
+  `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` action and ScriptLib function, the gear
+  `OnTimer`) and `context.rs` (eleven context-gadget bindings); 046's `run_lua_call` (Lua now
+  counts as running for it), 019's `load_chunk_in_call`, 017's `GadgetController` overlay and
+  `ExecuteGadgetLua` action params, 048's `GearTicked`. Agent picks: direct calls instead of
+  045's `GadgetLuaCall` intent (official is synchronous and reads no return), the overlay
+  table's name and seed, one environment per controller, the modifier owner as the action's
+  `param3`. Not built: `GetGatherConfigIdList` (source unrecovered), `OnBeHurt` and `OnDie` (M3).
+  Every controller call waits on the pack carrying `Server/GadgetController.json`.
