@@ -558,8 +558,8 @@ mod tests {
         );
         harness.notify(own);
         harness.unload(own);
-        harness.advance(Duration::from_secs(3));
         let own = harness.load(7);
+        harness.advance(Duration::from_secs(3));
         assert!(harness.monster(own, 11).is_none());
     }
 
