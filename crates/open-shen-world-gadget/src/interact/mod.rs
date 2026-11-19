@@ -74,7 +74,7 @@ pub enum ItemLimit {
     EnvAnimal,
 }
 
-/// Rolled and bag-checked by the seam before `apply`, granted after it.
+/// Rolled, bag-checked and granted by the seam before `apply`, as official.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InteractReward {
     None,
@@ -166,9 +166,12 @@ pub fn plan(
         effect: InteractEffect::None,
     };
     if let Some(chest) = world.get::<Chest>(gadget) {
-        chest::check(world, uid, gadget)?;
-        let data = world.resource::<GameData>().0.clone();
-        plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
+        chest::check(world, uid, gadget, chest)?;
+        // Official Start runs only `interactCheck`; the drop is looked up on Finish.
+        if op == InteractOp::Finish {
+            let data = world.resource::<GameData>().0.clone();
+            plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
+        }
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
@@ -234,7 +237,7 @@ fn interact_row(
     Ok(())
 }
 
-/// Writes the effect and never fails; the seam has already rolled and checked the reward.
+/// Writes the effect and never fails; the seam has already rolled and granted the reward.
 pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
     let gadget = plan.gadget;
     let applied = InteractApplied {
@@ -303,7 +306,8 @@ mod tests {
                   level = 1, interact_id = 1 }},\n\
                {{ config_id = 3, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, interact_id = 2 }},\n\
-               {{ config_id = 4, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 4, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, chest_drop_id = 1000100 }},\n\
                {{ config_id = 5, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, is_enable_interact = false }},\n\
              }}\n\

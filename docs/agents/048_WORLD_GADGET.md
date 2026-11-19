@@ -406,10 +406,11 @@ client-offered interaction is normally far inside both limits.
    `Start` for hold-to-interact; the reward comes with `Finish`).
 
 `apply` writes the effect, never fails, and returns where drops land. Order per kind is given in
-the kind sections. Rolling and checking `reward` is the seam's, before `apply`, and granting it
-after (032): `Drop` goes through `drop::roll(pack, drop, count, player_level, below)` with the
-plan's `count` (the gadget's `drop_count`, 1 when the script gives none) and the interacting
-player's level, `Reward` through `reward::items`, then the seam splits the items (trifle
+the kind sections. Rolling, checking and granting `reward` is the seam's, all before `apply`, as
+official `ChestComp`, `GatherComp` and `MonsterEnvAnimalComp::interact` add the items before the
+die event (human, official order): `Drop` goes through `drop::roll(pack, drop, count,
+player_level, below)` with the plan's `count` (1 for a chest drop id, the row's for a tag) and the
+interacting player's level, `Reward` through `reward::items`, then the seam splits the items (trifle
 section). World drops and chests are world pickups: the seam checks the batch with 055's
 `check_loose`, which refuses only when a store the batch needs is already full and then sends
 the full-bag notice with `is_drop`, and grants the direct part with `grant` once it passes.
@@ -423,32 +424,34 @@ grants a chest under `OPEN_CHEST` and a gather under `GATHER` (official).
 
 ```rust
 #[derive(Component, Clone, Debug)]
-pub struct Chest { pub drop: Option<DropId>, pub drop_count: u32,   // script's, 1 when absent
+pub struct Chest { pub drop: Option<DropId>,                       // script's `chest_drop_id`
                    pub drop_tag: Option<String>, pub level: u32,     // script's level
                    pub kind: ChestKind }
 pub enum ChestKind { Common, Boss, Blossom }
 // Not built in M2: `showcutscene`, and any `Boss` or `Blossom` behaviour.
 ```
 
-- Drop id: the script's `chest_drop_id`, else `drop_id`, with the script's `drop_count`; else
-  `drop_tag` resolved through 017's `ChestDrops` (`Server/ChestDrop.json`) at the script's
-  `level`: the tag's row at the highest `minLevel` not above it, with that row's `dropId` and
-  `dropCount` (official `findDropIdCountByFallbackDropIdOrDropTag` and `findChestDropConfig`);
-  else none. The id order is the agent's (open question below).
+- Drop id (human: follow official), looked up on `Finish` only: the script's nonzero
+  `chest_drop_id` with a count of 1 (official reads 0 as none); the script's
+  `drop_id` and `drop_count` are its death drop (`death.rs`) and play no part. Without a
+  `chest_drop_id`, `drop_tag` resolved through 017's `ChestDrops` (`Server/ChestDrop.json`) at
+  the script's `level`: the tag's row at the highest `minLevel` not above it, with that row's
+  `dropId` and `dropCount` (official `findDropIdCountByFallbackDropIdOrDropTag` and
+  `findChestDropConfig`). A chest with neither, or whose tag has no row at its level, answers
+  `Retcode::FAIL` and stays closed: official resolves `(0, 0)`, which `buildDropParamForPlayer`
+  rejects, so `ChestComp::interact` returns -1 before any state change.
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
   opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a
-  one-off chest whose loot is banned by its record gets `Retcode::GADGET_NOT_INTERACTIVE` (not
-  built in M2). A chest whose only loot is a `drop_tag` with no `ChestDrop` row at its level answers
-  `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent, the `condList` rule: opening records the chest
-  for good, so unresolved loot would be lost; official logs the miss and goes on with drop 0). A chest
-  with no drop field opens with no reward.
+  one-off chest whose loot is banned by its record (official `isBanLootByOneoff`) opens without a
+  drop (not built in M2).
 - Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its
   script's `boss_chest.monster_config_id` is nonzero, else `BlossomChestComp` when
   `is_blossom_chest` is set, else `ChestComp`; `Chest.kind` copies that order from 019's
   `GadgetScript`. Until their components are built (boss M3, blossom M8), `Boss` and `Blossom`
-  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent): opened as common chests they
+  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` on both ops, after the state and guest
+  checks so those keep their retcodes (agent): opened as common chests they
   would roll at the script level, with no resin cost, `take_num` or `life_time`, and be recorded.
-- Plan: `Drop { drop, count: drop_count, owner_items: ItemLimit::Chest }`.
+- Plan: `Drop { drop, count, owner_items: ItemLimit::Chest }`, `count` 1 for a `chest_drop_id`.
 - Full bag (human): the seam rolls the reward, runs 055's `check_loose` on it, then `grant`s it
   (032's worked example). A refused `check_loose` answers the request before `apply`, so the
   chest is not opened, not recorded, and opens again once the bag has room.
@@ -456,11 +459,14 @@ pub enum ChestKind { Common, Boss, Blossom }
   `dungeon_records::is_weekly_boss_chest(rules, None, scene_id, group_id)` through the seam; when
   it holds, the resin cost is 057's `weekly_boss_cost` (official `BossChestComp::isWeeklyBossChest`
   and the weekly resin discount). Boss chests in dungeons are 050's, with `Some(dungeon)`.
-- Apply: `set_state(ChestOpened)`, `Interactable::Disabled`, record the chest in
-  `GroupRecords::opened_chests`, then `on_member_died(Killed)` (official
-  `Group::onGroupGadgetDieEvent` on open, so one-off chests stay opened), raise `ANY_GADGET_DIE
-  { param1: config_id }`, emit `ChestOpened`, then leave the scene with `VISION_DIE` (official
-  `ChestComp::interact`: `setState(102)`, `changeLifeState(LIFE_DEAD)`, `leaveScene(VISION_DIE)`).
+- Apply, in official `ChestComp::interact` order (human), after the seam's grant:
+  `on_member_died(Killed)` and `ANY_GADGET_DIE { param1: config_id }` (official
+  `Group::onGroupGadgetDieEvent` on open, so one-off chests stay opened), emit `ChestOpened`,
+  `Interactable::Disabled` without a notify, `set_state(ChestOpened)` (its `GadgetStateNotify`
+  carries the disabled flag), record the chest in `GroupRecords::opened_chests`, then
+  `leave_dead`: `LifeStateChangeNotify` dead and the `VISION_DIE` disappear (official
+  `setEnableInteract(false)`, `setState(102)`, `changeLifeState(LIFE_DEAD)`,
+  `leaveScene(VISION_DIE)`).
   7.2's Radiant Spincrystals (gadget 70217013) and search points (70210101) are `Chest` gadgets
   and go the same way (human: the 7.2 client kept both in the world until a relog while the
   opened gadget stayed). Being dead, it is not spawned when its group loads again; a refresh that
@@ -821,8 +827,8 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
 - Handled here (`on_request` or `on_notify`): `SelectWorktopOptionReq` -> `SelectWorktopOptionRsp
   { retcode, gadget_entity_id, option_id }`; `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify`,
   `EvtDestroyServerGadgetNotify` (no response).
-- `GadgetInteractReq` is 032's handler. Order to the player for a chest: `GadgetStateNotify`,
-  item notifies from the grant, quest updates, `GadgetInteractRsp { gadget_entity_id,
+- `GadgetInteractReq` is 032's handler. Order to the player for a chest: item notifies from the
+  grant, `GadgetStateNotify`, `LifeStateChangeNotify`, the `VISION_DIE` disappear, quest updates, `GadgetInteractRsp { gadget_entity_id,
   interact_type, gadget_id, op_type, retcode }` (032); world drops appear (040) in the same batch.
 
 ## Data
@@ -882,12 +888,14 @@ Unit tests:
   `opening_a_chest_records_it_and_raises_any_gadget_die`,
   `an_opened_chest_leaves_the_scene_as_a_death`,
   `an_opened_chest_dies_for_its_viewers_before_it_disappears`,
-  `chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag`,
-  `a_chest_without_drop_count_plans_a_count_of_one`,
-  `a_chest_plans_its_script_drop_count`,
+  `a_chest_takes_only_its_chest_drop_id_never_the_death_drop_id`,
+  `a_chest_drop_id_plans_a_count_of_one_whatever_the_drop_count`,
+  `a_chest_without_a_chest_drop_id_or_drop_tag_refuses_with_fail`,
+  `a_chest_without_a_drop_starts_and_refuses_only_on_finish`,
+  `opening_a_chest_follows_the_official_event_and_packet_order`,
   `a_drop_tag_chest_plans_the_tag_row_at_the_highest_min_level_not_above_its_level`,
   `a_chest_drop_id_wins_over_the_drop_tag`,
-  `a_drop_tag_below_its_lowest_min_level_refuses_to_open`.
+  `a_drop_tag_below_its_lowest_min_level_refuses_with_fail`.
 - `trifle.rs`: `split_drops_sends_101_102_105_and_auto_enter_bag_items_direct`,
   `split_drops_sends_items_without_a_material_row_to_the_world`,
   `a_split_drop_material_becomes_single_count_drops_up_to_the_cap`,
@@ -928,9 +936,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - `chest.rs`:
   - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation and
     fades, items appear in the inventory, and it is still gone after walking away and back.
-  - [ ] **In-game:** pick a Radiant Spincrystal; it vanishes at once and the spincrystal is in
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
+    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal is in
     the bag.
-  - [ ] **In-game:** investigate a search point; its sparkle is gone at once.
+  - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
+    (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
+  - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
+    has neither `chest_drop_id` nor `drop_tag`; it refuses (`FAIL`) and stays.
   - [ ] **In-game:** try a locked chest guarded by monsters; the client shows it locked and
     nothing is granted.
   - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
@@ -1051,13 +1063,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 ## Open questions
 
-- Official 3.4 `ChestComp` takes only the script's `chest_drop_id` (its `drop_id` is the death
-  drop) and rolls it with a count of 1, not the script's `drop_count`. The chest here takes
-  `chest_drop_id`, else `drop_id`, with `drop_count`. Follow official on both?
 - Boss chests resolve their tag at the boss's dead level (`BossChestComp::getBossDeadLevel`),
   not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
   `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
   refusals (agent), or open them as common chests in the meantime?
+- 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
+  third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
+  official (agent), or have the pack fill in their drop fields?
 
 ## Progress
 
@@ -1192,3 +1204,33 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `life_state` follow-up now names 042 and 039's `info.rs` default, 042's pull-forward line says
   what its info hook writes for an entity with no `Life`, and the `leave_dead` doc comment no
   longer promises 042 takes the notify over.
+- [11-18-2026] (22:52:21) Human answer (follow official) on `fix/world-gadget-chest-official-drop`:
+  the open question on the chest drop source is closed. `Chest.drop` is the script's
+  `chest_drop_id` alone, rolled with a count of 1; `drop_id` and `drop_count` are the death
+  drop's. Without it the `drop_tag` row at the script level gives the drop and its count, and a
+  chest with neither, or with a tag that has no row, answers `FAIL` and stays closed, as official
+  resolves `(0, 0)` and `buildDropParamForPlayer` rejects it (this replaces the agent's
+  `GADGET_INTERACT_COND_NOT_MEET` and the old no-reward open). `chest::open` now runs in official
+  `ChestComp::interact` order: die event, `ChestOpened`, interact off without a notify, state 102,
+  the opened chest record, then `leave_dead`; 032's seam grants before `apply`. 3 new tests and 4
+  reworded ones, seen failing before the change; `opening_a_chest_follows_the_official_event_and_packet_order`
+  pins the order through the harness's new `sequence` and `sent_kinds`. Not built: official's
+  one-off loot ban (`isBanLootByOneoff`), which skips the drop and opens. In-game checks
+  recorded, not run.
+- [11-18-2026] (23:08:54) Review fixes on `fix/world-gadget-chest-official-drop`: a
+  `chest_drop_id` of 0 counts as none and falls to the `drop_tag`, as official's
+  `if (fallback_drop_id)`. Start ops run only `chest::check`, as official runs only
+  `interactCheck` on `INTER_OP_START`, so a chest without a drop starts and refuses only on
+  `Finish`; the boss and blossom refusal moved into `check` so both ops still refuse them. The
+  one-off loot ban is reworded to open without a drop, never a retcode. In the 7.2.0 pack's scene
+  scripts 61 of 100 Radiant Spincrystals (70217013) and 1388 of 3923 search points (70210101),
+  plus 90, 41 and 54 of the 70211101, 70211111 and 70211001 chests, carry neither
+  `chest_drop_id` nor `drop_tag`, so they now refuse with `FAIL` where they used to open empty;
+  almost all sit in scene 3 and have only `state = 0`, which reads as fields the pack lost. Open
+  for the human: keep official, or ask for a pack fix. Spincrystal and search point in-game checks
+  now name a gadget with loot, plus one for a bare Spincrystal. 2 tests added to or extended,
+  seen failing first. In-game checks recorded, not run.
+- [11-18-2026] (23:13:11) Review fix: `chest::check` runs the boss and blossom refusal after the
+  state and guest checks, so a locked boss or blossom chest answers `CHEST_IS_LOCKED` and a guest
+  `NOT_IN_SELF_SCENE` again, as before the Start op fix. The boss and blossom test now also pins
+  the `Start` refusal and the locked retcode, seen failing first.

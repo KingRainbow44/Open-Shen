@@ -15,10 +15,8 @@ use crate::state::{set_state, write_interactable};
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Chest {
-    /// The script's `chest_drop_id`, else its `drop_id`; without either, `drop_tag` names it.
+    /// The script's nonzero `chest_drop_id`; its `drop_id` is the death drop, never the chest's.
     pub drop: Option<DropId>,
-    /// The script's `drop_count`, 1 when absent.
-    pub drop_count: u32,
     pub drop_tag: Option<String>,
     /// The script's `level`, which picks the `drop_tag` row.
     pub level: u32,
@@ -37,9 +35,9 @@ impl Chest {
     pub(crate) fn from_script(script: Option<&GadgetScript>) -> Self {
         Self {
             drop: script
-                .and_then(|script| script.chest_drop_id.or(script.drop_id))
+                .and_then(|script| script.chest_drop_id)
+                .filter(|id| *id != 0)
                 .map(DropId),
-            drop_count: script.and_then(|script| script.drop_count).unwrap_or(1),
             drop_tag: script.and_then(|script| script.drop_tag.clone()),
             level: script.map_or(0, |script| script.level),
             kind: match script {
@@ -63,7 +61,7 @@ pub struct ChestOpened {
 impl Event for ChestOpened {}
 
 /// Official `ChestComp::interactCheck`: any state but `Default` is locked, guests never open.
-pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
+pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> Result<(), Retcode> {
     let state = world
         .get::<GadgetStateComp>(gadget)
         .map_or(0, |state| state.0);
@@ -73,27 +71,29 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     if is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
-    Ok(())
-}
-
-/// After official `findDropIdCountByFallbackDropIdOrDropTag`: the drop id, else the tag's row.
-pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
     // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
     if chest.kind != ChestKind::Common {
         debug!("{:?} chest refused: not built", chest.kind);
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
+    Ok(())
+}
+
+/// Official `findDropIdCountByFallbackDropIdOrDropTag`; no drop fails, as official's -1 does.
+pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
     let (drop, count) = match (chest.drop, &chest.drop_tag) {
-        (Some(drop), _) => (drop, chest.drop_count),
+        (Some(drop), _) => (drop, 1),
         (None, Some(tag)) => {
-            // Opening records the chest for good, so loot the tag can't name must not open it.
             let Some(row) = chest_drops.find(tag, chest.level) else {
                 debug!("chest drop tag {tag:?} has no row at level {}", chest.level);
-                return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+                return Err(Retcode::FAIL);
             };
             (row.drop_id, row.drop_count)
         }
-        (None, None) => return Ok(InteractReward::None),
+        (None, None) => {
+            debug!("chest has neither a chest drop id nor a drop tag");
+            return Err(Retcode::FAIL);
+        }
     };
     Ok(InteractReward::Drop {
         drop,
@@ -102,24 +102,17 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     })
 }
 
-/// Official raises the die event and `ChestOpened` before state 102; this sets it first.
+/// Official `ChestComp::interact` order: die event, `ChestOpened`, state 102, then dead and gone.
 pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
-    write_interactable(world, gadget, Interactable::Disabled);
-    if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
-        warn!("chest {gadget} not opened: {error}");
-        return;
-    }
     let gadget_id = world
         .get::<Gadget>(gadget)
         .map_or(GadgetId(0), |held| held.gadget_id);
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
-        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
-            records.opened_chests.insert(from.config_id);
-        }
         let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
         report_death(world, gadget, from, source_eid);
     }
+
     let opened = ChestOpened {
         uid,
         gadget_id,
@@ -127,6 +120,17 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
     };
     emit(world, opened);
+
+    write_interactable(world, gadget, Interactable::Disabled);
+    if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
+        warn!("chest {gadget} not set opened: {error}");
+    }
+    if let Some(from) = from
+        && let Some(mut records) = world.get_mut::<GroupRecords>(from.group)
+    {
+        records.opened_chests.insert(from.config_id);
+    }
+
     leave_dead(world, gadget);
 }
 
@@ -149,6 +153,7 @@ pub(crate) fn opened_start(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::{GadgetStateNotify, SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
     use open_shen_world_group::group::MemberKind;
@@ -159,6 +164,7 @@ mod tests {
     use crate::testing::{CHEST, GUEST, Harness, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const OPENABLE: &str = ", chest_drop_id = 1000100";
 
     fn source(level: u32, fields: &str) -> String {
         format!(
@@ -166,10 +172,15 @@ mod tests {
                pos = {{ x = 150, y = 0, z = 150 }}, level = {level}{fields} }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \
                event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
-               action = \"action_died\", trigger_count = 0 }} }}\n\
+               action = \"action_died\", trigger_count = 0 }}, \
+             {{ config_id = 12, name = \"state\", \
+               event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
+               action = \"action_state\", trigger_count = 0 }} }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
-             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\", \"state\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n\
+             function action_state(context, evt) Record(context, \"state \" .. evt.param1) end\n"
         )
     }
 
@@ -185,6 +196,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let chest = harness.gadget(group, 1).unwrap();
         harness.log();
+        harness.sequence();
         (harness, group, chest)
     }
 
@@ -233,7 +245,7 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.gadget_state, GadgetState::CHEST_OPENED);
         assert!(!sent[0].1.is_enable_interact);
-        assert_eq!(harness.log(), ["7 died 1"]);
+        assert_eq!(harness.log(), ["7 died 1", "7 state 102"]);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.opened_chests.contains(&ConfigId(1)));
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
@@ -248,7 +260,7 @@ mod tests {
 
     #[test]
     fn an_opened_chest_stays_opened_through_kept_refreshes() {
-        let (mut harness, group, chest) = harness("");
+        let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
@@ -273,7 +285,7 @@ mod tests {
 
     #[test]
     fn a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again() {
-        let (mut harness, group, chest) = harness("");
+        let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
@@ -291,12 +303,9 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_with_only_an_unresolved_drop_tag_refuses_to_open() {
+    fn a_chest_with_only_an_unresolved_drop_tag_refuses_with_fail() {
         let (harness, _, chest) = harness(", drop_tag = \"puzzle\"");
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
-        );
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
     }
 
     fn planned_reward(harness: &Harness, chest: Entity) -> InteractReward {
@@ -337,26 +346,38 @@ mod tests {
             ", drop_tag = \"low chest\", boss_chest = { monster_config_id = 1001, resin = 60 }";
         for fields in [boss, ", chest_drop_id = 2000, is_blossom_chest = true"] {
             let (harness, _, chest) = harness_at(6, fields);
+            let player = harness.player(OWNER);
+            let id = harness.entity_id(chest);
             assert_eq!(
                 try_open(&harness, OWNER, chest),
                 Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
                 "{fields}"
             );
+            assert_eq!(
+                plan(&harness.world, player, id, InteractOp::Start).map(|plan| plan.effect),
+                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                "{fields}"
+            );
+
+            let locked = format!("{fields}, state = GadgetState.ChestLocked");
+            let (harness, _, chest) = harness_at(6, &locked);
+            assert_eq!(
+                try_open(&harness, OWNER, chest),
+                Err(Retcode::CHEST_IS_LOCKED),
+                "{locked}"
+            );
         }
     }
 
     #[test]
-    fn a_drop_tag_below_its_lowest_min_level_refuses_to_open() {
+    fn a_drop_tag_below_its_lowest_min_level_refuses_with_fail() {
         let (harness, _, chest) = harness_at(0, ", drop_tag = \"low chest\"");
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
-        );
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
     }
 
     #[test]
     fn an_opened_chest_leaves_the_scene_as_a_death() {
-        let (mut harness, group, chest) = harness("");
+        let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         harness.sent::<SceneEntityDisappearNotify>();
@@ -372,7 +393,7 @@ mod tests {
 
     #[test]
     fn an_opened_chest_dies_for_its_viewers_before_it_disappears() {
-        let (mut harness, _, chest) = harness("");
+        let (mut harness, _, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         harness.sent::<SceneEntityDisappearNotify>();
@@ -382,7 +403,7 @@ mod tests {
     }
 
     #[test]
-    fn chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag() {
+    fn a_chest_takes_only_its_chest_drop_id_never_the_death_drop_id() {
         let script = |chest_drop_id, drop_id, drop_tag: Option<&str>| GadgetScript {
             chest_drop_id,
             drop_id,
@@ -391,8 +412,10 @@ mod tests {
         };
         let both = Chest::from_script(Some(&script(Some(1), Some(2), Some("tag"))));
         assert_eq!(both.drop, Some(DropId(1)));
-        let drop_only = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
-        assert_eq!(drop_only.drop, Some(DropId(2)));
+        let death_drop = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
+        assert_eq!(death_drop.drop, None);
+        let zero = Chest::from_script(Some(&script(Some(0), None, Some("tag"))));
+        assert_eq!(zero.drop, None);
         let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))));
         assert_eq!(tag_only.drop, None);
         assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
@@ -414,37 +437,62 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_without_drop_count_plans_a_count_of_one() {
-        let (harness, _, chest) = harness(", drop_id = 2000");
-        let player = harness.player(OWNER);
-        let id = harness.entity_id(chest);
-        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+    fn a_chest_drop_id_plans_a_count_of_one_whatever_the_drop_count() {
+        let (harness, _, chest) = harness(", chest_drop_id = 2000, drop_count = 3");
         let expected = InteractReward::Drop {
             drop: DropId(2000),
             count: 1,
             owner_items: ItemLimit::Chest,
         };
-        assert_eq!(planned.reward, expected);
+        assert_eq!(planned_reward(&harness, chest), expected);
     }
 
     #[test]
-    fn a_chest_plans_its_script_drop_count() {
-        let (harness, _, chest) = harness(", drop_id = 2000, drop_count = 3");
-        let player = harness.player(OWNER);
-        let id = harness.entity_id(chest);
-        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
-        assert!(matches!(
-            planned.reward,
-            InteractReward::Drop { count: 3, .. }
-        ));
+    fn a_chest_without_a_chest_drop_id_or_drop_tag_refuses_with_fail() {
+        for fields in ["", ", drop_id = 2000, drop_count = 3"] {
+            let (harness, _, chest) = harness(fields);
+            assert_eq!(
+                try_open(&harness, OWNER, chest),
+                Err(Retcode::FAIL),
+                "{fields:?}"
+            );
+        }
     }
 
     #[test]
-    fn a_chest_without_a_drop_plans_no_reward() {
+    fn a_chest_without_a_drop_starts_and_refuses_only_on_finish() {
         let (harness, _, chest) = harness("");
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
+        assert!(plan(&harness.world, player, id, InteractOp::Start).is_ok());
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn opening_a_chest_follows_the_official_event_and_packet_order() {
+        let (mut harness, _, chest) = harness(OPENABLE);
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        harness.sent_kinds();
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
-        assert_eq!(planned.reward, InteractReward::None);
+        apply(&mut harness.world, planned);
+        harness.settle();
+
+        let packets = harness.sent_kinds();
+        let order = [
+            MessageKind::GadgetStateNotify,
+            MessageKind::LifeStateChangeNotify,
+            MessageKind::SceneEntityDisappearNotify,
+        ];
+        assert_eq!(packets, order);
+
+        let events = [
+            "7 died 1",
+            "ChestOpened",
+            "7 state 102",
+            "GadgetStateChanged",
+            "GadgetInteracted",
+        ];
+        assert_eq!(harness.sequence(), events);
     }
 }
