@@ -320,7 +320,7 @@ fn installed_schema_gives_a_missing_command_a_cmd_id() {
 }
 
 #[test]
-fn installed_schema_renumbers_a_compiled_command_until_cleared() {
+fn installed_schema_renumbers_a_compiled_commands_field_until_cleared() {
     let _turn = turn();
     let dir = edited_copy("v99", "renumbered", |text| {
         text.replace("uint32 seq = 4;", "uint32 seq = 20;")
