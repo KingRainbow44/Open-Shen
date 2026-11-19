@@ -26,7 +26,7 @@ pub struct ScriptRegion {
     pub reload_groups: bool,
 }
 
-/// A non-avatar entity a player drives (post-3.4 transforms); it enters regions as an avatar.
+/// A non-avatar entity a player drives; it enters regions as itself, with the player's uid.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerControlled(pub Uid);
 
