@@ -201,7 +201,8 @@ pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount
   `PlayerOfflineMsgComp::subCoinNegativeOp` carries no reason and `subHcoinNegative` sends only
   the prop notify.
 - A grant of a currency in debt repays the debt first and adds only the rest to the count
-  (official `addHcoin`).
+  (official `addHcoin`). The grant still reports and hints the whole count, and its cap check
+  stays on the stored count before the repayment, as official checks `hcoin_ + add` first.
 - `pay` charges the stored count only, so a player in debt cannot spend that currency.
 - Every debt change queues the currency's debt prop (`WaitSubHcoin` and the rest, 054) next to
   the currency's own prop.
@@ -937,7 +938,8 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `taking_returns_grants_only_the_requested_type`, `a_relog_after_the_delete_time_expires_on_spawn`.
 - `persist.rs`: `item_comp_bin_encodes_to_the_golden_bytes`,
   `an_item_missing_from_the_pack_survives_a_load_and_save_unchanged`,
-  `equipment_guids_round_trip_and_stay_claimed`, `trial_equipment_is_not_saved`.
+  `equipment_guids_round_trip_and_stay_claimed`, `trial_equipment_is_not_saved`,
+  `currency_debt_round_trips_and_drops_a_currency_without_debt`.
 
 In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/INDEX.md`:
 
@@ -1034,7 +1036,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: materials (no `useOnGain`) in `classify`, `grant`, both checks and `room_for`, their
     stacks in the store change and the login store.
   - [x] Adventure exp through 054's `add_exp`, with its overflow transform granted and hinted.
-  - [ ] Resin grants and payments call 054's `resin::on_changed` (not built in 054 yet).
+  - [x] Resin grants and payments call 054's `resin::on_changed`.
 - [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
   `delete_info` in `item_proto`.
 - [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
@@ -1180,3 +1182,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `GADGET_INTERACT_COND_NOT_MEET` before the roll (the seam checks `drop::reachable_items` against
   `classify`). 265 of the 763 7.2 gather rows give a `useOnGain` material (phlogiston, codex pages,
   converted items) and refuse with `FAIL` until item use exists.
+- [11-18-2026] (20:48:02) From 054 (`feat/player-core-level-resin-debt`), test-first: `CurrencyDebt`
+  with `Currency::debt_prop`, saved as `currency_debt` (field 6; a currency that carries no debt,
+  or a 0, is dropped on load with a warning); a currency grant repays the debt first, reports the
+  whole count, and queues the debt prop beside the currency prop; resin grants and payments call
+  054's `resin::on_changed`, which sends `ResinChangeNotify`. Not built: `charge_back`, the
+  `ChargeBack` offline op and `real_balance` (no caller in this slice), so debt only comes from a
+  save for now.

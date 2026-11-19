@@ -514,6 +514,12 @@ pub fn take_level_reward(world: &mut World, player: Entity, level: u32)
     -> Result<RewardId, Retcode>;
 pub fn adjust_world_level(world: &mut World, player: Entity, expect: u32, now: UnixMillis)
     -> Result<AdjustOutcome, Retcode>;
+#[derive(Debug, PartialEq, Eq)]
+pub struct AdjustOutcome { pub old: u32, pub new: u32, pub cd_over_secs: u32 }
+
+/// `CONST_VALUE_WORLD_LEVEL_ADJUST`: pace [0] 2, cooldown [1] 24 hours, min limit [2] 1.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldLevelAdjustRules { pub pace: u32, pub cooldown: Duration, pub min_limit: u32 }
 ```
 
 Algorithm of `add_exp`:
@@ -551,6 +557,12 @@ Algorithm of `add_exp`:
    `PLAYER_UPGRADE_REWARD`), which adds the level to `LevelRewardsTaken`, the official
    `reward_taken_level_set_` (answered: the store holds the levels whose reward was taken, not the
    pending ones). `PlayerLevelRewardUpdateNotify.level_list` carries that set, in level order.
+   Official `takePlayerLevelReward`, in order: a level above the player's answers 140
+   (`PLAYER_NOT_ONLINE` in the base enum), a taken one `REWARD_HAS_TAKEN`, a level with no row or
+   reward 0 `FAIL`, then `checkGrantReward`'s code (055 `check_grant`, no mail); only then the
+   level is inserted and the reward granted. The response carries only `level`, and no
+   `PlayerLevelRewardUpdateNotify` follows: official sends it in the login burst only. Not built:
+   it needs 017's `RewardExcelConfigData` and `reward::items`.
 6. World level: after each walk the limit from `level_limits` is compared with the stored
    `WorldLevelLimit`. Only a higher limit acts (official `tryUpgradeWorldLevel` compares with
    `last_world_level_limit_`): it sets `WorldLevelLimit`, raises `WorldLevel` to the new limit
@@ -565,7 +577,20 @@ Algorithm of `add_exp`:
    `PlayerWorld::manualAdjustLevel`): the limit minus the pace `CONST_VALUE_WORLD_LEVEL_ADJUST[0]`
    (2), which stores the pace as the lowering, or the limit itself, which clears it. The current
    level or any other target fails. A cooldown of `[1]` hours (24) is stored in
-   `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`, `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In co-op the
+   `WorldLevelAdjustCd` (`WORLD_LEVEL_ADJUST_CD`, `WORLD_LEVEL_ADJUST_MIN_LEVEL`). In detail, in
+   official `manualAdjustLevel` order: a limit below the min limit `[2]` (1) plus the pace is
+   `WORLD_LEVEL_ADJUST_MIN_LEVEL` (agent: `[2]` is the one slot left after the pace and the
+   cooldown, and official reads a third value for it); a now at or before the stored cooldown end
+   is `WORLD_LEVEL_ADJUST_CD`; the current level as target, a target with no lock row, or any
+   target but the two is `FAIL`. Either target sets `WorldLevel`, stores now plus the cooldown in
+   `WorldLevelAdjustCd` (Unix seconds, the official `getAdjustCDOverTime`, 0 before the first
+   adjust; restoring starts it too) and emits `WorldLevelChanged`. The limit is the stored
+   `WorldLevelLimit`, which every walk keeps equal to `level_limits` (agent: official recomputes
+   it, and the lowering here is the stored limit minus `WorldLevel`). The handler first answers
+   `FAIL` when `cur_world_level` is not the current level or the target is 0 or the current
+   level, `MP_IN_MP_MODE` in co-op and `IS_IN_DUNGEON` in a dungeon (057 `WorldFacts`), as
+   official `onAdjustWorldLevelReq`; its match and combat checks need world crates and are left
+   out (agent). The response carries `after_world_level` and `cd_over_time`. In co-op the
    host's world level applies; that is the world's reading of the host's `WorldLevel` (039), not
    this crate's concern.
    The 7.2 world level 9 lock row's `BAGMALDCNHD: true` is a client UI flag, recovered
@@ -705,10 +730,28 @@ state. Rules:
   scheduled again (timers do not persist, 020).
 - Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
   or stops.
+- `on_changed` (`pub fn on_changed(world: &mut World, player: Entity)`, official
+  `onAddValue`, `onSubValue` and `onResinChange`): at or past `regen_cap` the deadline clears,
+  below it a missing deadline becomes `now + regen_every` and a set one stays; the player's one
+  timer (runtime `ResinTimer`) is cancelled and scheduled again at the deadline; the queued prop
+  notifies are flushed, then `ResinChangeNotify` goes out at once, the deadline in Unix seconds
+  (0 for none), as official sends the resin prop before it. The daily reset calls it too, as
+  official `onDailyRefresh` sends `ResinChangeNotify` with the reset count.
 - `BuyResinReq`: `bought_today < buy_costs.len()` (`RESIN_BOUGHT_COUNT_EXCEEDED`), pays
   `buy_costs[bought_today]` primogems (`HCOIN_NOT_ENOUGH`), grants `buy_amount` with
-  `BUY_RESIN`. The daily reset sets `bought_today` to 0.
-- Gated by open state `OPEN_STATE_RESIN` when the pack names it (`RESIN_OPENSTATE_OFF`).
+  `BUY_RESIN`. The daily reset sets `bought_today` to 0. In official `buyOnce` order: the open
+  state, the count, `check_cost` on the primogems, then `check_grant` on the resin
+  (`RESIN_EXCEED_LIMIT` past `hard_max`); then pay, count the purchase, grant. `buy` returns the
+  resin held after it, which `BuyResinRsp.cur_value` carries on success only (official
+  `onBuyResinReq`). The handler is not registered: the base `BuyResinReq` has no command id and
+  the 7.2 one is unrecovered, so the type is no `Command`; a protocol repository mapping comes
+  first.
+- Gated by open state `OPEN_STATE_RESIN` (45, the official resin proxy's open state; the 7.2 row
+  is `defaultState`) when the pack names it (`RESIN_OPENSTATE_OFF`). Official also stops regen
+  while the state is closed and restarts it on the open state change; that half is not built
+  (agent), since the 7.2 state is open from the start.
+- Timer tests advance the `WallClock` and run 020's `fire_due`, as the daily reset tests do:
+  020's timers read the `WallClock`, not tokio time, so paused tokio time would not move them.
 
 ### Player time and registration (`time.rs`)
 
@@ -1148,7 +1191,11 @@ Unit tests, in the file they cover:
   `a_login_keeps_a_world_level_lowered_below_its_limit`,
   `a_risen_limit_raises_a_lowered_world_level_by_as_much`,
   `world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown`,
-  `a_level_reward_is_granted_once`.
+  `world_level_is_restored_to_the_limit_after_the_cooldown`,
+  `only_the_limit_and_the_pace_below_it_are_accepted`,
+  `a_limit_below_the_min_limit_plus_the_pace_cannot_be_adjusted`,
+  `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`,
+  `world_level_adjust_rules_read_the_7_2_const_values`, `a_level_reward_is_granted_once`.
 - `cond.rs`: `an_unregistered_cond_kind_is_false`, `a_second_evaluator_for_a_kind_is_ignored`.
 - `open_state.rs`: `default_states_open_on_first_login`,
   `a_state_with_level_and_quest_conds_opens_only_when_both_hold`,
@@ -1160,7 +1207,11 @@ Unit tests, in the file they cover:
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
   `regen_after_eight_hours_offline_adds_sixty`, `resin_over_the_cap_never_regens`,
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
-  `buying_past_the_daily_limit_is_refused`.
+  `buying_past_the_daily_limit_is_refused`, `the_regen_timer_adds_a_point_and_sends_the_change`,
+  `spawn_catches_up_the_offline_regen_and_schedules_the_timer`,
+  `a_grant_to_the_cap_stops_the_timer`, `buying_needs_the_resin_open_state`,
+  `buying_past_the_hard_max_is_refused_and_charges_nothing`,
+  `a_short_purchase_is_refused_with_hcoin_not_enough`.
 - `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
   `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`,
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
@@ -1418,3 +1469,16 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   rule (only the limit minus the pace or the limit) instead of "at most the pace below the
   limit". The flagged limit question takes it as the baseline, and its interim pick is both
   official targets.
+- [11-18-2026] (20:48:02) M1 audit gaps (`feat/player-core-level-resin-debt`), test-first, written
+  into the design above. Built: `adjust_world_level`, `AdjustOutcome` and `WorldLevelAdjustRules`
+  after official `manualAdjustLevel` and `onAdjustWorldLevelReq`, with the `AdjustWorldLevelReq`
+  handler (base command only; the 7.2 id is unrecovered), both official targets accepted at a
+  flagged limit as the open question's interim pick; resin's `on_changed`, its wall timer, the
+  `Spawned` catch-up, `ResinChangeNotify` (also at the daily boundary, as official
+  `onDailyRefresh`) and `buy`; the debt props read 055's new `CurrencyDebt`. Not built:
+  `take_level_reward` and `TakePlayerLevelRewardReq`, since 017 has no `RewardExcelConfigData` or
+  `reward::items` to turn the row's `rewardId` into items (its official checks are written into
+  step 5); the `BuyResinReq` handler, since the base message has no command id; the adjust
+  handler's match and combat checks and resin's open state stop and restart of regen. Checked
+  against hk4e-sources: official sends `PlayerLevelRewardUpdateNotify` only in the login burst,
+  not after a take. In-game checks recorded unticked in `src/basic/INDEX.md`.
