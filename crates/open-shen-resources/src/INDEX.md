@@ -63,7 +63,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `manifest.rs`: `PackManifest` and `PACK_FORMAT`, the `pack.toml` format major pin; parse
   errors carry line and column.
 - `names.rs`: `NameIndex` over `Index/Names/<LANG>.json`: `NameKind`, `Lang`, `NameMatch`, exact
-  then prefix lookup; rows of an unknown kind are dropped.
+  then prefix lookup, `name` (an id's least name in one language); rows of an unknown kind are
+  dropped.
 - `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
   `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`), file reads and listings that refuse paths leaving the pack root.

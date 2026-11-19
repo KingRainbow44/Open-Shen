@@ -96,10 +96,16 @@ pub struct NameRow {
     pub name: String,
 }
 
-/// Per language and kind: entries sorted by normalised name, then id.
 #[derive(Debug, Default)]
 pub struct NameIndex {
-    by_lang: BTreeMap<Lang, Box<[NameEntry]>>,
+    by_lang: BTreeMap<Lang, LangNames>,
+}
+
+/// `entries` sorted by normalised name, then id; `by_id` indexes them by kind, id, then name.
+#[derive(Debug)]
+struct LangNames {
+    entries: Box<[NameEntry]>,
+    by_id: Box<[usize]>,
 }
 
 #[derive(Debug)]
@@ -114,7 +120,7 @@ impl NameIndex {
     pub fn from_rows(languages: BTreeMap<Lang, Vec<NameRow>>) -> Self {
         let by_lang = languages
             .into_iter()
-            .map(|(lang, rows)| (lang, sorted_entries(rows)))
+            .map(|(lang, rows)| (lang, LangNames::new(rows)))
             .collect();
         Self { by_lang }
     }
@@ -151,9 +157,10 @@ impl NameIndex {
 
     pub fn lookup(&self, kind: NameKind, lang: Lang, text: &str) -> NameMatch {
         let key = normalise(text);
-        let Some(entries) = self.by_lang.get(&lang) else {
+        let Some(names) = self.by_lang.get(&lang) else {
             return NameMatch::None;
         };
+        let entries = &names.entries;
         if key.is_empty() {
             return NameMatch::None;
         }
@@ -172,12 +179,22 @@ impl NameIndex {
         )
     }
 
+    /// The id's least name in `lang` by plain string order; never another language's.
+    pub fn name(&self, kind: NameKind, lang: Lang, id: u32) -> Option<&str> {
+        let names = self.by_lang.get(&lang)?;
+        let at = names
+            .by_id
+            .partition_point(|&index| names.entries[index].id_key() < (kind, id));
+        let entry = &names.entries[*names.by_id.get(at)?];
+        (entry.id_key() == (kind, id)).then_some(&*entry.name)
+    }
+
     pub fn has(&self, lang: Lang) -> bool {
         self.by_lang.contains_key(&lang)
     }
 
     pub fn len(&self) -> usize {
-        self.by_lang.values().map(|entries| entries.len()).sum()
+        self.by_lang.values().map(|names| names.entries.len()).sum()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -185,19 +202,35 @@ impl NameIndex {
     }
 }
 
-fn sorted_entries(rows: Vec<NameRow>) -> Box<[NameEntry]> {
-    let mut entries: Vec<NameEntry> = rows
-        .into_iter()
-        .filter(|row| row.kind != NameKind::Unknown)
-        .map(|row| NameEntry {
-            kind: row.kind,
-            id: row.id,
-            key: normalise(&row.name).into(),
-            name: row.name.into(),
-        })
-        .collect();
-    entries.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
-    entries.into()
+impl LangNames {
+    fn new(rows: Vec<NameRow>) -> Self {
+        let mut entries: Vec<NameEntry> = rows
+            .into_iter()
+            .filter(|row| row.kind != NameKind::Unknown)
+            .map(|row| NameEntry {
+                kind: row.kind,
+                id: row.id,
+                key: normalise(&row.name).into(),
+                name: row.name.into(),
+            })
+            .collect();
+        entries.sort_by(|a, b| (&a.key, a.id).cmp(&(&b.key, b.id)));
+        let mut by_id: Vec<usize> = (0..entries.len()).collect();
+        by_id.sort_by(|&a, &b| {
+            let (a, b) = (&entries[a], &entries[b]);
+            (a.id_key(), &a.name).cmp(&(b.id_key(), &b.name))
+        });
+        Self {
+            entries: entries.into(),
+            by_id: by_id.into(),
+        }
+    }
+}
+
+impl NameEntry {
+    fn id_key(&self) -> (NameKind, u32) {
+        (self.kind, self.id)
+    }
 }
 
 fn normalise(text: &str) -> String {
@@ -385,6 +418,61 @@ mod tests {
             index.lookup(NameKind::Unknown, Lang::En, "iron"),
             NameMatch::None
         );
+    }
+
+    #[test]
+    fn name_gives_an_ids_first_name_and_none_for_an_unknown_id_or_language() {
+        let index = english(vec![
+            row(NameKind::Item, 101, "Iron Chunk"),
+            row(NameKind::Monster, 102, "Hilichurl"),
+        ]);
+
+        assert_eq!(
+            index.name(NameKind::Item, Lang::En, 101),
+            Some("Iron Chunk")
+        );
+        assert_eq!(index.name(NameKind::Item, Lang::En, 102), None);
+        assert_eq!(index.name(NameKind::Monster, Lang::En, 101), None);
+        assert_eq!(index.name(NameKind::Item, Lang::En, 103), None);
+        assert_eq!(index.name(NameKind::Item, Lang::De, 101), None);
+    }
+
+    #[test]
+    fn name_gives_the_least_of_an_ids_names_in_plain_string_order() {
+        let index = english(vec![
+            row(NameKind::Scene, 3, "fixture world"),
+            row(NameKind::Scene, 3, "Fixture Worldmap"),
+            row(NameKind::Scene, 3, "Fixture World"),
+            row(NameKind::Scene, 2, "Aardvark"),
+            row(NameKind::Item, 3, "Aardvark"),
+        ]);
+
+        assert_eq!(
+            index.name(NameKind::Scene, Lang::En, 3),
+            Some("Fixture World")
+        );
+    }
+
+    #[test]
+    fn name_does_not_depend_on_the_order_of_the_rows() {
+        let rows = || {
+            vec![
+                row(NameKind::Avatar, 7, "Traveller"),
+                row(NameKind::Item, 7, "Apple"),
+                row(NameKind::Avatar, 7, "Aether"),
+                row(NameKind::Avatar, 6, "Lumine"),
+            ]
+        };
+        let forward = english(rows());
+        let mut reversed = rows();
+        reversed.reverse();
+        let reversed = english(reversed);
+
+        for index in [&forward, &reversed] {
+            assert_eq!(index.name(NameKind::Avatar, Lang::En, 7), Some("Aether"));
+            assert_eq!(index.name(NameKind::Avatar, Lang::En, 6), Some("Lumine"));
+            assert_eq!(index.name(NameKind::Item, Lang::En, 7), Some("Apple"));
+        }
     }
 
     #[test]
