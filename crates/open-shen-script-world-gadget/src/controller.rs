@@ -91,7 +91,7 @@ fn requested_gadget(world: &World, player: Entity, entity_id: u32) -> Result<Ent
         .ok_or(Retcode::ENTITY_NOT_EXIST)
 }
 
-/// Official `executeGadgetLuaHandler`: the modifier owner's entity id is `param3`, 0 without one.
+/// Official `executeGadgetLuaHandler` runs the ability's own gadget, not the action's target.
 pub(crate) fn execute_gadget_lua_action(
     world: &mut World,
     ctx: &ExecCtx,
@@ -100,8 +100,8 @@ pub(crate) fn execute_gadget_lua_action(
     let ActionParams::GadgetLua(params) = action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    if world.get::<Gadget>(ctx.target).is_none() {
-        debug!("ExecuteGadgetLua on {}, which is no gadget", ctx.target);
+    if world.get::<Gadget>(ctx.entity).is_none() {
+        debug!("ExecuteGadgetLua on {}, which is no gadget", ctx.entity);
         return Ok(());
     }
 
@@ -110,7 +110,7 @@ pub(crate) fn execute_gadget_lua_action(
         .and_then(|_| world.get::<InScene>(ctx.entity))
         .map_or(0, |in_scene| i64::from(in_scene.id));
     let params = [params.param1.into(), params.param2.into(), owner];
-    execute_gadget_lua(world, ctx.target, params);
+    execute_gadget_lua(world, ctx.entity, params);
     Ok(())
 }
 
@@ -255,10 +255,11 @@ mod tests {
     }
 
     #[test]
-    fn the_ability_action_passes_the_modifier_owner_as_param3() {
+    fn the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3() {
         let (mut harness, group) = controller_harness("");
         let plain = harness.gadget(group, 1).unwrap();
         let gear = harness.gadget(group, 2).unwrap();
+        let worktop = harness.gadget(group, 3).unwrap();
         let action = ConfigAction {
             kind: ActionKind::ExecuteGadgetLua,
             type_name: ConfigTypeName("ExecuteGadgetLua".into()),
@@ -278,10 +279,15 @@ mod tests {
         };
         let modifier = Some((ModifierScope::Ability, InstancedModifierId(1)));
 
-        execute_gadget_lua_action(&mut harness.world, &ctx(plain, plain, None), &action).unwrap();
-        execute_gadget_lua_action(&mut harness.world, &ctx(gear, plain, modifier), &action)
-            .unwrap();
-        execute_gadget_lua_action(&mut harness.world, &ctx(plain, group, None), &action).unwrap();
+        let calls = [
+            ctx(plain, plain, None),
+            ctx(gear, worktop, modifier),
+            ctx(worktop, plain, None),
+            ctx(group, plain, None),
+        ];
+        for ctx in &calls {
+            execute_gadget_lua_action(&mut harness.world, ctx, &action).unwrap();
+        }
         let gear_id = harness.entity_id(gear).raw();
         assert_eq!(
             harness.log(),
