@@ -11,9 +11,9 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
 use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
-use tracing::warn;
+use tracing::{debug, warn};
 
-use crate::gadget::{DIE, record_left};
+use crate::gadget::{DIE, Gadget, record_left};
 use crate::monster::{Monster, with_weapons};
 
 /// Official `killSelfHandler`: at once, or after `duration` on a wall timer owned by the target.
@@ -25,6 +25,13 @@ pub(crate) fn kill_self(
     let ActionParams::KillSelf(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
+    if !listed(world, ctx.target, &params.config_id_array) {
+        debug!(
+            "{}: not in the kill self config id array, spared",
+            ctx.target
+        );
+        return Ok(());
+    }
     // Official truncates to whole milliseconds and kills at once when that is 0.
     let delay_ms = (params.duration * 1000.0) as i64;
     if params.duration <= 0.0 || delay_ms == 0 {
@@ -44,6 +51,19 @@ pub(crate) fn kill_self(
         warn!("{}: kill self timer not scheduled: {error}", ctx.target);
     }
     Ok(())
+}
+
+/// An empty array lists everyone; otherwise the target's gadget or monster id must be in it.
+fn listed(world: &World, target: Entity, config_id_array: &[u32]) -> bool {
+    if config_id_array.is_empty() {
+        return true;
+    }
+    let id = match (world.get::<Gadget>(target), world.get::<Monster>(target)) {
+        (Some(gadget), _) => gadget.gadget_id.0,
+        (None, Some(monster)) => monster.monster_id.0,
+        (None, None) => return false,
+    };
+    config_id_array.contains(&id)
 }
 
 fn on_timer(world: &mut World, fired: Fired) {
@@ -229,6 +249,25 @@ mod tests {
         assert!(harness.log().is_empty());
         let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn kill_self_spares_a_target_missing_from_its_config_id_array() {
+        let (mut harness, group, monster, _) = loaded();
+
+        let params = KillSelfParams {
+            config_id_array: vec![PLAIN.0],
+            ..KillSelfParams::default()
+        };
+        run(&mut harness, monster, params);
+        assert_eq!(harness.world.get::<Life>(monster), Some(&Life::ALIVE));
+
+        let params = KillSelfParams {
+            config_id_array: vec![PLAIN.0, HILI.0],
+            ..KillSelfParams::default()
+        };
+        run(&mut harness, monster, params);
+        assert_eq!(harness.monster(group, 1), None);
     }
 
     #[test]

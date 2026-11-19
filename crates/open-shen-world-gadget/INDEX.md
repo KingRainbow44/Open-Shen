@@ -113,7 +113,8 @@ monster weapons and the monster death pipeline.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then `KillSelfLeave`, queued behind the death pipeline, takes any
-  target still in its scene out with `VISION_DIE`.
+  target still in its scene out with `VISION_DIE`; a target missing from a non-empty 7.2
+  `configIdArray` is spared.
   - [ ] **In-game:** start a kill challenge on a group whose monster ends itself with `KillSelf`
     (a cicin bursting, or a self-destructing slime); the challenge counter counts it, its drop
     appears, and after a relog no copy of it lingers in the scene.
