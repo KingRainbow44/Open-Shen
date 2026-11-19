@@ -614,11 +614,11 @@ Recorded through the `metrics` facade and exported by the bootstrap's `/metrics`
 |---|---|---|---|
 | `broker_dropped_total` | counter | backend | S8 drops: router sinks, `ClientCore` channels, NATS `SlowConsumer` events |
 | `broker_reconnects_total` | counter | backend | connections re-established after a loss (hub client, NATS `Connected` after the first) |
+| `hub_connections` | gauge | none | live connections on a serving hub |
+| `hub_auth_failures_total` | counter | none | `HELLO`s refused with `Unauthorized` |
 
 NATS drops and reconnects are counted best-effort: async-nats hands events over a 128-slot channel
 with `try_send`, so a storm of `SlowConsumer` events can lose some, and a `Connected` with them.
-| `hub_connections` | gauge | none | live connections on a serving hub |
-| `hub_auth_failures_total` | counter | none | `HELLO`s refused with `Unauthorized` |
 
 ### Conformance suite
 
@@ -886,3 +886,7 @@ None.
   seen failing first); publish and reply map the library's `MaxPayloadExceeded` to
   `PayloadTooLarge`; printed URLs hide their credentials; the bootstrap's log filter starts with
   `async_nats=warn`; the reply inbox leak and the best-effort NATS event counts are recorded above.
+- [11-19-2026] (16:51:31) Second review fixes: the `async_nats=warn` cap is left off a filter
+  already at `warn` or quieter; `close_sends_what_was_published_before_it` also fails when `close`
+  sits out its limit (seen failing with the `Closed` watch disconnected); the best-effort note sits
+  below the Metrics table.

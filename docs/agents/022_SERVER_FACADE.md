@@ -1392,4 +1392,4 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `open-shen-script-world-ability` (human).
 - [11-19-2026] (16:40:18) From 012: `init_logging` puts `async_nats=warn` ahead of `RUST_LOG` or
   `config.level`, since async-nats logs every event at `info`, one line per dropped message; a
-  directive naming `async_nats` overrides it.
+  directive naming `async_nats` overrides it, and a filter already at `warn` or quieter gets no cap.
