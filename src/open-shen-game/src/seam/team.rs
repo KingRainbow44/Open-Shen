@@ -2,12 +2,13 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::{
-    TeamId, add_backup, change_avatar, choose_team, del_backup, set_up_team,
+    TeamId, add_backup, change_avatar, choose_team, del_backup, rename, set_up_team,
 };
 use open_shen_proto::game::{
     AddBackupAvatarTeamReq, AddBackupAvatarTeamRsp, ChangeAvatarReq, ChangeAvatarRsp,
-    ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp, DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp,
-    Retcode, SetUpAvatarTeamReq, SetUpAvatarTeamRsp,
+    ChangeTeamNameReq, ChangeTeamNameRsp, ChooseCurAvatarTeamReq, ChooseCurAvatarTeamRsp,
+    DelBackupAvatarTeamReq, DelBackupAvatarTeamRsp, Retcode, SetUpAvatarTeamReq,
+    SetUpAvatarTeamRsp,
 };
 use open_shen_types::{Guid, LifeState};
 use open_shen_world_combat::{Life, saved_view};
@@ -22,6 +23,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(change_avatar_req);
     r.on_request(add_backup_avatar_team);
     r.on_request(del_backup_avatar_team);
+    r.on_request(change_team_name);
 }
 
 fn set_up_avatar_team(
@@ -110,6 +112,24 @@ fn del_backup_avatar_team(
         backup_avatar_team_id: req.backup_avatar_team_id,
         retcode: retcode(del_backup(world, ctx.player, team)),
         ..DelBackupAvatarTeamRsp::default()
+    }
+}
+
+fn change_team_name(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ChangeTeamNameReq,
+) -> ChangeTeamNameRsp {
+    let team = TeamId(u32::try_from(req.team_id).unwrap_or_default());
+    let (team_name, retcode) = match rename(world, ctx.player, team, &req.team_name) {
+        Ok(name) => (name, Retcode::SUCC),
+        Err(retcode) => (String::new(), retcode),
+    };
+    ChangeTeamNameRsp {
+        team_id: req.team_id,
+        team_name,
+        retcode: retcode.0,
+        ..ChangeTeamNameRsp::default()
     }
 }
 
