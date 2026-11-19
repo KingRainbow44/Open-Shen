@@ -1188,3 +1188,32 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+Stage 1, first slice (invoke-triggered actions and mixins only).
+
+Design as built:
+
+- Resources: `action.rs` holds both actions and mixins; `site.rs` numbers every action and mixin
+  of a config into `Sites` keyed by the packed local id (official `ConfigAbilityImpl::onLoaded`
+  list orders, 3.4 nested field orders, 7.2's `onBeingHealed` last, key order for types 3.4
+  lacks). Predicates and talents are not typed yet.
+- `exec/mod.rs`: `Executors` holds one `ActionFn` per `ActionKind` and one `MixinFn` per
+  `MixinKind` (the `on_invoke` hook; the other hooks need server triggers). `ExecCtx` is one
+  context for both: entry entity, caster (the owner of the ability, official
+  `ActorAbility::getCaster`), target (`target_id`, else the entry entity), ability, modifier and
+  payload. `run_site` is official `serverCommonInvokeHandler` plus `commonInvokeEntryDispatch`:
+  a missing target, modifier, ability or site sends `AbilityInvocationFailNotify`, a kind with no
+  executor is counted in `UnimplementedStats` and logged once.
+- `eval` reads a key as official `evaluateFloatSpecial`: the instance's override map, the config's
+  `abilitySpecials`, the caster's `GlobalValues`, then the caster's fight prop of that name.
+- Executors: `HealHP`, `LoseHP`, `ReviveElemEnergy`, `ReviveStamina`, `DeductStamina`,
+  `AvatarSkillStart`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`, the
+  `CostStaminaMixin` invoke, and `ChangeGadgetState` registered from world-gadget. Stamina config
+  values are points, sent as hundredths.
+- Tests: numbering, `DynamicFloat` and params in resources; dispatch and every executor's
+  arithmetic through the harness. In-game: skill element on a monster, burst energy, reactions.
+
+Not built yet: predicates and server hooks, talents, buffs, HP debts (043 not on main), `KillSelf`
+(043's `kill`), `GenerateElemBall`, the remaining S1 value actions, S2 to S4.
