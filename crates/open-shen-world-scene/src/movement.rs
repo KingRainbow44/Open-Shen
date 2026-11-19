@@ -34,8 +34,13 @@ pub(crate) fn check_move(layout: Option<&SceneLayout>, pos: Vec3) -> Result<(), 
     }
 }
 
+/// Official `Scene::isPosValid`: finite, and inside the scene's bounds when it has any.
+pub fn valid_pos(world: &World, scene: Entity, pos: Vec3) -> bool {
+    check_move(scene_layout(world, scene).as_ref(), pos).is_ok()
+}
+
 /// Official `Vector3::isValidRot`: every axis finite and within -1 to 361 degrees.
-fn valid_rot(rot: Vec3) -> bool {
+pub fn valid_rot(rot: Vec3) -> bool {
     [rot.x, rot.y, rot.z]
         .iter()
         .all(|axis| (-1.0..=361.0).contains(axis))

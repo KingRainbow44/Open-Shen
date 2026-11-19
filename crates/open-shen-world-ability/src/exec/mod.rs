@@ -104,7 +104,7 @@ pub(crate) fn init(world: &mut World) {
     mixins::register(&mut executors);
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
-    world.init_resource::<HpDebtHooks>();
+    world.insert_resource(HpDebtHooks::COMBAT);
 }
 
 /// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.
@@ -207,12 +207,7 @@ pub(crate) fn note_unimplemented(world: &mut World, kind: &ConfigTypeName) {
 }
 
 /// Official `evaluateFloatSpecial`; a malformed expression is 0.
-pub(crate) fn eval(
-    world: &World,
-    ctx: &ExecCtx,
-    kind: &ConfigTypeName,
-    value: &DynamicFloat,
-) -> f32 {
+pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &DynamicFloat) -> f32 {
     static MALFORMED: AtomicU32 = AtomicU32::new(0);
 
     let instance = world

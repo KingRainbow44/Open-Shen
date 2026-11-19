@@ -3,6 +3,7 @@
 pub mod death;
 pub(crate) mod env_animal;
 pub mod hate;
+pub mod hp_drop;
 mod level;
 
 use std::collections::BTreeSet;

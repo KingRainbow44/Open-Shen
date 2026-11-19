@@ -64,8 +64,10 @@ and info hooks, and the moderation callout.
   auto-pick chest grants its whole roll instead when `check_grant` passes, with no drops and no
   hint. A failed roll answers `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
-  on the ground, which opens the chest and waits there. A picked `useOnGain` material (an energy
-  particle) grants nothing until 042.
+  on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
+  not granted: an energy particle or orb goes to world-combat's `use_energy_item`.
+  - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
+    avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
     common chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource
     seed); it opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt
@@ -84,9 +86,11 @@ and info hooks, and the moderation callout.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` then the excel `kill_drop_id`, each rolled with `drop::roll` at the
   owner's level, split, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the
-  rest landed by `spawn_world_drops` around the monster.
+  rest landed by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber,
+  official `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
-    around where it died, and picking them adds them to the bag.
+    around where it died, picking the Mora and masks adds them to the bag, and picking the
+    particles fills the burst bars.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,

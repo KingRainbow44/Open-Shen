@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use open_shen_types::ItemId;
 use serde::Deserialize;
 use serde_json::Value;
 use tracing::debug;
@@ -26,6 +27,7 @@ pub enum ActionKind {
     ChangeGadgetState,
     DebugLog,
     DeductStamina,
+    GenerateElemBall,
     HealHp,
     LoseHp,
     ReduceHpDebts,
@@ -39,12 +41,13 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 12] = [
+    pub const SERVER: [Self; 13] = [
         Self::AddHpDebts,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
         Self::DebugLog,
         Self::DeductStamina,
+        Self::GenerateElemBall,
         Self::HealHp,
         Self::LoseHp,
         Self::ReduceHpDebts,
@@ -68,6 +71,7 @@ impl ActionKind {
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
+            Self::GenerateElemBall => "GenerateElemBall",
             Self::HealHp => "HealHP",
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
@@ -101,6 +105,7 @@ pub enum ActionParams {
     SetOverrideMapValue(Box<SetOverrideMapValueParams>),
     GadgetState(GadgetStateParams),
     HpDebts(HpDebtsParams),
+    ElemBall(ElemBallParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -212,6 +217,37 @@ pub struct HpDebtsParams {
     pub hp_debt_tag: String,
 }
 
+/// `GenerateElemBall`: `baseEnergy * ratio` worth of material `configID` balls.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ElemBallParams {
+    #[serde(rename = "configID")]
+    pub config_id: ItemId,
+    pub base_energy: f32,
+    pub ratio: DynamicFloat,
+    pub drop_type: DropElemBallType,
+}
+
+impl Default for ElemBallParams {
+    fn default() -> Self {
+        Self {
+            config_id: ItemId(0),
+            base_energy: 10.0,
+            ratio: DynamicFloat::Const(1.0),
+            drop_type: DropElemBallType::LevelControl,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum DropElemBallType {
+    /// Skipped where the scene's level entity config turns element balls off.
+    #[default]
+    LevelControl,
+    BigWorldOnly,
+    ForceDrop,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -235,6 +271,7 @@ impl ActionParams {
             }
             ActionKind::ChangeGadgetState => typed(object).map(Self::GadgetState),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
+            ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
@@ -386,6 +423,32 @@ mod tests {
         };
         assert_eq!(start.skill_id, 10024);
         assert_eq!(start.cost_stamina_ratio, DynamicFloat::Const(1.0));
+    }
+
+    #[test]
+    fn generate_elem_ball_reads_its_material_energy_and_drop_type() {
+        let params = ActionParams::parse(
+            ActionKind::GenerateElemBall,
+            &object(
+                r#"{ "$type": "GenerateElemBall", "baseEnergy": 2.0, "configID": 2024,
+                     "dropType": "ForceDrop", "ratio": 4.0, "born": {} }"#,
+            ),
+        );
+        let ActionParams::ElemBall(ball) = params else {
+            panic!("{params:?}");
+        };
+        assert_eq!(ball.config_id, ItemId(2024));
+        assert_eq!(ball.base_energy, 2.0);
+        assert_eq!(ball.ratio, DynamicFloat::Const(4.0));
+        assert_eq!(ball.drop_type, DropElemBallType::ForceDrop);
+
+        let plain = ActionParams::parse(ActionKind::GenerateElemBall, &object("{}"));
+        let ActionParams::ElemBall(plain) = plain else {
+            panic!("{plain:?}");
+        };
+        assert_eq!(plain.base_energy, 10.0);
+        assert_eq!(plain.ratio, DynamicFloat::Const(1.0));
+        assert_eq!(plain.drop_type, DropElemBallType::LevelControl);
     }
 
     #[test]

@@ -1253,3 +1253,27 @@ under `[game.ability] use_server_override_map`. `AddHPDebts`, `ReduceHPDebts` an
 `site.rs` numbers as actions, with an open question, and the `SetOverrideMapValue` row says the
 switch covers only its own keys until talents seed the server map. Rejected: seeding every special
 into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-changed specials.
+- [11-19-2026] (04:21:35) Design for `GenerateElemBall` and the HP debt hooks (branch
+  `feat/world-combat-energy-particles`), official 3.4 `generateElemBallHandler`:
+  - 017: `ActionKind::GenerateElemBall`, `ElemBallParams { config_id, base_energy (default 10),
+    ratio (default 1), drop_type }`, `DropElemBallType { LevelControl (default), BigWorldOnly,
+    ForceDrop }`; `ItemUseOp::{AddElemEnergy, AddAllEnergy}`.
+  - The executor lives in world-gadget (`elem_ball.rs`), registered from its init as
+    `ChangeGadgetState` is, so no `SpawnTrifles` intent: it reads `exec::eval`, now public.
+  - Steps: payload pos inside the scene and rot valid (world-scene `valid_pos`, `valid_rot`),
+    `BigWorldOnly` outside the big world spawns nothing, `LevelControl` skips nothing (blocked on
+    018), energy `baseEnergy * ratio` (nothing at 0 or less), the material's first item use
+    gives the per-ball energy (`ADD_ELEM_ENERGY` index 1, `ADD_ALL_ENERGY` index 0, any other op
+    spawns nothing, so `ITEM_USE_ADD_PHLOGISTON` is refused as official 3.4 does), count
+    `ceil(energy / per_ball)`, more than 20 spawns nothing with `warn!`; then `count` owner-only
+    trifles of one item per scene player at the payload's exact position and rotation, born
+    `IN_AIR`, reason `ABILITY`, source id 0.
+  - Tests: `elem_ball.rs` `six_base_energy_makes_two_particles`,
+    `twelve_base_energy_makes_four_particles`, `twenty_one_balls_spawn_nothing`,
+    `all_energy_items_read_param_index_zero`, `big_world_only_balls_are_not_spawned_in_a_dungeon`,
+    `an_invalid_rotation_spawns_nothing`, `every_scene_player_gets_their_own_particles`.
+  - HP debts: the plugin installs `HpDebtHooks::COMBAT` (world-combat's `change_hp_debts` and
+    `heal_paying_debts`) at init. Tests: `add_hp_debts_reaches_world_combat_once_installed`,
+    `a_heal_on_an_indebted_avatar_pays_the_debt_first`.
+  - In-game (unticked): use a skill on a monster; particles drop, picking them fills the burst,
+    and the burst can be used.

@@ -56,6 +56,11 @@ pub enum ItemUseOp {
     None,
     #[serde(rename = "ITEM_USE_ADD_EXP")]
     AddExp,
+    /// Element, then the energy for an avatar of that element and for any other.
+    #[serde(rename = "ITEM_USE_ADD_ELEM_ENERGY")]
+    AddElemEnergy,
+    #[serde(rename = "ITEM_USE_ADD_ALL_ENERGY")]
+    AddAllEnergy,
     #[serde(other)]
     Other,
 }
@@ -380,6 +385,30 @@ mod tests {
         );
         assert!(rows[2].use_on_gain);
         assert_eq!(rows[3].item_type, ItemType::Unknown);
+    }
+
+    #[test]
+    fn energy_item_uses_read_their_ops_and_keep_their_params() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 2017, "itemUse": [{"useOp": "ITEM_USE_ADD_ELEM_ENERGY",
+                                          "useParam": ["1", "3", "1", "", ""]}, {}]},
+                {"id": 2024, "itemUse": [{"useOp": "ITEM_USE_ADD_ALL_ENERGY",
+                                          "useParam": ["2", "", "", "", ""]}]},
+                {"id": 2030, "itemUse": [{"useOp": "ITEM_USE_ADD_PHLOGISTON",
+                                          "useParam": ["20"]}]}]"#,
+        )
+        .unwrap();
+        let ops: Vec<ItemUseOp> = rows.iter().map(|row| row.item_use[0].use_op).collect();
+        assert_eq!(
+            ops,
+            [
+                ItemUseOp::AddElemEnergy,
+                ItemUseOp::AddAllEnergy,
+                ItemUseOp::Other
+            ]
+        );
+        assert_eq!(rows[0].item_use.len(), 1);
+        assert_eq!(rows[0].item_use[0].use_param[..3], ["1", "3", "1"]);
     }
 
     #[test]

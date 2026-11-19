@@ -2,6 +2,7 @@
 
 pub mod chest;
 pub mod consts;
+mod elem_ball;
 pub mod env_animal;
 pub mod error;
 pub mod gadget;
@@ -41,6 +42,7 @@ pub use gadget::{
 pub use gear::{Gear, GearSet, GearValue, gear_value, set_gear_value};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
+pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
@@ -68,6 +70,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
+    r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.persist(persist::GADGET_PARTS);
 }
 
@@ -118,9 +121,12 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     gather::schedule_respawns(world);
-    world
-        .resource_mut::<Executors>()
+    let mut executors = world.resource_mut::<Executors>();
+    executors
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)
         .expect("one executor per ability action kind");
 }
 

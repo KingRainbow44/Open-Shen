@@ -57,6 +57,14 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
+- `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
+  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
+  than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
+  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`.
+  - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
+    fly to the avatar, picking them fills the burst bar, and the burst can then be used.
+  - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
+    own particles, and each player's pickups fill only their own team.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
@@ -143,6 +151,11 @@ monster weapons and the monster death pipeline.
     is still gone.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
   `engaged_players`, the hate list less players outside the monster's scene.
+- `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
+  world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
+  for the first time, owned like `MonsterDied`'s drops with no killer. Not saved.
+  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
+    drops beside it, and hitting it further drops no second one.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's script level through world-combat's `adjust_monster_level` at the world owner's
   `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is in a
@@ -205,9 +218,10 @@ monster weapons and the monster death pipeline.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
-  `drop_origin` (a monster gives `MONSTER_DIE` until 042's life state), `spawn_world_drops`
-  (owner-only, official scatter ring, the item's or the default material gadget, `trifle_gadget`
-  content), pickup and the 600 s expiry, both dead then `VISION_DIE`.
+  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
+  `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
+  item's or the default material gadget, `trifle_gadget` content), pickup and the 600 s expiry,
+  both dead then `VISION_DIE`.
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora
     fall around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.

@@ -20,7 +20,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ConfigModifier`s, `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
   `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing).
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
-  for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params.
+  for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params
+  (`ElemBallParams` with `DropElemBallType` for `GenerateElemBall`).
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`.
 - `binout/ability/non_action.rs`: `NON_ACTION_TYPES`, plan 045's 7.2 predicate and config family

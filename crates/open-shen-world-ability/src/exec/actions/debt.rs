@@ -1,16 +1,32 @@
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
 use open_shen_resources::{ActionParams, ConfigAction};
+use open_shen_world_combat::{change_hp_debts, heal_paying_debts};
 
 use crate::exec::{ExecCtx, ExecError, eval, note_unimplemented};
 
-/// world-combat's HP debt calls; `None` until its `debt.rs` exists to fill them.
+/// world-combat's HP debt calls; the plugin installs `COMBAT`, tests may swap them.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct HpDebtHooks {
     /// `change_hp_debts(avatar, delta, tag)`.
     pub change: Option<fn(&mut World, Entity, f32, &str)>,
     /// `heal_paying_debts(avatar, amount, mute)`, which heals what the debt leaves.
     pub heal_paying: Option<fn(&mut World, Entity, f32, bool)>,
+}
+
+impl HpDebtHooks {
+    pub const COMBAT: Self = Self {
+        change: Some(change),
+        heal_paying: Some(heal_paying),
+    };
+}
+
+fn change(world: &mut World, avatar: Entity, delta: f32, tag: &str) {
+    change_hp_debts(world, avatar, delta, tag);
+}
+
+fn heal_paying(world: &mut World, avatar: Entity, amount: f32, mute: bool) {
+    heal_paying_debts(world, avatar, amount, mute);
 }
 
 pub(super) fn add_hp_debts(
@@ -56,8 +72,11 @@ fn change_debts(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, ConfigTypeName, DynamicFloat, HpDebtsParams, Site};
+    use open_shen_resources::{
+        ActionKind, ConfigTypeName, DynamicFloat, HealHpParams, HpDebtsParams, Site,
+    };
     use open_shen_types::FightProp;
+    use open_shen_world_combat::{FightProps, Layer};
 
     use super::*;
     use crate::exec::UnimplementedStats;
@@ -134,9 +153,55 @@ mod tests {
         assert!(changes(&mut stage).is_empty());
     }
 
+    fn debt(stage: &Stage) -> f32 {
+        let props = stage.harness.world.get::<FightProps>(stage.avatar).unwrap();
+        props.get(FightProp::CurHpDebts, Layer::Base)
+    }
+
+    #[test]
+    fn add_hp_debts_reaches_world_combat_once_installed() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
+        let avatar = stage.avatar;
+        let sites = vec![
+            (on_added(1), debts(ActionKind::AddHpDebts, 300.0)),
+            (on_added(2), debts(ActionKind::ReduceHpDebts, 120.0)),
+        ];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        assert_eq!(debt(&stage), 300.0);
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+        assert_eq!(debt(&stage), 180.0);
+    }
+
+    #[test]
+    fn a_heal_on_an_indebted_avatar_pays_the_debt_first() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
+        let avatar = stage.avatar;
+        let heal = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ..HealHpParams::default()
+        };
+        let sites = vec![
+            (on_added(1), debts(ActionKind::AddHpDebts, 300.0)),
+            (
+                on_added(2),
+                action(ActionKind::HealHp, ActionParams::HealHp(Box::new(heal))),
+            ),
+        ];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+
+        assert_eq!(debt(&stage), 200.0);
+        assert_eq!(stage.hp(avatar), 1000.0);
+    }
+
     #[test]
     fn a_debt_action_without_the_hook_counts_as_unimplemented() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
+        stage.harness.world.insert_resource(HpDebtHooks::default());
         let avatar = stage.avatar;
         let sites = vec![(on_added(1), debts(ActionKind::AddHpDebts, 300.0))];
         let id = stage.ability(avatar, sites, &[]);
