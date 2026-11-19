@@ -50,24 +50,27 @@ authorities read.
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
-  `switch_heal` `HealHP` asks first (`debt.rs`).
+  `switch_heal` `HealHP` asks first (`debt.rs`; inert while its predicates hold a kind the server
+  cannot read, as 7.2's unnamed heal tag check).
   - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
     bar fills while it lasts and holds the same value after swapping avatars.
-  - [ ] **In-game:** in co-op, the host breaks part of an Abyss Mage's elemental shield, then the
-    guest joins; the guest sees the same shield bar on the mage.
+  - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
+    the guest joins; the guest sees the mage's shield bar.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest
-    joins; the guest sees the shield at the host's value, not a fresh one.
-  - [ ] **In-game:** with an avatar whose ability holds `SwitchHealToHPDebtsMixin`, heal it while
-    the mixin is up; the heal becomes Bond of Life instead of HP, and the bond is still there
-    after a relog.
-  - [ ] **In-game:** with an avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of
-    Life past the limit; the bond stops at the cap while the modifier lasts.
+    joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
+  - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up;
+    the heal lands as HP (the switch stays inert). Once 018 names the heal tag check, the heal
+    becomes Bond of Life instead, and the bond is still there after a relog.
+  - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an
+    avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the
+    bond stops at the cap while the modifier lasts.
   - [ ] **In-game:** steer an ability that holds `AvatarSteerByCameraMixin` (no
     `canReviveStamina`); stamina does not refill while steering and resumes about a second
     after.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, `MixinHooks` per `MixinKind`,
   one `PredicateFn` per `PredicateKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`,
-  `run_site` (invokes with a `local_id`; an unstored modifier or team instance is unseen),
+  `run_site` (invokes with a `local_id`; an unstored modifier or team instance is unseen; a mixin
+  invoke runs only on a mixin of its modifier or ability, as official `getMixin`),
   `run_lose_hp` (official `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its
   parent instance or else its named config, where `LoseHP` reads fixed values only) and `eval`
   (or `eval_with` on a given instance and config specials) of a `DynamicFloat` (a malformed one
