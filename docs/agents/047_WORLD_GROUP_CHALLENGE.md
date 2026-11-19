@@ -56,6 +56,43 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
 
 ## Design
 
+### As built: official 3.4 corrections
+
+Read from hk4e-sources `challenge_comp.cpp`, `challenge_condition.cpp` and `script_lib.cpp`.
+Where this list and the sketches below disagree, this list is what the code does.
+
+- Layout: `kind.rs`, `cond.rs`, `mod.rs` (lifecycle, inputs, notifies, the timer),
+  `father.rs`, `record.rs`. No `notify.rs` or `timer.rs`.
+- `Cond` keeps official's four states (`NONE`, `MEET`, `MEET_FINISHED`, `NOT_MEET`) instead of
+  roles: `setMeet` finishes the challenge with success once every condition `isMeet`, and
+  `setNotMeet` fails it. Which conditions start `MEET` is per class, as official inits them.
+- One repeating 200 ms scene-clock timer per group (`GAME_TIMER_INTERVAL`) runs every
+  condition's `onTimer`, children first; `InTime` breaks once `now + 200 ms` passes its end.
+- `ChallengeDataNotify` values are official's per class: `InTime`, `AllTime` and `KillFast` send
+  the scene-clock second their time runs out, counters send their count, `GuardHp` its percent.
+  Begin, data and finish notifies go to `GroupViewers`, filtered by a child's uid list.
+- `finish` removes the slot first (official), so a trigger on the success event cannot query
+  it. Only a finish by conditions records; `StopChallenge` never does. A record value is
+  `InTime`'s elapsed milliseconds.
+- The finish stat that skips the success, fail and pause events is 2, the one
+  `finishChallengeByClient` passes for `DungeonInterruptChallengeReq` (`FinishStat::
+  ClientInterrupt`). That request is 050's; no M3 caller sends stat 2.
+- A father's finish drops its children with no event. `EndFatherChallenge` is a script fail.
+  `ModifyFatherChallengeProperty` runs the father's conditions' `onModifyProperty`; `SUM_*`
+  checks the points only when the limit bottoms out at 1, as official does.
+- Monster deaths reach only the monster's own group's challenges. Avatar deaths and freezes
+  reach the groups whose challenges recorded the player as a viewer at begin. Gadget HP comes
+  from world-combat's `HpRatioChanged` and `LifeStateChanged`.
+- No unload gate: official has none, since the last viewer leaving already fails a group's
+  challenges. A suite clean (`cleanSuite`, refreshes) fails them too, with events muted.
+- `ActiveChallenge`'s first step, `finishAllPlayersChallengesInGroup`, belongs to the player
+  challenge system and is not built. `SetChallengeEventMark` stores the mark; the
+  `LuaMarkedChallengeEvent` it raises feeds activities and is not built.
+- Not built, as they need inputs or plans not on main: the damage, reaction, freeze, crystal,
+  shield and swirl types (043), `ElementTrial` (refused by official too), the effigy and
+  character amusement exception on the last viewer leaving (050's `SceneDungeonType`), and team
+  ability groups (`teamAbilityGroupList`).
+
 ### Module layout
 
 ```
@@ -324,8 +361,8 @@ order. After each `apply`:
    `"{owner_uid}-{begin_ms}"` (agent: official takes the owner's next log transaction number,
    `PlayerBasicComp::getNextTransNo`).
 5. A child reports to its father (`ChildSettled`). Emit `ChallengeFinished`.
-6. Remove the slot at the end of the settle (official `delFinishedChallengeInScene` on the next
-   scene timer), so a script can still query it in the success trigger.
+6. Remove the slot first (official `finishChallenge` erases it before anything else), so a
+   script cannot query it in the success trigger.
 
 Pause (`EVENT_CHALLENGE_PAUSE`, official `pauseChallengeByScript`): finish type `PAUSE`, state
 `Paused`, timers stop, and `CHALLENGE_PAUSE` is raised with the same fields as step 4; there is no
@@ -351,8 +388,8 @@ the scene or the world):
   is_success: false }` for the group's challenges it was shown (official `notifyOnGuestExit`), so
   its banner goes.
 
-A group with a `Running` challenge refuses to unload (`can_unload` false); a scene closing
-finishes it with `GroupUnloaded`.
+There is no unload gate (official has none): the last viewer leaving fails the group's
+challenges first, and a suite clean fails them with events muted.
 
 ### Father and child challenges (`father.rs`)
 
@@ -549,19 +586,21 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 
 ## Tasks
 
-- [ ] `DungeonChallengeRow` in 017's dungeon area, with a parse test on an inline row.
-- [ ] `kind.rs`: composition tests red, then `compose` with the index lists from the official
+- [x] `DungeonChallengeRow` in 017's dungeon area, with a parse test on an inline row.
+- [x] `kind.rs`: composition tests red, then `compose` with the index lists from the official
   function.
-- [ ] `cond.rs`: one test per rule, then `Cond::apply`.
-- [ ] `mod.rs`: lifecycle tests with a fake scene clock, then `begin`, input routing, `finish`,
+- [x] `cond.rs`: one test per rule, then `Cond::apply`.
+- [x] `mod.rs`: lifecycle tests with a fake scene clock, then `begin`, input routing, `finish`,
   `on_group_exit_player_view`.
-- [ ] Identify which official finish stat reason skips the success or fail event in
+- [x] Identify which official finish stat reason skips the success or fail event in
   `finishChallenge` (the branch on value 2) and copy it.
-- [ ] `notify.rs`: begin, data and finish notify builders.
-- [ ] `father.rs`: tests, then father and child functions.
-- [ ] `record.rs` with its persist entry and proto.
+- [x] `notify.rs`: begin, data and finish notify builders (in `mod.rs`).
+- [x] `father.rs`: tests, then father and child functions.
+- [x] `record.rs` with its persist entry and proto.
 - [x] Subscribe to 043's events once 043 names them; update `Depends on`.
-- [ ] `INDEX.md` with the in-game items; full gate.
+- [x] `INDEX.md` with the in-game items; full gate.
+- [x] The 16 Challenge `ScriptLib` functions in `open-shen-script` (`fns/challenge.rs`).
+- [x] v72 `ChallengeRecord.challenge_record_type` (7) and `best_value` (12) recovered.
 
 ## Open questions
 
