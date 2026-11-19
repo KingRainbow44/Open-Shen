@@ -99,22 +99,23 @@ fn init(world: &mut World, _: &WorldInit) {
     schedule(world, spec).expect("a wall timer with a non-zero period");
 }
 
-/// Official `Gadget::init` leaves a gadget without HP at `LIFE_NONE`.
+/// Official `Gadget::init` leaves an HP-less gadget at `LIFE_NONE`, and an NPC never sets one.
 fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     if let Some(props) = world.get::<FightProps>(entity) {
         info.fight_prop_list = fight_prop_pairs(props);
     }
     match world.get::<Life>(entity) {
         Some(life) => info.life_state = life.state.code(),
-        None if is_gadget(world, entity) => info.life_state = 0,
+        None if !is_creature(world, entity) => info.life_state = 0,
         None => {}
     }
 }
 
-fn is_gadget(world: &World, entity: Entity) -> bool {
+/// An avatar before its first react pass, or a monster whose init failed, stays shown alive.
+fn is_creature(world: &World, entity: Entity) -> bool {
     world
         .get::<EntityKind>(entity)
-        .is_some_and(|kind| kind.0 == EntityCategory::Gadget)
+        .is_some_and(|kind| matches!(kind.0, EntityCategory::Avatar | EntityCategory::Monster))
 }
 
 #[cfg(test)]
@@ -149,21 +150,35 @@ mod tests {
     }
 
     #[test]
-    fn a_gadget_without_life_appears_with_life_none() {
+    fn a_gadget_or_npc_without_life_appears_with_life_none() {
         let mut scene = Scene::new();
-        let gadget = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
-        let npc = scene.world.spawn(EntityKind(EntityCategory::Npc)).id();
-        let mut info = SceneEntityInfo {
-            life_state: LifeState::Alive.code(),
-            ..SceneEntityInfo::default()
-        };
+        for category in [EntityCategory::Gadget, EntityCategory::Npc] {
+            let entity = scene.world.spawn(EntityKind(category)).id();
+            let mut info = SceneEntityInfo {
+                life_state: LifeState::Alive.code(),
+                ..SceneEntityInfo::default()
+            };
 
-        entity_info(&scene.world, gadget, &mut info);
-        assert_eq!(info.life_state, 0);
-        assert!(info.fight_prop_list.is_empty());
+            entity_info(&scene.world, entity, &mut info);
 
-        info.life_state = LifeState::Alive.code();
-        entity_info(&scene.world, npc, &mut info);
-        assert_eq!(info.life_state, LifeState::Alive.code());
+            assert_eq!(info.life_state, 0, "{category:?}");
+            assert!(info.fight_prop_list.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_avatar_or_monster_without_life_keeps_the_default_life_state() {
+        let mut scene = Scene::new();
+        for category in [EntityCategory::Avatar, EntityCategory::Monster] {
+            let entity = scene.world.spawn(EntityKind(category)).id();
+            let mut info = SceneEntityInfo {
+                life_state: LifeState::Alive.code(),
+                ..SceneEntityInfo::default()
+            };
+
+            entity_info(&scene.world, entity, &mut info);
+
+            assert_eq!(info.life_state, LifeState::Alive.code(), "{category:?}");
+        }
     }
 }
