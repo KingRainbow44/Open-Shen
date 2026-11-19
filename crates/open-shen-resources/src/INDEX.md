@@ -81,8 +81,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
-  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
-  `WorldLevelRow` keyed by world level.
+  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
+  `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
 - `excel/weapon.rs`: Weapon (with its weapon type), weapon curve and weapon promote rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
@@ -143,3 +143,6 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
+- `weather_area.rs`: `WeatherAreaShapes` and `WeatherAreaShape` (polygon, accurate border, height
+  border) from `Scripts/Scene/<N>/scene<N>_weather_areas.json`, read into `SceneTables` when
+  present; `touches_cell`, official `isGridIntersectLineSegment` over the edges.

@@ -9,8 +9,8 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    AreaPolygon, DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
@@ -46,6 +46,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
+/// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
+const RAINY_AREA: u32 = 10;
 
 /// Scene 3: a 2 km square from the origin, one block, anchored at the origin.
 pub(crate) const SCENE_3: &str = "
@@ -328,8 +330,25 @@ fn pack() -> ResourcePack {
         })
         .into_iter()
         .collect();
+    let rain = WeatherRow {
+        area_id: RAINY_AREA,
+        weather_area_id: RAINY_AREA,
+        scene_id: BIG_WORLD,
+        default_climate: "CLIMATE_RAIN".to_owned(),
+        is_default_valid: true,
+        ..WeatherRow::default()
+    };
+    let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
+    let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
+    let shape = WeatherAreaShape {
+        polygon: AreaPolygon { road_points },
+        ..WeatherAreaShape::default()
+    };
+    let areas = [(RAINY_AREA, shape)].into();
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
+        weather_areas: [(BIG_WORLD, WeatherAreaShapes { areas })].into(),
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());

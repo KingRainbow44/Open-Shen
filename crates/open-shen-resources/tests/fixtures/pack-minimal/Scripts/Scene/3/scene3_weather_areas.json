@@ -1,0 +1,4 @@
+[
+  { "area_id": 7, "points": [{ "x": 0.0, "y": 0.0 }, { "x": 200.0, "y": 0.0 }, { "x": 200.0, "y": 300.0 }, { "x": 0.0, "y": 300.0 }], "isAccurateBorder": true },
+  { "area_id": 9, "points": [{ "x": 500.0, "y": 500.0 }, { "x": 600.0, "y": 500.0 }, { "x": 600.0, "y": 600.0 }], "isUseHeightBorder": true, "top": 400.0, "bottom": 100.0 }
+]

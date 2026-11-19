@@ -16,6 +16,7 @@ mod pack;
 mod quest;
 mod server;
 mod table;
+mod weather_area;
 
 pub use area::{
     Area, AvatarTables, DropTables, DungeonTables, GadgetTables, ItemTables, MonsterTables,
@@ -86,3 +87,4 @@ pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};
+pub use weather_area::{WeatherAreaShape, WeatherAreaShapes};

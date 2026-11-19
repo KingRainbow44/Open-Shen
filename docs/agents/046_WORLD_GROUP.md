@@ -428,10 +428,10 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 5. A `life_cycle` window contains the scene's game hour, `from <= hour < to` with no wrap
    (official).
 6. `weathers`, when set, contains the climate at the group's `pos` (official
-   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none). Each
-   area's default climate is already in 039 (`WeatherExcelConfigData.default_climate`, as
-   `set_weather_area` maps it), but 039 has no weather area by position yet, so a group with
-   `weathers` does not load until it does (agent: the wrong weather's content would show).
+   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none), from
+   039's `climate_at` with the Normal load mesh cell holding `pos`
+   (`GroupLoadMesh::normal_cell`, none outside the mesh, which is climate 0). Re-checked at each
+   reload like the other rules: official reloads nothing on a weather change.
 7. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
@@ -1565,8 +1565,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `PlayerEyePoint`).
 - [ ] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
   non-zero `vision_type` with `is_load_by_vision_type` never loads.
-- [ ] `weathers` load gate against the climate at the group's `pos` (waits on 039's weather area
-  by position; the default climate per area is already there).
+- [x] `weathers` load gate against the climate at the group's `pos`, through 039's `climate_at`,
+  with `a_weathers_group_loads_only_where_the_climate_is_listed`.
 - [x] Region sources other than avatars, for regions whose triggers name one.
 - [x] Script support for 053's group and region classes: `find_or_load_group` with the deferred
   chunk, dead group calls, `is_group_registered`, `add_default_trigger`, temp values,
@@ -1784,3 +1784,18 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `route_index`; every flow load runs the `cleaned` hooks; the flow pick text matches the code.
 - [11-19-2026] (03:55:05) Second review fixes (`feat/world-group-flow-suites`): a flow disk's
   `route_id` of 0 keeps the script's route; the 144004005 route point check names a reload.
+- [11-19-2026] (03:01:09) `weathers` gate built on `feat/world-group-weather-gate`: `is_valid`
+  rule 6 asks 039's `climate_at` with `GroupLoadMesh::normal_cell` of the group's `pos`. Tests
+  `a_weathers_group_loads_only_where_the_climate_is_listed` and
+  `the_normal_cell_of_a_position_is_its_mesh_square_and_none_off_the_map`, seen failing first. In
+  the 7.2 pack the five `weathers = { 0 }` groups land as: 111101113, 111101140 and 111101142
+  (scene 1) have no weather area and now load; 133217118 sits in open area 3118 (sunny above
+  205 m) and stays out; 133212197 is `dynamic_load`, which skips the rule. Official reloads
+  nothing on a weather change, so the gate is re-checked at each reload only.
+- [11-19-2026] (03:19:52) `weathers` review fixes: 039's `climate_at` closes an area with any
+  row not `isDefaultValid`, as official `initWeatherArea` does (no 7.2 area mixes the two, so the
+  five groups land as before). The in-game check for 111101113 now expects an empty suite 1, and
+  a scene 3 check for 133217118 staying out is added.
+- [11-19-2026] (03:27:32) `weathers` second review fix: `is_valid` logs each gated group's
+  climate and verdict at debug (`passes` or `held back`), so both in-game checks quote a line
+  the server really writes.

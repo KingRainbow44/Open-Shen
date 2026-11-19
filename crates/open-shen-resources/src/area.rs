@@ -36,8 +36,8 @@ use crate::excel::scene::{
 };
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
-use crate::json::{Presence, read_dir, read_rows};
-use crate::pack::PackDir;
+use crate::json::{Presence, read_dir, read_json, read_rows};
+use crate::pack::{Depth, PackDir};
 use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
@@ -45,6 +45,7 @@ use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
+use crate::weather_area::WeatherAreaShapes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Area {
@@ -149,6 +150,8 @@ pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
 const POINT_ARRAY_DIR: &str = "BinOutput/Scene/PointArray";
 const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
+const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
+const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -264,6 +267,8 @@ pub struct SceneTables {
     pub point_arrays: ScenePointArrays,
     /// Empty when the pack has no `BinOutput/LevelDesign/Routes`.
     pub routes: SceneRoutes,
+    /// Empty when the pack has no `Scripts/Scene`.
+    pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -694,6 +699,7 @@ impl SceneTables {
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
         let routes = routes(&mut load);
+        let weather_areas = weather_areas(&mut load);
         load.finish(Self {
             scenes,
             points,
@@ -706,6 +712,7 @@ impl SceneTables {
             world_area_shapes,
             point_arrays,
             routes,
+            weather_areas,
         })
     }
 
@@ -715,6 +722,11 @@ impl SceneTables {
             .world_area_shapes
             .values()
             .map(|file| file.level1.len())
+            .sum();
+        let weather_areas = self
+            .weather_areas
+            .values()
+            .map(|file| file.areas.len())
             .sum();
         vec![
             self.scenes.len(),
@@ -728,6 +740,7 @@ impl SceneTables {
             shapes,
             self.point_arrays.len(),
             self.routes.len(),
+            weather_areas,
         ]
     }
 }
@@ -751,6 +764,37 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
         }
     }
     shapes
+}
+
+fn weather_areas(load: &mut AreaLoad) -> HashMap<SceneId, WeatherAreaShapes> {
+    let mut areas = HashMap::new();
+    if !load.pack.exists(SCENE_SCRIPTS_DIR) {
+        debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no weather areas");
+        return areas;
+    }
+
+    let names = load
+        .pack
+        .list(SCENE_SCRIPTS_DIR, WEATHER_AREA_SUFFIX, Depth::All)
+        .unwrap_or_else(|error| {
+            load.errors.push(error);
+            Vec::new()
+        });
+    for name in names {
+        let file = name.rsplit('/').next().unwrap_or(&name);
+        let Some(scene) = scene_of_file(file, WEATHER_AREA_SUFFIX) else {
+            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{WEATHER_AREA_SUFFIX}, skipped");
+            continue;
+        };
+        match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
+            Ok(shapes) => {
+                areas.insert(scene, shapes);
+            }
+            Err(error) => load.errors.push(error),
+        }
+    }
+
+    areas
 }
 
 fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {

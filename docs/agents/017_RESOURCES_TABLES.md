@@ -1077,3 +1077,9 @@ In-game checks:
   format 2.1), and `DropTables.chest_drop_fixes` is `ChestDropFixes` from the optional
   `Server/ChestDropFix.json`. Parse tests seen failing on `todo!()` stubs; the real-pack scene test
   pins 11,636 routes and seelie route 310600152.
+- [11-19-2026] (03:01:09) 039 and 046 agent (`feat/world-group-weather-gate`): `SceneTables`
+  reads `weather_areas` from every `Scripts/Scene/<N>/scene<N>_weather_areas.json`
+  (`WeatherAreaShapes` by `area_id`, an `area_id` twice fails the file; none without
+  `Scripts/Scene`), and `WeatherRow` reads `maxHeightStr` as `max_height` (empty is none, anything
+  else not a number fails the load). Fixture and 7.2.0 real-pack tests: 85 scenes, 348 areas in
+  scene 3, 151 of them `isAccurateBorder`.

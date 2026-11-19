@@ -487,6 +487,7 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
         GadgetId(70990001)
     );
     assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
+    assert_eq!(scene.weathers.get(11).unwrap().max_height, Some(120.0));
     assert_eq!(scene.vision.len(), 2);
     let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
     assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
@@ -494,6 +495,21 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(shapes.level1.len(), 1);
     assert!(shapes.level1[&4].contains(Vec3::new(100.0, 0.0, 150.0)));
     assert!(!shapes.level1[&4].contains(Vec3::new(250.0, 0.0, 150.0)));
+    let weather = &scene.weather_areas[&SceneId(3)];
+    assert_eq!(weather.areas.keys().copied().collect::<Vec<_>>(), [7, 9]);
+    assert!(weather.areas[&7].is_accurate_border);
+    assert!(
+        weather.areas[&7]
+            .polygon
+            .contains(Vec3::new(100.0, 0.0, 250.0))
+    );
+    assert!(
+        !weather.areas[&7]
+            .polygon
+            .contains(Vec3::new(250.0, 0.0, 100.0))
+    );
+    assert!(weather.areas[&9].holds_height(400.0));
+    assert!(!weather.areas[&9].holds_height(99.0));
 }
 
 #[test]
@@ -504,6 +520,16 @@ fn a_pack_without_world_area_shapes_loads_them_empty() {
     let resources = pack.load_areas(&[Area::Scene]).unwrap();
 
     assert!(resources.scene().world_area_shapes.is_empty());
+}
+
+#[test]
+fn a_pack_without_scene_scripts_loads_no_weather_areas() {
+    let pack = TempPack::new("no-weather-area", &[]);
+    fs::remove_dir_all(pack.root.join("Scripts")).unwrap();
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().weather_areas.is_empty());
 }
 
 #[test]
@@ -1176,6 +1202,21 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     // Inside area 1's bounding box, outside its polygon.
     assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
+    assert_eq!(scene.weather_areas.len(), 85);
+    let teyvat = &scene.weather_areas[&SceneId(3)];
+    assert_eq!(teyvat.areas.len(), 348);
+    let area1001 = &teyvat.areas[&1001];
+    assert_eq!(area1001.polygon.road_points.len(), 9);
+    assert!(!area1001.is_accurate_border);
+    assert!(area1001.polygon.contains(Vec3::new(2600.0, 0.0, -1400.0)));
+    let accurate = teyvat.areas.values().filter(|area| area.is_accurate_border);
+    assert_eq!(accurate.count(), 151);
+    let capped = scene.weathers.get(2007).unwrap();
+    assert_eq!(
+        (capped.weather_area_id, capped.max_height),
+        (2007, Some(250.0))
+    );
+    assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
     assert_eq!(scene.point_arrays.len(), 1550);
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());

@@ -94,6 +94,21 @@ pub struct WeatherRow {
     /// Set: the area stays on `default_climate`; unset, official forecasts from `templateName`.
     pub is_use_default: bool,
     pub priority: u32,
+    /// `maxHeightStr`; unset is no ceiling, as official reads an empty one as `f32::MAX`.
+    #[serde(rename = "maxHeightStr", deserialize_with = "max_height")]
+    pub max_height: Option<f32>,
+}
+
+/// `"250"`; an empty string is no ceiling, anything else not a number fails the load.
+fn max_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let height = text
+        .parse()
+        .map_err(|error| serde::de::Error::custom(format!("maxHeightStr {text:?}: {error}")))?;
+    Ok(Some(height))
 }
 
 /// Keyed by world level, 1 to 9 in 7.2; `monster_level` is the level monsters scale toward.
@@ -222,5 +237,17 @@ mod tests {
         let fixed: WeatherRow =
             serde_json::from_str(r#"{"areaID": 2, "isUseDefault": true}"#).unwrap();
         assert!(fixed.is_use_default);
+        assert_eq!(fixed.max_height, None);
+    }
+
+    #[test]
+    fn a_weather_row_reads_its_max_height_string_as_a_number() {
+        let row = |json| serde_json::from_str::<WeatherRow>(json);
+
+        let capped = row(r#"{"areaID": 2007, "maxHeightStr": "250"}"#).unwrap();
+        assert_eq!(capped.max_height, Some(250.0));
+        assert_eq!(row(r#"{"maxHeightStr": ""}"#).unwrap().max_height, None);
+        let error = row(r#"{"maxHeightStr": "high"}"#).unwrap_err();
+        assert!(error.to_string().contains("high"), "{error}");
     }
 }
