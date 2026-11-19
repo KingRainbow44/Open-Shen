@@ -529,6 +529,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_dead_worker_is_replaced_by_the_next_line() {
+        let env = env(empty_registry());
+        online(&env, 1, "command.give");
+        let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
+        env.console.attach(&console);
+        let world = env.login.locator.world_of(UID).unwrap();
+
+        world
+            .run(|cx| {
+                cx.world.insert_resource(ChatFrontend { enabled: true });
+                let player = spawn_player(cx.world, UID).unwrap();
+                let (dead, _) = mpsc::channel(QUEUED_LINES);
+                cx.world.entity_mut(player).insert(ContactLines(dead));
+                on_contact_message(cx.world, message("target 100000002"));
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(answers(&world, 1).await, ["target set to 100000002"]);
+    }
+
+    #[tokio::test]
     async fn a_worker_from_an_earlier_login_neither_runs_nor_answers() {
         let env = env(empty_registry());
         online(&env, 2, "command.give");
