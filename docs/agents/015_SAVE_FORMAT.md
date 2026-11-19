@@ -55,9 +55,9 @@ multi's mailbox and is not part of any save (`065_FEATURE_MAIL`).
 - `029_DBGATE`: serves the dead-letter subjects below; `request_id` deduplication of appends.
 - `036_MULTI_SERVICES`: `R.multi.{part}.offline_op.add` with `AddOfflineOpReq.request_id`
   (`fixed64`, field 3); `R.multi.{part}.mail.send` with
-  `SendMailReq { to_uid, mail, from_offline_op_seq }` and its `MAIL_FULL` (`MAIL_MAX_NUM`),
-  `PLAYER_NOT_EXIST`, `MAIL_ITEM_NUM_EXCEED` and `MAIL_*_LEN_EXCEED` retcodes, for the `SendMail`
-  op; each parks the row.
+  `SendMailReq { to_uid, mail, from_offline_op_seq }` and its `MAIL_FULL`
+  (`MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH`), `PLAYER_NOT_EXIST`, `MAIL_ITEM_NUM_EXCEED` and
+  `MAIL_*_LEN_EXCEED` retcodes, for the `SendMail` op; each parks the row.
 - `065_FEATURE_MAIL`, `054_PLAYER_BASIC`, `055_PLAYER_ITEM`: the bodies of the `SendMail`,
   `AuditResult` and `ChargeBack` ops and the functions their handlers call.
 - `035_ADMIN`: the operator commands over the dead-letter list.

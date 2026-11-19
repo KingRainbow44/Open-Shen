@@ -43,10 +43,12 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     again; the items are in the bag once and the mail shows as claimed.
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
   through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` and
-  the mail limit retcodes, offline op duplicates), global send and tombstone revoke,
-  write-through saves and `NewMailNotify` pushes.
+  the mail limit retcodes, offline op duplicates), global send (refusing a copy no mailbox can
+  hold) and tombstone revoke, write-through saves and `NewMailNotify` pushes.
   - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
     badge appears without relogging, and claiming adds both items to the bag.
+  - [ ] **In-game:** claim an unstarred mail's items, then reopen the mailbox; the mail shows as
+    read and the unread badge drops; a starred mail stays unread.
   - [ ] **In-game:** send a global mail through admin; an existing account receives it at next
     login, and an account created afterwards does not.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.

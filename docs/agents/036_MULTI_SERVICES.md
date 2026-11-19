@@ -560,7 +560,9 @@ Rules (agent unless cited):
   are granted or which carry none, read, unread or starred alike, as the official
   `ensureSpaceForNewMail` does (it lists ids by expire time and removes only mails with no items
   or `is_attachment_got`). A mail with unclaimed or `Claiming` items and a collected mail are
-  never removed; with none removable the insert is `MailError::Full`.
+  never removed. The mails to remove are all picked before any goes, as the official function
+  collects its candidates before `delMailData`: when they cannot make enough room the insert is
+  `MailError::Full` and removes nothing.
 - A mailbox's encoded `MailboxBin` stays within 960 KiB (agent): an insert that would pass it
   makes room the same way or is `Full`, so later read and claim marks never push it over
   `BlobStore`'s 1 MiB.
@@ -569,7 +571,10 @@ Rules (agent unless cited):
 - `Delete` skips mails whose attachment is `Unclaimed` and starred mails; skipped ids are absent
   from the reply.
 - Claiming a collectible mail sets `Collected`, as `takeMailAttachment` does.
-- A confirmed claim marks the mail read unless it is starred, as `takeMailAttachment` does.
+- A confirmed claim marks the mail read unless it is starred, as `takeMailAttachment` does. A
+  claim that makes a mail `Collected` then leaves it unread with no expiry (`expire_time`
+  `u32::MAX`), as `takeMailAttachment` does; built with collectible mails, in `confirm` after the
+  read mark and in `claiming_a_mail_marks_it_read_unless_starred`.
 - A `MailText` title over 300 bytes, content over 3000 or sender over 60 is refused with
   `MAIL_TITLE_LEN_EXCEED`, `MAIL_CONTENT_LEN_EXCEED` or `MAIL_SENDER_LEN_EXCEED`, the official
   muip `sendMail` limits; over 50 attachments is `MAIL_ITEM_NUM_EXCEED`. Template arguments have
@@ -606,7 +611,8 @@ message SendMailReq {
   uint32 to_uid = 1; open_shen.common.MailBody mail = 2;
   uint64 from_offline_op_seq = 3;      // 0: a plain send; else the 065 SendMail op it applies
 }
-// MAIL_FULL (MAIL_MAX_NUM), PLAYER_NOT_EXIST, MAIL_ITEM_NUM_EXCEED, MAIL_*_LEN_EXCEED, or SUCC
+// MAIL_FULL (MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH), PLAYER_NOT_EXIST, MAIL_ITEM_NUM_EXCEED,
+// MAIL_*_LEN_EXCEED, or SUCC
 message SendMailRsp { int32 retcode = 1; uint32 mail_id = 2; bool duplicate = 3; }
 // partition 0; created_before_ms 0 is the send time (035 fills it in when the operator gives none)
 message SendGlobalMailReq {
@@ -706,7 +712,9 @@ Mail slice shapes and picks (agent, from slice B):
   `ClaimMailsReq { uid, created_ms, mail_ids }` to `{ retcode, claimed, seq, op }` (the highest
   seq this claim settled and its op; `apply_through` fetches lower ones);
   `NewMailNotify { uid, mails }`, `GlobalMailNotify { id }`, `GlobalMailChangedNotify { id }`.
-- "`MAIL_FULL`" is `Retcode::MAIL_MAX_NUM` (1302); the 7.2 retcodes have no `MAIL_FULL`.
+- "`MAIL_FULL`" is `Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH` (1318), what the official
+  multiserver's `addRedisMailByGame` and `addRedisMailByMuip` answer when
+  `ensureSpaceForNewMail` fails; the 7.2 retcodes have no `MAIL_FULL`.
   `PLAYER_NOT_EXIST` (7002) comes from dbgate's `player.find` by uid, asked only when the mailbox
   was never stored.
 - A `Claiming` mail is never removed by expiry or to make room, so a refused append can still
@@ -748,6 +756,8 @@ Mail slice shapes and picks (agent, from slice B):
   twice; not built.
 - Each mailbox call is refused with `BadRequest` when `of_uid(uid)` is not the partition it
   arrived on, so a caller with a stale partition count never makes a second writer.
+- A global send whose copy would not fit an empty mailbox (a template argument past the byte
+  budget) is answered `MAIL_FULL` and not stored, since every mailbox would keep it pending.
 - Every `R.dbgate.*` call the fake dbgate serves refuses a caller kind outside dbgate's own list
   for that subject, as dbgate does.
 
@@ -1491,3 +1501,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   announces; a mailbox call on a partition that does not own the uid is refused. Not built: the
   admin `ticket` (no field defined) and loading caps from the pack (new task). New tests were seen
   failing first. The in-game checks are unchanged and unrun.
+- [11-19-2026] (16:02:01) Second review fixes: making room picks every mail it removes before
+  removing any, so a `Full` insert (a global copy kept pending among them) deletes nothing;
+  `MAIL_FULL` is now the official `Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH` (1318), replacing
+  `MAIL_MAX_NUM`; a global mail no empty mailbox can hold is refused before it is stored. The
+  `Collected` claim rule is written down for when collectible mails are built. New tests were
+  seen failing first. One in-game check added for the read mark after a claim, unrun.
