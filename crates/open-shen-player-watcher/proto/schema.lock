@@ -1,0 +1,9 @@
+# open_shen.player_watcher; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message WatcherCompBin
+  field 1 progress WatcherProgressBin repeated
+  field 2 finished_global uint32 repeated
+  field 3 push_tips map<uint32,uint32> repeated
+message WatcherProgressBin
+  field 1 kind uint32 implicit
+  field 2 id uint32 implicit
+  field 3 cur uint32 implicit

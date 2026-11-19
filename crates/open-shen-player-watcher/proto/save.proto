@@ -1,0 +1,18 @@
+syntax = "proto3";
+package open_shen.player_watcher;
+
+// The `player-watcher/watchers` part.
+message WatcherCompBin {
+  // Active and dormant watchers, finished ones included.
+  repeated WatcherProgressBin progress = 1;
+  repeated uint32 finished_global = 2;
+  // Push tip id to its `PushTipsState`.
+  map<uint32, uint32> push_tips = 3;
+}
+
+message WatcherProgressBin {
+  // The `WatcherKind` code.
+  uint32 kind = 1;
+  uint32 id = 2;
+  uint32 cur = 3;
+}

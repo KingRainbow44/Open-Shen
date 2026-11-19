@@ -29,6 +29,8 @@ in `src/`.
   the daily reset, `PlayerEvent` and the shared player intents.
 - `open-shen-player-quest/`: Player quests: sub and parent quests, chapters, quest and global
   vars, the op queue, the startability gate, quest notifies and the quest save part.
+- `open-shen-player-watcher/`: Player watchers: the progress engine behind every "do X, N times"
+  goal, global watchers with their predicates, push tips and the watcher save part.
 - `open-shen-proto/`: The client protocol submodule: facade, base crate and one crate per client
   version.
 - `open-shen-protobuf-compiler/`: Build-script code generator over protox: base, version, facade
