@@ -9,7 +9,7 @@ use super::active::{avatar_team, team_map, write_active};
 use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
 
-/// Official `last_change_avatar_time_ms_`; not saved, as official keeps it in memory.
+/// Official `last_change_avatar_time_ms_`, unsaved unlike official: a relog outlasts its cooldown.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastAvatarChange(pub UnixMillis);
 
