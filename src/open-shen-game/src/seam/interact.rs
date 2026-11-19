@@ -21,6 +21,9 @@ use tracing::{debug, warn};
 
 const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
 
+/// Official 3.4's LunaRite and Treasure Seelie coins, virtual items `classify` refuses.
+const ACTIVITY_COINS: [ItemId; 2] = [ItemId(131), ItemId(145)];
+
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(gadget_interact);
 }
@@ -151,11 +154,7 @@ fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed
     if kind == InteractKind::PickItem {
         kept.retain(|drop| {
             let item = drop.item.item;
-            let on_gain = data
-                .item()
-                .materials
-                .get(item)
-                .is_some_and(|row| row.use_on_gain);
+            let on_gain = used_on_gain(data, item);
             if on_gain {
                 debug!("picked item {item} is used on gain, which nothing applies yet");
             }
@@ -211,7 +210,7 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     }
 }
 
-/// Rolled at the player's level; loot lost in the bag refuses first, so a retry can't dodge it.
+/// Rolled at the player's level; loot nobody could pick refuses first, so a retry can't dodge it.
 fn reward_items(
     world: &mut World,
     player: Entity,
@@ -224,7 +223,7 @@ fn reward_items(
     };
     let data = world.resource::<GameData>().0.clone();
     let mut reachable = drop::reachable_items(&data, drop).into_iter();
-    if reachable.any(|item| lost_in_the_bag(&data, item)) {
+    if reachable.any(|item| lost(&data, item)) {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
@@ -235,9 +234,20 @@ fn reward_items(
     })
 }
 
-/// A ground item the bag cannot take waits on the ground, so only a bag landing loses it.
-fn lost_in_the_bag(data: &ResourcePack, item: ItemId) -> bool {
-    landing(data, item) == Landing::Bag && classify(data, item).is_none()
+/// Only a particle or an activity coin `classify` refuses may lie on the ground for its pickup.
+fn lost(data: &ResourcePack, item: ItemId) -> bool {
+    if classify(data, item).is_some() {
+        return false;
+    }
+    let dropped = used_on_gain(data, item) || ACTIVITY_COINS.contains(&item);
+    !dropped || landing(data, item) == Landing::Bag
+}
+
+fn used_on_gain(data: &ResourcePack, item: ItemId) -> bool {
+    data.item()
+        .materials
+        .get(item)
+        .is_some_and(|row| row.use_on_gain)
 }
 
 #[cfg(test)]
@@ -273,6 +283,9 @@ mod tests {
     const UNKNOWN_BAG_ITEM: ItemId = ItemId(9_100);
     const RARELY_A_PARTICLE: DropId = DropId(9_000_004);
     const RARELY_AN_UNKNOWN_BAG_ITEM: DropId = DropId(9_000_005);
+    /// Virtual, so `classify` refuses it; it drops on the ground.
+    const COIN: ItemId = ItemId(131);
+    const RARELY_A_COIN: DropId = DropId(9_000_006);
 
     fn world_at(level: u32) -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -310,6 +323,11 @@ mod tests {
             auto_enter_bag: true,
             ..particle
         };
+        let coin = MaterialRow {
+            id: COIN,
+            item_type: ItemType::Virtual,
+            ..MaterialRow::default()
+        };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,
             main_prop_depot_id,
@@ -330,7 +348,7 @@ mod tests {
         pack.set_item(ItemTables {
             materials: Table::from_rows(
                 "materials",
-                vec![ore, one_per_stack, particle, sigil, unknown_bag_item],
+                vec![ore, one_per_stack, particle, sigil, unknown_bag_item, coin],
             )
             .unwrap(),
             reliquaries: Table::from_rows("reliquaries", relics).unwrap(),
@@ -428,6 +446,7 @@ mod tests {
                     rarely_an_unrollable_relic,
                     rarely(RARELY_A_PARTICLE, PARTICLE.0),
                     rarely(RARELY_AN_UNKNOWN_BAG_ITEM, UNKNOWN_BAG_ITEM.0),
+                    rarely(RARELY_A_COIN, COIN.0),
                 ],
             )
             .unwrap(),
@@ -489,22 +508,23 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_that_can_reach_an_unknown_bag_item_refuses_whatever_the_draw() {
-        let reward = rare_drop(RARELY_AN_UNKNOWN_BAG_ITEM);
-        for seed in 0..32 {
-            let (mut world, player) = world_at(1);
-            world.insert_resource(WorldRng::from_seed(seed));
-            assert_eq!(
-                reward_items(&mut world, player, &reward),
-                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
-                "seed {seed}"
-            );
+    fn a_drop_that_can_reach_an_unknown_bag_item_or_an_unrollable_relic_refuses() {
+        for drop in [RARELY_AN_UNKNOWN_BAG_ITEM, RARELY_AN_UNROLLABLE_RELIC] {
+            for seed in 0..32 {
+                let (mut world, player) = world_at(1);
+                world.insert_resource(WorldRng::from_seed(seed));
+                assert_eq!(
+                    reward_items(&mut world, player, &rare_drop(drop)),
+                    Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                    "drop {drop}, seed {seed}"
+                );
+            }
         }
     }
 
     #[test]
-    fn a_drop_that_can_reach_only_unknown_ground_items_rolls() {
-        for drop in [RARELY_AN_UNROLLABLE_RELIC, RARELY_A_PARTICLE] {
+    fn a_drop_that_can_reach_an_energy_particle_or_an_activity_coin_rolls() {
+        for drop in [RARELY_A_PARTICLE, RARELY_A_COIN] {
             let (mut world, player) = world_at(1);
             let rolled = reward_items(&mut world, player, &rare_drop(drop)).unwrap();
             assert!(!rolled.is_empty(), "drop {drop}");
