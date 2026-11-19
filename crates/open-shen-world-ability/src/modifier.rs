@@ -138,15 +138,99 @@ pub fn remove_modifier(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_combat::{HpGuards, PileSlot};
+
     use super::*;
     use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
     use crate::testing::{self, Harness};
 
     fn invincible(owner: Entity, id: u32) -> AppliedModifier {
+        holding(AbilityState::Invincible, owner, id)
+    }
+
+    fn holding(state: AbilityState, owner: Entity, id: u32) -> AppliedModifier {
         AppliedModifier {
-            state: Some(AbilityState::Invincible),
+            state: Some(state),
             ..testing::modifier(owner, InstancedAbilityId(1), id)
         }
+    }
+
+    fn key(id: u32) -> ModifierKey {
+        (ModifierScope::Ability, InstancedModifierId(id))
+    }
+
+    fn guards(harness: &Harness, entity: Entity) -> HpGuards {
+        *harness.world.get::<HpGuards>(entity).unwrap()
+    }
+
+    #[test]
+    fn an_invincible_modifier_pushes_and_pops_the_guard() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn(HpGuards::default()).id();
+
+        for id in [1, 2] {
+            apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
+        }
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(guards(&harness, entity).invincible.is_set());
+
+        remove_modifier(&mut harness.world, entity, key(2)).unwrap();
+        assert_eq!(guards(&harness, entity), HpGuards::default());
+    }
+
+    #[test]
+    fn an_invincible_state_keeps_the_config_slot_apart() {
+        let mut harness = Harness::new();
+        let mut config = HpGuards::default();
+        config.invincible.set(PileSlot::Base, true);
+        let entity = harness.world.spawn(config).id();
+
+        apply_modifier(&mut harness.world, entity, invincible(entity, 1)).unwrap();
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+
+        assert!(guards(&harness, entity).invincible.is_set());
+    }
+
+    #[test]
+    fn a_limbo_modifier_pushes_and_pops_the_limbo_pile() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        let limbo = holding(AbilityState::Limbo, entity, 1);
+        apply_modifier(&mut harness.world, entity, limbo).unwrap();
+        assert!(guards(&harness, entity).limbo.is_set());
+        assert!(!guards(&harness, entity).blocks_damage());
+
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(!guards(&harness, entity).limbo.is_set());
+    }
+
+    #[test]
+    fn removing_lock_hp_clears_the_config_lock_as_official() {
+        let mut harness = Harness::new();
+        let mut config = HpGuards::default();
+        config.lock_hp.set(PileSlot::Base, true);
+        let entity = harness.world.spawn(config).id();
+
+        let lock = holding(AbilityState::LockHP, entity, 1);
+        apply_modifier(&mut harness.world, entity, lock).unwrap();
+        assert!(guards(&harness, entity).blocks_damage());
+
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(!guards(&harness, entity).lock_hp.is_set());
+    }
+
+    #[test]
+    fn a_no_heal_state_locks_heals() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn(HpGuards::default()).id();
+
+        let no_heal = holding(AbilityState::NoHeal, entity, 1);
+        apply_modifier(&mut harness.world, entity, no_heal).unwrap();
+        assert!(guards(&harness, entity).lock_heal.is_set());
+
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(!guards(&harness, entity).lock_heal.is_set());
     }
 
     #[test]
@@ -157,7 +241,6 @@ mod tests {
         for id in [1, 2] {
             apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
         }
-        let key = |id| (ModifierScope::Ability, InstancedModifierId(id));
         remove_modifier(&mut harness.world, entity, key(1)).unwrap();
         assert!(
             harness
