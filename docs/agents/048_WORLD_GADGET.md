@@ -1067,9 +1067,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
   `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
   refusals (agent), or open them as common chests in the meantime?
-- 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
-  third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
-  official (agent), or have the pack fill in their drop fields?
 
 ## Progress
 
@@ -1234,3 +1231,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   state and guest checks, so a locked boss or blossom chest answers `CHEST_IS_LOCKED` and a guest
   `NOT_IN_SELF_SCENE` again, as before the Start op fix. The boss and blossom test now also pins
   the `Start` refusal and the locked retcode, seen failing first.
+- [11-19-2026] (00:05:27) Human answer on the bare chests ("Refuse for now. Mark explicitly what
+  needs to be done. Make this location clear. It will be community collected later."): they keep
+  refusing with `FAIL`, and the log line is unchanged. The `missing_chest_drops` example writes
+  `docs/wiki/missing-resources/` from a pack: `chest-drops.md` lists the 3,674 common chests (gadget
+  type `Chest`, neither boss nor blossom, in block-listed groups; 3,585 in scene 3) with no
+  `chest_drop_id` and no `drop_tag`, by scene, block, group, config id, gadget id, EN name and
+  position; `chest-empty-drop-rows.md` the 273 on an empty drop row, all `1000100` (205 in scene 3:
+  15 of 018's 220 sit in groups `133401xxx` that no block lists, so they never load); and
+  `empty-drop-rows.md` the 1,409 empty drop rows, the drop fill run's list, with how many common
+  chests name each. Each file says what is missing, what a fix looks like and how to regenerate; the
+  output is identical from the 7.2.0 directory and zip. Linked from `docs/INDEX.md` and the
+  `chest.rs` entry of the crate index. `tests/pack.rs` now skips with a line when
+  `OPEN_SHEN_TEST_PACK` is unset instead of being `#[ignore]` (016 and 019 human answer).
