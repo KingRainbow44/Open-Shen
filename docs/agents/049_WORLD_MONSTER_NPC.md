@@ -559,3 +559,5 @@ None.
   that removes only monsters still drops the saved gadget parts; 046's mesh fill takes a monster's
   script `vision_level` first. The `WorldSpawns` overlay is still unbuilt and waits on a scoping
   decision.
+- [11-18-2026] (19:54:43) Review fix: 046's Tasks list ticks the `MonsterRow.vision_level` and
+  script `vision_level` fill items, both built, and drops its stale merge waits.

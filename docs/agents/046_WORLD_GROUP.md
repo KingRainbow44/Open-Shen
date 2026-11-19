@@ -1343,7 +1343,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Ask 019 for `RegionScript.is_trigger_reload_group` and `MonsterScript.vision_level`, and
   040 to rewrite `LoadAnchor.pos` on every eye position change (Loading and unloading): 019
   reads `vision_level` and tasks the reload flag, 040 moves the anchor on every eye move.
-- [ ] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
+- [x] `MonsterRow.vision_level` in 017 under its rule, tests first; `WorldSpawnRow` is 049's.
 - [ ] Recovery: `VISION_LEVEL_HALF_REMOTE` (64 7.2 gadget rows) is a level 040's `VisionLevel`
   lacks. Read its code, grid width and range from the 7.2 client, then a reference, verify
   in-game, and retire `half_remote_level` once 040 carries the level.
@@ -1362,10 +1362,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   031's block rows).
 - [ ] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
 - [ ] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
-- [ ] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first;
-  019's field is on main but not on this branch's base, so it waits for the merge.
+- [x] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first.
 - [ ] Region enter of `is_trigger_reload_group` sets `GroupReload.requested`, with
-  `a_reload_region_reloads_on_the_next_anchor_move`; 019's field waits for the same merge.
+  `a_reload_region_reloads_on_the_next_anchor_move`.
 - [ ] Region `vision_type_list`: add and remove the player's types through 040's
   `add_region_group_vision_types` and `del_region_group_vision_types` (waits on 040).
 - [ ] The big region eye point: `clear_eye_point` when the avatar leaves (waits on 040's
