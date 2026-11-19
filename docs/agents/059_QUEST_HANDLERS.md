@@ -1117,3 +1117,14 @@ None.
   official, so the plan's `QuestSuite` type is not needed: the intent carries a suite, 0 letting
   the group pick. `SetGameTime` has no extra days. Official ignores `SET_QUEST_VAR`'s third param
   (169 uses in 7.2), and so does this build.
+- [11-19-2026] (11:09:23) Slice B review fixes: a padded scalar exec param is refused as official
+  `strToNum`, list pieces stay trimmed; a `LEAVE_SCENE_RANGE` centre may carry a rotation that is
+  ignored (210 of 1,004 uses), so only the named point form is blocked; `SET_WEATHER_GADGET` and
+  `MODIFY_WEATHER_AREA` are unbuilt (scene-level weather area open/close missing in
+  world-scene), leaving 29 execs in `EXECS` and 32 in `M5_EXECS_WAITING`; the rollback move is
+  an open task of 058. Post-3.4 execs considered and not recovered, no 7.2 client analysis having
+  been done on this branch: `SET_OPEN_STATE_V2`, `BATCH_SET_OPEN_STATE`, `BATCH_SET_QUEST_VAR`,
+  `SET_IS_GAME_TIME_LOCKED_V2`, `UNIQUE_RANDOM_QUEST_VAR`, `CLEAR_INFERENCE_PAGE_DATA` and
+  `CHANGE_CURRENT_AVATAR` (the data shapes alone do not say what changed from the 3.4 sibling),
+  `UNLOCK_AVATAR_TEAM_V2`, `LOCK_AVATAR_TEAM_V2` and the `GRANT_TRIAL_AVATAR_*_V2` pair (also
+  no team lock or trial avatar target on main).
