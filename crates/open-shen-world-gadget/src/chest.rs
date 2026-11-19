@@ -62,11 +62,6 @@ impl Event for ChestOpened {}
 
 /// Official `ChestComp::interactCheck`: any state but `Default` is locked, guests never open.
 pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> Result<(), Retcode> {
-    // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
-    if chest.kind != ChestKind::Common {
-        debug!("{:?} chest refused: not built", chest.kind);
-        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
-    }
     let state = world
         .get::<GadgetStateComp>(gadget)
         .map_or(0, |state| state.0);
@@ -75,6 +70,11 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> R
     }
     if is_guest(world, uid) {
         return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
+    if chest.kind != ChestKind::Common {
+        debug!("{:?} chest refused: not built", chest.kind);
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     Ok(())
 }
@@ -346,10 +346,25 @@ mod tests {
             ", drop_tag = \"low chest\", boss_chest = { monster_config_id = 1001, resin = 60 }";
         for fields in [boss, ", chest_drop_id = 2000, is_blossom_chest = true"] {
             let (harness, _, chest) = harness_at(6, fields);
+            let player = harness.player(OWNER);
+            let id = harness.entity_id(chest);
             assert_eq!(
                 try_open(&harness, OWNER, chest),
                 Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
                 "{fields}"
+            );
+            assert_eq!(
+                plan(&harness.world, player, id, InteractOp::Start).map(|plan| plan.effect),
+                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                "{fields}"
+            );
+
+            let locked = format!("{fields}, state = GadgetState.ChestLocked");
+            let (harness, _, chest) = harness_at(6, &locked);
+            assert_eq!(
+                try_open(&harness, OWNER, chest),
+                Err(Retcode::CHEST_IS_LOCKED),
+                "{locked}"
             );
         }
     }
