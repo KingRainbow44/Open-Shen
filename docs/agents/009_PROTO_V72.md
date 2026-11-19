@@ -515,7 +515,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [x] Write `emit.ts` and `report.ts`; generate `v72/proto/`; build with `--features v72` and
   `all-versions` until clean.
 - [x] Set `default = ["v72"]` (008_PROTO_REPO).
-- [ ] Write the golden tests in `v72/tests/golden.rs`.
+- [x] Write the golden tests in `v72/tests/golden.rs`.
 - [x] Credit AstaPS for the numbers taken from it in Open-Shen-Protocol's `README.md`.
 - [x] Apply the first static client recovery: the `PlayerEnterSceneNotify` numbers and masks,
   `GetPlayerTokenReq.account_type`, the `unlocked_skill_depot_id_list` rename, the
@@ -711,3 +711,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   token request field as `GetPlayerTokenReq.ticket` (v72 965, v70 986), so `gate_ticket` there
   names what was absent at the time. The Starlight-Protocol reference above keeps its own name,
   `gate_ticket = 986`.
+- [11-18-2026] (20:00:35) `v72_entity_move_payload_decodes_as_entity_move` landed on
+  `feat/protobuf-compiler-runtime-schema`: hand-built `CombatInvocationsNotify` (cmd 5791) bytes,
+  `invoke_list` 14 holding `combat_data` 8 (`EntityMoveInfo` with `entity_id` 1, `motion_info` 2,
+  `scene_time` 3) and `argument_type` 6 = 7, decode to `CombatData::EntityMove` and round-trip.
+  Seen failing with v72's `combat_data` moved to 9 (the bytes land in `unknown_fields`). Every
+  golden test listed above now exists.

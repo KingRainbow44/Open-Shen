@@ -26,7 +26,7 @@ in `src/`.
 - `open-shen-proto/`: The client protocol submodule: facade, base crate and one crate per client
   version.
 - `open-shen-protobuf-compiler/`: Build-script code generator over protox: base, version, facade
-  and internal crates.
+  and internal crates; runtime schema loading behind its `runtime` feature.
 - `open-shen-protobuf-fixtures/`: Test-only crates that run the compiler over synthetic schemas.
 - `open-shen-protobuf/`: Wire runtime generated messages call into: `Reader`, encode, `Message`,
   `DecodeError`, unknown fields, masks, reflection, JSON.

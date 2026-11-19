@@ -1063,3 +1063,14 @@ In-game checks:
   `GreatFestivalV2SheetRestoreInfo`, `CatcafeInfo`, `AquariumSellInfo`, `CeremonyDoodleInfo`,
   `DreamSwitchingInfo`, `FruitPickInfo`, `HolidayResortAdventureInfo`) are likely wrong (Open
   questions 3).
+- [11-18-2026] (20:00:35) `runtime-schema` built on `feat/protobuf-compiler-runtime-schema`, as
+  designed above: the feature enables the optional `open-shen-protobuf-compiler` dependency with its
+  `runtime` feature, the generated facade emits `Version::load_schema(self, dir)` behind it (007),
+  and `src/lib.rs` re-exports `LoadError` and `LoadReport` behind it. The base crate also emits
+  `SHARED_FILES` (each shared file's import name and text), which the loader needs to resolve a
+  version file's `import "define.proto"`. `tests/versions.rs` gained
+  `v72_loaded_at_runtime_matches_the_compiled_numbering` (features `runtime-schema` and `v72`):
+  `v72/proto` loaded at runtime gives the compiled v72 descriptor set and cmd ids exactly. The CI
+  workflow's clippy and second test line now pass `open-shen-proto/runtime-schema` with
+  `all-versions`; until Open Shen's `main` has the compiler's `runtime` feature, that CI run fails
+  to resolve the feature.

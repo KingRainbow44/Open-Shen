@@ -347,7 +347,9 @@ base numbering a tunnel or `GamePayload` carries is the same in every build that
 
 `correlate.rs` works on a small view (names, numbers, shapes, options) that is built from the IR at
 build time and from a base descriptor set at runtime, so the runtime loader pairs by exactly these
-rules.
+rules. 006's descriptors carry what the view needs beyond names and shapes: `MessageDescriptor::
+command` (the stable command id) and `FieldDescriptor::alts`. Shared messages are the ones the
+base crate's `SHARED_FILES` define (agent).
 
 Missing things are not errors (warnings, counted in the summary):
 
@@ -617,16 +619,47 @@ the compiled tables for anything it does not cover.
 ```rust
 #[cfg(feature = "runtime")]
 pub fn load_version_schema(
-    base: &DescriptorSet,
+    base: &DescriptorSet,                 // the base crate's DESCRIPTORS
+    shared_files: &[(&str, &str)],        // the base crate's SHARED_FILES: import name, text
+    version: &str,                        // "v72", the diagnostics' scope
     version_dir: &Path,
-    shift: u32,
 ) -> Result<LoadOutcome, LoadError>;
 
 pub struct LoadOutcome {
     pub schema: LoadedSchema,             // 006's type, handed to the version crate
     pub report: LoadReport,
 }
+
+pub struct LoadReport {
+    pub warnings: Vec<Diagnostic>,        // what the build's report file lists
+    pub unpaired_fields: usize,
+}
+
+pub enum LoadError {
+    Read(CompileError),                   // the directory or a file could not be read
+    Refused { errors: Vec<Diagnostic> },  // parse or correlation errors
+}
 ```
+
+Agent decisions where the design above said nothing:
+
+- Version files import shared base files by name (`import "define.proto"`), so the base crate
+  emits `SHARED_FILES` and the loader compiles the directory beside them, as the build does. A
+  version file importing a non-shared base file fails as `Parse` (the file is not there) rather
+  than `ImportOutsideVersion`.
+- The plan's `shift` parameter is dropped: nothing in the loaded set depends on it, since the
+  version crate's `Numbering` carries `ENTITY_ID_SHIFT`.
+- Appended messages carry no masks, entity id marks or payloads, and only the version enums they
+  use are appended; a field whose type is outside the version and shared files is left out.
+  A version-only command's cmd id is kept in `cmd_ids` at its appended index, where `kind` finds
+  no `MessageKind`, so its decode is `UnknownCmdId`.
+- In the version crate, `kind`, `cmd_id`, `decode` and `encode` consult the installed schema's
+  `cmd_ids` first (a linear scan) and fall through to the compiled tables. A command the compiled
+  version lacks is read under the loaded numbering with `merge_dynamic`, re-encoded in base
+  numbering and read with `Packet::decode_base` (and the reverse on encode), so base needs no
+  per-command dynamic conversion; such a packet keeps no version-only unknown fields.
+  `install_schema` opens the reflective gate of every message whose descriptor differs from the
+  compiled one.
 
 The `runtime` feature reuses protox (human ruling), so it pulls protox, and with it prost, into
 the binary that enables it; no generated code uses prost. It is off by default, and the only
@@ -953,8 +986,6 @@ Compiler unit tests run on inline schemas through the in-memory resolver:
 - `lock_compare_rejects_reuse_of_a_reserved_number`
 - `lock_compare_rejects_reuse_of_a_retired_command_id`
 - `lock_compare_treats_an_identical_renamed_message_as_a_rename`
-- `runtime_loader_correlates_by_the_same_rules_as_the_build` (feature `runtime`)
-- `runtime_loader_refuses_a_schema_with_a_correlation_error` (feature `runtime`)
 
 Golden tests in `crates/open-shen-protobuf-fixtures/tests/`, over a synthetic base and two
 versions `v98` (entity id shift 21) and `v99` (shift 27) with shuffled numbers, each in its own
@@ -1015,7 +1046,10 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `remap_leaves_other_messages_on_the_compiled_path`
 - `clear_remaps_restores_the_compiled_numbers`
 - `remap_to_a_number_already_used_in_the_message_is_refused`
-- `installed_schema_gives_a_missing_command_a_cmd_id` (feature `runtime`)
+- `runtime_loader_correlates_by_the_same_rules_as_the_build` (feature `runtime-schema`)
+- `runtime_loader_refuses_a_schema_with_a_correlation_error` (feature `runtime-schema`)
+- `installed_schema_gives_a_missing_command_a_cmd_id` (feature `runtime-schema`)
+- `installed_schema_renumbers_a_compiled_command_until_cleared` (feature `runtime-schema`)
 - `packet_to_json_names_fields_and_lists_unknown_ones`
 - `fixture_schemas_match_their_lock_files`
 
@@ -1056,7 +1090,7 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 - [x] `load.rs`: options and common resolver, per-group loading; test the import rules.
 - [x] `ir.rs`, `names.rs`, `boxing.rs`: tests first, then implementation, including command id and
   entity id checks.
-- [ ] `correlate.rs` and `payload.rs`: the correlation tests first, then implementation over the
+- [x] `correlate.rs` and `payload.rs`: the correlation tests first, then implementation over the
   shared view.
 - [x] `emit/types.rs` and `emit/codec.rs` for the base numbering; create the fixture base crate;
   write the base golden tests and make them pass.
@@ -1069,7 +1103,7 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 - [x] `lock.rs`: tests first, then rendering, comparison and `check`; lock files for the fixtures.
 - [x] `InternalBuild` with a fixture internal proto, a fixture common import and the re-emission
   test.
-- [ ] `runtime.rs` behind the `runtime` feature, with its tests.
+- [x] `runtime.rs` behind the `runtime` feature, with its tests.
 - [x] `emit_cargo` and the per-version report file; check a deliberate error fails the build.
 - [x] Run against the ported Starlight-Protocol (008_PROTO_REPO) with all versions; record build
   time against the budget in this file's progress notes.
@@ -1214,3 +1248,21 @@ Numbering is kept so the references above and in the progress notes stay valid.
   message. Left as they are: the derives (`Clone`, `Debug`, `PartialEq`, `Default`), about 31 of
   base's 224 billion, and the codecs, about 50; rustc's frontend runs the base crate on one thread
   while the other build jobs wait on its metadata.
+- [11-18-2026] (20:00:35) Shared correlation view and runtime schema loading built on
+  `feat/protobuf-compiler-runtime-schema`. `correlate.rs` now pairs against `BaseView` (names,
+  shapes, referents, payload targets, `alts`, shared and command flags), built from the IR by the
+  build and from the base descriptor set by `runtime.rs`; every existing compiler test passed
+  unchanged after the move. `payload.rs` needed no change: its resolution is base-only, and the
+  version-side `check_payloads` lives in `correlate.rs` over the view. 006's
+  `MessageDescriptor` gained `command` and `FieldDescriptor` gained `alts`, emitted into every
+  base and version set (`alts` makes a field non-plain). `runtime.rs` (feature `runtime`):
+  `load_version_schema`, `LoadOutcome`, `LoadReport`, `LoadError`; the base crate emits
+  `SHARED_FILES`, each version crate `install_schema` and the loaded-schema entry points, the
+  facade `Version::load_schema` behind its host's `runtime-schema` feature. The agent decisions
+  are listed under the runtime design above.
+- The four runtime tests live in the fixture crate's `tests/runtime.rs`, not in the compiler's
+  unit tests, so they compare the runtime result with the compiled `v98` and `v99` sets; all four
+  were seen failing on a `todo!()` loader. 008's
+  `v72_loaded_at_runtime_matches_the_compiled_numbering` does the same for the real v72. None run
+  in the default workspace gate (the features are off); workspace CI runs them in a separate
+  clippy and test step.

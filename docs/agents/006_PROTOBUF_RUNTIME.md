@@ -726,3 +726,11 @@ those checks are in 009_PROTO_V72.
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-18-2026] (20:00:35) 007's runtime schema task, on `feat/protobuf-compiler-runtime-schema`:
+  `reflect.rs`'s `MessageDescriptor` gained `command: Option<u16>` (the base command id, its
+  `MessageKind` value) and `FieldDescriptor` gained `alts`, so 007's runtime loader can correlate
+  onto a base descriptor set by the build's rules and a version crate can map a loaded cmd id to
+  a `MessageKind`. Version sets copy both from base.
