@@ -60,6 +60,8 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** swim out from the coast toward the edge of the map until the client stops
     the avatar; it never ends up outside the map, and the server log shows no out-of-bounds drag
     back while it swims inside.
+  - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in
+    and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
 - `src/runtime/`: World tasks, session routing, dispatch and flush, indexed in
   `src/runtime/INDEX.md`.
