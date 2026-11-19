@@ -40,13 +40,16 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see`.
 - `src/aoi/vision.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
   `ActiveParentQuests`, `AoiError`.
-- `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`), the
-  `SceneUnlockFacts` cached fact and its resend on change, `world_scene_info_list`
-  (`PlayerWorldSceneInfoListNotify`), the empty `GetScenePointReq` and `GetSceneAreaReq` answers.
+- `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the scene and level 1
+  polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its resend on
+  change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`), the empty
+  `GetScenePointReq` and `GetSceneAreaReq` answers.
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing and the
     server log shows no unanswered `EnterWorldAreaReq`.
+  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
+    Liyue; the banner shows on crossing and the debug log shows no "from outside it" line.
   - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging
     (`GetScenePointRsp` and `GetSceneAreaRsp` answered, listing nothing yet).
   - [ ] **In-game:** with an unlocked airflow force of the current scene relocked through the scene
