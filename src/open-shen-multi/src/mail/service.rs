@@ -9,9 +9,9 @@ use open_shen_data::{DataVersion, OfflineOpRequestId};
 use open_shen_transport::catalogue::{dbgate, game, multi};
 use open_shen_transport::proto::{
     ClaimMailsReq, ClaimMailsRsp, FindPlayerReq, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
-    GlobalMailNotify, GrantItems, MailUpdateOp, NewMailNotify, OfflineOp, RevokeGlobalMailReq,
-    RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq, SendMailRsp,
-    UpdateMailsReq, UpdateMailsRsp, find_player_req, offline_op,
+    GlobalMailNotify, GrantItems, MailUpdateOp, NewMailNotify, OfflineOp, OfflineOpNotify,
+    RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq,
+    SendMailRsp, UpdateMailsReq, UpdateMailsRsp, find_player_req, offline_op,
 };
 use open_shen_transport::{Broker, Context, FailStatus, Sender, ServiceKind};
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -545,6 +545,18 @@ impl MailService {
         };
         if let Err(error) = self.pusher.push(&game::PUSH_MAIL, uid, &notify).await {
             debug!("new mail push to uid {} failed: {error}", uid.0);
+        }
+    }
+
+    /// 015's push for a grant no claim reply carries, so an online game applies it now.
+    pub(super) async fn push_offline_op(&self, uid: Uid, seq: u64) {
+        let notify = OfflineOpNotify {
+            uid: uid.0,
+            seq,
+            ..OfflineOpNotify::default()
+        };
+        if let Err(error) = self.pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
+            debug!("offline op push to uid {} failed: {error}", uid.0);
         }
     }
 }

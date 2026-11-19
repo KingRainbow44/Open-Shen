@@ -44,6 +44,9 @@ async fn settle(service: &MailService, uid: Uid) -> Result<(), Fail> {
     let mails = bins(loaded(&guard), &changed);
     drop(guard);
     service.push(uid, mails).await;
+    if let Some((seq, _)) = settled.newest {
+        service.push_offline_op(uid, seq).await;
+    }
 
     Ok(())
 }
@@ -115,6 +118,8 @@ mod tests {
         let game = broker(&fixture.bus, ServiceKind::Game, 4);
         let route = game.topic_to(&game::PUSH_MAIL, ServerId::new(4).unwrap());
         let mut inbox = game.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let route = game.topic_to(&game::PUSH_OFFLINE_OP, ServerId::new(4).unwrap());
+        let mut ops = game.subscribe(&route, Delivery::Fanout).await.unwrap();
         stuck_claim(&fixture).await;
         let _sent = inbox.next().await.unwrap();
 
@@ -128,6 +133,13 @@ mod tests {
         assert_eq!(fixture.db().queued.len(), 1);
         let pushed = inbox.next().await.unwrap().message;
         assert_eq!(pushed.mails[0].attachment, MailAttachmentState::CLAIMED);
+        let op = tokio::time::timeout(Duration::from_secs(5), ops.next());
+        let op = op
+            .await
+            .expect("the grant's seq is pushed")
+            .unwrap()
+            .message;
+        assert_eq!((op.uid, op.seq), (7, 1));
         task.abort();
     }
 
