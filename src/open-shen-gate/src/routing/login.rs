@@ -11,7 +11,7 @@ use open_shen_transport::proto::{
     TunnelSessionOpen, login_begin_req,
 };
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch, SessionId, TunnelError, TunnelTx};
-use open_shen_transport::{BrokerError, Context, ServerId};
+use open_shen_transport::{BrokerError, Context, ServerId, TraceId};
 use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
 use tracing::{debug, warn};
 
@@ -145,7 +145,8 @@ impl Routing {
         }
         let handle = out.handle();
         let mut batch = OutboundBatch::default();
-        batch.session_open(handle.id, &session_open(handle, grant, transfer.clone()));
+        let open = session_open(handle, grant, transfer.clone(), &self.context);
+        batch.session_open(handle.id, &open);
         batch.frames(handle.id, &frames);
         if let Err(error) = tunnel.send(batch) {
             warn!(
@@ -329,6 +330,7 @@ pub(super) fn session_open(
     handle: &SessionHandle,
     grant: Grant,
     transfer: Option<TransferTarget>,
+    context: &Context,
 ) -> TunnelSessionOpen {
     TunnelSessionOpen {
         uid: logged_in_uid(handle).0,
@@ -337,6 +339,7 @@ pub(super) fn session_open(
         client_ip: client_ip(handle.peer().ip()),
         transfer,
         client_version: handle.client_version.get().cloned().unwrap_or_default(),
+        trace_id: context.trace.map_or(0, TraceId::get),
         ..TunnelSessionOpen::default()
     }
 }
@@ -577,6 +580,24 @@ mod tests {
             seqs.push(client_seq.0);
         }
         assert_eq!(seqs, [3, 4, 5]);
+    }
+
+    #[tokio::test]
+    async fn the_session_open_carries_the_sessions_trace() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+
+        let mut game = routed(&mut harness, &mut listener).await;
+        let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
+            panic!("expected the session open");
+        };
+        let trace = harness.routing.context().trace.map(TraceId::get);
+        assert!(trace.is_some());
+        assert_eq!(Some(open.trace_id), trace);
     }
 
     #[tokio::test(start_paused = true)]
