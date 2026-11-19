@@ -372,7 +372,7 @@ fn worker_count(jobs: usize) -> usize {
         .max(1)
 }
 
-/// Runs `work` on every job, one thread per worker; the results keep the jobs' order.
+/// Runs `work` on every job, the first worker on this thread; results keep the jobs' order.
 fn run_parallel<W: Send, J: Sync, R: Send>(
     workers: &mut [W],
     jobs: &[J],
@@ -391,18 +391,29 @@ fn run_parallel<W: Send, J: Sync, R: Send>(
     };
     let drain = &drain;
     let mut results: Vec<Option<R>> = iter::repeat_with(|| None).take(jobs.len()).collect();
+    let (first, rest) = workers.split_first_mut().expect("at least one worker");
     thread::scope(|scope| {
-        let handles: Vec<_> = workers
-            .iter_mut()
-            .map(|worker| scope.spawn(move || drain(worker)))
-            .collect();
-        for handle in handles {
-            let done = handle
-                .join()
-                .unwrap_or_else(|panic| panic::resume_unwind(panic));
-            for (index, result) in done {
-                results[index] = Some(result);
+        let mut handles = Vec::new();
+        for worker in rest {
+            match thread::Builder::new().spawn_scoped(scope, move || drain(worker)) {
+                Ok(handle) => handles.push(handle),
+                Err(error) => {
+                    warn!(
+                        "startup work runs on {} threads: {error}",
+                        handles.len() + 1
+                    );
+                    break;
+                }
             }
+        }
+        let here = drain(first);
+        let joined = handles.into_iter().map(|handle| {
+            handle
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic))
+        });
+        for (index, result) in iter::once(here).chain(joined).flatten() {
+            results[index] = Some(result);
         }
     });
     results
