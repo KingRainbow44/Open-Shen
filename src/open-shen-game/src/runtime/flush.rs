@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU32;
 
-use open_shen_ecs::prelude::{Outbound, Recipient};
+use open_shen_ecs::prelude::{Outbound, Recipient, World};
 use open_shen_transport::ServerId;
 use open_shen_transport::tunnel::{ClientSeq, OutFrame, OutboundBatch, SessionId, TunnelTx};
 use open_shen_types::Uid;
+use open_shen_world_scene::scene::players_in_scene;
 use tracing::{debug, trace, warn};
 
 use super::SessionRef;
@@ -20,15 +21,16 @@ pub(crate) struct GateBatch {
 }
 
 /// Attached receivers of `to`, deduplicated, in the order the recipient names them.
-pub(crate) fn resolve(attached: &HashMap<Uid, SessionRef>, to: &Recipient) -> Vec<Uid> {
+pub(crate) fn resolve(
+    world: &World,
+    attached: &HashMap<Uid, SessionRef>,
+    to: &Recipient,
+) -> Vec<Uid> {
     let (named, except): (Vec<Uid>, Option<Uid>) = match to {
         Recipient::Player(uid) => (vec![*uid], None),
         Recipient::Players(uids) => (uids.clone(), None),
         Recipient::World { except } => (attached.keys().copied().collect(), *except),
-        Recipient::Scene { .. } => {
-            debug!("no scene membership yet, dropping {to:?}");
-            return Vec::new();
-        }
+        Recipient::Scene { scene, except } => (players_in_scene(world, *scene), *except),
     };
     let mut receivers = Vec::with_capacity(named.len());
     for uid in named {
@@ -46,13 +48,14 @@ pub(crate) fn resolve(attached: &HashMap<Uid, SessionRef>, to: &Recipient) -> Ve
 
 /// One batch per tunnel, entries in outbox order, and the uids an oversize frame left out.
 pub(crate) fn group(
+    world: &World,
     attached: &HashMap<Uid, SessionRef>,
     entries: Vec<Outbound>,
 ) -> (Vec<GateBatch>, Vec<Uid>) {
     let mut oversize: Vec<Uid> = Vec::new();
     let mut batches: Vec<GateBatch> = Vec::new();
     for entry in entries {
-        let mut receivers = resolve(attached, &entry.to);
+        let mut receivers = resolve(world, attached, &entry.to);
         receivers.retain(|uid| !oversize.contains(uid));
         if receivers.is_empty() {
             continue;
@@ -134,10 +137,14 @@ pub(crate) fn send(batches: Vec<GateBatch>) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::Entity;
+    use open_shen_ecs::prelude::spawn_player;
     use open_shen_proto::game::{PingRsp, PlayerNicknameNotify, ServerTimeNotify};
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::tunnel::{MAX_FRAME, Tunnel, TunnelEvent};
+    use open_shen_types::{PeerId, SceneId};
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::peer::Peer;
 
     use super::*;
     use crate::runtime::testing::{Gate, Link};
@@ -175,6 +182,7 @@ mod tests {
     struct Fixture {
         gates: Vec<(Gate, Tunnel)>,
         attached: HashMap<Uid, SessionRef>,
+        world: World,
         _link: Link,
     }
 
@@ -191,7 +199,27 @@ mod tests {
         Fixture {
             gates,
             attached,
+            world: World::new(),
             _link: link,
+        }
+    }
+
+    /// A scene whose members are new players `uids`, each holding peer `uid`.
+    fn scene_of(world: &mut World, uids: &[u32]) -> Recipient {
+        let scene = world.spawn_empty().id();
+        let presence = ScenePresence {
+            scene,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        for &uid in uids {
+            let player = spawn_player(world, Uid(uid)).unwrap();
+            let peer = Peer(PeerId(uid));
+            world.entity_mut(player).insert((presence, peer));
+        }
+        Recipient::Scene {
+            scene,
+            except: None,
         }
     }
 
@@ -203,7 +231,7 @@ mod tests {
             outbound(Recipient::World { except: None }, time(2)),
             outbound(Recipient::Players(vec![Uid(1), Uid(2)]), time(3)),
         ];
-        let (batches, _) = group(&fixture.attached, entries);
+        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
         let gate_two = batches.iter().find(|batch| batch.gate.get() == 2).unwrap();
         let reaching_one: Vec<u64> = gate_two
             .entries
@@ -217,45 +245,75 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_world_recipient_reaches_every_attached_player_once() {
         let fixture = fixture().await;
-        let mut everyone = resolve(&fixture.attached, &Recipient::World { except: None });
+        let mut everyone = resolve(
+            &fixture.world,
+            &fixture.attached,
+            &Recipient::World { except: None },
+        );
         everyone.sort();
         assert_eq!(everyone, [Uid(1), Uid(2), Uid(3)]);
 
         let to = Recipient::World {
             except: Some(Uid(2)),
         };
-        let mut others = resolve(&fixture.attached, &to);
+        let mut others = resolve(&fixture.world, &fixture.attached, &to);
         others.sort();
         assert_eq!(others, [Uid(1), Uid(3)]);
 
         let twice = Recipient::Players(vec![Uid(3), Uid(1), Uid(3)]);
-        assert_eq!(resolve(&fixture.attached, &twice), [Uid(3), Uid(1)]);
+        assert_eq!(
+            resolve(&fixture.world, &fixture.attached, &twice),
+            [Uid(3), Uid(1)]
+        );
     }
 
     #[tokio::test(start_paused = true)]
     async fn an_entry_for_a_detached_player_is_dropped() {
         let fixture = fixture().await;
         let to = Recipient::Players(vec![Uid(9), Uid(1)]);
-        assert_eq!(resolve(&fixture.attached, &to), [Uid(1)]);
+        assert_eq!(resolve(&fixture.world, &fixture.attached, &to), [Uid(1)]);
         let entries = vec![outbound(Recipient::Player(Uid(9)), time(1))];
-        assert!(group(&fixture.attached, entries).0.is_empty());
+        assert!(
+            group(&fixture.world, &fixture.attached, entries)
+                .0
+                .is_empty()
+        );
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_scene_recipient_reaches_nobody_until_scenes_exist() {
-        let fixture = fixture().await;
-        let to = Recipient::Scene {
-            scene: Entity::PLACEHOLDER,
-            except: None,
+    async fn a_scene_recipient_reaches_the_attached_members_of_that_scene_only() {
+        let mut fixture = fixture().await;
+        let world = &mut fixture.world;
+        let scene = scene_of(world, &[3, 9, 1]);
+        scene_of(world, &[2]);
+        assert_eq!(resolve(world, &fixture.attached, &scene), [Uid(1), Uid(3)]);
+
+        let (batches, _) = group(world, &fixture.attached, vec![outbound(scene, time(4))]);
+        let gates: Vec<u32> = batches.iter().map(|batch| batch.gate.get()).collect();
+        assert_eq!(gates, [2, 3]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_scene_recipient_skips_its_except_uid() {
+        let mut fixture = fixture().await;
+        let Recipient::Scene { scene, .. } = scene_of(&mut fixture.world, &[1, 2, 3]) else {
+            unreachable!()
         };
-        assert!(resolve(&fixture.attached, &to).is_empty());
+        let to = Recipient::Scene {
+            scene,
+            except: Some(Uid(2)),
+        };
+        assert_eq!(
+            resolve(&fixture.world, &fixture.attached, &to),
+            [Uid(1), Uid(3)]
+        );
     }
 
     #[tokio::test(start_paused = true)]
     async fn an_entry_is_encoded_once_for_all_receivers() {
         let fixture = fixture().await;
         let entries = vec![outbound(Recipient::World { except: None }, time(5))];
-        let (batches, _) = group(&fixture.attached, entries);
+        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
         assert_eq!(batches.len(), 2);
         let bodies: Vec<_> = batches
             .iter()
@@ -272,7 +330,7 @@ mod tests {
             outbound(Recipient::Player(Uid(1)), time(2)),
             outbound(Recipient::Player(Uid(3)), time(3)),
         ];
-        let (batches, _) = group(&fixture.attached, entries);
+        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
         let gates: Vec<u32> = batches.iter().map(|batch| batch.gate.get()).collect();
         assert_eq!(gates, [3, 2]);
         assert_eq!(batches[0].entries.len(), 2);
@@ -290,7 +348,7 @@ mod tests {
         attached.insert(Uid(2), new_gate.session_ref(2, &new_end));
 
         let entries = vec![outbound(Recipient::Player(Uid(2)), time(7))];
-        let (batches, _) = group(&attached, entries);
+        let (batches, _) = group(&World::new(), &attached, entries);
         assert_eq!(batches.len(), 1);
         send(batches);
         match new_gate.next().await {
@@ -303,7 +361,7 @@ mod tests {
         }
 
         let entries = vec![outbound(Recipient::World { except: None }, time(8))];
-        assert_eq!(group(&attached, entries).0.len(), 2);
+        assert_eq!(group(&World::new(), &attached, entries).0.len(), 2);
     }
 
     #[tokio::test(start_paused = true)]
@@ -321,7 +379,7 @@ mod tests {
         let (gate, _) = &mut fixture.gates[0];
         gate.open(1);
         gate.open(2);
-        let (batches, _) = group(&fixture.attached, entries);
+        let (batches, _) = group(&fixture.world, &fixture.attached, entries);
         assert_eq!(send(batches), 2);
 
         match gate.next().await {
@@ -356,7 +414,7 @@ mod tests {
             outbound(Recipient::Players(vec![Uid(1), Uid(3)]), oversize()),
             outbound(Recipient::Player(Uid(2)), time(1)),
         ];
-        let (batches, mut dropped) = group(&fixture.attached, entries);
+        let (batches, mut dropped) = group(&fixture.world, &fixture.attached, entries);
         dropped.sort();
         assert_eq!(dropped, [Uid(1), Uid(3)]);
         assert_eq!(batches.len(), 1);
@@ -376,7 +434,7 @@ mod tests {
             outbound(Recipient::Player(Uid(1)), oversize()),
             outbound(Recipient::World { except: None }, time(2)),
         ];
-        let (batches, dropped) = group(&fixture.attached, entries);
+        let (batches, dropped) = group(&fixture.world, &fixture.attached, entries);
         assert_eq!(dropped, [Uid(1)]);
         let gate_two = batches.iter().find(|batch| batch.gate.get() == 2).unwrap();
         let sent: Vec<(u64, Vec<SessionId>)> = gate_two

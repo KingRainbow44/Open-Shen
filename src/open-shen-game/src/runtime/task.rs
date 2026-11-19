@@ -324,7 +324,7 @@ impl WorldTask {
         if entries.is_empty() {
             return;
         }
-        let (batches, oversize) = flush::group(&self.sessions, entries);
+        let (batches, oversize) = flush::group(&self.parts.world, &self.sessions, entries);
         let receivers: usize = batches
             .iter()
             .flat_map(|batch| &batch.entries)
