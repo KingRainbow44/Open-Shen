@@ -863,3 +863,10 @@ None.
   spawn level: 049's `monster/level.rs` calls `adjust_monster_level`. Not built: `PROP_LEVEL` in
   a monster's `prop_list` (official `Creature::toClient` sends it for every creature but a client
   gadget), so the name plate level is unchecked.
+- [11-19-2026] (02:29:11) Review fixes on `fix/world-combat-login-props`: `saved_view` in `init.rs` gives the
+  props and life state the first recalc will restore (`restore_saved`'s rules, shared through
+  `apply_saved`), so the game seam fills a fresh login's `AvatarDataNotify` with the saved HP,
+  energy and life state instead of player-core's full-HP snapshot; tests
+  `the_saved_view_shows_what_the_first_recalc_restores`,
+  `an_avatar_without_a_saved_state_has_no_saved_view` and the seam's
+  `an_avatar_not_yet_summed_carries_its_saved_hp_and_life_state`, seen failing first.

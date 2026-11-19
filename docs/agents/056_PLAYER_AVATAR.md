@@ -596,7 +596,9 @@ pub fn rebuild_talent(world: &mut World, avatar: Entity);
   and in `AvatarAddNotify`), `avatar_info` sends `fight_prop_map(sources)` with `CUR_HP` equal to
   `MAX_HP` (official `setCurHpFull` at create) and `life_state` `LIFE_ALIVE` (1), as official
   `addFormalAvatar` creates every avatar alive; the first recalc's `AvatarFightPropNotify` then
-  corrects the client. Once summed, the game's `WorldAvatarView` fill replaces both. The
+  corrects the client. The game's `WorldAvatarView` fill replaces both with world-combat's
+  saved state while one is loaded and not yet restored (a fresh login's burst), and with the
+  live values once summed. The
   formulas are official `FightPropComp::calcMaxHp` (`(BASE_HP * max(0, 1 + HP_PERCENT) + HP) *
   max(0, 1 + HP_MP_PERCENT)`), `calcCurAttack` (the same shape) and `calcCurDefense` (no MP
   percent).
@@ -1090,4 +1092,10 @@ None.
   `avatar_info` runs it last. The game seam fills `fight_prop_map` from world-combat's
   `client_map` once summed and `life_state` from `Life`. `entity_id` waits for the skill notifies.
   Test: `the_world_view_fills_the_world_owned_fields_last`.
+- [11-19-2026] (02:29:11) Review fixes on `fix/world-combat-login-props`: step 4 is not how the code runs.
+  `obtain` sends `AvatarAddNotify` inline, before world-combat's `Added<Avatar>` init, so it
+  carries player-core's full-HP snapshot and the first recalc's `AvatarFightPropNotify` corrects
+  it. Moving the send to a `Phase::Player` react system is a follow-up for the avatar branch. A
+  fresh login's `AvatarDataNotify` now carries the saved HP, energy and life state through
+  world-combat's `saved_view`.
 
