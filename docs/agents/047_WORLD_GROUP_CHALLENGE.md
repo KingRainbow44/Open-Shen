@@ -610,7 +610,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears.
   - [ ] **In-game:** scene 40021, option 186 on worktop 9001 of group 240021009 starts group
     240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
-    Blocked until `ScriptLib.AutoMonsterTide` is bound.
   - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
     `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254)): the first death raises the
     counter to 1, the second fails the child. Blocked until `EVENT_SELECT_DIFFICULTY` is raised.
@@ -737,3 +736,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   the group before the next run, the die-less check names child 110154 (index 110254), the
   scene 40021 check waits on `ScriptLib.AutoMonsterTide` and the frozen-less one on a way to add
   a suite, and the `isSuccessWhenNotSettled` question notes the field is already parsed.
+- [11-19-2026] (11:11:54) `ScriptLib.AutoMonsterTide` is bound (046), so the scene 40021 check
+  is runnable. The die-less check stays blocked: official 3.4 raises `EVENT_SELECT_DIFFICULTY`
+  only from activity handlers (Aster's `selectAsterMidDifficulty`, `DuelHeartActivity`,
+  Electrohercules, the arena challenge and the Irodori gallery), none of which owns group
+  133001575, and the maintainer-supplied 7.2 version dump has no command carrying a difficulty
+  (its command list lacks even `SelectAsterMidDifficultyReq`), so the request the 7.2 client
+  sends at gadget 575010 cannot be recovered.

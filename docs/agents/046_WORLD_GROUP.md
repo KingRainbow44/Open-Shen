@@ -1849,3 +1849,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `MOVING_PLATFORM_USE_CONFIG`; replacement reads `is_replaceable` as above, with tests seen
   failing first. Official's Kahn ordering of replaceable groups (`ReplaceInfoMgr`) is not ported;
   the startup chain order stays.
+- [11-19-2026] (11:11:54) `ScriptLib.AutoMonsterTide` is bound in script-world-gadget over
+  `start_tide`, as official `ScriptLib::AutoMonsterTide` (`Scene::findGroup` on the group id, -1
+  for an empty list or a `max_monster_count` above its length). `start_tide` now refuses an index
+  that is running or paused (official `addMonsterTide` returns -1 for one it holds; it deletes a
+  finished tide, so a finished index starts afresh). Tests
+  `a_tide_index_still_running_or_paused_cannot_start_again`, `a_finished_tide_index_starts_afresh`,
+  `auto_monster_tide_starts_a_tide_in_the_named_group`. Not built: official's infinite tide
+  (`total_monster_count` 0, `is_infinite`); here such a tide spawns nothing. Only the 7.2 test
+  script `MonsterTidePerformanceTest.lua` passes 0.
