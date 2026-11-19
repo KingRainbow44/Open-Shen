@@ -16,7 +16,28 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGameTimePassed", get_game_time_passed)?;
     bind(lua, lib, "GetServerTimeByDate", get_server_time_by_date)?;
     bind(lua, lib, "GetServerTimeByWeek", get_server_time_by_week)?;
-    bind(lua, lib, "GetGmtOffset", get_gmt_offset)
+    bind(lua, lib, "GetGmtOffset", get_gmt_offset)?;
+    bind(lua, lib, "GetSceneTimeSeconds", get_scene_time_seconds)?;
+    bind(lua, lib, "GetTimeOffsetSec", get_time_offset_sec)
+}
+
+/// Official `Scene::getSceneTimeMs` / 1000, as `uint32_t`.
+fn get_scene_time_seconds(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
+    let ms = cx
+        .world
+        .get::<PausableClock>(cx.frame.scene)
+        .map_or(0, PausableClock::now_ms);
+    Ok((ms / 1000) as u32 as i64)
+}
+
+/// Official `ConstValueExcelConfigMgr::getTimeOffsetSec`: 3600 times the daily reset hour.
+fn get_time_offset_sec(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
+    let rules = cx
+        .world
+        .get_resource::<DailyRules>()
+        .copied()
+        .unwrap_or_default();
+    Ok(3600 * i64::from(rules.reset_hour))
 }
 
 /// Official `getSceneOwnerId`: the world owner.
@@ -193,6 +214,33 @@ mod tests {
         let offset = "Record(context, ScriptLib.GetGmtOffset(context))";
         assert_eq!(run(480, |_| {}, offset), ["7 28800"]);
         assert_eq!(run(-60, |_| {}, offset), ["7 4294963696"]);
+    }
+
+    #[test]
+    fn scene_time_is_the_scene_clock_in_seconds_and_the_offset_is_the_reset_hour() {
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            "function action_call(context, evt)\n\
+                 Record(context, ScriptLib.GetSceneTimeSeconds(context))\n\
+                 Record(context, ScriptLib.GetTimeOffsetSec(context))\n\
+             end",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        let now = harness.world.resource::<WallClock>().now();
+        harness
+            .world
+            .entity_mut(harness.scene)
+            .insert(PausableClock::new(62_999, now));
+        harness.world.insert_resource(DailyRules {
+            reset_hour: 5,
+            utc_offset_minutes: 0,
+        });
+
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 62", "7 18000"]);
     }
 
     #[test]
