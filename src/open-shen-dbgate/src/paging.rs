@@ -188,7 +188,7 @@ mod tests {
         let (start, later) = (Instant::now(), Instant::now() + FORGET_AFTER);
         pages.first(Uid(7), &full(), start);
         pages.first(Uid(8), &full(), later);
-        assert_eq!(pages.next(Uid(7), BlockId(2), &short(), later), None);
+        assert!(!pages.open.lock().unwrap().contains_key(&Uid(7)));
         assert_eq!(pages.next(Uid(8), BlockId(2), &short(), later), Some(2));
     }
 
