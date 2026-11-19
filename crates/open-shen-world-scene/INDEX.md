@@ -163,7 +163,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
-  owner is in it), `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and
+  owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
+  `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and
   `LevelTagDataNotify`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.

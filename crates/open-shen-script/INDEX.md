@@ -97,7 +97,7 @@ unbound name.
   `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built),
   `UpdatePlayerValidPos` (world-scene's `set_last_valid`), `TransPlayerToPos` and
   `MovePlayerToPos` (world-scene's `begin_transfer` to four spots around `pos`, another scene
-  only once it is spawned in this world).
+  only a world or room this world has spawned, saved or set as its main scene).
   - [ ] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
     into region 487021 (about y 575); the avatar is moved to about x 1174, y 407, z -1021 (1 m
     along x from the script's point).
