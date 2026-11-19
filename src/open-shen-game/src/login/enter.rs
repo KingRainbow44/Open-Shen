@@ -12,7 +12,8 @@ use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
 use open_shen_transport::HotfixConfig;
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{AccountId, BlockId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use tracing::{debug, warn};
 
@@ -24,6 +25,7 @@ use super::ping::LastPing;
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
+use crate::save::envelope::BlockGroups;
 use crate::save::offline;
 use crate::save::{LeaveReason, SaveVersions, leave_world};
 
@@ -57,6 +59,8 @@ pub(crate) struct LoginInput {
     pub is_new: bool,
     pub envelope: Arc<SaveEnvelope>,
     pub versions: SaveVersions,
+    /// The owner's block rows, for the block store before any group loads.
+    pub blocks: Vec<(BlockId, BlockGroups)>,
     /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
     pub from_wait: bool,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
@@ -69,13 +73,16 @@ pub(crate) struct LoginInput {
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
 pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result<(), LoginError> {
     let mark = cx.world.resource::<Outbox>().len();
+    if cx.world.contains_resource::<BlockStore>() {
+        insert_loaded_blocks(cx.world, std::mem::take(&mut input.blocks));
+    }
     let player =
         cx.registry
             .restore_player(cx.world, input.uid, &input.envelope, WorldRole::Owner)?;
     let now = cx.world.resource::<WallClock>().now();
     let raw_language = i32::try_from(input.req.language_type).unwrap_or_default();
     cx.world.entity_mut(player).insert((
-        input.versions,
+        input.versions.clone(),
         LoginInfo {
             kind: LoginKind::Fresh,
             is_new: input.is_new,
@@ -157,13 +164,12 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     let version = cx
         .world
         .get::<SaveVersions>(player)
-        .copied()
-        .unwrap_or_default();
+        .map_or(DataVersion(0), |versions| versions.player);
     respond(
         cx,
         &input,
         player,
-        login_rsp(retcode.0, false, is_relogin, version.player),
+        login_rsp(retcode.0, false, is_relogin, version),
     );
     Ok(())
 }

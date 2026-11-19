@@ -1,7 +1,7 @@
 //! Test environments and in-process gate tunnels for the runtime's tests.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -18,11 +18,12 @@ use open_shen_resources::{
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    AccountChangedNotify, AccountInfo, CommitOutcome, GetAccountReq, GetAccountRsp,
-    ListOfflineOpsReq, ListOfflineOpsRsp, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify,
-    LoginCommitReq, LoginCommitRsp, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp,
-    PlayerStatus, PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
-    TrimOfflineOpsRsp, TunnelSessionOpen,
+    AccountChangedNotify, AccountInfo, BlockData, BlockSaveResult, CommitOutcome, GetAccountReq,
+    GetAccountRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
+    LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, OfflineOpData,
+    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, SaveBlocksReq,
+    SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult, TrimOfflineOpsReq, TrimOfflineOpsRsp,
+    TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -217,7 +218,14 @@ pub(crate) struct Dbgate {
     late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     lists: Arc<AtomicUsize>,
     lister: JoinHandle<()>,
+    /// Block rows by id; saves write them at once unless held, loads page through them.
+    blocks: BlockRows,
+    hold_blocks: Arc<AtomicBool>,
+    held_block_saves: mpsc::UnboundedReceiver<Request<SaveBlocksReq, SaveBlocksRsp>>,
+    block_tasks: [JoinHandle<()>; 2],
 }
+
+type BlockRows = Arc<Mutex<BTreeMap<u32, BlockData>>>;
 
 impl Dbgate {
     pub(crate) async fn serve(bus: &InProcessBus) -> Self {
@@ -234,6 +242,18 @@ impl Dbgate {
         let listed = Arc::<AtomicUsize>::default();
         let lister = answer_lists(lists, offline_ops.clone(), late_ops.clone(), listed.clone());
         let lister = tokio::spawn(lister);
+        let block_saves = dbgate.route(&dbgate::BLOCK_SAVE);
+        let block_saves = dbgate.serve(&block_saves, group()).await.unwrap();
+        let block_loads = dbgate.route(&dbgate::BLOCK_LOAD);
+        let block_loads = dbgate.serve(&block_loads, group()).await.unwrap();
+        let blocks = BlockRows::default();
+        let hold_blocks = Arc::new(AtomicBool::new(false));
+        let (held, held_block_saves) = mpsc::unbounded_channel();
+        let saver = answer_block_saves(block_saves, blocks.clone(), hold_blocks.clone(), held);
+        let block_tasks = [
+            tokio::spawn(saver),
+            tokio::spawn(answer_block_loads(block_loads, blocks.clone())),
+        ];
         Self {
             saves: dbgate.serve(&saves, group()).await.unwrap(),
             loads: dbgate.serve(&loads, group()).await.unwrap(),
@@ -243,7 +263,33 @@ impl Dbgate {
             late_ops,
             lists: listed,
             lister,
+            blocks,
+            hold_blocks,
+            held_block_saves,
+            block_tasks,
         }
+    }
+
+    /// Block saves from now on wait for `next_block_save` instead of being written at once.
+    pub(crate) fn hold_block_saves(&self) {
+        self.hold_blocks.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) async fn next_block_save(&mut self) -> Request<SaveBlocksReq, SaveBlocksRsp> {
+        within(self.held_block_saves.recv()).await.unwrap()
+    }
+
+    pub(crate) fn block_rows(&self) -> Vec<BlockData> {
+        lock(&self.blocks).values().cloned().collect()
+    }
+
+    pub(crate) fn put_block(&self, row: BlockData) {
+        lock(&self.blocks).insert(row.block_id, row);
+    }
+
+    /// The first page `player.load` carries: one row, and the cursor when more are left.
+    fn first_block_page(&self) -> (Vec<BlockData>, u32) {
+        block_page(&lock(&self.blocks), 0)
     }
 
     pub(crate) async fn next_save(&mut self) -> Request<SavePlayerReq, SavePlayerRsp> {
@@ -287,6 +333,67 @@ impl Dbgate {
 impl Drop for Dbgate {
     fn drop(&mut self) {
         self.lister.abort();
+        for task in &self.block_tasks {
+            task.abort();
+        }
+    }
+}
+
+/// One row a page, so every multi-block load pages.
+fn block_page(rows: &BTreeMap<u32, BlockData>, after: u32) -> (Vec<BlockData>, u32) {
+    let mut later = rows.range(after + 1..);
+    let page: Vec<BlockData> = later
+        .next()
+        .map(|(_, row)| row.clone())
+        .into_iter()
+        .collect();
+    let next = match (page.first(), later.next()) {
+        (Some(row), Some(_)) => row.block_id,
+        _ => 0,
+    };
+    (page, next)
+}
+
+async fn answer_block_saves(
+    mut saves: Service<SaveBlocksReq, SaveBlocksRsp>,
+    rows: BlockRows,
+    hold: Arc<AtomicBool>,
+    held: mpsc::UnboundedSender<Request<SaveBlocksReq, SaveBlocksRsp>>,
+) {
+    while let Some(request) = saves.next().await {
+        if hold.load(Ordering::Relaxed) {
+            let _ = held.send(request);
+            continue;
+        }
+        let mut results = Vec::new();
+        for block in &request.message.blocks {
+            lock(&rows).insert(block.block_id, block.clone());
+            results.push(BlockSaveResult {
+                block_id: block.block_id,
+                result: SaveResult::WRITTEN,
+                stored_data_version: block.data_version,
+                ..BlockSaveResult::default()
+            });
+        }
+        let reply = SaveBlocksRsp {
+            retcode: Retcode::SUCC.0,
+            results,
+            ..SaveBlocksRsp::default()
+        };
+        let _ = request.reply(&reply).await;
+    }
+}
+
+async fn answer_block_loads(mut loads: Service<LoadBlocksReq, LoadBlocksRsp>, rows: BlockRows) {
+    while let Some(request) = loads.next().await {
+        let (blocks, next_block_id) = block_page(&lock(&rows), request.message.after_block_id);
+        let reply = LoadBlocksRsp {
+            retcode: Retcode::SUCC.0,
+            blocks,
+            next_block_id,
+            ..LoadBlocksRsp::default()
+        };
+        let _ = request.reply(&reply).await;
     }
 }
 
@@ -577,11 +684,14 @@ impl Harness {
     pub(crate) async fn answer_load(&mut self, blob: Option<Vec<u8>>, version: u32) -> u32 {
         let request = self.dbgate.next_load().await;
         let uid = request.message.uid;
+        let (blocks, next_block_id) = self.dbgate.first_block_page();
         let reply = LoadPlayerRsp {
             exists: blob.is_some(),
             data_version: version,
             blob: blob.unwrap_or_default(),
             created_at_ms: 42,
+            blocks,
+            next_block_id,
             ..LoadPlayerRsp::default()
         };
         request.reply(&reply).await.unwrap();

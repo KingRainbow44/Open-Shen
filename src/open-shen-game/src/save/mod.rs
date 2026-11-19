@@ -9,6 +9,7 @@ pub mod shutdown;
 mod state;
 pub mod wait;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use open_shen_data::DataVersion;
@@ -18,7 +19,8 @@ use open_shen_ecs::prelude::{
 use open_shen_proto::game::PlayerLogoutReq;
 use open_shen_transport::proto::{PlayerPresence, PlayerStatus};
 use open_shen_transport::tunnel::CloseReason;
-use open_shen_types::Uid;
+use open_shen_types::{BlockId, Uid};
+use open_shen_world_group::persist::{BlockStore, DirtyBlock, collect_dirty_blocks};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use open_shen_world_scene::peer::assign_peer;
 use tracing::{debug, error, info, warn};
@@ -29,8 +31,8 @@ use crate::login::OnlineEntry;
 use crate::login::node::{publish_status, status};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use cadence::LastSave;
-use queue::{AggregateKey, ProfileSummary, SaveJob};
-use wait::SaveWaitEntry;
+use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
+use wait::{SaveWaitEntry, WaitingBlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaveReason {
@@ -45,10 +47,11 @@ pub enum LeaveReason {
     Shutdown,
 }
 
-/// Runtime only: the version loaded, raised by one with every save.
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Runtime only: the versions loaded, each raised by one with every save of its row.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SaveVersions {
     pub player: DataVersion,
+    pub blocks: BTreeMap<BlockId, DataVersion>,
 }
 
 /// Runtime only: held again after an aborted leave, so its next aborted grace expiry goes unsaved.
@@ -86,10 +89,10 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         _ => {}
     }
-    let versions = cx
+    let mut versions = cx
         .world
         .get::<SaveVersions>(player)
-        .copied()
+        .cloned()
         .unwrap_or_default();
     let held_again =
         reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
@@ -118,12 +121,15 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     if reason == LeaveReason::ForeignWrite {
         return published_offline(cx, uid, online);
     }
+    submit_dirty_blocks(cx, uid, &mut versions);
     match extracted {
         Ok(envelope) => cx.env().saves.submit(SaveJob {
             key: AggregateKey::Player(uid),
             version: DataVersion(versions.player.0 + 1),
-            envelope: Arc::new(envelope),
-            summary: ProfileSummary::default(),
+            body: SaveBody::Player {
+                envelope: Arc::new(envelope),
+                summary: ProfileSummary::default(),
+            },
             after_ack,
         }),
         Err(error) => {
@@ -180,17 +186,10 @@ fn reenter(
     }
 }
 
-/// Until its newest unacknowledged save lands, no other game may load the player; else `Offline`.
+/// Until its newest unacknowledged saves land, no other game may load the player; else `Offline`.
 pub(crate) fn enter_save_wait(env: &RuntimeEnv, uid: Uid, online: &OnlineEntry) {
-    let waiting = env.saves.with_latest(AggregateKey::Player(uid), |job| {
-        let job = job?;
-        let entry = SaveWaitEntry {
-            epoch: online.epoch,
-            version: job.version,
-            envelope: job.envelope.clone(),
-            account: online.account,
-            created_at: online.created_at,
-        };
+    let waiting = env.saves.with_latest(uid, |jobs| {
+        let entry = wait_entry(online, &jobs)?;
         env.login.waits.insert(uid, entry);
         Some(())
     });
@@ -199,6 +198,67 @@ pub(crate) fn enter_save_wait(env: &RuntimeEnv, uid: Uid, online: &OnlineEntry) 
         None => PlayerPresence::OFFLINE,
     };
     publish_status(env, node_status(uid, presence, online));
+}
+
+/// `None` without a player save waiting: its block saves alone do not hold the player here.
+fn wait_entry(online: &OnlineEntry, jobs: &[&SaveJob]) -> Option<SaveWaitEntry> {
+    let mut player = None;
+    let mut blocks = BTreeMap::new();
+    for job in jobs {
+        match (job.key, &job.body) {
+            (AggregateKey::Player(_), SaveBody::Player { envelope, .. }) => {
+                player = Some((job.version, envelope.clone()));
+            }
+            (AggregateKey::Block(_, block), SaveBody::Block(groups)) => {
+                let waiting = WaitingBlock {
+                    version: job.version,
+                    groups: groups.clone(),
+                };
+                blocks.insert(block, waiting);
+            }
+            _ => {}
+        }
+    }
+    let (version, envelope) = player?;
+
+    Some(SaveWaitEntry {
+        epoch: online.epoch,
+        version,
+        envelope,
+        account: online.account,
+        created_at: online.created_at,
+        blocks,
+        player_acked: false,
+    })
+}
+
+/// The owner's dirty blocks at their versions plus one; a world without groups has none.
+fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersions) {
+    if cx.key().owner != uid || !cx.world.contains_resource::<BlockStore>() {
+        return;
+    }
+
+    let dirty = match collect_dirty_blocks(cx.world) {
+        Ok(dirty) => dirty,
+        Err(error) => {
+            error!(
+                "blocks of {} not saved, kept for the next save: {error}",
+                uid.0
+            );
+            return;
+        }
+    };
+
+    for DirtyBlock { block, groups } in dirty {
+        let version = versions.blocks.entry(block).or_default();
+        version.0 += 1;
+        cx.env().saves.submit(SaveJob {
+            key: AggregateKey::Block(uid, block),
+            version: *version,
+            body: SaveBody::Block(Arc::new(groups)),
+            after_ack: AfterAck::Nothing,
+        });
+    }
 }
 
 /// Saves now, whatever the cadence says; nothing is sent for a player without a restore.
@@ -215,17 +275,27 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
     };
     let now = cx.world.resource::<WallClock>().now();
     let after_ack = offline::after_ack(cx.world, player);
-    let mut entity = cx.world.entity_mut(player);
-    let mut versions = entity.get::<SaveVersions>().copied().unwrap_or_default();
+    let mut versions = cx
+        .world
+        .get::<SaveVersions>(player)
+        .cloned()
+        .unwrap_or_default();
     versions.player.0 += 1;
-    entity.insert((versions, LastSave(now)));
-    cx.env().saves.submit(SaveJob {
+    let job = SaveJob {
         key: AggregateKey::Player(uid),
         version: versions.player,
-        envelope: Arc::new(outcome.envelope),
-        summary: ProfileSummary::default(),
+        body: SaveBody::Player {
+            envelope: Arc::new(outcome.envelope),
+            summary: ProfileSummary::default(),
+        },
         after_ack,
-    });
+    };
+
+    submit_dirty_blocks(cx, uid, &mut versions);
+    cx.world
+        .entity_mut(player)
+        .insert((versions, LastSave(now)));
+    cx.env().saves.submit(job);
 }
 
 /// The official reconnect hold: saved at once, kept in the world until the grace runs out.
@@ -305,7 +375,6 @@ mod tests {
     use crate::runtime::testing::{
         Harness, LEVEL, fixture_pack, login_registry, scene_three_preset, until, within,
     };
-    use crate::save::queue::AfterAck;
 
     const UID: u32 = 10001;
 
@@ -471,8 +540,10 @@ mod tests {
         harness.env.saves.submit(SaveJob {
             key: AggregateKey::Player(Uid(UID)),
             version: DataVersion(4),
-            envelope: Arc::default(),
-            summary: ProfileSummary::default(),
+            body: SaveBody::Player {
+                envelope: Arc::default(),
+                summary: ProfileSummary::default(),
+            },
             after_ack: AfterAck::Nothing,
         });
         let in_flight = harness.dbgate.next_save().await;
@@ -482,6 +553,8 @@ mod tests {
             envelope: Arc::default(),
             account: AccountId(UID),
             created_at: UnixMillis(42),
+            blocks: Default::default(),
+            player_acked: false,
         };
         harness.env.login.waits.insert(Uid(UID), waiting);
         harness.start_login(7, UID);
@@ -759,5 +832,163 @@ mod tests {
         assert_eq!((rsp.is_new_player, rsp.player_data_version), (false, 1));
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "resumed from memory");
+    }
+
+    mod blocks {
+        use open_shen_ecs::prelude::{SaveEnvelope, SchemaVersion, StoredBlob};
+        use open_shen_transport::proto::{BlockSaveResult, SaveBlocksRsp};
+        use open_shen_types::GroupId;
+        use open_shen_world_group::persist::{insert_loaded_blocks, mark_block_dirty};
+
+        use super::*;
+        use crate::runtime::WorldHandle;
+        use crate::save::envelope::{BlockGroups, open_block};
+
+        const BLOCK: BlockId = BlockId(4);
+
+        /// One group whose state part stands for a picked gather point and an opened chest.
+        fn picked() -> BlockGroups {
+            let mut group = SaveEnvelope::default();
+            let part = StoredBlob {
+                schema: SchemaVersion(1),
+                data: Arc::from(&b"gathered 1, opened 2"[..]),
+            };
+            group
+                .components
+                .insert("world-group/group".to_owned(), part);
+            BlockGroups::from([(GroupId(7), group)])
+        }
+
+        async fn dirty(world: &WorldHandle) {
+            let changed = |cx: &mut WorldCx<'_>| {
+                insert_loaded_blocks(cx.world, vec![(BLOCK, picked())]);
+                mark_block_dirty(cx.world, BLOCK);
+            };
+            world.run(changed).await.unwrap();
+        }
+
+        async fn held(world: &WorldHandle) -> (Option<SaveEnvelope>, SaveVersions) {
+            let read = |cx: &mut WorldCx<'_>| {
+                let store = cx.world.resource::<BlockStore>();
+                let group = store.group(BLOCK, GroupId(7)).cloned();
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                let versions = cx.world.get::<SaveVersions>(player).cloned().unwrap();
+                (group, versions)
+            };
+            world.run(read).await.unwrap()
+        }
+
+        async fn logged_in() -> (Harness, WorldHandle) {
+            let mut harness = born::stock_harness("").await;
+            harness.log_in_new(7, UID).await;
+            let world = harness.world(UID);
+            (harness, world)
+        }
+
+        async fn log_out(world: &WorldHandle) {
+            let logout = |cx: &mut WorldCx<'_>| leave_world(cx, Uid(UID), LeaveReason::Logout);
+            world.run(logout).await.unwrap();
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_logout_waits_for_the_owners_block_save_before_going_offline() {
+            let (mut harness, world) = logged_in().await;
+            dirty(&world).await;
+            harness.dbgate.hold_block_saves();
+            log_out(&world).await;
+            written(harness.dbgate.next_save().await).await;
+            let request = harness.dbgate.next_block_save().await;
+            let [saved] = request.message.blocks.as_slice() else {
+                panic!("one block per save");
+            };
+            assert_eq!((saved.block_id, saved.data_version), (BLOCK.0, 1));
+            let blob = open_shen_data::SealedBlob::from_stored(saved.blob.clone());
+            assert_eq!(open_block(Uid(UID), &blob).unwrap(), picked());
+            let waits = &harness.env.login.waits;
+            until(|| waits.get(Uid(UID)).is_some_and(|entry| entry.player_acked)).await;
+            let reply = SaveBlocksRsp {
+                retcode: Retcode::SUCC.0,
+                results: vec![BlockSaveResult {
+                    block_id: BLOCK.0,
+                    result: SaveResult::WRITTEN,
+                    stored_data_version: 1,
+                    ..BlockSaveResult::default()
+                }],
+                ..SaveBlocksRsp::default()
+            };
+            request.reply(&reply).await.unwrap();
+            until(|| harness.env.login.waits.get(Uid(UID)).is_none()).await;
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_saved_block_comes_back_after_a_restart_and_a_login() {
+            let (mut harness, world) = logged_in().await;
+            dirty(&world).await;
+            log_out(&world).await;
+            let (blob, version) = born::saved_offline(&mut harness).await;
+            let rows = harness.dbgate.block_rows();
+            harness.shutdown().await;
+
+            let mut restarted = born::stock_harness("").await;
+            for row in rows {
+                restarted.dbgate.put_block(row);
+            }
+            restarted.start_login(8, UID);
+            restarted.node.commit().await;
+            restarted.answer_load(Some(blob), version).await;
+            restarted.gate.login_rsp(8).await;
+            let (group, versions) = held(&restarted.world(UID)).await;
+            assert_eq!(group.as_ref(), picked().get(&GroupId(7)));
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(1))]));
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_shutdown_saves_the_owners_dirty_blocks() {
+            let (mut harness, world) = logged_in().await;
+            dirty(&world).await;
+            harness.env.shutdown.cancel();
+            within(harness.env.directory.wait()).await;
+            born::saved_offline(&mut harness).await;
+            within(shutdown::flush(&harness.env)).await.unwrap();
+            let rows = harness.dbgate.block_rows();
+            let saved: Vec<(u32, u32)> = rows
+                .iter()
+                .map(|row| (row.block_id, row.data_version))
+                .collect();
+            assert_eq!(saved, [(BLOCK.0, 1)]);
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_save_wait_relogin_takes_its_waiting_block_over_the_dbgate_row() {
+            let mut harness = born::stock_harness("").await;
+            let stale = BlockGroups::from([(GroupId(7), SaveEnvelope::default())]);
+            let row = open_shen_transport::proto::BlockData {
+                block_id: BLOCK.0,
+                data_version: 2,
+                blob: envelope::seal_block(&stale).unwrap().as_bytes().to_vec(),
+                ..open_shen_transport::proto::BlockData::default()
+            };
+            harness.dbgate.put_block(row);
+            let waiting = wait::WaitingBlock {
+                version: DataVersion(3),
+                groups: Arc::new(picked()),
+            };
+            let entry = SaveWaitEntry {
+                epoch: LoginEpoch::new(3).unwrap(),
+                version: DataVersion(4),
+                envelope: Arc::default(),
+                account: AccountId(UID),
+                created_at: UnixMillis(42),
+                blocks: BTreeMap::from([(BLOCK, waiting)]),
+                player_acked: false,
+            };
+            harness.env.login.waits.insert(Uid(UID), entry);
+            harness.start_login(7, UID);
+            harness.node.commit().await;
+            harness.gate.login_rsp(7).await;
+            let (group, versions) = held(&harness.world(UID)).await;
+            assert_eq!(group.as_ref(), picked().get(&GroupId(7)));
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(3))]));
+        }
     }
 }

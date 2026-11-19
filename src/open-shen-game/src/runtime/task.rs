@@ -485,7 +485,7 @@ mod tests {
         Harness, Link, big, empty_registry, env, env_with, in_world, spawn_reader, until, within,
     };
     use crate::runtime::{RuntimeConfig, WorldHandle, defer};
-    use crate::save::queue::{AfterAck, AggregateKey, ProfileSummary, SaveJob};
+    use crate::save::queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
 
     #[derive(Resource, Default)]
     struct Fires(Vec<UnixMillis>);
@@ -850,8 +850,10 @@ mod tests {
         let saving = SaveJob {
             key: AggregateKey::Player(Uid(10001)),
             version: open_shen_data::DataVersion(3),
-            envelope: Arc::default(),
-            summary: ProfileSummary::default(),
+            body: SaveBody::Player {
+                envelope: Arc::default(),
+                summary: ProfileSummary::default(),
+            },
             after_ack: AfterAck::Nothing,
         };
         harness.env.saves.submit(saving);

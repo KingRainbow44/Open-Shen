@@ -6,19 +6,19 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use metrics::{counter, gauge, histogram};
-use open_shen_data::{DataVersion, OfflineOpSeq};
+use open_shen_data::{DataVersion, OfflineOpSeq, SealedBlob};
 use open_shen_ecs::prelude::SaveEnvelope;
 use open_shen_transport::catalogue::dbgate;
-use open_shen_transport::proto::{SavePlayerReq, SaveResult};
+use open_shen_transport::proto::{BlockData, SaveBlocksReq, SavePlayerReq, SaveResult};
 use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
-use open_shen_types::{Retcode, Uid};
+use open_shen_types::{BlockId, Retcode, Uid};
 use tokio::sync::{Notify, mpsc};
 use tokio::task::{self, JoinError, JoinHandle, JoinSet};
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
-use super::envelope::seal_player;
+use super::envelope::{BlockGroups, EnvelopeError, seal_block, seal_player};
 use super::state::{AggregateState, Backoff, Reply, Settled};
 use crate::runtime::throttle;
 
@@ -27,9 +27,26 @@ const PENDING_WARN: usize = 1000;
 const PENDING_WARN_EVERY: Duration = Duration::from_secs(60);
 const EVENT_CAPACITY: usize = 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A block row is its own aggregate, so one stale block never holds back the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AggregateKey {
     Player(Uid),
+    Block(Uid, BlockId),
+}
+
+impl AggregateKey {
+    pub fn uid(self) -> Uid {
+        match self {
+            Self::Player(uid) | Self::Block(uid, _) => uid,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Player(_) => "player",
+            Self::Block(..) => "blocks",
+        }
+    }
 }
 
 /// The row's promoted columns; left empty until a profile component exists.
@@ -43,9 +60,18 @@ pub struct ProfileSummary {
 pub struct SaveJob {
     pub key: AggregateKey,
     pub version: DataVersion,
-    pub envelope: Arc<SaveEnvelope>,
-    pub summary: ProfileSummary,
+    pub body: SaveBody,
     pub after_ack: AfterAck,
+}
+
+/// Sealed by the saver, off the world task.
+#[derive(Clone, Debug)]
+pub enum SaveBody {
+    Player {
+        envelope: Arc<SaveEnvelope>,
+        summary: ProfileSummary,
+    },
+    Block(Arc<BlockGroups>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -136,10 +162,15 @@ impl SaveQueue {
         self.shared.wake.notify_one();
     }
 
-    /// `then` sees the newest job of `key` dbgate has not acknowledged, with its ack held off.
-    pub fn with_latest<T>(&self, key: AggregateKey, then: impl FnOnce(Option<&SaveJob>) -> T) -> T {
+    /// `then` sees the newest unacknowledged job of each of `uid`'s aggregates, acks held off.
+    pub fn with_latest<T>(&self, uid: Uid, then: impl FnOnce(Vec<&SaveJob>) -> T) -> T {
         let states = self.shared.states();
-        then(states.get(&key).and_then(AggregateState::latest))
+        let jobs = states
+            .iter()
+            .filter(|(key, _)| key.uid() == uid)
+            .filter_map(|(_, state)| state.latest())
+            .collect();
+        then(jobs)
     }
 
     /// Lists `key` in every later `drained` until a save of it above `saved` is acknowledged.
@@ -297,7 +328,7 @@ impl Saver {
             Settled::Failed(version) => (Some(SaveEvent::Failed { key, version }), "failed"),
             Settled::Retry { .. } => (None, "retry"),
         };
-        counter!("open_shen_game_saves_total", "aggregate" => "player", "result" => result)
+        counter!("open_shen_game_saves_total", "aggregate" => key.label(), "result" => result)
             .increment(1);
         if let Some(event) = event
             && self.events.send(event).await.is_err()
@@ -309,58 +340,143 @@ impl Saver {
 
 /// Seals off the async threads, then sends; anything but an answer from dbgate is `Transient`.
 async fn send(broker: Broker, job: SaveJob) -> Reply {
-    static TRANSIENT: AtomicU32 = AtomicU32::new(0);
-    let AggregateKey::Player(uid) = job.key;
-    let envelope = job.envelope.clone();
-    let sealed = match tokio::task::spawn_blocking(move || seal_player(&envelope)).await {
-        Ok(Ok(blob)) => blob,
-        Ok(Err(error)) => {
-            error!(
-                "save of {} version {} cannot be sealed: {error}",
-                uid.0, job.version.0
-            );
-            return Reply::Rejected;
+    match (job.key, job.body) {
+        (AggregateKey::Player(uid), SaveBody::Player { envelope, summary }) => {
+            send_player(broker, uid, job.version, envelope, summary).await
         }
-        Err(error) => {
-            error!("sealing the save of {} failed: {error}", uid.0);
-            return Reply::Rejected;
+        (AggregateKey::Block(uid, block), SaveBody::Block(groups)) => {
+            send_block(broker, uid, block, job.version, groups).await
         }
+        (key, _) => {
+            error!("save of {key:?} carries the wrong body");
+            Reply::Rejected
+        }
+    }
+}
+
+async fn send_block(
+    broker: Broker,
+    uid: Uid,
+    block: BlockId,
+    version: DataVersion,
+    groups: Arc<BlockGroups>,
+) -> Reply {
+    let row = format!("block {} of {}", block.0, uid.0);
+    let Some(sealed) = seal_off_thread(&row, version, move || seal_block(&groups)).await else {
+        return Reply::Rejected;
     };
+
+    histogram!("open_shen_game_save_sealed_bytes", "kind" => "block")
+        .record(sealed.as_bytes().len() as f64);
+
+    let data = BlockData {
+        block_id: block.0,
+        data_version: version.0,
+        blob: sealed.as_bytes().to_vec(),
+        ..BlockData::default()
+    };
+    let request = SaveBlocksReq {
+        uid: uid.0,
+        blocks: vec![data],
+        ..SaveBlocksReq::default()
+    };
+
+    let route = broker.route(&dbgate::BLOCK_SAVE);
+    let answer = broker
+        .request(&route, &request, &Context::for_player(uid))
+        .await
+        .map(|response| {
+            let result = response
+                .results
+                .iter()
+                .find(|result| result.block_id == block.0)
+                .map(|result| (result.result, result.stored_data_version));
+            (response.retcode, result)
+        });
+
+    answered(answer, &row, version)
+}
+
+async fn send_player(
+    broker: Broker,
+    uid: Uid,
+    version: DataVersion,
+    envelope: Arc<SaveEnvelope>,
+    summary: ProfileSummary,
+) -> Reply {
+    let row = uid.0.to_string();
+    let Some(sealed) = seal_off_thread(&row, version, move || seal_player(&envelope)).await else {
+        return Reply::Rejected;
+    };
+
     histogram!("open_shen_game_save_sealed_bytes", "kind" => "player")
         .record(sealed.as_bytes().len() as f64);
+
     let request = SavePlayerReq {
         uid: uid.0,
-        data_version: job.version.0,
-        nickname: job.summary.nickname,
-        level: job.summary.level,
+        data_version: version.0,
+        nickname: summary.nickname,
+        level: summary.level,
         blob: sealed.as_bytes().to_vec(),
         ..SavePlayerReq::default()
     };
+
     let route = broker.route(&dbgate::PLAYER_SAVE);
-    match broker
+    let answer = broker
         .request(&route, &request, &Context::for_player(uid))
         .await
-    {
-        Ok(response) if response.retcode == Retcode::SUCC.0 => {
-            reply_of(response.result, response.stored_data_version)
+        .map(|response| {
+            let result = (response.result, response.stored_data_version);
+            (response.retcode, Some(result))
+        });
+
+    answered(answer, &row, version)
+}
+
+/// `None` is logged here; a blob that cannot be sealed never will be.
+async fn seal_off_thread(
+    row: &str,
+    version: DataVersion,
+    seal: impl FnOnce() -> Result<SealedBlob, EnvelopeError> + Send + 'static,
+) -> Option<SealedBlob> {
+    match tokio::task::spawn_blocking(seal).await {
+        Ok(Ok(blob)) => Some(blob),
+        Ok(Err(error)) => {
+            error!(
+                "save of {row} version {} cannot be sealed: {error}",
+                version.0
+            );
+            None
         }
-        Ok(response) => {
-            warn!("save of {} answered retcode {}", uid.0, response.retcode);
+        Err(error) => {
+            error!("sealing the save of {row} failed: {error}");
+            None
+        }
+    }
+}
+
+/// The retcode and, when dbgate answered for the row, its result and stored version.
+fn answered(
+    answer: Result<(i32, Option<(SaveResult, u32)>), BrokerError>,
+    row: &str,
+    version: DataVersion,
+) -> Reply {
+    static TRANSIENT: AtomicU32 = AtomicU32::new(0);
+    match answer {
+        Ok((retcode, Some((result, stored)))) if retcode == Retcode::SUCC.0 => {
+            reply_of(result, stored)
+        }
+        Ok((retcode, _)) => {
+            warn!("save of {row} answered retcode {retcode}");
             Reply::Transient
         }
         Err(error) if is_permanent(&error) => {
-            error!(
-                "save of {} version {} refused: {error}",
-                uid.0, job.version.0
-            );
+            error!("save of {row} version {} refused: {error}", version.0);
             Reply::Rejected
         }
         Err(error) => {
             if let Some(count) = throttle(&TRANSIENT) {
-                warn!(
-                    "save of {} failed, retrying ({count} so far): {error}",
-                    uid.0
-                );
+                warn!("save of {row} failed, retrying ({count} so far): {error}");
             }
             Reply::Transient
         }
@@ -395,11 +511,11 @@ fn is_permanent(error: &BrokerError) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_transport::Request;
-    use open_shen_transport::proto::SavePlayerRsp;
+    use open_shen_transport::proto::{BlockSaveResult, SaveBlocksRsp, SavePlayerRsp};
 
     use super::*;
     use crate::runtime::testing::{Dbgate, game_broker};
-    use crate::save::envelope::open_player;
+    use crate::save::envelope::{open_block, open_player};
 
     const UID: Uid = Uid(10001);
     const BACKOFF: Backoff = Backoff {
@@ -411,11 +527,22 @@ mod tests {
         SaveJob {
             key: AggregateKey::Player(UID),
             version: DataVersion(version),
-            envelope: Arc::default(),
-            summary: ProfileSummary {
-                nickname: "Traveler".to_owned(),
-                level: 7,
+            body: SaveBody::Player {
+                envelope: Arc::default(),
+                summary: ProfileSummary {
+                    nickname: "Traveler".to_owned(),
+                    level: 7,
+                },
             },
+            after_ack: AfterAck::Nothing,
+        }
+    }
+
+    fn block_job(block: u32, version: u32, groups: BlockGroups) -> SaveJob {
+        SaveJob {
+            key: AggregateKey::Block(UID, BlockId(block)),
+            version: DataVersion(version),
+            body: SaveBody::Block(Arc::new(groups)),
             after_ack: AfterAck::Nothing,
         }
     }
@@ -456,6 +583,51 @@ mod tests {
         let acked = SaveEvent::Acked {
             key: AggregateKey::Player(UID),
             version: DataVersion(3),
+            after_ack: AfterAck::Nothing,
+        };
+        assert_eq!(events.recv().await, Some(acked));
+        queue.drained(Instant::now()).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_block_save_is_sealed_and_acknowledged_under_its_own_key() {
+        let (bus, broker) = game_broker();
+        let mut dbgate = Dbgate::serve(&bus).await;
+        dbgate.hold_block_saves();
+        let (queue, mut events, _task) =
+            SaveQueue::start(broker, BACKOFF, CancellationToken::new());
+        let mut group = SaveEnvelope::default();
+        group.components.insert(
+            "world-group/group".to_owned(),
+            open_shen_ecs::prelude::StoredBlob {
+                schema: open_shen_ecs::prelude::SchemaVersion(1),
+                data: Arc::from(&b"picked"[..]),
+            },
+        );
+        let groups = BlockGroups::from([(open_shen_types::GroupId(7), group)]);
+        queue.submit(block_job(4, 2, groups.clone()));
+        let request = dbgate.next_block_save().await;
+        assert_eq!(request.message.uid, UID.0);
+        let [saved] = request.message.blocks.as_slice() else {
+            panic!("one block per save");
+        };
+        assert_eq!((saved.block_id, saved.data_version), (4, 2));
+        let blob = open_shen_data::SealedBlob::from_stored(saved.blob.clone());
+        assert_eq!(open_block(UID, &blob).unwrap(), groups);
+        let reply = SaveBlocksRsp {
+            retcode: Retcode::SUCC.0,
+            results: vec![BlockSaveResult {
+                block_id: 4,
+                result: SaveResult::WRITTEN,
+                stored_data_version: 2,
+                ..BlockSaveResult::default()
+            }],
+            ..SaveBlocksRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        let acked = SaveEvent::Acked {
+            key: AggregateKey::Block(UID, BlockId(4)),
+            version: DataVersion(2),
             after_ack: AfterAck::Nothing,
         };
         assert_eq!(events.recv().await, Some(acked));
