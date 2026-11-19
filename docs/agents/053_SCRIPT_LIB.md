@@ -1782,3 +1782,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `SetMonsterHp` caller (group 133303431), the sandworm create's real keys, and new items for
   `LockMonsterHp` (133003504), the dungeon tide pause, resume and end (235813002) and the camp
   tide end (133220388).
+- [11-19-2026] (14:50:18) Second review round on `feat/script-m3-gadget-calls`: 046's
+  `spawn_member_with_values` gets its own tests (`spawn.rs`: the `SGV_` keys stay on the member
+  and reach the appear's `sgv_dynamic_value_map` with no change notify; a failed build despawns
+  the seeded placeholder), and the dungeon 3033 in-game check now reads five alive and a one-shot
+  15 s elite, as group 235813002's `tide_suite_config` and `ELITE_AXIS` give.

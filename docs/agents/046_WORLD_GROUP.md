@@ -1399,6 +1399,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_paused_time_axis_keeps_its_remaining_delay`,
   `end_all_time_axes_ends_every_axis_and_leaves_the_timers`,
   `unloading_a_group_cancels_its_timers`.
+- `spawn.rs`: `values_spawn_on_the_member_and_reach_its_appear_without_a_change_notify`,
+  `a_failed_build_despawns_the_seeded_placeholder`.
 - `tide.rs`: `tide_spawn_plan_fills_up_to_max_alive_when_below_min`,
   `tide_spawn_plan_skips_config_ids_already_alive`, `tide_spawn_plan_stops_at_the_total`,
   `a_tide_finishes_when_every_monster_is_killed`.
