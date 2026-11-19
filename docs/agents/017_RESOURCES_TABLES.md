@@ -445,6 +445,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 4 | `AvatarLevelExcelConfigData`, `WeaponLevelExcelConfigData`, `AvatarFettersLevelExcelConfigData` | excel | Avatar, Weapon |
 | 4 | `AvatarExtraLevelExcelConfigData`, `AvatarWeaponSkinExcelConfigData`, `AvatarWeaponSkinGroupExcelConfigData`, `AvatarTraceEffectExcelConfigData` (056) | excel | Avatar |
 | 5 | `MainQuestExcelConfigData`, `QuestExcelConfigData`, `ChapterExcelConfigData`, `TalkExcelConfigData` (two split files, merged by 018), `DailyTaskExcelConfigData`; `BinOutput/Quest` | excel, binout | Quest |
+| 5 | `TriggerExcelConfigData`, the `TRIGGER_FIRE` ids (059) | excel | Scene |
 | 6 | `BinOutput/Coop` (060) | binout | Quest |
 | 7 | `DungeonExcelConfigData`, `DungeonEntryExcelConfigData`, `TowerFloorExcelConfigData`, `TowerLevelExcelConfigData`, `TowerScheduleExcelConfigData` | excel | Dungeon, Tower |
 | 7 | `Server/TowerScheduleOverride` (070) | overlay, optional, operator-written | Tower |

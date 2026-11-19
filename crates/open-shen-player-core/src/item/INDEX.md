@@ -107,9 +107,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     shows +4 and one sub stat added or raised, never the main stat, and the Mora shown is spent.
   - [ ] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
     level bar rises.
-- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, `set_debt` (the
-  console's debt props), and `Currency` with its item ids, props, debt props, and not-enough and
-  exceed-limit retcodes.
+- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `count`, `CurrencyDebt`,
+  `set_debt` (the console's debt props), and `Currency` with its item ids, props, debt props, and
+  not-enough and exceed-limit retcodes.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `check_use` (count, a weapon or
   artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, then each op's own
   check), `consume` (pays, runs `ADD_ITEM` and `OPEN_RANDOM_CHEST`, returns `ItemEffect`s for the

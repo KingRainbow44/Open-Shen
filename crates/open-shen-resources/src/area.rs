@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use open_shen_types::{
-    ElementType, EquipType, FightProp, ItemType, SceneId, SceneType, WeaponType,
+    ElementType, EquipType, FightProp, GroupId, ItemType, SceneId, SceneType, WeaponType,
 };
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
@@ -41,8 +41,8 @@ use crate::excel::player::{
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::scene::{
-    LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
-    WorldLevelRow,
+    LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow,
+    WorldAreaType, WorldLevelRow,
 };
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -154,6 +154,7 @@ const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
+const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
@@ -314,6 +315,7 @@ pub struct SceneTables {
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
     pub map_areas: Table<MapAreaRow>,
+    pub triggers: Table<TriggerRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
     pub vision: VisionRows,
@@ -801,6 +803,7 @@ impl SceneTables {
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let map_areas = load.read_table(MAP_AREA_EXCEL);
+        let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
@@ -844,6 +847,7 @@ impl SceneTables {
             scene_tags,
             level_tags,
             map_areas,
+            triggers,
             weathers,
             vision: vision_rows,
             world_levels,
@@ -873,6 +877,7 @@ impl SceneTables {
             self.scene_tags.len(),
             self.level_tags.len(),
             self.map_areas.len(),
+            self.triggers.len(),
             self.weathers.len(),
             self.vision.len(),
             self.world_levels.len(),
@@ -881,6 +886,18 @@ impl SceneTables {
             self.routes.len(),
             weather_areas,
         ]
+    }
+}
+
+impl SceneTables {
+    /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
+    pub fn trigger_id(&self, scene_id: SceneId, group_id: GroupId, name: &str) -> Option<u32> {
+        self.triggers
+            .iter()
+            .find(|row| {
+                row.scene_id == scene_id && row.group_id == group_id && row.trigger_name == name
+            })
+            .map(|row| row.id)
     }
 }
 

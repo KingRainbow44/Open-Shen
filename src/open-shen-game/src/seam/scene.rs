@@ -6,6 +6,7 @@ use open_shen_player_core::scene_progress::{
     ClientUnlock, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
     is_point_unlocked, is_trans_point, map_areas, unlock_point,
 };
+use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
     GetMapAreaReq, GetMapAreaRsp, GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq,
     GetScenePointRsp, PersonalSceneJumpReq, PersonalSceneJumpRsp, Retcode, SceneTransToPointReq,
@@ -118,6 +119,7 @@ fn try_trans_to_point(
     };
 
     begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
+    super::quest::raise(world, player, QuestTrigger::ManualTransport);
     Ok(())
 }
 

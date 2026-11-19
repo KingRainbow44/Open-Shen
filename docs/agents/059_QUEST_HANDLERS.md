@@ -75,6 +75,10 @@ cannot be recovered gets no handler and blocks every main quest that uses it
 
 ### Module layout
 
+Superseded in part by the slice A build (see Progress): contents live in `content.rs` with `content/`
+`client.rs`, `group.rs`, `items.rs`, `player.rs`, `quest.rs`, `scene.rs`; conds in `cond/`
+`items.rs`, `player.rs`, `state.rs`, `vars.rs`; world reads in `reads.rs`; no `refresh.rs`.
+
 ```
 crates/open-shen-player-quest/src/
   cond.rs          CondHandler, CondCx, CONDS, eval_conds
@@ -90,6 +94,10 @@ crates/open-shen-player-quest/src/
 ```
 
 ### Handler tables
+
+Superseded in part by the slice A build (see Progress): `ContentHandler` carries `update` (an
+`Option<Step>` of `Add`, `Set` or `Sub`) and an optional `refresh` instead of `ContentMode`, and
+`CondHandler` has no `on` field.
 
 One shape per family, no traits: a static slice sorted by kind, searched by binary search, with a
 test that the slice is sorted and has no duplicates (agent).
@@ -187,6 +195,10 @@ pub enum ExecError {
 
 ### Evaluating conditions
 
+Superseded in part by the slice A build (see Progress): accept checks run where official calls
+`tryAcceptQuestByCond`, through `trigger::accept_by_cond`; only `PACK_HAVE_ITEM` narrows by its
+item, every other kind tries all its candidates.
+
 ```rust
 /// LogicType rules from 058; an unsupported kind is false (gated out unless a GM forced it).
 pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool;
@@ -199,6 +211,10 @@ no natural first param (level, items held) checks every candidate of the kind. A
 also checks every quest once with `QUEST_COND_NONE` semantics (all kinds).
 
 ### Applying contents
+
+Superseded in part by the slice A build (see Progress): the input is `ContentEvent`, queued as
+`QuestOp::Update` (no `ContentUpdate` or `InternalTrigger`); every live `Unfinished` quest is
+scanned, nothing caps a counter, and `refresh_quest` runs on start and at login only.
 
 ```rust
 pub enum ContentUpdate { External(QuestTrigger), Internal(InternalTrigger) }
@@ -258,6 +274,10 @@ ids stay out of the labels to bound their number) in the bootstrap crate's metri
 across an await.
 
 ### Triggers
+
+Superseded in part by the slice A build (see Progress): `QuestTrigger` holds only the variants with
+a built route (`trigger.rs`); there is no `TriggerKind` or `InternalTrigger`, player-core events
+and plot progress become `ContentEvent`s.
 
 ```rust
 /// Every input that moves a content or re-runs an accept check. Built by 032 routes for world
@@ -334,6 +354,8 @@ pub(crate) enum InternalTrigger {
 
 ### Refresh keys and the index
 
+Superseded by the slice A build (see Progress): neither `RefreshKey` nor `QuestIndex` exists.
+
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RefreshKey {
@@ -400,7 +422,9 @@ pub struct OpenBored { pub uid: Uid, pub bored_id: u32 }
 
 Scene ranges are the `LEAVE_SCENE_RANGE` contents' own params: scene id, radius, and a `param_str`
 such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre (parsed by the row task);
-registered on start, dropped on remove (official `SceneRangeHelper`). Group effects are remembered
+registered on start, dropped on finish, fail and remove (official `SceneRangeHelper`). A
+`param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses) registers no
+range until a dummy point table exists. Group effects are remembered
 in `QuestBook` only for dynamic groups, which 046 drops on unload and 058 re-pushes on `Spawned`.
 
 Intents run after the quest notify that caused them, in the same settle, so their appear notifies
@@ -490,7 +514,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `QUEST_GLOBAL_VAR_EQUAL` | 320 | State | key, value | global var write (internal) | M5 | - |
 | `TIME_VAR_PASS_DAY` | 190 | State | index, days | time var timer (internal) | M5 | GA |
 | `INTERACT_GADGET` | 184 | Event | gadget id | `InteractGadget { gadget_id }` (048) | M5 | GA |
-| `TRIGGER_FIRE` | 145 | Event | trigger config id | `GroupTrigger { group_id, config_id }` (046 `GroupTriggerFired`) | M5 | GA |
+| `TRIGGER_FIRE` | 145 | Event | `TriggerExcelConfigData` id | `GroupTrigger { trigger_id }` (046 `GroupTriggerFired`, scene, group and trigger name looked up as official `findSceneTriggerId`) | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 93 | State | level tag id | fact `level_tags` | M5 | - |
 | `ENTER_ROOM` | 88 | Event | scene id | `EnterScene` (room scene) | M5 | GA |
 | `UNLOCK_TRANS_POINT` | 72 | State | scene id, point id | `UnlockTransPoint`; 057 `is_point_unlocked` | M5 | GA |
@@ -509,7 +533,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `DESTROY_GADGET` | 5 | Event | config id | `GadgetDestroyed { group_id, config_id }` (048) | M5 | GA |
 | `USE_ITEM` | 5 | Event | item id | 054 `ItemUsed` | M5 | GA |
 | `SKILL` | 3 | Event | skill id | `SkillCast { skill_id }` (044) | M5 | GA |
-| `OBTAIN_VARIOUS_ITEM` | 2 | Event | item id list | 054 `ItemsObtained` | M5 | - |
+| `OBTAIN_VARIOUS_ITEM` | 2 | Event | `param_str` item id list | 054 `ItemsObtained` | M5 | - |
 | `OBTAIN_MATERIAL_WITH_SUBTYPE` | 1 | State | material type | 054 `ItemsObtained`; 055 count | M5 | - |
 | `QUEST_GLOBAL_VAR_LESS` | 1 | State | key, value | global var write (internal) | M5 | - |
 | `KILL_MONSTER` | 0 | Event | monster id | `KillMonster { monster_id, group_id, config_id }` | M5 | GA |
@@ -563,6 +587,8 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
   routes here.
 - `KILL_MONSTER` and `MONSTER_DIE` both count kills by monster id; the official difference is
   whether the killer must be the player (`KILL_MONSTER`) or any death counts (`MONSTER_DIE`).
+- `OBTAIN_VARIOUS_ITEM` reads its items from `param_str` (`"120223,120224,120225"`), as official
+  `rewriteQuestContent` replaces `param` with that list for this type.
 - `OBTAIN_ITEM` progress is the held count, not the amount gained, so items held before the quest
   started count at once; `ITEM_LESS_THAN` holds while the held count is below `params[1]`.
 - `FINISH_DUNGEON` is state: a dungeon passed before the quest started counts, from 057's records.
@@ -851,11 +877,14 @@ Unit tests, each in the file of the handler group:
   `time_var_pass_day_counts_daily_reset_boundaries_not_24_hours`.
 - `cond/items.rs`: `pack_have_item_needs_the_full_count`,
   `history_got_any_item_holds_after_the_item_is_spent`.
-- `content.rs`: `an_event_step_is_capped_at_the_target`,
-  `a_state_content_is_recomputed_on_start`, `progress_is_notified_before_the_finish`,
-  `a_guest_does_not_progress_single_mode_quests`, `a_finished_quest_ignores_later_triggers`.
+- `content.rs`: `an_event_step_is_not_capped_at_the_target` (official has no cap),
+  `a_state_content_is_refreshed_on_start`, `progress_is_notified_before_the_finish`,
+  `a_guest_does_not_progress_any_quest`, `a_single_mode_quest_does_not_progress_in_multiplayer`,
+  `a_finished_quest_ignores_later_triggers`.
+- As built, the event and state tests sit in `content/group.rs`, `content/items.rs` and
+  `content/scene.rs`; `kill_monster_counts_one_per_kill` is in `content/group.rs`.
 - `content/event.rs`: `lua_notify_matches_on_param_str_only`,
-  `complete_any_talk_matches_any_listed_talk`, `kill_monster_counts_one_per_kill`,
+  `complete_any_talk_matches_any_listed_talk`,
   `worktop_select_needs_both_config_and_option`,
   `game_time_tick_matches_a_window_that_wraps_midnight`.
 - `content/state.rs`: `obtain_item_progress_is_the_held_count`,
@@ -923,7 +952,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
 - [ ] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups one file at a time,
   each test-first.
-- [ ] `content.rs` `apply_update` and `refresh`: rule tests, then code.
+- [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
 - [ ] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
@@ -942,3 +971,58 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (06:49:47) Slice A built, test-first, each official 3.4: the cond table
+  (`STATE_EQUAL`, `STATE_NOT_EQUAL`, `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `OPEN_STATE_EQUAL`,
+  `PLAYER_LEVEL_EQUAL_GREATER`, `QUEST_VAR_*`, `QUEST_GLOBAL_VAR_*`, `PLAYER_CHOOSE_MALE`,
+  `HISTORY_GOT_ANY_ITEM`, `SCENE_LEVEL_TAG_EQ`); the content table (`KILL_MONSTER`,
+  `MONSTER_DIE`, `FINISH_PLOT`, `NOT_FINISH_PLOT`, `OBTAIN_ITEM`, `TRIGGER_FIRE`,
+  `CLEAR_GROUP_MONSTER`, `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `NICK_NAME`,
+  `GAME_TIME_TICK`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `ITEM_LESS_THAN`,
+  `PLAYER_LEVEL_UP`, `QUEST_VAR_*`, `OBTAIN_VARIOUS_ITEM`, `ANY_MANUAL_TRANSPORT`, `USE_ITEM`,
+  `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `SCENE_LEVEL_TAG_EQ`, `LEAVE_SCENE`,
+  `LEAVE_SCENE_RANGE`, `GADGET_STATE_CHANGE`, `QUEST_GLOBAL_VAR_*`); `apply_update` and
+  `refresh_quest`; the accept checks at the official call sites (level-up, obtain item, global
+  var write, open state, level tag, `onQuestVarUpdate` on every var write and start);
+  `QuestExecFailures` and its counter; 058's `AddQuestContentProgressReq`; 032's routes in the
+  game seam (`EnteredScene`, `LeftQuestSceneRange`, `GadgetStateChanged`, `GroupTriggerFired`,
+  `GroupMonstersCleared`, `MonsterDied`, `LevelTagChanged`, `GameHourPassed`, `GameTimeChanged`,
+  the team death, `SceneTransToPointReq`) and the scene range intents. Execs are slice B.
+- [11-19-2026] (06:49:47) Deviations from the design above, each official 3.4 or 7.2 data:
+  contents take an update fn and an optional refresh fn instead of `ContentMode`, and steps are
+  ADD, SET or SUB (floored at 0) with no cap at `count`; a matched content notifies
+  `QuestProgressUpdateNotify` even when its value is unchanged, and a start always notifies;
+  updates skip a guest and a single-mode quest in multiplayer; no `RefreshKey` or `QuestIndex`
+  (official refreshes only on start and login, and updates scan the live quests); conds carry no
+  `on` field and no `CondCx.raised`, since the accept checks run where official calls
+  `tryAcceptQuestByCond`; `QuestFacts` is `WorldReads`, fn pointers the seam installs;
+  `QuestTrigger` variants follow the built world events; `KILL_MONSTER` goes to the killer's
+  player and `MONSTER_DIE` to the scene owner; the 7.2 `GADGET_STATE_CHANGE` state is read from
+  `param_str` (3.4 read `param[2]`) and the `LEAVE_SCENE_RANGE` centre from its `param_str`
+  `[scene_point:x,y,z]`; an unsupported cond stays false (3.4 `default:` returns true);
+  `ExecParams` is left to slice B; the shared `QuestExecFailures` lives on `WorldPreset`, as there
+  is no `ProcessResources`.
+- [11-19-2026] (06:49:47) Not built, by reason. No driver on main: `COMPLETE_TALK` and
+  `COMPLETE_ANY_TALK` (060), `LUA_NOTIFY` cond and content (the script binding), `TIME_VAR_*`
+  conds and contents (time vars), `ADD_QUEST_PROGRESS` (slice B exec), `DESTROY_GADGET` (main now has
+  world-gadget's `GadgetDied`; its route waits on this branch's merge of main), `SKILL` (no skill cast event), `PATTERN_GROUP_CLEAR_MONSTER` (no pattern groups),
+  `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` unbound), `CUR_CLIMATE` (no climate),
+  `INTERACT_GADGET` (raised only by quest gadgets). Not recovered without a guess:
+  `LEAVE_SCENE_RANGE_AND_ROOM` (a named point and rooms), `OPEN_CHEST_WITH_GADGET_ID` (a group's
+  city), `UNLOCK_TRANS_POINT_WITH_TYPE` (city tables), `OBTAIN_MATERIAL_WITH_SUBTYPE` (the
+  material type codes), `AVATAR_CAN_CHANGE_ELEMENT` and `AVATAR_ELEMENT_*` (the element read is
+  an unresolved virtual call), `PLAYER_ENTER_REGION` (its params are only inferred). M5+, M7 and
+  M8+ entries wait on their plans.
+- [11-19-2026] (09:30:00) Review fixes, each official 3.4: `TRIGGER_FIRE` matches the
+  `TriggerExcelConfigData` id the seam resolves from scene, group and trigger name (resources
+  reads the table); `OBTAIN_VARIOUS_ITEM` reads its `param_str` list; a removed quest
+  unregisters its scene range; `HISTORY_GOT_ANY_ITEM` accepts run on each obtained item; the
+  level tag accepts run before its update; a refused `AddQuestContentProgressReq` leaves
+  `content_type` 0; the tables are pinned to the M5 catalog rows and all `Official`. Agent pick
+  pending a human ruling: `WorldReads` instead of 058's `QuestFacts` (001 section 5, 032, 058).
+  Not built: the named dummy point form of `LEAVE_SCENE_RANGE`, which still passes the gate.
+- [11-19-2026] (09:55:52) Second review fixes: `no_3_4_entry_is_marked_recovered` checks only the
+  M5 3.4 cond and content kinds, so a later `Recovered` entry passes it; the test list and 058's
+  var and blocked-on-059 sentences match the build.

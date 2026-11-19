@@ -1,0 +1,240 @@
+//! The inputs that move contents and re-run accept checks: world triggers and player events.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
+use open_shen_player_core::item;
+use open_shen_resources::QuestCondType;
+use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId};
+
+use crate::content::{ContentEvent, ItemChange};
+use crate::gate::Gate;
+use crate::lifecycle;
+use crate::ops::{AcceptSource, QuestOp, push, push_all};
+use crate::tables;
+
+/// What the game seam builds from a world event, for the player the official server tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuestTrigger {
+    /// Official `onPostEnterSceneEvent` and `triggerEnterSceneEvent`.
+    EnterScene {
+        scene_id: SceneId,
+        kind: Entered,
+    },
+    /// A successful `SceneTransToPointReq`.
+    ManualTransport,
+    LeaveQuestSceneRange {
+        quest: QuestId,
+    },
+    /// To the scene owner; `state` is the gadget's new one.
+    GadgetState {
+        group_id: GroupId,
+        config_id: ConfigId,
+        state: u32,
+    },
+    /// To the player whose avatar fired it; the `TriggerExcelConfigData` id, not the config id.
+    GroupTrigger {
+        trigger_id: u32,
+    },
+    /// To the scene owner.
+    GroupCleared {
+        group_id: GroupId,
+    },
+    /// To the killer.
+    KillMonster {
+        monster_id: MonsterId,
+    },
+    /// To the scene owner, whatever killed it.
+    MonsterDie {
+        monster_id: MonsterId,
+    },
+    /// The level tag a change made active.
+    LevelTag {
+        level_tag: u32,
+    },
+    GameTime {
+        minutes: u64,
+    },
+    /// The whole team died outside a dungeon.
+    TeamDead,
+}
+
+/// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entered {
+    MyWorld,
+    MyRoom,
+    Other,
+}
+
+/// Queues the trigger's content update, after the accept checks official runs first.
+pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
+    if let QuestTrigger::LevelTag { .. } = trigger {
+        accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
+    }
+    update(world, player, ContentEvent::World(trigger));
+}
+
+pub(crate) fn update(world: &mut World, player: Entity, event: ContentEvent) {
+    push(world, player, QuestOp::Update(event));
+}
+
+/// Official `tryAcceptQuestByCond`; only `PACK_HAVE_ITEM` narrows the quests by its item.
+pub(crate) fn accept_by_cond(
+    world: &mut World,
+    player: Entity,
+    kind: QuestCondType,
+    item: Option<ItemId>,
+) {
+    let data = tables(world);
+    let quests = match item {
+        Some(item) => data
+            .quest()
+            .accept_candidates(kind, i64::from(item.0))
+            .to_vec(),
+        None => data.quest().accept_candidates_of(kind),
+    };
+    accept_all(world, player, quests);
+}
+
+/// Official `onQuestVarUpdate`: the parent's children may now be accepted, then its contents move.
+pub(crate) fn quest_var_changed(world: &mut World, player: Entity, main: MainQuestId) {
+    let children = tables(world).quest().subs_of(main).to_vec();
+    accept_all(world, player, children);
+    update(world, player, ContentEvent::QuestVar { main });
+}
+
+fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
+    let accepts = quests.into_iter().map(|quest| QuestOp::Accept {
+        quest,
+        source: AcceptSource::Cond,
+        gate: Gate::Honour,
+    });
+    push_all(world, player, accepts);
+}
+
+/// The player-core events official `PlayerQuestComp` handles, in its handlers' order.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let player = event.player;
+    match &event.kind {
+        PlayerEventKind::LevelUp { new, .. } => {
+            accept_by_cond(world, player, QuestCondType::PlayerLevelEqualGreater, None);
+            lifecycle::start_all(world, player);
+            update(world, player, ContentEvent::LevelUp { level: *new });
+        }
+        PlayerEventKind::ItemsObtained { items, .. } => {
+            for obtained in items {
+                let change = ItemChange::Obtained(obtained.count);
+                item_changed(world, player, obtained.item_id, change);
+                let item = Some(obtained.item_id);
+                accept_by_cond(world, player, QuestCondType::PackHaveItem, item);
+                accept_by_cond(world, player, QuestCondType::HistoryGotAnyItem, None);
+            }
+        }
+        PlayerEventKind::ItemsLost { items, .. } => {
+            for lost in items {
+                item_changed(world, player, lost.item, ItemChange::Lost(lost.count));
+            }
+        }
+        PlayerEventKind::ItemUsed { item, count } => {
+            let used = ContentEvent::ItemUsed {
+                item: *item,
+                count: *count,
+            };
+            update(world, player, used);
+        }
+        PlayerEventKind::OpenStateChanged { .. } => {
+            accept_by_cond(world, player, QuestCondType::OpenStateEqual, None);
+        }
+        PlayerEventKind::ProfileChanged {
+            field: ProfileField::Nickname,
+        } => update(world, player, ContentEvent::Nickname),
+        PlayerEventKind::PointUnlocked { scene_id, point_id } => {
+            let unlocked = ContentEvent::PointUnlocked {
+                scene_id: *scene_id,
+                point_id: *point_id,
+            };
+            update(world, player, unlocked);
+        }
+        PlayerEventKind::AreaUnlocked { scene_id, area_id } => {
+            let unlocked = ContentEvent::AreaUnlocked {
+                scene_id: *scene_id,
+                area_id: *area_id,
+            };
+            update(world, player, unlocked);
+        }
+        _ => {}
+    }
+}
+
+fn item_changed(world: &mut World, player: Entity, item: ItemId, change: ItemChange) {
+    let held = item::count(world, player, item);
+    update(world, player, ContentEvent::Item { item, held, change });
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::item::grant;
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_types::ItemCount;
+
+    use super::*;
+    use crate::api::state;
+    use crate::cond::CONDS;
+    use crate::handler::Handlers;
+    use crate::reads::WorldReads;
+    use crate::state::QuestState;
+    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL, TAG_QUEST};
+
+    fn with_built_conds() -> Harness {
+        let mut harness = Harness::new();
+        let handlers = Handlers {
+            conds: CONDS,
+            ..*harness.world.resource::<Handlers>()
+        };
+        harness.world.insert_resource(handlers);
+        harness
+    }
+
+    #[test]
+    fn a_quest_accepted_by_a_level_tag_change_also_takes_its_update() {
+        let mut harness = with_built_conds();
+        harness.world.insert_resource(WorldReads {
+            level_tags: |_, _| vec![7],
+            ..WorldReads::default()
+        });
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::LevelTag { level_tag: 8 },
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, TAG_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn an_obtained_item_accepts_quests_waiting_on_the_obtain_history() {
+        let mut harness = with_built_conds();
+        let line = ItemCount {
+            item: MATERIAL,
+            count: 1,
+        };
+
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line],
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, HISTORY_QUEST),
+            QuestState::Unfinished
+        );
+    }
+}

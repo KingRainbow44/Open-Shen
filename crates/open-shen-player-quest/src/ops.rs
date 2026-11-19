@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{MainQuestId, QuestId};
 use tracing::error;
 
+use crate::content::ContentEvent;
 use crate::gate::Gate;
 
 /// Ops one drain may run before the queue is dropped, as the settle cap does for events.
@@ -40,6 +41,7 @@ pub(crate) enum RemoveKind {
 /// Official `QuestOperator` ops: quest state never changes re-entrantly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum QuestOp {
+    Update(ContentEvent),
     Accept {
         quest: QuestId,
         source: AcceptSource,

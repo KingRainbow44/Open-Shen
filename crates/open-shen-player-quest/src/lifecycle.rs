@@ -4,20 +4,25 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::open_state;
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_resources::{LogicType, PlayMode, QuestContent, SubQuestRow};
+use open_shen_resources::{LogicType, PlayMode, QuestContent, QuestContentType, SubQuestRow};
 use open_shen_types::{MainQuestId, QuestId};
 use tracing::{debug, warn};
 
 use crate::chapter;
 use crate::cond::{CondCx, eval_conds};
+use crate::content::scene::scene_range;
+use crate::content::{self, ContentEvent};
 use crate::error::QuestError;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::run_execs;
 use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
+use crate::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use crate::notify::{self, Refreshing};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
+use crate::trigger::{quest_var_changed, update};
 use crate::{plugins, tables};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
@@ -30,6 +35,10 @@ pub(crate) enum Settle {
 
 pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
     let result = match op {
+        QuestOp::Update(event) => {
+            content::apply_update(world, player, &event);
+            Ok(())
+        }
         QuestOp::Accept {
             quest,
             source,
@@ -224,6 +233,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
     }
 
     let now = now_secs(world);
+    let game_minutes = (WorldReads::of(world).game_minutes)(world).unwrap_or(0);
     let mut book = world
         .get_mut::<QuestBook>(player)
         .ok_or(QuestError::NotLive(quest))?;
@@ -233,6 +243,7 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         .ok_or(QuestError::NotLive(quest))?;
     live.state = QuestState::Unfinished;
     live.start_time_secs = now;
+    live.start_game_minutes = u32::try_from(game_minutes).unwrap_or(u32::MAX);
 
     notify::send_list_update(world, player, quest);
     let data = tables(world);
@@ -244,6 +255,9 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         .map_or(&[][..], |accept| &accept.begin_exec);
     run_execs(world, player, quest, main, begin);
     emit_state(world, player, quest, QuestState::Unfinished);
+    register_scene_ranges(world, player, quest);
+    content::refresh_quest(world, player, quest);
+    quest_var_changed(world, player, main);
 
     if let Some(chapter) = chapter::begun_by_quest(data.quest(), main, quest) {
         chapter::set_state(world, player, chapter, ChapterState::Begin);
@@ -256,6 +270,33 @@ pub(crate) fn start(world: &mut World, player: Entity, quest: QuestId) -> Result
         trigger_post(world, player, quest);
     }
     Ok(())
+}
+
+/// Official `Quest::addQuestSceneRange`: one range per `LEAVE_SCENE_RANGE` content.
+fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
+    let Some(uid) = notify::uid(world, player) else {
+        return;
+    };
+    let data = tables(world);
+    let Some(row) = data.quest().subs.get(quest) else {
+        return;
+    };
+    let ranges = row
+        .finish_cond
+        .iter()
+        .chain(&row.fail_cond)
+        .filter(|content| content.kind.known() == Some(QuestContentType::LeaveSceneRange))
+        .filter_map(scene_range);
+    for range in ranges {
+        let register = RegisterQuestSceneRange {
+            uid,
+            quest,
+            scene_id: range.scene_id,
+            center: range.center,
+            radius: range.radius,
+        };
+        request(world, register);
+    }
 }
 
 /// Official `triggerPostQuest`: every quest whose accept cond reads this one's state.
@@ -295,6 +336,9 @@ fn end(
         .filter(|live| live.state == QuestState::Unfinished)
         .ok_or(QuestError::NotLive(quest))?;
     live.state = state;
+    if let Some(uid) = notify::uid(world, player) {
+        request(world, UnregisterQuestSceneRange { uid, quest });
+    }
 
     let finished = state == QuestState::Finished;
     let execs = if finished {
@@ -338,6 +382,9 @@ fn remove(
     book.quests
         .remove(&quest)
         .ok_or(QuestError::NotLive(quest))?;
+    if let Some(uid) = notify::uid(world, player) {
+        request(world, UnregisterQuestSceneRange { uid, quest });
+    }
 
     if kind != RemoveKind::Rollback {
         trigger_post(world, player, quest);
@@ -586,10 +633,22 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
     }
     world.entity_mut(player).insert(Refreshing);
 
+    refresh_all(world, player);
     accept_by_cond(world, player);
     start_all(world, player);
 
     world.entity_mut(player).remove::<Refreshing>();
+}
+
+/// Official `refreshAllQuestProgress`: every live quest's refresh, silent like the rest.
+fn refresh_all(world: &mut World, player: Entity) {
+    let live: Vec<QuestId> = world
+        .get::<QuestBook>(player)
+        .map(|book| book.quests().map(|quest| quest.id).collect())
+        .unwrap_or_default();
+    for quest in live {
+        content::refresh_quest(world, player, quest);
+    }
 }
 
 /// Official `tryStartAllQuest`, at login and on every level-up: each `Unstarted` quest tries again.
@@ -646,6 +705,7 @@ fn accept_by_cond(world: &mut World, player: Entity) {
     push_all(world, player, accepts);
 }
 
+/// Also official `onQuestStateChangeEvent`, which moves every quest watching this one.
 fn emit_state(world: &mut World, player: Entity, quest: QuestId, state: QuestState) {
     if let Some(uid) = notify::uid(world, player) {
         let changed = QuestStateChanged {
@@ -655,6 +715,7 @@ fn emit_state(world: &mut World, player: Entity, quest: QuestId, state: QuestSta
         };
         emit(world, changed);
     }
+    update(world, player, ContentEvent::QuestState { quest, state });
 }
 
 fn emit_parent_state(
@@ -825,6 +886,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.push(accept_op(HIGH_QUEST, AcceptSource::Cond));
         harness.sent();
+        harness.handlers(TestHandlers::Refuse);
 
         harness.set_level(HIGH_LEVEL);
         let level_up = PlayerEvent {
@@ -1080,6 +1142,21 @@ mod tests {
     }
 
     #[test]
+    fn a_rolled_back_step_drops_its_scene_range() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        harness.clear_events();
+
+        harness.push(QuestOp::RollbackParent {
+            main: REWIND_MAIN,
+            to: REWIND,
+        });
+
+        assert!(harness.cleared_ranges().contains(&REWIND_NEXT));
+    }
+
+    #[test]
     fn removing_a_cancelled_parent_s_child_accepts_its_post_quests() {
         let mut harness = Harness::new();
         harness.push(accept_op(SINGLE_QUEST, AcceptSource::Gm));
@@ -1154,6 +1231,7 @@ mod tests {
     #[test]
     fn rollback_to_a_step_never_accepted_only_removes_the_live_steps() {
         let mut harness = Harness::new();
+        harness.handlers(TestHandlers::Refuse);
         harness.push(accept_op(REWIND_NEXT, AcceptSource::Gm));
         harness.sent();
         harness.clear_events();

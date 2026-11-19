@@ -44,7 +44,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`, `[game]
   region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
   and, with `feature-social`, the `[game.console]` contact profile and chat switch as world
-  resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
+  resources, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
+  `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

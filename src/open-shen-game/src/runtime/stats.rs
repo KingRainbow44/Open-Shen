@@ -151,6 +151,10 @@ pub(crate) fn describe() {
         "Settles stopped by the signal or round guard."
     );
     describe_counter!(
+        "open_shen_game_quest_exec_failures_total",
+        "Quest execs that failed, by exec type."
+    );
+    describe_counter!(
         "open_shen_game_panics_total",
         "Panics caught in world tasks."
     );

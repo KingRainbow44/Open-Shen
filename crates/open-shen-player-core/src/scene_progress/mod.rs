@@ -56,6 +56,11 @@ pub fn is_point_unlocked(world: &World, player: Entity, scene: SceneId, point: P
     config_point(world, scene, point).is_some_and(|config| config.unlocked)
 }
 
+/// Official `Scene::isAreaUnlocked`: only areas this player recorded.
+pub fn is_area_unlocked(world: &World, player: Entity, scene: SceneId, area: u32) -> bool {
+    scene_points(world, player, scene).is_some_and(|points| points.areas.contains(&area))
+}
+
 /// The point checks of `onUnlockTransPointReq` and `unlockPointFromClient`, reach aside.
 pub fn check_client_unlock(
     world: &World,

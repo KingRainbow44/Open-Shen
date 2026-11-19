@@ -94,6 +94,12 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ItemHistory(pub(crate) BTreeSet<ItemId>);
 
+impl ItemHistory {
+    pub fn contains(&self, id: ItemId) -> bool {
+        self.0.contains(&id)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Currency {
     Primogem,

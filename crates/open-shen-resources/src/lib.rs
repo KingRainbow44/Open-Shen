@@ -79,8 +79,8 @@ pub use excel::quest::{
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::scene::{
-    LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, WeatherRow,
-    WorldAreaRow, WorldAreaType, WorldLevelRow,
+    LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, TriggerRow,
+    WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use formula::{BaseProps, avatar_base_props, drop, monster_base_props, weapon_base_props};

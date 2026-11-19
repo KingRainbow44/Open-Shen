@@ -1,0 +1,271 @@
+//! World events turned into quest triggers, the quest's world reads and its scene range intents.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
+use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
+use open_shen_resources::SceneTables;
+use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
+use open_shen_world_gadget::monster::death::MonsterDied;
+use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
+use open_shen_world_group::api::member;
+use open_shen_world_group::event::{GroupMonstersCleared, GroupTriggerFired};
+use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::events::{
+    EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
+};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::location::{
+    PlayerLocation, QuestSceneRange, register_quest_scene_range, unregister_quest_scene_range,
+};
+use open_shen_world_scene::time::game_minutes;
+use open_shen_world_scene::world::owned_world;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| world.insert_resource(world_reads()));
+    r.on_event(entered_scene);
+    r.on_event(left_quest_scene_range);
+    r.on_event(gadget_state_changed);
+    r.on_event(group_trigger_fired);
+    r.on_event(group_monsters_cleared);
+    r.on_event(monster_died);
+    r.on_event(level_tag_changed);
+    r.on_event(game_hour_passed);
+    r.on_event(game_time_changed);
+    r.on_intent(register_scene_range);
+    r.on_intent(unregister_scene_range);
+}
+
+fn world_reads() -> WorldReads {
+    WorldReads {
+        location,
+        level_tags,
+        gadget_state: group_gadget_state,
+        game_minutes: |world| Some(game_minutes(world)),
+    }
+}
+
+/// For seam code outside this file; a world without the quest plugin has no `WorldReads`.
+pub(super) fn raise(world: &mut World, player: Entity, quest_trigger: QuestTrigger) {
+    if world.contains_resource::<WorldReads>() {
+        trigger(world, player, quest_trigger);
+    }
+}
+
+fn to_player(world: &mut World, uid: Uid, quest_trigger: QuestTrigger) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    trigger(world, player, quest_trigger);
+}
+
+/// Official `Scene::getOwnPlayer`: the world owner hears the scene's group and gadget events.
+fn to_owner(world: &mut World, quest_trigger: QuestTrigger) {
+    let owner = world.resource::<WorldOwner>().uid;
+    to_player(world, owner, quest_trigger);
+}
+
+/// Official `triggerEnterSceneEvent`: only the owner's own big world or room counts as theirs.
+fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
+    let own = event.owner_uid == event.uid;
+    let kind = match event.kind {
+        SceneKind::BigWorld if own => Entered::MyWorld,
+        SceneKind::Room if own => Entered::MyRoom,
+        _ => Entered::Other,
+    };
+    QuestTrigger::EnterScene {
+        scene_id: event.scene_id,
+        kind,
+    }
+}
+
+fn entered_scene(world: &mut World, event: &EnteredScene) {
+    to_player(world, event.uid, enter_trigger(event));
+}
+
+fn left_quest_scene_range(world: &mut World, event: &LeftQuestSceneRange) {
+    let left = QuestTrigger::LeaveQuestSceneRange { quest: event.quest };
+    to_player(world, event.uid, left);
+}
+
+/// Group gadgets only, as official `isQuestGroupGadgetConfigID` reads group and config.
+fn gadget_state_changed(world: &mut World, event: &GadgetStateChanged) {
+    if event.group_id == GroupId(0) {
+        return;
+    }
+    let changed = QuestTrigger::GadgetState {
+        group_id: event.group_id,
+        config_id: event.config_id,
+        state: event.new,
+    };
+    to_owner(world, changed);
+}
+
+/// Official `Group::internalHandleEvent`: the player of the avatar that set the trigger off.
+fn group_trigger_fired(world: &mut World, event: &GroupTriggerFired) {
+    let Some(uid) = event.uid else {
+        return;
+    };
+    let Some(fired) = fired_trigger(world.resource::<GameData>().0.scene(), event) else {
+        return;
+    };
+    to_player(world, uid, fired);
+}
+
+/// Official `findSceneTriggerId`: contents name the excel id; a trigger without one raises nothing.
+fn fired_trigger(scene: &SceneTables, event: &GroupTriggerFired) -> Option<QuestTrigger> {
+    let trigger_id = scene.trigger_id(event.scene_id, event.group_id, &event.trigger_name)?;
+    Some(QuestTrigger::GroupTrigger { trigger_id })
+}
+
+fn group_monsters_cleared(world: &mut World, event: &GroupMonstersCleared) {
+    let cleared = QuestTrigger::GroupCleared {
+        group_id: event.group_id,
+    };
+    to_owner(world, cleared);
+}
+
+/// Official `Monster::onDie`: `KillMonster` to the killer's player, `MonsterDie` to the owner.
+fn monster_died(world: &mut World, event: &MonsterDied) {
+    let monster_id = event.monster_id;
+    if let Some(killer) = event.killer {
+        to_player(world, killer, QuestTrigger::KillMonster { monster_id });
+    }
+    to_owner(world, QuestTrigger::MonsterDie { monster_id });
+}
+
+fn level_tag_changed(world: &mut World, event: &LevelTagChanged) {
+    let level_tag = event.added.0;
+    to_owner(world, QuestTrigger::LevelTag { level_tag });
+}
+
+/// Official `updateGameTimeQuest` on the hour timer; the event's hour alone has no day.
+fn game_hour_passed(world: &mut World, event: &GameHourPassed) {
+    let minutes = game_minutes(world);
+    to_player(world, event.owner, QuestTrigger::GameTime { minutes });
+}
+
+/// Official `updateGameTimeQuest` when the time is set.
+fn game_time_changed(world: &mut World, event: &GameTimeChanged) {
+    let minutes = event.minutes;
+    to_player(world, event.owner, QuestTrigger::GameTime { minutes });
+}
+
+/// No scene and a running transfer both read as nowhere, as official `isNotInSceneRange`.
+fn location(world: &World, player: Entity) -> Option<(SceneId, Vec3)> {
+    let presence = world.get::<ScenePresence>(player)?;
+    if is_entering(world, player) {
+        return None;
+    }
+    let pos = world.get::<PlayerLocation>(player)?.pos;
+    Some((presence.scene_id, pos))
+}
+
+/// Official `getCurLevelTagIdVec`: the owner's level tags that belong to the player's scene.
+fn level_tags(world: &World, player: Entity) -> Vec<u32> {
+    let (Some(presence), Some(owned)) = (world.get::<ScenePresence>(player), owned_world(world))
+    else {
+        return Vec::new();
+    };
+    let data = &world.resource::<GameData>().0;
+    let rows = &data.scene().level_tags;
+    owned
+        .level_tags
+        .iter()
+        .filter(|tag| {
+            rows.get(tag.0)
+                .is_some_and(|row| row.scene_id == presence.scene_id)
+        })
+        .map(|tag| tag.0)
+        .collect()
+}
+
+fn group_gadget_state(world: &World, group_id: GroupId, config_id: ConfigId) -> Option<u32> {
+    let mut groups = world.try_query::<(Entity, &Group)>()?;
+    let group = groups
+        .iter(world)
+        .find(|(_, group)| group.key.group == group_id)
+        .map(|(entity, _)| entity)?;
+    let gadget = member(world, group, MemberKind::Gadget, config_id)?;
+    gadget_state(world, gadget)
+}
+
+fn register_scene_range(world: &mut World, intent: RegisterQuestSceneRange) {
+    let range = QuestSceneRange {
+        quest: intent.quest,
+        scene_id: intent.scene_id,
+        center: intent.center,
+        radius_m: intent.radius,
+    };
+    register_quest_scene_range(world, intent.uid, range);
+}
+
+fn unregister_scene_range(world: &mut World, intent: UnregisterQuestSceneRange) {
+    unregister_quest_scene_range(world, intent.uid, intent.quest);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{Table, TriggerRow};
+
+    use super::*;
+
+    fn entered(kind: SceneKind, owner: u32) -> EnteredScene {
+        EnteredScene {
+            uid: Uid(10001),
+            scene_id: SceneId(3),
+            kind,
+            owner_uid: Uid(owner),
+        }
+    }
+
+    fn kind_of(event: &EnteredScene) -> Entered {
+        let QuestTrigger::EnterScene { kind, .. } = enter_trigger(event) else {
+            panic!("not an enter trigger");
+        };
+        kind
+    }
+
+    #[test]
+    fn a_fired_trigger_raises_its_trigger_excel_id() {
+        let row = TriggerRow {
+            id: 1108,
+            scene_id: SceneId(3),
+            group_id: GroupId(133003901),
+            trigger_name: "ENTER_REGION_546".to_owned(),
+        };
+        let scene = SceneTables {
+            triggers: Table::from_rows("TriggerExcelConfigData.json", vec![row]).unwrap(),
+            ..SceneTables::default()
+        };
+        let fired = |name: &str| GroupTriggerFired {
+            owner: Uid(10001),
+            uid: Some(Uid(10001)),
+            scene_id: SceneId(3),
+            group_id: GroupId(133003901),
+            trigger_config_id: ConfigId(1000546),
+            trigger_name: name.into(),
+        };
+
+        assert_eq!(
+            fired_trigger(&scene, &fired("ENTER_REGION_546")),
+            Some(QuestTrigger::GroupTrigger { trigger_id: 1108 })
+        );
+        assert_eq!(fired_trigger(&scene, &fired("ENTER_REGION_547")), None);
+    }
+
+    #[test]
+    fn only_the_owners_own_big_world_or_room_is_their_world() {
+        assert_eq!(
+            kind_of(&entered(SceneKind::BigWorld, 10001)),
+            Entered::MyWorld
+        );
+        assert_eq!(kind_of(&entered(SceneKind::Room, 10001)), Entered::MyRoom);
+        assert_eq!(
+            kind_of(&entered(SceneKind::BigWorld, 10002)),
+            Entered::Other
+        );
+        assert_eq!(kind_of(&entered(SceneKind::Room, 10002)), Entered::Other);
+        assert_eq!(kind_of(&entered(SceneKind::Dungeon, 10001)), Entered::Other);
+    }
+}

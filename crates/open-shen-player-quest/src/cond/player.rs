@@ -1,0 +1,133 @@
+//! Accept conds on the player: level, open states, born avatar and the scene's level tags.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar;
+use open_shen_player_core::basic::open_state::OpenStateId;
+use open_shen_player_core::basic::props;
+use open_shen_resources::QuestCond;
+use open_shen_types::AvatarId;
+
+use crate::cond::CondCx;
+use crate::reads::WorldReads;
+
+/// Official `getPlayerGenderType`: the born avatar decides, and only 10000005 is male.
+const MALE_TRAVELER: AvatarId = AvatarId(10000005);
+
+pub(super) fn player_level_equal_greater(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(&level) = cond.params.first() else {
+        return false;
+    };
+    level <= i64::from(props::level(cx.world, cx.player))
+}
+
+/// Official `isStateOpen`: a state the pack has no row for reads open.
+pub(super) fn open_state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    let [id, value, ..] = cond.params[..] else {
+        return false;
+    };
+    let Ok(id) = u32::try_from(id) else {
+        return false;
+    };
+    (value != 0) == props::is_open(cx.world, cx.player, OpenStateId(id))
+}
+
+/// `params[0]` 1 asks for male, 0 for female; no born avatar is neither.
+pub(super) fn player_choose_male(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(&want) = cond.params.first() else {
+        return false;
+    };
+    let born = avatar::choose_avatar(cx.world, cx.player)
+        .and_then(|guid| avatar::by_guid(cx.world, cx.player, guid))
+        .and_then(|entity| cx.world.get::<Avatar>(entity))
+        .map(|avatar| avatar.avatar_id);
+    match (want, born) {
+        (_, None) => false,
+        (1, Some(born)) => born == MALE_TRAVELER,
+        (0, Some(born)) => born != MALE_TRAVELER,
+        _ => false,
+    }
+}
+
+/// Official `getCurLevelTagIdVec` of the player's scene.
+pub(super) fn scene_level_tag_eq(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(tag) = cond.params.first().and_then(|&tag| u32::try_from(tag).ok()) else {
+        return false;
+    };
+    (WorldReads::of(cx.world).level_tags)(cx.world, cx.player).contains(&tag)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{QuestCondType, TypeName};
+
+    use super::*;
+    use crate::testing::{Harness, MAIN};
+
+    fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
+        QuestCond {
+            kind: TypeName::Known(kind),
+            params: params.to_vec(),
+            ..QuestCond::default()
+        }
+    }
+
+    #[test]
+    fn player_level_equal_greater_holds_from_its_level_up() {
+        let mut harness = Harness::new();
+        harness.set_level(20);
+        let (world, player) = (&harness.world, harness.player);
+        let cx = CondCx {
+            world,
+            player,
+            main: MAIN,
+        };
+        let level = |at| cond(QuestCondType::PlayerLevelEqualGreater, &[at]);
+
+        assert!(player_level_equal_greater(&cx, &level(20)));
+        assert!(!player_level_equal_greater(&cx, &level(21)));
+        assert!(!player_level_equal_greater(
+            &cx,
+            &cond(QuestCondType::PlayerLevelEqualGreater, &[])
+        ));
+    }
+
+    #[test]
+    fn an_open_state_the_pack_lacks_reads_open() {
+        let harness = Harness::new();
+        let (world, player) = (&harness.world, harness.player);
+        let cx = CondCx {
+            world,
+            player,
+            main: MAIN,
+        };
+
+        assert!(open_state_equal(
+            &cx,
+            &cond(QuestCondType::OpenStateEqual, &[1, 1])
+        ));
+        assert!(!open_state_equal(
+            &cx,
+            &cond(QuestCondType::OpenStateEqual, &[1, 0])
+        ));
+    }
+
+    #[test]
+    fn no_born_avatar_is_neither_male_nor_female() {
+        let harness = Harness::new();
+        let (world, player) = (&harness.world, harness.player);
+        let cx = CondCx {
+            world,
+            player,
+            main: MAIN,
+        };
+
+        assert!(!player_choose_male(
+            &cx,
+            &cond(QuestCondType::PlayerChooseMale, &[1])
+        ));
+        assert!(!player_choose_male(
+            &cx,
+            &cond(QuestCondType::PlayerChooseMale, &[0])
+        ));
+    }
+}

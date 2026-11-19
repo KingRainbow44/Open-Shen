@@ -186,7 +186,7 @@ that touch other quests push ops too, so nested effects run after the current op
 pub(crate) enum QuestOp {
     Accept { quest: QuestId, source: AcceptSource },
     Start { quest: QuestId },
-    Update(ContentUpdate),                       // 059
+    Update(ContentEvent),                        // 059 (built name; was ContentUpdate)
     Refresh { quest: QuestId },                  // re-evaluate state-driven contents
     Finish { quest: QuestId },
     Fail { quest: QuestId },
@@ -249,10 +249,10 @@ again:
 8. If the quest is still `Unfinished`, push the post quest accepts (`triggerPostQuest`), so a step
    waiting on this one being unfinished is accepted at once.
 
-Update (`internalUpdateQuestContentProgress`): 059 matches a `ContentUpdate` against every
-`Unfinished` quest listening for its content type and param (an index kept in `QuestIndex`, the
-official `registerEventQuestMap`), skipping single-mode quests while the player is a guest in
-another player's world. Changed counters notify `QuestProgressUpdateNotify`; then the quest is
+Update (`internalUpdateQuestContentProgress`): 059 matches a `ContentEvent` (queued as
+`QuestOp::Update`) against every live `Unfinished` quest by a scan, no `QuestIndex` (superseded by
+059's slice A build, see 059 Progress), skipping a guest and single-mode quests while other
+players are in the world. Changed counters notify `QuestProgressUpdateNotify`; then the quest is
 checked (`checkAndUpdateState`): finish wins over fail when both hold.
 
 Finish (`Quest::finish`, then `PlayerQuestComp::internalFinishQuest`):
@@ -311,7 +311,7 @@ finish removes it.
 
 ### Login and daily refresh
 
-- `PlayerPhase::Spawned`: build `QuestIndex` from the live quests; re-push
+- `PlayerPhase::Spawned`: re-push
   `RegisterDynamicGroup` for every `dynamic_groups` entry (046 asks for this); schedule the
   time-var timers.
 - `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
@@ -341,9 +341,10 @@ finish removes it.
 - Quest vars: `ParentQuest::quest_vars`, length from the main quest row. Writes come from execs
   (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every server write
   (execs, talk execs) bumps `quest_var_seq` once per call, notifies
-  `QuestUpdateQuestVarNotify { parent_quest_id, quest_var, parent_quest_var_seq }`, and runs 059
-  `refresh(RefreshKey::QuestVar(main))`, which re-evaluates that parent's `QUEST_VAR_*` contents
-  and the `QUEST_COND_QUEST_VAR_*` accept checks. A server write (`updateQuestVarByServer`) bumps
+  `QuestUpdateQuestVarNotify { parent_quest_id, quest_var, parent_quest_var_seq }`, and runs
+  059's `quest_var_changed` (official `onQuestVarUpdate`): the parent's children are tried for
+  accept, then `QuestOp::Update(ContentEvent::QuestVar { main })` moves its `QUEST_VAR_*`
+  contents (no `RefreshKey`; superseded by 059's slice A build). A server write (`updateQuestVarByServer`) bumps
   the sequence once per call, however many vars it sets; an add wraps like the official `int32_t`
   sum.
 - `QuestUpdateQuestVarReq { quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list }`:
@@ -354,14 +355,22 @@ finish removes it.
   adds to the var as it stood before the request, so two adds to one index count once. Response
   `QuestUpdateQuestVarRsp { retcode, .. }` echoes the request's ids and sequence.
 - Global vars: `set_global_var(world, player, key, value)` notifies
-  `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, runs
-  `refresh(RefreshKey::GlobalVar)`.
+  `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, then,
+  for a key with a row, re-runs the global var accepts and queues
+  `QuestOp::Update(ContentEvent::GlobalVar)`
+  (no `RefreshKey`; superseded by 059's slice A build).
 - Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars_secs[index] = now`. Notify
   `QuestUpdateQuestTimeVarNotify { parent_quest_id, time_var_map }`. Contents and conds
   `TIME_VAR_GT_EQ` and `TIME_VAR_PASS_DAY` are re-checked by one wall-clock timer per player set
   to the earliest pending deadline (official `onQuestTimeVarCheckTimer`), and at login.
 
 ### Facts (`facts.rs`)
+
+Superseded by 059's slice A build, pending a human ruling: no `QuestFacts` component exists.
+The quest crate reads world state through `WorldReads` (`reads.rs`), function pointers the game
+seam installs (location, level tags, group gadget state, game clock), and contents refresh only
+on start and at login, as official. Recorded as an agent pick in 001 section 5 and 032; the text
+below stays as the design until the ruling.
 
 ```rust
 /// Written only by 032's fact writers; quest reacts on Changed<QuestFacts>.
@@ -658,8 +667,9 @@ pub fn submit(world: &mut World, player: Entity, page: u32, word: u32) -> Result
 - `AddQuestContentProgressReq { content_type, param, add_progress }` (`on_request`): only
   `QUEST_CONTENT_FINISH_PLOT` (4) and `QUEST_CONTENT_NOT_FINISH_PLOT` (8) are accepted, the official
   `isQuestContentProcessedByClient`; any other type answers `Retcode::FAIL` and changes nothing.
-  Accepted ones push `QuestOp::Update` with 059's `InternalTrigger::Plot`. Response
-  `AddQuestContentProgressRsp { retcode, content_type }`.
+  Accepted ones push `QuestOp::Update` with 059's `ContentEvent::Plot`. Response
+  `AddQuestContentProgressRsp { retcode, content_type }`; `content_type` is set only on success,
+  as official.
 - `QuestUpdateQuestVarReq` (`on_request`), above.
 - `InterpretInferenceWordReq`, `AssociateInferenceWordReq`, `SubmitInferenceWordReq`
   (`on_request`) call `inference.rs` and answer with the request's ids and the retcode.
@@ -928,8 +938,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
 - [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
   subscriber.
-- [ ] The `Spawned` hook: `QuestIndex`, dynamic group re-registration and the time-var timers.
-- [ ] `handlers.rs`: tests, then registration.
+- [ ] The `Spawned` hook: dynamic group re-registration and the time-var timers (no
+  `QuestIndex`: 059 updates scan the live quests).
+- [x] `handlers.rs`: tests, then registration.
 - [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
 - [x] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
 
@@ -971,7 +982,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-19-2026] (01:01:19) Not built yet, by reason. Needs 017's reward table (`RewardExcelConfigData`
   rows and `reward::items`): `reward.rs`. Needs 059's types (`QuestTrigger`, `RefreshKey`,
   `ContentUpdate`, `QuestIndex`, the handler entries and `CondHandler.on`, `ContentMode`,
-  `CondCx.raised`, `QuestExecFailures`): content updates, `QuestProgressUpdateNotify`, state-driven
+  `CondCx.raised`, `QuestExecFailures`; superseded: 059 built `ContentEvent` and
+  `QuestOp::Update`, no `RefreshKey`, `QuestIndex` or `ContentMode`, see 059 Progress): content updates, `QuestProgressUpdateNotify`, state-driven
   refresh on start and login, `AddQuestContentProgressReq`, `report_live`, scene ranges. Needs the
   v72 mapping of `QuestUpdateQuestTimeVarNotify` and `QuestProgressUpdateNotify.fail_progress_list`,
   which the 7.2 dump lacks: time vars. Needs 032's seam and 039's clock: `QuestFacts`,
@@ -1017,3 +1029,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   351 and 363 only, so the seed's fill of 13 excel quest 0 placeholders elsewhere is its own
   choice, now an open question with the fill kept as the default; the Data bullet on a missing
   excel `acceptCond` now says the `BinOutput/Quest/` list still seeds it.
+- [11-19-2026] (06:49:47) From 059_QUEST_HANDLERS: `handlers.rs` holds `AddQuestContentProgressReq`
+  (plot types only, as official); `QuestUpdateQuestVarReq` stays in `vars.rs`. Content updates,
+  `QuestProgressUpdateNotify`, the start and login refresh and scene ranges are built in 059.
+- [11-19-2026] (09:30:00) From 059's review fixes: the `Update`, `Spawned` hook, var refresh and
+  facts paragraphs above carry the built names or a superseded marker; `QuestFacts` is replaced
+  by `WorldReads` as an agent pick pending a human ruling; a removed quest unregisters its scene
+  range, as official `internalRemoveQuest`.

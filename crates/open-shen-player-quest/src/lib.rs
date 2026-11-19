@@ -9,14 +9,18 @@ pub mod event;
 pub mod exec;
 pub mod gate;
 mod handler;
+mod handlers;
+pub mod intent;
 mod lifecycle;
 pub mod notify;
 mod ops;
 mod persist;
 pub mod proto;
+pub mod reads;
 pub mod state;
 #[cfg(test)]
 mod testing;
+pub mod trigger;
 pub mod vars;
 
 use std::sync::Arc;
@@ -32,10 +36,13 @@ pub use api::{
     parent_state, rollback_parent, state,
 };
 pub use error::QuestError;
+pub use exec::QuestExecFailures;
 pub use gate::{BlockReason, Gate, HandlerKind, Startability, startability};
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
+pub use reads::WorldReads;
+pub use trigger::{Entered, QuestTrigger, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -55,6 +62,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_request(vars::on_update_quest_var);
+    registrar.on_request(handlers::on_add_content_progress);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
@@ -66,12 +74,10 @@ fn init_world(world: &mut World, _: &WorldInit) {
     );
 }
 
-/// Official `onPlayerLevelup` starts what waits on a chapter level; the level cond accept is 059.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
         PlayerEventKind::DailyRefresh { .. } => refresh_today_finish_count(world, event.player),
-        PlayerEventKind::LevelUp { .. } => lifecycle::start_all(world, event.player),
-        _ => {}
+        _ => trigger::on_player_event(world, event),
     }
 }
 

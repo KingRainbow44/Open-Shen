@@ -16,26 +16,58 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
   - [ ] **In-game:** log in with an account that finished a whole chapter, open the quest log;
     the chapter card shows the chapter as done.
-- `cond.rs`: `CondHandler`, `CondCx`, the empty `CONDS` table, `cond_handler`, `eval_conds`
+- `cond.rs`: `CondHandler`, `CondCx`, the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   (an unknown or unsupported cond is false).
-- `content.rs`: `ContentHandler`, the empty `CONTENTS` table, `content_handler`.
+- `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
+- `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
+  born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`.
+- `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
+- `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
+- `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
+  official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
+  guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check)
+  and `refresh_quest` (official `refreshProgress`, on start and at login).
+  - [ ] **In-game:** accept the first Archon quest on a fresh account and advance one talk step;
+    the objective moves to the next step.
+- `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
+- `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
+  `TriggerExcelConfigData` id),
+  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`.
+  - [ ] **In-game:** enter a quest's target region; the objective ticks.
+- `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
+  (its `param_str` list),
+  `USE_ITEM`.
+- `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`,
+  `UNLOCK_AREA`.
+- `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
+  `QUEST_GLOBAL_VAR_*`.
+- `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
+  `param_str` carries), `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`,
+  `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official
+  `isGameTimeTickParamMatch`).
+  - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
+    rolls back to its checkpoint marker.
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, the empty `EXECS` table, `exec_handler`,
-  `run_execs` (data order, a failing or unsupported exec is skipped).
+  `run_execs` (data order, a failing or unsupported exec is skipped), `QuestExecFailures` and the
+  `open_shen_game_quest_exec_failures_total` counter.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason`, `Startability`, `startability`; a main quest is
   blocked while any type it uses has no handler, or needs a plugin this build lacks.
 - `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them) and
   the sorted table lookup.
+- `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
+- `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
-  `today_finish_count`, the level-up start pass, `QuestUpdateQuestVarReq`.
+  `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
-  `Unstarted` under the chapter's level), finish and fail with post quests and the chapter end,
-  remove, parent finish with the child states recorded, parent fail and cancel that drop the
-  parent, rollback of a rewind step, `settle` (official `checkAndUpdateState`), and the `Login`
-  refresh that accepts entrances and children whose conds hold, and `start_all` (official
-  `tryStartAllQuest`, at login and on every level-up).
+  `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
+  update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
+  child states recorded, parent fail and cancel that drop the parent, rollback of a rewind step,
+  `settle` (official `checkAndUpdateState`), every state change as a content event, and the
+  `Login` refresh that refreshes contents, accepts entrances and children whose conds hold, and
+  `start_all` (official `tryStartAllQuest`, at login and on every level-up).
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
   - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; it waits
@@ -50,14 +82,21 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     with its current step, and still does after a relog.
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
     completed tab.
-- `ops.rs`: `QuestOp`, `AcceptSource`, `Tell`, `RemoveKind`, `QuestOps`, `push` and `push_all`,
+- `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`, `QuestOps`, `push` and `push_all`,
   the official `QuestOperator` queue and guard with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
   dropped, progress counters are fitted to the row.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
+- `reads.rs`: `WorldReads`, the location, level tag, gadget state and game clock reads the seam
+  installs.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
   `ParentQuest` (five quest vars), `Chapter`, `Notified`.
-- `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond, content and
-  exec handlers.
-- `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `quest_global_var`,
-  `set_global_var`, the var notifies and `QuestUpdateQuestVarReq` (no bump, no notify).
+- `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
+  and the built content table.
+- `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `accept_by_cond` (official
+  `tryAcceptQuestByCond`), `quest_var_changed` (official `onQuestVarUpdate`), and the
+  player-core events turned into accepts and content events.
+- `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
+  `quest_global_var`, `set_global_var` (a key with a row re-runs its accepts and contents), the
+  var notifies and `QuestUpdateQuestVarReq` (no bump, no notify); every write runs
+  `quest_var_changed`.

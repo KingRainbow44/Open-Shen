@@ -78,6 +78,17 @@ pub struct LevelTagRow {
     pub load_dynamic_group_list: Vec<GroupId>,
 }
 
+/// `TriggerExcelConfigData`: the id a quest `TRIGGER_FIRE` content names a group trigger by.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TriggerRow {
+    pub id: u32,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    /// The group script's trigger `name`, such as `ENTER_REGION_546`.
+    pub trigger_name: String,
+}
+
 /// `MapAreaConfigData`: one fog area of the map.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -169,6 +180,13 @@ impl Row for SceneTagRow {
 }
 
 impl Row for LevelTagRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for TriggerRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id

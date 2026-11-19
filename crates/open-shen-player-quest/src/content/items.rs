@@ -1,0 +1,205 @@
+//! Contents on the bag: held counts, obtained and lost amounts, used items.
+
+use open_shen_player_core::item;
+use open_shen_resources::QuestContent;
+use open_shen_types::ItemId;
+
+use super::{ContentCx, ContentEvent, ItemChange, Step, first_is};
+
+fn held(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let item = u32::try_from(*content.params.first()?).ok()?;
+    Some(item::count(cx.world, cx.player, ItemId(item)))
+}
+
+/// The counter is the held count, so items held before the quest count at once.
+pub(super) fn obtain_item(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::Item { item, held, .. } = *event else {
+        return None;
+    };
+    first_is(content, item.0).then_some(Step::Set(held))
+}
+
+pub(super) fn obtain_item_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    held(cx, content)
+}
+
+/// Only the refresh writes 0 back once items return.
+pub(super) fn item_less_than(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::Item { item, held, .. } = *event else {
+        return None;
+    };
+    let below = *content.params.get(1)?;
+    (first_is(content, item.0) && i64::from(held) < below).then_some(Step::Set(1))
+}
+
+pub(super) fn item_less_than_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let [_, below] = content.params[..] else {
+        return None;
+    };
+    Some(u32::from(below > i64::from(held(cx, content)?)))
+}
+
+/// Official `rewriteQuestContent` swaps `param` for the `param_str` list: `"120223,120224"`.
+pub(super) fn obtain_various_item(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::Item { item, change, .. } = *event else {
+        return None;
+    };
+    let mut listed = content.param_str.split(',').map(|id| id.trim().parse());
+    if !listed.any(|id| id == Ok(item.0)) {
+        return None;
+    }
+    Some(match change {
+        ItemChange::Obtained(count) => Step::Add(count),
+        ItemChange::Lost(count) => Step::Sub(count),
+    })
+}
+
+pub(super) fn use_item(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::ItemUsed { item, count } = *event else {
+        return None;
+    };
+    first_is(content, item.0).then_some(Step::Add(count))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::item::{Cost, check_cost, grant, pay};
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_resources::QuestContentType;
+    use open_shen_types::ItemCount;
+
+    use super::*;
+    use crate::content::ContentCx;
+    use crate::testing::{Harness, MAIN, MATERIAL, QUEST, content};
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        }
+    }
+
+    fn give(harness: &mut Harness, count: u32) {
+        let line = ItemCount {
+            item: MATERIAL,
+            count,
+        };
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line],
+            ActionReasonType::GM.into(),
+        );
+    }
+
+    fn take(harness: &mut Harness, count: u32) {
+        let cost = Cost(vec![ItemCount {
+            item: MATERIAL,
+            count,
+        }]);
+        let token = check_cost(
+            &harness.world,
+            harness.player,
+            &cost,
+            ActionReasonType::QUEST_ITEM,
+        )
+        .unwrap();
+        pay(&mut harness.world, token);
+    }
+
+    fn changed(held: u32, change: ItemChange) -> ContentEvent {
+        ContentEvent::Item {
+            item: MATERIAL,
+            held,
+            change,
+        }
+    }
+
+    #[test]
+    fn obtain_item_progress_is_the_held_count() {
+        let mut harness = Harness::new();
+        let wanted = content(QuestContentType::ObtainItem, &[i64::from(MATERIAL.0), 0]);
+        give(&mut harness, 4);
+        let other = ContentEvent::Item {
+            item: ItemId(102),
+            held: 9,
+            change: ItemChange::Obtained(9),
+        };
+
+        assert_eq!(obtain_item_now(&cx(&harness), &wanted), Some(4));
+        let event = changed(6, ItemChange::Obtained(2));
+        assert_eq!(
+            obtain_item(&cx(&harness), &wanted, &event),
+            Some(Step::Set(6))
+        );
+        let lost = changed(1, ItemChange::Lost(5));
+        assert_eq!(
+            obtain_item(&cx(&harness), &wanted, &lost),
+            Some(Step::Set(1))
+        );
+        assert_eq!(obtain_item(&cx(&harness), &wanted, &other), None);
+    }
+
+    #[test]
+    fn item_less_than_flips_back_when_items_return() {
+        let mut harness = Harness::new();
+        let fewer = content(QuestContentType::ItemLessThan, &[i64::from(MATERIAL.0), 2]);
+        give(&mut harness, 3);
+        assert_eq!(item_less_than_now(&cx(&harness), &fewer), Some(0));
+
+        take(&mut harness, 2);
+        assert_eq!(item_less_than_now(&cx(&harness), &fewer), Some(1));
+        let lost = changed(1, ItemChange::Lost(2));
+        assert_eq!(
+            item_less_than(&cx(&harness), &fewer, &lost),
+            Some(Step::Set(1))
+        );
+        let back = changed(2, ItemChange::Obtained(1));
+        assert_eq!(item_less_than(&cx(&harness), &fewer, &back), None);
+    }
+
+    #[test]
+    fn obtain_various_item_adds_and_takes_back_any_listed_item() {
+        let harness = Harness::new();
+        let either = QuestContent {
+            param_str: format!("7,{}", MATERIAL.0).into(),
+            ..content(QuestContentType::ObtainVariousItem, &[0, 0])
+        };
+        let in_params = content(
+            QuestContentType::ObtainVariousItem,
+            &[7, i64::from(MATERIAL.0)],
+        );
+
+        let got = changed(3, ItemChange::Obtained(3));
+        assert_eq!(
+            obtain_various_item(&cx(&harness), &either, &got),
+            Some(Step::Add(3))
+        );
+        let lost = changed(1, ItemChange::Lost(2));
+        assert_eq!(
+            obtain_various_item(&cx(&harness), &either, &lost),
+            Some(Step::Sub(2))
+        );
+        assert_eq!(Step::Sub(5).apply(3), 0);
+        assert_eq!(obtain_various_item(&cx(&harness), &in_params, &got), None);
+    }
+}

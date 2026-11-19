@@ -11,8 +11,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
-  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DungeonTables`, `DropTables`, `CraftTables`) with their loaders, which collect every error of the area.
+  `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`),
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables`, `DropTables`, `CraftTables`)
+  with their loaders, which collect every error of the area.
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
@@ -102,7 +103,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `MapAreaRow` and `MapAreaState`,
-  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
+  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
 - `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
   promote (cost, cap, player level) and weapon level rows.
@@ -138,9 +139,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`; both read a missing folder as none), file reads and listings that refuse
   paths leaving the pack root.
-- `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`, `post_quests`
-  (official `findPostQuestSet`), `entrances_of` (official `findParentQuestEntrance`),
-  `chapter_begun_by`, `chapter_ended_by`.
+- `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
+  `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
+  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

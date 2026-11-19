@@ -197,6 +197,8 @@ mod tests {
         kind: QuestContentType::FinishPlot,
         needs: Needs::Core,
         provenance: Provenance::Official,
+        update: |_, _, _| None,
+        refresh: None,
     }];
 
     /// Plot contents are core, activity conds need a leaf, nothing else has a handler.

@@ -13,5 +13,5 @@ queue, the startability gate, the quest notifies and the quest save part.
 - `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
   `ChapterBin`; pinned by `proto/schema.lock`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
-- `tests/quest_flow.rs`: A GM walks a two step main quest to its end past the gate, the player is
-  extracted and restored, and the login notifies carry the finished parent.
+- `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
+  first's finish, the player extracted and restored, and the login notifies carry the parent.
