@@ -82,10 +82,11 @@ pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{QuestContentType, TypeName};
+    use open_shen_resources::{QuestContentType, QuestExecType, TypeName};
 
     use super::*;
     use crate::content::CONTENTS;
+    use crate::exec::EXECS;
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
@@ -175,6 +176,75 @@ mod tests {
         QuestContentType::WorktopSelect,
     ];
 
+    /// Plan 059's M5 exec rows whose effect is built on main.
+    const M5_EXECS: [QuestExecType; 31] = [
+        QuestExecType::DelPackItem,
+        QuestExecType::UnlockPoint,
+        QuestExecType::UnlockArea,
+        QuestExecType::SetIsFlyable,
+        QuestExecType::SetIsWeatherLocked,
+        QuestExecType::SetIsGameTimeLocked,
+        QuestExecType::SetIsTransferable,
+        QuestExecType::RollbackQuest,
+        QuestExecType::NotifyGroupLua,
+        QuestExecType::SetOpenState,
+        QuestExecType::DelPackItemBatch,
+        QuestExecType::RefreshGroupSuite,
+        QuestExecType::SetGameTime,
+        QuestExecType::SetWeatherGadget,
+        QuestExecType::AddQuestProgress,
+        QuestExecType::RefreshGroupSuiteRandom,
+        QuestExecType::DelAllSpecificPackItem,
+        QuestExecType::RollbackParentQuest,
+        QuestExecType::UpdateParentQuestRewardIndex,
+        QuestExecType::SetQuestGlobalVar,
+        QuestExecType::IncQuestGlobalVar,
+        QuestExecType::DecQuestGlobalVar,
+        QuestExecType::SetQuestVar,
+        QuestExecType::IncQuestVar,
+        QuestExecType::DecQuestVar,
+        QuestExecType::RandomQuestVar,
+        QuestExecType::AddSceneTag,
+        QuestExecType::DelSceneTag,
+        QuestExecType::ChangeSceneLevelTag,
+        QuestExecType::ModifyWeatherArea,
+        QuestExecType::RandomClosedQuestVar,
+    ];
+
+    /// Plan 059's M5 exec rows whose target is missing on main.
+    const M5_EXECS_WAITING: [QuestExecType; 30] = [
+        QuestExecType::UnlockForce,
+        QuestExecType::LockForce,
+        QuestExecType::ChangeAvatarElemet,
+        QuestExecType::RefreshGroupMonster,
+        QuestExecType::GrantTrialAvatar,
+        QuestExecType::LockPoint,
+        QuestExecType::RemoveTrialAvatar,
+        QuestExecType::CreatePatternGroup,
+        QuestExecType::RemovePatternGroup,
+        QuestExecType::LockAvatarTeam,
+        QuestExecType::UnlockAvatarTeam,
+        QuestExecType::AddCurAvatarEnergy,
+        QuestExecType::RegisterDynamicGroup,
+        QuestExecType::UnregisterDynamicGroup,
+        QuestExecType::ReloadSceneTag,
+        QuestExecType::RegisterDynamicGroupOnly,
+        QuestExecType::ChangeSkillDepot,
+        QuestExecType::InitTimeVar,
+        QuestExecType::ClearTimeVar,
+        QuestExecType::ModifyClimateArea,
+        QuestExecType::GrantTrialAvatarAndLockTeam,
+        QuestExecType::ChangeMapAreaState,
+        QuestExecType::UnlockPlayerWorldScene,
+        QuestExecType::LockPlayerWorldScene,
+        QuestExecType::GrantTrialAvatarBatchAndLockTeam,
+        QuestExecType::RefreshWorldQuestFlowGroupSuite,
+        QuestExecType::HideScenePoint,
+        QuestExecType::UnhideScenePoint,
+        QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin,
+        QuestExecType::OptionalRevivalTeam,
+    ];
+
     fn level_at_least_two(_: &CondCx, cond: &QuestCond) -> bool {
         cond.params.first() == Some(&2)
     }
@@ -220,6 +290,13 @@ mod tests {
             );
         }
         assert_eq!(CONTENTS.len(), M5_CONTENTS.len());
+        for kind in M5_EXECS {
+            assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
+        }
+        for kind in M5_EXECS_WAITING {
+            assert!(handlers.exec(kind).is_none(), "{kind:?} has no target yet");
+        }
+        assert_eq!(EXECS.len(), M5_EXECS.len());
     }
 
     #[test]
@@ -233,6 +310,10 @@ mod tests {
         }
         for kind in M5_CONTENTS {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, official, "{kind:?}");
+        }
+        for kind in M5_EXECS {
+            let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
     }

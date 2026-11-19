@@ -1,5 +1,10 @@
 //! Begin, finish and fail exec handlers, keyed by `QuestExecType`.
 
+mod items;
+mod player;
+mod quest;
+mod world;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -104,7 +109,88 @@ pub struct ExecHandler {
     pub run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
 }
 
-pub(crate) static EXECS: &[ExecHandler] = &[];
+const fn official(
+    kind: QuestExecType,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+) -> ExecHandler {
+    ExecHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        run,
+    }
+}
+
+/// Sorted by kind, the enum's declaration order; a test keeps it so.
+pub(crate) static EXECS: &[ExecHandler] = &[
+    official(QuestExecType::DelPackItem, items::del_pack_item),
+    official(QuestExecType::UnlockPoint, player::unlock_point),
+    official(QuestExecType::UnlockArea, player::unlock_area),
+    official(QuestExecType::SetIsFlyable, player::set_is_flyable),
+    official(
+        QuestExecType::SetIsWeatherLocked,
+        player::set_is_weather_locked,
+    ),
+    official(
+        QuestExecType::SetIsGameTimeLocked,
+        player::set_is_game_time_locked,
+    ),
+    official(
+        QuestExecType::SetIsTransferable,
+        player::set_is_transferable,
+    ),
+    official(QuestExecType::RollbackQuest, quest::rollback_quest),
+    official(QuestExecType::NotifyGroupLua, world::notify_group_lua),
+    official(QuestExecType::SetOpenState, player::set_open_state),
+    official(QuestExecType::DelPackItemBatch, items::del_pack_item_batch),
+    official(QuestExecType::RefreshGroupSuite, world::refresh_group_suite),
+    official(QuestExecType::SetGameTime, world::set_game_time),
+    official(QuestExecType::SetWeatherGadget, world::set_weather_gadget),
+    official(QuestExecType::AddQuestProgress, quest::add_quest_progress),
+    official(
+        QuestExecType::RefreshGroupSuiteRandom,
+        world::refresh_group_suite_random,
+    ),
+    official(
+        QuestExecType::DelAllSpecificPackItem,
+        items::del_all_specific_pack_item,
+    ),
+    official(
+        QuestExecType::RollbackParentQuest,
+        quest::rollback_parent_quest,
+    ),
+    official(
+        QuestExecType::UpdateParentQuestRewardIndex,
+        quest::update_parent_quest_reward_index,
+    ),
+    official(
+        QuestExecType::SetQuestGlobalVar,
+        quest::set_quest_global_var,
+    ),
+    official(
+        QuestExecType::IncQuestGlobalVar,
+        quest::inc_quest_global_var,
+    ),
+    official(
+        QuestExecType::DecQuestGlobalVar,
+        quest::dec_quest_global_var,
+    ),
+    official(QuestExecType::SetQuestVar, quest::set_quest_var),
+    official(QuestExecType::IncQuestVar, quest::inc_quest_var),
+    official(QuestExecType::DecQuestVar, quest::dec_quest_var),
+    official(QuestExecType::RandomQuestVar, quest::random_quest_var),
+    official(QuestExecType::AddSceneTag, world::add_scene_tag),
+    official(QuestExecType::DelSceneTag, world::del_scene_tag),
+    official(
+        QuestExecType::ChangeSceneLevelTag,
+        world::change_scene_level_tag,
+    ),
+    official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
+    official(
+        QuestExecType::RandomClosedQuestVar,
+        quest::random_closed_quest_var,
+    ),
+];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.
 #[derive(Resource, Clone, Debug, Default)]

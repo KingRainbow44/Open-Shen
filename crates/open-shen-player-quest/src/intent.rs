@@ -1,7 +1,7 @@
 //! Requests the quest crate pushes to the world; the game seam executes each.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{QuestId, SceneId, Uid, Vec3};
+use open_shen_types::{GroupId, QuestId, SceneId, Uid, Vec3};
 
 /// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,3 +23,107 @@ pub struct UnregisterQuestSceneRange {
 }
 
 impl Intent for UnregisterQuestSceneRange {}
+
+/// Official `Group::refresh` of a loaded group; suite 0 lets the group pick, as from Lua.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefreshGroupSuite {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub suite: u32,
+}
+
+impl Intent for RefreshGroupSuite {}
+
+/// Official `execNotifyGroupLua`: a loaded group hears the quest start or end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotifyGroupLua {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub quest: QuestId,
+    pub event: QuestLuaEvent,
+}
+
+impl Intent for NotifyGroupLua {}
+
+/// The quest's state when the exec ran: `Started` is `EVENT_QUEST_START`, the others finish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuestLuaEvent {
+    Started,
+    Finished,
+    Failed,
+}
+
+/// Official `PlayerSceneComp::addSceneTag` and `delSceneTag`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetSceneTag {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub tag: u32,
+    pub op: TagOp,
+}
+
+impl Intent for SetSceneTag {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TagOp {
+    Add,
+    Del,
+}
+
+/// Official `changeToTargetLevelTag`; the scene is the level tag row's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangeLevelTag {
+    pub uid: Uid,
+    pub level_tag: u32,
+}
+
+impl Intent for ChangeLevelTag {}
+
+/// Official `Scene::openWeatherArea` and `closeWeatherArea` of the area's own scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetWeatherArea {
+    pub uid: Uid,
+    pub area_id: u32,
+    pub state: AreaState,
+}
+
+impl Intent for SetWeatherArea {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AreaState {
+    Open,
+    Closed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LockWeather {
+    pub uid: Uid,
+    pub lock: QuestLock,
+}
+
+impl Intent for LockWeather {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LockGameTime {
+    pub uid: Uid,
+    pub lock: QuestLock,
+}
+
+impl Intent for LockGameTime {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuestLock {
+    Free,
+    Locked,
+}
+
+/// Official `forceSetGameTime`: forward only, locked or not, refused in another's world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetGameTime {
+    pub uid: Uid,
+    pub minute_of_day: u32,
+}
+
+impl Intent for SetGameTime {}

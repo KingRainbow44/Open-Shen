@@ -26,7 +26,10 @@ use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::intent::UnregisterQuestSceneRange;
+use crate::intent::{
+    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite, SetGameTime,
+    SetSceneTag, SetWeatherArea, UnregisterQuestSceneRange,
+};
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 
@@ -85,6 +88,9 @@ const TAG_MAIN: MainQuestId = MainQuestId(911);
 pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
 /// A material of the test pack.
+pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
+pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
+
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -255,6 +261,12 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(MATERIAL.0)],
     )];
     subs.push(sub(HISTORY_QUEST, HISTORY_MAIN, 1, history));
+    let mut progress = sub(PROGRESS_QUEST, PROGRESS_MAIN, 1, level());
+    progress.finish_cond = vec![QuestContent {
+        count: 2,
+        ..content(QuestContentType::AddQuestProgress, &[100005, 0])
+    }];
+    subs.push(progress);
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -270,6 +282,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(VAR_MAIN, PlayMode::All),
         main_row(TAG_MAIN, PlayMode::All),
         main_row(HISTORY_MAIN, PlayMode::All),
+        main_row(PROGRESS_MAIN, PlayMode::All),
     ];
     let chapters = vec![
         ChapterRow {
@@ -442,6 +455,15 @@ struct StateLog {
     quests: Vec<(QuestId, QuestState)>,
     parents: Vec<(MainQuestId, ParentQuestState)>,
     cleared_ranges: Vec<QuestId>,
+    intents: Vec<String>,
+}
+
+fn log_intent<I: Intent>(world: &mut World, intent: I) {
+    let logged = format!("{intent:?}");
+    world
+        .get_resource_or_init::<StateLog>()
+        .intents
+        .push(logged);
 }
 
 const TEST_PLUGIN: Plugin = Plugin {
@@ -461,6 +483,14 @@ const TEST_PLUGIN: Plugin = Plugin {
             let cleared = &mut world.get_resource_or_init::<StateLog>().cleared_ranges;
             cleared.push(intent.quest);
         });
+        registrar.on_intent(log_intent::<RefreshGroupSuite>);
+        registrar.on_intent(log_intent::<NotifyGroupLua>);
+        registrar.on_intent(log_intent::<SetSceneTag>);
+        registrar.on_intent(log_intent::<ChangeLevelTag>);
+        registrar.on_intent(log_intent::<SetWeatherArea>);
+        registrar.on_intent(log_intent::<LockWeather>);
+        registrar.on_intent(log_intent::<LockGameTime>);
+        registrar.on_intent(log_intent::<SetGameTime>);
     },
 };
 
@@ -638,9 +668,38 @@ impl Harness {
     }
 
     /// Every quest whose scene range an `UnregisterQuestSceneRange` cleared, in request order.
+    /// Each world intent the quest pushed since the last `clear_events`, as its `Debug` form.
+    pub fn intents(&self) -> Vec<String> {
+        self.world.resource::<StateLog>().intents.clone()
+    }
+
     pub fn cleared_ranges(&self) -> Vec<QuestId> {
         self.world.resource::<StateLog>().cleared_ranges.clone()
     }
+}
+
+/// Runs one exec handler as `quest` of `main` would, then settles what it pushed.
+pub(crate) fn run_exec(
+    harness: &mut Harness,
+    quest: QuestId,
+    main: MainQuestId,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+    params: &[&str],
+) -> Result<(), ExecError> {
+    let exec = QuestExec {
+        kind: TypeName::Known(QuestExecType::None),
+        params: params.iter().map(|param| (*param).into()).collect(),
+    };
+    let mut cx = ExecCx {
+        world: &mut harness.world,
+        player: harness.player,
+        uid: UID,
+        quest,
+        main,
+    };
+    let result = run(&mut cx, &exec);
+    harness.settle();
+    result
 }
 
 pub(crate) fn kinds(sent: &[Packet]) -> Vec<MessageKind> {

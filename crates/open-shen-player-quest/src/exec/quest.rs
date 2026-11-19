@@ -1,0 +1,366 @@
+//! Execs on quest progress, rollbacks, the parent's reward index and the quest and global vars.
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::QuestExec;
+use open_shen_types::{QuestId, Retcode};
+
+use super::{ExecCx, ExecError, ExecParams};
+use crate::content::ContentEvent;
+use crate::gate::Gate;
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::state::QuestBook;
+use crate::tables;
+use crate::trigger::update;
+use crate::vars::{
+    VarOp, VarWrite, parent_var, quest_global_var, set_global_var, write_quest_vars,
+};
+
+pub(super) fn add_quest_progress(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let id = params.u32(0)?;
+    let count = params.u32(1)?;
+
+    update(cx.world, cx.player, ContentEvent::AddProgress { id, count });
+    Ok(())
+}
+
+/// Official refuses this while the avatar is dead only to pick the teleport, which we never do.
+pub(super) fn rollback_quest(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let to = QuestId(ExecParams::of(exec).u32(0)?);
+
+    push(
+        cx.world,
+        cx.player,
+        QuestOp::RollbackParent { main: cx.main, to },
+    );
+    Ok(())
+}
+
+/// Official `tryResetParentQuest`: children removed, the parent dropped, each child offered again.
+pub(super) fn rollback_parent_quest(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    let data = tables(cx.world);
+    let children = data.quest().subs_of(cx.main);
+
+    let removes = children.iter().map(|&quest| QuestOp::Remove {
+        quest,
+        tell: Tell::Client,
+        kind: RemoveKind::ParentEnded,
+    });
+    let accepts = children.iter().map(|&quest| QuestOp::Accept {
+        quest,
+        source: AcceptSource::Exec,
+        gate: Gate::Honour,
+    });
+    let drop = QuestOp::RemoveParent { main: cx.main };
+
+    push_all(cx.world, cx.player, removes.chain([drop]).chain(accepts));
+    Ok(())
+}
+
+pub(super) fn update_parent_quest_reward_index(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let index = ExecParams::of(exec).u32(0)?;
+    let data = tables(cx.world);
+    let rewards = data
+        .quest()
+        .mains
+        .get(cx.main)
+        .map_or(0, |row| row.reward_id_list.len());
+    if index as usize >= rewards {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+
+    let mut book = cx.world.get_mut::<QuestBook>(cx.player);
+    let parent = book
+        .as_mut()
+        .and_then(|book| book.parents.get_mut(&cx.main));
+    let parent = parent.ok_or(ExecError::Refused(Retcode::FAIL))?;
+    parent.reward_index = index;
+    Ok(())
+}
+
+pub(super) fn set_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    write_var(cx, exec, |_, value| value)
+}
+
+pub(super) fn inc_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    write_var(cx, exec, i32::wrapping_add)
+}
+
+pub(super) fn dec_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    write_var(cx, exec, i32::wrapping_sub)
+}
+
+pub(super) fn set_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    write_global(cx, exec, |_, value| value)
+}
+
+pub(super) fn inc_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    write_global(cx, exec, i32::wrapping_add)
+}
+
+pub(super) fn dec_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    write_global(cx, exec, i32::wrapping_sub)
+}
+
+/// Official `rand(min, max - 1)`: the max is never drawn.
+pub(super) fn random_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (index, min, max) = (params.u32(0)?, params.u32(1)?, params.u32(2)?);
+
+    let value = random_between(&mut cx.world.resource_mut(), min, max.saturating_sub(1));
+    set_var(cx, index, value as i32)
+}
+
+pub(super) fn random_closed_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (index, min, max) = (params.u32(0)?, params.u32(1)?, params.u32(2)?);
+
+    let value = random_between(&mut cx.world.resource_mut(), min, max);
+    set_var(cx, index, value as i32)
+}
+
+/// Official `RandomUtils::rand`: both ends included, reversed ends swapped.
+fn random_between(rng: &mut WorldRng, first: u32, second: u32) -> u32 {
+    rng.range(first.min(second)..=first.max(second))
+}
+
+/// Official reads the current value, computes, then writes through `updateQuestVarByServer`.
+fn write_var(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+    compute: fn(i32, i32) -> i32,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (index, value) = (params.u32(0)?, params.i32(1)?);
+
+    let current = parent_var(cx.world, cx.player, cx.main, i64::from(index)).unwrap_or(0);
+    set_var(cx, index, compute(current, value))
+}
+
+fn set_var(cx: &mut ExecCx, index: u32, value: i32) -> Result<(), ExecError> {
+    let write = VarWrite {
+        index: index as usize,
+        value,
+        op: VarOp::Set,
+    };
+    write_quest_vars(cx.world, cx.player, cx.main, &[write]).map_err(ExecError::Refused)
+}
+
+fn write_global(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+    compute: fn(i32, i32) -> i32,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let (key, value) = (params.u32(0)?, params.i32(1)?);
+
+    let current = quest_global_var(cx.world, cx.player, key);
+    set_global_var(cx.world, cx.player, key, compute(current, value));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::{QuestBook, QuestState};
+    use crate::testing::{
+        Harness, MAIN, NEXT, PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN,
+        REWIND_NEXT, run_exec,
+    };
+    use crate::vars::{quest_global_var, quest_var};
+    use open_shen_types::MainQuestId;
+
+    fn accept(harness: &mut Harness, quest: open_shen_types::QuestId) {
+        harness.push(QuestOp::Accept {
+            quest,
+            source: AcceptSource::Cond,
+            gate: Gate::Honour,
+        });
+    }
+
+    #[test]
+    fn add_quest_progress_moves_the_matching_content() {
+        let mut harness = Harness::new();
+        accept(&mut harness, PROGRESS_QUEST);
+
+        let add = |harness: &mut Harness, id: &str| {
+            run_exec(
+                harness,
+                PROGRESS_QUEST,
+                PROGRESS_MAIN,
+                add_quest_progress,
+                &[id, "1"],
+            )
+        };
+        add(&mut harness, "100005").unwrap();
+        add(&mut harness, "100006").unwrap();
+        let live = harness.book().quest(PROGRESS_QUEST).unwrap();
+        assert_eq!(live.finish_progress, [1]);
+
+        add(&mut harness, "100005").unwrap();
+        assert_eq!(
+            state(&harness.world, harness.player, PROGRESS_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn quest_var_execs_write_the_parents_var() {
+        let mut harness = Harness::with_live_quest();
+
+        run_exec(&mut harness, QUEST, MAIN, set_quest_var, &["1", "5"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, inc_quest_var, &["1", "2"]).unwrap();
+        assert_eq!(quest_var(&harness.world, harness.player, MAIN, 1), Some(7));
+        run_exec(&mut harness, QUEST, MAIN, dec_quest_var, &["1", "10"]).unwrap();
+        assert_eq!(quest_var(&harness.world, harness.player, MAIN, 1), Some(-3));
+
+        let orphan = run_exec(
+            &mut harness,
+            QUEST,
+            MainQuestId(999),
+            set_quest_var,
+            &["1", "5"],
+        );
+        assert!(matches!(orphan, Err(ExecError::Refused(_))));
+        let past = run_exec(&mut harness, QUEST, MAIN, set_quest_var, &["5", "1"]);
+        assert!(matches!(past, Err(ExecError::Refused(_))));
+    }
+
+    #[test]
+    fn global_var_execs_change_the_current_value() {
+        let mut harness = Harness::new();
+        let global = |harness: &Harness| quest_global_var(&harness.world, harness.player, 9002);
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            inc_quest_global_var,
+            &["9002", "4"],
+        )
+        .unwrap();
+        assert_eq!(global(&harness), 5);
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            dec_quest_global_var,
+            &["9002", "6"],
+        )
+        .unwrap();
+        assert_eq!(global(&harness), -1);
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            set_quest_global_var,
+            &["9002", "3"],
+        )
+        .unwrap();
+        assert_eq!(global(&harness), 3);
+    }
+
+    #[test]
+    fn a_random_draw_includes_both_ends_and_swaps_reversed_ones() {
+        let mut rng = WorldRng::from_seed(7);
+
+        let drawn: BTreeSet<u32> = (0..200).map(|_| random_between(&mut rng, 1, 3)).collect();
+        let reversed: BTreeSet<u32> = (0..200).map(|_| random_between(&mut rng, 3, 1)).collect();
+
+        assert_eq!(drawn, BTreeSet::from([1, 2, 3]));
+        assert_eq!(reversed, drawn);
+        assert_eq!(random_between(&mut rng, 5, 5), 5);
+    }
+
+    #[test]
+    fn random_quest_var_stays_below_its_max_and_the_closed_one_reaches_it() {
+        let mut harness = Harness::with_live_quest();
+        let mut open = BTreeSet::new();
+        let mut closed = BTreeSet::new();
+
+        for _ in 0..100 {
+            run_exec(
+                &mut harness,
+                QUEST,
+                MAIN,
+                random_quest_var,
+                &["0", "1", "3"],
+            )
+            .unwrap();
+            open.insert(quest_var(&harness.world, harness.player, MAIN, 0).unwrap());
+            run_exec(
+                &mut harness,
+                QUEST,
+                MAIN,
+                random_closed_quest_var,
+                &["0", "1", "3"],
+            )
+            .unwrap();
+            closed.insert(quest_var(&harness.world, harness.player, MAIN, 0).unwrap());
+        }
+
+        assert_eq!(open, BTreeSet::from([1, 2]));
+        assert_eq!(closed, BTreeSet::from([1, 2, 3]));
+    }
+
+    #[test]
+    fn rollback_quest_rolls_the_parent_back_to_its_target() {
+        let mut harness = Harness::new();
+        accept(&mut harness, REWIND);
+        harness.push(QuestOp::Finish { quest: REWIND });
+        assert!(harness.book().quest(REWIND_NEXT).is_some());
+
+        let rollback = &[&*REWIND.0.to_string()];
+        run_exec(
+            &mut harness,
+            REWIND_NEXT,
+            REWIND_MAIN,
+            rollback_quest,
+            rollback,
+        )
+        .unwrap();
+
+        let book = harness.book();
+        assert!(book.quest(REWIND_NEXT).is_none());
+        assert_eq!(book.quest(REWIND).unwrap().state, QuestState::Unfinished);
+    }
+
+    #[test]
+    fn rollback_parent_quest_restarts_the_parent_from_its_first_step() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(QuestOp::Finish { quest: QUEST });
+        assert!(harness.book().quest(NEXT).is_some());
+        harness.sent();
+
+        run_exec(&mut harness, NEXT, MAIN, rollback_parent_quest, &[]).unwrap();
+
+        let book = harness.book();
+        assert_eq!(book.quest(QUEST).unwrap().state, QuestState::Unfinished);
+        assert!(book.quest(NEXT).is_none());
+        assert!(book.parent(MAIN).unwrap().children.is_empty());
+    }
+
+    #[test]
+    fn update_parent_quest_reward_index_refuses_an_index_past_the_rewards() {
+        let mut harness = Harness::with_live_quest();
+        let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
+        book.parents.get_mut(&MAIN).unwrap().reward_index = 4;
+
+        let update = update_parent_quest_reward_index;
+        run_exec(&mut harness, QUEST, MAIN, update, &["0"]).unwrap();
+        let past = run_exec(&mut harness, QUEST, MAIN, update, &["1"]);
+
+        assert!(matches!(past, Err(ExecError::Refused(_))));
+        assert_eq!(harness.book().parent(MAIN).unwrap().reward_index, 0);
+        let orphan = run_exec(&mut harness, QUEST, REWIND_MAIN, update, &["0"]);
+        assert!(matches!(orphan, Err(ExecError::Refused(_))));
+    }
+}
