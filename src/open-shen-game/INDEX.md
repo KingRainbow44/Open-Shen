@@ -42,9 +42,6 @@ The game server: world tasks, login and save, offline operations.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
-- `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
-  subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
-  quest's reasons, as text or JSON; fails on bad arguments, an unknown main or a pack load error.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`, `[game]
   region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
@@ -76,6 +73,9 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in
     and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
+- `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
+  subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
+  quest's reasons, as text or JSON; fails on bad arguments, an unknown main or a pack load error.
 - `src/runtime/`: World tasks, session routing, dispatch and flush, indexed in
   `src/runtime/INDEX.md`.
 - `src/save/`: Leaving, saving, the saver, the save-wait cache, the envelope and offline ops,
