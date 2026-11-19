@@ -34,8 +34,8 @@ pub use excel::item::{
     ConstValueRow, ConstValues, FurnitureRow, MaterialRow, ReliquaryRow, SpeedLimits,
 };
 pub use excel::monster::{
-    HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow,
-    MonsterRow, MultiPlayerProp,
+    AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
+    MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::player::{
