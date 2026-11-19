@@ -822,12 +822,12 @@ unknown. Until the mapping is recovered from the 7.2 client (the friend list sho
 limits are the config values above; once it is, the table's values become the defaults and config
 still overrides them.
 
-Friend operations lock both records in ascending uid order, writes in uid order. The request is
+Friend operations lock both records in ascending uid order, the lower one saved last. The request is
 served by the partition of the lower uid (the game addresses it there), which locks its record,
 then applies the higher uid's half itself when it owns that uid too, or asks the higher uid's
 partition with `R.multi.{part}.social.peer.apply` (`PeerEditReq`, resent on a timeout, slice C
 picks below), which locks the other record. Locks are always taken low then high, so two players
-acting on each other never deadlock, and a failed peer half reverts the first as below.
+acting on each other never deadlock, and the lower record is saved last as below.
 
 - Ask (`social.friend.ask`): the asker's `Ask` half refuses a friend (`AlreadyFriends`) and a
   uid it blocks (`TargetBlocked`); the target's `Asked` half follows official 3.4's
@@ -839,8 +839,9 @@ acting on each other never deadlock, and a failed peer half reverts the first as
 - Deal (`social.friend.deal`, accept or reject): reject removes the ask, saves, pushes nothing.
   Accept is the accepter's `Accept` half (needs the ask, own cap `OwnListFull`) and the asker's
   `Accepted` half (its cap `TargetListFull`); both add the friendship and drop asks both ways,
-  the smaller uid saved then the larger (locally or through `peer.apply`); if the second is
-  refused or fails the first is reverted and saved. Push `FriendAdded { brief }` to the asker.
+  the lower uid's half checked on a copy, the higher one applied (locally or through
+  `peer.apply`), then the lower one saved, so a refusal on either side writes nothing. Push
+  `FriendAdded { brief }` to the asker.
 - Delete (`social.friend.delete`): remove both sides; push `FriendRemoved { uid }` to the other.
 - Block (`social.block.add`): a full blacklist is `BlacklistFull` (`PLAYER_BLACKLIST_FULL`), then a
   uid already in it `AlreadyBlocked` (`ALREADY_IN_BLACKLIST`), as official 3.4's
@@ -930,19 +931,22 @@ Social slice shapes and picks (agent, from slice C):
   half against its own record, then edits it, and answers what changed (`Unchanged`, `Changed`,
   `Unfriended`). Across partitions neither side holds the other's record, so each side checks its
   own half (`Asked` checks the target's blacklist and asks, `Accepted` the asker's cap).
-- The lower uid's partition serves a pair operation: it locks its record, applies and saves the
-  lower half, then applies the higher half under the higher record's lock, itself when it owns
-  that uid or through `peer.apply`; a refused or failed higher half reverts the lower one. One
-  path serves both cases, so `lock_pair` is not used. A timed-out `peer.apply` is resent (three
-  tries) while the lower lock is still held, with `PeerEditReq { uid, other, kind, at_ms, resend
-  }` set on tries two and three. Its first try may have applied with the reply lost, so a resent
-  half whose end state already holds (`Asked` or `Accept` with the same `at` stored, `Reject`
-  with no ask, `Delete` with no friendship, `Block` with the uid blocked) answers as that first
-  try did (`apply_resent`) and is not refused; anything else is checked as a first try.
+- The lower uid's partition serves a pair operation: it locks its record, applies the lower half
+  to a copy, then applies the higher half under the higher record's lock, itself when it owns
+  that uid or through `peer.apply`, and saves the lower record last, so a refusal on either side
+  writes nothing and nothing is reverted. A check-only higher `Ask` runs before the lower
+  `Asked`, so the asker's own refusal wins as in official 3.4, where the game checks the asker
+  before multi checks the target. One path serves both cases, so `lock_pair` is not used. A
+  timed-out `peer.apply` is resent (three tries) while the lower lock is still held, with
+  `PeerEditReq { uid, other, kind, at_ms, resend }` set on tries two and three. Its first try
+  may have applied with the reply lost, so a resent half whose end state already holds (`Asked`
+  or `Accept` with the same `at` stored, `Reject` with no ask, `Delete` with no friendship,
+  `Block` with the uid blocked) answers as that first try did (`apply_resent`) and is not
+  refused; anything else is checked as a first try.
   `FriendRemoved` goes out when either half ended a friendship, since a resent `Block` cannot
-  tell. A higher half still unanswered after the tries is reverted on the lower side only and
-  answers `Unavailable`; the higher record may keep its half until the next operation on that
-  pair rewrites it.
+  tell. A higher half still unanswered after the tries, or a failed last save of the lower
+  record, answers `Unavailable` with the lower record unwritten; the higher record may keep its
+  half until the next operation on that pair rewrites it.
 - An `Asked` half also needs the target's stored brief (`NoSuchPlayer` without one), read by the
   partition that applies it.
 - `friend.remark` and `block.remove` edit only the caller and go to the caller's partition;
@@ -1402,8 +1406,10 @@ and the offline op subjects (time paused):
 - `a_uid_another_partition_owns_is_a_bad_request`
 - `two_players_accepting_each_other_at_once_end_as_one_friendship`
 - `an_accept_across_two_partitions_applies_both_halves_once`
-- `a_refused_peer_half_reverts_the_first_save`
-- `a_peer_half_nobody_answers_reverts_the_first_save_and_is_unavailable`
+- `a_refused_peer_half_leaves_the_first_record_unwritten`
+- `a_bogus_accept_from_the_higher_uid_writes_nothing`
+- `a_higher_asker_hears_its_own_refusal_before_the_target_s`
+- `a_peer_half_nobody_answers_writes_nothing_and_is_unavailable`
 - `a_peer_half_applied_with_its_reply_lost_is_resent_and_kept`
 - `pulling_or_reading_a_chat_after_a_delete_is_refused`
 - `a_stale_blob_evicts_the_slot_and_answers_internal`
@@ -1630,3 +1636,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   maps `BlockedByTarget` to a success answer, says the list reply carries briefs and gives
   `PullRecent` a `count`; 066 owns those lines. New tests were seen failing first. One in-game
   check added and one reworded, both unrun.
+- [11-19-2026] (17:38:45) Slice C second review fixes, design pick (a) of the first round: a
+  pair operation checks the lower half on a copy, applies the higher half, then saves the lower
+  record, so a bogus accept by the higher uid (or any refusal) writes nothing and the revert path
+  is gone. A higher asker's check-only `Ask` runs before the target's `Asked`, so its own
+  `TargetBlocked` or `AlreadyFriends` wins over the target's refusals, as official 3.4 orders
+  them. New tests were seen failing first; no in-game check added.

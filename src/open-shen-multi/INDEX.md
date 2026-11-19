@@ -81,9 +81,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/social/record.rs`: `SocialRecord`, `SocialLimits`, the per-record `Half` of each pair
   operation and its checks (official 3.4's ask and block order), `apply_resent` for a resent
   half, `Applied`, `SocialError` and its 066 retcodes.
-- `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (lower uid
-  first, the higher half locally or through `peer.apply` resent on a timeout, revert on
-  refusal), remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
+- `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (the
+  higher half locally or through `peer.apply` resent on a timeout, the lower record saved last),
+  remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
   and recent with `chat.peek`, write-through saves and `SocialPushNotify` pushes.
   - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
     request at once, accepts, and both friend lists show each other online.
