@@ -6,7 +6,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ChallengeRecord, ChallengeRecordNotify, DungeonChallengeFinishNotify};
 use open_shen_protobuf::Message;
 
-use crate::challenge::{Challenge, ChallengeId, ChallengeIndex, group_id, group_viewers};
+use crate::challenge::{
+    Challenge, ChallengeId, ChallengeIndex, father_challenge, group_id, group_viewers,
+};
 use crate::proto::{ChallengeRecordBin, ChallengeRecordsCompBin};
 
 pub const CHALLENGE_RECORDS: PersistEntry = PersistEntry {
@@ -45,7 +47,13 @@ pub(crate) fn record_finish(
     else {
         return;
     };
-    let progress = cond.progress(now_ms);
+    let progress = if cond.inherits_time() {
+        father_challenge(world, group, challenge)
+            .and_then(|father| father.conds.iter().find(|cond| cond.window().is_some()))
+            .map_or(0, |cond| cond.progress(now_ms))
+    } else {
+        cond.progress(now_ms)
+    };
     notify.challenge_record_type = challenge.record_type;
     notify.current_value = progress;
     let best = world

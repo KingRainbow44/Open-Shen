@@ -778,22 +778,16 @@ fn notify_data(
 
 /// Official `checkAndGetChallengeLeftTime`: the first condition keeping a time limit.
 fn left_time_s(world: &World, group: Entity, challenge: &Challenge, now: u64) -> u32 {
-    for cond in &challenge.conds {
-        if cond.inherits_time() {
-            let father = father_challenge(world, group, challenge);
-            if let Some(left) = father.and_then(|father| first_left_time(&father.conds, now)) {
-                return left;
-            }
-        }
-        if let Some(left) = cond.left_time_s(now) {
-            return left;
-        }
-    }
-    0
-}
-
-fn first_left_time(conds: &[Cond], now: u64) -> Option<u32> {
-    conds.iter().find_map(|cond| cond.left_time_s(now))
+    let father = father_window(world, group, challenge);
+    challenge
+        .conds
+        .iter()
+        .find_map(|cond| {
+            let mut cond = cond.clone();
+            cond.inherit(father);
+            cond.left_time_s(now)
+        })
+        .unwrap_or(0)
 }
 
 fn father_challenge<'a>(
@@ -832,7 +826,16 @@ fn on_timer(world: &mut World, fired: Fired) {
             .filter(|challenge| !challenge.is_child())
             .map(|challenge| challenge.index),
     );
-    for_conds(world, group, &indices, |cond, now| cond.on_timer(now));
+    for index in indices {
+        let father = world
+            .get::<ChallengeSlots>(group)
+            .and_then(|slots| slots.get(index))
+            .and_then(|challenge| father_window(world, group, challenge));
+        for_conds(world, group, &[index], |cond, now| {
+            cond.inherit(father);
+            cond.on_timer(now)
+        });
+    }
 }
 
 fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
@@ -1536,6 +1539,39 @@ function action_tagged(context, evt) return 0 end
         assert_eq!(world.harness.log(), ["7 lost 101 6"]);
         assert!(world.running(100));
         assert!(!world.running(101));
+    }
+
+    #[test]
+    fn an_inherited_child_times_out_before_its_father() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(1),
+            vec![0, 7, 2, 0],
+            vec![],
+            points,
+        )
+        .unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        world.harness.advance(Duration::from_secs(61));
+        assert_eq!(world.harness.log(), ["7 lost 101 1", "7 lost 100 4"]);
+        let finished: Vec<u32> = world
+            .finishes()
+            .into_iter()
+            .map(|(_, notify)| notify.challenge_index)
+            .collect();
+        assert_eq!(finished, [101, 100]);
     }
 
     #[test]

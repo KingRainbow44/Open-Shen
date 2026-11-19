@@ -57,8 +57,8 @@ pub enum Effect {
 #[derive(Clone, Debug, PartialEq)]
 enum Body {
     InTime(Window),
-    /// Limit 0 on a child: official reads the father's time instead.
-    InheritedTime,
+    /// Limit 0 on a child: its own start, the rest copied from the father by `inherit`.
+    InheritedTime(Window),
     AllTime(Window),
     KillCount {
         group: u32,
@@ -106,7 +106,7 @@ enum Body {
     ChildFail(Points),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Window {
     pub start_ms: u64,
     pub limit_ms: u64,
@@ -159,7 +159,7 @@ impl Cond {
         };
         let (state, body) = match spec.kind {
             CondKind::InTime if at(0)? == 0 && cx.is_child => {
-                (CondState::Meet, Body::InheritedTime)
+                (CondState::Meet, Body::InheritedTime(window(0)))
             }
             CondKind::InTime => (CondState::Meet, Body::InTime(window(at(0)?))),
             CondKind::AllTime => (CondState::None, Body::AllTime(window(at(0)?))),
@@ -289,7 +289,17 @@ impl Cond {
     }
 
     pub fn inherits_time(&self) -> bool {
-        matches!(self.body, Body::InheritedTime)
+        matches!(self.body, Body::InheritedTime(_))
+    }
+
+    /// Official `getFatherTimeInfo`: a father without `InTime` lends zeros, so the child times out.
+    pub fn inherit(&mut self, father: Option<Window>) {
+        if let Body::InheritedTime(window) = &mut self.body {
+            *window = Window {
+                start_ms: window.start_ms,
+                ..father.unwrap_or_default()
+            };
+        }
     }
 
     /// The value official `notifyChallengeData` sends; `None` for classes that send nothing.
@@ -308,7 +318,7 @@ impl Cond {
             Body::Trigger(counter) | Body::Lua(counter) => counter.count,
             Body::GuardHp { percent, .. } => hp_progress(*percent),
             Body::ChildSucc(points) | Body::ChildFail(points) => points.points,
-            Body::InheritedTime
+            Body::InheritedTime(_)
             | Body::TimeDec { .. }
             | Body::KillMonster { .. }
             | Body::Survive { .. } => return None,
@@ -333,7 +343,7 @@ impl Cond {
 
     /// Official `checkAndGetLeftTime`, in seconds; only `InTime` keeps one.
     pub fn left_time_s(&self, now_ms: u64) -> Option<u32> {
-        let Body::InTime(window) = &self.body else {
+        let (Body::InTime(window) | Body::InheritedTime(window)) = &self.body else {
             return None;
         };
         let left = (window.end_ms() + 500).saturating_sub(now_ms + window.reduce_ms);
@@ -346,7 +356,7 @@ impl Cond {
 
     /// Official `isRecordTypeMatch`: record type 1 (`IN_TIME`) is `InTime`'s elapsed time.
     pub fn records(&self, record_type: u32) -> bool {
-        record_type == 1 && matches!(self.body, Body::InTime(_))
+        record_type == 1 && matches!(self.body, Body::InTime(_) | Body::InheritedTime(_))
     }
 
     /// Official `ChallengeCondition::onChallengeBegin`; only `GuardHp` checks anything.
@@ -361,7 +371,9 @@ impl Cond {
 
     pub fn on_timer(&mut self, now_ms: u64) -> Vec<Effect> {
         match &self.body {
-            Body::InTime(window) if window.reduce_ms + now_ms + 200 > window.end_ms() => {
+            Body::InTime(window) | Body::InheritedTime(window)
+                if window.reduce_ms + now_ms + 200 > window.end_ms() =>
+            {
                 self.not_meet(true)
             }
             Body::AllTime(window)
@@ -1054,8 +1066,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_child_in_time_without_a_limit_inherits_its_father_time() {
+    fn inherited() -> Cond {
         let spec = CondSpec {
             kind: CondKind::InTime,
             param_index: 1,
@@ -1066,9 +1077,34 @@ mod tests {
             is_child: true,
             guarded_hp: None,
         };
-        let mut inherited = Cond::new(&spec, cx).unwrap();
-        assert!(inherited.inherits_time());
-        assert!(inherited.on_timer(NOW + 100_000).is_empty());
+        Cond::new(&spec, cx).unwrap()
+    }
+
+    #[test]
+    fn an_inherited_in_time_runs_the_father_limit_from_its_own_start() {
+        let father = Window {
+            start_ms: NOW - 10_000,
+            limit_ms: 30_000,
+            relax_ms: 0,
+            reduce_ms: 0,
+        };
+        let mut child = inherited();
+        assert!(child.inherits_time());
+        assert!(child.records(1));
+        child.inherit(Some(father));
+        assert_eq!(child.left_time_s(NOW + 10_400), Some(20));
+        assert!(child.on_timer(NOW + 29_700).is_empty());
+        assert_eq!(
+            child.on_timer(NOW + 29_801),
+            [Effect::Broken { timeout: true }]
+        );
+    }
+
+    #[test]
+    fn an_inherited_in_time_without_a_father_window_times_out_at_once() {
+        let mut child = inherited();
+        child.inherit(None);
+        assert_eq!(child.on_timer(NOW), [Effect::Broken { timeout: true }]);
     }
 
     #[test]
