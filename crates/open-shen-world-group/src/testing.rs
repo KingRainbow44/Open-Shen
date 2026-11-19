@@ -13,9 +13,10 @@ use open_shen_resources::{
     SceneTables, Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
-    ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
-    Uid, UnixMillis, Vec2, Vec3,
+    AvatarId, ConfigId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, MonsterId,
+    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_combat::{FightProps, Life, refresh};
 use open_shen_world_scene::aoi::{
     LoadAnchor, Visibility, VisionLevel, VisionSpec, VisionTable, activate_view, set_anchor,
 };
@@ -381,6 +382,10 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         settles,
         row(7, "CHALLENGE_ELEMENT_TRIAL"),
         row(8, "CHALLENGE_MONSTER_DAMAGE_COUNT"),
+        row(9, "CHALLENGE_SURVIVE"),
+        row(10, "CHALLENGE_DIE_LESS_IN_TIME"),
+        row(11, "CHALLENGE_KILL_COUNT_FROZEN_LESS"),
+        row(12, "CHALLENGE_GUARD_HP"),
     ]
 }
 
@@ -561,6 +566,33 @@ impl Harness {
             .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
         activate_view(&mut self.world, player, None);
         avatar
+    }
+
+    /// The player's active team of living avatars, the first one current.
+    pub fn team(&mut self, uid: Uid, avatars: &[Entity]) {
+        for (avatar_id, avatar) in (1..).zip(avatars) {
+            let avatar_id = AvatarId(avatar_id);
+            self.world
+                .entity_mut(*avatar)
+                .insert((Avatar { avatar_id }, Life::ALIVE));
+        }
+        let team = ActiveTeam {
+            avatars: avatars.to_vec(),
+            current: avatars[0],
+        };
+        let player = self.player(uid);
+        self.world.entity_mut(player).insert(team);
+    }
+
+    /// World-combat's props with `hp` max HP, at full HP.
+    pub fn give_hp(&mut self, entity: Entity, hp: f32) {
+        let mut entry = self.world.entity_mut(entity);
+        let mut props = FightProps::default();
+        let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+        let base = PropMap(vec![(FightProp::BaseHp, hp)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        refresh(&mut props, &sources);
+        entry.insert(props);
     }
 
     pub fn walk(&mut self, entity: Entity, pos: Vec3) {

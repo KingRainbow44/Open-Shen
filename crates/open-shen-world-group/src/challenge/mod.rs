@@ -1137,7 +1137,7 @@ struct TransNoCount(u64);
 mod tests {
     use open_shen_ecs::persist::WorldRole;
     use open_shen_proto::game::ChallengeRecordNotify;
-    use open_shen_types::Vec3;
+    use open_shen_types::{Guid, Vec3};
 
     use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
     use super::*;
@@ -1227,6 +1227,41 @@ function action_tagged(context, evt) return 0 end
             };
             emit(&mut self.harness.world, damaged);
             self.harness.settle();
+        }
+
+        fn die(&mut self, entity: Entity) {
+            if let Some(mut life) = self.harness.world.get_mut::<Life>(entity) {
+                life.state = LifeState::Dead;
+            }
+            let died = LifeStateChanged {
+                entity,
+                from: LifeState::Alive,
+                to: LifeState::Dead,
+                killer: None,
+            };
+            emit(&mut self.harness.world, died);
+            self.harness.settle();
+        }
+
+        fn ability_state(&mut self, entity: Entity, state: AbilityState, change: StateChange) {
+            let changed = AbilityStateChanged {
+                entity,
+                state,
+                change,
+            };
+            emit(&mut self.harness.world, changed);
+            self.harness.settle();
+        }
+
+        fn hp_ratio(&mut self, entity: Entity, ratio: f32) {
+            emit(&mut self.harness.world, HpRatioChanged { entity, ratio });
+            self.harness.settle();
+        }
+
+        fn bench(&mut self, uid: Uid) -> Entity {
+            let player = self.harness.player(uid);
+            let guid = Guid::new(uid, 2);
+            spawn_object(&mut self.harness.world, player, guid).unwrap()
         }
 
         fn running(&self, index: u32) -> bool {
@@ -1546,6 +1581,115 @@ function action_tagged(context, evt) return 0 end
         world.hurt(theirs, avatar, 50.0);
         assert!(world.data().is_empty());
         assert!(world.running(8));
+    }
+
+    #[test]
+    fn a_survive_challenge_fails_only_once_the_whole_team_is_dead() {
+        let mut world = world();
+        let bench = world.bench(OWNER);
+        world.harness.team(OWNER, &[world.avatar, bench]);
+        world.begin(1, 9, &[60, 5]).unwrap();
+
+        world.die(world.avatar);
+        assert!(world.running(1));
+        world.die(bench);
+        assert!(!world.running(1));
+        assert_eq!(world.harness.log(), ["7 lost 1 9"]);
+    }
+
+    #[test]
+    fn each_death_counts_toward_die_less_and_one_past_its_limit_fails() {
+        let mut world = world();
+        let bench = world.bench(OWNER);
+        world.harness.team(OWNER, &[world.avatar, bench]);
+        world.begin(1, 10, &[60, 1]).unwrap();
+        world.data();
+
+        world.die(world.avatar);
+        assert_eq!(world.data(), [(2, 1)]);
+        assert!(world.running(1));
+        world.die(bench);
+        assert_eq!(world.data(), [(2, 2)]);
+        assert_eq!(world.harness.log(), ["7 lost 1 10"]);
+    }
+
+    #[test]
+    fn only_an_avatar_turning_frozen_counts_toward_frozen_less() {
+        let mut world = world();
+        world.harness.team(OWNER, &[world.avatar]);
+        world.begin(1, 11, &[7, 2, 2]).unwrap();
+        world.data();
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let (monster, avatar) = (monster.unwrap(), world.avatar);
+
+        world.ability_state(monster, AbilityState::ElementFrozen, StateChange::Added);
+        world.ability_state(avatar, AbilityState::ElementFrozen, StateChange::Removed);
+        world.ability_state(avatar, AbilityState::Invincible, StateChange::Added);
+        assert!(world.data().is_empty());
+        world.ability_state(avatar, AbilityState::ElementFrozen, StateChange::Added);
+        assert_eq!(world.data(), [(2, 1)]);
+        assert!(world.running(1));
+        world.ability_state(avatar, AbilityState::ElementFrozen, StateChange::Added);
+        assert_eq!(world.data(), [(2, 2)]);
+        assert_eq!(world.harness.log(), ["7 lost 1 11"]);
+    }
+
+    #[test]
+    fn a_player_away_from_the_group_neither_dies_nor_freezes_into_its_challenges() {
+        let mut world = world();
+        let (guest, avatar) = (with_guest(&mut world), world.avatar);
+        world.harness.team(GUEST, &[guest]);
+        world.harness.team(OWNER, &[avatar]);
+        world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+        world.begin(1, 10, &[60, 5]).unwrap();
+        world.begin(2, 11, &[7, 2, 5]).unwrap();
+        world.data();
+
+        world.ability_state(guest, AbilityState::ElementFrozen, StateChange::Added);
+        world.die(guest);
+        assert!(world.data().is_empty());
+        world.ability_state(avatar, AbilityState::ElementFrozen, StateChange::Added);
+        world.die(avatar);
+        assert_eq!(world.data(), [(2, 1), (2, 1)]);
+    }
+
+    #[test]
+    fn a_guarded_gadget_falling_below_its_limit_fails_the_challenge() {
+        let mut world = world();
+        let gadget = world.harness.member(world.group, MemberKind::Gadget, 3);
+        let gadget = gadget.unwrap();
+        world.harness.give_hp(gadget, 1000.0);
+        world.begin(1, 12, &[60, 7, 3, 50]).unwrap();
+        world.data();
+
+        world.hp_ratio(gadget, 0.6);
+        assert_eq!(world.data(), [(1, 60)]);
+        assert!(world.running(1));
+        world.hp_ratio(gadget, 0.4);
+        assert_eq!(world.data(), [(1, 40)]);
+        assert_eq!(world.harness.log(), ["7 lost 1 12"]);
+    }
+
+    #[test]
+    fn a_guarded_gadget_dying_fails_the_challenge() {
+        let mut world = world();
+        let gadget = world.harness.member(world.group, MemberKind::Gadget, 3);
+        let gadget = gadget.unwrap();
+        world.harness.give_hp(gadget, 1000.0);
+        world.begin(1, 12, &[60, 7, 3, 50]).unwrap();
+
+        let revived = LifeStateChanged {
+            entity: gadget,
+            from: LifeState::Dead,
+            to: LifeState::Alive,
+            killer: None,
+        };
+        emit(&mut world.harness.world, revived);
+        world.harness.settle();
+        assert!(world.running(1));
+        world.die(gadget);
+        assert!(!world.running(1));
+        assert_eq!(world.harness.log(), ["7 lost 1 12"]);
     }
 
     #[test]
