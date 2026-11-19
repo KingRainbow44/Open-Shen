@@ -929,7 +929,7 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
   subscriber.
 - [ ] The `Spawned` hook: `QuestIndex`, dynamic group re-registration and the time-var timers.
-- [ ] `handlers.rs`: tests, then registration.
+- [x] `handlers.rs`: tests, then registration.
 - [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
 - [x] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
 
@@ -1017,3 +1017,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   351 and 363 only, so the seed's fill of 13 excel quest 0 placeholders elsewhere is its own
   choice, now an open question with the fill kept as the default; the Data bullet on a missing
   excel `acceptCond` now says the `BinOutput/Quest/` list still seeds it.
+- [11-19-2026] (06:49:47) From 059_QUEST_HANDLERS: `handlers.rs` holds `AddQuestContentProgressReq`
+  (plot types only, as official); `QuestUpdateQuestVarReq` stays in `vars.rs`. Content updates,
+  `QuestProgressUpdateNotify`, the start and login refresh and scene ranges are built in 059.

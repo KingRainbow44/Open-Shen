@@ -923,7 +923,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
 - [ ] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups one file at a time,
   each test-first.
-- [ ] `content.rs` `apply_update` and `refresh`: rule tests, then code.
+- [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
 - [ ] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
@@ -942,3 +942,47 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (06:49:47) Slice A built, test-first, each official 3.4: the cond table
+  (`STATE_EQUAL`, `STATE_NOT_EQUAL`, `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `OPEN_STATE_EQUAL`,
+  `PLAYER_LEVEL_EQUAL_GREATER`, `QUEST_VAR_*`, `QUEST_GLOBAL_VAR_*`, `PLAYER_CHOOSE_MALE`,
+  `HISTORY_GOT_ANY_ITEM`, `SCENE_LEVEL_TAG_EQ`); the content table (`KILL_MONSTER`,
+  `MONSTER_DIE`, `FINISH_PLOT`, `NOT_FINISH_PLOT`, `OBTAIN_ITEM`, `TRIGGER_FIRE`,
+  `CLEAR_GROUP_MONSTER`, `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `NICK_NAME`,
+  `GAME_TIME_TICK`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`, `ITEM_LESS_THAN`,
+  `PLAYER_LEVEL_UP`, `QUEST_VAR_*`, `OBTAIN_VARIOUS_ITEM`, `ANY_MANUAL_TRANSPORT`, `USE_ITEM`,
+  `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `SCENE_LEVEL_TAG_EQ`, `LEAVE_SCENE`,
+  `LEAVE_SCENE_RANGE`, `GADGET_STATE_CHANGE`, `QUEST_GLOBAL_VAR_*`); `apply_update` and
+  `refresh_quest`; the accept checks at the official call sites (level-up, obtain item, global
+  var write, open state, level tag, `onQuestVarUpdate` on every var write and start);
+  `QuestExecFailures` and its counter; 058's `AddQuestContentProgressReq`; 032's routes in the
+  game seam (`EnteredScene`, `LeftQuestSceneRange`, `GadgetStateChanged`, `GroupTriggerFired`,
+  `GroupMonstersCleared`, `MonsterDied`, `LevelTagChanged`, `GameHourPassed`, `GameTimeChanged`,
+  the team death, `SceneTransToPointReq`) and the scene range intents. Execs are slice B.
+- [11-19-2026] (06:49:47) Deviations from the design above, each official 3.4 or 7.2 data:
+  contents take an update fn and an optional refresh fn instead of `ContentMode`, and steps are
+  ADD, SET or SUB (floored at 0) with no cap at `count`; a matched content notifies
+  `QuestProgressUpdateNotify` even when its value is unchanged, and a start always notifies;
+  updates skip a guest and a single-mode quest in multiplayer; no `RefreshKey` or `QuestIndex`
+  (official refreshes only on start and login, and updates scan the live quests); conds carry no
+  `on` field and no `CondCx.raised`, since the accept checks run where official calls
+  `tryAcceptQuestByCond`; `QuestFacts` is `WorldReads`, fn pointers the seam installs;
+  `QuestTrigger` variants follow the built world events; `KILL_MONSTER` goes to the killer's
+  player and `MONSTER_DIE` to the scene owner; the 7.2 `GADGET_STATE_CHANGE` state is read from
+  `param_str` (3.4 read `param[2]`) and the `LEAVE_SCENE_RANGE` centre from its `param_str`
+  `[scene_point:x,y,z]`; an unsupported cond stays false (3.4 `default:` returns true);
+  `ExecParams` is left to slice B; the shared `QuestExecFailures` lives on `WorldPreset`, as there
+  is no `ProcessResources`.
+- [11-19-2026] (06:49:47) Not built, by reason. No driver on main: `COMPLETE_TALK` and
+  `COMPLETE_ANY_TALK` (060), `LUA_NOTIFY` cond and content (the script binding), `TIME_VAR_*`
+  conds and contents (time vars), `ADD_QUEST_PROGRESS` (slice B exec), `DESTROY_GADGET` (no gadget
+  death event), `SKILL` (no skill cast event), `PATTERN_GROUP_CLEAR_MONSTER` (no pattern groups),
+  `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` unbound), `CUR_CLIMATE` (no climate),
+  `INTERACT_GADGET` (raised only by quest gadgets). Not recovered without a guess:
+  `LEAVE_SCENE_RANGE_AND_ROOM` (a named point and rooms), `OPEN_CHEST_WITH_GADGET_ID` (a group's
+  city), `UNLOCK_TRANS_POINT_WITH_TYPE` (city tables), `OBTAIN_MATERIAL_WITH_SUBTYPE` (the
+  material type codes), `AVATAR_CAN_CHANGE_ELEMENT` and `AVATAR_ELEMENT_*` (the element read is
+  an unresolved virtual call), `PLAYER_ENTER_REGION` (its params are only inferred). M5+, M7 and
+  M8+ entries wait on their plans.
