@@ -12,7 +12,7 @@ use tracing::debug;
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::gather::in_active_suite;
-use crate::platform::{Platform, PlatformPart, PlatformRun};
+use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
 use crate::worktop::Worktop;
 
@@ -139,7 +139,17 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let worktop = changed_on_entities::<Worktop>(cx, &members);
     let platform = changed_on_entities::<Platform>(cx, &members);
     let talk = changed_on_entities::<TalkState>(cx, &members);
-    state | interact | worktop | platform | talk
+    let moving = members
+        .iter()
+        .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
+    state | interact | worktop | platform | talk | moving
+}
+
+/// Its saved index is simulated to the save, so it changes with no write to `Platform`.
+fn moving_config_platform(world: &World, gadget: Entity) -> bool {
+    world.get::<Platform>(gadget).is_some_and(|platform| {
+        platform.kind == PlatformKind::Config && platform.run == PlatformRun::Running
+    })
 }
 
 /// Live members only, as official `toBin`.
@@ -323,6 +333,29 @@ mod tests {
         );
         assert_eq!(held.start_scene_ms, 0);
         assert!(harness.world.get::<PlatformPart>(platform).is_none());
+    }
+
+    #[test]
+    fn a_running_platform_saved_early_comes_back_where_it_was_at_unload() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = 8, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        collect_dirty_blocks(&mut harness.world).unwrap();
+        harness.advance(Duration::from_secs(10));
+
+        let group = reload(&mut harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let held = harness.world.get::<Platform>(platform).unwrap();
+        assert_eq!((held.start_index, held.run), (1, PlatformRun::Running));
     }
 
     #[test]
