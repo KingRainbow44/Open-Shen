@@ -157,12 +157,16 @@ fn recover(world: &mut World, player: Entity) {
         item: RESIN,
         count: regened - value,
     }];
-    grant(
+    let report = grant(
         world,
         player,
         &gained,
         ActionReasonType::AUTO_RECOVER.into(),
     );
+    // A lost grant skips `on_changed`, which would leave no timer running.
+    if !report.obtained.iter().any(|item| item.item_id == RESIN) {
+        on_changed(world, player);
+    }
 }
 
 fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: UnixMillis) {
@@ -228,6 +232,7 @@ mod tests {
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::basic::guid::GuidSeq;
     use crate::basic::open_state;
     use crate::basic::testing::{Harness, NOW};
     use crate::event::PlayerEventKind;
@@ -358,6 +363,17 @@ mod tests {
         assert!(prop.unwrap() < change_at.unwrap());
         let notify = ResinChangeNotify::try_from(sent[change_at.unwrap()].clone()).unwrap();
         assert_eq!(notify, change(21, Some(after(16)), 0));
+    }
+
+    #[test]
+    fn a_regen_grant_that_cannot_land_still_schedules_the_next_timer() {
+        let mut harness = with_resin(0);
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(GuidSeq(u32::MAX));
+        harness.set_now(after(8));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(resin(&harness), 0);
+        assert_eq!(next_deadline(&harness.world), Some(after(16)));
     }
 
     #[test]
