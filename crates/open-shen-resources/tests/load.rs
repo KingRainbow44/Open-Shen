@@ -849,6 +849,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
     assert_eq!(total, 383_657);
     let expected = [
+        ("AddHPDebts", (22, 0)),
         ("AvatarSkillStart", (843, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("CostStaminaMixin", (46, 0)),
@@ -856,6 +857,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("DeductStamina", (11, 0)),
         ("HealHP", (740, 0)),
         ("LoseHP", (534, 0)),
+        ("ReduceHPDebts", (1, 0)),
         ("ReviveElemEnergy", (341, 0)),
         ("ReviveStamina", (73, 0)),
         ("ServerMonsterLog", (743, 0)),

@@ -21,12 +21,14 @@ impl std::fmt::Display for TypeName {
 /// One variant per action kind the server runs, as official `AbilityConfigImplMgr::init` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionKind {
+    AddHpDebts,
     AvatarSkillStart,
     ChangeGadgetState,
     DebugLog,
     DeductStamina,
     HealHp,
     LoseHp,
+    ReduceHpDebts,
     ReviveElemEnergy,
     ReviveStamina,
     ServerMonsterLog,
@@ -37,13 +39,15 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 10] = [
+    pub const SERVER: [Self; 12] = [
+        Self::AddHpDebts,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
         Self::DebugLog,
         Self::DeductStamina,
         Self::HealHp,
         Self::LoseHp,
+        Self::ReduceHpDebts,
         Self::ReviveElemEnergy,
         Self::ReviveStamina,
         Self::ServerMonsterLog,
@@ -59,12 +63,14 @@ impl ActionKind {
 
     pub const fn type_name(self) -> &'static str {
         match self {
+            Self::AddHpDebts => "AddHPDebts",
             Self::AvatarSkillStart => "AvatarSkillStart",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
             Self::HealHp => "HealHP",
             Self::LoseHp => "LoseHP",
+            Self::ReduceHpDebts => "ReduceHPDebts",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
             Self::ReviveStamina => "ReviveStamina",
             Self::ServerMonsterLog => "ServerMonsterLog",
@@ -94,6 +100,7 @@ pub enum ActionParams {
     Value(DynamicFloat),
     SetOverrideMapValue(Box<SetOverrideMapValueParams>),
     GadgetState(GadgetStateParams),
+    HpDebts(HpDebtsParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -197,6 +204,14 @@ pub struct GadgetStateParams {
     pub state: u32,
 }
 
+/// `AddHPDebts` and `ReduceHPDebts`; 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HpDebtsParams {
+    pub value: DynamicFloat,
+    pub hp_debt_tag: String,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -219,6 +234,7 @@ impl ActionParams {
                 typed(object).map(|params| Self::SetOverrideMapValue(Box::new(params)))
             }
             ActionKind::ChangeGadgetState => typed(object).map(Self::GadgetState),
+            ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
