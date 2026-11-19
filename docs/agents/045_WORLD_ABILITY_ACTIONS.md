@@ -338,8 +338,8 @@ Actions:
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
 | `SetCrashDamage` | 1 | S1 | ability | the payload's `damage` into the server override map under `key`, its `hit_pos` into the target's global values `key_0` to `key_2`; no damage (official `setCrashDamageHandler`) |
 | `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload (none reads 0, as official); `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (official, and Starlight (kitkat-multiverse), 7.0) |
-| `GetFightProperty` | 179 | S1 | ability | the target's `fightProp` into `GlobalValues`, the override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
-| `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
+| `GetFightProperty` | 179 | S1 | ability | the `fightProp` of `fightPropSourceTarget` (`Target` or absent, `Caster`, `CasterOriginOwner`; any other source, or one without fight props, stays relayed) into the target's `GlobalValues`, the server override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
+| `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry, clamped into `minValue..maxValue` under `useLimitRange`; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0); a `randomInRange` site is the client's roll and stays relayed |
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, `EntityTagChangeNotify` to viewers |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
@@ -1361,11 +1361,11 @@ unless it names `GlobalValues` (official `createOrSetDynamicValue`).
   ability layer into its `GlobalValues`, the server override map and its `ServerGlobalValues`
   under `globalValueKey`, then `ServerGlobalValueChangeNotify` to every player in the target's
   scene. A name `FightProp` does not know (7.2's `FIGHT_PROP_CUR_SPECIAL_ENERGY`) is skipped with
-  a throttled `warn!`; 7.2's `fightPropSourceTarget` is not read.
+  a throttled `warn!`; 7.2's `fightPropSourceTarget` is not read (corrected at 10:57:12).
 - `SetGlobalValueV2` (Starlight (kitkat-multiverse), 7.0): the evaluated `value` into the
   target's `GlobalValues` under `key`, then `ServerUpdateGlobalValueNotify` `UPDATE_TYPE_SET` to
   every player in the target's scene. `useLimitRange`, `minValue`, `maxValue` and
-  `randomInRange` are not read, as Starlight.
+  `randomInRange` are not read, as Starlight (corrected at 10:57:12).
 - `AttackByEnergy` (`attackByEnergyHandler`, on the target): `cost = max(energy, 0)`, 0 does
   nothing; energy that covers the cost is spent; otherwise all of it is spent and the target
   loses `overDamageRatio * rest + overDamageMaxHPRatio * rest / cost * max HP` (capped at
@@ -1411,3 +1411,19 @@ instead. Model the server dynamic value map behind an off switch, or keep it rel
 eleven kinds in resources with their 7.2 site counts pinned, their executors in `actions/hp.rs`,
 `actions/values.rs` and `actions/affix.rs`, and 044's E24 notify. Not built: the four value
 actions and the open question above. Not run in-game.
+
+[11-19-2026] (10:57:12) Review fixes on `feat/world-ability-s1-actions`. `GetFightProperty` reads
+`fightPropSourceTarget`: `Target` or absent is the target, `Caster` the caster, `CasterOriginOwner`
+the caster's top owner; any other 7.2 source (`OriginOwner`, `SelfAttackTarget`,
+`CurLocalAvatar`, `AllPlayerAvatars`), or a source without fight props, writes and sends nothing,
+so it stays relayed. The value still goes under the target and into the server override map, so
+the 7.2 sites whose `globalValueKey` is also an `abilitySpecials` key evaluate the config
+special server-side until `use_server_override_map` is on (Starlight writes its single override
+map instead). `SetGlobalValueV2` clamps into `minValue..maxValue` under `useLimitRange`, and a
+`randomInRange` site writes and sends nothing: the client's roll never reaches the server. Tests
+`get_fight_property_reads_a_caster_source_into_the_target`,
+`get_fight_property_from_an_unresolved_source_writes_and_sends_nothing`,
+`set_global_value_v2_clamps_a_limited_value_and_leaves_a_random_one_to_the_client`.
+`EquipAffixStart` and `GetTeamTotalMaxEnergyToOverridemap` run only on weapon affix abilities,
+which nothing grants until `AbilitySource::EquipAffix` grants land (056, 044), so their in-game
+checks wait on that. Not run in-game.

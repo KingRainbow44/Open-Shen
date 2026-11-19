@@ -456,7 +456,7 @@ pub struct GlobalValues(BTreeMap<AbilityKey, f32>);  // per entity, client-repor
 #[derive(Component, Clone, Debug, Default)]
 pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);   // SGV_*, server-owned
 
-pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32);
+pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) -> bool;
 pub fn eval(value: &DynamicFloat, scope: &EvalScope) -> f32;
 pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a GlobalValues,
     pub sgv: &'a ServerGlobalValues, pub props: Option<&'a FightProps> }

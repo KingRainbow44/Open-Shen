@@ -23,9 +23,12 @@ authorities read.
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
   `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
-  - [ ] **In-game:** equip a weapon whose passive has a cooldown (Favonius Sword) and land a
-    crit that procs it; particles drop, and the passive does not proc again until its 12 s
-    cooldown ends.
+  - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a
+    weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it;
+    particles drop, and the passive does not proc again until its 12 s cooldown ends.
+  - [ ] **In-game:** fight a deep-sea drake with low energy and let its energy-draining attack
+    land; the avatar's energy drains first, then it loses HP, and an invincible avatar (mid-dash)
+    keeps its HP.
   - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
     effects play as before on both clients while the server sends `ServerUpdateGlobalValueNotify`
     for each `SetGlobalValueV2`, and the server log has no `AbilityInvocationFailNotify`.
