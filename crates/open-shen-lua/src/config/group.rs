@@ -1030,9 +1030,10 @@ suite_disk = {
         .unwrap();
         let kinds: Vec<_> = group.variables.iter().map(|v| v.variable_type).collect();
         assert_eq!(kinds, [1, 0]);
-        let error = load(r#"variables = { { config_id = 1, name = "x", value = 0, variable_type = 2 } }"#)
-            .err()
-            .unwrap();
+        let error =
+            load(r#"variables = { { config_id = 1, name = "x", value = 0, variable_type = 2 } }"#)
+                .err()
+                .unwrap();
         assert_eq!(
             error.to_string(),
             "Scene/3/scene3_group133001004.lua: variables[1].variable_type: invalid variable_type 2"

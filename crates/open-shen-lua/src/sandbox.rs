@@ -288,7 +288,11 @@ mod tests {
               ok, message = pcall(function() Host.answer = nil end)"
                 .to_vec(),
         )]);
-        let vm = Vm::new(Arc::new(cache), &SandboxSpec::default(), VmLimits::default());
+        let vm = Vm::new(
+            Arc::new(cache),
+            &SandboxSpec::default(),
+            VmLimits::default(),
+        );
         let mut vm = vm.unwrap();
         let host = vm.lua().create_table().unwrap();
         let answer = vm.lua().create_function(|_, ()| Ok(42)).unwrap();

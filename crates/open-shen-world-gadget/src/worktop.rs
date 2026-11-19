@@ -258,7 +258,13 @@ mod tests {
         let scene = harness.big_world();
         let group = harness.load(scene, 7);
         let worktop = harness.gadget(group, 1).unwrap();
-        assert!(harness.world.get::<Worktop>(worktop).unwrap().guest_can_operate);
+        assert!(
+            harness
+                .world
+                .get::<Worktop>(worktop)
+                .unwrap()
+                .guest_can_operate
+        );
     }
 
     #[test]

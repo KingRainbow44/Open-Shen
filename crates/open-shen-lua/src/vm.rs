@@ -383,7 +383,10 @@ impl Vm {
 pub fn load_group_chunk(lua: &Lua, scene: SceneId, group: GroupId) -> Result<(), LuaError> {
     let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
     let key = ChunkKey::Group(group);
-    let Some(loader) = lua.app_data_ref::<ChunkLoader>().map(|loader| loader.clone()) else {
+    let Some(loader) = lua
+        .app_data_ref::<ChunkLoader>()
+        .map(|loader| loader.clone())
+    else {
         return Err(LuaError::NotLoaded(key));
     };
     let result = registered_env(lua, &key)
@@ -411,8 +414,8 @@ fn registered_env(lua: &Lua, key: &ChunkKey) -> mlua::Result<Option<Table>> {
 /// Runs a chunk into a fresh environment; the caller owns the budget.
 fn run_chunk(lua: &Lua, loader: &ChunkLoader, path: &str) -> Result<Table, LuaError> {
     let script = loader.cache.get(path)?;
-    let env = sandbox::new_env(lua, &loader.env_meta)
-        .map_err(|error| loader.load_error(&error, path))?;
+    let env =
+        sandbox::new_env(lua, &loader.env_meta).map_err(|error| loader.load_error(&error, path))?;
     script
         .load(lua, &env)
         .and_then(|chunk| chunk.call::<()>(()))
