@@ -219,8 +219,7 @@ pub(crate) struct PendingHits(Vec<AcceptedHit>);
 pub(crate) fn apply_pending_hits(world: &mut World);
 ```
 
-`recompute_damage` is parsed in `[game.combat]` but not in `CombatLimits`; config load warns
-when it is set, and the `recompute.rs` task adds it as a third field.
+`recompute_damage` is the third `CombatLimits` field, copied from `[game.combat]` (off).
 
 `validate_hit`, in order. Rows marked (official) are the 3.4 behaviour; (switch) rows are
 stricter than the official server and run only when their `CombatLimits` field turns them on.
@@ -738,9 +737,11 @@ Unit tests:
   `a_weapon_defender_keeps_the_client_damage_under_recompute`,
   `an_unresolved_site_keeps_the_client_damage_under_recompute`.
 - `recompute.rs`: `server_damage_matches_captured_hits` (golden hits from a captured 7.2 session:
-  attacker and defender props, attack config and the client's number),
+  attacker and defender props, attack config and the client's number; not built),
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
-  `the_critical_roll_matches_the_official_hash`.
+  `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
+  `a_true_damage_hit_is_its_damage_extra`, `an_elemental_hit_keeps_the_client_damage`,
+  `a_clamp_received_caps_at_its_hp_ratio`.
 - `kill.rs`: `kill_ignores_invincible_and_lock_hp`, `kill_spares_a_godmode_avatar`,
   `a_killing_hit_emits_creature_died_naming_the_killers_player`,
   `the_killer_uid_follows_an_owned_gadget_to_its_player`,
@@ -890,9 +891,11 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `hit.rs`: `validate_hit` tests row by row, then `validate_hit`, `on_being_hit`,
   `PendingHits`, `apply_pending_hits`, and the two `[game.combat]` switches in `CombatLimits`
   (`check_hit_sender`, `max_hit_damage`).
-- [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
-  the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins, and
-  `recompute_damage` as the third `CombatLimits` field.
+- [x] `recompute.rs` (M3, behind `recompute_damage`): the formula tests, then `server_damage` on
+  044's site resolution and 045's damage mixins, and `recompute_damage` as the third
+  `CombatLimits` field.
+- [ ] `recompute.rs`: capture golden hits from a 7.2 session for
+  `server_damage_matches_captured_hits`.
 - [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
 - [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
@@ -1150,3 +1153,18 @@ None.
     `a_weapon_defender_keeps_the_client_damage_under_recompute`,
     `an_unresolved_site_keeps_the_client_damage_under_recompute`. In-game check on `hit.rs`,
     reworded to a physical skill hit, with how to turn the switch on.
+- [11-19-2026] (16:40:00) Built on `feat/world-combat-recompute`, as the 15:08:08 design:
+  `recompute.rs` (`server_damage`, `DamageHooks`, `AttackConfig`, `HitCalc`, `DamageClamp`,
+  `DamageProps`), `CombatLimits.recompute_damage` and the `take_hit` write of the server number
+  and `is_crit`; the game copies the switch from `[game.combat]` (no more warning) and fills
+  `DamageHooks.avatar_level` from `AvatarCore`. `server_damage` takes no `ctx` (nothing reads
+  it). A hit from a dead attacker (its die record only) keeps the client number, and so does an
+  element official's `calcElementRatio` has no props for (`Frozen`, `AntiFire`). The rock ratio
+  factor applies on both non-true paths, as official. The floor-and-clamp helper
+  `clamp_received` got its own test, `a_clamp_received_caps_at_its_hp_ratio`. Tests written
+  against `todo!()` stubs and seen failing first: the defense, level, critical, normal and true
+  damage tests and `recompute_on_applies_the_server_damage`; `an_elemental_hit_keeps_the_client_damage`,
+  `a_clamp_received_caps_at_its_hp_ratio` and the three hit.rs keep-the-client tests passed
+  before their code was stubbed (they guard paths written with the stubs). Not built:
+  `server_damage_matches_captured_hits` (no captured 7.2 session), the anti-cheat damage log.
+  In-game check on `hit.rs` not run (this task may not start the client).
