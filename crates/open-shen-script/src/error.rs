@@ -1,4 +1,4 @@
-use open_shen_types::{ConfigId, GroupId, Uid};
+use open_shen_types::{ConfigId, GroupId, ItemId, Uid};
 use open_shen_world_group::GroupError;
 
 /// A binding's failure; Lua gets the return type's `Ret::failure`, never an error.
@@ -15,6 +15,8 @@ pub enum ScriptError {
     NoFunction { group_id: GroupId, function: String },
     #[error("player {0} is not in this world")]
     NoPlayer(Uid),
+    #[error("item {0} is in no item table")]
+    NoItem(ItemId),
     #[error("bad argument {name}: {message}")]
     BadArgument { name: &'static str, message: String },
     #[error("wrong arguments: {0}")]

@@ -8,11 +8,12 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    ItemTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    ItemTables, MaterialRow, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponTables,
 };
 use open_shen_types::{
-    EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -230,7 +231,16 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
-    pack.set_item(ItemTables::default());
+    let mora = MaterialRow {
+        id: ItemId(202),
+        item_type: ItemType::Virtual,
+        ..MaterialRow::default()
+    };
+    pack.set_item(ItemTables {
+        materials: ResourceTable::from_rows("MaterialExcelConfigData.json", vec![mora]).unwrap(),
+        ..ItemTables::default()
+    });
+    pack.set_weapon(WeaponTables::default());
     pack
 }
 
