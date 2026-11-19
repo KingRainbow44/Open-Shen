@@ -39,6 +39,7 @@ message ItemCompBin
   field 1 stacks StackBin repeated
   field 2 weapons WeaponBin repeated
   field 4 history uint32 repeated
+  field 6 currency_debt map<uint32,uint32> repeated
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit

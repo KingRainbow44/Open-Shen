@@ -14,8 +14,8 @@ paying, bag limits, the store notifies and the items save part.
   `Spawned` hook runs.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
-  `StoreItemChangeNotify` goes out at once. A resin grant calls 054's `resin::on_changed`.
-  Adventure exp goes to 054's `add_exp`, and its
+  `StoreItemChangeNotify` goes out at once. A currency grant repays its `CurrencyDebt` first; a
+  resin grant calls 054's `resin::on_changed`. Adventure exp goes to 054's `add_exp`, and its
   overflow transform is granted in the same grant. A full store refused by either check sends
   `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
   The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not. Materials stack past
@@ -56,8 +56,9 @@ paying, bag limits, the store notifies and the items save part.
     limit.
 - `pay.rs`: `Cost`, `CostToken`, `check_cost` and `pay` for currencies, `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
-- `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons and the item history.
+- `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, the item history and the
+  currency debt.
   - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
     Mora count.
-- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, and `Currency` with its item ids,
-  props, and not-enough and exceed-limit retcodes.
+- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, and `Currency` with
+  its item ids, props, debt props, and not-enough and exceed-limit retcodes.
