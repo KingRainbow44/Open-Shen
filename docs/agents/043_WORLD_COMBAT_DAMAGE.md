@@ -821,3 +821,31 @@ None.
 - [11-19-2026] (03:02:00) Second review fixes: under a strict `CombatLimits` switch the combined
   hit notify forwards only the 50 hits it took; the Design section's `AcceptedHit`, hit-kill
   attack tag and `BEING_HEALED_NTF` step now match the code.
+- [11-19-2026] (04:23:29) Design, `feat/world-group-challenge-combat`, forwarded notifies as
+  official `FightHandler` does them: each decodes, needs the sender in a scene, answers 201 and
+  forwards nothing when a vector it checks is not finite (`Vector3::isValid`), then
+  `forwardSendPacket` about the entity it names with `should_be_authority` false. Built in a new
+  `forward.rs` (not `evt.rs`, which keeps the hit notifies): `EvtAnimatorParameterNotify`,
+  `EvtFaceToDirNotify` (face dir), `EvtFaceToEntityNotify`, `EvtSetAttackTargetNotify`,
+  `EvtAnimatorStateChangedNotify` (pos), `EvtRushMoveNotify` (velocity, pos, attack target pos,
+  rush to pos), `EvtBulletHitNotify` (hit point, hit normal; `forward_peer` is the peer set),
+  `EvtBulletDeactiveNotify` (disappear pos), `EvtBulletMoveNotify`, `EvtAvatarEnterFocusNotify`,
+  `EvtAvatarUpdateFocusNotify` (focus forward), `EvtAvatarExitFocusNotify` (finish forward),
+  `EvtEntityStartDieEndNotify` and `EvtDoSkillSuccNotify` (forward vector; about its caster only
+  when the caster is an avatar). Corrections to the plan from official 3.4:
+  `EvtAiSyncSkillCdNotify` and `EntityAiSyncNotify` are never forwarded (they feed the entity's AI
+  skill CD cache and the monster alert sets, which nothing reads yet, so neither is handled);
+  `EvtEntityStartDieEndNotify` emits nothing; `EvtDoSkillSuccNotify`'s `SkillEvent` (watchers,
+  for any skill but the avatar's first) waits for a consumer, as do the `is_server_cache` animator
+  parameter cache and the monster's cached attack target. Unit tests: forwarding by type about the
+  named entity, a non-finite vector forwarding nothing, the bullet hit's peer, the skill notify's
+  caster, a sender outside any scene. In-game check on `forward.rs`. Still open from the brief,
+  listed in the report: `buff.rs`, `share_cd.rs`, `recompute.rs`, `element.rs`, `ShieldAbsorbed`.
+- [11-19-2026] (04:34:45) Built as designed in `forward.rs` (registered by `forward::register`),
+  with tests `a_forwarded_notify_goes_by_its_type_to_the_viewers_of_its_entity`,
+  `a_notify_with_a_non_finite_vector_is_not_forwarded`,
+  `a_bullet_hit_for_a_peer_goes_to_that_peer_alone`,
+  `a_skill_notify_is_about_its_caster_only_when_the_caster_is_an_avatar` and
+  `a_forwarded_notify_from_a_player_outside_any_scene_is_dropped`; two in-game checks on the
+  crate index, unticked. As in 039, an entity id the scene does not know forwards about no
+  creature (the whole scene) where official uses the sender's current avatar's viewers.
