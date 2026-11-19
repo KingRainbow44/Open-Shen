@@ -162,6 +162,8 @@ pub(crate) const COOP_POINT: u32 = 940101;
 pub(crate) const COOP_LATER: u32 = 9402;
 /// Of series 94, `COOP_CHAPTER`'s.
 pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
+/// GM-only, in `COOP_MAIN`.
+pub(crate) const COOP_QUEST: QuestId = QuestId(93901);
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
@@ -584,9 +586,10 @@ fn task_subs(
     let city = sub(DAILY_CITY_QUEST, DAILY_CITY_MAIN, 1, by_gm());
     let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
     let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
+    let coop = sub(COOP_QUEST, COOP_MAIN, 1, by_gm());
 
     vec![
-        step, next, into, unoffered, give, haggle, blocked, daily, city, line,
+        step, next, into, unoffered, give, haggle, blocked, daily, city, line, coop,
     ]
 }
 

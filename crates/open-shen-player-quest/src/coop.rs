@@ -11,11 +11,12 @@ use open_shen_resources::{CoopChapterRow, CoopCond, CoopCondType, QuestCond, Que
 use open_shen_types::{ItemCount, QuestId, Retcode};
 use tracing::debug;
 
-use crate::api::is_quest_finished;
+use crate::api::{is_quest_finished, parent_state};
 use crate::cond::CondCx;
 use crate::config_time::has_passed;
 use crate::exec::{ExecCx, ExecError};
 use crate::notify::{audience, uid};
+use crate::ops::{QuestOp, push};
 use crate::tables;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -140,7 +141,7 @@ pub(crate) fn notify_all(world: &mut World, player: Entity) {
         chapter_list: unlocked.chain(opening).collect(),
         viewed_chapter_list: book.viewed.iter().copied().collect(),
         cur_coop_point: book.point,
-        is_have_progress: book.point != 0,
+        is_have_progress: book.main.is_some(),
         ..Default::default()
     };
     let main = book.main.as_ref().map(main_proto);
@@ -268,22 +269,100 @@ pub fn cancel_task(world: &mut World, player: Entity, chapter: u32) -> Result<()
     }
 
     clear_progress(world, player);
+    notify_progress(world, player);
     Ok(())
 }
 
+/// Official `clearCoopProgress`: the coop goes out `INVALID`, then its series' quests cancel.
 fn clear_progress(world: &mut World, player: Entity) {
-    if let Some(mut book) = world.get_mut::<CoopBook>(player) {
-        book.point = 0;
-        book.main = None;
+    let Some(mut book) = world.get_mut::<CoopBook>(player) else {
+        return;
+    };
+    let point = std::mem::take(&mut book.point);
+    let main = book.main.take();
+    let data = tables(world);
+    let point_chapter = data
+        .quest()
+        .coop
+        .points
+        .get(point)
+        .map_or(0, |row| row.chapter_id);
+    let main_id = main.as_ref().map_or(0, |main| main.id);
+
+    if let (Some(main), Some(uid)) = (main, audience(world, player)) {
+        let mut invalid = main_proto(&main);
+        invalid.status = wire::main_coop::Status::INVALID;
+        let notify = wire::MainCoopUpdateNotify {
+            main_coop_list: vec![invalid],
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
     }
-    let Some(uid) = audience(world, player) else {
+    let chapters = BTreeSet::from([point_chapter, main_id]);
+    for chapter in chapters.into_iter().filter(|&chapter| chapter != 0) {
+        cancel_series(world, player, chapter);
+    }
+}
+
+/// Official `clearCoopQuestSeries`: every live parent of the coop's quest series cancels.
+fn cancel_series(world: &mut World, player: Entity, chapter: u32) {
+    let data = tables(world);
+    let Some(series) = data
+        .quest()
+        .coop
+        .mains
+        .get(chapter)
+        .map(|row| row.main_quest_series)
+    else {
+        return;
+    };
+    if series == 0 {
+        return;
+    }
+    let mains = data.quest().mains.iter().filter(|row| row.series == series);
+
+    for main in mains {
+        if parent_state(world, player, main.id).is_some() {
+            push(world, player, QuestOp::CancelParent { main: main.id });
+        }
+    }
+}
+
+/// Official `notifyCoopProgress`.
+fn notify_progress(world: &mut World, player: Entity) {
+    let (Some(uid), Some(book)) = (audience(world, player), book(world, player)) else {
         return;
     };
     let notify = wire::CoopProgressUpdateNotify {
-        cur_coop_point: 0,
-        is_have_progress: false,
+        cur_coop_point: book.point,
+        is_have_progress: book.main.is_some(),
         ..Default::default()
     };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyChapterUpdate`: one chapter, unlocked or opening.
+fn notify_chapter(world: &mut World, player: Entity, chapter: u32) {
+    let (Some(uid), Some(book)) = (audience(world, player), book(world, player)) else {
+        return;
+    };
+    let data = tables(world);
+    let proto = match book.chapters.get(&chapter) {
+        Some(unlocked) => unlocked_proto(world, chapter, unlocked),
+        None => {
+            let Some(row) = data.quest().coop.chapters.get(chapter) else {
+                return;
+            };
+            let reasons = lock_reasons(world, player, &row.unlock_cond);
+            opening_proto(world, row, reasons)
+        }
+    };
+    let notify = wire::CoopChapterUpdateNotify {
+        chapter_list: vec![proto],
+        ..Default::default()
+    };
+
     send(world, Recipient::Player(uid), notify);
 }
 
@@ -349,8 +428,12 @@ pub(crate) fn main_coop_enter_save_point(cx: &CondCx, cond: &QuestCond) -> bool 
     main.is_some_and(|main| main.save_points.contains(&param(cond, 1)))
 }
 
-/// Official `execFailMainCoop`: the coop of the quest's series, when it runs, fails.
-pub(crate) fn fail_maincoop(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+/// Official `tryFailMainCoop`: param 0 is the fail text; the series' running coop fails.
+pub(crate) fn fail_maincoop(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let textmap_id = exec
+        .params
+        .first()
+        .ok_or(ExecError::MissingParam { index: 0 })?;
     let data = tables(cx.world);
     let series = data
         .quest()
@@ -367,11 +450,14 @@ pub(crate) fn fail_maincoop(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecEr
     }
 
     clear_progress(cx.world, cx.player);
+    notify_progress(cx.world, cx.player);
+    notify_chapter(cx.world, cx.player, coop);
     let Some(uid) = audience(cx.world, cx.player) else {
         return Ok(());
     };
     let notify = wire::MainCoopFailNotify {
         chapter_id: coop,
+        textmap_id: textmap_id.to_string(),
         ..Default::default()
     };
     send(cx.world, Recipient::Player(uid), notify);
@@ -474,9 +560,11 @@ mod tests {
     use open_shen_player_core::item::count;
 
     use super::*;
-    use crate::ops::QuestOp;
+    use crate::gate::Gate;
+    use crate::ops::AcceptSource;
     use crate::testing::{
-        COOP_CHAPTER, COOP_LATER, COOP_MAIN, COOP_POINT, Harness, MATERIAL, QUEST, of, run_exec,
+        COOP_CHAPTER, COOP_LATER, COOP_MAIN, COOP_POINT, COOP_QUEST, Harness, MATERIAL, QUEST,
+        kinds, of, run_exec,
     };
 
     fn chapters(harness: &mut Harness) -> Vec<(u32, wire::coop_chapter::State, Vec<u32>)> {
@@ -504,6 +592,11 @@ mod tests {
             running: true,
             save_points: vec![5],
         });
+    }
+
+    fn unlock_directly(harness: &mut Harness, chapter: u32) {
+        let mut book = harness.world.get_mut::<CoopBook>(harness.player).unwrap();
+        book.chapters.insert(chapter, CoopChapter::default());
     }
 
     #[test]
@@ -618,17 +711,77 @@ mod tests {
     }
 
     #[test]
-    fn fail_maincoop_ends_the_series_coop_and_tells_the_client() {
+    fn fail_maincoop_without_a_textmap_param_does_nothing() {
         let mut harness = Harness::new();
         running(&mut harness);
 
-        run_exec(&mut harness, QUEST, COOP_MAIN, fail_maincoop, &[]).unwrap();
+        let failed = run_exec(&mut harness, QUEST, COOP_MAIN, fail_maincoop, &[]);
+
+        assert!(matches!(failed, Err(ExecError::MissingParam { index: 0 })));
+        assert!(main_coop_start(
+            &CondCx {
+                world: &harness.world,
+                player: harness.player,
+                main: COOP_MAIN,
+            },
+            &QuestCond {
+                params: vec![i64::from(COOP_CHAPTER)],
+                ..QuestCond::default()
+            }
+        ));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn fail_maincoop_ends_the_series_coop_and_tells_the_client() {
+        use wire::main_coop::Status;
+
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: COOP_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        running(&mut harness);
+        unlock_directly(&mut harness, COOP_CHAPTER);
+        harness.sent();
+
+        run_exec(&mut harness, QUEST, COOP_MAIN, fail_maincoop, &["7001"]).unwrap();
 
         let book = harness.world.get::<CoopBook>(harness.player).unwrap();
         assert_eq!((book.point, book.main.clone()), (0, None));
+        assert!(harness.book().quest(COOP_QUEST).is_none());
         let sent = harness.sent();
-        assert_eq!(of::<wire::CoopProgressUpdateNotify>(&sent).len(), 1);
+        let coop_kinds: Vec<_> = kinds(&sent)
+            .into_iter()
+            .filter(|kind| format!("{kind:?}").contains("Coop"))
+            .collect();
+        assert_eq!(coop_kinds.len(), 4, "{coop_kinds:?}");
+        let invalid = of::<wire::MainCoopUpdateNotify>(&sent);
+        assert_eq!(invalid[0].main_coop_list[0].status, Status::INVALID);
+        let progress = of::<wire::CoopProgressUpdateNotify>(&sent);
+        assert!(!progress[0].is_have_progress);
+        let chapter = of::<wire::CoopChapterUpdateNotify>(&sent);
+        assert_eq!(chapter[0].chapter_list[0].id, COOP_CHAPTER);
         let failed = of::<wire::MainCoopFailNotify>(&sent);
         assert_eq!(failed[0].chapter_id, COOP_CHAPTER);
+        assert_eq!(failed[0].textmap_id, "7001");
+        assert!(wire::MainCoopFailNotify::try_from(sent.last().unwrap().clone()).is_ok());
+    }
+
+    #[test]
+    fn the_burst_reports_progress_by_the_running_coop() {
+        let mut harness = Harness::new();
+        running(&mut harness);
+        harness
+            .world
+            .get_mut::<CoopBook>(harness.player)
+            .unwrap()
+            .point = 0;
+
+        notify_all(&mut harness.world, harness.player);
+
+        let sent = harness.sent();
+        assert!(of::<wire::CoopDataNotify>(&sent)[0].is_have_progress);
     }
 }
