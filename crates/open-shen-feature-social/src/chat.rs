@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::private_chat_req::Content;
 use open_shen_proto::game::{
     ChatInfo, PrivateChatReq, PrivateChatRsp, PullPrivateChatReq, PullPrivateChatRsp,
-    PullRecentChatReq, PullRecentChatRsp,
+    PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatReq, ReadPrivateChatRsp,
 };
 use open_shen_types::Retcode;
 
@@ -62,6 +62,24 @@ pub(crate) fn on_pull_private_chat(
     PullPrivateChatRsp {
         chat_info: contact_lines(world, ctx.player, count),
         ..PullPrivateChatRsp::default()
+    }
+}
+
+/// AstaPS notes the client resends it each time the chat shows until it is answered.
+pub(crate) fn on_read_private_chat(
+    _: &mut World,
+    _: &HandlerCtx,
+    req: ReadPrivateChatReq,
+) -> ReadPrivateChatRsp {
+    let retcode = if req.target_uid == SERVER_CONTACT_UID.0 {
+        Retcode::SUCC
+    } else {
+        Retcode::PRIVATE_CHAT_READ_NOT_FRIEND
+    };
+
+    ReadPrivateChatRsp {
+        retcode: retcode.0,
+        ..ReadPrivateChatRsp::default()
     }
 }
 
@@ -227,6 +245,21 @@ mod tests {
         assert_eq!(sent(&mut world), expected);
         assert_eq!(pushed(&mut world).len(), 1);
         assert_eq!(world.get::<ContactChat>(player).unwrap().last(2).len(), 1);
+    }
+
+    #[test]
+    fn reading_the_contacts_chat_succeeds_and_another_uid_is_not_a_friend() {
+        let (mut world, player) = world_with_player();
+        let read = |target: Uid| ReadPrivateChatReq {
+            target_uid: target.0,
+            ..ReadPrivateChatReq::default()
+        };
+
+        let contact = on_read_private_chat(&mut world, &ctx(player), read(SERVER_CONTACT_UID));
+        let other = on_read_private_chat(&mut world, &ctx(player), read(Uid(100_000_002)));
+
+        assert_eq!(contact.retcode, Retcode::SUCC.0);
+        assert_eq!(other.retcode, Retcode::PRIVATE_CHAT_READ_NOT_FRIEND.0);
     }
 
     #[test]

@@ -19,4 +19,5 @@ fn build(r: &mut Registrar) {
     r.on_notify::<PrivateChatReq>(chat::on_private_chat);
     r.on_request(chat::on_pull_private_chat);
     r.on_request(chat::on_pull_recent_chat);
+    r.on_request(chat::on_read_private_chat);
 }
