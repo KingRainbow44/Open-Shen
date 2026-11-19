@@ -22,7 +22,7 @@ impl GamePayload {
         packet.encode_base(&mut body);
         Self {
             kind: u32::from(packet.kind().to_u16()),
-            body: body.into(),
+            body,
             ..Self::default()
         }
     }
@@ -49,7 +49,7 @@ mod tests {
     fn game_payload_encoding_matches_the_golden_bytes() {
         let payload = GamePayload {
             kind: 300,
-            body: vec![0xAA, 0xBB].into(),
+            body: vec![0xAA, 0xBB],
             ..GamePayload::default()
         };
         // kind = 300 as field 1, then body as field 2.
