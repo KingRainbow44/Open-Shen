@@ -16,8 +16,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
   `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
-- `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`, the
-  sandbox constant tables and `SANDBOX_TABLES`.
+- `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
+  `FlowSuitePolicy`, the sandbox constant tables and `SANDBOX_TABLES`.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
   daily task group calls.
 - `src/error.rs`: `GroupError`.
@@ -31,8 +31,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone), `unload_group`, the unload pass, dropping a
   despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
-  seeds or block store choice, the deferred chunk of a group loaded while Lua runs, and the
-  `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+  seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in that call),
+  the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
@@ -52,7 +52,11 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
     the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
-  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`.
+  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, the flow
+  group save, and the saved live monsters respawned outside the suite at load.
+  - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
+    (a camp's reinforcement wave); walk away until the group unloads and come back; the created
+    monster is there again unless it was killed.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
@@ -69,10 +73,15 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
-- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,
-  `remove_member`; regions are built here.
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam, with gadget state
+  get and set), `spawn_member`, `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
-  extra suites, `go_to_suite`.
+  extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
+  `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  - [ ] **In-game:** walk to flow group 133210005 (scene 3, near x -3744, z -325) and solve its
+    puzzle step by step; at each step the next suite's gadgets show in their new states without
+    the group reloading, and after walking away until it unloads and returning, it is back in
+    the step reached.
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
@@ -85,6 +94,6 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
 - `src/variable.rs`: `Variables`, `variable`, `set_variable`, `change_variable`,
-  `create_variable`, the unsaved `TempValues`.
+  `create_variable`, `is_logic_state`, the unsaved `TempValues`.
 - `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
   `ensure_vm` and the condition and action calls.

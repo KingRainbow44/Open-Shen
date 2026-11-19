@@ -183,5 +183,7 @@ monster weapons and the monster death pipeline.
     z 1679); it offers option 751 from its `init_options`, with no script call setting it.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
+  - [ ] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group
+    133002066 (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.
