@@ -22,6 +22,4 @@ pub use context::{ContextFields, HOST_KEY, ScriptEvent, context_table, host};
 pub use error::LuaError;
 pub use extract::TableReader;
 pub use sandbox::{ConstTable, SandboxSpec, UNKNOWN_CONSTANT};
-pub use vm::{
-    ChunkKey, ENVS_REGISTRY, Vm, VmLimits, load_chunk_in_call, load_group_chunk, run_chunk_in_call,
-};
+pub use vm::{ChunkKey, ENVS_REGISTRY, Vm, VmLimits, load_group_chunk, run_chunk_in_call};
