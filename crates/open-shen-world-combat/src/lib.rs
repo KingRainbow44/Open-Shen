@@ -6,6 +6,7 @@ pub mod error;
 pub mod events;
 pub mod guard;
 pub mod hp;
+pub mod kill;
 pub mod life;
 pub mod persist;
 pub mod props;
@@ -32,6 +33,10 @@ pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
 pub use guard::{GmInvincible, HpGuards, Pile};
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use kill::{
+    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords,
+    is_die_invincible, kill, original_player, start_die_invincible,
+};
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::init::{
     CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
@@ -84,8 +89,14 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack lacks a stamina cost constant, using the 7.2 costs");
         StaminaCosts::default()
     });
+    let window = DieInvincibleWindow::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_DIE_INVINCIBLE_CONFIG, using the 7.2 one");
+        DieInvincibleWindow::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
+    world.insert_resource(window);
+    world.init_resource::<DieRecords>();
 
     world.resource_mut::<InfoHooks>().entity.push(entity_info);
     world

@@ -12,6 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::config::CombatConfig;
 use crate::events::{AvatarHpChanged, HpRatioChanged};
 use crate::guard::{GmInvincible, HpGuards};
+use crate::kill::on_killed;
 use crate::life::{DieInfo, Life, is_alive, set_life_state};
 use crate::props::FightProps;
 use crate::props::formula::{hp_ratio, normalise_hp};
@@ -147,9 +148,40 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
         return HpOutcome::Changed { real_delta };
     }
 
+    let change = HpChange {
+        die_type: die_type(world, entity, &change),
+        ..change
+    };
     // A creature with no `Life` was refused above, so the state change cannot fail.
     let _ = set_life_state(world, entity, LifeState::Dead, DieInfo::from(&change));
+    on_killed(world, entity, &change);
+
     HpOutcome::Killed { real_delta }
+}
+
+/// Official `changeCurHp`: an avatar's unset die type, or a monster's drown or abyss, by reason.
+fn die_type(world: &World, entity: Entity, change: &HpChange) -> PlayerDieType {
+    let kind = world.get::<EntityKind>(entity).map(|kind| kind.0);
+    let from_reason = match kind {
+        Some(EntityCategory::Avatar) => change.die_type == PlayerDieType::None,
+        Some(EntityCategory::Monster) => {
+            matches!(change.reason, HpReason::SubDrawn | HpReason::SubAbyss)
+        }
+        _ => false,
+    };
+    if !from_reason {
+        return change.die_type;
+    }
+
+    match change.reason {
+        HpReason::SubMonster => PlayerDieType::KillByMonster,
+        HpReason::SubGear => PlayerDieType::KillByGear,
+        HpReason::SubFall => PlayerDieType::Fall,
+        HpReason::SubDrawn => PlayerDieType::Drawn,
+        HpReason::SubAbyss => PlayerDieType::Abyss,
+        HpReason::SubGm => PlayerDieType::Gm,
+        _ => PlayerDieType::None,
+    }
 }
 
 /// Item and GM heals ignore `lock_heal`, as the official item path does.
@@ -513,6 +545,45 @@ mod tests {
         assert_eq!(life.die_type, PlayerDieType::KillByMonster);
         let changed = scene.events::<LifeStateChanged>();
         assert_eq!(changed[0].killer, Some(monster));
+    }
+
+    #[test]
+    fn an_avatar_killed_without_a_die_type_takes_it_from_the_reason() {
+        for (reason, expected) in [
+            (HpReason::SubMonster, PlayerDieType::KillByMonster),
+            (HpReason::SubGear, PlayerDieType::KillByGear),
+            (HpReason::SubFall, PlayerDieType::Fall),
+            (HpReason::SubDrawn, PlayerDieType::Drawn),
+            (HpReason::SubAbyss, PlayerDieType::Abyss),
+            (HpReason::SubGm, PlayerDieType::Gm),
+            (HpReason::SubAvatar, PlayerDieType::None),
+        ] {
+            let mut scene = Scene::new();
+            let (avatar, _) = creature(&mut scene);
+
+            damage(&mut scene, avatar, 5000.0, reason);
+
+            let life = scene.world.get::<Life>(avatar).unwrap();
+            assert_eq!(life.die_type, expected, "{reason:?}");
+        }
+    }
+
+    #[test]
+    fn a_monster_takes_a_die_type_only_from_drowning_or_the_abyss() {
+        for (reason, expected) in [
+            (HpReason::SubDrawn, PlayerDieType::Drawn),
+            (HpReason::SubAbyss, PlayerDieType::Abyss),
+            (HpReason::SubFall, PlayerDieType::None),
+            (HpReason::SubGm, PlayerDieType::None),
+        ] {
+            let mut scene = Scene::new();
+            let (_, monster) = creature(&mut scene);
+
+            damage(&mut scene, monster, 5000.0, reason);
+
+            let life = scene.world.get::<Life>(monster).unwrap();
+            assert_eq!(life.die_type, expected, "{reason:?}");
+        }
     }
 
     #[test]
