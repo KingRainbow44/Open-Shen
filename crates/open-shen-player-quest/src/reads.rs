@@ -1,9 +1,9 @@
-//! World state some conds and content refreshes read, through functions the game seam installs.
+//! World state the conds, content refreshes and talk handlers read, through seam-installed functions.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
 
-/// Each read answers "unknown" until the seam installs the world's; this crate names no world type.
+/// Reads answer "unknown" (the two checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
 pub struct WorldReads {
     /// The player's scene and current avatar position; `None` with no scene or mid-transfer.
