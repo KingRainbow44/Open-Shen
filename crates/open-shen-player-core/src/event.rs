@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{AvatarId, Guid, ItemCount, Uid};
+use open_shen_types::{AvatarId, Guid, ItemCount, PointId, SceneId, Uid};
 use tracing::error;
 
 use crate::basic::open_state::OpenStateId;
@@ -78,6 +78,14 @@ pub enum PlayerEventKind {
     EquipChanged {
         avatar: Guid,
         slot: EquipSlot,
+    },
+    PointUnlocked {
+        scene_id: SceneId,
+        point_id: PointId,
+    },
+    AreaUnlocked {
+        scene_id: SceneId,
+        area_id: u32,
     },
 }
 

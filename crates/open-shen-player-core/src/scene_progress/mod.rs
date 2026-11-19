@@ -1,0 +1,587 @@
+//! The scene progress a player owns: unlocked teleport points and areas.
+
+mod persist;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::Command;
+use open_shen_proto::game::{
+    GetSceneAreaRsp, GetScenePointRsp, SceneAreaUnlockNotify, ScenePointUnlockNotify,
+};
+use open_shen_resources::{ScenePoint, ScenePointKind, TransPointType, WorldAreaType};
+use open_shen_types::{PointId, Retcode, SceneId};
+use tracing::debug;
+
+use crate::event::{PlayerEventKind, emit_player};
+
+pub use persist::SCENE_PROGRESS;
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SceneProgress(pub(crate) BTreeMap<SceneId, ScenePoints>);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScenePoints {
+    pub points: BTreeSet<PointId>,
+    pub locked_points: BTreeSet<PointId>,
+    pub areas: BTreeSet<u32>,
+}
+
+/// What official `unlockPointFromClient` does with a point the client reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientUnlock {
+    Unlock,
+    /// A `TransPointFirstGadget` or `TransPointSecondGadget` point: answered, left locked.
+    Ignore,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UnlockCount {
+    pub points: u32,
+    pub areas: u32,
+}
+
+/// Official `Scene::isPointUnlocked`: a locked point never, a recorded one, then the config flag.
+pub fn is_point_unlocked(world: &World, player: Entity, scene: SceneId, point: PointId) -> bool {
+    let recorded = scene_points(world, player, scene);
+    if recorded.is_some_and(|points| points.locked_points.contains(&point)) {
+        return false;
+    }
+    if recorded.is_some_and(|points| points.points.contains(&point)) {
+        return true;
+    }
+    config_point(world, scene, point).is_some_and(|config| config.unlocked)
+}
+
+/// The point checks of `onUnlockTransPointReq` and `unlockPointFromClient`, reach aside.
+pub fn check_client_unlock(
+    world: &World,
+    scene: SceneId,
+    point: PointId,
+) -> Result<ClientUnlock, Retcode> {
+    let config = config_point(world, scene, point).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+    if config.trans_type != TransPointType::Normal {
+        return Err(Retcode::FAIL);
+    }
+    if config.kind == ScenePointKind::SceneVehicleSummonPoint {
+        return Ok(ClientUnlock::Unlock);
+    }
+    if !is_trans_point(config.kind) {
+        return Err(Retcode::FAIL);
+    }
+    if config.kind == ScenePointKind::DungeonEntry && config.forbid_simple_unlock {
+        return Err(Retcode::FAIL);
+    }
+    let data = &world.resource::<GameData>().0;
+    let gadget = data.gadget().gadgets.get(config.gadget_id);
+    match gadget.map(|gadget| gadget.gadget_type.as_str()) {
+        Some("TransPointFirst" | "TransPointSecond") => Ok(ClientUnlock::Unlock),
+        Some("TransPointFirstGadget" | "TransPointSecondGadget") => Ok(ClientUnlock::Ignore),
+        _ => Err(Retcode::FAIL),
+    }
+}
+
+/// Official `PlayerSceneComp::unlockPoint`; false when the point cannot be unlocked.
+pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
+    let Some(config) = config_point(world, scene, point) else {
+        return false;
+    };
+    if !can_be_unlocked(config) {
+        debug!("point {point} of scene {scene} cannot be unlocked");
+        return false;
+    }
+
+    let fresh = record(world, player, scene, point);
+    let notify = ScenePointUnlockNotify {
+        scene_id: scene.0,
+        point_list: vec![point.0],
+        ..ScenePointUnlockNotify::default()
+    };
+    send_to_world(world, player, notify);
+    if fresh {
+        let kind = PlayerEventKind::PointUnlocked {
+            scene_id: scene,
+            point_id: point,
+        };
+        emit_player(world, player, kind);
+    }
+
+    true
+}
+
+/// Official `PlayerSceneComp::unlockArea` of a level 1 area; false when unknown or unlocked.
+pub fn unlock_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> bool {
+    if !level1_areas(world, scene).contains(&area) || !record_area(world, player, scene, area) {
+        return false;
+    }
+    let notify = SceneAreaUnlockNotify {
+        scene_id: scene.0,
+        area_list: vec![area],
+        ..SceneAreaUnlockNotify::default()
+    };
+    send_to_world(world, player, notify);
+    let kind = PlayerEventKind::AreaUnlocked {
+        scene_id: scene,
+        area_id: area,
+    };
+    emit_player(world, player, kind);
+
+    true
+}
+
+/// Official `unlockAllPointByGm` and `unlockAllAreaByGm`: one notify of each kind.
+pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCount {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(file) = data.scene().points.get(&scene) else {
+        return UnlockCount::default();
+    };
+
+    let mut points = Vec::new();
+    for (id, config) in &file.points {
+        if can_be_unlocked(config) && record(world, player, scene, *id) {
+            points.push(*id);
+        }
+    }
+    let mut areas = Vec::new();
+    for area in level1_areas(world, scene) {
+        if record_area(world, player, scene, area) {
+            areas.push(area);
+        }
+    }
+
+    if !points.is_empty() {
+        let notify = ScenePointUnlockNotify {
+            scene_id: scene.0,
+            point_list: points.iter().map(|id| id.0).collect(),
+            ..ScenePointUnlockNotify::default()
+        };
+        send_to_world(world, player, notify);
+    }
+    if !areas.is_empty() {
+        let notify = SceneAreaUnlockNotify {
+            scene_id: scene.0,
+            area_list: areas.clone(),
+            ..SceneAreaUnlockNotify::default()
+        };
+        send_to_world(world, player, notify);
+    }
+
+    let count = UnlockCount {
+        points: points.len() as u32,
+        areas: areas.len() as u32,
+    };
+    for point_id in points {
+        let kind = PlayerEventKind::PointUnlocked {
+            scene_id: scene,
+            point_id,
+        };
+        emit_player(world, player, kind);
+    }
+    for area_id in areas {
+        let kind = PlayerEventKind::AreaUnlocked {
+            scene_id: scene,
+            area_id,
+        };
+        emit_player(world, player, kind);
+    }
+
+    count
+}
+
+/// Official `getAllUnlockedPoint`; `rsp.scene_id` names the scene.
+pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePointRsp) {
+    let Some(points) = scene_points(world, player, SceneId(rsp.scene_id)) else {
+        return;
+    };
+    rsp.unlocked_point_list = points.points.iter().map(|id| id.0).collect();
+    rsp.locked_point_list = points.locked_points.iter().map(|id| id.0).collect();
+    rsp.unlock_area_list = points.areas.iter().copied().collect();
+}
+
+/// Official `getAllUnlockedArea` without its city list (no city rows yet).
+pub fn fill_scene_area_rsp(world: &World, player: Entity, rsp: &mut GetSceneAreaRsp) {
+    let Some(points) = scene_points(world, player, SceneId(rsp.scene_id)) else {
+        return;
+    };
+    rsp.area_id_list = points.areas.iter().copied().collect();
+}
+
+fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
+    world.get::<SceneProgress>(player)?.0.get(&scene)
+}
+
+fn config_point(world: &World, scene: SceneId, point: PointId) -> Option<&ScenePoint> {
+    let data = &world.resource::<GameData>().0;
+    data.scene().points.get(&scene)?.get(point)
+}
+
+/// The kinds official casts to `SceneTransPoint`.
+fn is_trans_point(kind: ScenePointKind) -> bool {
+    matches!(
+        kind,
+        ScenePointKind::SceneTransPoint
+            | ScenePointKind::VirtualTransPoint
+            | ScenePointKind::DungeonEntry
+    )
+}
+
+/// Official `isPointCanBeUnlocked`, with no dungeon entry left unexplored.
+fn can_be_unlocked(config: &ScenePoint) -> bool {
+    match config.kind {
+        ScenePointKind::PersonalSceneJumpPoint
+        | ScenePointKind::SceneBuildingPoint
+        | ScenePointKind::SceneVehicleSummonPoint => true,
+        kind if is_trans_point(kind) => !config.unlocked,
+        _ => false,
+    }
+}
+
+/// Official `Scene::unlockPoint`: clears a lock; true when the point was not recorded.
+fn record(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
+    let mut entity = world.entity_mut(player);
+    let mut progress = entity.take::<SceneProgress>().unwrap_or_default();
+    let points = progress.0.entry(scene).or_default();
+    points.locked_points.remove(&point);
+    let fresh = points.points.insert(point);
+    entity.insert(progress);
+    fresh
+}
+
+fn record_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> bool {
+    let mut entity = world.entity_mut(player);
+    let mut progress = entity.take::<SceneProgress>().unwrap_or_default();
+    let fresh = progress.0.entry(scene).or_default().areas.insert(area);
+    entity.insert(progress);
+    fresh
+}
+
+fn level1_areas(world: &World, scene: SceneId) -> Vec<u32> {
+    let data = &world.resource::<GameData>().0;
+    data.scene()
+        .world_areas
+        .iter()
+        .filter(|row| row.scene_id == scene && row.area_type == WorldAreaType::Level1)
+        .map(|row| row.area_id1)
+        .collect()
+}
+
+/// Official `notifyPlayerWorldAndSelf`: the whole world when it is the player's own.
+fn send_to_world<M: Command>(world: &mut World, player: Entity, message: M) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let to = if world.resource::<WorldOwner>().uid == uid {
+        Recipient::World { except: None }
+    } else {
+        Recipient::Player(uid)
+    };
+    send(world, to, message);
+}
+
+pub(crate) fn register(registrar: &mut Registrar) {
+    registrar.persist(SCENE_PROGRESS);
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::collections::HashMap;
+
+    use open_shen_resources::{
+        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneTables, Table, WorldAreaRow,
+    };
+    use open_shen_types::{GadgetId, Vec3};
+
+    use super::*;
+    use crate::basic::testing::Harness;
+
+    pub(crate) const TEYVAT: SceneId = SceneId(3);
+    pub(crate) const WAYPOINT: PointId = PointId(10);
+    pub(crate) const STATUE: PointId = PointId(11);
+    pub(crate) const OPEN_FROM_START: PointId = PointId(12);
+    pub(crate) const FORBIDDEN_DOMAIN: PointId = PointId(13);
+    pub(crate) const DOMAIN: PointId = PointId(14);
+    pub(crate) const SEAL_GADGET_POINT: PointId = PointId(15);
+    pub(crate) const JUMP: PointId = PointId(16);
+    const WAYPOINT_GADGET: GadgetId = GadgetId(70110002);
+    const STATUE_GADGET: GadgetId = GadgetId(70110001);
+    const SEAL_GADGET: GadgetId = GadgetId(70210001);
+
+    fn point(kind: ScenePointKind, gadget_id: GadgetId) -> ScenePoint {
+        ScenePoint {
+            kind,
+            gadget_id,
+            area_id: 1,
+            pos: Vec3::new(100.0, 200.0, 300.0),
+            ..ScenePoint::default()
+        }
+    }
+
+    /// Scene 3's points as 7.2 shapes them: a waypoint, a statue, a default-open point and others.
+    pub(crate) fn scene_tables() -> SceneTables {
+        let mut points = BTreeMap::new();
+        points.insert(
+            WAYPOINT,
+            point(ScenePointKind::SceneTransPoint, WAYPOINT_GADGET),
+        );
+        let statue = ScenePoint {
+            trans_type: TransPointType::Tower,
+            ..point(ScenePointKind::SceneTransPoint, STATUE_GADGET)
+        };
+        points.insert(STATUE, statue);
+        let open = ScenePoint {
+            unlocked: true,
+            ..point(ScenePointKind::SceneTransPoint, WAYPOINT_GADGET)
+        };
+        points.insert(OPEN_FROM_START, open);
+        let forbidden = ScenePoint {
+            forbid_simple_unlock: true,
+            ..point(ScenePointKind::DungeonEntry, WAYPOINT_GADGET)
+        };
+        points.insert(FORBIDDEN_DOMAIN, forbidden);
+        points.insert(DOMAIN, point(ScenePointKind::DungeonEntry, STATUE_GADGET));
+        points.insert(
+            SEAL_GADGET_POINT,
+            point(ScenePointKind::SceneTransPoint, SEAL_GADGET),
+        );
+        let jump = ScenePoint {
+            unlocked: true,
+            ..point(ScenePointKind::PersonalSceneJumpPoint, WAYPOINT_GADGET)
+        };
+        points.insert(JUMP, jump);
+        let area = |id, area_type, area_id1, area_id2| WorldAreaRow {
+            id,
+            scene_id: TEYVAT,
+            area_type,
+            area_id1,
+            area_id2,
+        };
+        let areas = vec![
+            area(1, WorldAreaType::Level1, 1, 0),
+            area(101, WorldAreaType::Level2, 1, 1),
+            area(102, WorldAreaType::Level2, 1, 2),
+        ];
+        SceneTables {
+            points: HashMap::from([(TEYVAT, PointFile { points })]),
+            world_areas: Table::from_rows("areas", areas).unwrap(),
+            ..SceneTables::default()
+        }
+    }
+
+    pub(crate) fn gadget_tables() -> GadgetTables {
+        let gadget = |id, gadget_type: &str| GadgetRow {
+            id,
+            gadget_type: gadget_type.to_owned(),
+            ..GadgetRow::default()
+        };
+        let rows = vec![
+            gadget(WAYPOINT_GADGET, "TransPointSecond"),
+            gadget(STATUE_GADGET, "TransPointFirst"),
+            gadget(SEAL_GADGET, "TransPointSecondGadget"),
+        ];
+        GadgetTables {
+            gadgets: Table::from_rows("gadgets", rows).unwrap(),
+            ..GadgetTables::default()
+        }
+    }
+
+    fn unlocked_notifies(harness: &mut Harness) -> Vec<ScenePointUnlockNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| ScenePointUnlockNotify::try_from(packet).ok())
+            .collect()
+    }
+
+    #[test]
+    fn a_point_is_unlocked_once_recorded_and_notified_to_the_world() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+        let notifies = unlocked_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].scene_id, TEYVAT.0);
+        assert_eq!(notifies[0].point_list, [WAYPOINT.0]);
+        harness.settle();
+        assert!(harness.events().contains(&PlayerEventKind::PointUnlocked {
+            scene_id: TEYVAT,
+            point_id: WAYPOINT,
+        }));
+    }
+
+    #[test]
+    fn unlocking_a_point_twice_notifies_again_but_emits_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert_eq!(unlocked_notifies(&mut harness).len(), 2);
+        harness.settle();
+        let unlocked = harness
+            .events()
+            .into_iter()
+            .filter(|kind| matches!(kind, PlayerEventKind::PointUnlocked { .. }))
+            .count();
+        assert_eq!(unlocked, 1);
+    }
+
+    #[test]
+    fn a_point_open_from_the_start_is_unlocked_but_cannot_be_unlocked_again() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(is_point_unlocked(
+            &harness.world,
+            player,
+            TEYVAT,
+            OPEN_FROM_START
+        ));
+        assert!(!unlock_point(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            OPEN_FROM_START
+        ));
+        assert!(unlocked_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn a_locked_point_is_not_unlocked_until_unlocked_again() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut progress = SceneProgress::default();
+        let scene = progress.0.entry(TEYVAT).or_default();
+        scene.points.insert(WAYPOINT);
+        scene.locked_points.insert(WAYPOINT);
+        harness.world.entity_mut(player).insert(progress);
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+    }
+
+    #[test]
+    fn an_unknown_point_or_scene_is_never_unlocked() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(!unlock_point(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            PointId(404)
+        ));
+        assert!(!unlock_point(
+            &mut harness.world,
+            player,
+            SceneId(9),
+            WAYPOINT
+        ));
+        assert!(!is_point_unlocked(
+            &harness.world,
+            player,
+            SceneId(9),
+            WAYPOINT
+        ));
+    }
+
+    #[test]
+    fn the_client_unlocks_only_normal_points_of_unlocking_gadgets() {
+        let harness = Harness::spawned();
+        let world = &harness.world;
+        assert_eq!(
+            check_client_unlock(world, TEYVAT, WAYPOINT),
+            Ok(ClientUnlock::Unlock)
+        );
+        assert_eq!(
+            check_client_unlock(world, TEYVAT, DOMAIN),
+            Ok(ClientUnlock::Unlock)
+        );
+        assert_eq!(
+            check_client_unlock(world, TEYVAT, SEAL_GADGET_POINT),
+            Ok(ClientUnlock::Ignore)
+        );
+        assert_eq!(
+            check_client_unlock(world, TEYVAT, STATUE),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(
+            check_client_unlock(world, TEYVAT, FORBIDDEN_DOMAIN),
+            Err(Retcode::FAIL)
+        );
+        assert_eq!(check_client_unlock(world, TEYVAT, JUMP), Err(Retcode::FAIL));
+        assert_eq!(
+            check_client_unlock(world, TEYVAT, PointId(404)),
+            Err(Retcode::NOT_FOUND_CONFIG)
+        );
+    }
+
+    #[test]
+    fn a_level_one_area_unlocks_once_with_a_notify() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert!(!unlock_area(&mut harness.world, player, TEYVAT, 2));
+        assert!(unlock_area(&mut harness.world, player, TEYVAT, 1));
+        assert!(!unlock_area(&mut harness.world, player, TEYVAT, 1));
+        let notifies: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter_map(|packet| SceneAreaUnlockNotify::try_from(packet).ok())
+            .collect();
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].area_list, [1]);
+        harness.settle();
+        assert!(harness.events().contains(&PlayerEventKind::AreaUnlocked {
+            scene_id: TEYVAT,
+            area_id: 1,
+        }));
+    }
+
+    #[test]
+    fn unlock_all_sends_every_point_then_every_area() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let count = unlock_all(&mut harness.world, player, TEYVAT);
+        assert_eq!(
+            count,
+            UnlockCount {
+                points: 6,
+                areas: 1
+            }
+        );
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 2);
+        let points = ScenePointUnlockNotify::try_from(sent[0].clone()).unwrap();
+        let mut expected = vec![WAYPOINT.0, STATUE.0, FORBIDDEN_DOMAIN.0, DOMAIN.0];
+        expected.extend([SEAL_GADGET_POINT.0, JUMP.0]);
+        assert_eq!(points.point_list, expected);
+        let areas = SceneAreaUnlockNotify::try_from(sent[1].clone()).unwrap();
+        assert_eq!(areas.area_list, [1]);
+        assert!(is_point_unlocked(&harness.world, player, TEYVAT, STATUE));
+
+        let again = unlock_all(&mut harness.world, player, TEYVAT);
+        assert_eq!(again, UnlockCount::default());
+    }
+
+    #[test]
+    fn the_point_and_area_answers_list_the_records() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        unlock_area(&mut harness.world, player, TEYVAT, 1);
+        let mut points = GetScenePointRsp {
+            scene_id: TEYVAT.0,
+            ..GetScenePointRsp::default()
+        };
+        fill_scene_point_rsp(&harness.world, player, &mut points);
+        assert_eq!(points.unlocked_point_list, [WAYPOINT.0]);
+        assert_eq!(points.unlock_area_list, [1]);
+        assert!(points.locked_point_list.is_empty());
+        let mut areas = GetSceneAreaRsp {
+            scene_id: TEYVAT.0,
+            ..GetSceneAreaRsp::default()
+        };
+        fill_scene_area_rsp(&harness.world, player, &mut areas);
+        assert_eq!(areas.area_id_list, [1]);
+    }
+}

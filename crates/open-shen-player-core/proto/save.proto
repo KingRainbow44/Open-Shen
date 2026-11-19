@@ -136,3 +136,14 @@ message TeamPresetBin {
   // 0 when the preset has no avatar.
   fixed64 last_current = 3;
 }
+
+// The `player-core/scene-progress` part.
+message SceneProgressCompBin {
+  map<uint32, ScenePointsBin> scenes = 1;
+}
+
+message ScenePointsBin {
+  repeated uint32 points = 1;
+  repeated uint32 locked_points = 2;
+  repeated uint32 areas = 3;
+}
