@@ -1,0 +1,258 @@
+//! Quest exec intents run against world-scene and world-group in the player's world.
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_player_quest::intent::{
+    AreaState, ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
+    RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+};
+use open_shen_types::{GroupId, SceneId, SceneType, Uid};
+use open_shen_world_group::api::{find_group, notify_lua};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::GroupTarget;
+use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
+use open_shen_world_scene::scene::scene_entity;
+use open_shen_world_scene::tags::{self, SceneTagOp};
+use open_shen_world_scene::time::{TimeLock, force_set_game_time, lock_game_time};
+use open_shen_world_scene::weather::{WeatherLock, lock_weather, set_weather_area};
+use open_shen_world_scene::world::WorldState;
+use tracing::{debug, warn};
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_intent(set_scene_tag);
+    r.on_intent(change_level_tag);
+    r.on_intent(set_weather_area_state);
+    r.on_intent(lock_weather_by_quest);
+    r.on_intent(lock_game_time_by_quest);
+    r.on_intent(set_game_time);
+}
+
+pub(super) fn register_groups(r: &mut Registrar) {
+    r.on_intent(refresh_group_suite);
+    r.on_intent(notify_group_lua);
+}
+
+/// Official `getPersonalScene`: a player's scenes, tags and clock live in their own world only.
+fn own_world(world: &World, uid: Uid) -> bool {
+    world.resource::<WorldState>().owner == uid
+}
+
+/// Official `execRefreshGroupSuite`: a dungeon the player is in, else their own world or room.
+fn group_scene_allowed(
+    kind: SceneType,
+    own: bool,
+    current: Option<SceneId>,
+    scene_id: SceneId,
+) -> bool {
+    match kind {
+        SceneType::Dungeon => current == Some(scene_id),
+        SceneType::World | SceneType::Room => own,
+        _ => false,
+    }
+}
+
+/// The `EVENT_QUEST_*` type and its `param2`, which official sets only for a finished quest.
+fn lua_event(event: QuestLuaEvent) -> (EventType, i64) {
+    match event {
+        QuestLuaEvent::Started => (EventType::QuestStart, 0),
+        QuestLuaEvent::Finished => (EventType::QuestFinish, 1),
+        QuestLuaEvent::Failed => (EventType::QuestFinish, 0),
+    }
+}
+
+/// Loaded groups only, as official.
+fn group_of(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Option<Entity> {
+    let data = &world.resource::<GameData>().0;
+    let kind = data.scene().scenes.get(scene_id)?.scene_type;
+    let player = world.resource::<PlayerIndex>().get(uid)?;
+    let current = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    if !group_scene_allowed(kind, own_world(world, uid), current, scene_id) {
+        return None;
+    }
+
+    find_group(world, scene_entity(world, scene_id)?, group_id)
+}
+
+fn refresh_group_suite(world: &mut World, intent: RefreshGroupSuite) {
+    let Some(group) = group_of(world, intent.uid, intent.scene_id, intent.group_id) else {
+        debug!("{intent:?} names no loaded group the player reaches, ignored");
+        return;
+    };
+    let suite = match intent.suite {
+        0 => SuiteRef::Next,
+        suite => SuiteRef::Index(suite),
+    };
+    let request = RefreshRequest {
+        suite,
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+
+    if let Err(error) = refresh(world, group, request) {
+        warn!("{intent:?} refused: {error}");
+    }
+}
+
+fn notify_group_lua(world: &mut World, intent: NotifyGroupLua) {
+    let Some(group) = group_of(world, intent.uid, intent.scene_id, intent.group_id) else {
+        debug!("{intent:?} names no loaded group the player reaches, ignored");
+        return;
+    };
+    let (event_type, param2) = lua_event(intent.event);
+    let event = ScriptEvent {
+        event_type: i64::from(event_type.code()),
+        param1: i64::from(intent.quest.0),
+        param2,
+        uid: Some(intent.uid),
+        source_name: intent.quest.0.to_string(),
+        ..Default::default()
+    };
+
+    notify_lua(world, GroupTarget::Group(group), event);
+}
+
+fn set_scene_tag(world: &mut World, intent: SetSceneTag) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let op = match intent.op {
+        TagOp::Add => tags::TagOp::Add,
+        TagOp::Del => tags::TagOp::Remove,
+    };
+    let op = SceneTagOp {
+        tag: SceneTagId(intent.tag),
+        op,
+    };
+
+    if let Err(error) = tags::set_scene_tag(world, intent.scene_id, op) {
+        warn!("{intent:?} refused: {error}");
+    }
+}
+
+fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.scene().level_tags.get(intent.level_tag) else {
+        warn!("{intent:?} names no level tag row, ignored");
+        return;
+    };
+
+    let tag = LevelTagId(intent.level_tag);
+    if let Err(error) = tags::change_level_tag(world, row.scene_id, tag) {
+        warn!("{intent:?} refused: {error}");
+    }
+}
+
+fn set_weather_area_state(world: &mut World, intent: SetWeatherArea) {
+    let player = world.resource::<PlayerIndex>().get(intent.uid);
+    let Some(player) = player.filter(|_| own_world(world, intent.uid)) else {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    };
+    let open = intent.state == AreaState::Open;
+
+    set_weather_area(world, player, WeatherAreaId(intent.area_id), open);
+}
+
+fn lock_weather_by_quest(world: &mut World, intent: LockWeather) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let lock = match intent.lock {
+        QuestLock::Free => WeatherLock::Free,
+        QuestLock::Locked => WeatherLock::Locked,
+    };
+
+    lock_weather(world, lock);
+}
+
+fn lock_game_time_by_quest(world: &mut World, intent: LockGameTime) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let lock = match intent.lock {
+        QuestLock::Free => TimeLock::Running,
+        QuestLock::Locked => TimeLock::Locked,
+    };
+
+    lock_game_time(world, lock);
+}
+
+/// Official refuses a player standing in another player's world.
+fn set_game_time(world: &mut World, intent: SetGameTime) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+
+    force_set_game_time(world, intent.minute_of_day, 0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in() {
+        let three = SceneId(3);
+        let dungeon = SceneId(20356);
+
+        assert!(group_scene_allowed(SceneType::World, true, None, three));
+        assert!(group_scene_allowed(
+            SceneType::Room,
+            true,
+            Some(three),
+            SceneId(2010)
+        ));
+        assert!(!group_scene_allowed(
+            SceneType::World,
+            false,
+            Some(three),
+            three
+        ));
+        assert!(group_scene_allowed(
+            SceneType::Dungeon,
+            false,
+            Some(dungeon),
+            dungeon
+        ));
+        assert!(!group_scene_allowed(
+            SceneType::Dungeon,
+            true,
+            Some(three),
+            dungeon
+        ));
+        assert!(!group_scene_allowed(
+            SceneType::HomeWorld,
+            true,
+            None,
+            SceneId(2001)
+        ));
+    }
+
+    #[test]
+    fn a_failed_quest_notifies_its_groups_as_finished_with_param2_zero() {
+        assert_eq!(
+            lua_event(QuestLuaEvent::Started),
+            (EventType::QuestStart, 0)
+        );
+        assert_eq!(
+            lua_event(QuestLuaEvent::Finished),
+            (EventType::QuestFinish, 1)
+        );
+        assert_eq!(
+            lua_event(QuestLuaEvent::Failed),
+            (EventType::QuestFinish, 0)
+        );
+    }
+}
