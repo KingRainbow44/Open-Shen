@@ -4,12 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    Area, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType,
-    ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
+    Area, CountRange, Lang, NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash,
+    QualityType, ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, MainQuestId, PointId,
-    RewardId, SceneId, SceneType, SkillDepotId, SkillId,
+    AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
+    MainQuestId, PointId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -202,6 +202,32 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
     assert_fixture_weapon_rows(resources);
+    assert_fixture_item_and_drop_rows(resources);
+}
+
+fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
+    let item = resources.item();
+    assert_eq!(item.materials.len(), 3);
+    let mora = item.materials.get(ItemId(202)).unwrap();
+    assert_eq!((mora.item_type, mora.stack_limit), (ItemType::Virtual, 0));
+    assert_eq!(
+        item.materials.get(ItemId(900001)).unwrap().stack_limit,
+        9999
+    );
+    assert!(item.materials.get(ItemId(900002)).unwrap().use_on_gain);
+    assert!(item.reliquaries.contains(ItemId(90001)));
+    let drops = &resources.drop().drops;
+    assert_eq!(drops.len(), 2);
+    assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
+    let sub = drops.get(DropId(9000100)).unwrap();
+    assert_eq!(sub.random_type, 0);
+    assert_eq!(
+        sub.entries[0].count,
+        CountRange::Fractional {
+            floor: 1,
+            up_weight: 5000
+        }
+    );
 }
 
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
@@ -316,6 +342,36 @@ fn a_pack_without_the_vision_overlay_loads_it_empty() {
     let resources = pack.load_areas(&[Area::Scene]).unwrap();
 
     assert!(resources.scene().vision.is_empty());
+}
+
+#[test]
+fn a_pack_without_the_drop_overlays_loads_them_empty() {
+    let pack = TempPack::new(
+        "no-drops",
+        &[
+            ("Server/DropTable.json", None),
+            ("Server/DropSubTable.json", None),
+        ],
+    );
+
+    let resources = pack.load_areas(&[Area::Drop]).unwrap();
+
+    assert!(resources.drop().drops.is_empty());
+}
+
+#[test]
+fn a_drop_id_in_both_overlays_fails_the_load() {
+    let twice = r#"[{"id": 9000000, "randomType": 1, "dropVec": []}]"#;
+    let pack = TempPack::new("drop-twice", &[("Server/DropSubTable.json", Some(twice))]);
+
+    let errors = pack.load_areas(&[Area::Drop]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(errors[0], PackError::DuplicateKey { .. }),
+        "{:?}",
+        errors[0]
+    );
 }
 
 #[test]
@@ -506,6 +562,8 @@ fn the_real_pack_loads_without_errors() {
     assert!(!resources.avatar().player_levels.is_empty());
     assert!(!resources.weapon().weapons.is_empty());
     assert!(!resources.item().const_values.is_empty());
+    assert!(!resources.item().materials.is_empty());
+    assert!(!resources.item().reliquaries.is_empty());
     assert!(!resources.scene().scenes.is_empty());
     assert!(!resources.scene().points.is_empty());
     assert!(resources.names().has(Lang::En));
@@ -851,6 +909,37 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
         weapons.get(ItemId(11413)).unwrap().awaken_material,
         ItemId(200103)
     );
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_item_rows_match_the_7_2_data() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Item, Area::Drop]).unwrap();
+
+    let item = resources.item();
+    assert_eq!(item.materials.len(), 10679);
+    let virtual_rows = item
+        .materials
+        .iter()
+        .filter(|row| row.item_type == ItemType::Virtual);
+    assert_eq!(virtual_rows.count(), 134);
+    let on_gain = item.materials.iter().filter(|row| row.use_on_gain);
+    assert_eq!(on_gain.count(), 3378);
+    let ore = item.materials.get(ItemId(104013)).unwrap();
+    assert_eq!(
+        (ore.item_type, ore.stack_limit),
+        (ItemType::Material, 99999)
+    );
+    let mora = item.materials.get(ItemId(202)).unwrap();
+    assert_eq!(mora.item_type, ItemType::Virtual);
+    assert_eq!(item.reliquaries.len(), 4352);
+    let drops = &resources.drop().drops;
+    for row in drops.iter() {
+        assert!(matches!(row.random_type, 0 | 1), "drop {}", row.id);
+    }
 }
 
 #[test]

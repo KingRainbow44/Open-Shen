@@ -16,7 +16,9 @@ mod pack;
 mod server;
 mod table;
 
-pub use area::{Area, AvatarTables, GadgetTables, ItemTables, SceneTables, WeaponTables};
+pub use area::{
+    Area, AvatarTables, DropTables, GadgetTables, ItemTables, SceneTables, WeaponTables,
+};
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
@@ -26,7 +28,7 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType,
 };
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
-pub use excel::item::{ConstValueRow, ConstValues, SpeedLimits};
+pub use excel::item::{ConstValueRow, ConstValues, MaterialRow, ReliquaryRow, SpeedLimits};
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
@@ -42,5 +44,6 @@ pub use load::ResourcePack;
 pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::{PackDir, SceneMetaScript};
+pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};

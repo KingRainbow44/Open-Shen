@@ -1,0 +1,210 @@
+use open_shen_types::DropId;
+use serde::Deserialize;
+
+use crate::error::PackError;
+use crate::table::{Row, Table};
+
+/// `Server/DropTable.json` and `Server/DropSubTable.json`, one id space; seeded, not official.
+#[derive(Debug, Default)]
+pub struct DropRow {
+    pub id: DropId,
+    /// 0 picks one entry by weight, 1 keeps each entry on its own out of ten thousand.
+    pub random_type: u32,
+    /// Player level bounds, 0 unbounded; the seed has none.
+    pub min_level: u32,
+    pub max_level: u32,
+    pub entries: Vec<DropEntry>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DropEntry {
+    /// An item id, or the id of another drop row.
+    pub id: u32,
+    pub count: CountRange,
+    pub weight: u32,
+}
+
+/// `countRange`: `"3"`, `"2;5"` (inclusive) or `"1.4"` (2 at 4000 in ten thousand, else 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CountRange {
+    Fixed(u32),
+    Uniform(u32, u32),
+    Fractional { floor: u32, up_weight: u32 },
+}
+
+impl CountRange {
+    pub fn parse(text: &str) -> Option<Self> {
+        if let Some((low, high)) = text.split_once(';') {
+            let (low, high) = (low.parse().ok()?, high.parse().ok()?);
+            return (low <= high).then_some(Self::Uniform(low, high));
+        }
+        let Some((floor, fraction)) = text.split_once('.') else {
+            return text.parse().ok().map(Self::Fixed);
+        };
+        if fraction.is_empty()
+            || fraction.len() > 4
+            || !fraction.bytes().all(|b| b.is_ascii_digit())
+        {
+            return None;
+        }
+        let digits: u32 = fraction.parse().ok()?;
+        let up_weight = digits * 10u32.pow(4 - fraction.len() as u32);
+        Some(Self::Fractional {
+            floor: floor.parse().ok()?,
+            up_weight,
+        })
+    }
+}
+
+/// The seed's row; the `_` fields are the owner's limits, read so a typo still fails the load.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub(crate) struct DropFileRow {
+    id: DropId,
+    random_type: u32,
+    #[serde(rename = "dropLevel")]
+    _drop_level: u32,
+    #[serde(rename = "nodeType")]
+    _node_type: u32,
+    #[serde(rename = "fallToGround")]
+    _fall_to_ground: bool,
+    #[serde(rename = "sourceType")]
+    _source_type: u32,
+    #[serde(rename = "everydayLimit")]
+    _everyday_limit: u32,
+    #[serde(rename = "historyLimit")]
+    _history_limit: u32,
+    #[serde(rename = "activityLimit")]
+    _activity_limit: u32,
+    min_level: u32,
+    max_level: u32,
+    drop_vec: Vec<DropFileEntry>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+struct DropFileEntry {
+    item_id: u32,
+    count_range: String,
+    weight: u32,
+}
+
+impl Row for DropRow {
+    type Key = DropId;
+    fn key(&self) -> DropId {
+        self.id
+    }
+}
+
+/// Rows of several overlay files in one table; a malformed `countRange` names its file and row.
+pub(crate) fn drop_table(
+    files: Vec<(&str, Vec<DropFileRow>)>,
+) -> Result<Table<DropRow>, PackError> {
+    let mut rows = Vec::new();
+    let mut first_path = "";
+    for (path, file_rows) in files {
+        if first_path.is_empty() {
+            first_path = path;
+        }
+        for (row, file_row) in file_rows.into_iter().enumerate() {
+            rows.push(drop_row(path, row, file_row)?);
+        }
+    }
+    Table::from_rows(first_path, rows)
+}
+
+fn drop_row(path: &str, row: usize, file_row: DropFileRow) -> Result<DropRow, PackError> {
+    let mut entries = Vec::with_capacity(file_row.drop_vec.len());
+    for entry in file_row.drop_vec {
+        let Some(count) = CountRange::parse(&entry.count_range) else {
+            return Err(PackError::Invalid {
+                path: path.to_owned(),
+                row,
+                message: format!("countRange {:?} is not a count range", entry.count_range),
+            });
+        };
+        entries.push(DropEntry {
+            id: entry.item_id,
+            count,
+            weight: entry.weight,
+        });
+    }
+    Ok(DropRow {
+        id: file_row.id,
+        random_type: file_row.random_type,
+        min_level: file_row.min_level,
+        max_level: file_row.max_level,
+        entries,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PATH: &str = "Server/DropTable.json";
+
+    fn table(json: &str) -> Result<Table<DropRow>, PackError> {
+        drop_table(vec![(PATH, serde_json::from_str(json).unwrap())])
+    }
+
+    #[test]
+    fn a_drop_row_reads_its_entries_and_level_bounds() {
+        let drops = table(
+            r#"[{"id": 1000000, "randomType": 1, "dropLevel": 0, "nodeType": 1,
+                 "fallToGround": true, "sourceType": 22, "everydayLimit": 0, "historyLimit": 0,
+                 "activityLimit": 0, "minLevel": 10, "maxLevel": 20,
+                 "dropVec": [{"itemId": 100301, "countRange": "1", "weight": 10000}]},
+                {"id": 500000, "randomType": 0, "dropLevel": 1, "nodeType": 0, "dropVec": []}]"#,
+        )
+        .unwrap();
+        let row = drops.get(DropId(1000000)).unwrap();
+        assert_eq!((row.random_type, row.min_level, row.max_level), (1, 10, 20));
+        assert_eq!(
+            row.entries,
+            [DropEntry {
+                id: 100301,
+                count: CountRange::Fixed(1),
+                weight: 10000
+            }]
+        );
+        let sub = drops.get(DropId(500000)).unwrap();
+        assert_eq!((sub.random_type, sub.min_level, sub.max_level), (0, 0, 0));
+        assert!(sub.entries.is_empty());
+    }
+
+    #[test]
+    fn count_ranges_parse_fixed_uniform_and_fractional_forms() {
+        assert_eq!(CountRange::parse("200"), Some(CountRange::Fixed(200)));
+        assert_eq!(
+            CountRange::parse("32;49"),
+            Some(CountRange::Uniform(32, 49))
+        );
+        let fractional = |floor, up_weight| Some(CountRange::Fractional { floor, up_weight });
+        assert_eq!(CountRange::parse("1.4"), fractional(1, 4000));
+        assert_eq!(CountRange::parse("1.02"), fractional(1, 200));
+        assert_eq!(CountRange::parse("2.5556"), fractional(2, 5556));
+        for malformed in ["", "a", "1.", "1.23456", "5;2", "1;", "-1", "1.x"] {
+            assert_eq!(CountRange::parse(malformed), None, "{malformed:?}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_count_range_fails_the_load_naming_file_and_row() {
+        let error = table(
+            r#"[{"id": 1, "dropVec": [{"itemId": 202, "countRange": "1", "weight": 1}]},
+                {"id": 2, "dropVec": [{"itemId": 202, "countRange": "lots", "weight": 1}]}]"#,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Server/DropTable.json: row 1: countRange \"lots\" is not a count range"
+        );
+    }
+
+    #[test]
+    fn an_unknown_drop_field_is_refused() {
+        let typo = r#"[{"id": 1, "randomTyp": 0}]"#;
+        assert!(serde_json::from_str::<Vec<DropFileRow>>(typo).is_err());
+    }
+}

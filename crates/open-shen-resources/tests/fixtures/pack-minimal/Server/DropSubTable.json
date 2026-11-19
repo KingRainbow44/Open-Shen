@@ -1,0 +1,7 @@
+[
+  { "id": 9000100, "randomType": 0, "dropLevel": 1, "nodeType": 0,
+    "dropVec": [
+      { "itemId": 900001, "countRange": "1.5", "weight": 1 },
+      { "itemId": 90001, "countRange": "1", "weight": 1 }
+    ] }
+]

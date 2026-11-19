@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use open_shen_types::{ElementType, FightProp, SceneId, SceneType, WeaponType};
+use open_shen_types::{ElementType, FightProp, ItemType, SceneId, SceneType, WeaponType};
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
@@ -11,7 +11,7 @@ use crate::excel::avatar::{
     AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
-use crate::excel::item::ConstValues;
+use crate::excel::item::{ConstValues, MaterialRow, ReliquaryRow};
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
@@ -23,6 +23,7 @@ use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
+use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
 
@@ -99,6 +100,8 @@ const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
+const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
+const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
@@ -106,6 +109,8 @@ const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
+const DROP_OVERLAY: &str = "Server/DropTable.json";
+const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -142,6 +147,14 @@ pub struct WeaponTables {
 #[derive(Debug, Default)]
 pub struct ItemTables {
     pub const_values: ConstValues,
+    pub materials: Table<MaterialRow>,
+    pub reliquaries: Table<ReliquaryRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct DropTables {
+    /// Both drop overlays in one id space; empty when the pack has neither.
+    pub drops: Table<DropRow>,
 }
 
 #[derive(Debug, Default)]
@@ -252,6 +265,10 @@ const WORLD_AREA_UNKNOWN: &[UnknownField<WorldAreaRow>] = &[("areaType", |row| {
     usize::from(row.area_type == WorldAreaType::Unknown)
 })];
 
+const MATERIAL_UNKNOWN: &[UnknownField<MaterialRow>] = &[("itemType", |row| {
+    usize::from(row.item_type == ItemType::Unknown)
+})];
+
 const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
     row.weapon_prop
         .iter()
@@ -343,11 +360,44 @@ impl ItemTables {
                 load.errors.push(error);
                 ConstValues::default()
             });
-        load.finish(Self { const_values })
+        let materials: Vec<MaterialRow> = load.rows(MATERIAL_EXCEL);
+        warn_unknown(MATERIAL_EXCEL, &materials, MATERIAL_UNKNOWN);
+        let tables = Self {
+            const_values,
+            materials: load.table(MATERIAL_EXCEL, materials),
+            reliquaries: load.read_table(RELIQUARY_EXCEL),
+        };
+        load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.const_values.len()]
+        vec![
+            self.const_values.len(),
+            self.materials.len(),
+            self.reliquaries.len(),
+        ]
+    }
+}
+
+impl DropTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let mut files = Vec::new();
+        for path in [DROP_OVERLAY, DROP_SUB_OVERLAY] {
+            match read_rows::<DropFileRow>(pack, path, Presence::Optional) {
+                Ok(rows) => files.push((path, rows)),
+                Err(error) => load.errors.push(error),
+            }
+        }
+        let drops = drop_table(files).unwrap_or_else(|error| {
+            load.errors.push(error);
+            Table::default()
+        });
+        load.finish(Self { drops })
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.drops.len()]
     }
 }
 
