@@ -807,9 +807,10 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 | `GetPlatformArrayInfoByPointId` | `(point_array_id, point_id)` | `point_array_point` | `(0, pos, rot)`, `(-1, zero, zero)` |
 
 - `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
-  unsigned integer is -1, as official `getTableValueAsVector`. The parameter table is optional:
-  `route_type` defaults to `OneWay`, `turn_mode` to false; a `route_type` outside `RouteType` is
-  -1 (agent). `record_mode`, `speed_level` and `arrive_range` only steer official's simulation.
+  unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
+  parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
+  `route_type` outside `RouteType` is -1 (agent). `record_mode`, `speed_level` and `arrive_range`
+  only steer official's simulation.
 - `SetPlatformPointArray` on a monster is -1: official calls `Monster::setupMonsterRoute`, which
   needs 049's monster routes.
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
