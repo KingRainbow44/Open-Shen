@@ -2,15 +2,17 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{
-    EquipLock, on_calc_return_items, on_reliquary_upgrade, on_weapon_promote, on_weapon_upgrade,
-    set_lock,
+    EquipLock, ItemEffect, check_use, consume, on_calc_return_items, on_reliquary_upgrade,
+    on_weapon_promote, on_weapon_upgrade, set_lock,
 };
 use open_shen_proto::game::{
-    CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, ReliquaryUpgradeReq,
-    ReliquaryUpgradeRsp, Retcode, SetEquipLockStateReq, SetEquipLockStateRsp, WeaponPromoteReq,
-    WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
+    CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, PropChangeReason,
+    ReliquaryUpgradeReq, ReliquaryUpgradeRsp, Retcode, SetEquipLockStateReq, SetEquipLockStateRsp,
+    UseItemReq, UseItemRsp, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
 };
-use open_shen_types::Guid;
+use open_shen_types::{ElementType, Guid, ItemId};
+use open_shen_world_combat::{EnergyGain, StaminaReason, add_energy, change_stamina};
+use open_shen_world_scene::team::CurrentAvatar;
 
 use super::equip::cur_avatar_on_scene;
 
@@ -20,6 +22,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(weapon_promote);
     r.on_request(reliquary_upgrade);
     r.on_request(set_equip_lock_state);
+    r.on_request(use_item);
 }
 
 const OFF_SCENE: i32 = Retcode::AVATAR_NOT_ON_SCENE.0;
@@ -100,4 +103,77 @@ fn set_equip_lock_state(
             ..Default::default()
         },
     }
+}
+
+/// Official `onUseItemReq`; the 3.4 revive dish's team join is not built, nothing revives yet.
+fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp {
+    if !cur_avatar_on_scene(world, ctx.player) {
+        return UseItemRsp {
+            retcode: OFF_SCENE,
+            ..Default::default()
+        };
+    }
+    let mut rsp = UseItemRsp {
+        guid: req.guid,
+        target_guid: req.target_guid,
+        option_idx: req.option_idx,
+        ..Default::default()
+    };
+    let plan = match check_use(world, ctx.player, Guid(req.guid), req.count) {
+        Ok(plan) => plan,
+        Err(retcode) => {
+            rsp.retcode = retcode.0;
+            return rsp;
+        }
+    };
+
+    let item = plan.item();
+    for effect in consume(world, plan) {
+        apply(world, ctx.player, item, effect);
+    }
+    rsp.item_id = item.0;
+    rsp
+}
+
+/// World-combat's half of official `internalUseItem`.
+fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
+    let gain = match effect {
+        ItemEffect::Stamina { points } => {
+            let hundredths = (points * 100.0).round() as i32;
+            change_stamina(world, player, hundredths, StaminaReason::ItemUse);
+            return;
+        }
+        ItemEffect::ElemEnergy {
+            element,
+            same,
+            other,
+        } => {
+            let Some(element) = ElementType::from_code(element) else {
+                return;
+            };
+            EnergyGain::Ball {
+                element,
+                same,
+                other,
+            }
+        }
+        ItemEffect::AllEnergy { value } => EnergyGain::All(value),
+    };
+    let Some(avatar) = current_avatar(world, player) else {
+        return;
+    };
+    add_energy(
+        world,
+        avatar,
+        gain,
+        PropChangeReason::ENERGY_BALL,
+        &[item.0],
+    );
+}
+
+fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
+    let mut current = world.try_query_filtered::<Entity, With<CurrentAvatar>>()?;
+    current
+        .iter(world)
+        .find(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
 }
