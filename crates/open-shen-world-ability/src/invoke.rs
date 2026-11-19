@@ -185,7 +185,10 @@ pub(crate) fn dispatch(
     entity: Entity,
     entry: &AbilityInvokeEntry,
 ) {
-    // Actions and mixins fall through `meta::handle`, relayed only until 045's executors.
+    // Official `serverCommonInvokeHandler` takes a non-zero `local_id`; forward-only until 045.
+    if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
+        return;
+    }
     let Err(error) = meta::handle(world, sender, entity, entry) else {
         return;
     };
@@ -519,10 +522,11 @@ mod tests {
     }
 
     #[test]
-    fn a_meta_is_dispatched_whatever_its_local_id() {
+    fn an_entry_with_a_local_id_is_forwarded_only() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
         let mut entry = global(harness.entity_id(avatar), "Charge", ForwardType::TO_ALL);
         entry.head = Some(AbilityInvokeEntryHead {
             local_id: 513,
@@ -531,7 +535,8 @@ mod tests {
 
         harness.ability_invoke(OWNER, notify(vec![entry]));
 
-        assert!(has_global(&harness, avatar, "Charge"));
+        assert!(!has_global(&harness, avatar, "Charge"));
+        assert_eq!(harness.sent::<AbilityInvocationsNotify>().len(), 1);
     }
 
     #[test]
