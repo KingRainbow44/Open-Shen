@@ -54,6 +54,10 @@ pub struct WorldPreset {
     ping_checks: PingChecks,
     ability: AbilityConfig,
     combat: CombatConfig,
+    #[cfg(feature = "feature-social")]
+    contact: open_shen_feature_social::contact::ContactProfile,
+    #[cfg(feature = "feature-social")]
+    chat: crate::console::chat::ChatFrontend,
 }
 
 /// The shared script cache and every scene's groups, built once at pack load.
@@ -113,6 +117,12 @@ impl WorldPreset {
             ability: AbilityConfig {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
             },
+            #[cfg(feature = "feature-social")]
+            contact: crate::console::chat::contact_profile(&game.console),
+            #[cfg(feature = "feature-social")]
+            chat: crate::console::chat::ChatFrontend {
+                enabled: game.console.chat,
+            },
         }
     }
 
@@ -140,6 +150,10 @@ impl WorldPreset {
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
         world.insert_resource(self.ability);
+        #[cfg(feature = "feature-social")]
+        world.insert_resource(self.contact.clone());
+        #[cfg(feature = "feature-social")]
+        world.insert_resource(self.chat);
     }
 }
 

@@ -107,7 +107,11 @@ nickname is configurable and defaults to "Server" (034 fills it). The contact is
 the friend list, always online, never deletable or blockable (`CANNOT_ADD_TARGET_FRIEND` for ask,
 block or delete on it), and has no showcase. A `PrivateChatReq` to it never reaches multi:
 
-1. Text only; an icon gets `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`.
+1. Text only; an icon gets `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`. The text is trimmed, as the
+   official 3.4 `onPrivateChatReq` does: empty is `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, past 500
+   characters `PRIVATE_CHAT_CONTENT_TOO_LONG` (agent cap: the official limit is
+   `MpChatTextMaxLen`, whose `CONST_VALUE_MP_CHAT_PARAM` slot is not recovered). A refused line
+   is neither kept nor pushed.
 2. Append the player's line to `ContactChat`, send `PrivateChatNotify` echoing it, respond
    `PrivateChatRsp`, then push `ContactMessage { uid, text }`.
 3. 034 runs the command in the same settle and calls `reply`, which appends and sends
@@ -117,6 +121,39 @@ block or delete on it), and has no showcase. A `PrivateChatReq` to it never reac
 `PullPrivateChatReq` and `PullRecentChatReq` include the contact's history from `ContactChat`
 (kept to the last 100 lines, agent). It is never saved: command output is ephemeral and is gone
 after a relog.
+
+### M2 contact slice
+
+Human decision (2026-11-19): a minimal contact slice ships in M2, ahead of the rest of this plan,
+so 034's chat commands work before multi's social services exist. Built:
+
+- The crate with `PLUGIN` (`feature-social`), `contact.rs` (`SERVER_CONTACT_UID`,
+  `ContactProfile`, `ContactChat`, `ContactMessage`, `reply`), `friends.rs` and `chat.rs`.
+- `GetPlayerFriendListReq`: `GetPlayerFriendListRsp` with the contact's `FriendBrief` only (uid,
+  nickname, signature, `profile_picture.avatar_id`, name card, online, `is_game_source`, the
+  fields the official brief fill sets that the profile has); no ask list.
+- `PrivateChatReq` to the contact: the three steps above, with step 1's checks. To any other uid,
+  `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`, since the contact is the only friend until the cache
+  exists (agent).
+- `PullPrivateChatReq` for the contact: its last `pull_num` lines (at most 100), oldest first,
+  as the official multi's `getLastNPrivateChatWithTarget` ignores `from_sequence`; any other uid
+  is `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`, as its friend check answers.
+  `PullRecentChatReq`: the contact's last line, if any.
+- `ReadPrivateChatReq`: `SUCC` for the contact at once (no `ReadChat` without multi); any other
+  uid is `PRIVATE_CHAT_READ_NOT_FRIEND`, as the official multi's friend check answers.
+- `ContactChat` time is the world's `WallClock` in seconds; sequences start at 1.
+- Tests: `the_contact_uid_is_below_the_first_player_uid`,
+  `a_chat_to_the_contact_is_echoed_answered_then_pushed` (no `SocialCall` exists yet),
+  `an_icon_to_the_contact_is_not_supported`, `a_blank_line_to_the_contact_is_refused`,
+  `a_line_past_500_characters_is_too_long_after_the_trim`,
+  `reading_the_contacts_chat_succeeds_and_another_uid_is_not_a_friend`,
+  `a_chat_to_another_uid_is_not_a_friend`,
+  `contact_replies_follow_the_echo_and_the_response`, `contact_history_keeps_the_last_100_lines`,
+  `the_friend_list_holds_the_online_contact_first`, `pulling_the_contact_returns_its_last_lines`,
+  `the_recent_list_carries_the_contacts_last_line`.
+
+Not built in M2: the cache, showcase, briefs, friend requests, the blacklist, remarks, social
+detail (also for the contact), chat with players, emoji collections and the save part.
 
 ### The cache
 
@@ -398,7 +435,9 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 
 - [ ] Report to the lead: `brief` and the brief publish on `ShowcaseChanged` and `ProfileChanged`
   for 032; the glue's `SocialCall` executor and error table for 036.
-- [ ] `contact.rs` with its tests first, so 034 can build on it early.
+- [x] `contact.rs` with its tests first, so 034 can build on it early.
+- [x] M2 contact slice: the crate, `friends.rs` and `chat.rs` for the contact only, the 7.2
+  `GetPlayerFriendListReq` cmd id and pull response fields, `INDEX.md` with its in-game items.
 - [ ] `showcase.rs`: validation tests with `todo!()` bodies, then handlers and `brief`.
 - [ ] `save.proto`, `save.rs`, golden tests.
 - [ ] `cache.rs`, `call.rs`, `retcode.rs`; friend handler tests, then `friends.rs`.
@@ -408,3 +447,23 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (00:52:00) M2 contact slice designed (above), with 034's chat frontend.
+- [11-19-2026] (01:14:31) M2 contact slice built as designed: `crates/open-shen-feature-social`
+  (`PLUGIN`, `contact.rs`, `friends.rs`, `chat.rs`), `Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`
+  and `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED` in 003's table, and in the protocol repository
+  `GetPlayerFriendListReq` on 20856 (read from the 7.2 client's cmd id getter) and the
+  `chat_info` lists of `PullPrivateChatRsp` (15) and `PullRecentChatRsp` (5), which the dump
+  names `chat_infos`. The plugin is in `stock_plugins` behind the game's `feature-social` Cargo
+  feature, which the facade's `full` turns on through `all-logic`. Not built: the 7.2 requests the
+  friends page may also send (ask list, blacklist, social detail for the contact), so the page's
+  other tabs and the contact's profile card are an in-game check away from needing them. All
+  in-game checks are unticked.
+- [11-19-2026] (01:37:59) Chat review fixes: a line to the contact is trimmed, and an empty one is
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE` and one past 500 characters `PRIVATE_CHAT_CONTENT_TOO_LONG`
+  (agent cap until `MpChatTextMaxLen` is recovered); a history pull for any uid but the contact is
+  `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`; `ReadPrivateChatReq` is answered (`SUCC` for the contact,
+  else `PRIVATE_CHAT_READ_NOT_FRIEND`). The three retcodes are in 003's table. The contact's
+  lines still carry no `is_read`. New in-game checks are unticked.

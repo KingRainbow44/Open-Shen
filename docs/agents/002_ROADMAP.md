@@ -79,6 +79,7 @@ back in at the saved position. A second client sees nothing of the first yet. Ev
 | `055_PLAYER_ITEM` | Grant, pay, the bag notifies |
 | `034_GAME_COMMANDS` | Registry, stdin and chat frontends, the starter commands, the pack's name index, routing to the game servers that registered a command |
 | `035_ADMIN` | The `admin.proto` op subset (grant, teleport, spawn, set prop, custom), `Caller`, `AdminRouter::run` and its audit row, `R.game.{id}.admin.command`, `R.game.{id}.admin.run`, `R.game.server.announce` |
+| `066_FEATURE_SOCIAL` | The server contact only: its friend list row, private chat to it and its pulled history (human, 2026-11-19) |
 
 Exit: monsters and gadgets appear and disappear with distance, a chest opens and its items reach
 the bag, gathered plants respawn, a trigger script fires.

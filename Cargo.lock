@@ -2019,6 +2019,7 @@ dependencies = [
  "open-shen-dbgate",
  "open-shen-dispatch",
  "open-shen-ecs",
+ "open-shen-feature-social",
  "open-shen-game",
  "open-shen-gate",
  "open-shen-node",
@@ -2172,6 +2173,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-social"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-types",
+]
+
+[[package]]
 name = "open-shen-game"
 version = "0.1.0"
 dependencies = [
@@ -2182,6 +2193,7 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-data",
  "open-shen-ecs",
+ "open-shen-feature-social",
  "open-shen-lua",
  "open-shen-player-core",
  "open-shen-proto",

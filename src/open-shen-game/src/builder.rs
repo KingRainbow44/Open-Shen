@@ -20,6 +20,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_script::PLUGIN,
         #[cfg(feature = "script-world-gadget")]
         open_shen_script_world_gadget::PLUGIN,
+        #[cfg(feature = "feature-social")]
+        open_shen_feature_social::PLUGIN,
     ]
 }
 

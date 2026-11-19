@@ -67,6 +67,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `reply_timeout_ms` and `language` (a text map suffix such as `EN`; an unknown one exits 2).
 - Broker subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` and
   `R.game.server.announce`, and `CommandServersReq.names_only` on `R.node.command.servers`.
+- The `feature-social` Cargo feature (in `full` through the new `all-logic`) and plugin, and
+  `open_shen::feature::social`: the server contact (uid 99) first in every friend list; with
+  `[game.console] chat`, lines sent to it run as console commands under the player's own
+  permissions and are answered as chat lines from it.
 
 ### Removed
 

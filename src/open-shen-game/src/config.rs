@@ -416,7 +416,7 @@ impl Default for CoopSection {
     }
 }
 
-/// `[game.console]`; `chat` and the contact fields wait for the chat frontend.
+/// `[game.console]`; `chat` and the contact fields act only with the `feature-social` feature.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {
@@ -439,7 +439,8 @@ impl Default for ConsoleConfig {
             contact_name: "Server".to_owned(),
             // The traveler's head icon.
             contact_avatar_id: 10000005,
-            contact_name_card_id: 0,
+            // The starting name card every player holds.
+            contact_name_card_id: 210001,
             reply_timeout_ms: 10_000,
             language: "EN".to_owned(),
         }
@@ -729,6 +730,7 @@ mod tests {
         assert!(console.chat && console.stdin);
         assert_eq!(console.contact_name, "Server");
         assert_eq!(console.contact_avatar_id, 10000005);
+        assert_eq!(console.contact_name_card_id, 210001);
         assert_eq!(console.reply_timeout(), Duration::from_secs(10));
         assert_eq!(console.lang(), Some(Lang::En));
         let chinese = load("[game.console]\nlanguage = \"chs\"\nstdin = false\n").unwrap();

@@ -126,7 +126,7 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
 
 ```
 src/open-shen-game/src/console/
-  mod.rs        PLUGIN, ConsoleHandle, CONSOLE_UID, CommandSpec, TargetRule, SpecKind, AccountCall
+  mod.rs        PLUGIN, ConsoleHandle, CommandSpec, TargetRule, SpecKind, AccountCall
   registry.rs   CommandRegistry: lookup by name or alias, help text
   remote.rs     RemoteCommands: the region's command table from node, TargetRule conversion
   args.rs       tokenize, ArgReader, ArgError, name resolution through NameIndex
@@ -339,7 +339,7 @@ line    = [ "/" | "!" ] name { arg } [ "@" uid ] { arg }
 A leading `/` or `!` is dropped. One token of the form `@<digits>` anywhere after the name sets the
 target for this line and is removed before parsing. Without it, the target is the caller's
 remembered `target`, else the caller itself (players only). `target <uid>` remembers a target for
-the caller (per player, in the chat frontend's `TargetMemory` resource; per process for stdin);
+the caller (per player, in that player's chat worker's `TargetMemory`; per process for stdin);
 `target off` forgets it. A stdin line for a `Player` or `Online` command without any target is
 `ArgError::Missing("@uid")`. A token of the form `--<word>` is a flag, read by the command's
 parser with `ArgReader::flag`; an unknown flag is `TrailingArgs`.
@@ -444,7 +444,7 @@ impl RemoteCommands {
 - At start the game passes `command_info` of every `Custom` spec to `Presence::start`'s `commands`
   argument (028), which sends them in its registration, and the console fetches
   `R.node.commands.list` into `RemoteCommands`, refreshed every 30 s and once on a name it does not
-  know (agent).
+  know, at most every 5 s (`UNKNOWN_REFRESH_GAP`), since any player can chat one (agent).
 - `run_line` finds a name in the local registry first, then in `RemoteCommands`. A remote name
   parses into `AdminOp::Custom { name, args }` with the info's node and target rule, checked as
   any spec is. `name` is the matched row's canonical `CommandInfo.name` (lowercase, as the game's
@@ -464,32 +464,53 @@ impl RemoteCommands {
 ### Chat frontend (`chat.rs`)
 
 ```rust
-/// 066's `SERVER_CONTACT_UID`, Grasscutter's SERVER_CONSOLE_UID; below the first real uid.
-pub const CONSOLE_UID: Uid = open_shen_feature_social::contact::SERVER_CONTACT_UID;
+/// One player's remembered `target`, kept by that player's chat worker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TargetMemory(Option<Uid>);
+impl TargetMemory { fn get(self) -> Option<Uid>; fn apply(&mut self, change: TargetChange); }
 
-#[derive(Resource, Default)]
-pub struct TargetMemory(HashMap<Uid, Uid>);
+/// `[game.console] chat`; false makes the executor drop every `ContactMessage`.
+#[derive(Resource, Clone, Copy, Debug)]
+pub(crate) struct ChatFrontend { pub enabled: bool }
+
+pub(crate) fn contact_profile(config: &ConsoleConfig) -> ContactProfile;
+/// `PlayerLoginReq.language_type` to its text map; `None` for `NONE` and unknown values.
+pub(crate) fn text_map(language: LanguageType) -> Option<Lang>;
+/// Output lines joined by `\n` into chat messages, at most `MESSAGE_CHARS` each.
+pub(crate) fn split_reply(lines: &[String]) -> Vec<String>;
 ```
 
 `chat.rs` is compiled only with the `feature-social` Cargo feature (022); without it the chat
 frontend is absent and stdin and the admin CLI remain.
 
-- `init_world` fills 066's `ContactProfile` from `[game.console]`: nickname `contact_name` (default
-  `"Server"`), `head_avatar_id` and `name_card_id` from config (default the traveler's icon),
-  signature `"Type help"` (agent). The contact keeps uid 99, below every real uid
-  (`dbgate.first_uid`, 014), so no player can ever hold it. 066 lists the contact first in the
-  friend list, always online, and keeps its chat history.
-- The executor of 066's `ContactMessage { uid, text }` (mechanism 2, registered by this plugin):
-  read `AccountPermissions` and the caller's remembered target, `run_line`. `Reply` and
-  `SetTarget` answer in the same settle; `Local` runs its function on the world task with
-  `cx.env()` and answers in the same settle. `Route` and `Account` defer: the deferred effect
-  spawns a task into
-  the `TaskTracker` owned by `ConsoleHandle` (closed and awaited on shutdown, the token cancelling
-  it) that awaits `AdminRouter::run` or the account call (timeout 10 s, agent), then
-  `locator.world_of(uid)` and
-  `world.run` to send the reply. A player who left meanwhile gets nothing, logged at `debug!`.
-- Replies: one `contact::reply(world, player, chunk)` per 500 characters of output, at most 10
-  per command; longer output ends with `"... (truncated)"` (agent). 066 turns each into a
+- `WorldPreset` inserts `contact_profile` (066's `ContactProfile`) and `ChatFrontend` from
+  `[game.console]`: nickname `contact_name` (default `"Server"`), `head_avatar_id` and
+  `name_card_id` from config (default the traveler's icon and the starting name card 210001),
+  signature `"Type help"` (agent). The
+  contact keeps uid 99, below every real uid (`dbgate.first_uid`, 014), so no player can ever hold
+  it. 066 lists the contact first in the friend list, always online, and keeps its chat history.
+- The executor of 066's `ContactMessage { uid, text }` (mechanism 2, registered by `game-seam`
+  when `feature-social` is registered) hands the line, with the player's `ClientLanguage`, to
+  that player's chat worker through a bounded channel (4 lines) held in a `ContactLines`
+  component; the first line creates both, the worker spawned on `RuntimeEnv.audits` from a
+  deferred effect, which takes the login's `OnlineEntry.epoch`. A full channel answers `busy:
+  wait for the last answer` at once (agent). Chat workers run on `RuntimeEnv.audits`, so
+  shutdown drains them.
+- The worker runs one line at a time, so a `target` is seen by the next line and answers keep
+  line order (agent; this replaces answering `Reply` and `SetTarget` in the same settle). Per line:
+  the caller is `Caller::Player(uid)`, the permissions are the locator's
+  `OnlineEntry.permissions` read then, the language is `text_map` of the client language when
+  the pack's name index has it (else `[game.console] language`), the remembered target is the
+  worker's `TargetMemory`; `Console::execute` (parse, check, route with `reply_timeout_ms`,
+  render), then the locator entry's world and `world.run` to call `contact::reply` per chunk. A
+  line or answer whose login ended (no locator entry, or another epoch) is dropped, logged at
+  `debug!`, so a worker left from an earlier login never runs in a newer one. A `Login` player
+  hook, which a rebind of the same entity runs too, removes `ContactLines`, so the next line
+  starts a worker on the new epoch. The worker ends when the channel's sender is gone (logout or
+  a new login).
+- Replies: `split_reply` joins the output lines by `\n` into messages of at most 500 characters
+  (`MESSAGE_CHARS`), cutting a longer line, at most 10 per command; longer output keeps the first
+  10 with the last cut to end in `\n... (truncated)` (agent). 066 turns each into a
   `PrivateChatNotify` from uid 99 and keeps it in the contact's history.
 
 Ordering per caller: 066 sends the echo of the player's own line and `PrivateChatRsp`, then pushes
@@ -506,7 +527,6 @@ pub struct ConsoleHandle {
     server: ServerId,
     env: RuntimeEnv,            // Local specs and the name index
     remote: Arc<RwLock<Arc<RemoteCommands>>>,   // std; refreshed from node every 30 s
-    tasks: TaskTracker,         // tokio-util; chat command tasks, drained on shutdown
 }
 
 /// Reads lines until EOF or shutdown; prints each reply line to stdout.
@@ -599,7 +619,7 @@ pub struct ConsoleConfig {          // [game.console]
     pub stdin: bool,                // true; the stock binary skips run_stdin when false
     pub contact_name: String,       // "Server"
     pub contact_avatar_id: u32,     // 10000005, ContactProfile.head_avatar_id
-    pub contact_name_card_id: u32,  // ContactProfile.name_card_id
+    pub contact_name_card_id: u32,  // 210001, ContactProfile.name_card_id
     pub reply_timeout_ms: u64,      // 10000
     pub language: String,           // "EN"; name lookups for callers with no client language
 }
@@ -685,7 +705,13 @@ Unit tests:
   `a_refused_listing_is_an_error`.
 - `chat.rs`: `long_output_is_split_into_500_character_messages`,
   `output_past_ten_messages_is_truncated`, `the_contact_profile_is_filled_from_config`,
-  `a_contact_message_with_chat_off_is_ignored`.
+  `a_contact_message_with_chat_off_is_ignored`, `a_first_contact_message_starts_the_worker`,
+  `a_full_line_queue_answers_busy`, `a_target_is_remembered_until_target_off`,
+  `every_client_language_reads_its_own_text_map`,
+  `a_chat_line_is_checked_against_the_players_online_permissions`,
+  `a_dead_worker_is_replaced_by_the_next_line`,
+  `a_worker_from_an_earlier_login_neither_runs_nor_answers`.
+- `handle.rs`: `unknown_names_fetch_the_command_table_at_most_once_per_gap`.
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_prop_value_out_of_bounds_is_rejected`, `unlock_map_unlocks_every_point_of_the_tables`,
@@ -779,9 +805,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [ ] `serve.rs`: in-process broker tests with paused time,
   `an_announcement_reaches_every_online_player_once` and, after `quest-report`,
   `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
-- [ ] `chat.rs`: split and profile tests, then the `ContactMessage` executor (after 066's
-  contact). It reaches the console through `cx.env().console.get()` and adds the chat
-  `TaskTracker` to `ConsoleHandle`, closed and awaited in `run`'s shutdown.
+- [x] `chat.rs`: split, profile, target memory, language and permission tests, then the
+  `ContactMessage` executor and the per-player worker (after 066's M2 contact slice). It reaches
+  the console through `RuntimeEnv.console` and runs on `RuntimeEnv.audits`, drained at shutdown.
 - [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
@@ -889,3 +915,25 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   the background later (Ctrl-Z, `bg`) ends its reader on EIO rather than stopping; a `Spawn` that
   fails partway despawns the earlier spawns (a monster's weapons too), keeping the transaction
   rule.
+- [11-19-2026] (01:14:31) Chat frontend, with the human decision (2026-11-19) to build 066's
+  contact slice in M2: `console/chat.rs` (feature `feature-social`) as designed above; the
+  `ContactMessage` executor registered by `game-seam` when `feature-social` is; `WorldPreset`
+  inserts `ContactProfile` and `ChatFrontend` from `[game.console]`. Agent picks: one worker per
+  player on `RuntimeEnv.audits`, so answers keep line order and `target` is seen by the next line
+  (replacing `TargetMemory` as a world resource and same-settle answers); `busy: wait for the
+  last answer` past 4 waiting lines; a line from a player who left before it ran is dropped.
+  Not built: `CONSOLE_UID`, which nothing reads (066's `SERVER_CONTACT_UID` is the one name);
+  the chat answers are in English whatever the client language, which only picks the name
+  index. A player moving to another world task starts a new worker there and forgets `target`.
+  In-game checks recorded unticked in `console/INDEX.md` and 066's index.
+- [11-19-2026] (01:37:46) Chat review fixes: a chat worker takes its login's epoch and drops a
+  line or answer once the locator holds another epoch or none, so lines from a session that
+  logged out never run in the next; an unknown name fetches node's table at most every 5 s
+  (agent); the contact's name card defaults to 210001, the starting card; a test covers a dead
+  worker's restart. The design text no longer names `CONSOLE_UID`, a world `TargetMemory`
+  resource or a `ConsoleHandle` task tracker. A move to another world task keeps the epoch, so a
+  few lines queued in the old world's worker can still answer between the new worker's.
+- [11-19-2026] (01:46:17) Chat review fix: a relogin or reconnect that rebinds the same player
+  entity kept the old worker and its sender, so every later line was dropped on the epoch check;
+  a `Login` player hook from `game-seam` now removes `ContactLines`, and a test covers a rebound
+  login getting its own worker.

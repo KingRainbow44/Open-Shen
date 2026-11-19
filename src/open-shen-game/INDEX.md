@@ -26,7 +26,8 @@ The game server: world tasks, login and save, offline operations.
   empty or duplicate hotfix `version`), `ConsoleConfig` (`[game.console]`, which refuses an
   unknown `language` and a zero `reply_timeout_ms`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
-  the executor, the admin subjects and the stdin console, indexed in `src/console/INDEX.md`.
+  the executor, the admin subjects, the stdin and chat consoles, indexed in
+  `src/console/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, tunnel listener, presence, accept
   loop, then the shutdown order: logins, worlds, save flush with the audit `POST`s in flight up
@@ -40,8 +41,9 @@ The game server: world tasks, login and save, offline operations.
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`, `[game]
-  region_id` and `[game.player.bag]` (the store overrides as `BagOverrides`,
-  `legendary_key_limit`) as world resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
+  region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
+  and, with `feature-social`, the `[game.console]` contact profile and chat switch as world
+  resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

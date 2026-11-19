@@ -1,7 +1,7 @@
 # Index of `console/`
 
 Admin commands on the game server: command specs, the registry, argument parsing with pack
-names, the shared line path, the executor, the admin subjects and the stdin frontend.
+names, the shared line path, the executor, the admin subjects, the stdin and chat frontends.
 
 ## Notes
 
@@ -11,6 +11,18 @@ names, the shared line path, the executor, the admin subjects and the stdin fron
 
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, finite floats, flags,
   ids or pack names through `Names`), `ArgError`.
+- `chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
+  ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
+  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
+  messages, at most 10), `contact_profile`, `ChatFrontend`.
+  - [ ] **In-game:** send the server contact `target <your uid>`, then `give 202 1`; the first
+    reply says the target is set and the second grants to you, in that order.
+  - [ ] **In-game:** with no permissions, send the server contact `give 202 1000`; the reply says
+    no permission and Mora is unchanged.
+  - [ ] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line
+    shows as sent and no reply arrives.
+  - [ ] **In-game:** send the server contact `help`, drop the connection and reconnect before the
+    hold ends, then send `help` again; the second line gets a reply too.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`) and their
   parsers into `AdminOp`.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
@@ -25,7 +37,7 @@ names, the shared line path, the executor, the admin subjects and the stdin fron
   permission check with `.others`, parse), `required`, `render`, `LineInput`, `LineResult`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
-  rows, the node table refresh, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
+  rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
   the reply deadline).
 - `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `OpParser`,
   `CustomExec`, `Builtin`, the `Commands` world resource.
