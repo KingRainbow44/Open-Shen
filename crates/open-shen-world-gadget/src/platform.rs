@@ -100,10 +100,34 @@ pub struct Platform {
     pub reach_timer: Option<TimerId>,
 }
 
+/// The `RouteRecordMode` Lua table: which point official `getPointIdToSave` saves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RecordMode {
+    /// The point last reached.
+    #[default]
+    None,
+    /// The array's last point.
+    Prereach,
+    /// The array's first point.
+    Reach,
+}
+
+impl RecordMode {
+    /// Official saves the point last reached for any code but these two.
+    pub const fn from_code(code: i64) -> Self {
+        match code {
+            1 => Self::Prereach,
+            2 => Self::Reach,
+            _ => Self::None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PointArrayRoute {
     pub point_array_id: u32,
     pub route: Route,
+    pub record_mode: RecordMode,
     pub(crate) sim: SimRoute,
 }
 
@@ -113,6 +137,7 @@ pub struct PointArraySetup {
     pub point_ids: Vec<u32>,
     pub route_type: RouteType,
     pub turn_mode: bool,
+    pub record_mode: RecordMode,
 }
 
 /// A saved platform, official `GadgetPlatformBin`; on the entity only until its spawn.
@@ -164,12 +189,11 @@ impl Platform {
 pub(crate) fn part(world: &World, gadget: Entity) -> Option<PlatformPart> {
     let platform = world.get::<Platform>(gadget)?;
     if platform.kind == PlatformKind::PointArray {
-        // `record_mode` (official `getPointIdToSave`) is not read, so the current point is saved.
-        return platform.point_array.as_ref().map(|_| PlatformPart {
+        return platform.point_array.as_ref().map(|array| PlatformPart {
             route_id: 0,
             start_index: 0,
             run: PlatformRun::Stopped,
-            point_id: platform.point_id,
+            point_id: point_id_to_save(array, platform.point_id),
         });
     }
 
@@ -184,6 +208,16 @@ pub(crate) fn part(world: &World, gadget: Entity) -> Option<PlatformPart> {
         run: platform.run,
         point_id: 0,
     })
+}
+
+/// Official `getPointIdToSave`.
+fn point_id_to_save(array: &PointArrayRoute, current: u32) -> u32 {
+    let saved = match array.record_mode {
+        RecordMode::None => None,
+        RecordMode::Prereach => array.sim.last_point_id(),
+        RecordMode::Reach => array.sim.point_id(0),
+    };
+    saved.unwrap_or(current)
 }
 
 /// Official `fromBin`: the point id always, a saved route id its index and run; true for those.
@@ -589,6 +623,7 @@ pub fn set_point_array(
     platform.point_array = Some(PointArrayRoute {
         point_array_id: setup.point_array_id,
         route,
+        record_mode: setup.record_mode,
         sim: sim.clone(),
     });
     platform.start_index = 0;
@@ -969,6 +1004,7 @@ mod tests {
             point_ids: point_ids.to_vec(),
             route_type,
             turn_mode: false,
+            record_mode: RecordMode::None,
         }
     }
 

@@ -3,7 +3,7 @@ use open_shen_lua::mlua::{self, IntoLuaMulti, Lua, MultiValue, Table};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, Vec3};
 use open_shen_world_gadget::{
-    GadgetError, PointArraySetup, RouteType, platform_point_array, point_array_point,
+    GadgetError, PointArraySetup, RecordMode, RouteType, platform_point_array, point_array_point,
     set_point_array, set_route, set_route_index_to_next, start_platform, stop_platform,
 };
 use open_shen_world_group::group::MemberKind;
@@ -60,7 +60,7 @@ fn set_platform_point_array(
         .sequence_values()
         .collect::<mlua::Result<_>>()
         .map_err(|error| bad("point_id_list", &error))?;
-    let (route_type, turn_mode) = match params {
+    let (route_type, turn_mode) = match &params {
         Some(params) => (
             params.get::<Option<i64>>("route_type"),
             params.get::<Option<bool>>("turn_mode"),
@@ -74,12 +74,17 @@ fn set_platform_point_array(
             message: "not a `RouteType`".into(),
         })?;
     let turn_mode = turn_mode.map_err(|error| bad("turn_mode", &error))?;
+    // Official ignores `getTableValue`'s result, so a wrong type keeps `None`.
+    let record_mode = params
+        .and_then(|params| params.get::<Option<i64>>("record_mode").ok().flatten())
+        .map_or(RecordMode::None, RecordMode::from_code);
 
     let setup = PointArraySetup {
         point_array_id,
         point_ids,
         route_type,
         turn_mode: turn_mode.unwrap_or(false),
+        record_mode,
     };
     set_point_array(cx.world, gadget, setup).map_err(refused)?;
     Ok(0)
@@ -159,7 +164,7 @@ fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_gadget::{Platform, PlatformKind, PlatformRun};
+    use open_shen_world_gadget::{Platform, PlatformKind, PlatformRun, RecordMode};
 
     use crate::testing::{Harness, PLAIN, PLATFORM, POINT_ARRAY};
 
@@ -261,6 +266,23 @@ mod tests {
         let last = route.route_points.last().unwrap();
         assert!(!last.has_reach_event);
         assert_eq!(last.position.as_ref().unwrap().x, 160.0);
+    }
+
+    #[test]
+    fn set_platform_point_array_reads_record_mode_and_keeps_none_for_a_wrong_type() {
+        let record_mode = |params: &str| {
+            let (harness, own) = run(&format!(
+                "ScriptLib.SetPlatformPointArray(context, 3, {POINT_ARRAY}, {{ 1, 2 }}, {params})"
+            ));
+            platform(&harness, own, 3).point_array.unwrap().record_mode
+        };
+        assert_eq!(
+            record_mode("{ record_mode = RouteRecordMode.Prereach }"),
+            RecordMode::Prereach
+        );
+        assert_eq!(record_mode("{ record_mode = 2 }"), RecordMode::Reach);
+        assert_eq!(record_mode("{ record_mode = 'x' }"), RecordMode::None);
+        assert_eq!(record_mode("{}"), RecordMode::None);
     }
 
     #[test]

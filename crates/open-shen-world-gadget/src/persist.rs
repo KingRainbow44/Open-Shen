@@ -452,6 +452,7 @@ mod tests {
             point_ids: vec![1, 2],
             route_type: crate::platform::RouteType::Loop,
             turn_mode: false,
+            record_mode: crate::platform::RecordMode::None,
         };
         crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
         harness.advance(Duration::from_secs(6));
@@ -459,6 +460,53 @@ mod tests {
 
         let (held, _) = reloaded_platform(&mut harness, scene, group);
         assert_eq!((held.point_id, held.route_id), (2, 0));
+    }
+
+    /// Saved a second into the leg towards point 2 of points 2 and 3, before reaching either.
+    fn point_id_saved_mid_leg(record_mode: crate::platform::RecordMode) -> u32 {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_use_point_array = true, \
+               persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        let setup = crate::platform::PointArraySetup {
+            point_array_id: POINT_ARRAY,
+            point_ids: vec![2, 3],
+            route_type: crate::platform::RouteType::OneWay,
+            turn_mode: false,
+            record_mode,
+        };
+        crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
+        harness.advance(Duration::from_secs(1));
+
+        reloaded_platform(&mut harness, scene, group).0.point_id
+    }
+
+    #[test]
+    fn a_prereach_point_array_platform_saves_its_last_point() {
+        assert_eq!(
+            point_id_saved_mid_leg(crate::platform::RecordMode::Prereach),
+            3
+        );
+    }
+
+    #[test]
+    fn a_reach_point_array_platform_saves_its_first_point() {
+        assert_eq!(
+            point_id_saved_mid_leg(crate::platform::RecordMode::Reach),
+            2
+        );
+    }
+
+    #[test]
+    fn a_point_array_platform_without_a_record_mode_saves_the_point_last_reached() {
+        assert_eq!(point_id_saved_mid_leg(crate::platform::RecordMode::None), 0);
     }
 
     #[test]

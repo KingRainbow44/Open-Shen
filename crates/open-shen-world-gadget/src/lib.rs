@@ -45,8 +45,8 @@ pub use monster::hate::{HateList, engaged_players};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
-    Platform, PlatformKind, PlatformRun, PointArraySetup, RouteType, platform_point_array,
-    point_array_point, set_point_array, set_route, set_route_index_to_next,
+    Platform, PlatformKind, PlatformRun, PointArraySetup, RecordMode, RouteType,
+    platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
     start as start_platform, stop as stop_platform,
 };
 pub use state::{

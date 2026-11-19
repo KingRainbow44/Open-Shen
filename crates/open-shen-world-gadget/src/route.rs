@@ -257,6 +257,11 @@ impl SimRoute {
         self.point(index).map(|point| point.point_id)
     }
 
+    /// A reciprocate route's last point is the first one on its way back.
+    pub(crate) fn last_point_id(&self) -> Option<u32> {
+        self.points.last().map(|point| point.point_id)
+    }
+
     fn at_one_way_end(&self, index: i32) -> bool {
         self.kind == SceneRouteType::OneWay && index + 1 >= self.points.len() as i32
     }
