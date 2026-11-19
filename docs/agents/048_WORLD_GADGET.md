@@ -426,7 +426,7 @@ grants a chest under `OPEN_CHEST` and a gather under `GATHER` (official).
 #[derive(Component, Clone, Debug)]
 pub struct Chest { pub drop: Option<DropId>,                       // script's `chest_drop_id`
                    pub drop_tag: Option<String>, pub level: u32,     // script's level
-                   pub kind: ChestKind }
+                   pub kind: ChestKind, pub auto_pick: bool }        // script's `autopick`
 pub enum ChestKind { Common, Boss, Blossom }
 // Not built in M2: `showcutscene`, and any `Boss` or `Blossom` behaviour.
 ```
@@ -510,7 +510,10 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
 
 - Split (`split_drops`): each rolled line in order. A material whose row sets `isSplitDrop`
   (7.2: 287 rows) becomes `min(count, max_split_count)` single-count lines, then one line with the
-  rest when the cap is short; any other line stays whole, items without a material row included.
+  rest when the cap is short. A weapon or artifact line becomes one line per piece, as official
+  `createItemBatch` makes one item per unit (it also clips at the store's hard limit, which no
+  drop count reaches; not built). Any other line stays whole, items without a material row
+  included.
   The value of official `MAX_SPLIT_COUNT` is not in the decompiled code, so
   `[game.world.drop] max_split_count` holds it, 10 until it is recovered (agent).
 - Landing (`landing`, official `checkIsDirectAddDropItem`): items 101, 102 and 105 always go to
@@ -530,8 +533,9 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
     landed lines: an angle uniform in `[0, 2pi)` and a distance uniform in
     `[0.1, 6 - 5 / (index + 1))` m around `origin.pos`, same height; rotation `origin.rot`.
   - `Visibility::OwnerOnly { uid: owner, level }` (official `only_vision_uid`), the level from
-    the gadget row; born type from the source entity (a gadget gives `GADGET`, a monster
-    `MONSTER_DIE`, an avatar `PLAYER`, else `NONE`); state 0, interact enabled; no `FromGroup`.
+    the gadget row; born type from the source entity (a gadget gives `GADGET`, a living monster
+    `MONSTER_HIT` and a dead one `MONSTER_DIE`, an avatar `PLAYER`, else `NONE`; monsters have no
+    life state before 042, so `is_alive` reads every one in the scene as living); state 0, interact enabled; no `FromGroup`.
     Appear with `VISION_MEET` (official `meet_context`).
   - No kind component (a drop gadget's excel type may be `GatherObject` or `EnergyBall`): only
     `Gadget`, `GadgetStateComp`, `Interactable` and `Trifle`.
@@ -567,8 +571,16 @@ landed line `classify` knows (a line it does not know only lies on the ground, w
 refuses or applies it, or is a fake-shown bag item official's closed activity drops), `pay`,
 `grant` of `bag_items` under `OPEN_CHEST` with one `DropHintNotify` per bag line at the chest,
 `spawn_world_drops` from `drop_origin` read before `apply`, then `apply` (die event, state 102,
-`VISION_DIE`). The seam's pre-roll refusal (agent) now refuses only a drop that can reach an
-unclassified item landing in the `Bag`. Official grants bag lines through
+`VISION_DIE`). An auto-pick chest (official `is_auto_pick_`, from the script's `autopick`; 519
+gadgets in the 7.2.0 pack) runs `check_grant` on the whole roll after `check_loose` and `pay`:
+when it passes, `grant` takes every line and nothing drops, with no `DropHintNotify` (official
+calls `addItemBatch` and skips `dropItems`); when it fails, its exceed notice shows, as
+official's default reason does, and the roll lands as above. A roll holding a `useOnGain`
+material fails that check (`classify` refuses it), so it drops. The seam's pre-roll refusal
+(agent) refuses a drop that can reach an item `classify` refuses, except a `useOnGain` material
+or the activity coins 131 and 145 when they land on the ground or are shown (human, 055); an
+artifact the weights cannot roll or an unknown id still refuses, since its trifle could never
+be picked. Official grants bag lines through
 `addItemBatchWithStackLimit`; `grant` stands in until 055 has it. Gathering and env animals keep
 the whole reward in the bag (official `GatherComp` and `MonsterEnvAnimalComp` call `addItem`).
 
@@ -1348,3 +1360,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `classify` does. Not built: dungeon owners (`getDropSurroundPlayers`, 050), `TrifleEvent`, the
   created item's guid and stats on the wire, `addItemBatchWithStackLimit`, death drops (open
   question). In-game checks recorded, not run.
+- [11-19-2026] (00:30:43) Review fixes, test-first: an auto-pick chest (019 reads `autopick`,
+  `Chest.auto_pick`) puts its whole roll in the bag when `check_grant` passes, else drops it, as
+  official `ChestComp::interact`; `split_drops` gives a weapon or artifact one line per piece, as
+  official `createItemBatch`; the pre-roll refusal again refuses an unrollable artifact or an
+  unknown id on the ground, exempting only `useOnGain` materials and coins 131 and 145;
+  `drop_origin` gives a living monster `MONSTER_HIT`, as official `getBornTypeFromSourceEntity`.
+  6 tests added or reworded, seen failing first; the dead monster case waits on 042's life state.

@@ -13,8 +13,8 @@ monster weapons and the monster death pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
-- `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check (boss and blossom chests
-  refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
+- `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
+  `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
   opened chest record that outranks script and saved state.
@@ -104,7 +104,8 @@ monster weapons and the monster death pipeline.
   the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
-  `Landing`, `split_drops`, `bag_items`, `Trifle`, `drop_origin`, `spawn_world_drops`
+  `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
+  `drop_origin` (a living monster gives `MONSTER_HIT`), `spawn_world_drops`
   (owner-only, official scatter ring, the item's or the default material gadget, `trifle_gadget`
   content), pickup and the 600 s expiry, both dead then `VISION_DIE`.
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora

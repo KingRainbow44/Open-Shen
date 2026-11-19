@@ -914,11 +914,11 @@ Free chests go through the same handler with `cost: None`.
    when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
    `reward::items(&data.0, id)` once 048 adds that variant (M3; 048's `InteractReward` has only
    `None`, `Drop` and `Items`). Before the roll, a drop whose `reachable_items` include one
-   player-core's `classify` refuses and 048's `landing` puts in the bag answers
-   `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot reroll past it (agent); one that lands on
-   the ground (an artifact the weights cannot roll, a `useOnGain` energy particle, an activity
-   coin such as 131) opens the chest and waits there, where its pickup refuses or, for a
-   `useOnGain` material, dies granting nothing until 042. A roll that ends in `DropError`
+   player-core's `classify` refuses answers `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot
+   reroll past it (agent), unless the item is a `useOnGain` material or the activity coin 131 or
+   145 and 048's `landing` puts it on the ground or shows it (human, 055): that one opens the
+   chest and waits there, where a coin's pickup refuses and a `useOnGain` material dies granting
+   nothing until 042. An artifact the weights cannot roll still refuses. A roll that ends in `DropError`
    answers `FAIL` (official `processDropNode` -1). The roll runs before `transact`, since it only
    advances `WorldRng`, and 048's `split_drops` divides and lands it (official
    `dropAndSplitItems`, `checkIsDirectAddDropItem`). Last, the bag check under the reward's
@@ -931,7 +931,10 @@ Free chests go through the same handler with `cost: None`.
    picked trifle (`InteractKind::PickItem`) takes `check_grant` under the trifle's own reason, as
    official `TrifleComp::interactCheck`. A refused check answers the request before `apply`, so
    a chest with a full bag stays closed and opens again once there is room (human, 048), and a
-   refused trifle stays on the ground.
+   refused trifle stays on the ground. After `pay`, an auto-pick chest (048 `Chest.auto_pick`)
+   whose whole roll passes `check_grant` takes it all through `grant`, with no world drops and no
+   `DropHintNotify`, then `apply` (official `ChestComp::interact`); otherwise it drops as any
+   chest.
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
    or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`; the seam sets
    `plan.kind = WeeklyBoss` when 057 `is_weekly_boss_chest(rules, Some(plan.dungeon_id),
@@ -1380,4 +1383,7 @@ None.
   landings. `[game.world.drop] max_split_count` reaches the world as 048's `DropConfig` through
   the preset. 6 seam tests added or reworded, seen failing on `todo!()` stubs; no integration
   test of `act`. `drops.rs`, the death and monster drop route, is still not built.
-
+- [11-19-2026] (00:30:43) Review fixes from 048 (`feat/world-gadget-drop-items`), written into
+  the interaction steps above: an auto-pick chest grants its whole roll when `check_grant`
+  passes, and the pre-roll refusal exempts only `useOnGain` materials and coins 131 and 145 on
+  the ground. 3 seam tests added or reworded, seen failing first.

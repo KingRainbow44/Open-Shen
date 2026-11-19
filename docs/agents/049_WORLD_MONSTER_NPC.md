@@ -257,7 +257,8 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    (official sends the kill events, then `Monster::dropDie`). The seam route rolls `drop_id`, else
    `drop_tag` through the overlay monster mapping (018's `Server/MonsterDropTag`), else
    `kill_drop`, splits it (048 `split_drops`, built) and spawns world drops at the death position
-   (048 `drop_origin` gives `MONSTER_DIE`, `spawn_world_drops` one owner at a time) for the
+   (048 `drop_origin` gives `MONSTER_DIE` once step 1 set the life state dead, `MONSTER_HIT`
+   while alive; `spawn_world_drops` one owner at a time) for the
    owners, granting the direct part. Then emit `BossKilledByHate { monster_id, group_id, uids:
    engaged_players }` for every death this step runs for, bosses or not (official
    `Monster::onDie` raises `MonsterBeKilledByHateListEvent` with `getEngagedPlayerOnScene` for

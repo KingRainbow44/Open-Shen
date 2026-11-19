@@ -36,15 +36,21 @@ and info hooks, and the moderation callout.
   `check_grant` for a gather point, a caught env animal or a picked trifle, under `OPEN_CHEST`,
   `GATHER`, `MONSTER_ENV_ANIMAL` or the trifle's own reason; only then `pay`, `grant` of the bag
   lines with a `DropHintNotify` each (chests and pickups), the chest's world drops, and
-  world-gadget's `apply`, items first as official. A failed roll answers `FAIL`, and a drop that
-  can reach an item `classify` refuses landing in the bag answers
-  `GADGET_INTERACT_COND_NOT_MEET`; a refused item landing on the ground opens the chest and
-  waits there. A picked `useOnGain` material (an energy particle) grants nothing until 042.
+  world-gadget's `apply`, items first as official. An auto-pick chest grants its whole roll
+  instead when `check_grant` passes, with no drops and no hint. A failed roll answers `FAIL`,
+  and a drop that can reach an item `classify` refuses answers `GADGET_INTERACT_COND_NOT_MEET`,
+  unless it is a `useOnGain` material or coin 131 or 145 landing on the ground, which opens the
+  chest and waits there. A picked `useOnGain` material (an energy particle) grants nothing until
+  042.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
     common chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource
     seed); it opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt
     common chest that names only a `drop_tag` opens too, its artifacts included. A chest on
     `chest_drop_id = 1000100`, an empty row in the seed, opens with nothing, as official.
+  - [ ] **In-game:** open the `autopick = true` chest at scene 3 group 133003032 config 4212
+    (gadget 70211131); its loot goes straight to the bag with nothing on the ground. Fill the
+    material bag to its kind limit less one and open another auto-pick chest whose loot holds
+    two new materials; the full-bag notice shows and the loot falls around it instead.
   - [ ] **In-game:** with the material bag at its kind limit (lower `[game.player.bag]`), open a
     chest that drops a material you do not hold; the full-bag notice shows, the chest stays
     closed, and it opens once a material kind is freed.
