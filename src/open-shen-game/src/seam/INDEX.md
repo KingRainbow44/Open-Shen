@@ -85,9 +85,11 @@ and info hooks, and the moderation callout.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` then the excel `kill_drop_id`, each rolled with `drop::roll` at the
   owner's level, split, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the
-  rest landed by `spawn_world_drops` around the monster.
+  rest landed by `spawn_world_drops` around the monster. The `MonsterHpDropped` subscriber,
+  official `dropChangeHp`: the same per owner, under `MONSTER_CHANGE_HP`.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
-    around where it died, and picking them adds them to the bag.
+    around where it died, picking the Mora and masks adds them to the bag, and picking the
+    particles fills the burst bars.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
