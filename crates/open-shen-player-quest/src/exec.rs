@@ -1,5 +1,10 @@
 //! Begin, finish and fail exec handlers, keyed by `QuestExecType`.
 
+mod items;
+mod player;
+mod quest;
+mod world;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -27,8 +32,87 @@ pub enum ExecError {
         raw: Box<str>,
         want: &'static str,
     },
+    #[error("param {index} is missing")]
+    MissingParam { index: usize },
     #[error("target refused: {0:?}")]
     Refused(Retcode),
+}
+
+/// A quest exec's params, read as official `strVecToNum` and `splitToList`.
+#[derive(Clone, Copy, Debug)]
+pub struct ExecParams<'a>(&'a [Box<str>]);
+
+impl<'a> ExecParams<'a> {
+    pub fn of(exec: &'a QuestExec) -> Self {
+        Self(&exec.params)
+    }
+
+    pub fn u32(&self, index: usize) -> Result<u32, ExecError> {
+        self.integer(index, "an unsigned number")
+    }
+
+    pub fn i32(&self, index: usize) -> Result<i32, ExecError> {
+        self.integer(index, "a signed number")
+    }
+
+    pub fn f32(&self, index: usize) -> Result<f32, ExecError> {
+        let raw = self.raw(index)?;
+        if raw.trim().is_empty() {
+            return Ok(0.0);
+        }
+        raw.parse().map_err(|_| self.bad(index, "a decimal number"))
+    }
+
+    /// Official `strToNum<bool>`: 0 or 1, nothing else.
+    pub fn flag(&self, index: usize) -> Result<bool, ExecError> {
+        match self.integer::<u8>(index, "0 or 1")? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(self.bad(index, "0 or 1")),
+        }
+    }
+
+    /// Official `splitToList` without `auto_trim`: a blank piece reads 0, a padded one is refused.
+    pub fn list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
+        self.split(index, separators, false)
+    }
+
+    /// Official `splitToList` with `auto_trim`, which only the group execs pass.
+    pub fn trimmed_list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
+        self.split(index, separators, true)
+    }
+
+    pub fn bad(&self, index: usize, want: &'static str) -> ExecError {
+        let raw = self.0.get(index).cloned().unwrap_or_default();
+        ExecError::BadParam { index, raw, want }
+    }
+
+    fn split(&self, index: usize, separators: &[char], trim: bool) -> Result<Vec<u32>, ExecError> {
+        self.raw(index)?
+            .split(separators)
+            .map(|piece| if trim { piece.trim() } else { piece })
+            .map(|piece| number(piece).ok_or_else(|| self.bad(index, "a list of numbers")))
+            .collect()
+    }
+
+    fn raw(&self, index: usize) -> Result<&'a str, ExecError> {
+        let raw = self.0.get(index).ok_or(ExecError::MissingParam { index })?;
+        Ok(&**raw)
+    }
+
+    fn integer<T: TryFrom<i64>>(&self, index: usize, want: &'static str) -> Result<T, ExecError> {
+        number(self.raw(index)?).ok_or_else(|| self.bad(index, want))
+    }
+}
+
+/// Official `strToNum`: blank is 0, padding or a value that does not fit is refused.
+fn number<T: TryFrom<i64>>(raw: &str) -> Option<T> {
+    let wide = if raw.trim().is_empty() {
+        0
+    } else {
+        raw.parse().ok()?
+    };
+    T::try_from(wide).ok()
 }
 
 pub struct ExecHandler {
@@ -38,7 +122,86 @@ pub struct ExecHandler {
     pub run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
 }
 
-pub(crate) static EXECS: &[ExecHandler] = &[];
+const fn official(
+    kind: QuestExecType,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+) -> ExecHandler {
+    ExecHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        run,
+    }
+}
+
+/// Sorted by kind, the enum's declaration order; a test keeps it so.
+pub(crate) static EXECS: &[ExecHandler] = &[
+    official(QuestExecType::DelPackItem, items::del_pack_item),
+    official(QuestExecType::UnlockPoint, player::unlock_point),
+    official(QuestExecType::UnlockArea, player::unlock_area),
+    official(QuestExecType::SetIsFlyable, player::set_is_flyable),
+    official(
+        QuestExecType::SetIsWeatherLocked,
+        player::set_is_weather_locked,
+    ),
+    official(
+        QuestExecType::SetIsGameTimeLocked,
+        player::set_is_game_time_locked,
+    ),
+    official(
+        QuestExecType::SetIsTransferable,
+        player::set_is_transferable,
+    ),
+    official(QuestExecType::RollbackQuest, quest::rollback_quest),
+    official(QuestExecType::NotifyGroupLua, world::notify_group_lua),
+    official(QuestExecType::SetOpenState, player::set_open_state),
+    official(QuestExecType::DelPackItemBatch, items::del_pack_item_batch),
+    official(QuestExecType::RefreshGroupSuite, world::refresh_group_suite),
+    official(QuestExecType::SetGameTime, world::set_game_time),
+    official(QuestExecType::AddQuestProgress, quest::add_quest_progress),
+    official(
+        QuestExecType::RefreshGroupSuiteRandom,
+        world::refresh_group_suite_random,
+    ),
+    official(
+        QuestExecType::DelAllSpecificPackItem,
+        items::del_all_specific_pack_item,
+    ),
+    official(
+        QuestExecType::RollbackParentQuest,
+        quest::rollback_parent_quest,
+    ),
+    official(
+        QuestExecType::UpdateParentQuestRewardIndex,
+        quest::update_parent_quest_reward_index,
+    ),
+    official(
+        QuestExecType::SetQuestGlobalVar,
+        quest::set_quest_global_var,
+    ),
+    official(
+        QuestExecType::IncQuestGlobalVar,
+        quest::inc_quest_global_var,
+    ),
+    official(
+        QuestExecType::DecQuestGlobalVar,
+        quest::dec_quest_global_var,
+    ),
+    official(QuestExecType::SetQuestVar, quest::set_quest_var),
+    official(QuestExecType::IncQuestVar, quest::inc_quest_var),
+    official(QuestExecType::DecQuestVar, quest::dec_quest_var),
+    official(QuestExecType::RandomQuestVar, quest::random_quest_var),
+    official(QuestExecType::AddSceneTag, world::add_scene_tag),
+    official(QuestExecType::DelSceneTag, world::del_scene_tag),
+    official(
+        QuestExecType::ChangeSceneLevelTag,
+        world::change_scene_level_tag,
+    ),
+    official(
+        QuestExecType::RandomClosedQuestVar,
+        quest::random_closed_quest_var,
+    ),
+];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.
 #[derive(Resource, Clone, Debug, Default)]
@@ -142,6 +305,110 @@ mod tests {
             kind,
             params: vec![param.into()],
         }
+    }
+
+    fn params(raw: &[&str]) -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(QuestExecType::SetQuestVar),
+            params: raw.iter().map(|param| (*param).into()).collect(),
+        }
+    }
+
+    #[test]
+    fn params_read_a_blank_one_as_zero_and_refuse_padding() {
+        let exec = params(&["7", "  ", "-3", "14.5", "4294967295", " 144", "1.5 "]);
+        let read = ExecParams::of(&exec);
+
+        assert_eq!(read.u32(0).unwrap(), 7);
+        assert_eq!(read.u32(1).unwrap(), 0);
+        assert_eq!(read.i32(2).unwrap(), -3);
+        assert_eq!(read.f32(3).unwrap(), 14.5);
+        assert_eq!(read.u32(4).unwrap(), u32::MAX);
+        assert_eq!(read.f32(1).unwrap(), 0.0);
+        assert!(!read.flag(1).unwrap());
+        assert!(matches!(
+            read.u32(5),
+            Err(ExecError::BadParam { index: 5, .. })
+        ));
+        assert!(matches!(
+            read.f32(6),
+            Err(ExecError::BadParam { index: 6, .. })
+        ));
+    }
+
+    #[test]
+    fn a_bad_or_missing_param_names_its_index() {
+        let exec = params(&["1", "-3", "2x", "4294967296"]);
+        let read = ExecParams::of(&exec);
+
+        assert!(matches!(
+            read.u32(1),
+            Err(ExecError::BadParam { index: 1, .. })
+        ));
+        assert!(matches!(
+            read.i32(2),
+            Err(ExecError::BadParam { index: 2, .. })
+        ));
+        assert!(matches!(
+            read.u32(3),
+            Err(ExecError::BadParam { index: 3, .. })
+        ));
+        assert!(matches!(
+            read.u32(4),
+            Err(ExecError::MissingParam { index: 4 })
+        ));
+        assert!(matches!(
+            read.list(4, &[',']),
+            Err(ExecError::MissingParam { index: 4 })
+        ));
+    }
+
+    #[test]
+    fn a_flag_takes_only_0_or_1() {
+        let exec = params(&["0", "1", "2", ""]);
+        let read = ExecParams::of(&exec);
+
+        assert!(!read.flag(0).unwrap());
+        assert!(read.flag(1).unwrap());
+        assert!(matches!(
+            read.flag(2),
+            Err(ExecError::BadParam { index: 2, .. })
+        ));
+        assert!(!read.flag(3).unwrap());
+    }
+
+    #[test]
+    fn a_list_splits_on_every_separator() {
+        let exec = params(&[
+            "133004058,2;133004059,3",
+            "100515:1,100520:2",
+            "4,,9",
+            "1,x",
+        ]);
+        let read = ExecParams::of(&exec);
+
+        assert_eq!(
+            read.list(0, &[',', ';']).unwrap(),
+            [133004058, 2, 133004059, 3]
+        );
+        assert_eq!(read.list(1, &[',', ':']).unwrap(), [100515, 1, 100520, 2]);
+        assert_eq!(read.list(2, &[',']).unwrap(), [4, 0, 9]);
+        assert!(matches!(
+            read.list(3, &[',']),
+            Err(ExecError::BadParam { index: 3, .. })
+        ));
+    }
+
+    #[test]
+    fn only_a_trimmed_list_accepts_padded_pieces() {
+        let exec = params(&[" 4 , 9 "]);
+        let read = ExecParams::of(&exec);
+
+        assert_eq!(read.trimmed_list(0, &[',']).unwrap(), [4, 9]);
+        assert!(matches!(
+            read.list(0, &[',']),
+            Err(ExecError::BadParam { index: 0, .. })
+        ));
     }
 
     #[test]

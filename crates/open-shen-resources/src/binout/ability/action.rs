@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use open_shen_types::ItemId;
+use open_shen_types::{FightProp, ItemId};
 use serde::Deserialize;
 use serde_json::Value;
 use tracing::debug;
@@ -23,46 +23,68 @@ impl std::fmt::Display for ConfigTypeName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     AddHpDebts,
+    AttackByEnergy,
     AvatarSkillStart,
     ChangeGadgetState,
     DebugLog,
     DeductStamina,
+    EquipAffixStart,
     ExecuteGadgetLua,
     GenerateElemBall,
+    GetFightProperty,
+    GetTeamTotalMaxEnergyToOverrideMap,
     HealHp,
     KillSelf,
     LoseHp,
     ReduceHpDebts,
+    ResetAbilitySpecial,
     ReviveAvatar,
     ReviveDeadAvatar,
     ReviveElemEnergy,
     ReviveStamina,
     ServerMonsterLog,
+    SetCrashDamage,
+    SetGlobalValueByTargetDistance,
+    SetGlobalValueToOverrideMap,
+    SetGlobalValueV2,
     SetOverrideMapValue,
+    SetRandomOverrideMapValue,
+    SetTeamFightPropertyToOverrideMapKey,
     Other,
 }
 
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 17] = [
+    pub const SERVER: [Self; 28] = [
         Self::AddHpDebts,
+        Self::AttackByEnergy,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
         Self::DebugLog,
         Self::DeductStamina,
+        Self::EquipAffixStart,
         Self::ExecuteGadgetLua,
         Self::GenerateElemBall,
+        Self::GetFightProperty,
+        Self::GetTeamTotalMaxEnergyToOverrideMap,
         Self::HealHp,
         Self::KillSelf,
         Self::LoseHp,
         Self::ReduceHpDebts,
+        Self::ResetAbilitySpecial,
         Self::ReviveAvatar,
         Self::ReviveDeadAvatar,
         Self::ReviveElemEnergy,
         Self::ReviveStamina,
         Self::ServerMonsterLog,
+        Self::SetCrashDamage,
+        Self::SetGlobalValueByTargetDistance,
+        Self::SetGlobalValueToOverrideMap,
+        Self::SetGlobalValueV2,
         Self::SetOverrideMapValue,
+        Self::SetRandomOverrideMapValue,
+        Self::SetTeamFightPropertyToOverrideMapKey,
     ];
 
     pub fn from_type(name: &str) -> Self {
@@ -75,22 +97,33 @@ impl ActionKind {
     pub const fn type_name(self) -> &'static str {
         match self {
             Self::AddHpDebts => "AddHPDebts",
+            Self::AttackByEnergy => "AttackByEnergy",
             Self::AvatarSkillStart => "AvatarSkillStart",
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
+            Self::EquipAffixStart => "EquipAffixStart",
             Self::ExecuteGadgetLua => "ExecuteGadgetLua",
             Self::GenerateElemBall => "GenerateElemBall",
+            Self::GetFightProperty => "GetFightProperty",
+            Self::GetTeamTotalMaxEnergyToOverrideMap => "GetTeamTotalMaxEnergyToOverridemap",
             Self::HealHp => "HealHP",
             Self::KillSelf => "KillSelf",
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
+            Self::ResetAbilitySpecial => "ResetAbilitySpecial",
             Self::ReviveAvatar => "ReviveAvatar",
             Self::ReviveDeadAvatar => "ReviveDeadAvatar",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
             Self::ReviveStamina => "ReviveStamina",
             Self::ServerMonsterLog => "ServerMonsterLog",
+            Self::SetCrashDamage => "SetCrashDamage",
+            Self::SetGlobalValueByTargetDistance => "SetGlobalValueByTargetDistance",
+            Self::SetGlobalValueToOverrideMap => "SetGlobalValueToOverrideMap",
+            Self::SetGlobalValueV2 => "SetGlobalValueV2",
             Self::SetOverrideMapValue => "SetOverrideMapValue",
+            Self::SetRandomOverrideMapValue => "SetRandomOverrideMapValue",
+            Self::SetTeamFightPropertyToOverrideMapKey => "SetTeamFightPropertyToOverrideMapKey",
             Self::Other => "Other",
         }
     }
@@ -121,6 +154,17 @@ pub enum ActionParams {
     HpDebts(HpDebtsParams),
     ElemBall(ElemBallParams),
     KillSelf(KillSelfParams),
+    GlobalValueToOverrideMap(Box<GlobalValueToOverrideMapParams>),
+    RandomOverrideMapValue(Box<RandomOverrideMapValueParams>),
+    TargetDistance(TargetDistanceParams),
+    TeamMaxEnergy(TeamMaxEnergyParams),
+    TeamFightProperty(Box<TeamFightPropertyParams>),
+    ResetAbilitySpecial(ResetAbilitySpecialParams),
+    CrashDamage(CrashDamageParams),
+    FightProperty(FightPropertyParams),
+    GlobalValueV2(GlobalValueV2Params),
+    AttackByEnergy(Box<AttackByEnergyParams>),
+    AffixStart(AffixStartParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -296,6 +340,143 @@ impl KillSelfType {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GlobalValueToOverrideMapParams {
+    pub global_value_key: String,
+    pub override_map_key: String,
+    /// Reads the global value of the target's top owner instead of the target.
+    pub is_from_owner: bool,
+    pub ability_formula: AbilityFormula,
+}
+
+/// Official `AbilityFormula`, applied to a value before it is written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum AbilityFormula {
+    #[default]
+    None,
+    DummyThrowSpeed,
+}
+
+/// 7.2's `roundType` is not here: official `setRandomOverrideMapValueHandler` never reads it.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RandomOverrideMapValueParams {
+    pub override_map_key: String,
+    pub value_range_min: f32,
+    pub value_range_max: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TargetDistanceParams {
+    pub key: String,
+    #[serde(rename = "isXZ")]
+    pub is_xz: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TeamMaxEnergyParams {
+    pub override_map_key: String,
+    pub team_type: TeamType,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum TeamType {
+    /// The player's own avatars in the scene team.
+    #[default]
+    CurTeam,
+    /// Every avatar in the scene team, co-op guests included.
+    BigTeam,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TeamFightPropertyParams {
+    pub override_map_key: String,
+    pub fight_property: FightProp,
+    #[serde(rename = "type")]
+    pub pick: TeamPropPick,
+    pub use_limit_range: bool,
+    pub min_value: DynamicFloat,
+    pub max_value: DynamicFloat,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum TeamPropPick {
+    #[default]
+    Max,
+    Min,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ResetAbilitySpecialParams {
+    pub key_name: String,
+    pub value_name: String,
+}
+
+/// `SetCrashDamage`: `key` takes the damage, `key_0` to `key_2` the hit position.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct CrashDamageParams {
+    pub key: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FightPropertyParams {
+    pub fight_prop: FightProp,
+    pub global_value_key: String,
+    #[serde(rename = "fightPropSourceTarget")]
+    pub source: FightPropSource,
+}
+
+/// Whose prop `GetFightProperty` reads, official `Self` when absent; written under the target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum FightPropSource {
+    #[default]
+    #[serde(rename = "Self")]
+    Self_,
+    Target,
+    Caster,
+    CasterOriginOwner,
+    /// `OriginOwner`, `SelfAttackTarget`, `CurLocalAvatar`, `AllPlayerAvatars` in 7.2.
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GlobalValueV2Params {
+    pub key: String,
+    pub value: DynamicFloat,
+    pub use_limit_range: bool,
+    pub min_value: DynamicFloat,
+    pub max_value: DynamicFloat,
+    pub random_in_range: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AttackByEnergyParams {
+    pub energy: DynamicFloat,
+    pub over_damage_ratio: f32,
+    #[serde(rename = "overDamageMaxHPRatio")]
+    pub over_damage_max_hp_ratio: f32,
+}
+
+/// 3.4 spells the cooldown `CD`, 7.2 `cd`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AffixStartParams {
+    #[serde(rename = "equipAffixDataID")]
+    pub equip_affix_data_id: u32,
+    #[serde(alias = "CD")]
+    pub cd: DynamicFloat,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -324,6 +505,27 @@ impl ActionParams {
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
             ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
             ActionKind::KillSelf => typed(object).map(Self::KillSelf),
+            ActionKind::SetGlobalValueToOverrideMap => {
+                typed(object).map(|params| Self::GlobalValueToOverrideMap(Box::new(params)))
+            }
+            ActionKind::SetRandomOverrideMapValue => {
+                typed(object).map(|params| Self::RandomOverrideMapValue(Box::new(params)))
+            }
+            ActionKind::SetGlobalValueByTargetDistance => typed(object).map(Self::TargetDistance),
+            ActionKind::GetTeamTotalMaxEnergyToOverrideMap => {
+                typed(object).map(Self::TeamMaxEnergy)
+            }
+            ActionKind::SetTeamFightPropertyToOverrideMapKey => {
+                typed(object).map(|params| Self::TeamFightProperty(Box::new(params)))
+            }
+            ActionKind::ResetAbilitySpecial => typed(object).map(Self::ResetAbilitySpecial),
+            ActionKind::SetCrashDamage => typed(object).map(Self::CrashDamage),
+            ActionKind::GetFightProperty => typed(object).map(Self::FightProperty),
+            ActionKind::SetGlobalValueV2 => typed(object).map(Self::GlobalValueV2),
+            ActionKind::AttackByEnergy => {
+                typed(object).map(|params| Self::AttackByEnergy(Box::new(params)))
+            }
+            ActionKind::EquipAffixStart => typed(object).map(Self::AffixStart),
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
@@ -563,6 +765,161 @@ mod tests {
             &object(r#"{ "costStaminaDelta": [1, {}] }"#),
         );
         assert_eq!(mixin, MixinParams::Invalid);
+    }
+
+    #[test]
+    fn the_value_actions_read_their_keys_and_ranges() {
+        let parse = |name: &str, json: &str| {
+            ActionParams::parse(ActionKind::from_type(name), &object(json))
+        };
+
+        let to_override = parse(
+            "SetGlobalValueToOverrideMap",
+            r#"{ "abilityName": "", "globalValueKey": "_Throw", "overrideMapKey": "Speed",
+                 "isFromOwner": true, "abilityFormula": "DummyThrowSpeed" }"#,
+        );
+        let expected = GlobalValueToOverrideMapParams {
+            global_value_key: "_Throw".to_owned(),
+            override_map_key: "Speed".to_owned(),
+            is_from_owner: true,
+            ability_formula: AbilityFormula::DummyThrowSpeed,
+        };
+        assert_eq!(
+            to_override,
+            ActionParams::GlobalValueToOverrideMap(Box::new(expected))
+        );
+        let random = parse(
+            "SetRandomOverrideMapValue",
+            r#"{ "overrideMapKey": "Element", "roundType": "Ceil", "valueRangeMax": 5.0,
+                 "valueRangeMin": 0.9 }"#,
+        );
+        let expected = RandomOverrideMapValueParams {
+            override_map_key: "Element".to_owned(),
+            value_range_min: 0.9,
+            value_range_max: 5.0,
+        };
+        assert_eq!(
+            random,
+            ActionParams::RandomOverrideMapValue(Box::new(expected))
+        );
+        let distance = parse(
+            "SetGlobalValueByTargetDistance",
+            r#"{ "PHKMBDIIDLF": "", "key": "_Rush", "isXZ": true }"#,
+        );
+        let expected = TargetDistanceParams {
+            key: "_Rush".to_owned(),
+            is_xz: true,
+        };
+        assert_eq!(distance, ActionParams::TargetDistance(expected));
+        let energy = parse(
+            "GetTeamTotalMaxEnergyToOverridemap",
+            r#"{ "overrideMapKey": "TeamEnergy", "teamType": "BigTeam" }"#,
+        );
+        let expected = TeamMaxEnergyParams {
+            override_map_key: "TeamEnergy".to_owned(),
+            team_type: TeamType::BigTeam,
+        };
+        assert_eq!(energy, ActionParams::TeamMaxEnergy(expected));
+        let team = parse(
+            "SetTeamFightPropertyToOverrideMapKey",
+            r#"{ "fightProperty": "FIGHT_PROP_NONEXTRA_ELEMENT_MASTERY",
+                 "overrideMapKey": "Team_Max_Mastery" }"#,
+        );
+        let ActionParams::TeamFightProperty(team) = team else {
+            panic!("{team:?}");
+        };
+        assert_eq!(team.fight_property, FightProp::NonextraElementMastery);
+        assert_eq!(team.pick, TeamPropPick::Max);
+        assert!(!team.use_limit_range);
+        let reset = parse(
+            "ResetAbilitySpecial",
+            r#"{ "keyName": "Out", "valueName": "Base" }"#,
+        );
+        let expected = ResetAbilitySpecialParams {
+            key_name: "Out".to_owned(),
+            value_name: "Base".to_owned(),
+        };
+        assert_eq!(reset, ActionParams::ResetAbilitySpecial(expected));
+        let crash = parse("SetCrashDamage", r#"{ "key": "CrashDamageParam" }"#);
+        let expected = CrashDamageParams {
+            key: "CrashDamageParam".to_owned(),
+        };
+        assert_eq!(crash, ActionParams::CrashDamage(expected));
+        let fight = parse(
+            "GetFightProperty",
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "globalValueKey": "_MaxHp",
+                 "fightPropSourceTarget": "Caster" }"#,
+        );
+        let expected = FightPropertyParams {
+            fight_prop: FightProp::MaxHp,
+            global_value_key: "_MaxHp".to_owned(),
+            source: FightPropSource::Caster,
+        };
+        assert_eq!(fight, ActionParams::FightProperty(expected));
+        let other = parse(
+            "GetFightProperty",
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "fightPropSourceTarget": "SelfAttackTarget" }"#,
+        );
+        let ActionParams::FightProperty(other) = other else {
+            panic!("{other:?}");
+        };
+        assert_eq!(other.source, FightPropSource::Other);
+        for json in [
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP" }"#,
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "fightPropSourceTarget": "Self" }"#,
+        ] {
+            let ActionParams::FightProperty(own) = parse("GetFightProperty", json) else {
+                panic!("{json}");
+            };
+            assert_eq!(own.source, FightPropSource::Self_);
+        }
+        let set = parse(
+            "SetGlobalValueV2",
+            r#"{ "key": "_Phase", "value": [1.0, "Step", "ADD"], "maxValue": 3.4,
+                 "minValue": -0.4, "useLimitRange": true, "randomInRange": true }"#,
+        );
+        let ActionParams::GlobalValueV2(set) = set else {
+            panic!("{set:?}");
+        };
+        assert_eq!(set.key, "_Phase");
+        assert!(matches!(set.value, DynamicFloat::Expr(_)));
+        assert!(set.use_limit_range && set.random_in_range);
+        assert_eq!(set.min_value, DynamicFloat::Const(-0.4));
+        assert_eq!(set.max_value, DynamicFloat::Const(3.4));
+    }
+
+    #[test]
+    fn attack_by_energy_reads_its_energy_and_over_damage_ratios() {
+        let params = ActionParams::parse(
+            ActionKind::AttackByEnergy,
+            &object(
+                r#"{ "$type": "AttackByEnergy", "energy": 30.0, "overDamageMaxHPRatio": 0.17,
+                     "overDamageRatio": 20.0, "target": "Target" }"#,
+            ),
+        );
+        let expected = AttackByEnergyParams {
+            energy: DynamicFloat::Const(30.0),
+            over_damage_ratio: 20.0,
+            over_damage_max_hp_ratio: 0.17,
+        };
+        assert_eq!(params, ActionParams::AttackByEnergy(Box::new(expected)));
+    }
+
+    #[test]
+    fn equip_affix_start_reads_its_affix_and_cd() {
+        let parse = |json| ActionParams::parse(ActionKind::EquipAffixStart, &object(json));
+        let expected = |cd| {
+            ActionParams::AffixStart(AffixStartParams {
+                equip_affix_data_id: 115401,
+                cd,
+            })
+        };
+
+        let keyed = parse(r#"{ "cd": "CDTime", "equipAffixDataID": 115401 }"#);
+        let official = parse(r#"{ "CD": 10.0, "equipAffixDataID": 115401 }"#);
+
+        assert_eq!(keyed, expected(DynamicFloat::Key(key_hash("CDTime"))));
+        assert_eq!(official, expected(DynamicFloat::Const(10.0)));
     }
 
     #[test]

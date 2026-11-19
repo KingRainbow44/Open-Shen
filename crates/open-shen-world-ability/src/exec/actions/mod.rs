@@ -1,5 +1,6 @@
 //! Stage 1 actions the server runs itself.
 
+mod affix;
 mod debt;
 mod hp;
 mod log;
@@ -16,22 +17,51 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 13] = [
+    let own: [(ActionKind, ActionFn); 24] = [
         (ActionKind::AddHpDebts, debt::add_hp_debts),
+        (ActionKind::AttackByEnergy, hp::attack_by_energy),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
+        (ActionKind::EquipAffixStart, affix::equip_affix_start),
+        (ActionKind::GetFightProperty, values::get_fight_property),
+        (
+            ActionKind::GetTeamTotalMaxEnergyToOverrideMap,
+            values::get_team_total_max_energy,
+        ),
         (ActionKind::HealHp, hp::heal_hp),
         (ActionKind::LoseHp, hp::lose_hp),
         (ActionKind::ReduceHpDebts, debt::reduce_hp_debts),
+        (
+            ActionKind::ResetAbilitySpecial,
+            values::reset_ability_special,
+        ),
         (ActionKind::ReviveAvatar, revive::revive_avatar),
         (ActionKind::ReviveDeadAvatar, revive::revive_dead_avatar),
         (ActionKind::ReviveElemEnergy, skill::revive_elem_energy),
         (ActionKind::ReviveStamina, stamina::revive_stamina),
         (ActionKind::ServerMonsterLog, log::log),
+        (ActionKind::SetCrashDamage, values::set_crash_damage),
+        (
+            ActionKind::SetGlobalValueByTargetDistance,
+            values::set_global_value_by_target_distance,
+        ),
+        (
+            ActionKind::SetGlobalValueToOverrideMap,
+            values::set_global_value_to_override_map,
+        ),
+        (ActionKind::SetGlobalValueV2, values::set_global_value_v2),
         (
             ActionKind::SetOverrideMapValue,
             values::set_override_map_value,
+        ),
+        (
+            ActionKind::SetRandomOverrideMapValue,
+            values::set_random_override_map_value,
+        ),
+        (
+            ActionKind::SetTeamFightPropertyToOverrideMapKey,
+            values::set_team_fight_property,
         ),
     ];
     for (kind, f) in own {
