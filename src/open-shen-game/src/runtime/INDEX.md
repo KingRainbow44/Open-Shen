@@ -16,9 +16,11 @@ packets to it, dispatch, settle and the flush back to the gates.
   `finished`), `WorldDirectory` (`get_or_start`), `RuntimeEnv`, `WorldError`, `InboundError`.
 - `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
   pushed behind everything the request caused.
-- `flush.rs`: `resolve` (recipient to attached uids), `group` (one `GateBatch` per tunnel, entries
-  in outbox order, one encode per entry, frames past the tunnel cap dropped and their receivers
-  returned for a kick), `send` (frame or fan-out per entry).
+- `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
+  (one `GateBatch` per tunnel, entries in outbox order, one encode per entry, frames past the
+  tunnel cap dropped and their receivers returned for a kick), `send` (frame or fan-out per entry).
+  - [ ] **In-game:** two players in co-op in one scene, a group script calls `ShowReminder`; the
+    reminder shows on both clients.
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),
@@ -26,10 +28,14 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
-- `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, their descriptions and `throttle`.
-- `task.rs`: `WorldTask`: the select loop, running and sleeping, idle unload, tick and timer
-  wakes, the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world
-  leaves every present player through `leave_stopping_world`, a dead one reports them to node.
+- `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
+  `AoiStats`), their descriptions and `throttle`.
+  - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's
+    `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
+- `task.rs`: `WorldTask`: the world seed, the select loop, running and sleeping, idle unload, tick
+  and timer wakes, the AOI counter growth after each wake, the panic guard and schedule rebuild,
+  deferred calls, `supervise`; a stopping world leaves every present player through
+  `leave_stopping_world`, a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading

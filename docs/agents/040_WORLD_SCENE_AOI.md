@@ -786,3 +786,7 @@ spawn command to have entities to see):
   `Server/VisionLevel.json` fails the pack load and only a missing file falls back to the seed. The
   Tasks item that asked for a seed on a malformed file is dropped, since the pack load already
   refuses it. Open question 1 asks whether rows that parse but are bad should refuse the start too.
+- [11-18-2026] (19:34:41) From 030: `AoiStats` is exported on `/metrics`. After each wake the
+  world task adds each field's growth since its last-seen copy to `aoi_recomputes_total`,
+  `aoi_relocations_total`, `aoi_appears_total`, `aoi_disappears_total` and
+  `aoi_slow_ticks_total`, with no world or uid label. Nothing further is needed in this plan.

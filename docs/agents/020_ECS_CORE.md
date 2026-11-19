@@ -869,3 +869,6 @@ None.
   `Outbox::truncate` exist in `open-shen-ecs` with their tests
   (`login_burst_runs_hooks_by_ascending_rank_ties_in_registration_order`,
   `truncate_drops_only_entries_pushed_after_the_mark`); 031's login uses them.
+- [11-18-2026] (19:34:41) From 030: the runtime seeds each world from
+  `RandomState::new().hash_one(world key)` and logs the key and seed at `debug!`, as the design
+  says; it used `rand::random()` until now.
