@@ -800,7 +800,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [ ] `serve.rs`: in-process broker tests with paused time,
   `an_announcement_reaches_every_online_player_once` and, after `quest-report`,
   `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
-- [ ] `chat.rs`: split, profile, target memory, language and permission tests, then the
+- [x] `chat.rs`: split, profile, target memory, language and permission tests, then the
   `ContactMessage` executor and the per-player worker (after 066's M2 contact slice). It reaches
   the console through `RuntimeEnv.console` and runs on `RuntimeEnv.audits`, drained at shutdown.
 - [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
@@ -910,3 +910,14 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   the background later (Ctrl-Z, `bg`) ends its reader on EIO rather than stopping; a `Spawn` that
   fails partway despawns the earlier spawns (a monster's weapons too), keeping the transaction
   rule.
+- [11-19-2026] (01:14:31) Chat frontend, with the human decision (2026-11-19) to build 066's
+  contact slice in M2: `console/chat.rs` (feature `feature-social`) as designed above; the
+  `ContactMessage` executor registered by `game-seam` when `feature-social` is; `WorldPreset`
+  inserts `ContactProfile` and `ChatFrontend` from `[game.console]`. Agent picks: one worker per
+  player on `RuntimeEnv.audits`, so answers keep line order and `target` is seen by the next line
+  (replacing `TargetMemory` as a world resource and same-settle answers); `busy: wait for the
+  last answer` past 4 waiting lines; a line from a player who left before it ran is dropped.
+  Not built: `CONSOLE_UID`, which nothing reads (066's `SERVER_CONTACT_UID` is the one name);
+  the chat answers are in English whatever the client language, which only picks the name
+  index. A player moving to another world task starts a new worker there and forgets `target`.
+  In-game checks recorded unticked in `console/INDEX.md` and 066's index.

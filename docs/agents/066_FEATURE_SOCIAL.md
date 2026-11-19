@@ -425,7 +425,9 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 
 - [ ] Report to the lead: `brief` and the brief publish on `ShowcaseChanged` and `ProfileChanged`
   for 032; the glue's `SocialCall` executor and error table for 036.
-- [ ] `contact.rs` with its tests first, so 034 can build on it early.
+- [x] `contact.rs` with its tests first, so 034 can build on it early.
+- [x] M2 contact slice: the crate, `friends.rs` and `chat.rs` for the contact only, the 7.2
+  `GetPlayerFriendListReq` cmd id and pull response fields, `INDEX.md` with its in-game items.
 - [ ] `showcase.rs`: validation tests with `todo!()` bodies, then handlers and `brief`.
 - [ ] `save.proto`, `save.rs`, golden tests.
 - [ ] `cache.rs`, `call.rs`, `retcode.rs`; friend handler tests, then `friends.rs`.
@@ -439,3 +441,13 @@ None.
 ## Progress
 
 - [11-19-2026] (00:52:00) M2 contact slice designed (above), with 034's chat frontend.
+- [11-19-2026] (01:14:31) M2 contact slice built as designed: `crates/open-shen-feature-social`
+  (`PLUGIN`, `contact.rs`, `friends.rs`, `chat.rs`), `Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`
+  and `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED` in 003's table, and in the protocol repository
+  `GetPlayerFriendListReq` on 20856 (read from the 7.2 client's cmd id getter) and the
+  `chat_info` lists of `PullPrivateChatRsp` (15) and `PullRecentChatRsp` (5), which the dump
+  names `chat_infos`. The plugin is in `stock_plugins` behind the game's `feature-social` Cargo
+  feature, which the facade's `full` turns on through `all-logic`. Not built: the 7.2 requests the
+  friends page may also send (ask list, blacklist, social detail for the contact), so the page's
+  other tabs and the contact's profile card are an in-game check away from needing them. All
+  in-game checks are unticked.
