@@ -23,9 +23,10 @@ use open_shen_world_group::spawn::{
     MemberBuilders, RemoveMode, SpawnError as GroupSpawnError, SpawnSource, SpawnSpec,
 };
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
+use tracing::debug;
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
-pub use error::{GadgetError, SpawnError};
+pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, spawn_monster};
@@ -66,8 +67,12 @@ fn init(world: &mut World, _: &WorldInit) {
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
-    let rules = env_animal::EnvAnimalRules::from_const_values(&data.item().const_values);
-    world.insert_resource(rules);
+    match env_animal::EnvAnimalRules::from_const_values(&data.item().const_values) {
+        Ok(rules) => {
+            world.insert_resource(rules);
+        }
+        Err(error) => debug!("{error}; a test world, since the game refuses such a pack at load"),
+    }
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<gather::GatherConfig>();
     gather::schedule_respawns(world);
