@@ -1118,6 +1118,8 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `IsPlayerTransmittable` | `(uid)` | the player is in the frame's scene and world-scene `is_entering` is false | true, false |
 | `GetSceneTimeSeconds` | `()` | the scene's `PausableClock` / 1000, as `u32` (0 without one) | seconds |
 | `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
+| `SetWeatherAreaState` | `(height_area_id, open)` | world-scene `open_weather_area` (any non-zero `open`) or `close_weather_area` on the frame's scene | 0, -1 when already in that state or no weather row |
+| `EnterWeatherArea` | `(height_area_id)` | world-scene `enter_weather_area` for the context player on the frame's scene | 0, -1 when the height area is not open or the context player is offline |
 
 - Camera looks read the table as official: `look_configid` first, then `look_pos`; both
   failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
@@ -1712,3 +1714,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `the_skill_lock_skips_a_player_standing_in_another_scene` pin the scene filter. The setters
   read `set_server_global_value`'s refusal instead of a prefix check. The box count in-game
   check now looks for the skiff effect.
+- [11-19-2026] (11:56:31) On `feat/world-scene-weather-areas`: `SetWeatherAreaState` bound in
+  `fns/scene.rs`, official 3.4 (`findWeatherArea`, then `addWeatherArea` or
+  `removeWeatherArea` on the context scene), with world-scene's scene weather areas and position
+  weather (039, pick: official, banked); test
+  `set_weather_area_state_fails_when_the_area_is_already_in_that_state`, seen failing first.
+- [11-19-2026] (12:35:12) On `feat/world-scene-weather-areas`: `EnterWeatherArea` bound in
+  `fns/scene.rs` over 039's `enter_weather_area` (official `findWeatherArea` on the frame's scene,
+  then `updateCurrentWeatherArea` for the context player): 0, or -1 when the height area is not
+  open or the player is offline; test
+  `enter_weather_area_needs_the_area_open_and_the_context_player_online`, seen failing first.

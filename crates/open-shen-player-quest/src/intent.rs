@@ -81,6 +81,22 @@ pub struct ChangeLevelTag {
 
 impl Intent for ChangeLevelTag {}
 
+/// Official `Scene::addWeatherArea` or `removeWeatherArea`; the area is a weather row's `areaID`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetWeatherArea {
+    pub uid: Uid,
+    pub area_id: u32,
+    pub state: AreaState,
+}
+
+impl Intent for SetWeatherArea {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AreaState {
+    Open,
+    Closed,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LockWeather {
     pub uid: Uid,

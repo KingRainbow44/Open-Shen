@@ -5,14 +5,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{SceneId, Vec3};
 
-use crate::ids::{LevelTagId, SceneTagId};
+use crate::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::proto::{
     LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin, SceneTagOpBin,
+    SceneWeatherAreasBin,
 };
 use crate::tags::{SceneTagOp, TagOp};
 use crate::time::TimeLock;
-use crate::weather::WeatherLock;
+use crate::weather::{WeatherAreas, WeatherLock};
 use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
 
 pub const PRESENCE: PersistEntry = PersistEntry {
@@ -121,9 +122,14 @@ fn load_owned_world(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             last_valid_pos: vec3(location.last_valid_pos),
             last_valid_rot: vec3(location.last_valid_rot),
         });
+        let weather_areas = scene.weather_areas.map(|areas| WeatherAreas {
+            open: areas.open_areas.into_iter().map(WeatherAreaId).collect(),
+            closed: areas.closed_weather_areas.into_iter().collect(),
+        });
         let owned_scene = OwnedScene {
             owner_location,
             tag_ops,
+            weather_areas,
         };
         scenes.insert(SceneId(scene.scene_id), owned_scene);
     }
@@ -166,10 +172,19 @@ fn scene_bin((scene_id, scene): (&SceneId, &OwnedScene)) -> OwnedSceneBin {
             ..SceneTagOpBin::default()
         })
         .collect();
+    let weather_areas = scene
+        .weather_areas
+        .as_ref()
+        .map(|areas| SceneWeatherAreasBin {
+            open_areas: areas.open.iter().map(|area| area.0).collect(),
+            closed_weather_areas: areas.closed.iter().copied().collect(),
+            ..SceneWeatherAreasBin::default()
+        });
     OwnedSceneBin {
         scene_id: scene_id.0,
         owner_location,
         tag_ops,
+        weather_areas,
         ..OwnedSceneBin::default()
     }
 }
@@ -219,6 +234,7 @@ mod tests {
                     tag: SceneTagId(8),
                     op: TagOp::Remove,
                 }],
+                weather_areas: None,
             },
         );
         owned.scenes.insert(
@@ -229,6 +245,10 @@ mod tests {
                     tag: SceneTagId(1),
                     op: TagOp::Add,
                 }],
+                weather_areas: Some(WeatherAreas {
+                    open: [WeatherAreaId(9), WeatherAreaId(2)].into(),
+                    closed: [30, 10].into(),
+                }),
             },
         );
         owned

@@ -1,9 +1,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_types::{SceneId, Uid};
+use open_shen_world_scene::ids::WeatherAreaId;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
+use open_shen_world_scene::weather::{self, close_weather_area, open_weather_area};
 use tracing::trace;
 
 use crate::bind::bind;
@@ -21,7 +24,58 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGmtOffset", get_gmt_offset)?;
     bind(lua, lib, "GetSceneTimeSeconds", get_scene_time_seconds)?;
     bind(lua, lib, "GetTimeOffsetSec", get_time_offset_sec)?;
+    bind(lua, lib, "SetWeatherAreaState", set_weather_area_state)?;
+    bind(lua, lib, "EnterWeatherArea", enter_weather_area)?;
     bind(lua, lib, "SwitchSceneEnvAnimal", switch_scene_env_animal)
+}
+
+/// Official -1 when the area is already in that state or has no weather row.
+fn set_weather_area_state(
+    cx: &mut ScriptCx,
+    (height_area_id, open): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let scene = frame_scene_id(cx)?;
+    let area = WeatherAreaId(height_area_id);
+    let changed = match open {
+        0 => close_weather_area(cx.world, scene, area),
+        _ => open_weather_area(cx.world, scene, area),
+    };
+    changed.map_err(|error| ScriptError::BadArgument {
+        name: "height_area_id",
+        message: error.to_string(),
+    })?;
+
+    Ok(0)
+}
+
+/// Official -1 when the area is not open in the frame's scene or the context player is offline.
+fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, ScriptError> {
+    let scene = frame_scene_id(cx)?;
+    let uid = cx.frame.uid.unwrap_or(Uid(0));
+    let player = cx
+        .world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(ScriptError::NoPlayer(uid))?;
+    let area = WeatherAreaId(height_area_id);
+    weather::enter_weather_area(cx.world, scene, player, area).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "height_area_id",
+            message: error.to_string(),
+        }
+    })?;
+
+    Ok(0)
+}
+
+fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
+    cx.world
+        .get::<SceneRoot>(cx.frame.scene)
+        .map(|root| root.id)
+        .ok_or(ScriptError::BadArgument {
+            name: "context",
+            message: "no scene".to_owned(),
+        })
 }
 
 /// Official -1 off the big world or past type 2; no env animal spawner exists to switch yet.
@@ -162,11 +216,15 @@ fn get_server_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
+    use open_shen_lua::ScriptEvent;
     use open_shen_player_core::basic::daily::DailyRules;
     use open_shen_types::UnixMillis;
+    use open_shen_world_group::consts::EventType;
+    use open_shen_world_scene::ids::WeatherAreaId;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::SceneRoot;
     use open_shen_world_scene::time::force_set_game_time;
+    use open_shen_world_scene::weather::PlayerWeather;
 
     use crate::testing::{Harness, OWNER, group_script};
 
@@ -186,6 +244,51 @@ mod tests {
         setup(&mut harness.world);
         harness.notify(group);
         harness.log()
+    }
+
+    #[test]
+    fn set_weather_area_state_fails_when_the_area_is_already_in_that_state() {
+        let state =
+            |open| format!("Record(context, ScriptLib.SetWeatherAreaState(context, 1, {open}))");
+        let unknown = "Record(context, ScriptLib.SetWeatherAreaState(context, 99, 1))";
+        let calls = [
+            state(0),
+            state(1),
+            state(1),
+            state(0),
+            state(0),
+            unknown.to_owned(),
+        ];
+
+        let log = run(0, |_| {}, &calls.join("\n"));
+
+        assert_eq!(log, ["7 -1", "7 0", "7 -1", "7 0", "7 -1", "7 -1"]);
+    }
+
+    #[test]
+    fn enter_weather_area_needs_the_area_open_and_the_context_player_online() {
+        let enter = "Record(context, ScriptLib.EnterWeatherArea(context, 1))";
+        let open = "Record(context, ScriptLib.SetWeatherAreaState(context, 1, 1))";
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!("function action_call(context, evt)\n{enter}\n{open}\n{enter}\nend"),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let from_owner = ScriptEvent {
+            uid: Some(OWNER),
+            ..ScriptEvent::default()
+        };
+
+        harness.raise(group, EventType::LuaNotify, from_owner);
+        let weather = harness.world.get::<PlayerWeather>(player).unwrap();
+        assert_eq!(weather.area, WeatherAreaId(1));
+        harness.notify(group);
+
+        let log = harness.log();
+        assert_eq!(log, ["7 -1", "7 0", "7 0", "7 -1", "7 -1", "7 -1"]);
     }
 
     fn at(world: &mut World, unix_ms: u64) {

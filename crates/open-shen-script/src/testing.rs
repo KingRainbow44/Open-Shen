@@ -9,7 +9,7 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimit
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
     DungeonChallengeRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponTables,
+    SceneTables, Table as ResourceTable, WeaponTables, WeatherRow,
 };
 use open_shen_types::{
     EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
@@ -232,8 +232,16 @@ fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+    let rain = WeatherRow {
+        area_id: 1,
+        weather_area_id: 101,
+        scene_id: BIG_WORLD,
+        default_climate: "CLIMATE_RAIN".to_owned(),
+        ..WeatherRow::default()
+    };
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
         ..SceneTables::default()
     });
     let mora = MaterialRow {

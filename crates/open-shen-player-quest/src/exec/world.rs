@@ -1,4 +1,4 @@
-//! Execs on the world: group suites and Lua events, scene and level tags, game time.
+//! Execs on the world: group suites and Lua events, scene and level tags, weather, game time.
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
@@ -6,8 +6,8 @@ use open_shen_types::{GroupId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
-    ChangeLevelTag, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, SetGameTime, SetSceneTag,
-    TagOp,
+    AreaState, ChangeLevelTag, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, SetGameTime,
+    SetSceneTag, SetWeatherArea, TagOp,
 };
 use crate::state::{QuestBook, QuestState};
 
@@ -114,6 +114,30 @@ pub(super) fn change_scene_level_tag(cx: &mut ExecCx, exec: &QuestExec) -> Resul
     Ok(())
 }
 
+/// A weather row's `areaID`, then its state: any non-zero opens it, as official.
+pub(super) fn set_weather_gadget(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let area_id = params.u32(0)?;
+    let state = params.u32(1)?;
+
+    weather_area(cx, area_id, state);
+
+    Ok(())
+}
+
+/// `a;b` areas paired with `1;0` states, untrimmed; the shorter list ends it.
+pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let areas = params.list(0, &[';'])?;
+    let states = params.list(1, &[';'])?;
+
+    for (area_id, state) in areas.into_iter().zip(states) {
+        weather_area(cx, area_id, state);
+    }
+
+    Ok(())
+}
+
 /// `params[0]` is an hour of day, fractions allowed.
 pub(super) fn set_game_time(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let hour = ExecParams::of(exec).f32(0)?;
@@ -144,6 +168,21 @@ fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecErr
         },
     );
     Ok(())
+}
+
+fn weather_area(cx: &mut ExecCx, area_id: u32, state: u32) {
+    let state = match state {
+        0 => AreaState::Closed,
+        _ => AreaState::Open,
+    };
+    request(
+        cx.world,
+        SetWeatherArea {
+            uid: cx.uid,
+            area_id,
+            state,
+        },
+    );
 }
 
 #[cfg(test)]
@@ -271,6 +310,66 @@ mod tests {
             event: QuestLuaEvent::Started,
         };
         assert_eq!(harness.intents(), [format!("{started:?}")]);
+    }
+
+    fn weather(area_id: u32, state: AreaState) -> String {
+        let weather = SetWeatherArea {
+            uid: UID,
+            area_id,
+            state,
+        };
+        format!("{weather:?}")
+    }
+
+    #[test]
+    fn set_weather_gadget_opens_on_any_non_zero_state() {
+        let mut harness = Harness::new();
+
+        for state in ["2", "0"] {
+            run_exec(
+                &mut harness,
+                QUEST,
+                MAIN,
+                set_weather_gadget,
+                &["3137", state],
+            )
+            .unwrap();
+        }
+        let lone = run_exec(&mut harness, QUEST, MAIN, set_weather_gadget, &["3137"]);
+
+        assert_eq!(
+            harness.intents(),
+            [
+                weather(3137, AreaState::Open),
+                weather(3137, AreaState::Closed)
+            ]
+        );
+        assert!(matches!(lone, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn modify_weather_area_pairs_areas_with_their_states() {
+        let mut harness = Harness::new();
+        let modify = modify_weather_area;
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            modify,
+            &["3507;3508;3509", "1;0"],
+        )
+        .unwrap();
+        let padded = run_exec(&mut harness, QUEST, MAIN, modify, &["3507; 3508", "1;1"]);
+
+        assert_eq!(
+            harness.intents(),
+            [
+                weather(3507, AreaState::Open),
+                weather(3508, AreaState::Closed)
+            ]
+        );
+        assert!(matches!(padded, Err(ExecError::BadParam { index: 0, .. })));
     }
 
     #[test]

@@ -1435,3 +1435,7 @@ the invoke's own entity, not the head target; `Target` still reads the target. T
 `get_fight_property_reads_its_own_entity_by_default` and
 `get_fight_property_reads_the_caster_top_owner_into_the_target`. The co-op in-game check now
 expects no `ServerUpdateGlobalValueNotify` for a `randomInRange` site. Not run in-game.
+- [11-19-2026] (12:35:12) 039 knock-on from `feat/world-scene-weather-areas`: world-scene's
+  `set_weather_area` is removed. Weather areas are per scene (`open_weather_area`,
+  `close_weather_area`), so `ChangeEnviroWeather` needs a climate setter on the scene's weather
+  area (039, not built) instead of the "Depends on" and catalogue rows naming `set_weather_area`.

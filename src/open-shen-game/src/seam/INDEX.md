@@ -128,14 +128,17 @@ and info hooks, and the moderation callout.
     the step finishes.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
   only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
-  dungeon the player is in counts too), scene and level tags, the weather and clock locks, and
-  the forward-only game time set.
+  dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
+  their row's world or room scene, the weather and clock locks, and the forward-only game time
+  set.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
     gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's
     next stage plays.
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the
     set hour and the clock in the time menu shows it.
+  - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its
+    finish exec opens weather area 3137 and rain starts there without a reload.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

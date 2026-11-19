@@ -7,7 +7,7 @@ use tracing::debug;
 use crate::ids::LevelTagId;
 use crate::tags::SceneTagOp;
 use crate::time::{self, TimeLock};
-use crate::weather::WeatherLock;
+use crate::weather::{WeatherAreas, WeatherLock};
 
 #[derive(Resource, Debug)]
 pub struct WorldState {
@@ -41,6 +41,8 @@ pub struct OwnedScene {
     pub owner_location: Option<SceneLocation>,
     /// Applied in order over the defaults.
     pub tag_ops: Vec<SceneTagOp>,
+    /// Absent until a weather area of the scene is opened or closed.
+    pub weather_areas: Option<WeatherAreas>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

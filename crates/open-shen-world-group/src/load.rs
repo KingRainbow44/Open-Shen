@@ -328,7 +328,14 @@ fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
         return ClimateType::NONE;
     };
     let tables = world.resource::<GameData>().0.scene();
-    weather::climate_at(tables, groups.scene.scene, pos, cell)
+    let areas = weather::scene_weather_areas(world, groups.scene.scene);
+    weather::climate_at(tables, groups.scene.scene, pos, cell, &areas)
+}
+
+/// Official `getWeatherGridVec`'s cell: the scene script's Normal mesh, none off it.
+pub(crate) fn weather_cell(world: &World, scene: SceneId, pos: Vec2) -> Option<weather::MeshCell> {
+    let scripts = world.get_resource::<SceneScripts>()?;
+    scripts.0.get(&scene)?.load_mesh.normal_cell(pos)
 }
 
 /// Official `isGroupLoadStrategyValid`: single groups stay out of co-op, multi groups out of solo.

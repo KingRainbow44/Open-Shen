@@ -14,6 +14,7 @@ use crate::info::{InfoHooks, ServerEntity, run_spawned_hooks};
 use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneRoom};
 use crate::peer::Peer;
 use crate::time;
+use crate::weather::init_scene_weather;
 use crate::world::{OwnedScene, WorldState, owned_world, owned_world_mut};
 
 /// Scene time runs on the `PausableClock` inserted beside it.
@@ -123,6 +124,7 @@ pub fn get_or_spawn_scene_of_kind(
     if !known && let Some(mut owned) = owned_world_mut(world) {
         owned.scenes.insert(scene_id, OwnedScene::default());
     }
+    init_scene_weather(world, scene_id);
     time::sync_clocks(world);
     run_spawned_hooks(world, scene, ServerEntity::Scene);
     Ok(scene)

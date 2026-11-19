@@ -36,7 +36,9 @@ and the save parts.
   despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
   seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in that call),
   the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the `weathers`
-  gate asks 039's `climate_at` with the group's Normal mesh cell. Replacement takes only
+  gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
+  `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
+  installs, so a player's position weather needs it. Replacement takes only
   replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
   - [ ] **In-game:** at scene 3 group 133001090, once its script has called
     `SetGroupReplaceable` and its quest registers group 133001297, the 133001090 entities go and

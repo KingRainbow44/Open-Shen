@@ -1862,3 +1862,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   calls `delMonsterTide` only once `cur_monster_config_id_map` is empty). Tests
   `tide_spawn_plan_has_no_cap_when_the_total_is_zero`, `a_tide_with_a_zero_total_refills_forever`,
   `a_finished_tide_index_with_monsters_alive_cannot_start_again`, each seen failing first.
+- [11-19-2026] (12:35:12) 039 knock-on from `feat/world-scene-weather-areas`: world-scene's
+  `set_weather_area` is removed; weather areas are per scene (`open_weather_area`,
+  `close_weather_area`). `load::weather_cell` is installed as 039's `WeatherCells` hook by
+  `PLUGIN`'s init, which every player's position weather needs, and the `weathers` gate passes
+  `scene_weather_areas` to `climate_at`.

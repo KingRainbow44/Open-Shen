@@ -1486,3 +1486,7 @@ None.
 - [11-19-2026] (11:28:41) `BossKilledByHate` also feeds player-watcher (`seam/watcher.rs`):
   `WatcherEvent::BossKilledByHate { monster_id }` for every uid in `uids`, for the
   `BATTLE_FOR_MONSTER_DIE_OR` and `BATTLE_FOR_MONSTER_DIE_AND` watchers (`fix/m3-followups`).
+- [11-19-2026] (12:35:12) 039 knock-on from `feat/world-scene-weather-areas`: world-scene's
+  `set_weather_area` is removed, so no executor will call it. Weather areas are per scene
+  (`open_weather_area`, `close_weather_area`); 045's `ChangeEnviroWeather` needs a climate setter
+  on the scene's weather area (039, not built).
