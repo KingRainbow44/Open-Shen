@@ -175,21 +175,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
         return;
     };
-    let due: Vec<ConfigId> = records
-        .gather_refresh
-        .iter()
-        .filter(|(_, at)| now.saturating_since(**at) >= respawn_after)
-        .map(|(config, _)| *config)
-        .collect();
-    let mut respawn = Vec::with_capacity(due.len());
-    for config in due {
-        records.gather_refresh.remove(&config);
-        let key = (MemberKind::Gadget, config);
-        if !records.oneoff_dead.contains_key(&key) {
-            records.dead.remove(&key);
-            respawn.push(config);
-        }
-    }
+    let respawn = clear_due(&mut records, now, respawn_after);
     let (Some(held), Some(state)) = (world.get::<Group>(group), world.get::<SuiteState>(group))
     else {
         return;
@@ -205,6 +191,32 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
             Err(error) => warn!("gather point {config} not respawned: {error}"),
         }
     }
+}
+
+/// Drops the records of points due by `now`; the ones a one-off record keeps dead are not returned.
+fn clear_due(
+    records: &mut GroupRecords,
+    now: UnixMillis,
+    respawn_after: Duration,
+) -> Vec<ConfigId> {
+    let due: Vec<ConfigId> = records
+        .gather_refresh
+        .iter()
+        .filter(|(_, at)| now.saturating_since(**at) >= respawn_after)
+        .map(|(config, _)| *config)
+        .collect();
+
+    let mut respawn = Vec::with_capacity(due.len());
+    for config in due {
+        records.gather_refresh.remove(&config);
+        let key = (MemberKind::Gadget, config);
+        if !records.oneoff_dead.contains_key(&key) {
+            records.dead.remove(&key);
+            respawn.push(config);
+        }
+    }
+
+    respawn
 }
 
 pub(crate) fn schedule_respawns(world: &mut World) {
