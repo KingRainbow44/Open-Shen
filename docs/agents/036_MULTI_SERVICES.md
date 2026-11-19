@@ -1340,15 +1340,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
   first against SQLite.
 - [ ] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
-  golden tests. Built: everything but the `MailboxBin`, `SocialBin`, `BriefBin`, `ChatBin`
-  records, left to the mail and social slices.
+  golden tests. Built: everything but the `SocialBin`, `BriefBin`, `ChatBin` records, left to the
+  social slice.
 - [x] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
 - [x] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
 - [x] `push.rs` against a fake node serving `R.node.player.locate`.
-- [ ] `mail/mailbox.rs` and `mail/global.rs` tests with `todo!()` bodies, then implement.
-- [ ] `mail/service.rs`, including the claim flow, its revert test and its retry test, and
+- [x] `mail/mailbox.rs` and `mail/global.rs` tests with `todo!()` bodies, then implement.
+- [x] `mail/service.rs`, including the claim flow, its revert test and its retry test, and
   `insert_from_op` for 065's durable mails.
-- [ ] `mail/retry.rs`: the stuck-claim task, tests first.
+- [x] `mail/retry.rs`: the stuck-claim task, tests first.
 - [ ] `social/record.rs`, `brief.rs`, `chat.rs` tests, then implement.
 - [ ] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
 - [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
@@ -1411,3 +1411,17 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `BlueprintBin` moved to `open_shen/common.proto` and `multi.proto` gained `LookupBlueprintRsp`.
   `open-shen-common` pins `MailBody` (both `content` arms), `CalendarEntryBin` and `BlueprintBin`
   with golden tests, every field set. The `run` and `serve_alive` docs name a stopped task.
+- [11-19-2026] (15:12:54) Slice B built, the mail service: common's `MailBin` (with
+  `MailAttachmentState` and `MailSource`), `MailboxBin` in `store.proto`, the mailbox calls and
+  pushes in `multi.proto` with `catalogue::multi` and `game::{PUSH_MAIL, MAIL_GLOBAL}`,
+  `Retcode::{MAIL_MAX_NUM, PLAYER_NOT_EXIST}`, `[multi.mail]`, `mail/` (`mailbox.rs`,
+  `global.rs`, `bin.rs`, `service.rs`, `retry.rs`), `offline::append`, and `run` serving the mail
+  subjects of each served partition (global send and revoke on partition 0). Agent picks are
+  listed under the Mail service design. Not built: collectible mails and the collected cap (the
+  7.2 collectible flag is unrecovered, so `collectible_mails_count_against_their_own_cap` and
+  `claiming_a_collectible_mail_marks_it_collected` are not written); caps and template
+  `expireDays` from the pack (multi loads no pack and `MailExcelConfigData` is not one of 017's
+  tables); the mail metrics (`metrics.rs` task); dbgate's `R.dbgate.multi.*` handlers (029) and
+  the game glue, so nothing serves the mail outside tests yet. `GrantItems` carries counts only,
+  so a claimed attachment's level and promote level are dropped until 015 widens it. The pure and
+  service tests were seen failing on `todo!()` first. Three in-game checks added, unrun.
