@@ -912,16 +912,18 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 | `StartPlatform` | `(config_id)` | `start` | 0, -1 |
 | `StopPlatform` | `(config_id)` | `stop` | 0, -1 |
 | `SetPlatformRouteId` | `(config_id, route_id)` | `set_route` | 0, -1 |
-| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode})` | `set_point_array` | 0, -1 |
+| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode, speed_level, arrive_range})` | `set_point_array`, `set_monster_route` | 0, -1 |
 | `GetPlatformArrayInfoByPointId` | `(point_array_id, point_id)` | `point_array_point` | `(0, pos, rot)`, `(-1, zero, zero)` |
 
 - `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
   unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
   parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
-  `route_type` outside `RouteType` is -1 (agent). `record_mode`, `speed_level` and `arrive_range`
-  only steer official's simulation.
-- `SetPlatformPointArray` on a monster is -1: official calls `Monster::setupMonsterRoute`, which
-  needs 049's monster routes.
+  `route_type` outside `RouteType` is -1 (agent), and so is a `speed_level` or `arrive_range` of
+  the wrong type. `speed_level` (0) and `arrive_range` (0) reach the client only on a monster;
+  `record_mode` only steers official's simulation and is not read.
+- `SetPlatformPointArray` finds the own group's member by config id as official
+  `findEntityByConfigId`: a gadget takes 048's `set_point_array`, a monster 049's
+  `set_monster_route` (official `Monster::setupMonsterRoute`), anything else is -1.
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
   are `{ x, y, z }` tables, as scripts read only their fields.
 - Not bound: `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` read and move the

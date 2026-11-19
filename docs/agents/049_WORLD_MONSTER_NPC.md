@@ -78,6 +78,7 @@ crates/open-shen-world-gadget/src/monster/
   affix.rs      affix list resolution
   alert.rs      MonsterAlert, HateList, MonsterAlertChangeNotify handler
   level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
+  route.rs      MonsterRoute, set_monster_route (official `Monster::setupMonsterRoute`)
   death.rs      death pipeline, MonsterDied
   hp_drop.rs    hp threshold drops
   env_animal.rs EnvAnimal, capture
@@ -172,8 +173,49 @@ weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
 (summoner), `pose_id`, `init_pose_id`, `born_type`, `block_id`, `title_id`, `special_name_id`,
-`ai_config_id`, `level_route_id`. `monster_route`, `summon_tag_map`, `fish_info` stay empty until
-their milestones.
+`ai_config_id`, `level_route_id`, and `monster_route` from the route section below.
+`summon_tag_map` and `fish_info` stay empty until their milestones.
+
+### Monster routes (`monster/route.rs`)
+
+Official 3.4 `Monster::setupMonsterRoute`: a script gives a monster a point array route through
+053's `SetPlatformPointArray`, the client walks it, and the server only holds and shows it.
+
+```rust
+/// On a monster that a script gave a point array route; official `Monster::route_ptr_`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct MonsterRoute { pub point_array_id: u32, pub route: game::MonsterRoute }
+
+/// 048's `PointArraySetup` gains official `PlatformRouteParam`'s `speed_level: u32` and
+/// `arrive_range: f32`; only a monster route sends them, a gadget's ignores them.
+pub fn set_monster_route(world: &mut World, monster: Entity, setup: PointArraySetup)
+    -> Result<(), GadgetError>;
+```
+
+`set_monster_route`:
+
+1. The entity must carry `Monster`, a `Transform` and a scene, else `GadgetError::NotAMonster`.
+2. The points come from the scene's point array as in 048's `set_point_array` (shared lookup):
+   an empty list, more than 1000 ids, an unknown array or point, or a `Loop` or `Reciprocate`
+   route under two points is `UnknownRoute(point_array_id)`, and nothing changes.
+3. The route is 048's `build_route` at the monster's position (official `current_transform`, so
+   `turn_mode` puts every point there), then official `toMonsterRoutePoint`: each point also sends
+   `has_reach_event`, set from the point's `is_reach_event` or, on a `OneWay` route, for its last
+   point (official `is_trigger_one_way_end`, true by default); a `Reciprocate` route's mirrored
+   points copy their originals' flag. `speed_level`, `route_type` and `arrive_range` go on the
+   `game::MonsterRoute` (official `PlatformRoute::toClient(MonsterRoute*)`).
+4. The component is replaced, then `MonsterPointArrayRouteUpdateNotify { entity_id,
+   monster_route }` goes to the monster's viewers (official `notifyViewingPlayers`), on every
+   call, an unchanged route included.
+
+`scene_monster_info` sends the held route twice: in `SceneMonsterInfo.monster_route`, as
+official 3.4, and in `SceneEntityAiInfo.monster_route`, where the 7.2 client reads it (field 9;
+7.2's `SceneMonsterInfo` has no route field). Base gains `SceneEntityAiInfo.monster_route` under
+009's base gap rule; v65 to v70 lack it and v72 lacks the other, so each client gets one copy.
+
+Not built: the route is not simulated or saved (official keeps neither), official's monster tide
+routes (`PoolMonsterTideComp`, 046's tides), and 046's `PLATFORM_ARRIVAL` from
+`ClientScriptEventNotify`, which reads this route but lives in world-group, below this crate.
 
 ### Level and scaling (`level.rs`)
 
@@ -443,6 +485,8 @@ visibility reads 040's `ActiveParentQuests`, which the seam's fact writer fills.
   monster's disappear, then, in event order, the group trigger effects and the world drop
   appears.
 - Capture uses 032's `GadgetInteractReq` handler and its order.
+- Sent: `MonsterPointArrayRouteUpdateNotify` to a monster's viewers when a script sets its
+  route (`route.rs`).
 
 ## Data
 
@@ -583,6 +627,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [ ] `hp_drop.rs` (M3).
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
+- [ ] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
+  `SetPlatformPointArray` on a monster.
+- [ ] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
