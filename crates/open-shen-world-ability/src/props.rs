@@ -400,15 +400,15 @@ mod tests {
     }
 
     fn rows(rows: &[(&str, f32, f32)]) -> AbilityProps {
-        AbilityProps::from_rows(
-            rows.iter()
-                .map(|(name, min, max)| AbilityPropRow {
-                    prop_name: (*name).to_owned(),
-                    overall_min: *min,
-                    overall_max: *max,
-                })
-                .collect(),
-        )
+        let rows = rows
+            .iter()
+            .map(|(name, min, max)| AbilityPropRow {
+                prop_name: (*name).to_owned(),
+                overall_min: *min,
+                overall_max: *max,
+            })
+            .collect();
+        AbilityProps::from_rows("props", rows).unwrap()
     }
 
     fn piles(held: &[(u32, ModifierProperty)], rows: &AbilityProps) -> PropPiles {
