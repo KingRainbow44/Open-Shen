@@ -954,3 +954,13 @@ None.
   `Avatar::onDie` for every reason, so a lethal `LoseHP` or other kill by a monster or gadget takes
   `KILL_BY_MONSTER` or `KILL_BY_GEAR` from the attacker, and a fall, drown, abyss or GM death is
   forced and names no murderer. The Design section now shows `KillHooks`.
+- [11-19-2026] (06:24:30) Team death wired on `fix/game-revive-team-switch`, against official 3.4.
+  `AfterDie::OthersAlive` carries the first living field avatar in slot order (official
+  `replaceWithAliveAvatar`), which the seam fields. The entry revive now does
+  `initEnterSceneAvatar`'s appear avatar swap: a dead current avatar gives way to the first
+  living one straight away, or, when the no-hurt cut leaves the current one dead, to the last one
+  the cut left alive (official assigns in a loop with no break there); a team revived at the hurt
+  percent keeps its current avatar. The swap goes through the new `ReviveHooks::set_current`,
+  which the seam fills with 057's `replace_current`, and world-scene's `join_scene` moves the
+  field's current avatar to match before the burst. Not built: `last_avatar_die_time_`, which
+  nothing reads yet.
