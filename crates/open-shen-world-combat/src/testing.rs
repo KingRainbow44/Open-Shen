@@ -41,6 +41,7 @@ pub(crate) fn world() -> World {
     world.init_resource::<DieInvincibleWindow>();
     world.init_resource::<PendingHits>();
     world.init_resource::<ReviveRules>();
+    world.init_resource::<crate::satiation::SatiationParams>();
     world.insert_resource(WallClock::new(START));
     // `viewers_of` and `players_in_scene` find nobody until `Peer` is registered.
     world.register_component::<Peer>();

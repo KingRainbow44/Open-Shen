@@ -13,6 +13,7 @@ use crate::energy::zero_energy;
 use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, forced_die_type};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
+use crate::satiation::reset_satiation;
 
 /// Official `clearDieCreatureRecord` forgets a death a second after it.
 const DIE_RECORD_LIFETIME: Duration = Duration::from_secs(1);
@@ -182,6 +183,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
             world.entity_mut(player).insert(last);
         }
         zero_energy(world, entity);
+        reset_satiation(world, entity);
     }
 }
 

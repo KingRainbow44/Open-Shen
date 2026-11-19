@@ -17,6 +17,7 @@ pub mod persist;
 pub mod props;
 pub mod proto;
 pub mod revive;
+pub mod satiation;
 pub mod stamina;
 
 #[cfg(test)]
@@ -64,6 +65,7 @@ pub use revive::{
     AfterDie, ReviveAfterDie, ReviveRules, after_die_animation, is_all_dead, mark_revive_after_die,
     take_all_died_entry, team_death,
 };
+pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
 pub use stamina::{
     StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit, set_temporary_stamina,
 };
@@ -130,10 +132,15 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack lacks a revive HP percent constant, using the 7.2 ones");
         ReviveRules::default()
     });
+    let satiation = SatiationParams::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_SATIATION_PARAM, using the 7.2 one");
+        SatiationParams::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
     world.insert_resource(revive_rules);
+    world.insert_resource(satiation);
     world.insert_resource(fall_hurt);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
