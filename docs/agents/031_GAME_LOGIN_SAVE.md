@@ -1550,3 +1550,24 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `login/INDEX.md` say so. No game code changed. The hotfix review item (`next_resource_url` sent as
   is beside a next res version with a branch, its test restored) was already on main from the
   18:42:08 line.
+- [11-18-2026] (19:42:19) `RequestSave` and one ping check. `save::cadence::request_save`
+  defers `save_now`, registered by the seam's intents; test `request_save_ignores_the_interval`.
+  `[game.login_save] ping_checks` (default false) reaches `on_ping` as the `PingChecks` world
+  resource; with it on, the total tick time check runs as the official
+  `checkAndUpdateClientTotalTickTime` with its default `max_delay_time` of 30 s, pivot kept in the
+  runtime-only `TickPivot`, failures counted as `open_shen_game_ping_check_failures_total{check=
+  "tick_time"}` and logged at `warn!` behind the power-of-two throttle. The tick time check needs no
+  packet head: it compares `total_tick_time` with the server clock. Tests:
+  `ping_checks_off_never_runs_the_tick_time_check`,
+  `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
+  `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
+  `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
+  `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
+  `a_ping_check_failure_still_answers_the_ping`. In-game check recorded unticked in
+  `login/INDEX.md`; not run.
+- Not built: the `ue_time` check and `ping_timescale_limit`, since `delta` needs the packet head's
+  `sent_ms` and forwarding it changes the tunnel `Data` frame and `HandlerCtx`, more than a few
+  lines; the security channel check, since the official rule decrypts `sc_data` with the channel
+  opened at login (`sc_info`, which this server leaves default) through `DecryptClientReport`,
+  which hk4e-sources does not hold; `a_home_root_waits_for_the_home_save_interval` (033, 052).
+  Officially the tick pivot is saved in `PlayerBasicCompBin`; here it starts over each login.
