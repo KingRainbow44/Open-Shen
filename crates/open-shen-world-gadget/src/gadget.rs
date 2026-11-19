@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    AbilitySyncStateInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
-    SceneGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
+    GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
+    VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
 use open_shen_world_group::consts::EventType;
@@ -351,14 +351,16 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         ..SceneGadgetInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Gadget(gadget_info));
-    // Official `Creature::toClient`; bramble chests lock their prompt in a gadget ability.
-    let authority = info.entity_authority_info.get_or_insert_default();
-    authority.ability_info = Some(AbilitySyncStateInfo::default());
+    // Bramble chests lock their prompt in an ability; only defaulted, so 044's hook wins.
+    info.entity_authority_info
+        .get_or_insert_default()
+        .ability_info
+        .get_or_insert_default();
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
+    use open_shen_proto::game::{AbilitySyncStateInfo, SceneEntityAppearNotify, scene_entity_info};
     use open_shen_types::Vec3;
     use open_shen_world_group::records::GroupRecords;
 
@@ -605,6 +607,38 @@ mod tests {
             gadget.content,
             Some(scene_gadget_info::Content::Worktop(expected))
         );
+    }
+
+    #[test]
+    fn scene_gadget_info_keeps_an_ability_info_another_hook_filled() {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: CHEST,
+            pos: AT,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::NONE,
+            state: GadgetState::CHEST_BRAMBLE,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: None,
+        };
+        let chest = spawn_gadget(&mut harness.world, spawn).unwrap();
+        let synced = AbilitySyncStateInfo {
+            is_inited: true,
+            ..AbilitySyncStateInfo::default()
+        };
+        let mut info = SceneEntityInfo::default();
+        info.entity_authority_info
+            .get_or_insert_default()
+            .ability_info = Some(synced.clone());
+
+        scene_gadget_info(&harness.world, chest, &mut info);
+
+        let authority = info.entity_authority_info.unwrap();
+        assert_eq!(authority.ability_info, Some(synced));
     }
 
     #[test]
