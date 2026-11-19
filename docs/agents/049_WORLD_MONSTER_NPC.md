@@ -184,7 +184,12 @@ Official 3.4 `Monster::setupMonsterRoute`: a script gives a monster a point arra
 ```rust
 /// On a monster that a script gave a point array route; official `Monster::route_ptr_`.
 #[derive(Component, Clone, Debug, PartialEq)]
-pub struct MonsterRoute { pub point_array_id: u32, pub route: game::MonsterRoute }
+pub struct MonsterRoute {
+    pub point_array_id: u32,
+    /// One per `route` point, a `Reciprocate` route's way back included.
+    pub point_ids: Vec<u32>,
+    pub route: game::MonsterRoute,
+}
 
 /// 048's `PointArraySetup` gains official `PlatformRouteParam`'s `speed_level: u32` and
 /// `arrive_range: f32`; only a monster route sends them, a gadget's ignores them.
@@ -204,9 +209,10 @@ pub fn set_monster_route(world: &mut World, monster: Entity, setup: PointArraySe
    point (official `is_trigger_one_way_end`, true by default); a `Reciprocate` route's mirrored
    points copy their originals' flag. `speed_level`, `route_type` and `arrive_range` go on the
    `game::MonsterRoute` (official `PlatformRoute::toClient(MonsterRoute*)`).
-4. The component is replaced, then `MonsterPointArrayRouteUpdateNotify { entity_id,
-   monster_route }` goes to the monster's viewers (official `notifyViewingPlayers`), on every
-   call, an unchanged route included.
+4. The component is replaced, with the point ids laid out as the route points (official
+   `RoutePoint::point_id`, which `PLATFORM_ARRIVAL` reads by route index), then
+   `MonsterPointArrayRouteUpdateNotify { entity_id, monster_route }` goes to the monster's
+   viewers (official `notifyViewingPlayers`), on every call, an unchanged route included.
 
 `scene_monster_info` sends the held route twice: in `SceneMonsterInfo.monster_route`, as
 official 3.4, and in `SceneEntityAiInfo.monster_route`, where the 7.2 client reads it (field 9;
@@ -644,7 +650,13 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 
 ## Open questions
 
-None.
+1. `SceneEntityAiInfo.monster_route = 9` for the 7.2 client rests on AstaPS alone: its 7.2 tree
+   types field 9 `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2
+   `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
+2. Where does `PLATFORM_ARRIVAL` for a routed monster live? World-group's
+   `ClientScriptEventNotify` handler cannot read `MonsterRoute`, which world-gadget holds above it.
+   Options: a hook world-gadget installs into that handler, or moving the handler up into
+   world-gadget. Not built either way.
 
 ## Progress
 
@@ -728,3 +740,7 @@ None.
   009's base gap rule, and v72 maps it to 9 from AstaPS (the 7.2 `SceneMonsterInfo` has no route
   field); not read from the 7.2 client itself. In-game check recorded unticked on `route.rs`; not
   run. Not built: `PLATFORM_ARRIVAL` from a monster (046, Tasks) and tide monster routes.
+- [11-19-2026] (05:04:39) Review fixes: `MonsterRoute.point_ids` holds one point id per route point
+  (a `Reciprocate` route's way back included) for `PLATFORM_ARRIVAL`'s route index; the reciprocate
+  test mirrors a reach event point; 053's `speed_level` and `arrive_range` keep their default on a
+  wrong type, as official; the two decisions this build raised are under Open questions.

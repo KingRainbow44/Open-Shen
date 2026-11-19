@@ -918,8 +918,9 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 - `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
   unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
   parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
-  `route_type` outside `RouteType` is -1 (agent), and so is a `speed_level` or `arrive_range` of
-  the wrong type. `speed_level` (0) and `arrive_range` (0) reach the client only on a monster;
+  `route_type` outside `RouteType` is -1 (agent). A `speed_level` or `arrive_range` of the wrong
+  type keeps its default and the call goes on, as official ignores `getTableValue`'s result.
+  `speed_level` (0) and `arrive_range` (0) reach the client only on a monster;
   `record_mode` only steers official's simulation and is not read.
 - `SetPlatformPointArray` finds the own group's member by config id as official
   `findEntityByConfigId`: a gadget takes 048's `set_point_array`, a monster 049's
@@ -934,6 +935,7 @@ Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `set_platform_point_array_starts_the_route_from_the_listed_points`,
 `a_point_array_route_defaults_to_one_way_without_turn_mode`,
 `set_platform_point_array_on_a_monster_gives_it_a_route`,
+`a_wrong_typed_speed_level_or_arrive_range_routes_the_monster_with_the_default`,
 `get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
 
 ### Staging

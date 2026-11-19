@@ -51,7 +51,7 @@ and the save parts.
     and back; the server log shows it never loading while the world is in co-op.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
-  dropped until monsters follow routes).
+  dropped: a monster's route is held in world-gadget, above this crate).
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
     the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,

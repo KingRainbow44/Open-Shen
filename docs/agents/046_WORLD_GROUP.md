@@ -1728,3 +1728,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   a saved suite the script no longer has loads as suite 0 and is cleaned the same way, as official
   `findInitSuiteIndex` returns 0 there. Step 3 lists what of `cleanBin` is not ported. 3 tests,
   2 seen failing before the fix (the third is a guard).
+- [11-19-2026] (05:04:39) 049 knock-on: monsters now hold point array routes (world-gadget's
+  `MonsterRoute`, with a point id per route point), so `PLATFORM_ARRIVAL` from
+  `ClientScriptEventNotify` is buildable once 049's open question 2 settles where it lives; the
+  `packet.rs` comment now says the route is held above this crate.
