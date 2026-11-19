@@ -60,7 +60,8 @@ blocked); regional play and logic state (activities, stub-only, blocked).
   create_moving_platform, drop_subfield}` and the intent `SpawnTrifles`; 049
   `world_gadget::monster::equip_parts`; 046 `world_group::ability::server_lua_trigger_event`.
   World-scene is below world-ability and registers nothing.
-- Intents defined here and executed by 053: `GadgetLuaCall`, `AbilityLuaCall` (`exec/lua.rs`).
+- Intents defined here and executed by 053: `AbilityLuaCall` (`exec/lua.rs`). `ExecuteGadgetLua`
+  is an action executor 053 registers, not an intent: official runs it synchronously.
 - 003_TYPES: `AbilityHash`, `ElementType`, `EntityCategory`, `GroupId`, `AvatarId`; assumed
   `ItemId`, `FightProp::from_excel_name` (never fails; an unmatched name is `FightProp::Unknown`,
   which an executor treats as a config error and skips with a throttled `warn!`).
@@ -240,17 +241,15 @@ Planned with server triggers: `Trigger`, a `PredicateCtx` and a `TalentCtx` (`op
 
 ### Lua intents and results (`exec/lua.rs`)
 
-An intent lives in the lowest crate that pushes it (032), so world-ability defines both Lua calls
-and the events that carry their results back; 053 executes the intents and emits the events.
+An intent lives in the lowest crate that pushes it (032), so world-ability defines the ability Lua
+call and the event that carries its result back; 053 executes the intent and emits the event.
+`ExecuteGadgetLua` is no intent: 053 registers its action executor and runs the gadget
+controller at once, as official `executeGadgetLuaHandler` does.
 
 ```rust
 #[derive(Clone, Debug)]
-pub struct GadgetLuaCall { pub gadget: Entity, pub function: Arc<str>, pub args: Vec<i64> }
-#[derive(Clone, Debug)]
 pub struct AbilityLuaCall { pub entity: Entity, pub group_id: GroupId, pub function: Arc<str>,
     pub param: i64 }
-#[derive(Clone, Debug)]
-pub struct GadgetLuaReturned { pub gadget: Entity, pub function: Arc<str>, pub value: i64 }
 #[derive(Clone, Debug)]
 pub struct AbilityLuaReturned { pub entity: Entity, pub function: Arc<str>, pub value: i64 }
 ```
@@ -345,7 +344,7 @@ Actions:
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, `EntityTagChangeNotify` to viewers |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
-| `ExecuteGadgetLua` | 527 | S2 | ability | intent `GadgetLuaCall` on the target gadget (053 runs it) |
+| `ExecuteGadgetLua` | 527 | S2 | script (053) | the target gadget's controller `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` |
 | `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall` with the owner's group (053 runs it) |
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event |
 | `UseItem` | 2 | S3 | seam | intent to player-core (item use from an ability) |
@@ -410,8 +409,8 @@ state.
 
 - Intents pushed (executed by the plans named): `SpawnTrifles { scene, item: ItemId, count,
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
-  (seam to 055), `GadgetLuaCall` and `AbilityLuaCall` (defined here, 053).
-- Events defined here: `GadgetLuaReturned`, `AbilityLuaReturned` (emitted by 053).
+  (seam to 055), `AbilityLuaCall` (defined here, 053).
+- Events defined here: `AbilityLuaReturned` (emitted by 053).
 - Events emitted: `WatcherFinished { uid, watcher_id }`, 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
   068's `cook::ability_cook`, mechanism 1);
@@ -1169,7 +1168,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP` hook and
   `LimitHpDebtsByTagMixin`.
 - [x] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
-- [ ] S2: `exec/lua.rs` types, then `ExecuteGadgetLua` and `ServerLuaCall` (intents), and
+- [ ] S2: `exec/lua.rs` types, then `ServerLuaCall` (intent; `ExecuteGadgetLua` is 053's), and
   `ChangeTag` with `EntityTags`; the rest are tasks of 046, 048 and 049, registered from their
   crates; S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here.
   Tell 053 the Lua intent and result types; tell 032 and 068 the `AbilityCookRequested` shape.
