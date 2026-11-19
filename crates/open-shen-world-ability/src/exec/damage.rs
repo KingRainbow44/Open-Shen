@@ -1,0 +1,559 @@
+//! S4: the hit's attack site and the damage mixins world-combat's recompute runs.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::AttackResult;
+use open_shen_resources::{
+    ActionParams, ConfigMixin, ConfigPredicate, DynamicFloat, MixinKind, MixinParams,
+    ModifyDamageParams, PredicateParams, Site, is_unnamed,
+};
+use open_shen_world_combat::{
+    AttackConfig, CombatLimits, DamageClamp, DamageHooks, HitCalc, MixinHook,
+};
+use open_shen_world_scene::ids::InScene;
+
+use crate::exec::ExecCtx;
+use crate::exec::mixins::{
+    MixinSlot, MixinSource, hook_ctx, hook_eval, modifier_config, slot_config,
+};
+use crate::exec::predicates::{PredicateCtx, run_predicates};
+use crate::ids::{InstancedAbilityId, InstancedModifierId};
+use crate::instance::Abilities;
+use crate::invoke::resolve;
+use crate::modifier::{ModifierScope, Modifiers};
+
+/// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
+const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
+
+pub(crate) fn install(world: &mut World) {
+    let mut hooks = world.get_resource_or_init::<DamageHooks>();
+    hooks.attack = Some(attack_site);
+    hooks.mixins = Some(run_mixins);
+}
+
+fn recompute_on(world: &World) -> bool {
+    world
+        .get_resource::<CombatLimits>()
+        .is_some_and(|limits| limits.recompute_damage)
+}
+
+/// Official `AttackResult::fromClient`'s ability site; None keeps the client's number.
+fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Option<AttackConfig> {
+    if !recompute_on(world) || !attack.anim_event_id.is_empty() {
+        return None;
+    }
+    let id = attack.ability_identifier.as_ref()?;
+    let scene = world.get::<InScene>(attacker)?.scene;
+    let caster = resolve(world, scene, id.ability_caster_id)?;
+    let (holder, ability) = if id.instanced_ability_id != 0 {
+        (caster, InstancedAbilityId(id.instanced_ability_id))
+    } else {
+        let holder = match id.modifier_owner_id {
+            0 => caster,
+            raw => resolve(world, scene, raw)?,
+        };
+        let scope = if id.is_serverbuff_modifier {
+            ModifierScope::ServerBuff
+        } else {
+            ModifierScope::Ability
+        };
+        let key = (scope, InstancedModifierId(id.instanced_modifier_id));
+        let modifier = world.get::<Modifiers>(holder)?.get(key)?;
+        (modifier.parent_entity?, modifier.parent_ability)
+    };
+    let config = world.get::<Abilities>(holder)?.get(ability)?.config.clone();
+    let data = world.resource::<GameData>().0.clone();
+    let level_element = &data.ability().defaults.level_element_abilities;
+    if level_element.contains(&config.name) {
+        return None;
+    }
+    let Some(Site::Action(action)) = config.sites.get(id.local_id) else {
+        return None;
+    };
+    let ActionParams::Attack(info) = &action.params else {
+        return None;
+    };
+    // `canHitHead` reads `hit_pos_type` and `bulletWane` `bullet_fly_time_ms`; 7.2 maps neither.
+    if info.can_hit_head || info.bullet_wane.is_some() {
+        return None;
+    }
+
+    let ctx = hook_ctx(holder, holder, ability, None);
+    let float = |value: &DynamicFloat| crate::exec::eval(world, &ctx, &action.type_name, value);
+    let property = &info.attack_property;
+    Some(AttackConfig {
+        damage_percentage: float(&property.damage_percentage),
+        damage_percentage_ratio: float(&property.damage_percentage_ratio),
+        damage_extra: float(&property.damage_extra),
+        bonus_critical: float(&property.bonus_critical),
+        bonus_critical_hurt: float(&property.bonus_critical_hurt),
+        defense_ignore_ratio: 0.0,
+        defense_ignore_delta: 0.0,
+        true_damage: property.true_damage,
+        ignore_attacker_property: property.ignore_attacker_property,
+        ignore_level_diff: property.ignore_level_diff,
+        ignore_modify_damage: property.ignore_modify_damage,
+        attack_type: property.attack_type.clone(),
+        attack_tag: info.attack_tag.clone(),
+        attenuation_group: info.attenuation_group.clone(),
+        modified_by: info.can_be_modified_by,
+    })
+}
+
+/// One actor's damage mixins at `hook`, in official `foreachMixin` order.
+fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitCalc) {
+    if !recompute_on(world) {
+        return;
+    }
+    for slot in mixin_slots(world, actor) {
+        let Some(config) = slot_config(world, actor, slot) else {
+            continue;
+        };
+        let Some(Site::Mixin(mixin)) = config.sites.get(slot.local_id) else {
+            continue;
+        };
+        let Some(ctx) = slot_ctx(world, actor, slot) else {
+            continue;
+        };
+        match (mixin.kind, hook, &mixin.params) {
+            (
+                MixinKind::ModifyDamage,
+                MixinHook::HittingOther,
+                MixinParams::ModifyDamage(params),
+            ) => {
+                if applies(world, &ctx, mixin, params, calc, calc.defender) {
+                    modify(world, &ctx, mixin, params, &mut calc.attack, true);
+                }
+            }
+            (
+                MixinKind::ModifyBeHitDamage,
+                MixinHook::BeHittingOther,
+                MixinParams::ModifyDamage(params),
+            ) => {
+                if applies(world, &ctx, mixin, params, calc, calc.attacker) {
+                    modify(world, &ctx, mixin, params, &mut calc.attack, false);
+                }
+            }
+            (
+                MixinKind::ClampDamageReceived,
+                MixinHook::BeingHit,
+                MixinParams::ClampDamage(params),
+            ) => {
+                calc.clamp = Some(DamageClamp {
+                    kind: params.clamp_type,
+                    min: hook_eval(world, &ctx, mixin, &params.min_value),
+                    max: hook_eval(world, &ctx, mixin, &params.max_value),
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Abilities, then server buff modifiers, then ability modifiers, each in list order.
+fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
+    let mut slots = Vec::new();
+    for instance in world
+        .get::<Abilities>(actor)
+        .into_iter()
+        .flat_map(Abilities::iter)
+    {
+        let source = MixinSource::Ability(instance.id);
+        let ids = instance.config.sites.ability_mixins();
+        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
+    }
+    for modifier in world
+        .get::<Modifiers>(actor)
+        .into_iter()
+        .flat_map(Modifiers::iter)
+    {
+        let Some(config) = modifier_config(world, modifier) else {
+            continue;
+        };
+        let source = MixinSource::Modifier(modifier.key());
+        let ids = config.sites.modifier_mixins(modifier.config_index);
+        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
+    }
+    slots.sort_by_key(|slot| slot.source);
+    slots
+}
+
+/// The hook context of the mixin at `slot`: a modifier's values come from its parent.
+fn slot_ctx(world: &World, actor: Entity, slot: MixinSlot) -> Option<ExecCtx<'static>> {
+    match slot.source {
+        MixinSource::Ability(id) => Some(hook_ctx(actor, actor, id, None)),
+        MixinSource::Modifier(key) => {
+            let modifier = world.get::<Modifiers>(actor)?.get(key)?;
+            let caster = modifier.parent_entity.unwrap_or(actor);
+            Some(hook_ctx(actor, caster, modifier.parent_ability, Some(key)))
+        }
+    }
+}
+
+/// Official `ModifyDamageMixin::checkConditionAndPredicates`, predicates on `target`.
+fn applies(
+    world: &World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    params: &ModifyDamageParams,
+    calc: &HitCalc,
+    target: Entity,
+) -> bool {
+    let attack = &calc.attack;
+    if params.unread || holds_unread(&mixin.predicates) || attack.ignore_modify_damage {
+        return false;
+    }
+    let listed = params.ignore_event_info
+        || params.anim_event_names.contains(&calc.anim_event_id)
+        || params.attack_tags.contains(&attack.attack_tag)
+        || (params.attack_type != "None" && params.attack_type == attack.attack_type);
+    if !listed {
+        return false;
+    }
+
+    let exec = ExecCtx {
+        entity: ctx.entity,
+        caster: ctx.caster,
+        target,
+        ability: ctx.ability,
+        modifier: ctx.modifier,
+        payload: ctx.payload,
+    };
+    let predicate_ctx = PredicateCtx {
+        exec: &exec,
+        target: Some(target),
+        attack_angle: None,
+        hit: Some(calc),
+    };
+    run_predicates(world, &predicate_ctx, &mixin.predicates)
+}
+
+/// Official `applyModifiedAttackPropertyByMixin`; `onBeHittingOther` adds every float.
+fn modify(
+    world: &World,
+    ctx: &ExecCtx,
+    mixin: &ConfigMixin,
+    params: &ModifyDamageParams,
+    attack: &mut AttackConfig,
+    replace_percentage: bool,
+) {
+    let float = |value: &Option<DynamicFloat>| {
+        value
+            .as_ref()
+            .map(|value| hook_eval(world, ctx, mixin, value))
+    };
+    if let Some(value) = float(&params.damage_percentage) {
+        if replace_percentage {
+            attack.damage_percentage = value;
+        } else {
+            attack.damage_percentage += value;
+        }
+    }
+    let added = [
+        (
+            &params.damage_percentage_ratio,
+            &mut attack.damage_percentage_ratio,
+        ),
+        (&params.damage_extra, &mut attack.damage_extra),
+        (&params.bonus_critical, &mut attack.bonus_critical),
+        (&params.bonus_critical_hurt, &mut attack.bonus_critical_hurt),
+        (
+            &params.defense_ignore_ratio,
+            &mut attack.defense_ignore_ratio,
+        ),
+        (
+            &params.defense_ignore_delta,
+            &mut attack.defense_ignore_delta,
+        ),
+    ];
+    for (value, field) in added {
+        if let Some(value) = float(value) {
+            *field += value;
+        }
+    }
+    if params.true_damage {
+        attack.true_damage = true;
+    }
+}
+
+fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
+    predicates.iter().any(|predicate| match &predicate.params {
+        PredicateParams::Nested(children) => holds_unread(children),
+        _ => {
+            let name: &str = &predicate.type_name.0;
+            is_unnamed(name) || UNREAD_PREDICATES.contains(&name)
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_proto::game::AbilityIdentifier;
+    use open_shen_resources::{
+        ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConstValueRow, ConstValues,
+        DamageClampType, ItemTables, LocalId, key_hash,
+    };
+    use open_shen_types::{ElementType, FightProp};
+    use open_shen_world_combat::hp::HpReason;
+    use open_shen_world_combat::props::init::CreatureLevel;
+    use open_shen_world_combat::{AcceptedHit, server_damage};
+
+    use super::*;
+    use crate::exec::testing::{Stage, action, mixin, on_added};
+
+    const MIXIN: LocalId = LocalId::AbilityMixin {
+        mixin: 0,
+        config: 0,
+        action: 0,
+    };
+    const SITE: LocalId = LocalId::AbilityAction {
+        config: 0,
+        action: 7,
+    };
+
+    /// An avatar of 100 attack and a monster of 1000 HP, both level 90, recompute on.
+    fn stage() -> Stage {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)]);
+        let mut pack = crate::testing::pack();
+        let row = |name: &str, value: [&str; 3]| ConstValueRow {
+            name: name.to_owned(),
+            value: value.map(str::to_owned).to_vec(),
+        };
+        let rows = vec![
+            row("CONST_VALUE_DEFENSE_RESIST_RATIO", ["5", "500", "99999999"]),
+            row("CONST_VALUE_CRITICAL_LIMIT", ["0", "1", ""]),
+        ];
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", rows).unwrap(),
+            ..ItemTables::default()
+        });
+        let world = &mut stage.harness.world;
+        world.insert_resource(GameData(Arc::new(pack)));
+        world.insert_resource(CombatLimits {
+            recompute_damage: true,
+            ..CombatLimits::default()
+        });
+        world.entity_mut(stage.avatar).insert(CreatureLevel(90));
+        world.entity_mut(stage.monster).insert(CreatureLevel(90));
+        stage
+    }
+
+    fn site(tag: &str) -> Site {
+        let info = AttackInfo {
+            attack_property: AttackProperty {
+                damage_percentage: DynamicFloat::Key(key_hash("Skill_Dmg")),
+                ..AttackProperty::default()
+            },
+            attack_tag: tag.to_owned(),
+            attenuation_group: "Test".to_owned(),
+            ..AttackInfo::default()
+        };
+        action(
+            ActionKind::DamageByAttackValue,
+            ActionParams::Attack(Box::new(info)),
+        )
+    }
+
+    fn modify(kind: MixinKind, params: ModifyDamageParams) -> Site {
+        mixin(kind, MixinParams::ModifyDamage(Box::new(params)))
+    }
+
+    fn ratio(tags: &[&str], ratio: f32) -> ModifyDamageParams {
+        ModifyDamageParams {
+            attack_tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+            damage_percentage_ratio: Some(DynamicFloat::Const(ratio)),
+            ..ModifyDamageParams::default()
+        }
+    }
+
+    /// The avatar's site ability with `mixins` beside it; the monster holds `monster_mixins`.
+    fn abilities(stage: &mut Stage, mixins: Vec<Site>, monster_mixins: Vec<Site>) -> u32 {
+        let mut sites = vec![(SITE, site("Normal"))];
+        sites.extend(mixins.into_iter().map(|site| (MIXIN, site)));
+        let id = stage.ability(stage.avatar, sites, &[("Skill_Dmg", 1.0)]);
+        if !monster_mixins.is_empty() {
+            let monster = stage.monster;
+            let sites = monster_mixins
+                .into_iter()
+                .map(|site| (MIXIN, site))
+                .collect();
+            stage.ability(monster, sites, &[]);
+        }
+        id.0
+    }
+
+    fn attack(stage: &Stage, ability: u32, site: LocalId) -> AttackResult {
+        let avatar = stage.harness.entity_id(stage.avatar);
+        AttackResult {
+            attacker_id: avatar,
+            defense_id: stage.harness.entity_id(stage.monster),
+            damage: 10.0,
+            element_type: ElementType::None.code(),
+            ability_identifier: Some(AbilityIdentifier {
+                ability_caster_id: avatar,
+                instanced_ability_id: ability,
+                local_id: site.encode(),
+                ..AbilityIdentifier::default()
+            }),
+            ..AttackResult::default()
+        }
+    }
+
+    fn recompute(stage: &mut Stage, ability: u32) -> Option<f32> {
+        let attack = attack(stage, ability, SITE);
+        let hit = AcceptedHit {
+            defender: stage.monster,
+            attacker: Some(stage.avatar),
+            attacker_uid: None,
+            reason: HpReason::SubAvatar,
+            damage: 10.0,
+            element: ElementType::None,
+        };
+        server_damage(&mut stage.harness.world, &attack, &hit).map(|server| server.damage)
+    }
+
+    #[test]
+    fn the_attack_resolves_from_the_hit_ability_site() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        let avatar = stage.avatar;
+        let resolve = |stage: &mut Stage, attack: &AttackResult| {
+            let site = stage
+                .harness
+                .world
+                .resource::<DamageHooks>()
+                .attack
+                .unwrap();
+            site(&mut stage.harness.world, attack, avatar)
+        };
+
+        let hit = attack(&stage, ability, SITE);
+        let config = resolve(&mut stage, &hit).unwrap();
+        assert_eq!(config.damage_percentage, 1.0);
+        assert_eq!(config.attack_tag, "Normal");
+        assert_eq!(config.attenuation_group, "Test");
+
+        let other_site = attack(&stage, ability, on_added(1));
+        assert_eq!(resolve(&mut stage, &other_site), None);
+        let no_instance = attack(&stage, ability + 9, SITE);
+        assert_eq!(resolve(&mut stage, &no_instance), None);
+        let anim = AttackResult {
+            anim_event_id: "Attack01".to_owned(),
+            ..hit
+        };
+        assert_eq!(resolve(&mut stage, &anim), None);
+    }
+
+    #[test]
+    fn s4_kinds_return_at_once_with_recompute_off() {
+        let mut stage = stage();
+        let ability = abilities(
+            &mut stage,
+            vec![modify(MixinKind::ModifyDamage, ratio(&["Normal"], 0.5))],
+            Vec::new(),
+        );
+        stage.harness.world.insert_resource(CombatLimits::default());
+        let hooks = *stage.harness.world.resource::<DamageHooks>();
+        let hit = attack(&stage, ability, SITE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let world = &mut stage.harness.world;
+
+        assert_eq!(hooks.attack.unwrap()(world, &hit, avatar), None);
+        let mut calc = HitCalc {
+            attacker: avatar,
+            defender: monster,
+            element: ElementType::None,
+            anim_event_id: String::new(),
+            attack: AttackConfig {
+                attack_tag: "Normal".to_owned(),
+                ..AttackConfig::default()
+            },
+            clamp: None,
+        };
+        let before = calc.clone();
+        hooks.mixins.unwrap()(world, avatar, MixinHook::HittingOther, &mut calc);
+        assert_eq!(calc, before);
+    }
+
+    #[test]
+    fn modify_damage_mixin_changes_the_recomputed_damage() {
+        let mut stage = stage();
+        let plain = abilities(&mut stage, Vec::new(), Vec::new());
+        assert_eq!(recompute(&mut stage, plain), Some(100.0));
+
+        let mut stage = self::stage();
+        let ability = abilities(
+            &mut stage,
+            vec![modify(MixinKind::ModifyDamage, ratio(&["Normal"], 0.5))],
+            Vec::new(),
+        );
+
+        assert_eq!(recompute(&mut stage, ability), Some(150.0));
+    }
+
+    #[test]
+    fn a_modify_damage_mixin_skips_an_attack_tag_it_does_not_list() {
+        let mut stage = stage();
+        let ability = abilities(
+            &mut stage,
+            vec![modify(MixinKind::ModifyDamage, ratio(&["Extra"], 0.5))],
+            Vec::new(),
+        );
+
+        assert_eq!(recompute(&mut stage, ability), Some(100.0));
+    }
+
+    #[test]
+    fn a_damage_mixin_with_an_unnamed_key_stays_inert() {
+        let mut stage = stage();
+        let unread = ModifyDamageParams {
+            unread: true,
+            ..ratio(&["Normal"], 0.5)
+        };
+        let ability = abilities(
+            &mut stage,
+            vec![modify(MixinKind::ModifyDamage, unread)],
+            Vec::new(),
+        );
+
+        assert_eq!(recompute(&mut stage, ability), Some(100.0));
+    }
+
+    #[test]
+    fn modify_be_hit_damage_adds_to_the_attack() {
+        let mut stage = stage();
+        let extra = ModifyDamageParams {
+            attack_tags: vec!["Normal".to_owned()],
+            damage_extra: Some(DynamicFloat::Const(50.0)),
+            ..ModifyDamageParams::default()
+        };
+        let ability = abilities(
+            &mut stage,
+            Vec::new(),
+            vec![modify(MixinKind::ModifyBeHitDamage, extra)],
+        );
+
+        assert_eq!(recompute(&mut stage, ability), Some(150.0));
+    }
+
+    #[test]
+    fn clamp_damage_received_caps_at_a_max_hp_ratio() {
+        let mut stage = stage();
+        let clamp = ClampDamageParams {
+            clamp_type: DamageClampType::HpMaxPercent,
+            min_value: DynamicFloat::Const(0.0),
+            max_value: DynamicFloat::Const(0.05),
+        };
+        let ability = abilities(
+            &mut stage,
+            Vec::new(),
+            vec![mixin(
+                MixinKind::ClampDamageReceived,
+                MixinParams::ClampDamage(clamp),
+            )],
+        );
+
+        assert_eq!(recompute(&mut stage, ability), Some(50.0));
+    }
+}

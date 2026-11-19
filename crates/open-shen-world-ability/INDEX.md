@@ -44,6 +44,21 @@ authorities read.
     there after swapping avatars.
   - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
     client's bar after release.
+- `src/exec/damage.rs`: S4 behind world-combat's `[game.combat] recompute_damage` (off, every
+  hook returns at once): `DamageHooks.attack` (the hit's `DamageByAttackValue` or
+  `TriggerAttackEvent` site by its `ability_identifier`, floats through `eval`; none for an anim
+  event, a level element ability, `canHitHead` or `bulletWane`) and `DamageHooks.mixins` (an
+  actor's mixins in official `foreachMixin` order: `ModifyDamageMixin` on `onHittingOther`,
+  `ModifyBeHitDamageMixin` on `onBeHittingOther`, `ClampDamageReceivedMixin` on `onBeingHit`; a
+  damage mixin with an unnamed key or an unread predicate, `ByHitBoxType` or
+  `ByTargetForwardAndSelfPosition`, stays inert).
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an
+    ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the
+    client's numbers and the server log has no "server damage" line.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true`, fight a monster whose ability
+    holds `ClampDamageReceivedMixin` and land a big physical hit; the HP bar drops by no more than
+    the clamp's share of max HP, as the client shows.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
@@ -80,7 +95,9 @@ authorities read.
     an `ABILITY_META_LOSE_HP` invoke; its HP bar drops and the server log has no
     `AbilityInvocationFailNotify` for it.
 - `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
-  `PredicateCtx`, official target resolution), `FeatureTags` and `GadgetEntityType`.
+  `PredicateCtx`, official target resolution), the S4 hit predicates on `PredicateCtx::hit`
+  (`ByAttackTags`, `ByAttackType`, `ByHitElement`, `ByElementReactionType`; false without a
+  hit), `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
   order; talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
@@ -147,8 +164,8 @@ authorities read.
   `expire_modifiers` removes a modifier one second past its `duration`.
 - `src/props.rs`: `ModifierProperty`, `PropPiles` (official `PileValue` sums, limited entries in
   their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props, the
-  max HP refill of a non-avatar, and `Actor_FallingDamageRatio` into world-combat's
-  `FallingDamageRatio`.
+  max HP refill of a non-avatar, `Actor_FallingDamageRatio` into world-combat's
+  `FallingDamageRatio` and the mute and rock ratio props into its `DamageProps`.
   - [ ] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the
     attack bonus while inside and drops it after leaving.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,

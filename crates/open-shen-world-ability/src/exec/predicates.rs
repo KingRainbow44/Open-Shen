@@ -11,7 +11,7 @@ use open_shen_resources::{
     RelationType, RelationalOperator, key_hash,
 };
 use open_shen_types::EntityCategory;
-use open_shen_world_combat::{FightProps, KillHooks};
+use open_shen_world_combat::{FightProps, HitCalc, KillHooks};
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::entities::{MpLevelEntity, TeamEntity};
@@ -39,6 +39,8 @@ pub struct PredicateCtx<'a> {
     pub target: Option<Entity>,
     /// The attack's `attackee_hit_entity_angle`; `None` outside a hit.
     pub attack_angle: Option<f32>,
+    /// The hit a damage mixin checks; every hit predicate is false without one.
+    pub hit: Option<&'a HitCalc>,
 }
 
 /// The excel feature tags of an avatar or monster, as official `TxtConfigMgr` keeps them.
@@ -50,15 +52,19 @@ pub struct FeatureTags(pub BTreeSet<u32>);
 pub struct GadgetEntityType(pub String);
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(PredicateKind, PredicateFn); 16] = [
+    let own: [(PredicateKind, PredicateFn); 20] = [
         (PredicateKind::And, by_and),
         (PredicateKind::Any, by_any),
+        (PredicateKind::AttackTags, by_attack_tags),
+        (PredicateKind::AttackType, by_attack_type),
         (PredicateKind::CompareWithTarget, by_compare_with_target),
+        (PredicateKind::ElementReactionType, by_element_reaction_type),
         (PredicateKind::EntityTypes, by_entity_types),
         (PredicateKind::HasAbilityState, by_has_ability_state),
         (PredicateKind::HasElement, by_has_element),
         (PredicateKind::HasFeatureTag, by_has_feature_tag),
         (PredicateKind::HasShield, by_has_shield),
+        (PredicateKind::HitElement, by_hit_element),
         (PredicateKind::Not, by_not),
         (
             PredicateKind::TargetForwardAndSelfPosition,
@@ -422,6 +428,41 @@ fn by_target_forward(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredic
     relate(params.logic, angle, value)
 }
 
+fn by_attack_tags(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
+    let (Some(hit), PredicateParams::Names(tags)) = (ctx.hit, &predicate.params) else {
+        return false;
+    };
+    tags.contains(&hit.attack.attack_tag)
+}
+
+fn by_attack_type(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
+    let (Some(hit), PredicateParams::Name(attack_type)) = (ctx.hit, &predicate.params) else {
+        return false;
+    };
+    hit.attack.attack_type == *attack_type
+}
+
+fn by_hit_element(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
+    let (Some(hit), PredicateParams::Name(element)) = (ctx.hit, &predicate.params) else {
+        return false;
+    };
+    hit.element.excel_name() == element
+}
+
+/// The reaction `attacktagToElementreactionDictionary` names for the hit's tag.
+fn by_element_reaction_type(
+    world: &World,
+    ctx: &PredicateCtx,
+    predicate: &ConfigPredicate,
+) -> bool {
+    let (Some(hit), PredicateParams::Name(reaction)) = (ctx.hit, &predicate.params) else {
+        return false;
+    };
+    let data = &world.resource::<GameData>().0;
+    let reactions = &data.ability().reactions.by_attack_tag;
+    reactions.get(&hit.attack.attack_tag) == Some(reaction)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
@@ -431,7 +472,8 @@ mod tests {
         AbilityState, CompareWithTargetParams, ConfigTypeName, DynamicFloat, EntityTypesParams,
         ForwardParams, GlobalValueParams, HpRatioParams, LayoutAreaParams,
     };
-    use open_shen_types::{AbilityHash, FightProp};
+    use open_shen_types::{AbilityHash, ElementType, FightProp};
+    use open_shen_world_combat::AttackConfig;
 
     use super::*;
     use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, hook_ctx, set_state};
@@ -497,6 +539,7 @@ mod tests {
             exec: &exec,
             target,
             attack_angle,
+            hit: None,
         };
         run_predicates(world, &ctx, list)
     }
@@ -527,6 +570,95 @@ mod tests {
         ));
         assert!(holds(&stage, Some(avatar), &[is_self(true)]));
         assert!(!holds(&stage, None, &[is_self(false)]));
+    }
+
+    fn on_hit(stage: &Stage, element: ElementType, list: &[ConfigPredicate]) -> bool {
+        let exec = hook_ctx(stage.avatar, stage.avatar, InstancedAbilityId(1), None);
+        let hit = HitCalc {
+            attacker: stage.avatar,
+            defender: stage.monster,
+            element,
+            anim_event_id: String::new(),
+            attack: AttackConfig {
+                attack_tag: "BurningDamage".to_owned(),
+                attack_type: "Melee".to_owned(),
+                ..AttackConfig::default()
+            },
+            clamp: None,
+        };
+        let ctx = PredicateCtx {
+            exec: &exec,
+            target: Some(stage.monster),
+            attack_angle: None,
+            hit: Some(&hit),
+        };
+        run_predicates(&stage.harness.world, &ctx, list)
+    }
+
+    fn names(names: &[&str]) -> PredicateParams {
+        PredicateParams::Names(names.iter().map(|name| (*name).to_owned()).collect())
+    }
+
+    fn name(name: &str) -> PredicateParams {
+        PredicateParams::Name(name.to_owned())
+    }
+
+    #[test]
+    fn by_attack_tags_matches_a_listed_hit_tag() {
+        let stage = stage();
+        let tags = |list| [predicate(PredicateKind::AttackTags, names(list))];
+
+        assert!(on_hit(
+            &stage,
+            ElementType::None,
+            &tags(&["Normal", "BurningDamage"])
+        ));
+        assert!(!on_hit(&stage, ElementType::None, &tags(&["Normal"])));
+        assert!(!holds(
+            &stage,
+            Some(stage.monster),
+            &tags(&["BurningDamage"])
+        ));
+    }
+
+    #[test]
+    fn by_attack_type_matches_the_hit_attack_type() {
+        let stage = stage();
+        let of_type = |kind| [predicate(PredicateKind::AttackType, name(kind))];
+
+        assert!(on_hit(&stage, ElementType::None, &of_type("Melee")));
+        assert!(!on_hit(&stage, ElementType::None, &of_type("Range")));
+        assert!(!holds(&stage, Some(stage.monster), &of_type("Melee")));
+    }
+
+    #[test]
+    fn by_hit_element_matches_the_hit_element_name() {
+        let stage = stage();
+        let element = |element| [predicate(PredicateKind::HitElement, name(element))];
+
+        assert!(on_hit(&stage, ElementType::Wind, &element("Wind")));
+        assert!(on_hit(&stage, ElementType::None, &element("None")));
+        assert!(!on_hit(&stage, ElementType::Rock, &element("Wind")));
+        assert!(!holds(&stage, Some(stage.monster), &element("None")));
+    }
+
+    #[test]
+    fn by_element_reaction_type_reads_the_reaction_of_the_hit_tag() {
+        let mut stage = stage();
+        let mut tables = crate::testing::ability_tables();
+        tables.reactions.by_attack_tag =
+            [("BurningDamage".to_owned(), "Burning".to_owned())].into();
+        let mut pack = crate::testing::pack();
+        pack.set_ability(tables);
+        stage
+            .harness
+            .world
+            .insert_resource(GameData(std::sync::Arc::new(pack)));
+        let reaction = |kind| [predicate(PredicateKind::ElementReactionType, name(kind))];
+
+        assert!(on_hit(&stage, ElementType::None, &reaction("Burning")));
+        assert!(!on_hit(&stage, ElementType::None, &reaction("Melt")));
+        assert!(!holds(&stage, Some(stage.monster), &reaction("Burning")));
     }
 
     #[test]
