@@ -542,13 +542,14 @@ mod tests {
         change(&mut harness, other).unwrap();
         let player = harness.player;
         let back = by_guid(&harness.world, player, traveler).unwrap();
-        harness.set_now(UnixMillis(NOW.0 + 1_000));
+        harness.set_now(UnixMillis(NOW.0 + 500));
 
         replace_current(&mut harness.world, player, back).unwrap();
 
         assert_eq!(current(&harness), traveler);
         let first = &teams(&harness).presets[&TeamId(1)];
         assert_eq!(first.last_current, Some(traveler));
+        harness.set_now(UnixMillis(NOW.0 + 1_000));
         assert_eq!(change(&mut harness, other), Ok(()));
     }
 
