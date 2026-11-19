@@ -229,6 +229,7 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
 mod tests {
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{FightProp, Guid, PlayerDieType};
+    use open_shen_world_scene::team::CurrentAvatar;
 
     use super::*;
     use crate::kill::kill;
@@ -250,6 +251,11 @@ mod tests {
         let third = scene.avatar_with(Guid::new(OWNER, 9), base);
         scene.field(third, 2);
         (first, second, third)
+    }
+
+    fn make_current(scene: &mut Scene, from: Entity, to: Entity) {
+        scene.world.entity_mut(from).remove::<CurrentAvatar>();
+        scene.world.entity_mut(to).insert(CurrentAvatar);
     }
 
     fn hp(scene: &Scene, avatar: Entity) -> f32 {
@@ -467,6 +473,15 @@ mod tests {
         let after = after_die_animation(&mut scene.world, scene.player);
 
         assert_eq!(after, Ok(AfterDie::OthersAlive(third)));
+
+        let mut scene = Scene::new();
+        let (first, second, _) = three(&mut scene);
+        make_current(&mut scene, first, second);
+        die(&mut scene, second, HpReason::SubFall);
+
+        let after = after_die_animation(&mut scene.world, scene.player);
+
+        assert_eq!(after, Ok(AfterDie::OthersAlive(first)));
     }
 
     #[test]
@@ -487,6 +502,16 @@ mod tests {
             assert_eq!(state(&scene, avatar), life);
         }
         assert!(!take_all_died_entry(&mut scene.world, scene.player));
+
+        let mut scene = Scene::new();
+        let (first, second, _) = three(&mut scene);
+        make_current(&mut scene, first, second);
+        die(&mut scene, second, HpReason::SubFall);
+
+        assert_eq!(
+            revive_entry_team(&mut scene.world, scene.player),
+            Some(first)
+        );
     }
 
     #[test]
