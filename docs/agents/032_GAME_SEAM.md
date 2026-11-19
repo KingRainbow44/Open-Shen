@@ -1332,3 +1332,9 @@ None.
   (017's new `FurnitureRow`), so a chest that can roll furniture refuses every time instead of
   only on the draw. The strict or loose bag check is chosen in `check_reward`, tested with a gather
   past a stack limit that a chest takes.
+- [11-18-2026] (20:36:45) Chest drop tags (`feat/resources-drop-tags`): 048's `chest::reward` now
+  resolves a `drop_tag` through 017's `ChestDrops`, so `interact.rs` rolls tag chests with the
+  row's drop and count; nothing in this file changed but its test pack literal. On the 7.2.0 pack
+  most Mondstadt common chests can reach a 1-star artifact, so the pre-roll check still refuses
+  them with `GADGET_INTERACT_COND_NOT_MEET` until 055 grants artifacts; search points and chests
+  whose drop reaches only items 055 grants roll and grant.

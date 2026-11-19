@@ -438,7 +438,12 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   count: CountRange, weight }> }`; `dropLevel`, `nodeType`, `fallToGround`, `sourceType` and the
   three limits are read, so a typo fails under rule 4 of 018, but not kept. A malformed
   `countRange`, or one whose roll would overflow `u32` (`"0;4294967295"`, `"4294967295.5"`),
-  fails the load as `PackError::Invalid` naming file and row.
+  fails the load as `PackError::Invalid` naming file and row. `chest_drops: ChestDrops` from
+  `Server/ChestDrop.json` (optional): `ChestDropRow { drop_tag, min_level, drop_id, drop_count,
+  source_type }` by tag, then `minLevel`, with `find(tag, level)` answering the row at the highest
+  `minLevel` not above `level` (official `findChestDropConfig`). A repeated tag and level, or a
+  tag whose lowest `minLevel` is not 1, fails the load, as official `rewriteDropTagExcelConfig`
+  does (048).
 - `MaterialRow`: `is_split_drop` (`isSplitDrop`, 287 rows in 7.2) and `auto_enter_bag`
   (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's map locates it, so it reads
   false and 048 falls back to `Server/DropMaterial`'s `autoPick`) (048).
@@ -664,6 +669,9 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `a_semicolon_count_range_is_uniform_and_inclusive`
 - `a_malformed_count_range_fails_the_load_naming_file_and_row`
 - `a_drop_cycle_stops_at_the_node_budget`
+- `a_tag_finds_its_row_at_the_highest_min_level_not_above_the_level`
+- `a_tag_and_level_twice_names_file_and_row`
+- `a_tag_whose_lowest_min_level_is_not_one_fails_the_load`
 - `an_unknown_enum_string_is_counted_and_warned_once_per_field`
 - `reward_items_returns_the_rows_items_in_order`
 - `resources_for_tests_builds_only_the_areas_set`
@@ -740,9 +748,9 @@ In-game checks:
 - [ ] `NameIndex::name`, tests first (024 waits on it).
 - [x] M2 (for 048 and 055): `MaterialRow`, `ReliquaryRow`, `DropTables` and `drop::roll` with
   `CountRange`, tests first, and the 7.2 material golden.
-- [ ] Chest drop mapping by `drop_tag`: 018's `GadgetDropTag` seed (AstaPS-Resource
-  `GadgetMapping.json`) holds only `gadgetId` and `serverController`, no drop tag, so no seed is
-  named for it yet.
+- [x] Chest drop mapping by `drop_tag`: `ChestDrops` from 018's `Server/ChestDrop.json`, seeded
+  from AstaPS `data/ChestDrop.json` (AstaPS-Resource's `GadgetMapping.json` holds no drop tag),
+  tests first.
 - [ ] Count drop table cycles in 016's validation for `validate --strict`.
 
 ## Progress
@@ -921,3 +929,13 @@ In-game checks:
   `HomeWorldFurnitureExcelConfigData`, so `drop::roll` and `reachable_items` count furniture as an
   item, as official `processDropNode` does; before, a weighted row dropped a furniture entry and an
   independent row failed the roll on it. The fixture row is made up; the 7.2 golden is 2,541 rows.
+- [11-18-2026] (20:36:45) Chest drop tags (`feat/resources-drop-tags`): `DropTables.chest_drops`
+  is `ChestDrops` from the optional `Server/ChestDrop.json`, by tag then `minLevel`, with `find`
+  at the highest `minLevel` not above a level (official `findChestDropConfig`); a repeated tag and
+  level, or a tag whose lowest `minLevel` is not 1, fails the load (official
+  `rewriteDropTagExcelConfig`). `sourceType` is kept on the row. 3 unit tests seen failing on a
+  `todo!()` stub (the unknown-field one passed on serde alone); the fixture rows and the ignored
+  `the_real_pack_drop_overlays_match_the_seed` were written after. Against the rebuilt 7.2.0
+  directory and zip every ignored real pack test passes (10): 15,708 drop rows (13,823 plus
+  1,885), `1000100` empty, 1,771 chest drop rows, and `解谜低级蒙德` at level 25 naming
+  `52010400`, which the drop table holds.
