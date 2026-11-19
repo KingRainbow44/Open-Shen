@@ -2026,6 +2026,7 @@ dependencies = [
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-resources",
+ "open-shen-script-world-gadget",
  "open-shen-sdk",
  "open-shen-transport",
  "open-shen-types",
@@ -2187,6 +2188,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-script",
+ "open-shen-script-world-gadget",
  "open-shen-transport",
  "open-shen-types",
  "open-shen-world-gadget",
@@ -2461,6 +2463,21 @@ dependencies = [
  "open-shen-world-scene",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "open-shen-script-world-gadget"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-gadget",
+ "open-shen-world-group",
+ "open-shen-world-scene",
 ]
 
 [[package]]

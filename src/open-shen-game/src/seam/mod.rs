@@ -38,6 +38,8 @@ mod tests {
             "world-group",
             "world-gadget",
             "script",
+            #[cfg(feature = "script-world-gadget")]
+            "script-world-gadget",
             "player-core",
             "game-login",
             "game-seam",

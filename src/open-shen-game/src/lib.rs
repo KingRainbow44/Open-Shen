@@ -171,6 +171,8 @@ pub fn stock_registry() -> Result<Registry, RegistryError> {
     registrar.add(open_shen_world_group::PLUGIN);
     registrar.add(open_shen_world_gadget::PLUGIN);
     registrar.add(open_shen_script::PLUGIN);
+    #[cfg(feature = "script-world-gadget")]
+    registrar.add(open_shen_script_world_gadget::PLUGIN);
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.add(login::plugin());
     registrar.add(seam::PLUGIN);

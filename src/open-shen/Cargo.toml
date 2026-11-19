@@ -13,8 +13,9 @@ required-features = ["all-servers"]
 
 [features]
 default = ["full"]
-full = ["all-servers", "sqlite", "postgres"]
+full = ["all-servers", "all-scripts", "sqlite", "postgres"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate"]
+all-scripts = ["script-world-gadget"]
 
 sdk = ["dep:open-shen-sdk"]
 dispatch = ["dep:open-shen-dispatch"]
@@ -22,6 +23,12 @@ gate = ["dep:open-shen-gate"]
 node = ["dep:open-shen-node"]
 game = ["dep:open-shen-game", "dep:open-shen-world-scene", "dep:open-shen-player-core"]
 dbgate = ["dep:open-shen-dbgate"]
+
+world-group = ["game", "open-shen-game/world-group"]
+world-gadget = ["world-group", "open-shen-game/world-gadget"]
+
+script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-world-gadget",
+                       "dep:open-shen-script-world-gadget"]
 
 sqlite = ["open-shen-data/sqlite"]
 postgres = ["open-shen-data/postgres"]
@@ -41,6 +48,7 @@ open-shen-player-core = { workspace = true, optional = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
+open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-sdk = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
