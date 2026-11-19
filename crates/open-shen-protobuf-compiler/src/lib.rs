@@ -11,6 +11,8 @@ mod manifest;
 mod mask;
 mod names;
 mod payload;
+#[cfg(feature = "runtime")]
+pub mod runtime;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -207,7 +209,11 @@ impl ProtocolBuild {
                 report.diagnostics = diags.list;
                 if !report.has_errors() {
                     let lock = lock::render(&schema);
-                    let text = emit_base(&schema, &manifest, &codes, &lock);
+                    let shared: Vec<&SourceFile> = base_files
+                        .iter()
+                        .filter(|file| manifest.base.shared.contains(&file.name))
+                        .collect();
+                    let text = emit_base(&schema, &manifest, &codes, &lock, &shared);
                     write(self.out_dir.join("base.rs"), &text)?;
                     write(self.out_dir.join("schema.lock"), &lock)?;
                 }
@@ -302,6 +308,7 @@ fn emit_base(
     manifest: &Manifest,
     codes: &[(String, Vec<ClientCode>)],
     lock: &str,
+    shared: &[&SourceFile],
 ) -> String {
     let paths = emit::Paths {
         types: "crate::game".to_owned(),
@@ -338,6 +345,21 @@ fn emit_base(
             schema_lock: lock,
         },
     );
+    let files: Vec<String> = shared
+        .iter()
+        .map(|file| {
+            format!(
+                "({}, {})",
+                emit::literal(&file.name),
+                emit::literal(&file.text)
+            )
+        })
+        .collect();
+    w.line("/// The shared base files by import name, for a version's files loaded at runtime.");
+    w.line(format!(
+        "pub const SHARED_FILES: &[(&str, &str)] = &[{}];",
+        files.join(", ")
+    ));
     w.finish()
 }
 

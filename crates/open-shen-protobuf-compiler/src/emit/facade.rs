@@ -173,6 +173,22 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     each(&mut w, "pub fn clear_remaps(self)", &|v| {
         format!("{}::clear_remaps()", crate_of(v))
     });
+    let runtime = "::open_shen_protobuf_compiler::runtime";
+    w.line("/// Loads and installs `dir`'s `.proto` files for this version; refused whole on any error.");
+    w.line("#[cfg(feature = \"runtime-schema\")]");
+    each(
+        &mut w,
+        &format!(
+            "pub fn load_schema(self, dir: &::std::path::Path) -> ::core::result::Result<{runtime}::LoadReport, {runtime}::LoadError>"
+        ),
+        &|v| {
+            format!(
+                "{runtime}::load_version_schema(&{base}::DESCRIPTORS, {base}::SHARED_FILES, {}::NAME, dir).map(|outcome| {{ {}::install_schema(outcome.schema); outcome.report }})",
+                crate_of(v),
+                crate_of(v)
+            )
+        },
+    );
     w.close("}");
     w.finish()
 }

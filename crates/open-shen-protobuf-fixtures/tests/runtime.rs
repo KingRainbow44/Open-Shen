@@ -1,0 +1,197 @@
+#![cfg(feature = "runtime-schema")]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use open_shen_protobuf::CmdId;
+use open_shen_protobuf::reflect::DescriptorSet;
+use open_shen_protobuf_compiler::DiagnosticKind;
+use open_shen_protobuf_compiler::runtime::{LoadError, load_version_schema};
+use open_shen_protobuf_fixtures::game::{OnlyInV99Req, PingReq};
+use open_shen_protobuf_fixtures::{
+    DESCRIPTORS, MessageKind, Packet, ProtoError, SHARED_FILES, Version,
+};
+
+/// Installed schemas are process-wide per version, so these tests take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+/// Clears both versions on drop, so a failed test leaves no schema behind for the others.
+struct Turn {
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        Version::V98.clear_remaps();
+        Version::V99.clear_remaps();
+    }
+}
+
+fn turn() -> Turn {
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    Version::V98.clear_remaps();
+    Version::V99.clear_remaps();
+    Turn { _turn: turn }
+}
+
+fn proto_dir(version: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(version)
+        .join("proto")
+}
+
+/// `version`'s proto directory copied under the test's temp dir, `cmd.proto` passed through `edit`.
+fn edited_copy(version: &str, name: &str, edit: impl FnOnce(String) -> String) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("temp dir is writable");
+    let text = fs::read_to_string(proto_dir(version).join("cmd.proto")).expect("fixture exists");
+    fs::write(dir.join("cmd.proto"), edit(text)).expect("temp dir is writable");
+    dir
+}
+
+fn message_index(kind: MessageKind) -> u32 {
+    let index = DESCRIPTORS
+        .messages
+        .iter()
+        .position(|message| message.command == Some(kind.to_u16()))
+        .expect("every kind has a descriptor");
+    index as u32
+}
+
+fn encode(version: Version, packet: impl Into<Packet>) -> (CmdId, Vec<u8>) {
+    let mut out = Vec::new();
+    let cmd_id = version.encode(&packet.into(), &mut out).expect("encodes");
+    (cmd_id, out)
+}
+
+#[test]
+fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
+    let _turn = turn();
+    let compiled: [(Version, &DescriptorSet); 2] = [
+        (Version::V98, &open_shen_protobuf_fixtures_v98::DESCRIPTORS),
+        (Version::V99, &open_shen_protobuf_fixtures_v99::DESCRIPTORS),
+    ];
+    for (version, set) in compiled {
+        let name = version.name();
+        let outcome = load_version_schema(&DESCRIPTORS, SHARED_FILES, name, &proto_dir(name))
+            .expect("the fixture version loads");
+        assert_eq!(outcome.schema.set, *set, "{name}");
+        let mut cmd_ids: Vec<(u32, u16)> = MessageKind::ALL
+            .iter()
+            .filter_map(|&kind| Some((message_index(kind), version.cmd_id(kind)?.0)))
+            .collect();
+        cmd_ids.sort_unstable();
+        assert_eq!(outcome.schema.cmd_ids, cmd_ids, "{name}");
+    }
+    let v98 = load_version_schema(&DESCRIPTORS, SHARED_FILES, "v98", &proto_dir("v98")).unwrap();
+    let kinds: Vec<DiagnosticKind> = v98.report.warnings.iter().map(|w| w.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            DiagnosticKind::FieldMissing,
+            DiagnosticKind::PayloadTypeMissing,
+            DiagnosticKind::CommandMissing
+        ],
+        "{:?}",
+        v98.report.warnings
+    );
+}
+
+#[test]
+fn runtime_loader_refuses_a_schema_with_a_correlation_error() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "refused", |text| {
+        text.replace("uint32 seq = 4;", "string seq = 4;")
+    });
+    let Err(LoadError::Refused { errors }) = Version::V99.load_schema(&dir) else {
+        panic!("a shape mismatch loads");
+    };
+    let kinds: Vec<DiagnosticKind> = errors.iter().map(|error| error.kind).collect();
+    assert_eq!(kinds, [DiagnosticKind::FieldShapeMismatch], "{errors:?}");
+    let ping = PingReq {
+        seq: 150,
+        ..PingReq::default()
+    };
+    assert_eq!(
+        encode(Version::V99, ping),
+        (CmdId(101), vec![0x20, 0x96, 0x01])
+    );
+}
+
+#[test]
+fn installed_schema_gives_a_missing_command_a_cmd_id() {
+    let _turn = turn();
+    assert_eq!(Version::V98.cmd_id(MessageKind::OnlyInV99Req), None);
+    let dir = edited_copy("v98", "installed", |text| {
+        text + "message OnlyInV99Req { option (open_shen.cmd_id) = 206; uint32 a = 3; }\n\
+                message V98OnlyNotify { option (open_shen.cmd_id) = 209; uint32 b = 1; }\n"
+    });
+    let report = Version::V98.load_schema(&dir).expect("loads");
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.kind == DiagnosticKind::VersionOnlyCommand),
+        "{report:?}"
+    );
+
+    let only = OnlyInV99Req {
+        a: 5,
+        ..OnlyInV99Req::default()
+    };
+    assert_eq!(
+        Version::V98.cmd_id(MessageKind::OnlyInV99Req),
+        Some(CmdId(206))
+    );
+    assert_eq!(
+        Version::V98.kind(CmdId(206)),
+        Some(MessageKind::OnlyInV99Req)
+    );
+    assert_eq!(
+        encode(Version::V98, only.clone()),
+        (CmdId(206), vec![0x18, 0x05])
+    );
+    let decoded = Version::V98.decode(CmdId(206), &[0x18, 0x05]).unwrap();
+    assert_eq!(decoded, only.into());
+
+    assert_eq!(Version::V98.kind(CmdId(209)), None);
+    assert!(matches!(
+        Version::V98.decode(CmdId(209), &[0x08, 0x01]),
+        Err(ProtoError::UnknownCmdId { .. })
+    ));
+    let ping = PingReq {
+        seq: 150,
+        ..PingReq::default()
+    };
+    assert_eq!(encode(Version::V98, ping.clone()).0, CmdId(101));
+
+    Version::V98.clear_remaps();
+    assert_eq!(Version::V98.cmd_id(MessageKind::OnlyInV99Req), None);
+    assert!(matches!(
+        Version::V98.decode(CmdId(206), &[0x18, 0x05]),
+        Err(ProtoError::UnknownCmdId { .. })
+    ));
+}
+
+#[test]
+fn installed_schema_renumbers_a_compiled_command_until_cleared() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "renumbered", |text| {
+        text.replace("uint32 seq = 4;", "uint32 seq = 20;")
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    let ping = PingReq {
+        seq: 150,
+        ..PingReq::default()
+    };
+    assert_eq!(
+        encode(Version::V99, ping.clone()),
+        (CmdId(101), vec![0xa0, 0x01, 0x96, 0x01])
+    );
+    let decoded = Version::V99.decode(CmdId(101), &[0xa0, 0x01, 0x96, 0x01]);
+    assert_eq!(decoded.unwrap(), ping.clone().into());
+    Version::V99.clear_remaps();
+    assert_eq!(encode(Version::V99, ping).1, [0x20, 0x96, 0x01]);
+}
