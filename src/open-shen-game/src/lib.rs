@@ -4,6 +4,7 @@ pub mod builder;
 pub mod config;
 pub mod console;
 pub mod login;
+pub(crate) mod multi;
 pub mod preset;
 pub mod proto;
 pub mod quest_report;

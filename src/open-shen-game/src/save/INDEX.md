@@ -28,10 +28,11 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     where it stood and the server log shows a load, not a rebind.
   - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with
     Ctrl-C, start it and log in; the apple and the search point are both still gone.
-- `offline.rs`: Offline ops: `OfflineOpKind`, `OfflineOpCursor` and its `OFFLINE_OP_CURSOR` part,
-  `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`, `apply`), the login list
-  and its `catch_up` once attached, the driver (park through dbgate after the flush, a 60 s retry
-  while held, nothing applied on the born screen), `apply_through` and `deliver_offline_ops` for
+- `offline.rs`: Offline ops: `OfflineOpKind` (`is_handoff`), `OfflineOpCursor` and its
+  `OFFLINE_OP_CURSOR` part, `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`,
+  `apply`, `OpOutcome::Handoff` and `RunStop::Relay` for `SendMail`), the login list and its
+  `catch_up` once attached, the driver (park through dbgate or relay a mail to multi after the
+  flush, a 60 s retry while held, nothing applied on the born screen), `apply_through` and `deliver_offline_ops` for
   pushes, `after_ack` and `trim` (asked by every save until dbgate confirms it), the `GrantItems`
   handler, the `open_shen_game_offline_op*` counters.
   - [ ] **In-game:** with the player logged out, append a `GrantItems` op of 100 Mora (item 202)

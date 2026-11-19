@@ -145,3 +145,12 @@ reply_timeout_ms = 10000
 language = "EN"
 
 [game.mail]
+overflow_expire_days = 30
+# overflow = { title = "Bag full", content = "...", sender = "System" }
+# An ActionReasonType name to the MailExcelConfigData id its overflow mail uses.
+# overflow_by_reason = { GACHA = 1001 }
+
+# None by default; each takes text or template, items optional.
+# [[game.mail.first_login]]
+# text = { title = "Welcome", content = "...", sender = "Paimon" }
+# items = [{ item = 201, count = 1600 }]

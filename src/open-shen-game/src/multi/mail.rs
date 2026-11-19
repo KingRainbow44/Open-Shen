@@ -1,0 +1,630 @@
+//! The mail glue: the `SendMail` and `SendOverflowMail` executors and the offline `SendMail` relay.
+
+use std::time::Duration;
+
+use open_shen_common::proto::{
+    MailAttachment as AttachmentBin, MailBody, MailImportance as ImportanceBin, MailTemplate,
+    MailText, mail_body,
+};
+use open_shen_data::{OfflineOpRow, OfflineOpSeq};
+use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
+use open_shen_feature_mail::cache::MailboxCache;
+use open_shen_feature_mail::system::{MailSettings, overflow_mails};
+use open_shen_player_core::intent::{
+    MailAttachment, MailContent, MailImportance, OutgoingMail, SendMail, SendOverflowMail,
+};
+use open_shen_proto::game::ActionReasonType;
+use open_shen_protobuf::Message;
+use open_shen_transport::catalogue::{dbgate, multi};
+use open_shen_transport::proto::{
+    AppendOfflineOpReq, AppendResult, OfflineOp, SendMail as SendMailOp, SendMailReq, offline_op,
+};
+use open_shen_transport::{Broker, BrokerError, Context};
+use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
+use tracing::{error, warn};
+
+use super::partition_of;
+use crate::config::{FirstLoginMail, MailSection, MailTextSection};
+use crate::runtime::{RuntimeEnv, defer};
+use crate::save::offline::{OfflineOpKind, deliver_offline_ops};
+
+const APPEND_TRIES: u32 = 3;
+const APPEND_PAUSE: Duration = Duration::from_secs(1);
+
+/// What multi made of a relayed `SendMail` op.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Relayed {
+    /// Inserted now or by an earlier relay of the same seq.
+    Inserted,
+    /// Definitely not inserted; the op parks with this reason.
+    Refused(String),
+    /// Maybe not inserted; the cursor holds and a retry relays it again.
+    Held(String),
+}
+
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_intent(send_mail);
+    r.on_intent(send_overflow_mail);
+}
+
+fn send_mail(world: &mut World, intent: SendMail) {
+    let mail = mail_body(&intent.mail);
+    if intent.mail.items.is_empty() {
+        defer(world, move |cx| {
+            let env = cx.env().clone();
+            cx.env().login.spawn(send_now(env, intent.to, mail));
+        });
+    } else {
+        queue(world, intent.to, mail);
+    }
+}
+
+/// Without feature-mail's settings in the world, its default overflow text goes out.
+fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
+    let settings = world
+        .get_resource::<MailSettings>()
+        .cloned()
+        .unwrap_or_default();
+    for mail in overflow_mails(&settings, &intent.items, intent.reason) {
+        queue(world, intent.uid, mail_body(&mail));
+    }
+}
+
+/// Best effort: a mail without items is logged and dropped when multi can't take it.
+async fn send_now(env: RuntimeEnv, to: Uid, mail: MailBody) {
+    let title = title(&mail);
+    let request = SendMailReq {
+        to_uid: to.0,
+        mail: Some(mail),
+        ..SendMailReq::default()
+    };
+    match send(&env.broker, to, &request).await {
+        Ok(retcode) if retcode == Retcode::SUCC => {}
+        Ok(retcode) => return warn!("mail {title:?} to {to} refused: {}", retcode_name(retcode)),
+        Err(error) => return warn!("mail {title:?} to {to} not sent: {error}"),
+    }
+
+    // Multi's own push may have raced a login, so a player here refetches.
+    if let Some(world) = env.login.locator.world_of(to)
+        && let Err(error) = world.run(move |cx| refetch_here(cx.world, to)).await
+    {
+        warn!("mailbox refetch of {to} dropped: {error}");
+    }
+}
+
+/// Appends straight through dbgate, not multi, so a multi outage cannot lose the items.
+fn queue(world: &mut World, to: Uid, mail: MailBody) {
+    let send = SendMailOp {
+        mail: Some(mail),
+        ..SendMailOp::default()
+    };
+    let op = OfflineOp {
+        op: Some(offline_op::Op::SendMail(send)),
+        ..OfflineOp::default()
+    };
+    defer(world, move |cx| {
+        let env = cx.env().clone();
+        cx.env().login.spawn(append(env, to, op));
+    });
+}
+
+/// Retries a timeout under one request id, which dbgate answers `DUPLICATE` once stored.
+async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp) {
+    let request = AppendOfflineOpReq {
+        uid: to.0,
+        kind: OfflineOpKind::SendMail as u32,
+        payload: op.encode_to_vec(),
+        request_id: rand::random::<u64>().max(1),
+        ..AppendOfflineOpReq::default()
+    };
+    let route = env.broker.route(&dbgate::OFFLINE_OP_APPEND);
+    let context = Context::for_player(to);
+    let mut tries = 1;
+    let failure = loop {
+        match env.broker.request(&route, &request, &context).await {
+            Err(BrokerError::Timeout { .. }) if tries < APPEND_TRIES => {
+                tries += 1;
+                tokio::time::sleep(APPEND_PAUSE).await;
+            }
+            Err(error) => break error.to_string(),
+            Ok(rsp) if rsp.retcode != Retcode::SUCC.0 => {
+                break format!("dbgate answered retcode {}", rsp.retcode);
+            }
+            Ok(rsp) if matches!(rsp.result, AppendResult::APPENDED | AppendResult::DUPLICATE) => {
+                return deliver_offline_ops(env, to, OfflineOpSeq(rsp.seq)).await;
+            }
+            Ok(rsp) => break format!("dbgate answered {:?}", rsp.result),
+        }
+    };
+
+    let mail = match &op.op {
+        Some(offline_op::Op::SendMail(send)) => send.mail.as_ref(),
+        _ => None,
+    };
+    let items = mail.map(|mail| mail.items.as_slice()).unwrap_or_default();
+    let title = mail.map(title).unwrap_or_default();
+    error!("mail {title:?} to {to} lost with its items {items:?}: {failure}");
+}
+
+/// Sends a queued `SendMail` op to the recipient's multi partition as that op's seq.
+pub(crate) async fn relay(broker: &Broker, uid: Uid, row: &OfflineOpRow) -> Relayed {
+    let mail = match OfflineOp::decode(&row.payload) {
+        Ok(OfflineOp {
+            op: Some(offline_op::Op::SendMail(send)),
+            ..
+        }) => send.mail,
+        Ok(op) => return Relayed::Refused(format!("kind 4 carries {:?}", op.op)),
+        Err(error) => return Relayed::Refused(format!("payload does not decode: {error}")),
+    };
+    let request = SendMailReq {
+        to_uid: uid.0,
+        mail,
+        from_offline_op_seq: row.seq.0,
+        ..SendMailReq::default()
+    };
+
+    match send(broker, uid, &request).await {
+        Ok(retcode) if retcode == Retcode::SUCC => Relayed::Inserted,
+        Ok(retcode) if refuses(retcode) => {
+            Relayed::Refused(format!("multi refused the mail: {}", retcode_name(retcode)))
+        }
+        Ok(retcode) => Relayed::Held(format!("multi answered {}", retcode_name(retcode))),
+        Err(error) => Relayed::Held(error),
+    }
+}
+
+async fn send(broker: &Broker, to: Uid, request: &SendMailReq) -> Result<Retcode, String> {
+    let partition = partition_of(broker, to).await?;
+    let route = broker.route_part(&multi::MAIL_SEND, partition.0);
+    let sent = broker
+        .request(&route, request, &Context::for_player(to))
+        .await;
+    sent.map(|rsp| Retcode(rsp.retcode))
+        .map_err(|error| error.to_string())
+}
+
+/// Refetches `uid`'s mailbox when they are here with the mail plugin's cache.
+pub(crate) fn refetch_here(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if world.get::<MailboxCache>(player).is_some() {
+        open_shen_feature_mail::reply::refetch(world, player);
+    }
+}
+
+/// The generated enum has no lookup by name; its numbers stay below 10 000.
+pub(crate) fn reason_named(name: &str) -> Option<ActionReasonType> {
+    (0..10_000)
+        .map(ActionReasonType)
+        .find(|reason| reason.name() == Some(name))
+}
+
+/// `[game.mail]` as the world resource; `load_config` already refused what this can't read.
+pub(crate) fn settings(section: &MailSection) -> MailSettings {
+    let defaults = MailSettings::default();
+    let overflow_by_reason = section
+        .overflow_by_reason
+        .iter()
+        .filter_map(|(name, &config_id)| Some((reason_named(name)?, template(config_id))))
+        .collect();
+
+    MailSettings {
+        first_login: section.first_login.iter().map(first_login_mail).collect(),
+        overflow: section.overflow.as_ref().map_or(defaults.overflow, text),
+        overflow_by_reason,
+        overflow_expire_days: section.overflow_expire_days,
+    }
+}
+
+fn first_login_mail(mail: &FirstLoginMail) -> OutgoingMail {
+    let content = match &mail.text {
+        Some(section) => text(section),
+        None => template(mail.template.unwrap_or_default()),
+    };
+    let items = mail
+        .items
+        .iter()
+        .map(|line| MailAttachment {
+            item: ItemId(line.item),
+            count: line.count,
+            level: 0,
+            promote_level: 0,
+        })
+        .collect();
+
+    OutgoingMail {
+        content,
+        items,
+        expire_days: mail.expire_days,
+        importance: MailImportance::Normal,
+    }
+}
+
+fn text(section: &MailTextSection) -> MailContent {
+    MailContent::Text {
+        title: section.title.clone(),
+        content: section.content.clone(),
+        sender: section.sender.clone(),
+    }
+}
+
+fn template(config_id: u32) -> MailContent {
+    MailContent::Template {
+        config_id,
+        arguments: Vec::new(),
+    }
+}
+
+/// Multi's `MailBody`; `expire_days` 0 is the template's or multi's default.
+fn mail_body(mail: &OutgoingMail) -> MailBody {
+    let content = match &mail.content {
+        MailContent::Template {
+            config_id,
+            arguments,
+        } => mail_body::Content::Template(MailTemplate {
+            config_id: *config_id,
+            arguments: arguments.clone(),
+            ..MailTemplate::default()
+        }),
+        MailContent::Text {
+            title,
+            content,
+            sender,
+        } => mail_body::Content::Text(MailText {
+            title: title.clone(),
+            content: content.clone(),
+            sender: sender.clone(),
+            ..MailText::default()
+        }),
+    };
+    let importance = match mail.importance {
+        MailImportance::Normal => ImportanceBin::NORMAL,
+        MailImportance::Starred => ImportanceBin::STARRED,
+    };
+
+    MailBody {
+        content: Some(content),
+        items: mail.items.iter().map(attachment).collect(),
+        expire_days: mail.expire_days.unwrap_or_default(),
+        importance,
+        ..MailBody::default()
+    }
+}
+
+fn attachment(item: &MailAttachment) -> AttachmentBin {
+    let count = ItemCount {
+        item: item.item,
+        count: item.count,
+    };
+    AttachmentBin {
+        item: Some(count.into()),
+        level: item.level,
+        promote_level: item.promote_level,
+        ..AttachmentBin::default()
+    }
+}
+
+fn title(mail: &MailBody) -> String {
+    match &mail.content {
+        Some(mail_body::Content::Text(text)) => text.title.clone(),
+        Some(mail_body::Content::Template(template)) => format!("template {}", template.config_id),
+        None => String::new(),
+    }
+}
+
+/// The 036 retcodes after which no resend can insert the mail.
+fn refuses(retcode: Retcode) -> bool {
+    [
+        Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH,
+        Retcode::PLAYER_NOT_EXIST,
+        Retcode::MAIL_ITEM_NUM_EXCEED,
+        Retcode::MAIL_TITLE_LEN_EXCEED,
+        Retcode::MAIL_CONTENT_LEN_EXCEED,
+        Retcode::MAIL_SENDER_LEN_EXCEED,
+    ]
+    .contains(&retcode)
+}
+
+fn retcode_name(retcode: Retcode) -> String {
+    let known = Retcode::KNOWN.iter().find(|(_, known)| *known == retcode);
+    match known {
+        Some((name, _)) => format!("{name} ({})", retcode.0),
+        None => format!("retcode {}", retcode.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::{Plugin, Registry, request};
+    use open_shen_transport::proto::{AppendOfflineOpRsp, SendMailRsp};
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::testing::{Harness, Multi, until, within};
+    use crate::save::offline::tests::{UID, answer_park, grant_op, grant_table, row, state};
+
+    const MAIL_GLUE: Plugin = Plugin {
+        name: "test-mail-glue",
+        api: 1,
+        build: register,
+    };
+
+    fn mail_registry() -> Registry {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(MAIL_GLUE);
+        registrar.finish().unwrap()
+    }
+
+    fn outgoing(items: &[(u32, u32)]) -> OutgoingMail {
+        OutgoingMail {
+            content: MailContent::Text {
+                title: "Welcome".to_owned(),
+                content: "Hi".to_owned(),
+                sender: "Paimon".to_owned(),
+            },
+            items: items
+                .iter()
+                .map(|&(item, count)| MailAttachment {
+                    item: ItemId(item),
+                    count,
+                    level: 0,
+                    promote_level: 0,
+                })
+                .collect(),
+            expire_days: Some(7),
+            importance: MailImportance::Normal,
+        }
+    }
+
+    fn send_mail_op() -> OfflineOp {
+        let send = SendMailOp {
+            mail: Some(mail_body(&outgoing(&[(104_001, 3)]))),
+            ..SendMailOp::default()
+        };
+        OfflineOp {
+            op: Some(offline_op::Op::SendMail(send)),
+            ..OfflineOp::default()
+        }
+    }
+
+    async fn harness() -> Harness {
+        let login_save = LoginSaveConfig::default();
+        Harness::with_offline_ops(mail_registry(), login_save, grant_table()).await
+    }
+
+    async fn log_in(harness: &mut Harness, ops: &[OfflineOpRow]) {
+        harness.dbgate.queue_offline_ops(ops);
+        harness.log_in_new(7, UID).await;
+        until(|| harness.dbgate.lists() == 2).await;
+    }
+
+    /// A logged-in player with `ops` queued and multi already up.
+    async fn logged_in(ops: &[OfflineOpRow]) -> (Harness, Multi) {
+        let mut harness = harness().await;
+        let multi = harness.multi().await;
+        log_in(&mut harness, ops).await;
+        (harness, multi)
+    }
+
+    async fn push(harness: &Harness, intent: impl open_shen_ecs::prelude::Intent) {
+        let pushed = move |cx: &mut crate::runtime::WorldCx<'_>| request(cx.world, intent);
+        harness.world(UID).run(pushed).await.unwrap();
+    }
+
+    fn answered(retcode: Retcode) -> SendMailRsp {
+        SendMailRsp {
+            retcode: retcode.0,
+            ..SendMailRsp::default()
+        }
+    }
+
+    async fn reaches(harness: &Harness, expected: (u32, OfflineOpSeq)) {
+        within(async {
+            while state(harness).await != expected {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_with_items_is_appended_to_the_queue_not_sent() {
+        let (mut harness, mut multi) = logged_in(&[]).await;
+        let mail = outgoing(&[(104_001, 3), (104_002, 1)]);
+
+        push(&harness, SendMail { to: Uid(UID), mail }).await;
+
+        let append = harness.dbgate.next_append().await.message;
+        assert_eq!(
+            (append.uid, append.kind),
+            (UID, OfflineOpKind::SendMail as u32)
+        );
+        assert_ne!(append.request_id, 0);
+        let op = OfflineOp::decode(&append.payload).unwrap();
+        let Some(offline_op::Op::SendMail(send)) = op.op else {
+            panic!("a SendMail op expected, got {op:?}");
+        };
+        let body = send.mail.unwrap();
+        assert_eq!((body.items.len(), body.expire_days), (2, 7));
+        assert_eq!(title(&body), "Welcome");
+        multi.no_send().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_without_items_is_sent_straight_to_multi() {
+        let (mut harness, mut multi) = logged_in(&[]).await;
+
+        push(
+            &harness,
+            SendMail {
+                to: Uid(UID),
+                mail: outgoing(&[]),
+            },
+        )
+        .await;
+
+        let send = multi.next_send().await;
+        assert_eq!(send.message.to_uid, UID);
+        assert_eq!(send.message.from_offline_op_seq, 0);
+        assert_eq!(title(send.message.mail.as_ref().unwrap()), "Welcome");
+        send.reply(&answered(Retcode::SUCC)).await.unwrap();
+        harness.dbgate.no_append().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_overflow_of_sixty_item_kinds_appends_two_mails() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        let items = (1..=60)
+            .map(|id| ItemCount {
+                item: ItemId(104_000 + id),
+                count: 1,
+            })
+            .collect();
+        let overflow = SendOverflowMail {
+            uid: Uid(UID),
+            items,
+            reason: ActionReasonType::GM,
+        };
+
+        push(&harness, overflow).await;
+
+        let mut sizes = Vec::new();
+        for _ in 0..2 {
+            let append = harness.dbgate.next_append().await.message;
+            let op = OfflineOp::decode(&append.payload).unwrap();
+            let Some(offline_op::Op::SendMail(send)) = op.op else {
+                panic!("a SendMail op expected, got {op:?}");
+            };
+            sizes.push(send.mail.unwrap().items.len());
+        }
+        sizes.sort_unstable();
+        assert_eq!(sizes, [10, 50]);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_appended_mail_for_a_player_here_is_relayed_at_once() {
+        let (mut harness, mut multi) = logged_in(&[]).await;
+        push(
+            &harness,
+            SendMail {
+                to: Uid(UID),
+                mail: outgoing(&[(104_001, 1)]),
+            },
+        )
+        .await;
+
+        let append = harness.dbgate.next_append().await;
+        let queued = OfflineOp::decode(&append.message.payload).unwrap();
+        harness.dbgate.queue_offline_ops(&[row(1, &queued)]);
+        let appended = AppendOfflineOpRsp {
+            retcode: Retcode::SUCC.0,
+            seq: 1,
+            result: AppendResult::APPENDED,
+            ..AppendOfflineOpRsp::default()
+        };
+        append.reply(&appended).await.unwrap();
+
+        let send = multi.next_send().await;
+        assert_eq!(send.message.from_offline_op_seq, 1);
+        send.reply(&answered(Retcode::SUCC)).await.unwrap();
+        reaches(&harness, (0, OfflineOpSeq(1))).await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_send_mail_op_waits_for_multi_before_the_cursor_moves() {
+        let ops = [row(1, &send_mail_op()), row(2, &grant_op(3, 0))];
+        let (harness, mut multi) = logged_in(&ops).await;
+
+        let send = multi.next_send().await;
+        assert_eq!(
+            (send.message.to_uid, send.message.from_offline_op_seq),
+            (UID, 1)
+        );
+        assert_eq!(send.message.mail, send_mail_op_body());
+        assert_eq!(state(&harness).await, (0, OfflineOpSeq(0)));
+
+        send.reply(&answered(Retcode::SUCC)).await.unwrap();
+        reaches(&harness, (3, OfflineOpSeq(2))).await;
+        harness.shutdown().await;
+    }
+
+    fn send_mail_op_body() -> Option<MailBody> {
+        match send_mail_op().op {
+            Some(offline_op::Op::SendMail(send)) => send.mail,
+            _ => None,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn multi_down_leaves_the_op_queued_and_the_retry_inserts_it_once() {
+        let mut harness = harness().await;
+        log_in(&mut harness, &[row(1, &send_mail_op())]).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(state(&harness).await, (0, OfflineOpSeq(0)));
+
+        let mut multi = harness.multi().await;
+        multi.no_send().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+
+        let send = multi.next_send().await;
+        assert_eq!(send.message.from_offline_op_seq, 1);
+        send.reply(&answered(Retcode::SUCC)).await.unwrap();
+        reaches(&harness, (0, OfflineOpSeq(1))).await;
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        multi.no_send().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_full_mailbox_parks_the_op_with_its_retcode() {
+        let ops = [row(1, &send_mail_op()), row(2, &grant_op(3, 0))];
+        let (mut harness, mut multi) = logged_in(&ops).await;
+
+        let send = multi.next_send().await;
+        let full = Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH;
+        send.reply(&answered(full)).await.unwrap();
+
+        let park = answer_park(&mut harness, Retcode::SUCC).await;
+        assert_eq!((park.seq, park.kind), (1, OfflineOpKind::SendMail as u32));
+        assert!(
+            park.reason.contains("MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH"),
+            "{}",
+            park.reason
+        );
+        reaches(&harness, (3, OfflineOpSeq(2))).await;
+        harness.shutdown().await;
+    }
+
+    #[test]
+    fn first_login_mails_read_from_the_config_section() {
+        let section = MailSection {
+            first_login: vec![FirstLoginMail {
+                text: None,
+                template: Some(1002),
+                items: vec![crate::config::MailItemLine {
+                    item: 201,
+                    count: 1600,
+                }],
+                expire_days: None,
+            }],
+            overflow_by_reason: [("GACHA".to_owned(), 1001)].into(),
+            ..MailSection::default()
+        };
+
+        let settings = settings(&section);
+
+        assert_eq!(settings.first_login[0].content, template(1002));
+        assert_eq!(settings.first_login[0].items[0].count, 1600);
+        assert_eq!(
+            settings.overflow_by_reason[&ActionReasonType::GACHA],
+            template(1001)
+        );
+        assert_eq!(settings.overflow, MailSettings::default().overflow);
+    }
+}

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::World;
+use open_shen_feature_mail::system::MailSettings;
 use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
@@ -57,6 +58,7 @@ pub struct WorldPreset {
     combat: CombatConfig,
     limits: CombatLimits,
     quest_exec_failures: QuestExecFailures,
+    mail: MailSettings,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -126,6 +128,7 @@ impl WorldPreset {
                 use_server_override_map: game.ability.use_server_override_map,
             },
             quest_exec_failures: QuestExecFailures::default(),
+            mail: crate::multi::mail::settings(&game.mail),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
@@ -161,6 +164,7 @@ impl WorldPreset {
         world.insert_resource(self.limits);
         world.insert_resource(self.ability);
         world.insert_resource(self.quest_exec_failures.clone());
+        world.insert_resource(self.mail.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
