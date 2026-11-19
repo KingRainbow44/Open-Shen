@@ -171,6 +171,27 @@ pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3,
     player.remove::<SpeedSamples>();
 }
 
+/// Official script `UpdatePlayerValidPos`: false outside the scene layout or for a bad rotation.
+pub fn set_last_valid(
+    world: &mut World,
+    player: Entity,
+    scene: Entity,
+    pos: Vec3,
+    rot: Vec3,
+) -> bool {
+    let inside = scene_layout(world, scene).is_some_and(|layout| layout.contains(pos));
+    if !inside || !valid_rot(rot) {
+        return false;
+    }
+    let Some(mut location) = world.get_mut::<PlayerLocation>(player) else {
+        return false;
+    };
+    location.last_valid_pos = pos;
+    location.last_valid_rot = rot;
+    location.last_valid_scene = Some(scene);
+    true
+}
+
 pub(crate) fn on_entity_move(
     world: &mut World,
     ctx: &InvokeCtx,

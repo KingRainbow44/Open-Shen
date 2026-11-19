@@ -147,7 +147,8 @@ pub fn scene_monster_info(world: &World, monster: Entity) -> Option<SceneMonster
 5. Weapons: one `spawn_monster_weapon` per non-zero `equips` entry of the row (048).
 
 The group builder (registered with 048's in `MemberBuilders`) maps a `MonsterScript`: `pose_id`,
-`affix`, `is_elite`, `title_id`, `special_name_id`, `drop_id`, `drop_tag`, `disable_wander`;
+`affix`, `is_elite`, `title_id`, `special_name_id`, `drop_id`, `drop_tag`, `ai_config_id`;
+`disable_wander` is parsed but read by nothing, as official 3.4's server never reads it;
 `level_policy` is `Fixed` in dungeon scenes and for groups with `is_ignore_world_level_revise`.
 A non-zero `spec.vision_type` (046) is inserted as 040's `GroupVisionType` before
 `spawn_monster`'s step 3. After spawning it raises `ANY_MONSTER_LIVE { param1: config_id,
@@ -433,8 +434,10 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   loads; unlike official `isInitConfigId`, the record covers any script member, same as the kill
   path), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
   group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
+- Before leaving, its viewers get `LifeStateChangeNotify` dead, as official `interact` changes
+  its life state with notify; 042's `Life` is not touched, so no kill flow runs.
 - Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
-  yet) and `LifeStateChangeNotify` (042).
+  yet).
 - `checkAndDisappearOnTime` (death once every player is far away) runs officially only from
   `SceneEnvAnimalComp::refreshEnvAnimal`, over the animals that scene component spawned; a group
   monster env animal never times out (human, 2026-11-19: keep official, no timeout for
@@ -823,3 +826,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   (a `Reciprocate` route's way back included) for `PLATFORM_ARRIVAL`'s route index; the reciprocate
   test mirrors a reach event point; 053's `speed_level` and `arrive_range` keep their default on a
   wrong type, as official; the two decisions this build raised are under Open questions.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: a caught env animal sends
+  `LifeStateChangeNotify` dead before it leaves; `SceneMonsterInfo` sends the script's
+  `ai_config_id` (7.2 sets it only in the monster pool) and `level_route_id` 0, which nothing in
+  official 3.4 sets. Tests seen failing first; in-game checks on the index, not run.

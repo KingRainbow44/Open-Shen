@@ -790,6 +790,9 @@ pub enum PlatformRun { Stopped, Running }
 /// The `RouteType` Lua table and `Route.route_type`, official 3.4 values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouteType { OneWay = 0, Reciprocate = 1, Loop = 2 }
+/// The `RouteRecordMode` Lua table, official 3.4 values; unknown codes read as `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RecordMode { #[default] None = 0, Prereach = 1, Reach = 2 }
 
 #[derive(Component, Clone, Debug)]
 pub struct Platform {
@@ -810,9 +813,11 @@ pub struct Platform {
     pub reach_timer: Option<TimerId>,
 }
 #[derive(Clone, Debug, PartialEq)]
-pub struct PointArrayRoute { pub point_array_id: u32, pub route: Route }
+pub struct PointArrayRoute { pub point_array_id: u32, pub route: Route,
+                             pub record_mode: RecordMode }
 pub struct PointArraySetup { pub point_array_id: u32, pub point_ids: Vec<u32>,
-                             pub route_type: RouteType, pub turn_mode: bool }
+                             pub route_type: RouteType, pub turn_mode: bool,
+                             pub record_mode: RecordMode }
 
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
@@ -853,8 +858,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
   only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
-  the script position, and a restored platform is not moved to its saved point (agent), so a
-  restored running platform's first leg runs from the script position.
+  the script position; a restored platform with a saved route, or a flow disk platform under
+  `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
+  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not read).
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -870,7 +876,7 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   only by a route change, never by `start`, as official `is_first_trigger_remains_`), so it stays
   started too, and every later `start` is "already started"; a `Loop` or `Reciprocate`
   route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
-  (rotation is not simulated, agent).
+  (a scene route's rotation is not simulated, agent; a point array's is, see Reach events).
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
   gadget's `Transform` to the simulated position, then arm the reach timer (official
   `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
@@ -884,7 +890,10 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
   stop notify goes out before the triggers' effects (agent; official runs the triggers first).
   Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
-  platform arms its reach timer on first view; the view exit update is not run.
+  platform arms its reach timer on first view; a view exit runs it too (official
+  `onExitPlayerView`), only while the platform is still placed in its scene's sight: a despawn
+  takes it out first, as official `isOnScene` is false by then, so a vanishing platform raises
+  nothing and sends no stop.
 - `start`, official `startMove`: no route (see above, or a `PointArray` platform with no point
   array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
   else `Running`, `stop_scene_ms` 0, then `PlatformStartRouteNotify { entity_id, platform,
@@ -925,8 +934,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   rotation, w: rotSpeed in radians }` when only `rotAxis` is zero, else `axis_speed { x, y, z:
   rotAxis, w: rotSpeed in radians }`. A `Reciprocate` route appends the inner points in reverse (`A
   B C` sends `A B C B`). `turn_mode` puts every point at the gadget's position. `route_type` is the
-  `RouteType` code. The script's `record_mode`, `speed_level` and `arrive_range` only steer
-  official's simulation and are not read.
+  `RouteType` code. The script's `record_mode` picks the saved point (below); `speed_level` and
+  `arrive_range` reach the client only on a monster (049).
 - `platform_info`, official `getPlatformInfo`: `route_id` for a `Config` platform with a route
   (0 for an undefined id, kept after a failed `set_route`, as official's null `route_ptr_`),
   `start_index`, `start_route_time` (`route_time_ms`), `start_scene_time` (the later of
@@ -942,14 +951,21 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
 - `revert_to_script` leaves the platform alone: official `revertInitState` runs only the chest and
   gear overrides, `PlatformComp` has none. This replaces "stops a started platform".
 - `ROUTE_TYPE` (`RouteType`: `OneWay` 0, `Reciprocate` 1, `Loop` 2, official
-  `script_lib_base`) joins `SANDBOX_TABLES`.
+  `script_lib_base`) joins `SANDBOX_TABLES`, and so does `ROUTE_RECORD_MODE` (`RouteRecordMode`:
+  `None` 0, `Prereach` 1, `Reach` 2).
 - Reach events: `PLATFORM_REACH_POINT { param1: config_id, param2: route_id, param3: point }`
   and `PLATFORM_ARRIVAL` with the same fields, raised by the reach timer as above. Every seelie
   puzzle finishes on the first (the court's `GearStart`, `StopPlatform`, the seelie's kill and the
   chest suite); seelie route 310600152 (group 131061695) stops at its `reachStop` points 2, 4 and 6
-  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is not simulated
-  (its `ArrayRoutePoint` timing by time and rotation speed is not built): the client moves it and
-  no reach event is raised for it.
+  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is simulated as
+  official `ArrayRoutePoint::initByPointArray`: a leg's time is its distance over `velocity`, else
+  its `time`, and a `rotSpeed` turn that takes longer sets it; a point turns to its rotation, by
+  `rotSpeed` towards it, or spins about `rotAxis`; a `OneWay` route's last point raises a reach
+  unless `isTriggerOneWayEnd` is false; the array's `isSimulateTempRouteByTime` times the temp
+  route. Its reach events carry `param2` the point array id and `param3` the point's `point_id`.
+  `GetPlatformPointArray` updates the platform and returns `{point_array_id, point_id}`, empty off
+  a point array; `SetPlatformRouteIndexToNext` needs a stopped platform with a route and wraps
+  `route_index` even on `OneWay`.
 - `ClientScriptEventNotify`, official `SceneHandler::onClientScriptEventNotify`, handled in 046's
   `packet.rs`: the source entity is looked up in the sender's scene and must belong to a group,
   else dropped with a log; `event_type` must be `CLIENT_EXECUTE` 10, `AVATAR_NEAR_PLATFORM` 25 or
@@ -1177,15 +1193,23 @@ message GadgetPartBin {
   PlatformPartBin platform = 102;
 }
 message WorktopPartBin { repeated uint32 options = 1; }
-message PlatformPartBin { uint32 route_id = 1; int32 point_index = 2; bool running = 3; }
+message PlatformPartBin {
+  uint32 route_id = 1; int32 point_index = 2; bool running = 3; uint32 point_id = 4;
+}
 ```
 
-`PlatformPartBin` holds a `Config` platform's `route_id`, `start_index` and run state (official
-`GadgetPlatformBin` 1 to 3, `point_index` an `int32` as there); a `PointArray` platform saves
-none, since official saves only its simulated `point_id`. The part's `platform` is 102, not
-official 101, which `worktop` already holds. Applied as official `fromBin`: a nonzero route id,
-the index and the run state, with `start_scene_ms` 0, and a saved running platform does not
-start again on first sight.
+`PlatformPartBin` is official `GadgetPlatformBin` 1 to 4 (`point_index` an `int32` as there), as
+official `toBin`: a `Config` platform is simulated to the save and keeps its `route_id`, the
+simulated index and its run state only when that index is not 0 and it is off its temp route,
+else nothing; a `PointArray` platform with a point array set keeps official `getPointIdToSave`'s
+`point_id`: by `record_mode`, `Prereach` the route's last point (a `Reciprocate` route's last is
+its first inner point on the way back), `Reach` its first, else the point last reached. The
+part's `platform` is 102, not official 101, which `worktop` already holds. Applied as
+official `fromBin`: the point id always; a nonzero route id, the index and the run state, with
+`start_scene_ms` 0, and a saved running platform does not start again on first sight. A flow
+disk platform whose save kept no route still starts at its disk's index. A running `Config`
+platform marks the gadget parts changed at every group save, since its saved index moves with
+time and nothing writes `Platform` on a route without reach points.
 
 At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each member's first
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
@@ -1554,14 +1578,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `platform.rs`: start, stop, route change, point arrays, first sight start, persistence.
 - [x] Platform route simulation for `Config` platforms (reach points, `PLATFORM_REACH_POINT` and
   `PLATFORM_ARRIVAL`, reach stops, the stop position) from the 7.2 scene routes (human).
-- [ ] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
+- [x] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
   `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
-- [ ] Platform rotation along a route, the view exit update, and moving a restored platform to
-  its saved point (official `initRouteState` with `is_use_last_index`).
+- [x] The view exit update, point array rotation, and moving a restored platform to its saved
+  point (official `initRouteState` with `is_use_last_index`).
+- [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
+  `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] Platform route simulation (reach points, `PLATFORM_REACH_POINT`, the stop position,
-  `GetPlatformPointArray`, `SetPlatformRouteIndexToNext`), once the pack carries scene 3's routes.
-  Until then a seelie's court does not light and its chest does not appear.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -2026,3 +2049,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   spawn emitting `GearTicked` (test seen failing first); 053 runs the controller from it. The
   controller name comes from 017's optional `Server/GadgetController.json`, since no 7.2 excel
   or config carries official `server_script`; the 7.2.0 pack does not ship it yet.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: point array platforms are simulated
+  (`route.rs`, `rotation.rs`), with `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` bound
+  in script-world-gadget; a view exit updates a platform; a restored or flow disk platform spawns
+  at its route index. Scene route rotation is not built. In-game checks are on the index, not run.
+- [11-19-2026] (05:57:25) Review fixes on `fix/m2-resweep2-gaps`, each new test seen failing
+  first: platform saves follow official `toBin` and `fromBin` (simulated index, none at point 0 or
+  on the temp route, a point array's `point_id`), a stop keeps the simulated `point_id`, a despawn
+  skips the view exit update; 046 stores the entry's replaceable version + 1 and 053's
+  `SetGroupReplaceable` returns official's `bool`. In-game checks are on the index, not run.
+- [11-19-2026] (06:13:52) Second review round on `fix/m2-resweep2-gaps`, each new test seen
+  failing first: a running `Config` platform marks the gadget parts changed at every save, and a
+  point array platform saves official `getPointIdToSave`'s point by `SetPlatformPointArray`'s
+  `record_mode` (`RouteRecordMode` installed). The new in-game check is on the index, not run.

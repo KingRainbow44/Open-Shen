@@ -15,6 +15,7 @@ pub mod npc;
 pub mod persist;
 pub mod platform;
 pub mod proto;
+mod rotation;
 mod route;
 pub mod state;
 pub mod trifle;
@@ -49,8 +50,9 @@ pub use monster::route::{MonsterRoute, set_monster_route};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
-    Platform, PlatformKind, PlatformRun, PointArraySetup, RouteType, point_array_point,
-    set_point_array, set_route, start as start_platform, stop as stop_platform,
+    Platform, PlatformKind, PlatformRun, PointArraySetup, RecordMode, RouteType,
+    platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
+    start as start_platform, stop as stop_platform,
 };
 pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
@@ -108,10 +110,9 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
-    world
-        .resource_mut::<ViewHooks>()
-        .entered
-        .push(platform::on_entered_view);
+    let mut view_hooks = world.resource_mut::<ViewHooks>();
+    view_hooks.entered.push(platform::on_entered_view);
+    view_hooks.exited.push(platform::on_exited_view);
     world.resource_mut::<KillHooks>().gadget_owner = Some(gadget::owner);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);

@@ -7,6 +7,7 @@ use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
+use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
@@ -26,9 +27,11 @@ use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
 };
 use crate::persist::{
-    BlockStore, DeadGroups, GroupSeeds, InstanceSeeds, SavedMonsters, respawn_saved_monsters,
+    BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
+    respawn_saved_monsters,
 };
-use crate::records::GroupRecords;
+use crate::proto::GroupStateCompBin;
+use crate::records::{GroupRecords, replaceable};
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
 use crate::suite::{ChestRecords, SuiteState, create, refresh_suite_index, suite_script};
@@ -163,6 +166,47 @@ fn drop_departed_anchors(world: &mut World) -> BTreeSet<Entity> {
     changed
 }
 
+/// Official `Group::setIsReplaceable`: a change reruns replacement for the group's scene.
+pub fn set_group_replaceable(world: &mut World, group: Entity, value: bool) {
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+    if records.is_replaceable == value {
+        return;
+    }
+    records.is_replaceable = value;
+    if let Some(scene) = world.get::<Group>(group).map(|held| held.key.scene) {
+        reload_scene(world, scene);
+    }
+}
+
+/// Official `isGroupReplaceable`: the loaded flag, else the saved one, else the block entry.
+pub(crate) fn is_group_replaceable(
+    world: &World,
+    scene: Entity,
+    groups: &SceneGroups,
+    id: GroupId,
+) -> bool {
+    if let Some(group) = world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene, group: id })
+    {
+        return world
+            .get::<GroupRecords>(group)
+            .is_some_and(|records| records.is_replaceable);
+    }
+    let saved = saved_envelope(world, scene, groups, id)
+        .components
+        .get(GROUP_STATE.tag)
+        .and_then(|blob| GroupStateCompBin::decode(&blob.data).ok())
+        .map(|bin| (bin.is_replaceable, bin.replaceable_version));
+    let entry = groups
+        .entries
+        .get(&id)
+        .and_then(|(_, entry)| entry.replaceable);
+    replaceable(entry, saved).0
+}
+
 /// Deferred to a signal while a Lua call runs.
 pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     if lua_running(world) {
@@ -200,7 +244,7 @@ fn reload_now(world: &mut World, scene: Entity) {
     let wanted: BTreeSet<GroupId> = valid
         .iter()
         .copied()
-        .filter(|id| !is_replaced(&groups, *id, &valid, &loaded))
+        .filter(|id| !is_replaced(world, scene, &groups, *id, (&valid, &loaded)))
         .collect();
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
         record.wanted = wanted.clone();
@@ -213,6 +257,15 @@ fn reload_now(world: &mut World, scene: Entity) {
         match load_group(world, scene, *id, origin) {
             Ok(group) => unload_replaced(world, scene, &groups, group),
             Err(error) => debug!("group {id} not loaded: {error}"),
+        }
+    }
+    // A group made replaceable while its replacement was already loaded.
+    for id in wanted.intersection(&loaded) {
+        if let Some(group) = world
+            .resource::<GroupIndex>()
+            .get(GroupKey { scene, group: *id })
+        {
+            unload_replaced(world, scene, &groups, group);
         }
     }
 }
@@ -295,19 +348,22 @@ pub(crate) fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: Gro
         .is_some_and(|dead| dead.contains(scene_id, id))
 }
 
-/// Replaced while a replacing group is loaded or about to be.
+/// Replaced while replaceable and a replacing group is loaded or about to be.
 fn is_replaced(
+    world: &World,
+    scene: Entity,
     groups: &SceneGroups,
     id: GroupId,
-    valid: &BTreeSet<GroupId>,
-    loaded: &BTreeSet<GroupId>,
+    sets: (&BTreeSet<GroupId>, &BTreeSet<GroupId>),
 ) -> bool {
+    let (valid, loaded) = sets;
     groups
         .replaced_by
         .get(&id)
         .into_iter()
         .flatten()
         .any(|new| loaded.contains(new) || valid.contains(new))
+        && is_group_replaceable(world, scene, groups, id)
 }
 
 fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group: Entity) {
@@ -324,6 +380,11 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
             index
                 .get(GroupKey { scene, group: *old })
                 .map(|e| (*old, e))
+        })
+        .filter(|(_, old)| {
+            world
+                .get::<GroupRecords>(*old)
+                .is_some_and(|records| records.is_replaceable)
         })
         .collect();
     if loaded.is_empty() {
@@ -374,6 +435,7 @@ pub fn load_group(
         .get(&group_id)
         .cloned()
         .ok_or(GroupError::NoScript(group_id, scene_id))?;
+    let entry_replaceable = entry.replaceable;
     let deferred = lua_running(world);
     let script = if deferred {
         cached_script(world, scene_id, group_id)?
@@ -423,8 +485,12 @@ pub fn load_group(
     }
     // Before the hooks, or 048's due gather point stays dead under a stale one-off record.
     let version = entry_version(world, group);
+    let saved = envelope.components.contains_key(GROUP_STATE.tag);
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.expire_oneoff(version);
+        let kept = saved.then_some((records.is_replaceable, records.replaceable_version));
+        (records.is_replaceable, records.replaceable_version) =
+            replaceable(entry_replaceable, kept);
     }
     let restored = world.resource::<GroupLoadHooks>().restored.clone();
     for hook in restored {
@@ -896,6 +962,8 @@ init_config = { suite = 1 }
 suites = { { npcs = { 1 }, rand_weight = 100 } }
 "#;
 
+    const REPLACEABLE: &str =
+        "is_replaceable = { value = true, version = 0, new_bin_only = false }";
     const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const FAR: Vec3 = Vec3::new(1550.0, 0.0, 1550.0);
 
@@ -1075,7 +1143,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
         let (mut harness, scene) = harness(
             &groups,
-            &[(11, "dynamic_load = true")],
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
             GroupLoadConfig::default(),
         );
         harness.enter(OWNER, scene, NEAR);
@@ -1110,11 +1178,31 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
-    fn unregistering_a_replacing_group_brings_the_replaced_one_back() {
+    fn a_group_that_is_not_replaceable_stays_beside_its_replacement_until_made_so() {
         let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
         let (mut harness, scene) = harness(
             &groups,
             &[(11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [10, 11]);
+
+        let ten = harness.group(scene, 10).unwrap();
+        set_group_replaceable(&mut harness.world, ten, true);
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [11]);
+    }
+
+    #[test]
+    fn unregistering_a_replacing_group_brings_the_replaced_one_back() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
             GroupLoadConfig::default(),
         );
         harness.enter(OWNER, scene, NEAR);

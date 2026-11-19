@@ -526,6 +526,7 @@ mod tests {
             is_elite: false,
             title_id: 0,
             special_name_id: 0,
+            ai_config_id: 0,
             drop: None,
             weapons: Vec::new(),
         };

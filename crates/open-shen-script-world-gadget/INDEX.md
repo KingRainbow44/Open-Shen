@@ -70,8 +70,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     `SetMonsterBattleByGroup` on 1308, 1309, 1310 and 279, which turn to fight at once
     (`MonsterForceAlertNotify`). Waits on 058's quest finish event.
 - `src/platform.rs`: `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
-  `SetPlatformPointArray` and `GetPlatformArrayInfoByPointId`, on the own group's gadget;
-  `SetPlatformPointArray` on a monster sets its route (world-gadget's `set_monster_route`).
+  `SetPlatformPointArray`, `GetPlatformArrayInfoByPointId`, `GetPlatformPointArray` and
+  `SetPlatformRouteIndexToNext`, on the own group's gadget; `SetPlatformPointArray` on a monster
+  sets its route (world-gadget's `set_monster_route`).
   - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
     stops at the end.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack,

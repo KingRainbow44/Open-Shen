@@ -202,6 +202,7 @@ fn point_arrays() -> ScenePointArrays {
             point(2, 160.0, 90.0),
             point(3, 170.0, 0.0),
         ],
+        ..PointArray::default()
     };
     let mut arrays = ScenePointArrays::default();
     arrays

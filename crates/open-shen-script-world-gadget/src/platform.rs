@@ -3,8 +3,9 @@ use open_shen_lua::mlua::{self, FromLua, IntoLuaMulti, Lua, MultiValue, Table};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, Vec3};
 use open_shen_world_gadget::{
-    GadgetError, PointArraySetup, RouteType, point_array_point, set_monster_route, set_point_array,
-    set_route, start_platform, stop_platform,
+    GadgetError, PointArraySetup, RecordMode, RouteType, platform_point_array, point_array_point,
+    set_monster_route, set_point_array, set_route, set_route_index_to_next, start_platform,
+    stop_platform,
 };
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
@@ -19,6 +20,13 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "GetPlatformArrayInfoByPointId",
         get_platform_array_info_by_point_id,
+    )?;
+    bind(lua, lib, "GetPlatformPointArray", get_platform_point_array)?;
+    bind(
+        lua,
+        lib,
+        "SetPlatformRouteIndexToNext",
+        set_platform_route_index_to_next,
     )
 }
 
@@ -70,7 +78,6 @@ fn set_platform_point_array(
     Ok(0)
 }
 
-/// Official reads `record_mode` too, which only steers its simulation.
 fn point_array_setup(
     point_array_id: u32,
     point_ids: Vec<u32>,
@@ -88,6 +95,8 @@ fn point_array_setup(
         turn_mode: param(params, "turn_mode")?.unwrap_or(false),
         speed_level: lenient_param(params, "speed_level").unwrap_or(0),
         arrive_range: lenient_param(params, "arrive_range").unwrap_or(0.0),
+        record_mode: lenient_param::<i64>(params, "record_mode")
+            .map_or(RecordMode::None, RecordMode::from_code),
     })
 }
 
@@ -140,6 +149,21 @@ fn get_platform_array_info_by_point_id(
     Ok(PointInfo(0, point.position, point.rotation))
 }
 
+/// Official `{ point_array_id, point_id }`, empty for any platform not on a point array.
+fn get_platform_point_array(cx: &mut ScriptCx, config_id: u32) -> Result<Vec<u32>, ScriptError> {
+    let gadget = own_gadget(cx, config_id)?;
+    let at = platform_point_array(cx.world, gadget).map_err(refused)?;
+    Ok(at.map_or_else(Vec::new, |(point_array_id, point_id)| {
+        vec![point_array_id, point_id]
+    }))
+}
+
+fn set_platform_route_index_to_next(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
+    let gadget = own_gadget(cx, config_id)?;
+    set_route_index_to_next(cx.world, gadget).map_err(refused)?;
+    Ok(0)
+}
+
 fn own_gadget(cx: &ScriptCx, config_id: u32) -> Result<Entity, ScriptError> {
     let group = cx.group()?;
     member(cx.world, group, MemberKind::Gadget, ConfigId(config_id)).ok_or(ScriptError::NoEntity {
@@ -164,7 +188,7 @@ fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_gadget::{MonsterRoute, Platform, PlatformKind, PlatformRun};
+    use open_shen_world_gadget::{MonsterRoute, Platform, PlatformKind, PlatformRun, RecordMode};
 
     use crate::testing::{HILI, Harness, PLAIN, PLATFORM, POINT_ARRAY};
 
@@ -308,6 +332,23 @@ mod tests {
     }
 
     #[test]
+    fn set_platform_point_array_reads_record_mode_and_keeps_none_for_a_wrong_type() {
+        let record_mode = |params: &str| {
+            let (harness, own) = run(&format!(
+                "ScriptLib.SetPlatformPointArray(context, 3, {POINT_ARRAY}, {{ 1, 2 }}, {params})"
+            ));
+            platform(&harness, own, 3).point_array.unwrap().record_mode
+        };
+        assert_eq!(
+            record_mode("{ record_mode = RouteRecordMode.Prereach }"),
+            RecordMode::Prereach
+        );
+        assert_eq!(record_mode("{ record_mode = 2 }"), RecordMode::Reach);
+        assert_eq!(record_mode("{ record_mode = 'x' }"), RecordMode::None);
+        assert_eq!(record_mode("{}"), RecordMode::None);
+    }
+
+    #[test]
     fn get_platform_array_info_by_point_id_returns_the_points_position_and_rotation() {
         let (mut harness, _) = run(&format!(
             "local ret, pos, rot = ScriptLib.GetPlatformArrayInfoByPointId(context, {POINT_ARRAY}, 2)\n\
@@ -331,5 +372,34 @@ mod tests {
              Record(context, ScriptLib.StartPlatform(context))",
         );
         assert_eq!(harness.log(), ["-1 0.0", "-1"]);
+    }
+
+    #[test]
+    fn get_platform_point_array_names_a_point_array_platforms_array_and_point() {
+        let (mut harness, _) = run(&format!(
+            "local array = ScriptLib.GetPlatformPointArray(context, 3)\n\
+             Record(context, #array .. ' ' .. array[1] .. ' ' .. array[2])\n\
+             ScriptLib.SetPlatformPointArray(context, 3, {POINT_ARRAY}, {{ 2, 3 }})\n\
+             array = ScriptLib.GetPlatformPointArray(context, 3)\n\
+             Record(context, #array .. ' ' .. array[1] .. ' ' .. array[2])\n\
+             Record(context, #ScriptLib.GetPlatformPointArray(context, 1))\n\
+             Record(context, #ScriptLib.GetPlatformPointArray(context, 2))\n\
+             Record(context, #ScriptLib.GetPlatformPointArray(context, 99))"
+        ));
+        let set = format!("2 {POINT_ARRAY} 0");
+        assert_eq!(harness.log(), ["2 0 0", set.as_str(), "0", "0", "0"]);
+    }
+
+    #[test]
+    fn set_platform_route_index_to_next_moves_only_a_stopped_platform_with_a_route() {
+        let (mut harness, own) = run(
+            "Record(context, ScriptLib.SetPlatformRouteIndexToNext(context, 1))\n\
+             Record(context, ScriptLib.SetPlatformRouteIndexToNext(context, 2))\n\
+             Record(context, ScriptLib.SetPlatformRouteIndexToNext(context, 3))\n\
+             ScriptLib.StartPlatform(context, 1)\n\
+             Record(context, ScriptLib.SetPlatformRouteIndexToNext(context, 1))",
+        );
+        assert_eq!(harness.log(), ["0", "-1", "-1", "-1"]);
+        assert_eq!(platform(&harness, own, 1).start_index, 1);
     }
 }

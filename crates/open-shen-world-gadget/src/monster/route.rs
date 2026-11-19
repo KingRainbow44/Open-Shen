@@ -142,6 +142,7 @@ mod tests {
             turn_mode: false,
             speed_level: 0,
             arrive_range: 0.0,
+            record_mode: crate::platform::RecordMode::None,
         }
     }
 

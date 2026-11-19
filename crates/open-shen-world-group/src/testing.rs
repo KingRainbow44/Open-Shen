@@ -5,7 +5,7 @@ use std::sync::Arc;
 use open_shen_ecs::persist::{WorldRole, restore_player};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
-use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
+use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
@@ -74,7 +74,7 @@ pub(crate) struct TestGadget {
     pub state: u32,
     pub route_id: Option<u32>,
     pub start_route: bool,
-    pub route_index: i32,
+    pub flow_platform: Option<FlowPlatform>,
 }
 
 #[derive(Resource)]
@@ -149,7 +149,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
             state: script.state.unwrap_or_default() as u32,
             route_id: script.route_id,
             start_route: script.start_route,
-            route_index: script.route_index,
+            flow_platform: script.flow_platform,
         };
         world.entity_mut(spawned).insert(gadget);
     }

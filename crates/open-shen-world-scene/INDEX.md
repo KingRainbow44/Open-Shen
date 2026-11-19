@@ -135,6 +135,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
+  `set_last_valid` (the script `UpdatePlayerValidPos` checks),
   bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
   `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official `isPosValid` and
   `isValidRot`).

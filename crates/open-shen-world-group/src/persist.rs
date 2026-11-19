@@ -176,6 +176,8 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             suite: state.main,
             last_refresh_ms: records.last_refresh.0,
             revise_level: records.revise_level,
+            is_replaceable: records.is_replaceable,
+            replaceable_version: records.replaceable_version,
             ..GroupStateCompBin::default()
         };
         bin.encode(out);
@@ -226,6 +228,8 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .collect(),
         last_refresh_ms: records.last_refresh.0,
         revise_level: records.revise_level,
+        is_replaceable: records.is_replaceable,
+        replaceable_version: records.replaceable_version,
         persistent_extra: root
             .get::<GroupMembers>()
             .map(|members| {
@@ -268,6 +272,8 @@ fn load_group_state(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .collect(),
         last_refresh: UnixMillis(bin.last_refresh_ms),
         revise_level: bin.revise_level,
+        is_replaceable: bin.is_replaceable,
+        replaceable_version: bin.replaceable_version,
     };
     let variables = Variables(bin.variables.into_iter().collect());
     let monsters = SavedMonsters(bin.persistent_extra.into_iter().map(ConfigId).collect());
@@ -435,6 +441,7 @@ function action_once(context, evt) Record(context, "once") end
         let group = harness.load(scene, 7);
         set_variable(&mut harness.world, group, "x", 3).unwrap();
         crate::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        crate::load::set_group_replaceable(&mut harness.world, group, true);
         harness.raise(
             group,
             crate::consts::EventType::TimerEvent,
@@ -457,6 +464,37 @@ function action_once(context, evt) Record(context, "once") end
         );
         let table = harness.world.get::<TriggerTable>(group).unwrap();
         assert_eq!(table.slot("once").unwrap().count, 1);
+        assert!(
+            harness
+                .world
+                .get::<GroupRecords>(group)
+                .unwrap()
+                .is_replaceable
+        );
+    }
+
+    #[test]
+    fn a_replaceable_flag_set_by_script_survives_a_reload_over_its_entry() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            entry_keys: &[(
+                7,
+                "is_replaceable = { value = false, version = 0, new_bin_only = false }",
+            )],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::load::set_group_replaceable(&mut harness.world, group, true);
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(
+            (records.is_replaceable, records.replaceable_version),
+            (true, 1)
+        );
     }
 
     const FLOW: &str = r#"

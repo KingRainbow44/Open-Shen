@@ -31,7 +31,9 @@ use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
 use crate::persist::SavedGadgets;
-use crate::platform::{Platform, PlatformPart, platform_info};
+use crate::platform::{
+    Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
+};
 use crate::trifle::Trifle;
 use crate::worktop::Worktop;
 
@@ -122,10 +124,19 @@ pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
 
 /// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
 pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
-    let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
+    if world.get::<InScene>(gadget).is_none() {
+        return;
+    }
+    notify_dead(world, gadget);
+    despawn_entities(world, &[gadget], vision);
+}
+
+/// Official `Creature::changeLifeState(LIFE_DEAD)`'s notify, to the entity's viewers.
+pub(crate) fn notify_dead(world: &mut World, entity: Entity) {
+    let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
-    let viewers = viewers_of(world, gadget);
+    let viewers = viewers_of(world, entity);
     if !viewers.is_empty() {
         let notify = LifeStateChangeNotify {
             entity_id: in_scene.id.raw(),
@@ -134,7 +145,6 @@ pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionCon
         };
         send(world, Recipient::Players(viewers), notify);
     }
-    despawn_entities(world, &[gadget], vision);
 }
 
 pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError> {
@@ -183,6 +193,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         let talk = spawn.script.map_or(0, |script| script.talk_state);
         world.entity_mut(entity).insert(TalkState(talk));
     }
+    let saved_at = insert_platform(world, entity, spawn.scene, kind, spawn.script);
     insert_kind(
         world,
         entity,
@@ -196,7 +207,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         scene: spawn.scene,
         category: EntityCategory::Gadget,
         transform: Transform {
-            pos: spawn.pos,
+            pos: saved_at.unwrap_or(spawn.pos),
             rot: spawn.rot,
         },
         visibility: Visibility::Range(level),
@@ -231,7 +242,31 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     })
 }
 
-/// Official `addGadgetComp` order: platform, gather config, then the excel type.
+/// Official `addGadgetComp`'s platform, first; returns where a saved or flow platform starts.
+fn insert_platform(
+    world: &mut World,
+    entity: Entity,
+    scene: Entity,
+    kind: GadgetType,
+    script: Option<&GadgetScript>,
+) -> Option<Vec3> {
+    let script = script?;
+    let mut platform = Platform::for_script(kind, script)?;
+    let restored = world
+        .entity_mut(entity)
+        .take::<PlatformPart>()
+        .is_some_and(|part| restore_platform(&mut platform, part));
+    let saved_at = if restored || script.flow_platform.is_some() {
+        last_point(world, scene, &mut platform)
+    } else {
+        None
+    };
+    world.entity_mut(entity).insert(platform);
+
+    saved_at
+}
+
+/// Official `addGadgetComp` order after the platform: gather config, then the excel type.
 fn insert_kind(
     world: &mut World,
     entity: Entity,
@@ -240,13 +275,6 @@ fn insert_kind(
     gadget_id: GadgetId,
     script: Option<&GadgetScript>,
 ) {
-    let platform = script.and_then(|script| Platform::for_script(kind, script));
-    if let Some(mut platform) = platform {
-        if let Some(part) = world.entity_mut(entity).take::<PlatformPart>() {
-            platform.restore(part);
-        }
-        world.entity_mut(entity).insert(platform);
-    }
     let data = world.resource::<GameData>().0.clone();
     let point_type = script.and_then(|script| script.point_type);
     if let Some(row) = gather_row_for(&data, gadget_id, point_type) {

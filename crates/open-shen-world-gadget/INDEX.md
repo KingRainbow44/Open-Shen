@@ -52,8 +52,8 @@ monster weapons and the monster death pipeline.
     full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
     weapons adds both.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
-  `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
-  `SANDBOX_TABLES`.
+  `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
+  tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered state values).
@@ -83,9 +83,10 @@ monster weapons and the monster death pipeline.
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
   `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (with world-ability's
-  `init_gadget_abilities`), 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
-  and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
-  the `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` hook.
+  `init_gadget_abilities`), 046's spawn and remove builders, `report_death`, `record_left`,
+  `leave_dead` and `leave_dead_as` (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE`
+  or the given disappear), the `SceneGadgetInfo` hook (with `gadget_talk_state`) and the
+  `KillHooks::gadget_owner` hook.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -161,11 +162,14 @@ monster weapons and the monster death pipeline.
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
   `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and
-  `capture`, recorded dead without a kill event, then gone with `VISION_PICKUP`.
+  `capture`, recorded dead without a kill event, sent dead (`LifeStateChangeNotify`), then gone
+  with `VISION_PICKUP`.
   - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
+  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+    the second player too and leaves nothing standing where it was.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
   `engaged_players`, the hate list less players outside the monster's scene.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
@@ -184,7 +188,8 @@ monster weapons and the monster death pipeline.
   `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
   `init_monster_abilities`, `affix_list`, the
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
-  `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook and `force_alert`
+  `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
+  `ai_config_id`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
@@ -207,19 +212,24 @@ monster weapons and the monster death pipeline.
   takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
   the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
   saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
+  A running `Config` platform marks the parts changed at every save, its index moving with time.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config`
-  platform's route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on
-  the scene clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
-  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A
-  one way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
-  ignored), or ending on a point without one, it stays started at its last point, as official.
-  Each view entry
-  runs an update, which arms a restored running platform's timer. `PointArray` platforms are
-  moved by the client alone.
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
+  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on the scene
+  clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A one
+  way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
+  ignored), or ending on a point without one, it stays started at its last point, as official. Each
+  view entry, and each exit while still in the scene's sight (not a despawn), runs an update, which
+  arms a restored running platform's timer. `PointArray` platforms follow their `ArrayRoutePoint`
+  legs, turning as they go, and reach with the array id and point id; `set_route_index_to_next` and
+  `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
+  save, only past point 0 and off its temp route, and a point array platform's point id by its
+  `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
+  route index.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
@@ -228,11 +238,28 @@ monster weapons and the monster death pipeline.
     seelie vanishes; walking back later, the seelie stays gone and the court stays lit.
   - [ ] **In-game:** a one way platform stays at its last point at its route end; watch one from
     start to end, it does not move on and other players entering view see it there.
+  - [ ] **In-game:** at scene 9 group 199004116, once gadget 116015 sets off on point array
+    900400011 (`Prereach`), leave before it arrives until the group unloads and return; the group
+    carries on as if it had reached point 1.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
+  - [ ] **In-game:** at scene 3 group 133210358, follow the suspicious bubbles (config 358002) as
+    the group's `MovePlatform` sets each point; they move to each point in turn, facing as the
+    point array says, and the group moves them on at each reach.
+  - [ ] **In-game:** start a long platform route, walk out of its view mid-route and come back; it
+    is where its route has it by then, not where it was left.
+  - [ ] **In-game:** let a seelie stop at a waiting point, leave until its group unloads and
+    return; it waits at that point, not at its script position.
+  - [ ] **In-game:** start a seelie and leave before it reaches its second point, until its group
+    unloads; on return it waits at its script position, stopped, as official.
+  - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform
+    110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
+- `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
+  `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
-  reciprocated, leg times by the next point's velocity) and the pure simulation: `simulate`
+  reciprocated, leg times by the next point's velocity; `from_point_array`, official
+  `ArrayRoutePoint::initByPointArray`, with pace and turn) and the pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),

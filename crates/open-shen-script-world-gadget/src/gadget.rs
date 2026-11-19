@@ -435,7 +435,8 @@ fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> 
         | GadgetError::NotAGear(_)
         | GadgetError::NotAMonster(_)
         | GadgetError::UnknownRoute(_)
-        | GadgetError::FixedRoute(_) => ScriptError::BadArgument {
+        | GadgetError::FixedRoute(_)
+        | GadgetError::Started(_) => ScriptError::BadArgument {
             name: "config_id",
             message: error.to_string(),
         },
