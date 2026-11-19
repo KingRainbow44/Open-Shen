@@ -934,9 +934,10 @@ In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.
   clears and the avatar lands on the chosen waypoint every time.
 - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood,
   with the same team and HP.
-- [ ] **In-game:** `flush.rs`, (M6 co-op, M2 `ShowReminder`) two players in co-op in scene 3, one
-  walks into region 4018 of group 133001004 near (1989, 221, -1564); reminder 1110244 shows on
-  both clients.
+- [ ] **In-game:** `flush.rs`, (M6 co-op, M2 `ShowReminder`) host account that has not solved
+  group 133001004's seelie puzzle; with the guest already in the host's scene 3, one player walks
+  into region 4018 near (1989, 221, -1564) for the first time since the group loaded; reminder
+  1110244 shows on both clients.
 - [ ] **In-game:** `stats.rs`, log in fresh and walk across a few AOI cells while reading the
   game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 
@@ -1113,3 +1114,5 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   `open_shen_world_scene::scene::players_in_scene`, the in-game list adds the `flush.rs` and
   `stats.rs` checks, and the `flush.rs` one names group 133001004's region 4018 and its
   milestones (M6 co-op, M2 `ShowReminder`).
+- [11-18-2026] (19:46:26) Review fix: the `flush.rs` check names its preconditions, an unsolved seelie
+  puzzle and the guest present before region 4018's one-shot trigger first fires.
