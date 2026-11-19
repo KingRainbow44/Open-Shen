@@ -464,9 +464,11 @@ pub trait Ret { fn failure() -> Self; }   // i64 -> -1, bool -> false, Vec<_> ->
 `Ret` is implemented for half a dozen return types, so it is a real trait with many
 implementations (agent). The generated Lua function:
 
-1. Receives `(context: Table, args: A)`; a wrong Lua type fails conversion and becomes a Lua
-   error, a script bug that surfaces through 019's `LuaError::Call` with a traceback.
-2. Calls `host::<World, _>(&context, |world| ...)`; a context kept past its call fails here.
+1. Receives `(context, args...)` untyped and converts `args` to `A` itself; a context that is not
+   a table, or a wrong or missing argument, returns `R::failure()` and logs through the throttle
+   below, never a Lua error (human, 2026-11-19), so the rest of the action runs.
+2. Calls `host::<World, _>(&context, |world| ...)`; a context kept past its call fails here, with
+   `R::failure()` too.
 3. Takes `current_frame`; no frame is an internal error, logged at `error!`, returning failure.
 4. Opens a `trace_span!("scriptlib", name, group = frame.group_id)` and calls `f`.
 5. `Ok(r)` returns `r`. `Err(e)` logs through the throttle below and returns `R::failure()`.
@@ -502,8 +504,12 @@ Conventions, matching the official functions' observed returns (agent where unob
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
 - Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
   `RecoverDeadGroup`, which official passes on unchanged, so `RecoverDeadGroup(context, 0)` is -1.
-- A Lua argument of the wrong type raises a conversion error before the binding runs, so
-  `InitTimeAxis(context, 'a', { 'x' }, false)` stops the action where official returns -1.
+- A Lua argument of the wrong type, or a missing one, returns the binding's `R::failure()` (the
+  failure value of its official return type) and the action goes on, so
+  `InitTimeAxis(context, 'a', { 'x' }, false)` is -1 as official (human, 2026-11-19). This is
+  `Ret::failure`, not the catalogue's `Fallback`: the fallback is what an unbound name returns,
+  and a status function's is 0 where its failure is -1. `ExecuteGroupLua` and
+  `ExecuteActiveGroupLua` do the same through `bind.rs`'s helpers. `PrintLog` takes any arguments.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
   removes monsters and gadgets with 046's `RemoveMode::KillIfAlive`, which 048 answers by leaving
@@ -542,6 +548,8 @@ pub enum ScriptError {
     Refused { provider: &'static str, code: Retcode },
     #[error("bad argument {name}: {message}")]
     BadArgument { name: &'static str, message: String },
+    #[error("wrong arguments: {0}")]
+    WrongArguments(String),   // Lua's arguments did not convert to the binding's
     #[error("{0} is not built into this server")]
     Unavailable(&'static str),
     #[error("call depth over {0}")]
@@ -551,6 +559,8 @@ pub enum ScriptError {
 
 Logging: `warn!("ScriptLib.{name} in group {group}: {error}")` gated per function name by the
 power-of-two counter from `rust.md`, so a broken trigger firing every tick does not flood the log.
+The counter is process-wide, so a call with no live context (no world to hold a counter) shares
+it: `warn!("ScriptLib.{name} without a live context: {reason}")`.
 `NoEntity` and `NoGroup` log at `debug!` instead (agent: scripts probe for entities that are
 legitimately gone, such as a gadget an earlier trigger killed).
 
