@@ -605,6 +605,13 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     drop_groups(world, |_, held| held == scene);
 }
 
+/// Backstop for a scene root despawned without `despawn_scene`.
+fn drop_orphans(world: &mut World) {
+    drop_groups(world, |world, scene| {
+        world.get::<SceneRoot>(scene).is_none()
+    });
+}
+
 /// Official `saveGroupToBin`: dungeon and home scenes keep no block data, the rest blocks.
 pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
     matches!(
@@ -653,6 +660,7 @@ pub(crate) fn store_group(
 
 /// Every `pass_every`: deadlines for unwanted groups, dynamic ones too (official), then unloads.
 pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
+    drop_orphans(world);
     let config = *world.resource::<GroupLoadConfig>();
     let now = world.resource::<WallClock>().now();
     let loaded: Vec<(GroupKey, Entity, bool)> = {
@@ -1074,6 +1082,18 @@ function action_ping(context, evt) Record(context, "ping") end
         let group = harness.load(dungeon, 7);
         despawn_scene(&mut harness.world, dungeon);
         assert!(harness.world.get_entity(group).is_err());
+    }
+
+    #[test]
+    fn the_unload_pass_drops_groups_of_a_scene_root_despawned_directly() {
+        let (mut harness, _) = harness(&[(7, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        harness.world.despawn(dungeon);
+        harness.advance(secs(2));
+        assert!(harness.world.get_entity(group).is_err());
+        let reloads = &harness.world.resource::<GroupReload>().0;
+        assert!(!reloads.contains_key(&dungeon));
     }
 
     fn loaded_in(mode: WorldMode, strategy: &str) -> Vec<u32> {
