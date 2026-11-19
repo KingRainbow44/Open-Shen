@@ -8,13 +8,13 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{MonsterScript, ScriptEvent};
 use open_shen_proto::game::{
-    MonsterBornType, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo, SceneWeaponInfo,
-    scene_entity_info,
+    MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
+    SceneWeaponInfo, scene_entity_info,
 };
-use open_shen_types::{EntityCategory, GadgetId, MonsterId, Vec3};
+use open_shen_types::{EntityCategory, GadgetId, MonsterId, Uid, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_group::group::{FromGroup, Group};
+use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
@@ -240,6 +240,28 @@ pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode
             despawn_entities(world, &leaving, MISS);
         }
         RemoveMode::Kill | RemoveMode::KillIfAlive => death::kill_monster(world, monster, None),
+    }
+}
+
+/// Official `SetMonsterBattleByGroup`: `MonsterForceAlertNotify` to its group's viewers.
+pub fn force_alert(world: &mut World, monster: Entity) {
+    let (Some(in_scene), Some(from)) = (
+        world.get::<InScene>(monster),
+        world.get::<FromGroup>(monster),
+    ) else {
+        return;
+    };
+
+    let viewers: Vec<Uid> = world
+        .get::<GroupViewers>(from.group)
+        .map(|viewers| viewers.uids().collect())
+        .unwrap_or_default();
+    let notify = MonsterForceAlertNotify {
+        monster_entity_id: in_scene.id.raw(),
+        ..MonsterForceAlertNotify::default()
+    };
+    if !viewers.is_empty() {
+        send(world, Recipient::Players(viewers), notify);
     }
 }
 
