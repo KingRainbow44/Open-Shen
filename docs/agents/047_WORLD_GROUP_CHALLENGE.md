@@ -339,8 +339,9 @@ pub enum FinishReason { Conditions, Script, AllViewersLeft, GroupUnloaded, Dunge
 1. `id` must exist in `DungeonChallengeConfigData` (`ChallengeError::UnknownId`); `index` must not
    be running in the group (`AlreadyRunning`; the official server refuses a duplicate).
 2. `compose(kind, params)`; `None` is `ChallengeError::Unsupported(kind)`.
-3. Viewers are the group's `GroupViewers` at begin (046; official
-   `recordToViewingPlayersOnChallengeBegin`).
+3. Viewers are the group's `GroupViewers` at begin that the challenge is shown to: an empty
+   `uid_set` shows it to all (046; official `recordToViewingPlayersOnChallengeBegin` through
+   `foreachViewingChallengePlayers`).
 4. Build the conditions at the scene's game time; schedule one game timer on the scene clock for
    the earliest deadline (`InTime`, `AllTime`, `KillFast`), payload = slot key.
 5. State `Running`; send `DungeonChallengeBeginNotify` to viewers; emit `ChallengeStarted`.
@@ -651,3 +652,5 @@ None.
   the owner alone; freezes route by the groups in sight; the kill counts before the despawn; a
   view reset runs the exit hooks; child points saturate. Merge after `feat/world-ability-actions`
   (the protocol pointer carries its ability mappings).
+- [11-19-2026] (03:39:23) Second review fix: a challenge's `viewers` and `ChallengeStarted` hold
+  only the group viewers it is shown to, so a child with a `uid_set` leaves other players out.
