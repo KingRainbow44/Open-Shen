@@ -144,6 +144,7 @@ message PeerEditReq {
   uint32 other = 2;
   PeerEditKind kind = 3;
   uint64 at_ms = 4;
+  bool resend = 5;                 // the first try timed out, so it may have applied
 }
 message PeerEditRsp { int32 retcode = 1; bool changed = 2; bool unfriended = 3; }
 

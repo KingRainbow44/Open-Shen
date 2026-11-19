@@ -509,6 +509,7 @@ message PeerEditReq
   field 2 other uint32 implicit
   field 3 kind PeerEditKind implicit
   field 4 at_ms uint64 implicit
+  field 5 resend bool implicit
 message PeerEditRsp
   field 1 retcode int32 implicit
   field 2 changed bool implicit
