@@ -61,6 +61,11 @@ its own private keys sets `crypto.keys_dir` to a folder in the same layout as `r
 the patch fetches the public halves from the server's sdk when the game starts, so players need
 no rebuilt patch.
 
+In the compose stacks that folder has to be inside the containers. sdk, dispatch and every gate
+read keys: mount the folder into each of them read-only, readable by the containers' user (uid
+10001), and set `OPEN_SHEN__CRYPTO__KEYS_DIR` to its path there. No compose file does this for
+you yet.
+
 ## Accounts
 
 Two settings decide how players get an account:
