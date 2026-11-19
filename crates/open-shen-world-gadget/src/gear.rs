@@ -5,7 +5,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::error::GadgetError;
 
-/// Official `GearComp` on excel type `Gear`; only `ChangeGroupGadget` reads the last times.
+/// Official `GearComp` minus its `misc.gear` json: only `ChangeGroupGadget` sets maxima and times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     pub start_value: u32,
