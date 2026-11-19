@@ -1293,3 +1293,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (02:40:41) 048 now simulates `Config` platform routes (`feat/world-gadget-platform-routes`):
   `StartPlatform` and `SetPlatformRouteId` on a route id with no scene route are -1 (048's
   `UnknownRoute`), and the binding tests' pack carries routes 7 and 8.
+- [11-19-2026] (03:28:24) 047 knock-on: the challenge class is bound in `fns/challenge.rs` (the 16
+  official functions), so the challenge part of both stage 1 "challenge class with 047" tasks is
+  done; the rest of those two lines is not. The `fns/challenge.rs` in-game item is on
+  `crates/open-shen-script/INDEX.md`.

@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DropTables`) with their loaders, which collect every error of the area.
+  `DungeonTables`, `DropTables`) with their loaders, which collect every error of the area.
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, entity ability lists by pack
   path, the global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
@@ -54,6 +54,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill and talent rows; `QualityType`, `InherentProudSkillOpen`,
   `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
+  and hide flags.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),

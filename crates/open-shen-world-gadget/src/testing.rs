@@ -11,11 +11,12 @@ use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, V
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
-    ConstValueRow, ConstValues, DropTables, EnvAnimalGatherRow, GadgetInteractRow, GadgetRow,
-    GadgetTables, GatherRow, InteractAction, InteractCond, ItemTables, MaterialRow, MaterialType,
-    MonsterRow, MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow,
-    ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
+    ConstValueRow, ConstValues, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
+    GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction, InteractCond,
+    ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow, NpcTables,
+    PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
+    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -493,6 +494,15 @@ pub(crate) fn pack() -> ResourcePack {
         chest_drops: chest_drops(),
         chest_drop_fixes: ChestDropFixes::from_rows("Server/ChestDropFix.json", vec![fix]).unwrap(),
         ..DropTables::default()
+    });
+    let kills = DungeonChallengeRow {
+        id: 1,
+        challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+    pack.set_dungeon(DungeonTables {
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![kills])
+            .unwrap(),
     });
     pack
 }

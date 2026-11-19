@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, DropId, EntityId, GroupId, MonsterId, Uid, Vec3};
 use open_shen_world_combat::CreatureDied;
+use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -79,6 +80,9 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
             GroupEvent::new(EventType::MonsterDieBeforeLeaveScene, target, before),
         );
     }
+    if let Some(from) = from {
+        challenge::on_monster_died(world, from);
+    }
     let leaving = with_weapons(world, monster);
     despawn_entities(world, &leaving, DIE);
     let Some(from) = from else {
@@ -127,6 +131,7 @@ mod tests {
         SceneEntityDisappearNotify, VisionType,
     };
     use open_shen_world_combat::HpReason;
+    use open_shen_world_group::challenge::{ChallengeId, ChallengeIndex, begin};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
@@ -389,5 +394,35 @@ mod tests {
         harness.settle();
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
         assert_eq!(harness.log().len(), 2);
+    }
+
+    #[test]
+    fn a_challenge_counts_the_kill_of_the_last_member_in_sight() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ \
+               {{ config_id = 11, name = \"won\", event = EventType.EVENT_CHALLENGE_SUCCESS, \
+                 source = \"\", action = \"action_won\", trigger_count = 0 }}, \
+               {{ config_id = 12, name = \"lost\", event = EventType.EVENT_CHALLENGE_FAIL, \
+                 source = \"\", action = \"action_lost\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"won\", \"lost\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_won(context, evt) Record(context, \"won\") end\n\
+             function action_lost(context, evt) Record(context, \"lost\") end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let monster = harness.monster(group, 1).expect("spawned by the builder");
+        let (index, id) = (ChallengeIndex(1), ChallengeId(1));
+        begin(&mut harness.world, group, index, id, vec![7, 1, 0, 0]).unwrap();
+        harness.settle();
+        harness.log();
+        kill_monster(&mut harness.world, monster, None);
+        harness.settle();
+        assert_eq!(harness.log(), ["7 won"]);
     }
 }

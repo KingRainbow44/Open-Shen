@@ -1,4 +1,11 @@
 # open_shen.world_group; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ChallengeRecordBin
+  field 1 challenge_index uint32 implicit
+  field 2 challenge_id uint32 implicit
+  field 3 record_type uint32 implicit
+  field 4 best_value uint32 implicit
+message ChallengeRecordsCompBin
+  field 1 records ChallengeRecordBin repeated
 message GroupIdList
   field 1 groups uint32 repeated
 message GroupStateCompBin

@@ -1,0 +1,1758 @@
+//! Group challenges: official `ChallengeComp`, its conditions, inputs and notifies.
+
+pub mod cond;
+pub mod father;
+pub mod kind;
+pub mod record;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
+use open_shen_proto::game::{
+    ChallengeDataNotify, ChallengeFinishType, DungeonChallengeBeginNotify,
+    DungeonChallengeFinishNotify,
+};
+use open_shen_resources::{AbilityState, ResourcePack};
+use open_shen_types::{ConfigId, EntityId, GroupId, LifeState, SceneId, Uid};
+use open_shen_world_ability::{AbilityStateChanged, StateChange};
+use open_shen_world_combat::{FightProps, HpRatioChanged, Life, LifeStateChanged};
+use open_shen_world_scene::ids::InScene;
+use tracing::{debug, warn};
+
+use crate::challenge::cond::{Cond, Effect, FatherProperty, InitCx, RelaxKind};
+use crate::challenge::kind::{ChallengeType, ComposeError, CondKind, CondSpec, compose};
+use crate::consts::EventType;
+use crate::error::GroupError;
+use crate::event::{GroupEvent, GroupTarget, raise};
+use crate::group::{FromGroup, Group, GroupIndex, GroupKey, GroupViewers, MemberKind};
+
+/// Official `GAME_TIMER_INTERVAL`: every condition's `onTimer` runs this often.
+const TIMER_INTERVAL: Duration = Duration::from_millis(200);
+
+/// The script's challenge index, unique in its group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChallengeIndex(pub u32);
+
+/// A `DungeonChallengeConfigData` id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ChallengeId(pub u32);
+
+/// On a group root: its challenges by index and the 200 ms timer while any exists.
+#[derive(Component, Default)]
+pub struct ChallengeSlots {
+    challenges: BTreeMap<ChallengeIndex, Challenge>,
+    timer: Option<TimerId>,
+}
+
+impl ChallengeSlots {
+    pub fn get(&self, index: ChallengeIndex) -> Option<&Challenge> {
+        self.challenges.get(&index)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Challenge {
+    pub index: ChallengeIndex,
+    pub id: ChallengeId,
+    pub kind: ChallengeType,
+    /// 0 for a plain challenge, its own index on a father, the father's on a child.
+    pub father_index: u32,
+    pub conds: Vec<Cond>,
+    /// The padded script params; a child keeps them until its father starts it.
+    pub params: Vec<u32>,
+    /// `DungeonChallengeBeginNotify.param_list`.
+    pub display: Vec<u32>,
+    /// Scene-clock begin; `None` until it starts.
+    pub start_ms: Option<u64>,
+    /// `AttachChildChallenge`'s uid list; empty shows it to every viewer.
+    pub uid_set: BTreeSet<Uid>,
+    /// Viewers it is shown to, kept in step with the group's view (official `PlayerSceneComp`).
+    pub viewers: BTreeSet<Uid>,
+    pub trans_no: String,
+    pub succ_points: u32,
+    pub fail_points: u32,
+    pub fail_on_wipe: bool,
+    pub children: BTreeSet<ChallengeIndex>,
+    pub event_mark: u32,
+    pub record_type: u32,
+    pub settle_on_related_exit: bool,
+    pub hide_unrelated: bool,
+}
+
+impl Challenge {
+    pub fn is_father(&self) -> bool {
+        self.father_index == self.index.0
+    }
+
+    pub fn is_child(&self) -> bool {
+        self.father_index != 0 && !self.is_father()
+    }
+
+    fn shown_to(&self, uid: Uid) -> bool {
+        self.uid_set.is_empty() || self.uid_set.contains(&uid)
+    }
+}
+
+/// Official `ChallengeFinishReason`; `Script` finishes never set a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinishReason {
+    None,
+    Script,
+    ExitView,
+}
+
+/// Official `PlayerLogBodyChallengeFinish_FinishType`, the stat reason of a finish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinishStat {
+    Succ,
+    Fail,
+    /// `finishChallengeByClient` (`DungeonInterruptChallengeReq`): no success or fail event.
+    ClientInterrupt,
+    Timeout,
+    ExitSight,
+    Stop,
+    Pause,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChallengeResult {
+    Success,
+    Fail,
+    Pause,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChallengeStarted {
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub index: ChallengeIndex,
+    pub challenge_id: ChallengeId,
+    pub uids: Vec<Uid>,
+}
+
+impl Event for ChallengeStarted {}
+
+/// Official `ChallengeFinishEvent`, for 050's pass conditions, quests and watchers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChallengeFinished {
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub index: ChallengeIndex,
+    pub challenge_id: ChallengeId,
+    pub result: ChallengeResult,
+    pub time_cost_s: u32,
+    pub uids: Vec<Uid>,
+}
+
+impl Event for ChallengeFinished {}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChallengeError {
+    #[error(transparent)]
+    Group(#[from] GroupError),
+    #[error("the world owner is not in the world")]
+    NoOwner,
+    #[error("challenge id {0:?} is not in DungeonChallengeConfigData")]
+    UnknownId(ChallengeId),
+    #[error("challenge type {0:?} cannot be begun here")]
+    Unsupported(ChallengeType),
+    #[error("challenge {0:?}: a condition reads past its params")]
+    MissingParams(ChallengeIndex),
+    #[error("challenge {0:?}: a condition refused its params")]
+    BadParams(ChallengeIndex),
+    #[error("challenge index {0:?} is already in this group")]
+    AlreadyExists(ChallengeIndex),
+    #[error("challenge index {0:?} is not running in this group")]
+    NotRunning(ChallengeIndex),
+    #[error("challenge index {0:?} is not a father")]
+    NotFather(ChallengeIndex),
+}
+
+/// Official `ChallengeComp::beginChallenge`, behind `ActiveChallenge` and `StartChallenge`.
+pub fn begin(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    id: ChallengeId,
+    params: Vec<u32>,
+) -> Result<(), ChallengeError> {
+    owner_present(world)?;
+    if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
+        return Err(ChallengeError::AlreadyExists(index));
+    }
+    let mut challenge = new_challenge(world, index, id, 0)?;
+    if challenge.kind == ChallengeType::FatherSuccInTime {
+        return Err(ChallengeError::Unsupported(challenge.kind));
+    }
+    build_conds(world, group, &mut challenge, params)?;
+    challenge.trans_no = next_trans_no(world)?;
+    challenge.start_ms = Some(scene_ms(world, group));
+    insert(world, group, challenge);
+    start_timer(world, group)?;
+    on_challenge_begin(world, group, index);
+    Ok(())
+}
+
+/// Official `finishChallengeByScript`: `StopChallenge`, and `EndFatherChallenge` with `false`.
+pub fn stop(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    success: bool,
+) -> Result<(), ChallengeError> {
+    running(world, group, index)?;
+    let stat = if success {
+        FinishStat::Succ
+    } else {
+        FinishStat::Fail
+    };
+    let result = if success {
+        ChallengeResult::Success
+    } else {
+        ChallengeResult::Fail
+    };
+    finish(world, group, index, result, FinishReason::Script, stat)
+}
+
+/// Official `pauseChallengeByScript`: a finish of type `PAUSE`; nothing resumes it.
+pub fn pause(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+) -> Result<(), ChallengeError> {
+    running(world, group, index)?;
+    let (result, reason) = (ChallengeResult::Pause, FinishReason::Script);
+    finish(world, group, index, result, reason, FinishStat::Pause)
+}
+
+/// Official `addChallengeProgress`, the `Lua` condition's counter.
+pub fn add_progress(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    count: u32,
+) -> Result<(), ChallengeError> {
+    running(world, group, index)?;
+    for_conds(world, group, &[index], |cond, _| {
+        cond.on_add_progress(count)
+    });
+    Ok(())
+}
+
+/// Official `addChallengeDuration`; a positive delta past the limit needs `can_exceed`.
+pub fn add_duration(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    delta_s: i32,
+    can_exceed: bool,
+) -> Result<(), ChallengeError> {
+    running(world, group, index)?;
+    let property = FatherProperty::Duration;
+    for_conds(world, group, &[index], |cond, now| {
+        cond.on_modify(property, delta_s, can_exceed, now)
+    });
+    Ok(())
+}
+
+/// Official `setChallengeDuration`: `left_s` seconds are left after it.
+pub fn set_duration(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    left_s: u32,
+) -> Result<(), ChallengeError> {
+    running(world, group, index)?;
+    for_conds(world, group, &[index], |cond, now| {
+        cond.on_set_duration(left_s, now)
+    });
+    Ok(())
+}
+
+/// Official `setChallengeEventMark`; the marked event it sends feeds activities, not built.
+pub fn set_event_mark(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    mark: u32,
+) -> Result<(), ChallengeError> {
+    let challenge = world
+        .get_mut::<ChallengeSlots>(group)
+        .and_then(|slots| slots.into_inner().challenges.get_mut(&index))
+        .ok_or(ChallengeError::NotRunning(index))?;
+    challenge.event_mark = mark;
+    Ok(())
+}
+
+/// Official `isChallengeOnGoing`: present and started.
+pub fn is_running(world: &World, group: Entity, index: ChallengeIndex) -> bool {
+    slots(world, group)
+        .and_then(|slots| slots.get(index))
+        .is_some_and(|challenge| challenge.start_ms.is_some())
+}
+
+/// Official `Scene::isChallengeOnGoingByChallengeId`, over every group of the scene.
+pub fn is_running_in_scene(world: &World, scene: Entity, id: ChallengeId) -> bool {
+    let groups = world.resource::<GroupIndex>().of_scene(scene);
+    groups.into_iter().any(|(_, group)| {
+        slots(world, group).is_some_and(|slots| {
+            slots
+                .challenges
+                .values()
+                .any(|challenge| challenge.id == id && challenge.start_ms.is_some())
+        })
+    })
+}
+
+pub fn transaction(world: &World, group: Entity, index: ChallengeIndex) -> Option<String> {
+    slots(world, group)
+        .and_then(|slots| slots.get(index))
+        .map(|challenge| challenge.trans_no.clone())
+}
+
+/// Official `onMonsterDie`; runs before the despawn, whose view exit can fail the challenge.
+pub fn on_monster_died(world: &mut World, from: FromGroup) {
+    if from.kind != MemberKind::Monster {
+        return;
+    }
+    let (group, own, config) = (from.group, from.group_id.0, from.config_id.0);
+    let indices = all_indices(world, group);
+    for_conds(world, group, &indices, |cond, now| {
+        cond.on_monster_die(own, config, own, now)
+    });
+}
+
+/// Official `onTriggerFired`, after a trigger's action and before its count moves.
+pub(crate) fn on_trigger_fired(world: &mut World, group: Entity, event: i64, tag: &str) {
+    let indices = all_indices(world, group);
+    if indices.is_empty() {
+        return;
+    }
+    let events = [u32::try_from(event).unwrap_or(0)];
+    for_conds(world, group, &indices, |cond, _| {
+        cond.on_trigger(&events, tag)
+    });
+}
+
+/// Official `onGroupExitPlayerView`; `viewers` counts `uid`, which still views the group.
+pub(crate) fn on_group_exit_player_view(
+    world: &mut World,
+    group: Entity,
+    uid: Uid,
+    viewers: usize,
+) {
+    if all_indices(world, group).is_empty() {
+        return;
+    }
+    if viewers == 1 {
+        clear(world, group, FinishReason::ExitView);
+        return;
+    }
+    let settling: Vec<ChallengeIndex> = slots(world, group)
+        .map(|slots| {
+            slots
+                .challenges
+                .values()
+                .filter(|challenge| {
+                    challenge.is_child()
+                        && challenge.start_ms.is_some()
+                        && challenge.settle_on_related_exit
+                        && is_last_related_viewer(world, group, challenge, uid)
+                })
+                .map(|challenge| challenge.index)
+                .collect()
+        })
+        .unwrap_or_default();
+    for index in settling {
+        let (result, reason) = (ChallengeResult::Fail, FinishReason::None);
+        let _ = finish(world, group, index, result, reason, FinishStat::ExitSight);
+    }
+    notify_guest_exit(world, group, uid);
+}
+
+/// Official `notifyOnGuestEnter`, on a player's first sight of the group.
+pub(crate) fn on_group_enter_player_view(world: &mut World, group: Entity, uid: Uid) {
+    let Some(group_id) = group_id(world, group) else {
+        return;
+    };
+    let shown: Vec<Challenge> = slots(world, group)
+        .map(|slots| {
+            slots
+                .challenges
+                .values()
+                .filter(|challenge| challenge.start_ms.is_some() && challenge.shown_to(uid))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    for challenge in shown {
+        send(
+            world,
+            Recipient::Player(uid),
+            begin_notify(&challenge, group_id),
+        );
+        for notify in initial_data(world, group, &challenge) {
+            send(world, Recipient::Player(uid), notify);
+        }
+        if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
+            && let Some(held) = slots.challenges.get_mut(&challenge.index)
+        {
+            held.viewers.insert(uid);
+        }
+    }
+    record::notify_records(world, group, uid, None);
+}
+
+/// Official `ChallengeComp::clear`: every challenge fails with its events, then the timer goes.
+pub(crate) fn clear(world: &mut World, group: Entity, reason: FinishReason) {
+    for index in all_indices(world, group) {
+        if slots(world, group).is_some_and(|slots| slots.challenges.contains_key(&index)) {
+            let _ = finish(
+                world,
+                group,
+                index,
+                ChallengeResult::Fail,
+                reason,
+                FinishStat::ExitSight,
+            );
+        }
+    }
+    if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
+        slots.challenges.clear();
+    }
+    stop_timer(world, group);
+}
+
+pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChanged) {
+    if changed.to != LifeState::Dead {
+        return;
+    }
+    if world.get::<Avatar>(changed.entity).is_some() {
+        on_avatar_died(world, changed.entity);
+        return;
+    }
+    if let Some(from) = world.get::<FromGroup>(changed.entity).copied()
+        && from.kind == MemberKind::Gadget
+    {
+        on_gadget_hp(world, from, true, 0.0);
+    }
+}
+
+pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
+    if let Some(from) = world.get::<FromGroup>(changed.entity).copied()
+        && from.kind == MemberKind::Gadget
+    {
+        on_gadget_hp(world, from, false, changed.ratio * 100.0);
+    }
+}
+
+pub(crate) fn on_ability_state_changed(world: &mut World, changed: &AbilityStateChanged) {
+    let frozen =
+        changed.state == AbilityState::ElementFrozen && changed.change == StateChange::Added;
+    if frozen && world.get::<Avatar>(changed.entity).is_some() {
+        on_avatar_frozen(world, changed.entity);
+    }
+}
+
+/// Official `PlayerAvatarComp::onAvatarFrozen`.
+fn on_avatar_frozen(world: &mut World, avatar: Entity) {
+    let Some((_, uid)) = owner_of(world, avatar) else {
+        return;
+    };
+    for group in groups_in_sight(world, uid) {
+        let indices = all_indices(world, group);
+        for_conds(world, group, &indices, |cond, _| cond.on_avatar_frozen());
+    }
+}
+
+/// Official `PlayerAvatarComp::onAvatarDie`: the groups whose challenges saw the player begin.
+fn on_avatar_died(world: &mut World, avatar: Entity) {
+    let Some((player, uid)) = owner_of(world, avatar) else {
+        return;
+    };
+    let all_dead = world.get::<ActiveTeam>(player).is_some_and(|team| {
+        team.avatars.iter().all(|avatar| {
+            world
+                .get::<Life>(*avatar)
+                .is_some_and(|life| life.state == LifeState::Dead)
+        })
+    });
+    for group in groups_watching(world, uid) {
+        let indices = all_indices(world, group);
+        for_conds(world, group, &indices, |cond, _| {
+            cond.on_avatar_die(all_dead)
+        });
+    }
+}
+
+/// Official `ChallengeComp::onGadgetHpPercentChange` of the gadget's own group.
+fn on_gadget_hp(world: &mut World, from: FromGroup, died: bool, percent: f32) {
+    let indices = all_indices(world, from.group);
+    let (group_id, config) = (from.group_id.0, from.config_id.0);
+    for_conds(world, from.group, &indices, |cond, _| {
+        cond.on_gadget_hp(group_id, config, died, percent)
+    });
+}
+
+/// Official `group_wtr_set_`: the groups the player sees a member of.
+fn groups_in_sight(world: &mut World, uid: Uid) -> Vec<Entity> {
+    let mut query = world.query::<(Entity, &GroupViewers)>();
+    query
+        .iter(world)
+        .filter(|(_, viewers)| viewers.0.contains_key(&uid))
+        .map(|(group, _)| group)
+        .collect()
+}
+
+fn groups_watching(world: &mut World, uid: Uid) -> Vec<Entity> {
+    let mut query = world.query::<(Entity, &ChallengeSlots)>();
+    query
+        .iter(world)
+        .filter(|(_, slots)| {
+            slots
+                .challenges
+                .values()
+                .any(|challenge| challenge.viewers.contains(&uid))
+        })
+        .map(|(group, _)| group)
+        .collect()
+}
+
+/// Official `finishChallenge`: the slot goes first, so a trigger on the event cannot see it.
+pub(crate) fn finish(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    result: ChallengeResult,
+    reason: FinishReason,
+    stat: FinishStat,
+) -> Result<(), ChallengeError> {
+    let challenge = world
+        .get_mut::<ChallengeSlots>(group)
+        .and_then(|mut slots| slots.challenges.remove(&index))
+        .ok_or(ChallengeError::NotRunning(index))?;
+    let Some(start_ms) = challenge.start_ms else {
+        return Ok(());
+    };
+    let now = scene_ms(world, group);
+    let success = result == ChallengeResult::Success;
+    let mut notify = DungeonChallengeFinishNotify {
+        challenge_index: index.0,
+        is_success: success,
+        finish_type: match result {
+            ChallengeResult::Success => ChallengeFinishType::SUCC,
+            ChallengeResult::Fail => ChallengeFinishType::FAIL,
+            ChallengeResult::Pause => ChallengeFinishType::PAUSE,
+        },
+        time_cost: u32::try_from(now.saturating_sub(start_ms).div_ceil(1000)).unwrap_or(u32::MAX),
+        ..DungeonChallengeFinishNotify::default()
+    };
+    if success && reason != FinishReason::Script && challenge.record_type != 0 {
+        record::record_finish(world, group, &challenge, now, &mut notify);
+    }
+    let left_s = left_time_s(world, group, &challenge, now);
+    let viewers = group_viewers(world, group);
+    if !viewers.is_empty() {
+        send(world, Recipient::Players(viewers.clone()), notify.clone());
+    }
+    if stat != FinishStat::ClientInterrupt {
+        raise_finish_event(world, group, &challenge, result, left_s);
+    }
+    debug!(
+        "challenge {} of group {group} finished: {result:?}",
+        index.0
+    );
+    if let Some((scene_id, group_id)) = keys(world, group) {
+        let finished = ChallengeFinished {
+            scene_id,
+            group_id,
+            index,
+            challenge_id: challenge.id,
+            result,
+            time_cost_s: notify.time_cost,
+            uids: challenge.viewers.iter().copied().collect(),
+        };
+        emit(world, finished);
+    }
+    if challenge.is_child() {
+        father::on_child_settle(world, group, &challenge, success);
+    }
+    if challenge.is_father()
+        && let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
+    {
+        for child in &challenge.children {
+            slots.challenges.remove(child);
+        }
+    }
+    if all_indices(world, group).is_empty() {
+        stop_timer(world, group);
+    }
+    Ok(())
+}
+
+fn raise_finish_event(
+    world: &mut World,
+    group: Entity,
+    challenge: &Challenge,
+    result: ChallengeResult,
+    left_s: u32,
+) {
+    let kind = match result {
+        ChallengeResult::Success => EventType::ChallengeSuccess,
+        ChallengeResult::Fail => EventType::ChallengeFail,
+        ChallengeResult::Pause => EventType::ChallengePause,
+    };
+    let evt = ScriptEvent {
+        source_name: challenge.index.0.to_string(),
+        param1: challenge.id.0.into(),
+        param2: left_s.into(),
+        param_str1: challenge.trans_no.clone(),
+        source_eid: owner_avatar(world),
+        ..ScriptEvent::default()
+    };
+    raise(world, GroupEvent::new(kind, GroupTarget::Group(group), evt));
+}
+
+/// Official `onChallengeBegin`: notifies, viewers, then the conditions' begin checks.
+fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
+    let Some(group_id) = group_id(world, group) else {
+        return;
+    };
+    let Some(challenge) = slots(world, group)
+        .and_then(|slots| slots.get(index))
+        .cloned()
+    else {
+        return;
+    };
+    let shown: Vec<Uid> = group_viewers(world, group)
+        .into_iter()
+        .filter(|uid| challenge.shown_to(*uid))
+        .collect();
+    if !shown.is_empty() {
+        let begin = begin_notify(&challenge, group_id);
+        send(world, Recipient::Players(shown.clone()), begin);
+        for notify in initial_data(world, group, &challenge) {
+            send(world, Recipient::Players(shown.clone()), notify);
+        }
+    }
+    if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
+        && let Some(held) = slots.challenges.get_mut(&index)
+    {
+        held.viewers = shown.iter().copied().collect();
+    }
+    if let Some((scene_id, group_id)) = keys(world, group) {
+        let started = ChallengeStarted {
+            scene_id,
+            group_id,
+            index,
+            challenge_id: challenge.id,
+            uids: shown,
+        };
+        emit(world, started);
+    }
+    for_conds(world, group, &[index], |cond, _| cond.on_begin());
+}
+
+/// Official `fillBeginNotify`.
+fn begin_notify(challenge: &Challenge, group_id: GroupId) -> DungeonChallengeBeginNotify {
+    DungeonChallengeBeginNotify {
+        challenge_id: challenge.id.0,
+        challenge_index: challenge.index.0,
+        group_id: group_id.0,
+        uid_list: challenge.uid_set.iter().map(|uid| uid.0).collect(),
+        param_list: challenge.display.clone(),
+        father_index: challenge.father_index,
+        ..DungeonChallengeBeginNotify::default()
+    }
+}
+
+/// Each condition's `notifyChallengeData`; an inherited time sends the father's deadline.
+fn initial_data(world: &World, group: Entity, challenge: &Challenge) -> Vec<ChallengeDataNotify> {
+    let father = father_window(world, group, challenge);
+    challenge
+        .conds
+        .iter()
+        .filter(|cond| cond.param_index != 0)
+        .filter_map(|cond| {
+            let value = if cond.inherits_time() {
+                father.map(|window| window.deadline_s())
+            } else {
+                cond.notify_value()
+            }?;
+            Some(ChallengeDataNotify {
+                challenge_index: challenge.index.0,
+                param_index: cond.param_index,
+                value,
+                ..ChallengeDataNotify::default()
+            })
+        })
+        .collect()
+}
+
+/// Official `notifyOnGuestExit`: the leaving player's banners of this group go.
+fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
+    let shown: Vec<ChallengeIndex> = slots(world, group)
+        .map(|slots| {
+            slots
+                .challenges
+                .values()
+                .filter(|challenge| challenge.start_ms.is_some() && challenge.shown_to(uid))
+                .map(|challenge| challenge.index)
+                .collect()
+        })
+        .unwrap_or_default();
+    for index in shown {
+        let notify = DungeonChallengeFinishNotify {
+            challenge_index: index.0,
+            is_success: false,
+            ..DungeonChallengeFinishNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+        if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
+            && let Some(held) = slots.challenges.get_mut(&index)
+        {
+            held.viewers.remove(&uid);
+        }
+    }
+}
+
+/// Official `Challenge::isLastViewingRelatedPlayer`.
+fn is_last_related_viewer(world: &World, group: Entity, challenge: &Challenge, uid: Uid) -> bool {
+    if !challenge.uid_set.contains(&uid) {
+        return false;
+    }
+    let Some(viewers) = world.get::<GroupViewers>(group) else {
+        return true;
+    };
+    !viewers
+        .uids()
+        .any(|viewer| viewer != uid && challenge.uid_set.contains(&viewer))
+}
+
+/// Official `foreachUnfinishedChallengeCondition` over `indices`, applying each result.
+fn for_conds(
+    world: &mut World,
+    group: Entity,
+    indices: &[ChallengeIndex],
+    mut step: impl FnMut(&mut Cond, u64) -> Vec<Effect>,
+) {
+    for index in indices {
+        let count = slots(world, group)
+            .and_then(|slots| slots.get(*index))
+            .filter(|challenge| challenge.start_ms.is_some())
+            .map_or(0, |challenge| challenge.conds.len());
+        for position in 0..count {
+            let now = scene_ms(world, group);
+            let Some(effects) = with_cond(world, group, *index, position, |cond| step(cond, now))
+            else {
+                break;
+            };
+            apply(world, group, *index, position, effects);
+        }
+    }
+}
+
+/// Runs `step` on an unfinished condition; `None` once the challenge is gone.
+fn with_cond(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    position: usize,
+    step: impl FnOnce(&mut Cond) -> Vec<Effect>,
+) -> Option<Vec<Effect>> {
+    let mut slots = world.get_mut::<ChallengeSlots>(group)?;
+    let cond = slots.challenges.get_mut(&index)?.conds.get_mut(position)?;
+    if cond.is_finished() {
+        return Some(Vec::new());
+    }
+    Some(step(cond))
+}
+
+fn apply(
+    world: &mut World,
+    group: Entity,
+    index: ChallengeIndex,
+    position: usize,
+    effects: Vec<Effect>,
+) {
+    for effect in effects {
+        let Some(challenge) = slots(world, group)
+            .and_then(|slots| slots.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        match effect {
+            Effect::Notify(value) => {
+                let param_index = challenge.conds[position].param_index;
+                notify_data(world, group, &challenge, param_index, value);
+            }
+            Effect::Relax { seconds, kind } => relax(world, group, index, seconds, kind),
+            Effect::Met => {
+                if challenge.conds.iter().all(Cond::is_meet) {
+                    let (result, reason) = (ChallengeResult::Success, FinishReason::None);
+                    let _ = finish(world, group, index, result, reason, FinishStat::Succ);
+                }
+            }
+            Effect::Broken { timeout } => {
+                let stat = if timeout {
+                    FinishStat::Timeout
+                } else {
+                    FinishStat::Fail
+                };
+                let (result, reason) = (ChallengeResult::Fail, FinishReason::None);
+                let _ = finish(world, group, index, result, reason, stat);
+            }
+        }
+    }
+}
+
+/// Official `relaxChallengeTimeRestriction`, every unfinished condition of the challenge.
+fn relax(world: &mut World, group: Entity, index: ChallengeIndex, seconds: u32, kind: RelaxKind) {
+    for_conds(world, group, &[index], |cond, now| {
+        cond.relax(seconds, kind, true, now)
+    });
+}
+
+/// Official `internalNotifyChallengeData`: nothing for `param_index` 0.
+fn notify_data(
+    world: &mut World,
+    group: Entity,
+    challenge: &Challenge,
+    param_index: u32,
+    value: u32,
+) {
+    if param_index == 0 {
+        return;
+    }
+    let shown: Vec<Uid> = group_viewers(world, group)
+        .into_iter()
+        .filter(|uid| challenge.shown_to(*uid))
+        .collect();
+    if shown.is_empty() {
+        return;
+    }
+    let notify = ChallengeDataNotify {
+        challenge_index: challenge.index.0,
+        param_index,
+        value,
+        ..ChallengeDataNotify::default()
+    };
+    send(world, Recipient::Players(shown), notify);
+}
+
+/// Official `checkAndGetChallengeLeftTime`: the first condition keeping a time limit.
+fn left_time_s(world: &World, group: Entity, challenge: &Challenge, now: u64) -> u32 {
+    let father = father_window(world, group, challenge);
+    challenge
+        .conds
+        .iter()
+        .find_map(|cond| {
+            let mut cond = cond.clone();
+            cond.inherit(father);
+            cond.left_time_s(now)
+        })
+        .unwrap_or(0)
+}
+
+fn father_challenge<'a>(
+    world: &'a World,
+    group: Entity,
+    child: &Challenge,
+) -> Option<&'a Challenge> {
+    slots(world, group)?.get(ChallengeIndex(child.father_index))
+}
+
+fn father_window(world: &World, group: Entity, child: &Challenge) -> Option<cond::Window> {
+    father_challenge(world, group, child)?
+        .conds
+        .iter()
+        .find_map(Cond::window)
+}
+
+/// Official `onTimer`: children first, then fathers and plain challenges.
+fn on_timer(world: &mut World, fired: Fired) {
+    let group = fired.owner;
+    let Some(slots) = slots(world, group) else {
+        return;
+    };
+    let started = || {
+        slots
+            .challenges
+            .values()
+            .filter(|challenge| challenge.start_ms.is_some())
+    };
+    let mut indices: Vec<ChallengeIndex> = started()
+        .filter(|challenge| challenge.is_child())
+        .map(|challenge| challenge.index)
+        .collect();
+    indices.extend(
+        started()
+            .filter(|challenge| !challenge.is_child())
+            .map(|challenge| challenge.index),
+    );
+    for index in indices {
+        let father = world
+            .get::<ChallengeSlots>(group)
+            .and_then(|slots| slots.get(index))
+            .and_then(|challenge| father_window(world, group, challenge));
+        for_conds(world, group, &[index], |cond, now| {
+            cond.inherit(father);
+            cond.on_timer(now)
+        });
+    }
+}
+
+fn start_timer(world: &mut World, group: Entity) -> Result<(), ChallengeError> {
+    if slots(world, group).is_some_and(|slots| slots.timer.is_some()) {
+        return Ok(());
+    }
+    let scene = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?
+        .key
+        .scene;
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay: TIMER_INTERVAL,
+        repeat: Repeat::Every(TIMER_INTERVAL),
+        owner: group,
+        callback: on_timer,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(timer) => {
+            if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group) {
+                slots.timer = Some(timer);
+            }
+        }
+        Err(error) => warn!("challenge timer of group {group} not scheduled: {error}"),
+    }
+    Ok(())
+}
+
+fn stop_timer(world: &mut World, group: Entity) {
+    let timer = world
+        .get_mut::<ChallengeSlots>(group)
+        .and_then(|mut slots| slots.timer.take());
+    if let Some(timer) = timer {
+        cancel(world, timer);
+    }
+}
+
+/// A challenge from its excel row, not yet started and without conditions.
+fn new_challenge(
+    world: &World,
+    index: ChallengeIndex,
+    id: ChallengeId,
+    father_index: u32,
+) -> Result<Challenge, ChallengeError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = challenge_row(&data, id).ok_or(ChallengeError::UnknownId(id))?;
+    let kind =
+        ChallengeType::from_name(&row.challenge_type).ok_or(ChallengeError::UnknownId(id))?;
+    let record_type = u32::from(row.record_type == "CHALLENGE_RECORD_TYPE_IN_TIME");
+    Ok(Challenge {
+        index,
+        id,
+        kind,
+        father_index,
+        conds: Vec::new(),
+        params: Vec::new(),
+        display: Vec::new(),
+        start_ms: None,
+        uid_set: BTreeSet::new(),
+        viewers: BTreeSet::new(),
+        trans_no: String::new(),
+        succ_points: 0,
+        fail_points: 0,
+        fail_on_wipe: false,
+        children: BTreeSet::new(),
+        event_mark: 0,
+        record_type,
+        settle_on_related_exit: row.is_settle_when_all_related_player_exit_sight_as_child,
+        hide_unrelated: row.is_hide_unrelated_player_as_father,
+    })
+}
+
+fn challenge_row(
+    data: &ResourcePack,
+    id: ChallengeId,
+) -> Option<&open_shen_resources::DungeonChallengeRow> {
+    data.dungeon().challenges.get(id.0)
+}
+
+/// Official `buildConditionAndParams` at the scene's current time.
+fn build_conds(
+    world: &World,
+    group: Entity,
+    challenge: &mut Challenge,
+    params: Vec<u32>,
+) -> Result<(), ChallengeError> {
+    let own = group_id(world, group).ok_or(GroupError::NotAGroup(group))?;
+    let built = compose(challenge.kind, &params, own.0).map_err(|error| match error {
+        ComposeError::Unsupported => ChallengeError::Unsupported(challenge.kind),
+        ComposeError::MissingParams => ChallengeError::MissingParams(challenge.index),
+    })?;
+    let now_ms = scene_ms(world, group);
+    let mut conds = Vec::with_capacity(built.conds.len());
+    for spec in &built.conds {
+        let cx = InitCx {
+            now_ms,
+            is_child: challenge.is_child(),
+            guarded_hp: guarded_hp(world, group, spec),
+        };
+        conds.push(Cond::new(spec, cx).ok_or(ChallengeError::BadParams(challenge.index))?);
+    }
+    challenge.conds = conds;
+    challenge.params = built.params;
+    challenge.display = built.display;
+    Ok(())
+}
+
+/// `GuardHp`'s gadget, found by group id in the challenge's scene as official does.
+fn guarded_hp(world: &World, group: Entity, spec: &CondSpec) -> Option<f32> {
+    if spec.kind != CondKind::GuardHp {
+        return None;
+    }
+    let scene = world.get::<Group>(group)?.key.scene;
+    let key = GroupKey {
+        scene,
+        group: GroupId(*spec.params.first()?),
+    };
+    let guarded = world.resource::<GroupIndex>().get(key)?;
+    let config = ConfigId(*spec.params.get(1)?);
+    let gadget = crate::api::member(world, guarded, MemberKind::Gadget, config)?;
+    let props = world.get::<FightProps>(gadget)?;
+    let max = props.max_hp();
+    Some(if max.abs() > f32::EPSILON {
+        100.0 * props.cur_hp() / max
+    } else {
+        0.0
+    })
+}
+
+fn insert(world: &mut World, group: Entity, challenge: Challenge) {
+    let mut entity = world.entity_mut(group);
+    if !entity.contains::<ChallengeSlots>() {
+        entity.insert(ChallengeSlots::default());
+    }
+    if let Some(mut slots) = entity.get_mut::<ChallengeSlots>() {
+        slots.challenges.insert(challenge.index, challenge);
+    }
+}
+
+fn running(world: &World, group: Entity, index: ChallengeIndex) -> Result<(), ChallengeError> {
+    if is_running(world, group, index) {
+        Ok(())
+    } else {
+        Err(ChallengeError::NotRunning(index))
+    }
+}
+
+fn slots(world: &World, group: Entity) -> Option<&ChallengeSlots> {
+    world.get::<ChallengeSlots>(group)
+}
+
+fn all_indices(world: &World, group: Entity) -> Vec<ChallengeIndex> {
+    slots(world, group).map_or_else(Vec::new, |slots| slots.challenges.keys().copied().collect())
+}
+
+fn group_id(world: &World, group: Entity) -> Option<GroupId> {
+    world.get::<Group>(group).map(|held| held.key.group)
+}
+
+fn keys(world: &World, group: Entity) -> Option<(SceneId, GroupId)> {
+    world
+        .get::<Group>(group)
+        .map(|held| (held.scene_id, held.key.group))
+}
+
+fn group_viewers(world: &World, group: Entity) -> Vec<Uid> {
+    world
+        .get::<GroupViewers>(group)
+        .map(|viewers| viewers.uids().collect())
+        .unwrap_or_default()
+}
+
+fn scene_ms(world: &World, group: Entity) -> u64 {
+    world
+        .get::<Group>(group)
+        .and_then(|held| world.get::<PausableClock>(held.key.scene))
+        .map_or(0, PausableClock::now_ms)
+}
+
+/// The group owner's current avatar, official's `source_entity_id` on the finish events.
+fn owner_avatar(world: &World) -> Option<EntityId> {
+    let owner = world.resource::<WorldOwner>().uid;
+    let player = world.resource::<PlayerIndex>().get(owner)?;
+    let current = world.get::<ActiveTeam>(player)?.current;
+    world.get::<InScene>(current).map(|placed| placed.id)
+}
+
+/// Official `Group::getOwnerPlayer`: every begin and father call fails without it.
+fn owner_present(world: &World) -> Result<(), ChallengeError> {
+    let owner = world.resource::<WorldOwner>().uid;
+    match world.resource::<PlayerIndex>().get(owner) {
+        Some(_) => Ok(()),
+        None => Err(ChallengeError::NoOwner),
+    }
+}
+
+/// Official `PlayerBasicComp::getNextTransNo` of the owner: uid, wall second and a counter.
+fn next_trans_no(world: &mut World) -> Result<String, ChallengeError> {
+    owner_present(world)?;
+    let owner = world.resource::<WorldOwner>().uid;
+    let now_s = world.resource::<WallClock>().now().0 / 1000;
+    let mut count = world.get_resource_or_init::<TransNoCount>();
+    count.0 += 1;
+    Ok(format!("{}-{now_s}-{}", owner.0, count.0))
+}
+
+#[derive(Resource, Default)]
+struct TransNoCount(u64);
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::persist::WorldRole;
+    use open_shen_proto::game::ChallengeRecordNotify;
+    use open_shen_types::Vec3;
+
+    use super::father::{ChildPoints, attach_child, create_father, modify_father, start_father};
+    use super::*;
+    use crate::challenge::record::ChallengeRecords;
+    use crate::load::{UnloadReason, unload_group};
+    use crate::testing::{Harness, OWNER, Setup};
+
+    const GUEST: Uid = Uid(2);
+    const SPOT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    const GROUP: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, monster_id = 1, pos = { x = 151, y = 0, z = 150 }, level = 1 },
+}
+gadgets = { { config_id = 3, gadget_id = 1, pos = { x = 152, y = 0, z = 150 }, level = 1 } }
+triggers = {
+    { config_id = 11, name = "won", event = EventType.EVENT_CHALLENGE_SUCCESS, source = "", action = "action_won", trigger_count = 0 },
+    { config_id = 12, name = "lost", event = EventType.EVENT_CHALLENGE_FAIL, source = "", action = "action_lost", trigger_count = 0 },
+    { config_id = 13, name = "paused", event = EventType.EVENT_CHALLENGE_PAUSE, source = "", action = "action_paused", trigger_count = 0 },
+    { config_id = 14, name = "tagged", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_tagged", trigger_count = 0, tag = "5" },
+}
+init_config = { suite = 1 }
+suites = {
+    { monsters = { 1, 2 }, gadgets = { 3 }, triggers = { "won", "lost", "paused", "tagged" }, rand_weight = 100 },
+    { gadgets = { 3 }, rand_weight = 100 },
+}
+function action_won(context, evt) Record(context, "won " .. evt.source_name .. " " .. evt.param1 .. " " .. evt.param2) return 0 end
+function action_lost(context, evt) Record(context, "lost " .. evt.source_name .. " " .. evt.param1) return 0 end
+function action_paused(context, evt) Record(context, "paused " .. evt.source_name) return 0 end
+function action_tagged(context, evt) return 0 end
+"#;
+
+    struct World7 {
+        harness: Harness,
+        scene: Entity,
+        group: Entity,
+        avatar: Entity,
+    }
+
+    fn world() -> World7 {
+        let setup = Setup {
+            groups: &[(7, SPOT, GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        let avatar = harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        harness.log();
+        World7 {
+            harness,
+            scene,
+            group,
+            avatar,
+        }
+    }
+
+    impl World7 {
+        fn begin(&mut self, index: u32, id: u32, params: &[u32]) -> Result<(), ChallengeError> {
+            let (index, id) = (ChallengeIndex(index), ChallengeId(id));
+            let begun = begin(
+                &mut self.harness.world,
+                self.group,
+                index,
+                id,
+                params.to_vec(),
+            );
+            self.harness.settle();
+            begun
+        }
+
+        fn kill(&mut self, config: u32) {
+            let monster = self.harness.member(self.group, MemberKind::Monster, config);
+            self.harness.kill(monster.unwrap());
+        }
+
+        fn running(&self, index: u32) -> bool {
+            is_running(&self.harness.world, self.group, ChallengeIndex(index))
+        }
+
+        fn finishes(&mut self) -> Vec<(Recipient, DungeonChallengeFinishNotify)> {
+            self.harness.sent::<DungeonChallengeFinishNotify>()
+        }
+
+        fn data(&mut self) -> Vec<(u32, u32)> {
+            self.harness
+                .sent::<ChallengeDataNotify>()
+                .into_iter()
+                .map(|(_, notify)| (notify.param_index, notify.value))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn a_timed_kill_challenge_succeeds_on_its_last_kill() {
+        let mut world = world();
+        world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(begun.len(), 1);
+        assert_eq!(begun[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(begun[0].1.param_list, [2, 60]);
+        assert_eq!(begun[0].1.group_id, 7);
+        let deadline = begun_deadline(&world);
+        assert_eq!(world.data(), [(2, deadline), (1, 0)]);
+
+        world.kill(1);
+        assert_eq!(world.data(), [(1, 1)]);
+        assert!(world.running(1));
+        world.kill(2);
+        assert_eq!(world.data(), [(1, 2)]);
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert!(finished[0].1.is_success);
+        assert_eq!(finished[0].1.finish_type, ChallengeFinishType::SUCC);
+        assert_eq!(world.harness.log(), ["7 won 1 1 60"]);
+        assert!(!world.running(1));
+    }
+
+    fn begun_deadline(world: &World7) -> u32 {
+        let now = scene_ms(&world.harness.world, world.group);
+        u32::try_from((now + 60_000) / 1000).unwrap()
+    }
+
+    #[test]
+    fn a_challenge_fails_once_when_its_time_runs_out() {
+        let mut world = world();
+        world.begin(1, 1, &[3, 7, 2, 0]).unwrap();
+        world.harness.advance(Duration::from_secs(5));
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert!(!finished[0].1.is_success);
+        assert_eq!(world.harness.log(), ["7 lost 1 1"]);
+        world.kill(1);
+        world.kill(2);
+        assert!(world.finishes().is_empty());
+        assert!(world.harness.log().is_empty());
+    }
+
+    #[test]
+    fn starting_an_index_already_in_the_group_is_refused() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        let again = world.begin(1, 2, &[7, 2, 0, 0]);
+        assert!(matches!(again, Err(ChallengeError::AlreadyExists(_))));
+    }
+
+    #[test]
+    fn unknown_ids_and_unsupported_types_are_refused() {
+        let mut world = world();
+        let unknown = world.begin(1, 99, &[1, 2, 3, 4]);
+        assert!(matches!(unknown, Err(ChallengeError::UnknownId(_))));
+        let trial = world.begin(1, 7, &[1, 2, 3, 4]);
+        assert!(matches!(trial, Err(ChallengeError::Unsupported(_))));
+        let father = world.begin(1, 4, &[1, 2, 3, 4]);
+        assert!(matches!(father, Err(ChallengeError::Unsupported(_))));
+    }
+
+    #[test]
+    fn a_better_time_updates_the_record() {
+        let mut world = world();
+        let run = |world: &mut World7, seconds: u64| {
+            world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+            world.harness.advance(Duration::from_secs(seconds));
+            world.kill(1);
+            world.kill(2);
+            let finished = world.finishes().pop().unwrap().1;
+            crate::suite::set_suite(
+                &mut world.harness.world,
+                world.group,
+                1,
+                crate::suite::ChestRecords::Keep,
+            )
+            .unwrap();
+            world.harness.settle();
+            finished
+        };
+        let first = run(&mut world, 5);
+        assert!(first.is_new_record);
+        assert_eq!(first.challenge_record_type, 1);
+        let second = run(&mut world, 2);
+        assert!(second.is_new_record);
+        let third = run(&mut world, 4);
+        assert!(!third.is_new_record);
+        let records = world
+            .harness
+            .world
+            .get::<ChallengeRecords>(world.group)
+            .unwrap();
+        let best = records.0[&ChallengeIndex(1)].best_value;
+        assert_eq!(best, second.current_value);
+        assert!(best < first.current_value);
+    }
+
+    #[test]
+    fn a_script_stop_raises_its_event_but_sets_no_record() {
+        let mut world = world();
+        world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+        stop(
+            &mut world.harness.world,
+            world.group,
+            ChallengeIndex(1),
+            true,
+        )
+        .unwrap();
+        world.harness.settle();
+        let finished = world.finishes().pop().unwrap().1;
+        assert!(finished.is_success);
+        assert!(!finished.is_new_record);
+        assert_eq!(world.harness.log(), ["7 won 1 1 60"]);
+        let again = stop(
+            &mut world.harness.world,
+            world.group,
+            ChallengeIndex(1),
+            true,
+        );
+        assert!(again.is_err());
+    }
+
+    #[test]
+    fn pause_finishes_with_a_pause_banner_and_event() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        pause(&mut world.harness.world, world.group, ChallengeIndex(1)).unwrap();
+        world.harness.settle();
+        let finished = world.finishes().pop().unwrap().1;
+        assert_eq!(finished.finish_type, ChallengeFinishType::PAUSE);
+        assert_eq!(world.harness.log(), ["7 paused 1"]);
+        assert!(!world.running(1));
+    }
+
+    #[test]
+    fn a_trigger_count_challenge_counts_its_tagged_trigger() {
+        let mut world = world();
+        world.begin(3, 3, &[0, 5, 2]).unwrap();
+        let fire = |world: &mut World7| {
+            let evt = ScriptEvent::default();
+            world.harness.raise(world.group, EventType::TimerEvent, evt);
+        };
+        fire(&mut world);
+        assert!(world.running(3));
+        fire(&mut world);
+        assert!(!world.running(3));
+        assert_eq!(world.harness.log(), ["7 won 3 3 0"]);
+    }
+
+    #[test]
+    fn lua_progress_completes_a_lua_count_challenge() {
+        let mut world = world();
+        world.begin(5, 5, &[3]).unwrap();
+        let index = ChallengeIndex(5);
+        add_progress(&mut world.harness.world, world.group, index, 2).unwrap();
+        assert!(world.running(5));
+        add_progress(&mut world.harness.world, world.group, index, 1).unwrap();
+        world.harness.settle();
+        assert_eq!(world.harness.log(), ["7 won 5 5 0"]);
+        assert!(add_progress(&mut world.harness.world, world.group, index, 1).is_err());
+    }
+
+    #[test]
+    fn add_duration_moves_the_deadline_and_set_duration_replaces_it() {
+        let mut world = world();
+        world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+        let deadline = begun_deadline(&world);
+        world.data();
+        let index = ChallengeIndex(1);
+        add_duration(&mut world.harness.world, world.group, index, 10, true).unwrap();
+        assert_eq!(world.data(), [(2, deadline + 10)]);
+        set_duration(&mut world.harness.world, world.group, index, 5).unwrap();
+        assert_eq!(world.data(), [(2, deadline - 55)]);
+        world.harness.advance(Duration::from_secs(6));
+        assert_eq!(world.harness.log(), ["7 lost 1 1"]);
+    }
+
+    #[test]
+    fn the_last_viewer_leaving_fails_the_challenge() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        world
+            .harness
+            .walk(world.avatar, Vec3::new(1900.0, 0.0, 1900.0));
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(world.harness.log(), ["7 lost 1 2"]);
+        assert!(!world.running(1));
+    }
+
+    fn with_guest(world: &mut World7) -> Entity {
+        let registry = world.harness.registry().clone();
+        registry
+            .restore_player(
+                &mut world.harness.world,
+                GUEST,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        world.harness.enter(GUEST, world.scene, SPOT);
+        let avatar = world.harness.avatar(GUEST, world.scene, SPOT);
+        world.harness.tick();
+        avatar
+    }
+
+    #[test]
+    fn a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify() {
+        let mut world = world();
+        let guest = with_guest(&mut world);
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        world.finishes();
+        world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+        let finished = world.finishes();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].0, Recipient::Player(GUEST));
+        assert!(!finished[0].1.is_success);
+        assert!(world.running(1));
+        assert!(world.harness.log().is_empty());
+        let slots = world.harness.world.get::<ChallengeSlots>(world.group);
+        let viewers = &slots.unwrap().get(ChallengeIndex(1)).unwrap().viewers;
+        assert!(!viewers.contains(&GUEST));
+    }
+
+    #[test]
+    fn a_suite_change_fails_the_running_challenges_while_events_are_muted() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        let chest = crate::suite::ChestRecords::Keep;
+        crate::suite::set_suite(&mut world.harness.world, world.group, 2, chest).unwrap();
+        world.harness.settle();
+        assert!(!world.running(1));
+        assert!(!world.finishes()[0].1.is_success);
+        assert!(!world.harness.log().iter().any(|line| line.contains("lost")));
+    }
+
+    #[test]
+    fn a_challenge_only_counts_deaths_of_its_own_group() {
+        let mut world = world();
+        world.begin(1, 2, &[8, 1, 0, 0]).unwrap();
+        world.data();
+        world.kill(1);
+        assert!(world.running(1));
+        assert!(world.data().is_empty());
+    }
+
+    #[test]
+    fn records_round_trip_with_their_group() {
+        let mut world = world();
+        world.begin(1, 1, &[60, 7, 2, 0]).unwrap();
+        world.kill(1);
+        world.kill(2);
+        let saved = world
+            .harness
+            .world
+            .get::<ChallengeRecords>(world.group)
+            .cloned();
+        assert!(saved.is_some());
+        unload_group(
+            &mut world.harness.world,
+            world.group,
+            UnloadReason::OutOfRange,
+        );
+        world.harness.settle();
+        let group = world.harness.load(world.scene, 7);
+        let loaded = world.harness.world.get::<ChallengeRecords>(group).cloned();
+        assert_eq!(loaded, saved);
+    }
+
+    #[test]
+    fn children_start_with_their_father() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(2),
+            vec![7, 2],
+            vec![],
+            points,
+        )
+        .unwrap();
+        assert!(!is_running(w, world.group, child));
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        assert!(world.running(100) && world.running(101));
+        let begun: Vec<(u32, u32)> = world
+            .harness
+            .sent::<DungeonChallengeBeginNotify>()
+            .into_iter()
+            .map(|(_, notify)| (notify.challenge_index, notify.father_index))
+            .collect();
+        assert_eq!(begun, [(100, 100), (101, 100)]);
+    }
+
+    #[test]
+    fn enough_child_successes_complete_the_father() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        start_father(w, world.group, father).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(2),
+            vec![7, 1],
+            vec![],
+            points,
+        )
+        .unwrap();
+        world.harness.settle();
+        world.kill(1);
+        assert_eq!(world.harness.log(), ["7 won 101 2 0", "7 won 100 4 60"]);
+        assert!(!world.running(100));
+    }
+
+    #[test]
+    fn cur_succ_completes_a_father_and_drops_its_children() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 2,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(2),
+            vec![7, 2],
+            vec![],
+            points,
+        )
+        .unwrap();
+        start_father(w, world.group, father).unwrap();
+        modify_father(w, world.group, father, FatherProperty::CurSucc, 100).unwrap();
+        world.harness.settle();
+        assert_eq!(world.harness.log(), ["7 won 100 4 60"]);
+        assert!(!world.running(101));
+    }
+
+    #[test]
+    fn a_flagged_child_fails_when_its_last_related_player_leaves() {
+        let mut world = world();
+        let guest = with_guest(&mut world);
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let limits = ChildPoints {
+            success: 2,
+            fail: 2,
+        };
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, limits, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(6),
+            vec![7, 2],
+            vec![GUEST],
+            points,
+        )
+        .unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+        assert_eq!(world.harness.log(), ["7 lost 101 6"]);
+        assert!(world.running(100));
+        assert!(!world.running(101));
+    }
+
+    #[test]
+    fn a_child_begun_for_the_owner_leaves_a_viewing_guest_out() {
+        let mut world = world();
+        with_guest(&mut world);
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(6),
+            vec![7, 2],
+            vec![OWNER],
+            points,
+        )
+        .unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        let slots = world.harness.world.get::<ChallengeSlots>(world.group);
+        let viewers = &slots.unwrap().get(child).unwrap().viewers;
+        assert_eq!(viewers.iter().copied().collect::<Vec<_>>(), [OWNER]);
+    }
+
+    #[test]
+    fn an_inherited_child_times_out_before_its_father() {
+        let mut world = world();
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(1),
+            vec![0, 7, 2, 0],
+            vec![],
+            points,
+        )
+        .unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        world.harness.advance(Duration::from_secs(61));
+        assert_eq!(world.harness.log(), ["7 lost 101 1", "7 lost 100 4"]);
+        let finished: Vec<u32> = world
+            .finishes()
+            .into_iter()
+            .map(|(_, notify)| notify.challenge_index)
+            .collect();
+        assert_eq!(finished, [101, 100]);
+    }
+
+    #[test]
+    fn a_guest_walking_into_a_running_challenge_gets_its_banner_each_time() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        world.harness.sent::<DungeonChallengeBeginNotify>();
+        world.data();
+        let guest = with_guest(&mut world);
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(begun.len(), 1);
+        assert_eq!(begun[0].0, Recipient::Player(GUEST));
+        assert_eq!(begun[0].1.challenge_index, 1);
+        let data = world.harness.sent::<ChallengeDataNotify>();
+        assert_eq!(data.len(), 1);
+        assert_eq!(data[0].0, Recipient::Player(GUEST));
+        let viewers = |world: &World7| {
+            let slots = world.harness.world.get::<ChallengeSlots>(world.group);
+            slots
+                .unwrap()
+                .get(ChallengeIndex(1))
+                .unwrap()
+                .viewers
+                .clone()
+        };
+        assert!(viewers(&world).contains(&GUEST));
+
+        world.harness.walk(guest, Vec3::new(1900.0, 0.0, 1900.0));
+        assert!(!viewers(&world).contains(&GUEST));
+        world.harness.walk(guest, SPOT);
+        let again = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(again.len(), 1);
+        assert_eq!(again[0].0, Recipient::Player(GUEST));
+    }
+
+    #[test]
+    fn a_new_record_goes_to_the_owner_alone_and_a_guest_gets_them_all_on_sight() {
+        let mut world = world();
+        let run = |world: &mut World7, index: u32| {
+            world.begin(index, 1, &[60, 7, 2, 0]).unwrap();
+            world.kill(1);
+            world.kill(2);
+            crate::suite::set_suite(
+                &mut world.harness.world,
+                world.group,
+                1,
+                crate::suite::ChestRecords::Keep,
+            )
+            .unwrap();
+            world.harness.settle();
+            world.harness.sent::<ChallengeRecordNotify>()
+        };
+        let indices = |notify: &ChallengeRecordNotify| -> Vec<u32> {
+            notify
+                .challenge_record_list
+                .iter()
+                .map(|record| record.challenge_index)
+                .collect()
+        };
+        let first = run(&mut world, 1);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].0, Recipient::Player(OWNER));
+        let second = run(&mut world, 2);
+        assert_eq!(second.len(), 1);
+        assert_eq!(indices(&second[0].1), [2]);
+
+        with_guest(&mut world);
+        let seen = world.harness.sent::<ChallengeRecordNotify>();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].0, Recipient::Player(GUEST));
+        assert_eq!(indices(&seen[0].1), [1, 2]);
+    }
+
+    #[test]
+    fn a_view_reset_fails_the_challenges_of_the_last_viewer() {
+        let mut world = world();
+        world.begin(1, 2, &[7, 2, 0, 0]).unwrap();
+        let player = world.harness.player(OWNER);
+        open_shen_world_scene::aoi::reset_view(&mut world.harness.world, player);
+        world.harness.settle();
+        assert_eq!(world.harness.log(), ["7 lost 1 2"]);
+        assert!(!world.running(1));
+    }
+}

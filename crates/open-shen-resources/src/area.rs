@@ -16,6 +16,7 @@ use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
+use crate::excel::dungeon::DungeonChallengeRow;
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::{
     ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
@@ -140,6 +141,7 @@ const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.js
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
+const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -237,6 +239,11 @@ pub struct MonsterTables {
 #[derive(Debug, Default)]
 pub struct NpcTables {
     pub npcs: Table<NpcRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct DungeonTables {
+    pub challenges: Table<DungeonChallengeRow>,
 }
 
 #[derive(Debug, Default)]
@@ -624,6 +631,20 @@ impl NpcTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.npcs.len()]
+    }
+}
+
+impl DungeonTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.challenges.len()]
     }
 }
 

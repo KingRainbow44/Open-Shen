@@ -112,7 +112,8 @@ monster weapons and the monster death pipeline.
   distance check.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
-- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order, `MonsterDied`
+- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill counts before the
+  despawn), `MonsterDied`
   (script `drop`, excel `kill_drop`, drop owners: engaged players, else the killer, else the
   world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last

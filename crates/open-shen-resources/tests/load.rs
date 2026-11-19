@@ -279,6 +279,8 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         .unwrap();
     assert_eq!(lizard.gather_items[0].item, ItemId(100083));
     assert!(resources.npc().npcs.contains(NpcId(1)));
+    let challenge = resources.dungeon().challenges.get(1).unwrap();
+    assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
@@ -1275,6 +1277,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     let butterfly = (AnimalEntity::Gadget, 70590006);
     assert!(monster.env_animal_gathers.contains(butterfly));
     assert_eq!(resources.npc().npcs.len(), 15494);
+    assert_eq!(resources.dungeon().challenges.len(), 963);
     let world_levels = &resources.scene().world_levels;
     assert_eq!(world_levels.len(), 9);
     assert_eq!(world_levels.get(1).unwrap().monster_level, 26);

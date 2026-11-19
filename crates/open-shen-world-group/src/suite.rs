@@ -5,6 +5,7 @@ use open_shen_lua::{GroupScript, ScriptEvent};
 use open_shen_types::{ConfigId, GroupId};
 use tracing::warn;
 
+use crate::challenge::FinishReason;
 use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupDispatch, GroupEvent, GroupTarget, handle_now, raise};
@@ -266,6 +267,7 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
     if let Some(mut state) = world.get_mut::<SuiteState>(group) {
         state.extra.clear();
     }
+    crate::challenge::clear(world, group, FinishReason::None);
     if let Some(mut tides) = world.get_mut::<MonsterTides>(group) {
         tides.0.clear();
     }

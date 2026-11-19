@@ -8,7 +8,8 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    ItemTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable,
 };
 use open_shen_types::{
     EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType, Uid,
@@ -146,11 +147,12 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
         let line = format!("remove {mode:?} {}", from.config_id);
         world.resource_mut::<Log>().0.push(line);
     }
+    let killed = from.filter(|_| mode != RemoveMode::Silent && alive);
+    if let Some(from) = killed {
+        open_shen_world_group::challenge::on_monster_died(world, from);
+    }
     despawn_entities(world, &[entity], MISS);
-    if let Some(from) = from
-        && mode != RemoveMode::Silent
-        && alive
-    {
+    if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
 }
@@ -231,6 +233,21 @@ fn pack() -> ResourcePack {
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
+    let challenge = |id, kind: &str| DungeonChallengeRow {
+        id,
+        challenge_type: kind.to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+    let challenges = vec![
+        challenge(1, "CHALLENGE_KILL_COUNT_IN_TIME"),
+        challenge(2, "CHALLENGE_LUA_COUNT"),
+        challenge(3, "CHALLENGE_KILL_COUNT"),
+        challenge(4, "CHALLENGE_FATHER_SUCC_IN_TIME"),
+    ];
+    pack.set_dungeon(DungeonTables {
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges)
+            .unwrap(),
+    });
     pack
 }
 

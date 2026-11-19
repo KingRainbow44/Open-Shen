@@ -1,6 +1,7 @@
 //! Groups: block save units, suites, triggers, variables, timers, tides, regions and saves.
 
 pub mod api;
+pub mod challenge;
 pub mod consts;
 pub mod dynamic;
 pub mod error;
@@ -74,6 +75,9 @@ fn build(r: &mut Registrar) {
                 .in_set(Phase::World),
         );
     });
+    r.on_event(challenge::on_ability_state_changed);
+    r.on_event(challenge::on_hp_ratio_changed);
+    r.on_event(challenge::on_life_state_changed);
     r.on_event(event::on_dispatch);
     r.on_event(load::on_finish_unload);
     r.on_event(load::on_load_chunk);
@@ -82,6 +86,7 @@ fn build(r: &mut Registrar) {
     r.on_event(suite::on_finish_refresh);
     r.on_notify::<ExecuteGroupTriggerReq>(packet::on_execute_group_trigger);
     r.on_notify::<ClientScriptEventNotify>(packet::on_client_script_event);
+    r.persist(challenge::record::CHALLENGE_RECORDS);
     r.persist(persist::GROUP_STATE);
     r.persist(persist::SCENE_GROUPS);
 }

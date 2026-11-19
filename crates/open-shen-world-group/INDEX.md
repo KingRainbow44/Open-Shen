@@ -2,7 +2,8 @@
 
 Groups for one world task (plan 046): block save units, group load and unload around load
 anchors, suites, triggers and their evaluation on the world's `Vm`, variables, script timers and
-time axes, monster tides, group regions, dynamic and replaced groups, and the two save parts.
+time axes, monster tides, group regions, dynamic and replaced groups, challenges (plan 047)
+and the save parts.
 
 ## Notes
 
@@ -11,13 +12,15 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
-- `proto/save.proto`: Save parts `GroupStateCompBin` and `SceneGroupsCompBin`; pinned by
-  `proto/schema.lock`.
+- `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
+  `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
 - `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
   `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
+- `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`, the
-  sandbox constant tables and `SANDBOX_TABLES`.
+  sandbox constant tables (`FatherChallengeProperty`, `ChallengeEventMarkType` among them) and
+  `SANDBOX_TABLES`.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
   daily task group calls.
 - `src/error.rs`: `GroupError`.
