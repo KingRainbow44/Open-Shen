@@ -101,7 +101,8 @@ crates/open-shen-world-group/src/
   load.rs         GroupReload, reload on eye coordinate change, validity, vision type gate,
                   load_group, unload_group, residual timers
   suite.rs        SuiteState, RefreshRequest, refresh, set_suite, extra suites, go_to_suite
-  spawn.rs        SpawnSpec, MemberBuilders, spawn_member, remove_member, kill_member
+  spawn.rs        SpawnSpec, MemberBuilders, spawn_member, spawn_member_with_values,
+                  remove_member, kill_member
   trigger.rs      TriggerTable, TriggerSlot, matches_source, evaluate
   variable.rs     Variables, get, set, change
   timer.rs        ScriptTimers, TimeAxes, create_timer, cancel_timer, time axis calls
@@ -775,13 +776,19 @@ pub enum RemoveMode { Silent, Kill, KillIfAlive }
 /// Takes the parts, not a `SpawnSpec`, since it allocates the entity the spec names.
 pub fn spawn_member(world: &mut World, scene: Entity, group: Entity, group_id: GroupId,
     level: u32, vision_type: u32, source: SpawnSource) -> Result<Entity, GroupError>;
+/// Reads the scene and vision type off the group, seeding `values` before the builder runs.
+pub fn spawn_member_with_values(world: &mut World, group: Entity, level: u32,
+    source: SpawnSource, values: &BTreeMap<String, f32>) -> Result<Entity, GroupError>;
 pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode);
 ```
 
 `init_world` inserts no `MemberBuilders`; 048's `init_world` does. Without it (a server built with
 no gadget plugin) groups load with triggers and regions only, and one `warn!` is logged. Regions
 are built here. `spawn_member` inserts `FromGroup`, records the entity in `GroupMembers`, and the
-builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`). `level` is the script
+builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`).
+`spawn_member_with_values` (053's global value creates) first puts 044's
+`seed_server_global_values` on that entity, so the appear carries the values, as official's create
+param `server_global_value_map`. `level` is the script
 level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
 builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
 set holds it ever see the member (official `Group` passes its `vision_type` into every entity's

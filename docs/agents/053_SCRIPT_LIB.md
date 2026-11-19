@@ -111,7 +111,7 @@ its derive macros and `tracing`) only:
 | Binding crate | Provider | Modules |
 |---|---|---|
 | `open-shen-script-world-ability` | `open-shen-world-ability` (044) | `skill.rs`, `values.rs` |
-| `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `monster.rs`, `platform.rs` |
+| `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `hp.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
@@ -967,8 +967,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   is optional and overrides the spawn level when non-zero; `affix_list` replaces the script's
   affixes when it reads as a set, else is ignored as official logs and carries on; `pos` and
   `rot` must read as `{x, y, z}` when present. A `server_global_value` that is not a string to
-  number map is -1; a good one is set on the monster through 044's `set_server_global_value`
-  (M3 section below).
+  number map is -1; a good one is seeded on the monster before its appear (M3 section below).
 - A dead one-off is 0 with no spawn (official `isOneoffMonsterDead`); a live member with that
   config id is -1, as official `Group::createMonster` refuses one in `config_id_2_eid_map_`.
 - A non-zero `delay_time` schedules the spawn on the scene's game clock (official
@@ -1104,18 +1103,22 @@ Official 3.4 `script_lib.cpp` for each. "Own", "0 own" and "named" as in the mon
 | `GetMonsterHp` | `(group_id, config_id)`, 0 own | `FightProps` | ceiled HP, -1 |
 | `LockMonsterHp`, `UnlockMonsterHp` | `(config_id)`, own | 042 `HpGuards` | 0, -1 |
 | `CreateMonsterWithGlobalValue` | `(config_id, {key = value})`, own | `CreateMonster`'s spawn | 0, -1 |
-| `CreateGadgetWithGlobalValue` | `(config_id, {key = value})`, own | 046 `spawn_by_config` | 0, -1 |
+| `CreateGadgetWithGlobalValue` | `(config_id, {key = value})`, own | 046 `spawn_member_with_values` | 0, -1 |
 | `CreateGadgetByParamTable` | `{config_id, pos, rot, sgv_key, sgv_value}`, own | the `ByPos` spawn | 0, -1 |
 
-- The setters are official `setCreatureHp`: a `hp_percent` below `FLT_EPSILON` is -1 before the
-  lookup, then `setCurHpPercent`: 042's `change_hp` by `max_hp * percent / 100 - cur_hp` with
+- The setters are official `setCreatureHp`: a `hp_percent` below `FLT_EPSILON`, or NaN
+  (official's `hp_percent >= FLT_EPSILON` test fails for it), is -1 before the lookup, then
+  `setCurHpPercent`: 042's `change_hp` by `max_hp * percent / 100 - cur_hp` with
   `HpReason::ByLua`. Its outcome is ignored (official only logs it), so a dead or HP-less target is
   still 0. The HP getters give 0 for a target with no max HP, as official.
 - Lock and unlock set or clear the `Base` slot of 042's `HpGuards::invincible` (official
   `getIsInvincible().set(0, ..)`, not the lock HP pile), creating `HpGuards` when absent.
 - The three creates take a dead one-off as 0 with no spawn and a live member as -1, as official
-  `createMonster` and `createGadget`. The values go through 044's `set_server_global_value` on the
-  new entity, in key order (official `EntityMgr` calls `setServerGlobalValue` per entry; a key
+  `createMonster` and `createGadget`. The values go through 046's `spawn_member_with_values`,
+  which puts them on the new entity with 044's `seed_server_global_values` before the builder
+  shows it, so the appear carries them and no `ServerGlobalValueChangeNotify` follows (official
+  folds them into `GroupEntityParam.server_global_value_map` and `EntityMgr` calls
+  `setServerGlobalValue` per entry, without a notify, before the entity enters the scene; a key
   without `SGV_` is refused there and logged). `CreateMonster`'s `server_global_value` takes the
   same path. A value table that does not read as a string to number map is -1.
   The script's own `server_global_value_map` (merged under the call's values by official
@@ -1133,8 +1136,9 @@ Tests: one per row group with logic of its own: pause and continue and their ref
 event with `end_type` and the kill without die events, the 0-own lookup of `KillMonsterTide`, the
 HP percent setters and getters with their epsilon and missing-target values, lock and unlock on
 the invincible pile, the three creates with their values, dead one-offs and live refusals, and
-`CreateGadgetByParamTable`'s key checks. In-game: a camp tide paused and ended by its script,
-a monster whose HP a script sets, a locked boss that takes no damage.
+`CreateGadgetByParamTable`'s key checks. In-game: a dungeon tide paused, resumed and ended by its
+script, a camp tide ended when its boss dies, a monster whose HP a script sets, locked monsters
+that take no damage.
 
 ### Client notifies and scene getters (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`)
 
@@ -1258,7 +1262,7 @@ catalogue's `Milestone` column matches this table. Built since and left out: `St
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
 the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 `SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`, the M3 tide,
-HP and global value creates of `open-shen-script-world-gadget`.
+HP and global value calls of `open-shen-script-world-gadget`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
 `CreateMonsterByConfigIdByPosByBornType`.
 
@@ -1768,3 +1772,13 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `CreateGadgetWave` (random layout plus an HP kill, no 7.1-era call). Agent picks: the creates
   set the values after the spawn, so a `ServerGlobalValueChangeNotify` follows the appear where
   official folds them into it; the script's own `server_global_value_map` is not loaded by 019.
+- [11-19-2026] (14:40:44) M3 gadget-class review fixes (`feat/script-m3-gadget-calls`): the HP
+  setters refuse a NaN percent (-1, as official's `hp_percent >= FLT_EPSILON`); the three global
+  value creates and `CreateMonster`'s `server_global_value` now seed their values before the
+  appear through 046's new `spawn_member_with_values` and 044's new `seed_server_global_values`,
+  so no `ServerGlobalValueChangeNotify` follows it, replacing the agent pick above. Tests
+  `seeding_keeps_the_sgv_keys_and_sends_nothing` and the four create tests' no-notify checks,
+  each seen failing first. In-game checks rewritten against the 7.2 pack: an ungated
+  `SetMonsterHp` caller (group 133303431), the sandworm create's real keys, and new items for
+  `LockMonsterHp` (133003504), the dungeon tide pause, resume and end (235813002) and the camp
+  tide end (133220388).

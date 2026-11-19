@@ -93,7 +93,8 @@ and the save parts.
   load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the
   startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam, with gadget state
-  get and set), `spawn_member`, `remove_member`; regions are built here.
+  get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
+  the appear), `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
   extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
   `set_flow_suite`, the add, remove and kill extra flow suite calls).
