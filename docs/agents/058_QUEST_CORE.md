@@ -237,7 +237,8 @@ Accept (`internalAcceptQuest`):
 
 Start (`internalStartQuest`, then `Quest::onStart`), only from `Unstarted`; while the main's
 chapter (`MainQuestRow.chapter_id`) needs a higher adventure rank (`canStartQuest`), the quest stays
-`Unstarted` and the login start pass tries it again:
+`Unstarted` and the login start pass and every level-up (official `onPlayerLevelup`) try it
+again:
 1. `state = Unfinished`, `start_time_secs`, `start_game_minutes`.
 2. Notify `QuestListUpdateNotify { quest }`.
 3. Run `beginExec` in data order (059).
@@ -330,22 +331,27 @@ finish removes it.
   per `Begin` chapter with `notified = No`, which then becomes `Yes`. This is `notifyAllData`
   followed by `tryNotifyAllBeginChapter`.
 - `r.on_event::<PlayerEvent>` matching `PlayerEventKind::DailyRefresh` (054):
-  `today_finish_count = 0` on every parent.
+  `today_finish_count = 0` on every parent. On `PlayerEventKind::LevelUp`, official
+  `onPlayerLevelup`: start every `Unstarted` quest with notifies (`tryStartAllQuest`); its
+  `QUEST_COND_PLAYER_LEVEL_EQUAL_GREATER` accept and `QUEST_CONTENT_PLAYER_LEVEL_UP` update are
+  059's.
 
 ### Variables (`vars.rs`)
 
 - Quest vars: `ParentQuest::quest_vars`, length from the main quest row. Writes come from execs
-  (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every write bumps
-  `quest_var_seq`, notifies `QuestUpdateQuestVarNotify { parent_quest_id, quest_var,
-  parent_quest_var_seq }`, and runs 059 `refresh(RefreshKey::QuestVar(main))`, which re-evaluates
-  that parent's `QUEST_VAR_*` contents and the `QUEST_COND_QUEST_VAR_*` accept checks. A server
-  write (`updateQuestVarByServer`) bumps the sequence once per call, however many vars it sets; an
-  add wraps like the official `int32_t` sum.
+  (`SET/INC/DEC/RANDOM_QUEST_VAR`, 059), talk execs (060) and the client. Every server write
+  (execs, talk execs) bumps `quest_var_seq` once per call, notifies
+  `QuestUpdateQuestVarNotify { parent_quest_id, quest_var, parent_quest_var_seq }`, and runs 059
+  `refresh(RefreshKey::QuestVar(main))`, which re-evaluates that parent's `QUEST_VAR_*` contents
+  and the `QUEST_COND_QUEST_VAR_*` accept checks. A server write (`updateQuestVarByServer`) bumps
+  the sequence once per call, however many vars it sets; an add wraps like the official `int32_t`
+  sum.
 - `QuestUpdateQuestVarReq { quest_id, parent_quest_id, parent_quest_var_seq, quest_var_op_list }`:
   official `onQuestUpdateQuestVarReq` answers `Retcode::FAIL` (-1) when the parent is not live or
   `quest_id` names no quest, and when `parent_quest_var_seq` is stale; each
   `QuestVarOp { index, value, is_add }` out of range rejects the whole request. A client write
-  (`updateQuestVarByClient`) moves neither the sequence nor sends a notify. Response
+  (`updateQuestVarByClient`) moves neither the sequence nor sends a notify, and each `is_add` op
+  adds to the var as it stood before the request, so two adds to one index count once. Response
   `QuestUpdateQuestVarRsp { retcode, .. }` echoes the request's ids and sequence.
 - Global vars: `set_global_var(world, player, key, value)` notifies
   `QuestGlobalVarNotify { var_list: [that var] }`, emits `QuestGlobalVarChanged`, runs
@@ -939,3 +945,9 @@ None.
   silent like every quest notify during the refresh; chapters may move back and only begun ones
   reach the burst; client var writes move no sequence, server writes bump it once, failures
   answer `Retcode::FAIL`. Not built: hidden chapters (`chapterShowType` has no 7.2 key).
+- [11-19-2026] (01:57:25) Second review fixes, each official 3.4: a level-up starts every waiting
+  `Unstarted` quest at once (`onPlayerLevelup` calls `tryStartAllQuest`), so no relog is needed;
+  a client var request resolves every add against the vars from before it; tests pin the post
+  quests of a non-rollback removal and their absence on a rollback. Not built: the
+  `UNABLE_TO_BEGIN` notify's `need_player_level` and `need_begin_time`, which the v72
+  `ChapterStateNotify` mapping lacks, so the client hears the state but not the rank it needs.
