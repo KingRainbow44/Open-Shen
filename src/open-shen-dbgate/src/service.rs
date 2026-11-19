@@ -5,19 +5,20 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use metrics::{counter, histogram};
-use open_shen_data::{DataError, OfflineOpSeq, Store};
+use open_shen_data::{DataError, MultiBlobKey, OfflineOpSeq, Store};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
     AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
     AppendResult, BanUidReq, BlockSaveResult, DeleteBlocksReq, DeleteBlocksRsp,
-    DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FindPlayerReq, FindPlayerRsp, GetPlayerUidReq,
-    GetPlayerUidRsp, HoldLoginsReq, ImportPlayerReq, ImportPlayerRsp, ListDeadOfflineOpsReq,
-    ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp, ListOfflineOpsReq,
-    ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq,
-    LoadPlayerRsp, ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
-    SaveHomeRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq,
-    UidStandingRsp,
+    DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, DeleteMultiBlobReq, DeleteMultiBlobRsp,
+    FindPlayerReq, FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp, HoldLoginsReq, ImportPlayerReq,
+    ImportPlayerRsp, ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq,
+    ListGachaRecordsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
+    LoadHomeReq, LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
+    ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
+    SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
+    TrimOfflineOpsRsp, UidReq, UidStandingRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc,
@@ -48,6 +49,7 @@ const GATE: &[ServiceKind] = &[ServiceKind::Gate];
 const GAME: &[ServiceKind] = &[ServiceKind::Game];
 const ADMIN: &[ServiceKind] = &[ServiceKind::Admin];
 const SDK: &[ServiceKind] = &[ServiceKind::Sdk];
+const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
 
@@ -277,6 +279,15 @@ pub(crate) async fn subscribe(
         .await?;
     listeners
         .add("gacha.list", SDK, &dbgate::GACHA_LIST, gacha_list)
+        .await?;
+    listeners
+        .add("multi.load", MULTI, &dbgate::MULTI_LOAD, multi_load)
+        .await?;
+    listeners
+        .add("multi.save", MULTI, &dbgate::MULTI_SAVE, multi_save)
+        .await?;
+    listeners
+        .add("multi.delete", MULTI, &dbgate::MULTI_DELETE, multi_delete)
         .await?;
     let tasks = listeners.tasks;
     Ok(Serving { shared, tasks })
@@ -901,6 +912,69 @@ fn gacha_list(
     }))
 }
 
+/// One lane per `(kind, owner)`, so one mailbox's saves keep their order across keys.
+fn multi_lane(key: MultiBlobKey) -> LaneKey {
+    LaneKey::Multi {
+        kind: u32::from(key.kind),
+        owner: key.owner,
+    }
+}
+
+fn multi_load(
+    shared: &Shared,
+    req: LoadMultiBlobsReq,
+) -> Result<Planned<LoadMultiBlobsRsp>, InvalidRequest> {
+    let owner = convert::multi_blob_key(req.kind, req.owner, 0)?;
+    let store = Arc::clone(&shared.store);
+    Ok(Planned::new(multi_lane(owner), async move {
+        let records = store
+            .load_multi_blobs(owner.kind, owner.owner, &req.keys)
+            .await?;
+        Ok(LoadMultiBlobsRsp {
+            retcode: SUCC,
+            blobs: records.into_iter().map(convert::multi_blob).collect(),
+            ..LoadMultiBlobsRsp::default()
+        })
+    }))
+}
+
+fn multi_save(
+    shared: &Shared,
+    req: SaveMultiBlobReq,
+) -> Result<Planned<SaveMultiBlobRsp>, InvalidRequest> {
+    let record = convert::multi_blob_record(req)?;
+    let store = Arc::clone(&shared.store);
+    Ok(Planned::new(multi_lane(record.key), async move {
+        let saved = SaveResult::from(store.save_multi_blob(&record, UnixMillis::now()).await?);
+        let MultiBlobKey { kind, owner, key } = record.key;
+        let row = format_args!("multi blob {kind}/{owner}/{key}");
+        record_save("multi", &row, record.data_version.0, saved);
+        let (result, stored_data_version) = convert::save_result(saved);
+        Ok(SaveMultiBlobRsp {
+            retcode: SUCC,
+            result,
+            stored_data_version,
+            ..SaveMultiBlobRsp::default()
+        })
+    }))
+}
+
+fn multi_delete(
+    shared: &Shared,
+    req: DeleteMultiBlobReq,
+) -> Result<Planned<DeleteMultiBlobRsp>, InvalidRequest> {
+    let key = convert::multi_blob_key(req.kind, req.owner, req.key)?;
+    let store = Arc::clone(&shared.store);
+    Ok(Planned::new(multi_lane(key), async move {
+        let deleted = store.delete_multi_blob(key).await?;
+        Ok(DeleteMultiBlobRsp {
+            retcode: SUCC,
+            deleted,
+            ..DeleteMultiBlobRsp::default()
+        })
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -909,7 +983,10 @@ mod tests {
     use open_shen_data::{BlobKind, SealedBlob};
     use open_shen_transport::catalogue::dbgate;
     use open_shen_transport::proto::SaveResult;
-    use open_shen_transport::proto::{LoadPlayerReq, SavePlayerReq, UidReq};
+    use open_shen_transport::proto::{
+        DeleteMultiBlobReq, LoadMultiBlobsReq, LoadPlayerReq, MultiBlob, SaveMultiBlobReq,
+        SavePlayerReq, UidReq,
+    };
     use open_shen_transport::{
         BrokerConfig, Context, FailStatus, Identity, InProcessBus, Region, Scope, ServerId,
         ServiceKind,
@@ -998,6 +1075,182 @@ mod tests {
                 .to_vec(),
             ..SavePlayerReq::default()
         }
+    }
+
+    const MAILBOX: u32 = 1;
+    const OWNER: u32 = 100_000_000;
+
+    /// `multi.save` is the last subject but one; a save without a blob is refused there.
+    async fn until_multi_served(client: &Broker) {
+        let route = client.route(&dbgate::MULTI_SAVE);
+        let invalid = SaveMultiBlobReq::default();
+        loop {
+            match client.request(&route, &invalid, &Context::default()).await {
+                Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
+                Err(BrokerError::Remote {
+                    status: FailStatus::BadRequest,
+                    ..
+                }) => return,
+                other => panic!("an empty multi save was answered {other:?}"),
+            }
+        }
+    }
+
+    /// A dbgate server, its state and a multi client on one bus.
+    async fn serve_multi(lanes: usize) -> (Broker, Shared, Broker, CancellationToken) {
+        let bus = InProcessBus::new();
+        let shared = shared(&bus, lanes, 8).await;
+        let (server, client) = (
+            broker(&bus, ServiceKind::Dbgate),
+            broker(&bus, ServiceKind::Multi),
+        );
+        (server, shared, client, CancellationToken::new())
+    }
+
+    fn multi_save(key: u32, version: u32) -> SaveMultiBlobReq {
+        let blob = MultiBlob {
+            kind: MAILBOX,
+            owner: OWNER,
+            key,
+            data_version: version,
+            blob: format!("v{version}").into_bytes(),
+            ..MultiBlob::default()
+        };
+        SaveMultiBlobReq {
+            blob: Some(blob),
+            ..SaveMultiBlobReq::default()
+        }
+    }
+
+    async fn load_multi(client: &Broker, keys: &[u32]) -> Vec<(u32, u32)> {
+        let req = LoadMultiBlobsReq {
+            kind: MAILBOX,
+            owner: OWNER,
+            keys: keys.to_vec(),
+            ..LoadMultiBlobsReq::default()
+        };
+        let route = client.route(&dbgate::MULTI_LOAD);
+        let reply = client.request(&route, &req, &Context::default()).await;
+        let reply = reply.unwrap();
+        assert_eq!(reply.retcode, SUCC);
+        reply
+            .blobs
+            .iter()
+            .map(|blob| (blob.key, blob.data_version))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn multi_blob_saves_for_one_owner_run_in_order() {
+        let (server, shared, client, shutdown) = serve_multi(4).await;
+        let release = block_lane(
+            &shared,
+            LaneKey::Multi {
+                kind: MAILBOX,
+                owner: OWNER,
+            },
+        );
+        let store = Arc::clone(&shared.store);
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let route = client.route(&dbgate::MULTI_SAVE);
+        let (first, second, third) = (multi_save(0, 1), multi_save(0, 2), multi_save(0, 3));
+        let context = Context::default();
+        let release_once_queued = async {
+            until_multi_served(&client).await;
+            let written = store.load_multi_blobs(1, OWNER, &[]).await.unwrap();
+            assert!(written.is_empty(), "a save ran outside its owner's lane");
+            release.notify_one();
+        };
+        let (first, second, third, ()) = tokio::join!(
+            client.request(&route, &first, &context),
+            client.request(&route, &second, &context),
+            client.request(&route, &third, &context),
+            release_once_queued
+        );
+        let results = [first, second, third].map(|reply| reply.unwrap().result);
+        assert_eq!(results, [SaveResult::WRITTEN; 3]);
+        assert_eq!(load_multi(&client, &[]).await, [(0, 3)]);
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_saved_multi_blob_loads_back_by_owner_and_by_key() {
+        let (server, shared, client, shutdown) = serve_multi(2).await;
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let route = client.route(&dbgate::MULTI_SAVE);
+        for (key, version) in [(5, 1), (2, 1), (2, 2)] {
+            let saved = client
+                .request(&route, &multi_save(key, version), &Context::default())
+                .await;
+            assert_eq!(saved.unwrap().result, SaveResult::WRITTEN);
+        }
+        assert_eq!(load_multi(&client, &[]).await, [(2, 2), (5, 1)]);
+        assert_eq!(load_multi(&client, &[5, 9]).await, [(5, 1)]);
+
+        let req = LoadMultiBlobsReq {
+            kind: MAILBOX,
+            owner: OWNER,
+            keys: vec![5],
+            ..LoadMultiBlobsReq::default()
+        };
+        let load = client.route(&dbgate::MULTI_LOAD);
+        let reply = client.request(&load, &req, &Context::default()).await;
+        assert_eq!(reply.unwrap().blobs, [multi_save(5, 1).blob.unwrap()]);
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_multi_blob_save_below_the_stored_version_is_stale_and_names_it() {
+        let (server, shared, client, shutdown) = serve_multi(2).await;
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let route = client.route(&dbgate::MULTI_SAVE);
+        let context = Context::default();
+        let newer = client.request(&route, &multi_save(0, 4), &context).await;
+        assert_eq!(newer.unwrap().result, SaveResult::WRITTEN);
+        let older = client.request(&route, &multi_save(0, 3), &context).await;
+        let older = older.unwrap();
+        assert_eq!(
+            (older.retcode, older.result, older.stored_data_version),
+            (SUCC, SaveResult::STALE, 4)
+        );
+        assert_eq!(load_multi(&client, &[0]).await, [(0, 4)]);
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn deleting_a_multi_blob_twice_reports_false_the_second_time() {
+        let (server, shared, client, shutdown) = serve_multi(2).await;
+        let served = start(server, shared, &shutdown);
+        until_multi_served(&client).await;
+
+        let context = Context::default();
+        let save = client.route(&dbgate::MULTI_SAVE);
+        let saved = client.request(&save, &multi_save(7, 1), &context).await;
+        assert_eq!(saved.unwrap().result, SaveResult::WRITTEN);
+
+        let route = client.route(&dbgate::MULTI_DELETE);
+        let req = DeleteMultiBlobReq {
+            kind: MAILBOX,
+            owner: OWNER,
+            key: 7,
+            ..DeleteMultiBlobReq::default()
+        };
+        let first = client.request(&route, &req, &context).await.unwrap();
+        let second = client.request(&route, &req, &context).await.unwrap();
+        assert_eq!((first.retcode, first.deleted), (SUCC, true));
+        assert_eq!((second.retcode, second.deleted), (SUCC, false));
+        assert!(load_multi(&client, &[]).await.is_empty());
+        shutdown.cancel();
+        served.await.unwrap().unwrap();
     }
 
     #[tokio::test]

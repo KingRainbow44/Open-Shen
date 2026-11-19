@@ -3,14 +3,14 @@ use std::num::NonZeroU64;
 
 use open_shen_data::{
     BAN_PERMANENT, BlockRecord, BlockWrite, DataVersion, DeadOfflineOpRow, GachaRecordRow,
-    GachaRecordWrite, HomeWrite, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerSummary,
-    PlayerWrite, SealedBlob, UidRow,
+    GachaRecordWrite, HomeWrite, MultiBlobKey, MultiBlobRecord, OfflineOpRequestId, OfflineOpRow,
+    OfflineOpSeq, PlayerSummary, PlayerWrite, SealedBlob, UidRow,
 };
 use open_shen_transport::proto::{
     self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, DeleteBlocksReq,
-    FindPlayerReq, GachaRecordData, GetPlayerUidRsp, ImportPlayerReq, LoadPlayerRsp, OfflineOpData,
-    ParkOfflineOpReq, PlayerRowSummary, SaveBlocksReq, SaveHomeReq, SavePlayerReq,
-    TrimOfflineOpsReq, UidStandingRsp, find_player_req,
+    FindPlayerReq, GachaRecordData, GetPlayerUidRsp, ImportPlayerReq, LoadPlayerRsp, MultiBlob,
+    OfflineOpData, ParkOfflineOpReq, PlayerRowSummary, SaveBlocksReq, SaveHomeReq,
+    SaveMultiBlobReq, SavePlayerReq, TrimOfflineOpsReq, UidStandingRsp, find_player_req,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, Retcode, Uid, UnixMillis};
 
@@ -55,6 +55,10 @@ pub(crate) enum InvalidRequest {
     NoFindKey,
     #[error("import expects data_version {}, which has no next version", u32::MAX)]
     VersionExhausted,
+    #[error("multi blob kind {0} is over 65535")]
+    BlobKindTooLarge(u32),
+    #[error("multi blob save without a blob")]
+    NoMultiBlob,
 }
 
 pub(crate) fn uid(raw: u32) -> Result<Uid, InvalidRequest> {
@@ -226,6 +230,24 @@ pub(crate) fn import(req: ImportPlayerReq) -> Result<ImportRequest, InvalidReque
     })
 }
 
+pub(crate) fn multi_blob_key(
+    kind: u32,
+    owner: u32,
+    key: u32,
+) -> Result<MultiBlobKey, InvalidRequest> {
+    let kind = u16::try_from(kind).map_err(|_| InvalidRequest::BlobKindTooLarge(kind))?;
+    Ok(MultiBlobKey { kind, owner, key })
+}
+
+pub(crate) fn multi_blob_record(req: SaveMultiBlobReq) -> Result<MultiBlobRecord, InvalidRequest> {
+    let blob = req.blob.ok_or(InvalidRequest::NoMultiBlob)?;
+    Ok(MultiBlobRecord {
+        key: multi_blob_key(blob.kind, blob.owner, blob.key)?,
+        data_version: version(blob.data_version)?,
+        blob: blob.blob,
+    })
+}
+
 /// `until_ms` 0 is a permanent ban.
 pub(crate) fn ban_until(until_ms: u64) -> UnixMillis {
     match until_ms {
@@ -257,6 +279,17 @@ pub(crate) fn block_data(block: BlockRecord) -> BlockData {
         data_version: block.data_version.0,
         blob: block.blob.as_bytes().to_vec(),
         ..BlockData::default()
+    }
+}
+
+pub(crate) fn multi_blob(record: MultiBlobRecord) -> MultiBlob {
+    MultiBlob {
+        kind: u32::from(record.key.kind),
+        owner: record.key.owner,
+        key: record.key.key,
+        data_version: record.data_version.0,
+        blob: record.blob,
+        ..MultiBlob::default()
     }
 }
 
@@ -465,6 +498,59 @@ mod tests {
         };
         let request = new_offline_op(op).unwrap().request_id.unwrap();
         assert_eq!(request.0.get(), u64::MAX);
+    }
+
+    fn multi_save(kind: u32, data_version: u32) -> SaveMultiBlobReq {
+        let blob = MultiBlob {
+            kind,
+            owner: 7,
+            key: 3,
+            data_version,
+            blob: b"mail".to_vec(),
+            ..MultiBlob::default()
+        };
+        SaveMultiBlobReq {
+            blob: Some(blob),
+            ..SaveMultiBlobReq::default()
+        }
+    }
+
+    #[test]
+    fn a_multi_blob_kind_over_u16_is_invalid() {
+        let over = u32::from(u16::MAX) + 1;
+        assert_eq!(
+            multi_blob_key(over, 7, 3),
+            Err(InvalidRequest::BlobKindTooLarge(over))
+        );
+        assert_eq!(
+            multi_blob_record(multi_save(over, 1)),
+            Err(InvalidRequest::BlobKindTooLarge(over))
+        );
+
+        let largest = multi_blob_key(u32::from(u16::MAX), 7, 3).unwrap();
+        assert_eq!((largest.kind, largest.owner, largest.key), (u16::MAX, 7, 3));
+    }
+
+    #[test]
+    fn a_multi_save_without_a_blob_is_invalid() {
+        let empty = SaveMultiBlobReq::default();
+        assert_eq!(multi_blob_record(empty), Err(InvalidRequest::NoMultiBlob));
+    }
+
+    #[test]
+    fn a_multi_save_with_data_version_zero_is_invalid() {
+        assert_eq!(
+            multi_blob_record(multi_save(1, 0)),
+            Err(InvalidRequest::ZeroVersion)
+        );
+    }
+
+    #[test]
+    fn a_multi_blob_round_trips_between_the_wire_and_the_row() {
+        let wire = multi_save(9, 4).blob.unwrap();
+        let record = multi_blob_record(multi_save(9, 4)).unwrap();
+        assert_eq!(record.data_version, DataVersion(4));
+        assert_eq!(multi_blob(record), wire);
     }
 
     #[test]
