@@ -2563,6 +2563,7 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-group",
  "open-shen-world-scene",
+ "serde_json",
  "thiserror",
  "tracing",
 ]

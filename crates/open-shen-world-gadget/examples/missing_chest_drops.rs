@@ -6,13 +6,15 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use open_shen_lua::{ChunkKey, GadgetScript, SandboxSpec, ScriptCache, Vm, VmLimits};
+use open_shen_lua::{ChunkKey, GadgetScript, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{Area, Lang, NameKind, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{BlockId, DropId, GroupId, SceneId};
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::{created_gadget_id, gather_row_for};
 
 const USAGE: &str = "usage: missing_chest_drops <pack directory or zip> <output directory>";
+
+const DROP_SUB_TABLE: &str = "Server/DropSubTable.json";
 
 const REGENERATE: &str = "cargo run --release -p open-shen-world-gadget \
                           --example missing_chest_drops -- <pack> docs/wiki/missing-resources";
@@ -24,6 +26,11 @@ struct SceneChest {
     group: GroupId,
     script: GadgetScript,
     name: String,
+}
+
+struct Scan {
+    chests: Vec<SceneChest>,
+    failed: usize,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -40,16 +47,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|meta| meta.scene)
         .collect();
     scenes.sort_unstable();
-    let chests = scene_chests(&pack, &data, &scenes)?;
+    let scan = scene_chests(&pack, &data, &scenes)?;
+    let sub_rows = sub_table_ids(&pack)?;
+    eprintln!(
+        "{} common chests, {} scripts skipped",
+        scan.chests.len(),
+        scan.failed
+    );
 
     let out = Path::new(&out);
     fs::create_dir_all(out)?;
-    fs::write(out.join("chest-drops.md"), bare_chests(&chests))?;
+    fs::write(out.join("chest-drops.md"), bare_chests(&scan))?;
     fs::write(
         out.join("chest-empty-drop-rows.md"),
-        empty_row_chests(&data, &chests),
+        empty_row_chests(&data, &scan),
     )?;
-    fs::write(out.join("empty-drop-rows.md"), empty_rows(&data, &chests))?;
+    fs::write(
+        out.join("empty-drop-rows.md"),
+        empty_rows(&data, &scan, &sub_rows),
+    )?;
 
     Ok(())
 }
@@ -59,7 +75,7 @@ fn scene_chests(
     pack: &PackDir,
     data: &ResourcePack,
     scenes: &[SceneId],
-) -> Result<Vec<SceneChest>, Box<dyn Error>> {
+) -> Result<Scan, Box<dyn Error>> {
     let sandbox = SandboxSpec {
         constants: [
             open_shen_world_group::consts::SANDBOX_TABLES,
@@ -74,21 +90,38 @@ fn scene_chests(
     let mut vm = Vm::new(ScriptCache::preload(pack.read_scripts()?), &sandbox, limits)?;
 
     let mut chests = Vec::new();
+    let mut failed = 0;
     let mut seen = BTreeSet::new();
     for &scene in scenes {
-        let Ok(meta) = vm.load_scene(scene) else {
-            continue;
+        let meta = match vm.load_scene(scene) {
+            Ok(meta) => meta,
+            Err(error) => {
+                skip(&mut failed, &format!("scene {scene}"), error)?;
+                continue;
+            }
         };
         for block in meta.blocks {
-            let Ok(listed) = vm.load_block(scene, block) else {
-                continue;
+            let listed = match vm.load_block(scene, block) {
+                Ok(listed) => listed,
+                Err(error) => {
+                    skip(&mut failed, &format!("scene {scene} block {block}"), error)?;
+                    continue;
+                }
             };
             for entry in listed.groups {
                 if !seen.insert((scene, entry.id)) {
                     continue;
                 }
-                let Ok(group) = vm.load_group(scene, entry.id) else {
-                    continue;
+                let group = match vm.load_group(scene, entry.id) {
+                    Ok(group) => group,
+                    Err(error) => {
+                        skip(
+                            &mut failed,
+                            &format!("scene {scene} group {}", entry.id),
+                            error,
+                        )?;
+                        continue;
+                    }
                 };
                 vm.unload(&ChunkKey::Group(entry.id));
                 push_chests(&mut chests, data, (scene, block, entry.id), &group.gadgets);
@@ -98,7 +131,44 @@ fn scene_chests(
 
     chests.sort_by_key(|chest| (chest.scene.0, chest.group.0, chest.script.config_id.0));
 
-    Ok(chests)
+    Ok(Scan { chests, failed })
+}
+
+/// Counts a script that would not load; out of memory stops the run, since later loads fail too.
+fn skip(failed: &mut usize, script: &str, error: LuaError) -> Result<(), Box<dyn Error>> {
+    if matches!(error, LuaError::Memory { .. }) {
+        return Err(format!("{script}: {error}").into());
+    }
+
+    eprintln!("skipped {script}: {error}");
+    *failed += 1;
+
+    Ok(())
+}
+
+/// The ids of the pack's `Server/DropSubTable.json` rows; the rest of the drop ids are `DropTable`.
+fn sub_table_ids(pack: &PackDir) -> Result<BTreeSet<u32>, Box<dyn Error>> {
+    if !pack.exists(DROP_SUB_TABLE) {
+        return Ok(BTreeSet::new());
+    }
+
+    let rows: Vec<serde_json::Value> = serde_json::from_slice(&pack.read(DROP_SUB_TABLE)?)?;
+    let ids = rows
+        .iter()
+        .filter_map(|row| row["id"].as_u64())
+        .filter_map(|id| u32::try_from(id).ok())
+        .collect();
+
+    Ok(ids)
+}
+
+/// The header line saying how many scripts the scan could not read, so a short list shows.
+fn skipped_note(scan: &Scan) -> String {
+    format!(
+        "{} scene, block or group scripts the pack lists failed to load (the regenerate run\n\
+         prints each one and why); chests in them are not counted here.",
+        scan.failed
+    )
 }
 
 fn push_chests(
@@ -144,8 +214,9 @@ fn chest_drop_id(script: &GadgetScript) -> Option<u32> {
     script.chest_drop_id.filter(|&id| id != 0)
 }
 
-fn bare_chests(chests: &[SceneChest]) -> String {
-    let bare: Vec<&SceneChest> = chests
+fn bare_chests(scan: &Scan) -> String {
+    let bare: Vec<&SceneChest> = scan
+        .chests
         .iter()
         .filter(|chest| chest_drop_id(&chest.script).is_none() && chest.script.drop_tag.is_none())
         .collect();
@@ -160,28 +231,37 @@ copies lost these fields.
 
 **What is missing:** the drop of each chest below.
 
-**What a fix looks like:** in `Scripts/Scene/<scene>/scene<scene>_group<group>.lua`, on the
-`gadgets` entry with this `config_id`, add either `drop_tag = "<tag>"`, a tag of the pack's
+**What a fix looks like:** on the chest's `gadgets` entry (this `config_id`) in its group script
+`Scene/<scene>/scene<scene>_group<group>.lua`, either `drop_tag = "<tag>"`, a tag of the pack's
 `Server/ChestDrop.json` (common chests use tags such as `解谜低级蒙德`; the tag's row at the
 entry's `level` gives the drop), or `chest_drop_id = <id>`, a row of `Server/DropTable.json`.
 Take the value from what the chest gives on the official 7.2 server, or from a script set that
-still has the field. The fix belongs in the resource pack repository, which builds the pack's
-`Scripts/`.
+still has the field.
+
+**Where the fix goes:** not decided yet. The resource pack repository's build copies the pack's
+`Scripts/` from AstaPS-Resource's 7.1-era scripts, normalising only line endings, and has no
+script overlay (see `docs/agents/018_RESOURCE_PACK.md`), so an edit to a built pack is lost on
+the next build. Collect the values against the scene, group and config ids below until that is
+settled.
+
+{skipped}
 
 **Regenerate:** `{REGENERATE}`.
 Do not edit this file by hand.
 
 "#,
         count = bare.len(),
+        skipped = skipped_note(scan),
     );
     text.push_str(&chest_table(&bare, false));
 
     text
 }
 
-fn empty_row_chests(data: &ResourcePack, chests: &[SceneChest]) -> String {
+fn empty_row_chests(data: &ResourcePack, scan: &Scan) -> String {
     let drops = &data.drops().drops;
-    let empty: Vec<&SceneChest> = chests
+    let empty: Vec<&SceneChest> = scan
+        .chests
         .iter()
         .filter(|chest| {
             chest_drop_id(&chest.script)
@@ -201,26 +281,31 @@ source checked.
 **What is missing:** the drop row's `dropVec` (see `empty-drop-rows.md`), or the chest's right
 `chest_drop_id` or `drop_tag`.
 
-**What a fix looks like:** fill the row's `dropVec` in the pack's `Server/` overlay (`itemId`,
-`countRange` and `weight` per entry), or, when the chest should use a tag, replace its
-`chest_drop_id` with `drop_tag = "<tag>"` from `Server/ChestDrop.json` in its group script. Take
-the values from what the chest gives on the official 7.2 server. The fix belongs in the resource
-pack repository.
+**What a fix looks like:** fill the row's `dropVec` (`itemId`, `countRange` and `weight` per
+entry) in the resource pack repository's `overlay/common/<Table>.json`, or
+`overlay/<version>/<Table>.json` for one pack version, where `<Table>` is the row's table in
+`empty-drop-rows.md`; the layout is in `docs/agents/018_RESOURCE_PACK.md`. Take the values from
+what the chest gives on the official 7.2 server. When the chest should use a tag instead, its
+`chest_drop_id` is replaced by a `drop_tag` from `Server/ChestDrop.json` in its group script,
+which has no fix location yet (see `chest-drops.md`).
+
+{skipped}
 
 **Regenerate:** `{REGENERATE}`.
 Do not edit this file by hand.
 
 "#,
         count = empty.len(),
+        skipped = skipped_note(scan),
     );
     text.push_str(&chest_table(&empty, true));
 
     text
 }
 
-fn empty_rows(data: &ResourcePack, chests: &[SceneChest]) -> String {
+fn empty_rows(data: &ResourcePack, scan: &Scan, sub_rows: &BTreeSet<u32>) -> String {
     let mut named: BTreeMap<u32, usize> = BTreeMap::new();
-    for chest in chests {
+    for chest in &scan.chests {
         if let Some(id) = chest_drop_id(&chest.script) {
             *named.entry(id).or_default() += 1;
         }
@@ -243,20 +328,31 @@ gives nothing from it.
 
 **What is missing:** each row's entries.
 
-**What a fix looks like:** on the row with this `id`, in the pack's `Server/` overlay, a
-`dropVec` of `{{ "itemId": <item or drop id>, "countRange": "<count>", "weight": <weight> }}`
-entries, taken from the official 7.2 drop data. The fix belongs in the resource pack repository.
+**What a fix looks like:** on the row with this `id`, in the resource pack repository's
+`overlay/common/<Table>.json` (or `overlay/<version>/<Table>.json` for one pack version), with
+`<Table>` from the column below, a `dropVec` of
+`{{ "itemId": <item or drop id>, "countRange": "<count>", "weight": <weight> }}` entries, taken
+from the official 7.2 drop data. The layout is in `docs/agents/018_RESOURCE_PACK.md`.
+
+{skipped}
 
 **Regenerate:** `{REGENERATE}`.
 Do not edit this file by hand.
 
-| Drop id | Common chests naming it |
-|---------|-------------------------|
+| Drop id | Table | Common chests naming it |
+|---------|-------|-------------------------|
 "#,
         count = empty.len(),
+        skipped = skipped_note(scan),
     );
     for id in empty {
-        let _ = writeln!(text, "| {id} | {} |", named.get(&id).copied().unwrap_or(0));
+        let table = if sub_rows.contains(&id) {
+            "DropSubTable"
+        } else {
+            "DropTable"
+        };
+        let count = named.get(&id).copied().unwrap_or(0);
+        let _ = writeln!(text, "| {id} | {table} | {count} |");
     }
 
     text

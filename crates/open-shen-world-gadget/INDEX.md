@@ -13,7 +13,8 @@ pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
-  chests with no drop, chests on an empty drop row, and the empty drop rows.
+  chests with no drop, chests on an empty drop row, and the empty drop rows by table. Prints and
+  counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
 - `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check (boss and blossom chests
   refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
