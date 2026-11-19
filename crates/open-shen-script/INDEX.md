@@ -71,7 +71,7 @@ unbound name.
 - `src/fns/group.rs`: Group variables (own, by group, temp, created, logic state), suites,
   flow suites, `GoBackGroupSuite`, `RefreshGroup`, group timers, time axes, dead groups,
   `CheckIsInGroup`, `GetGroupSuite`, `GetCurTriggerCount`, `CreateGroupTrigger`,
-  `GetContextGroupId`.
+  `GetContextGroupId`, `SetGroupReplaceable` (always 0, as official).
   - [ ] **In-game:** walk into region 47012 of group 133001047 (scene 3, near x 1724, z -1525);
     its enter region trigger runs `AddExtraGroupSuite` and the suite 2 gadgets appear. Waits on
     its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
@@ -86,10 +86,13 @@ unbound name.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
   `GetPlayerItemNum` (player-core's `item::count`, -1 for an id in no item table),
-  `IsPlayerTransmittable` (in the scene and not entering).
+  `IsPlayerTransmittable` (in the scene and not entering), `IsPlayerAllAvatarDie` (world-combat's
+  `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built) and
+  `UpdatePlayerValidPos` (world-scene's `set_last_valid`).
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
-  offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`.
+  offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
+  `SwitchSceneEnvAnimal` (0 in the big world for types 0 to 2; no spawner exists yet).
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource`, `CallStack`,
   `current_frame` over 046's `CurrentCall`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,

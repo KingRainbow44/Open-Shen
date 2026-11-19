@@ -36,7 +36,11 @@ and the save parts.
   despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
   seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in that call),
   the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the `weathers`
-  gate asks 039's `climate_at` with the group's Normal mesh cell.
+  gate asks 039's `climate_at` with the group's Normal mesh cell. Replacement takes only
+  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
+  - [ ] **In-game:** at scene 3 group 133001090, once its script has called
+    `SetGroupReplaceable` and its quest registers group 133001297, the 133001090 entities go and
+    the 133001297 ones appear, as official.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
@@ -71,7 +75,9 @@ and the save parts.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
-- `src/records.rs`: `GroupRecords`, `DeathKind`, `on_member_died`, `group_cleared`.
+- `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
+  (official `isGroupReplaceable`'s save and entry rule), `DeathKind`, `on_member_died`,
+  `group_cleared`.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.

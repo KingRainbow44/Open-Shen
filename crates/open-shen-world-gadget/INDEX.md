@@ -76,7 +76,8 @@ monster weapons and the monster death pipeline.
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
   `Interactable`, `TalkState`, `GadgetSpawn`,
   `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
-  and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
+  and `leave_dead_as` (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the
+  given disappear)
   and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
@@ -136,11 +137,14 @@ monster weapons and the monster death pipeline.
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
   `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and
-  `capture`, recorded dead without a kill event, then gone with `VISION_PICKUP`.
+  `capture`, recorded dead without a kill event, sent dead (`LifeStateChangeNotify`), then gone
+  with `VISION_PICKUP`.
   - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
+  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+    the second player too and leaves nothing standing where it was.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
   `engaged_players`, the hate list less players outside the monster's scene.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
@@ -153,7 +157,8 @@ monster weapons and the monster death pipeline.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
-  `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook and `force_alert`
+  `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
+  `ai_config_id`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
@@ -178,9 +183,11 @@ monster weapons and the monster death pipeline.
   `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A
   one way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
   ignored), or ending on a point without one, it stays started at its last point, as official.
-  Each view entry
-  runs an update, which arms a restored running platform's timer. `PointArray` platforms are
-  moved by the client alone.
+  Each view entry and exit
+  runs an update, which arms a restored running platform's timer. `PointArray` platforms follow
+  their `ArrayRoutePoint` legs, turning as they go, and reach with the array id and point id;
+  `set_route_index_to_next` and `platform_point_array` back the two script calls. A restored
+  platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its route index.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
@@ -191,9 +198,21 @@ monster weapons and the monster death pipeline.
     start to end, it does not move on and other players entering view see it there.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
+  - [ ] **In-game:** at scene 3 group 133210358, follow the electro thelf as its script sets each
+    point array; it flies along the points, facing its way, and its group moves it on at each
+    reach as official.
+  - [ ] **In-game:** start a long platform route, walk out of its view mid-route and come back; it
+    is where its route has it by then, not where it was left.
+  - [ ] **In-game:** let a seelie stop at a waiting point, leave until its group unloads and
+    return; it waits at that point, not at its script position.
+  - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform
+    110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
+- `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
+  `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
-  reciprocated, leg times by the next point's velocity) and the pure simulation: `simulate`
+  reciprocated, leg times by the next point's velocity; `from_point_array`, official
+  `ArrayRoutePoint::initByPointArray`, with pace and turn) and the pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
