@@ -1,4 +1,4 @@
-//! Team death and the ways back: the entry revive, a revive pending on death, the die animation end.
+//! Team death and revives: on entry, pending on death, at the die animation end.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
