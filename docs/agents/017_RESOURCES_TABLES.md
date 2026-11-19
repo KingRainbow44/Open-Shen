@@ -921,3 +921,5 @@ In-game checks:
   `HomeWorldFurnitureExcelConfigData`, so `drop::roll` and `reachable_items` count furniture as an
   item, as official `processDropNode` does; before, a weighted row dropped a furniture entry and an
   independent row failed the roll on it. The fixture row is made up; the 7.2 golden is 2,541 rows.
+- [11-18-2026] (21:04:33) `GatherRow.point_location` (`pointLocation`, `POINT_AIR` on 329 of the
+  763 7.2 rows, empty otherwise) for 048's in-air born type.
