@@ -1,5 +1,6 @@
 //! The message broker: identities, subjects, envelope, typed routes and the backends.
 
+pub mod admin;
 mod broker;
 pub mod catalogue;
 mod client_core;
