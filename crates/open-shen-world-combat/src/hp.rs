@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{self, EntityFightPropChangeReasonNotify, PropChangeReason};
+use open_shen_resources::KillSelfType;
 use open_shen_types::{EntityCategory, FightProp, LifeState, PlayerDieType};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::entity::EntityKind;
@@ -72,6 +73,8 @@ pub struct HpChange {
     pub attack_tag: Option<String>,
     /// Read only when the change kills.
     pub die_type: PlayerDieType,
+    /// A `KillSelf` death's type, which reaches `ANY_MONSTER_DIE` as `param2`.
+    pub kill_self_type: KillSelfType,
 }
 
 impl HpChange {
@@ -82,6 +85,7 @@ impl HpChange {
             source: None,
             attack_tag: None,
             die_type: PlayerDieType::None,
+            kill_self_type: KillSelfType::None,
         }
     }
 }
