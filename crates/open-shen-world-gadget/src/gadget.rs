@@ -90,7 +90,7 @@ pub(crate) const DIE: VisionContext = VisionContext {
     param: 0,
 };
 
-/// Official `changeLifeState(LIFE_DEAD)` then `leaveScene(VISION_DIE)`; 042 takes the notify over.
+/// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;
