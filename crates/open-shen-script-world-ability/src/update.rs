@@ -109,7 +109,7 @@ fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: Gl
     send_global_value_update(cx.world, creature, Recipient::Player(uid), key, update);
 }
 
-/// Official refuses a key whose hash is 0, the empty one.
+/// Official refuses keys its ability string table lacks; without that table, only the empty one.
 fn named_key(key: &str) -> Result<AbilityKey, ScriptError> {
     let hashed = key_hash(key);
     if hashed.0.0 == 0 {
