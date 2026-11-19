@@ -28,8 +28,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
-  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain), `ReliquaryRow` and
-  `FurnitureRow` (id only, for `drop::roll`'s item check).
+  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain), `ReliquaryRow` (main and
+  append depots, `appendPropNum`), `FurnitureRow` (stack limit, `SpecialFurnitureType`),
+  `ReliquaryMainPropRow` and `ReliquaryAffixRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `MonsterCurveRow`,
@@ -79,6 +80,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.
+- `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json` and
+  `Server/ReliquarySubStatWeight.json` overlays, written onto the main prop and affix rows; a
+  weight for an id the excel lacks, or one id weighted twice, fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{ItemId, ItemType};
+use open_shen_types::{FightProp, ItemId, ItemType};
 use serde::Deserialize;
 
 use crate::error::PackError;
@@ -17,18 +17,61 @@ pub struct MaterialRow {
     pub use_on_gain: bool,
 }
 
-/// `ReliquaryExcelConfigData`, read only so `drop::roll` knows an artifact id is an item.
+/// `ReliquaryExcelConfigData`: the depots a new artifact rolls its main and sub stats from.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReliquaryRow {
     pub id: ItemId,
+    pub main_prop_depot_id: u32,
+    pub append_prop_depot_id: u32,
+    /// The sub stats it is created with; absent means none.
+    pub append_prop_num: u32,
 }
 
-/// `HomeWorldFurnitureExcelConfigData`, read only so `drop::roll` knows a furniture id is an item.
+/// `HomeWorldFurnitureExcelConfigData`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FurnitureRow {
     pub id: ItemId,
+    pub stack_limit: u32,
+    pub special_furniture_type: SpecialFurnitureType,
+}
+
+/// `specialFurnitureType`; only the virtual kind is read, which official keeps out of the bag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum SpecialFurnitureType {
+    /// The dump's own spelling.
+    #[serde(rename = "VirtualFurnitrue")]
+    Virtual,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// `ReliquaryMainPropExcelConfigData`; `weight` comes from the server overlay, 0 without a row.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryMainPropRow {
+    pub id: u32,
+    pub prop_depot_id: u32,
+    pub prop_type: FightProp,
+    #[serde(skip)]
+    pub weight: u32,
+}
+
+/// `ReliquaryAffixExcelConfigData`; a `group_id` is one sub stat, its rows the roll values.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryAffixRow {
+    pub id: u32,
+    pub depot_id: u32,
+    pub group_id: u32,
+    pub prop_type: FightProp,
+    /// This and `upgrade_weight` come from the server overlay, 0 without a row.
+    #[serde(skip)]
+    pub weight: u32,
+    #[serde(skip)]
+    pub upgrade_weight: u32,
 }
 
 impl Row for MaterialRow {
@@ -48,6 +91,20 @@ impl Row for ReliquaryRow {
 impl Row for FurnitureRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
+        self.id
+    }
+}
+
+impl Row for ReliquaryMainPropRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for ReliquaryAffixRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
         self.id
     }
 }
@@ -212,6 +269,75 @@ mod tests {
         );
         assert!(rows[2].use_on_gain);
         assert_eq!(rows[3].item_type, ItemType::Unknown);
+    }
+
+    #[test]
+    fn reliquary_rows_read_their_depots_and_sub_stat_count() {
+        let rows: Vec<ReliquaryRow> = serde_json::from_str(
+            r#"[{"id": 81544, "mainPropDepotId": 4000, "appendPropDepotId": 501,
+                 "appendPropNum": 4, "rankLevel": 5, "equipType": "EQUIP_BRACER"},
+                {"id": 20002, "mainPropDepotId": 2000, "appendPropDepotId": 101}]"#,
+        )
+        .unwrap();
+        let read = |row: &ReliquaryRow| {
+            (
+                row.id,
+                row.main_prop_depot_id,
+                row.append_prop_depot_id,
+                row.append_prop_num,
+            )
+        };
+        assert_eq!(read(&rows[0]), (ItemId(81544), 4000, 501, 4));
+        assert_eq!(read(&rows[1]), (ItemId(20002), 2000, 101, 0));
+    }
+
+    #[test]
+    fn main_prop_and_affix_rows_read_their_depot_and_prop_with_no_weight() {
+        let main: Vec<ReliquaryMainPropRow> = serde_json::from_str(
+            r#"[{"id": 10002, "propDepotId": 1000, "propType": "FIGHT_PROP_HP_PERCENT",
+                 "affixName": "Reliquary_Main_Affix_STRONG", "weight": 1334}]"#,
+        )
+        .unwrap();
+        let main = &main[0];
+        assert_eq!(
+            (main.key(), main.prop_depot_id, main.prop_type, main.weight),
+            (10002, 1000, FightProp::HpPercent, 0)
+        );
+        let affix: Vec<ReliquaryAffixRow> = serde_json::from_str(
+            r#"[{"id": 501024, "depotId": 501, "groupId": 2, "propType": "FIGHT_PROP_HP",
+                 "propValue": 298.75}]"#,
+        )
+        .unwrap();
+        let affix = &affix[0];
+        assert_eq!(
+            (affix.key(), affix.depot_id, affix.group_id, affix.prop_type),
+            (501024, 501, 2, FightProp::Hp)
+        );
+        assert_eq!((affix.weight, affix.upgrade_weight), (0, 0));
+    }
+
+    #[test]
+    fn a_furniture_row_reads_its_stack_limit() {
+        let rows: Vec<FurnitureRow> = serde_json::from_str(
+            r#"[{"id": 369101, "itemType": "ITEM_FURNITURE", "stackLimit": 9999, "comfort": 100}]"#,
+        )
+        .unwrap();
+        assert_eq!((rows[0].id, rows[0].stack_limit), (ItemId(369101), 9999));
+        assert_eq!(rows[0].special_furniture_type, SpecialFurnitureType::Other);
+    }
+
+    #[test]
+    fn a_furniture_row_reads_the_virtual_kind_and_folds_the_others() {
+        let rows: Vec<FurnitureRow> = serde_json::from_str(
+            r#"[{"id": 376102, "specialFurnitureType": "VirtualFurnitrue"},
+                {"id": 363101, "specialFurnitureType": "NPC"}]"#,
+        )
+        .unwrap();
+        let kinds: Vec<_> = rows.iter().map(|row| row.special_furniture_type).collect();
+        assert_eq!(
+            kinds,
+            [SpecialFurnitureType::Virtual, SpecialFurnitureType::Other]
+        );
     }
 
     #[test]

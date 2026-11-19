@@ -1,0 +1,4 @@
+[
+  { "id": 90001, "propDepotId": 9000, "propType": "FIGHT_PROP_HP", "affixName": "Fixture_Main" },
+  { "id": 90002, "propDepotId": 9000, "propType": "FIGHT_PROP_ATTACK" }
+]

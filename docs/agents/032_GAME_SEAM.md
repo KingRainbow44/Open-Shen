@@ -1346,3 +1346,10 @@ None.
   `MONSTER_ENV_ANIMAL` and `check_reward` the strict `check_grant`, as official
   `MonsterEnvAnimalComp::interact` (`checkAddItemBatch`); a monster that is not an env animal now
   answers `FAIL` from 048's `plan` instead of `ENTITY_NOT_EXIST`.
+- [11-18-2026] (21:43:01) From 055 (`feat/player-core-reliquary-furniture-grant`): `classify` now
+  knows furniture and every artifact the pack's weights can roll, so the pre-roll check in
+  `interact.rs` passes a drop that can reach them and only refuses one that can reach an
+  unrollable artifact or a `useOnGain` material; no seam code changed, its test pack and the
+  pre-roll tests did (`a_drop_that_can_reach_an_artifact_or_furniture_rolls`). On the 7.2.0 pack,
+  which lacks 018's reliquary weight overlays, Mondstadt common chests still refuse until they are
+  seeded.

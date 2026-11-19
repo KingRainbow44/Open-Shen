@@ -6,10 +6,11 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, InherentProudSkillOpen,
-    ItemTables, LevelLockRow, MaterialRow, MultiTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, ResourcePack,
-    Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, FurnitureRow,
+    InherentProudSkillOpen, ItemTables, LevelLockRow, MaterialRow, MultiTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve,
+    ProudSkillRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack,
+    SpecialFurnitureType, Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
@@ -46,6 +47,14 @@ pub(crate) const ORE: ItemId = ItemId(104_011);
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 /// A made-up material with `useOnGain`, which nothing applies yet.
 pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
+/// A made-up artifact: two weighted main props, three sub stats, two of them to start with.
+pub(crate) const RELIC: ItemId = ItemId(900_101);
+/// A made-up artifact whose main props have no weight, so it cannot be rolled.
+pub(crate) const UNWEIGHTED_RELIC: ItemId = ItemId(900_102);
+/// A made-up furniture item with `stackLimit` 2.
+pub(crate) const CHAIR: ItemId = ItemId(900_201);
+/// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
+pub(crate) const VIRTUAL_CHAIR: ItemId = ItemId(900_202);
 
 #[derive(Resource, Default)]
 struct EventLog(Vec<PlayerEventKind>);
@@ -120,12 +129,65 @@ fn test_pack() -> ResourcePack {
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
+    let chair = FurnitureRow {
+        id: CHAIR,
+        stack_limit: 2,
+        special_furniture_type: SpecialFurnitureType::Other,
+    };
+    let virtual_chair = FurnitureRow {
+        id: VIRTUAL_CHAIR,
+        stack_limit: 0,
+        special_furniture_type: SpecialFurnitureType::Virtual,
+    };
     pack.set_item(ItemTables {
         const_values: const_values(),
         materials: Table::from_rows("materials", material_rows()).unwrap(),
-        ..Default::default()
+        reliquaries: Table::from_rows("reliquaries", reliquary_rows()).unwrap(),
+        furniture: Table::from_rows("furniture", vec![chair, virtual_chair]).unwrap(),
+        reliquary_main_props: Table::from_rows("main props", main_prop_rows()).unwrap(),
+        reliquary_affixes: Table::from_rows("affixes", affix_rows()).unwrap(),
     });
     pack
+}
+
+fn reliquary_rows() -> Vec<ReliquaryRow> {
+    let relic = |id, main_prop_depot_id| ReliquaryRow {
+        id,
+        main_prop_depot_id,
+        append_prop_depot_id: 901,
+        append_prop_num: 2,
+    };
+    vec![relic(RELIC, 9000), relic(UNWEIGHTED_RELIC, 9001)]
+}
+
+fn main_prop_rows() -> Vec<ReliquaryMainPropRow> {
+    let main = |id, prop_depot_id, prop_type, weight| ReliquaryMainPropRow {
+        id,
+        prop_depot_id,
+        prop_type,
+        weight,
+    };
+    vec![
+        main(90001, 9000, FightProp::HpPercent, 1),
+        main(90002, 9000, FightProp::AttackPercent, 1),
+        main(90011, 9001, FightProp::Hp, 0),
+    ]
+}
+
+fn affix_rows() -> Vec<ReliquaryAffixRow> {
+    let affix = |id, group_id, prop_type| ReliquaryAffixRow {
+        id,
+        depot_id: 901,
+        group_id,
+        prop_type,
+        weight: 1,
+        upgrade_weight: 1,
+    };
+    vec![
+        affix(901021, 2, FightProp::Hp),
+        affix(901031, 3, FightProp::HpPercent),
+        affix(901051, 5, FightProp::Attack),
+    ]
 }
 
 fn material_rows() -> Vec<MaterialRow> {

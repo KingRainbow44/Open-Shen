@@ -81,7 +81,8 @@ message DepotBin {
 message ItemCompBin {
   repeated StackBin stacks = 1;
   repeated WeaponBin weapons = 2;
-  // 3, 5 and 7 to 9 are kept for artifacts, cooldowns and expiring materials.
+  repeated ReliquaryBin reliquaries = 3;
+  // 5 and 7 to 9 are kept for cooldowns and expiring materials.
   repeated uint32 history = 4;
   // Currency item id to debt, the official `wait_sub_*`.
   map<uint32, uint32> currency_debt = 6;
@@ -101,6 +102,17 @@ message WeaponBin {
   uint32 promote_level = 5;
   // 0 to 4, shown as rank 1 to 5.
   uint32 refinement = 6;
+  bool locked = 7;
+}
+
+message ReliquaryBin {
+  fixed64 guid = 1;
+  uint32 item_id = 2;
+  // Starts at 1, shown as +0.
+  uint32 level = 3;
+  uint32 exp = 4;
+  uint32 main_prop_id = 5;
+  repeated uint32 append_prop_ids = 6;
   bool locked = 7;
 }
 

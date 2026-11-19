@@ -38,6 +38,7 @@ message DepotBin
 message ItemCompBin
   field 1 stacks StackBin repeated
   field 2 weapons WeaponBin repeated
+  field 3 reliquaries ReliquaryBin repeated
   field 4 history uint32 repeated
   field 6 currency_debt map<uint32,uint32> repeated
 message ProfileBin
@@ -51,6 +52,14 @@ message ProfileBin
   field 8 birthday_day uint32 implicit
   field 9 name_cards uint32 repeated
   field 10 pictures uint32 repeated
+message ReliquaryBin
+  field 1 guid fixed64 implicit
+  field 2 item_id uint32 implicit
+  field 3 level uint32 implicit
+  field 4 exp uint32 implicit
+  field 5 main_prop_id uint32 implicit
+  field 6 append_prop_ids uint32 repeated
+  field 7 locked bool implicit
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit

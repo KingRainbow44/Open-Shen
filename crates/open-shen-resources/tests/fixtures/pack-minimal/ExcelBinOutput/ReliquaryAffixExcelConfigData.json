@@ -1,0 +1,4 @@
+[
+  { "id": 901021, "depotId": 901, "groupId": 2, "propType": "FIGHT_PROP_HP", "propValue": 10.0 },
+  { "id": 901051, "depotId": 901, "groupId": 5, "propType": "FIGHT_PROP_ATTACK", "propValue": 1.0 }
+]

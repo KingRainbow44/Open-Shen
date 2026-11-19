@@ -5,6 +5,7 @@ use open_shen_resources::WeaponRow;
 use open_shen_types::ItemId;
 use tracing::warn;
 
+use super::relic;
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop};
 
@@ -16,6 +17,17 @@ pub struct Weapon {
     pub promote_level: u32,
     /// 0 to 4, shown as rank 1 to 5.
     pub refinement: u32,
+}
+
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Reliquary {
+    pub item_id: ItemId,
+    /// Starts at 1, shown as +0.
+    pub level: u32,
+    pub exp: u32,
+    pub main_prop: u32,
+    /// Affix ids; a sub stat levelled up repeats its group.
+    pub append_props: Vec<u32>,
 }
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,6 +44,8 @@ pub enum EquipInit {
         promote_level: u32,
         refinement: u32,
     },
+    /// Main and sub stats rolled from the row's depots.
+    Reliquary { level: u32 },
 }
 
 impl EquipInit {
@@ -41,12 +55,17 @@ impl EquipInit {
         promote_level: 0,
         refinement: 0,
     };
+
+    /// Official `Reliquary::init` on first create.
+    pub const NEW_RELIQUARY: Self = Self::Reliquary { level: 1 };
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum ItemError {
-    #[error("item {0} has no weapon row")]
+    #[error("item {0} has no weapon or artifact row")]
     Unknown(ItemId),
+    #[error("artifact {0} cannot roll its stats from the pack's weights")]
+    Unrollable(ItemId),
     #[error("no guid left")]
     NoGuid,
     #[error(transparent)]
@@ -63,26 +82,34 @@ pub(super) fn spawn_equipment(
     item_id: ItemId,
     init: EquipInit,
 ) -> Result<Entity, ItemError> {
+    match init {
+        EquipInit::Weapon {
+            level,
+            promote_level,
+            refinement,
+        } => {
+            let weapon = Weapon {
+                item_id,
+                level,
+                exp: 0,
+                promote_level,
+                refinement,
+            };
+            spawn_weapon(world, player, weapon)
+        }
+        EquipInit::Reliquary { level } => spawn_reliquary(world, player, item_id, level),
+    }
+}
+
+fn spawn_weapon(world: &mut World, player: Entity, weapon: Weapon) -> Result<Entity, ItemError> {
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .weapon()
         .weapons
-        .get(item_id)
-        .ok_or(ItemError::Unknown(item_id))?;
-    let EquipInit::Weapon {
-        level,
-        promote_level,
-        refinement,
-    } = init;
+        .get(weapon.item_id)
+        .ok_or(ItemError::Unknown(weapon.item_id))?;
     let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
     let entity = spawn_object(world, player, guid)?;
-    let weapon = Weapon {
-        item_id,
-        level,
-        exp: 0,
-        promote_level,
-        refinement,
-    };
     let locked = match row.initial_lock_state {
         LOCKED_AT_CREATE => true,
         LOCKED_UNLESS_AUTO_UNLOCK => {
@@ -98,6 +125,38 @@ pub(super) fn spawn_equipment(
     world
         .entity_mut(entity)
         .insert((weapon, lock, summary(row, &weapon)));
+    Ok(entity)
+}
+
+/// Rolled before the guid is taken, so a failed roll spawns nothing; 7.2 rows have no lock state.
+fn spawn_reliquary(
+    world: &mut World,
+    player: Entity,
+    item_id: ItemId,
+    level: u32,
+) -> Result<Entity, ItemError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .item()
+        .reliquaries
+        .get(item_id)
+        .ok_or(ItemError::Unknown(item_id))?;
+    let mut rng = world.resource_mut::<WorldRng>();
+    let mut below = |bound| rng.below(bound);
+    let (main_prop, append_props) =
+        relic::roll_new(&data, row, &mut below).ok_or(ItemError::Unrollable(item_id))?;
+    let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
+    let entity = spawn_object(world, player, guid)?;
+    let relic = Reliquary {
+        item_id,
+        level,
+        exp: 0,
+        main_prop,
+        append_props,
+    };
+    world
+        .entity_mut(entity)
+        .insert((relic, EquipLock::Unlocked));
     Ok(entity)
 }
 
@@ -148,8 +207,10 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
 mod tests {
     use super::*;
     use crate::basic::props::set_prop;
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, FAVONIUS_SWORD, Harness, UID};
-    use open_shen_types::Guid;
+    use crate::basic::testing::{
+        AQUILA_FAVONIA, DULL_BLADE, FAVONIUS_SWORD, Harness, RELIC, UID, UNWEIGHTED_RELIC,
+    };
+    use open_shen_types::{FightProp, Guid};
 
     #[test]
     fn a_new_weapon_has_level_one_and_the_next_guid() {
@@ -223,6 +284,53 @@ mod tests {
             (summary.level, summary.promote_level, summary.refinement),
             (20, 1, 2)
         );
+    }
+
+    #[test]
+    fn a_new_artifact_has_level_one_a_rolled_main_prop_and_its_sub_stat_count() {
+        for seed in 0..16 {
+            let mut harness = Harness::spawned();
+            harness.world.insert_resource(WorldRng::from_seed(seed));
+            let player = harness.player;
+            let init = EquipInit::NEW_RELIQUARY;
+            let entity = spawn_equipment(&mut harness.world, player, RELIC, init).unwrap();
+            let world = &harness.world;
+            let relic = world.get::<Reliquary>(entity).unwrap();
+            assert_eq!((relic.item_id, relic.level, relic.exp), (RELIC, 1, 0));
+            let main_prop = match relic.main_prop {
+                90001 => FightProp::HpPercent,
+                90002 => FightProp::AttackPercent,
+                other => panic!("main prop {other} is not in the depot"),
+            };
+            let data = world.resource::<GameData>().0.clone();
+            let affix = |id| data.item().reliquary_affixes.get(id).unwrap();
+            let appends: Vec<_> = relic.append_props.iter().map(|id| affix(*id)).collect();
+            assert_eq!(appends.len(), 2, "seed {seed}");
+            assert_ne!(appends[0].group_id, appends[1].group_id, "seed {seed}");
+            assert!(appends.iter().all(|row| row.prop_type != main_prop));
+            assert_eq!(world.get::<EquipLock>(entity), Some(&EquipLock::Unlocked));
+            assert_eq!(
+                world.get::<ObjectGuid>(entity).unwrap().0,
+                Guid::new(UID, 1)
+            );
+            assert_eq!(world.get::<ChildOf>(entity).unwrap().parent(), player);
+        }
+    }
+
+    #[test]
+    fn an_artifact_with_no_main_prop_weight_spawns_nothing_and_takes_no_guid() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let init = EquipInit::NEW_RELIQUARY;
+        let error = spawn_equipment(&mut harness.world, player, UNWEIGHTED_RELIC, init);
+        assert!(matches!(
+            error,
+            Err(ItemError::Unrollable(UNWEIGHTED_RELIC))
+        ));
+        let weapon = EquipInit::NEW_WEAPON;
+        let entity = spawn_equipment(&mut harness.world, player, DULL_BLADE, weapon).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(entity).unwrap().0;
+        assert_eq!(guid, Guid::new(UID, 1));
     }
 
     #[test]

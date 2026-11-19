@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AnimalEntity, Area, CountRange, Lang, NameKind, NameMatch, OpenStateCondType, PackDir,
-    PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind, WorldAreaType,
+    PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind,
+    SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
@@ -248,8 +249,28 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         9999
     );
     assert!(item.materials.get(ItemId(900002)).unwrap().use_on_gain);
-    assert!(item.reliquaries.contains(ItemId(90001)));
-    assert!(item.furniture.contains(ItemId(80001)));
+    let relic = item.reliquaries.get(ItemId(90001)).unwrap();
+    assert_eq!(
+        (
+            relic.main_prop_depot_id,
+            relic.append_prop_depot_id,
+            relic.append_prop_num
+        ),
+        (9000, 901, 1)
+    );
+    assert_eq!(item.furniture.get(ItemId(80001)).unwrap().stack_limit, 999);
+    let main_weights: Vec<_> = item
+        .reliquary_main_props
+        .iter()
+        .map(|prop| (prop.id, prop.weight))
+        .collect();
+    assert_eq!(main_weights, [(90001, 0), (90002, 7)]);
+    let affix_weights: Vec<_> = item
+        .reliquary_affixes
+        .iter()
+        .map(|affix| (affix.id, affix.group_id, affix.weight, affix.upgrade_weight))
+        .collect();
+    assert_eq!(affix_weights, [(901021, 2, 0, 0), (901051, 5, 3, 4)]);
     let drops = &resources.drops().drops;
     assert_eq!(drops.len(), 2);
     assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
@@ -1067,8 +1088,50 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     let mora = item.materials.get(ItemId(202)).unwrap();
     assert_eq!(mora.item_type, ItemType::Virtual);
     assert_eq!(item.reliquaries.len(), 4352);
+    // A 5-star bracer of one set comes as a 3 and a 4 sub stat id.
+    for (id, append_prop_num) in [(81543, 3), (81544, 4)] {
+        let relic = item.reliquaries.get(ItemId(id)).unwrap();
+        let depots = (relic.main_prop_depot_id, relic.append_prop_depot_id);
+        assert_eq!(
+            (depots, relic.append_prop_num),
+            ((4000, 501), append_prop_num)
+        );
+    }
+    assert_eq!(
+        item.reliquaries.get(ItemId(20002)).unwrap().append_prop_num,
+        0
+    );
     assert_eq!(item.furniture.len(), 2541);
-    assert!(item.furniture.contains(ItemId(369101)));
+    assert_eq!(
+        item.furniture.get(ItemId(369101)).unwrap().stack_limit,
+        9999
+    );
+    let virtual_kinds = item
+        .furniture
+        .iter()
+        .filter(|row| row.special_furniture_type == SpecialFurnitureType::Virtual)
+        .count();
+    assert_eq!(virtual_kinds, 46);
+    let virtual_furniture = item.furniture.get(ItemId(376102)).unwrap();
+    assert_eq!(
+        (
+            virtual_furniture.special_furniture_type,
+            virtual_furniture.stack_limit
+        ),
+        (SpecialFurnitureType::Virtual, 0)
+    );
+    assert_eq!(item.reliquary_main_props.len(), 66);
+    let hp_percent = item.reliquary_main_props.get(10002).unwrap();
+    assert_eq!(
+        (hp_percent.prop_depot_id, hp_percent.prop_type),
+        (1000, FightProp::HpPercent)
+    );
+    assert_eq!(item.reliquary_affixes.len(), 350);
+    let affix = item.reliquary_affixes.get(501024).unwrap();
+    assert_eq!(
+        (affix.depot_id, affix.group_id, affix.prop_type),
+        (501, 2, FightProp::Hp)
+    );
     let drops = &resources.drops().drops;
     for row in drops.iter() {
         assert!(matches!(row.random_type, 0 | 1), "drop {}", row.id);

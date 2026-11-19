@@ -31,7 +31,8 @@ pub use excel::avatar::{
 };
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
 pub use excel::item::{
-    ConstValueRow, ConstValues, FurnitureRow, MaterialRow, ReliquaryRow, SpeedLimits,
+    ConstValueRow, ConstValues, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryMainPropRow,
+    ReliquaryRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::monster::{
     AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,

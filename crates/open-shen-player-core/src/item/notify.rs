@@ -2,13 +2,13 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Item, ItemAddHintNotify, ItemHint,
-    Material, PlayerStoreNotify, StoreItemChangeNotify, StoreType, StoreWeightLimitNotify,
-    Weapon as WeaponInfo, equip, item,
+    ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture, Item, ItemAddHintNotify,
+    ItemHint, Material, PlayerStoreNotify, Reliquary as ReliquaryInfo, StoreItemChangeNotify,
+    StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
 };
 use open_shen_types::{ItemId, ItemType};
 
-use super::equipment::{EquipLock, Weapon};
+use super::equipment::{EquipLock, Reliquary, Weapon};
 use super::grant::ObtainedItem;
 use super::stacks::{ItemStacks, Stack};
 use super::{ActionReason, BagLimits, ItemClass, classify};
@@ -50,51 +50,79 @@ impl Exceeded {
     }
 }
 
-/// `None` for anything that is not a weapon the pack knows.
+/// `None` for anything that is not equipment the pack knows.
 pub fn item_proto(world: &World, entity: Entity) -> Option<Item> {
-    let weapon = world.get::<Weapon>(entity)?;
-    let summary = world.get::<EquipSummary>(entity)?;
     let guid = world.get::<ObjectGuid>(entity)?.0;
     let lock = world.get::<EquipLock>(entity).copied().unwrap_or_default();
-    let info = WeaponInfo {
-        level: weapon.level,
-        exp: weapon.exp,
-        promote_level: weapon.promote_level,
-        affix_map: summary.affixes.iter().copied().collect(),
-        ..Default::default()
+    let (item_id, detail) = match world.get::<Weapon>(entity) {
+        Some(weapon) => (weapon.item_id, weapon_detail(world, entity, weapon)?),
+        None => {
+            let relic = world.get::<Reliquary>(entity)?;
+            (relic.item_id, reliquary_detail(world, relic)?)
+        }
     };
     Some(Item {
-        item_id: weapon.item_id.0,
+        item_id: item_id.0,
         guid: guid.0,
         detail: Some(item::Detail::Equip(Equip {
             is_locked: lock == EquipLock::Locked,
-            detail: Some(equip::Detail::Weapon(info)),
+            detail: Some(detail),
             ..Default::default()
         })),
         ..Default::default()
     })
 }
 
-fn material_proto(item_id: ItemId, stack: Stack) -> Item {
-    Item {
-        item_id: item_id.0,
-        guid: stack.guid.0,
-        detail: Some(item::Detail::Material(Material {
+fn weapon_detail(world: &World, entity: Entity, weapon: &Weapon) -> Option<equip::Detail> {
+    let summary = world.get::<EquipSummary>(entity)?;
+    Some(equip::Detail::Weapon(WeaponInfo {
+        level: weapon.level,
+        exp: weapon.exp,
+        promote_level: weapon.promote_level,
+        affix_map: summary.affixes.iter().copied().collect(),
+        ..Default::default()
+    }))
+}
+
+/// `None` for an id the pack lacks, which is kept but never sent.
+fn reliquary_detail(world: &World, relic: &Reliquary) -> Option<equip::Detail> {
+    let data = world.resource::<GameData>().0.clone();
+    data.item().reliquaries.get(relic.item_id)?;
+    Some(equip::Detail::Reliquary(ReliquaryInfo {
+        level: relic.level,
+        exp: relic.exp,
+        main_prop_id: relic.main_prop,
+        append_prop_id_list: relic.append_props.clone(),
+        ..Default::default()
+    }))
+}
+
+fn stack_item(item_id: ItemId, stack: Stack, class: ItemClass) -> Option<Item> {
+    let detail = match class {
+        ItemClass::Material => item::Detail::Material(Material {
             count: stack.count,
             ..Default::default()
-        })),
+        }),
+        ItemClass::Furniture => item::Detail::Furniture(Furniture {
+            count: stack.count,
+            ..Default::default()
+        }),
+        _ => return None,
+    };
+    Some(Item {
+        item_id: item_id.0,
+        guid: stack.guid.0,
+        detail: Some(detail),
         ..Default::default()
-    }
+    })
 }
 
 /// `None` once the stack is gone or for a currency, which the client reads from its prop.
 fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
     let data = world.resource::<GameData>().0.clone();
-    if classify(&data, item_id) != Some(ItemClass::Material) {
-        return None;
-    }
+    let class = classify(&data, item_id)?;
     let stack = world.get::<ItemStacks>(player)?.stack(item_id)?;
-    Some(material_proto(item_id, stack))
+    stack_item(item_id, stack, class)
 }
 
 /// The item part of the login burst: `StoreWeightLimitNotify`, then `PlayerStoreNotify`.
@@ -261,10 +289,10 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
         .collect();
     let data = world.resource::<GameData>().0.clone();
     if let Some(stacks) = world.get::<ItemStacks>(player) {
-        let materials = stacks
+        let shown = stacks
             .iter()
-            .filter(|(item_id, _)| classify(&data, *item_id) == Some(ItemClass::Material));
-        items.extend(materials.map(|(item_id, stack)| material_proto(item_id, stack)));
+            .filter_map(|(item_id, stack)| stack_item(item_id, stack, classify(&data, item_id)?));
+        items.extend(shown);
     }
     items.sort_unstable_by_key(|item| item.guid);
     items
@@ -291,7 +319,7 @@ mod tests {
 
     use super::*;
     use crate::basic::props::{PlayerProp, set_prop};
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, ORE};
+    use crate::basic::testing::{AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ORE, RELIC};
     use crate::item::{EquipInit, grant_equipment};
 
     const MORA: ItemId = ItemId(202);
@@ -381,6 +409,42 @@ mod tests {
             panic!("not a material: {:?}", store.item_list[1]);
         };
         assert_eq!(material.count, 7);
+    }
+
+    #[test]
+    fn the_burst_lists_artifacts_and_furniture_with_their_details() {
+        let mut harness = Harness::spawned();
+        give(
+            &mut harness,
+            &[(RELIC, 1), (CHAIR, 2)],
+            ActionReasonType::GADGET_INTERACT,
+        );
+        harness.settle();
+        harness.sent();
+        let player = harness.player;
+        notify_all(&mut harness.world, player);
+
+        let sent = harness.sent();
+        let store = PlayerStoreNotify::try_from(sent[1].clone()).unwrap();
+        let ids: Vec<_> = store.item_list.iter().map(|item| item.item_id).collect();
+        assert_eq!(ids, [RELIC.0, CHAIR.0]);
+        let mut relics = harness.world.query::<&super::super::Reliquary>();
+        let relic = relics.single(&harness.world).unwrap().clone();
+        let Some(item::Detail::Equip(equip)) = &store.item_list[0].detail else {
+            panic!("not equipment: {:?}", store.item_list[0]);
+        };
+        let expected = ReliquaryInfo {
+            level: 1,
+            main_prop_id: relic.main_prop,
+            append_prop_id_list: relic.append_props,
+            ..Default::default()
+        };
+        assert_eq!(equip.detail, Some(equip::Detail::Reliquary(expected)));
+        assert!(!equip.is_locked);
+        let Some(item::Detail::Furniture(furniture)) = &store.item_list[1].detail else {
+            panic!("not furniture: {:?}", store.item_list[1]);
+        };
+        assert_eq!(furniture.count, 2);
     }
 
     #[test]
