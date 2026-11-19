@@ -69,12 +69,15 @@ pub mod dbgate {
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify, KickPlayerNotify,
-        NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
-        TunnelOpenReq, TunnelOpenRsp,
+        ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify,
+        KickPlayerNotify, NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp,
+        ServerAnnounce, TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
+    /// `R.game.activity.changed`, fan-out: every game refetches the calendar once.
+    pub const ACTIVITY_CHANGED: Topic<ActivityChangedNotify> =
+        Topic::new(ServiceKind::Game, "activity.changed");
     /// `R.game.{id}.admin.command`, an op for a player on that game, or for the game itself.
     pub const ADMIN_COMMAND: InstanceRpc<AdminCommandReq, AdminCommandRsp> =
         InstanceRpc::new(ServiceKind::Game, "admin.command");
@@ -122,9 +125,11 @@ pub mod gate {
 pub mod multi {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        ClaimMailsReq, ClaimMailsRsp, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
-        RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp,
-        SendMailReq, SendMailRsp, UpdateMailsReq, UpdateMailsRsp,
+        AddOfflineOpReq, AddOfflineOpRsp, ClaimMailsReq, ClaimMailsRsp, GetGlobalActivityReq,
+        GetGlobalActivityRsp, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
+        RemoveCalendarEntriesReq, RemoveCalendarEntriesRsp, RevokeGlobalMailReq,
+        RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq, SendMailRsp,
+        SetCalendarEntriesReq, SetCalendarEntriesRsp, UpdateMailsReq, UpdateMailsRsp,
     };
     use crate::typed::{PartitionRpc, Topic};
 
@@ -148,6 +153,20 @@ pub mod multi {
     /// Fan-out to every mail partition, which reloads the global mail list.
     pub const MAIL_GLOBAL_CHANGED: Topic<GlobalMailChangedNotify> =
         Topic::new(MULTI, "mail.global.changed");
+    /// Player-keyed, by the uid the op is queued for.
+    pub const OFFLINE_OP_ADD: PartitionRpc<AddOfflineOpReq, AddOfflineOpRsp> =
+        PartitionRpc::new(MULTI, "offline_op.add");
+    /// Partition 0 only.
+    pub const ACTIVITY_GLOBAL_GET: PartitionRpc<GetGlobalActivityReq, GetGlobalActivityRsp> =
+        PartitionRpc::new(MULTI, "activity.global.get");
+    /// Partition 0 only; multi sets each entry's origin to operator.
+    pub const ACTIVITY_CALENDAR_SET: PartitionRpc<SetCalendarEntriesReq, SetCalendarEntriesRsp> =
+        PartitionRpc::new(MULTI, "activity.calendar.set");
+    /// Partition 0 only.
+    pub const ACTIVITY_CALENDAR_REMOVE: PartitionRpc<
+        RemoveCalendarEntriesReq,
+        RemoveCalendarEntriesRsp,
+    > = PartitionRpc::new(MULTI, "activity.calendar.remove");
 }
 
 pub mod node {
@@ -268,6 +287,7 @@ mod tests {
         let mut subjects: Vec<Subject> = regional
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
             .collect();
+        subjects.push(game::ACTIVITY_CHANGED.to(&dev).unwrap().subject);
         subjects.push(game::ADMIN_COMMAND.to(&dev, id).unwrap().subject);
         subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
@@ -302,6 +322,10 @@ mod tests {
             MAIL_GLOBAL_SEND.to(dev, 0).unwrap().subject,
             MAIL_GLOBAL_REVOKE.to(dev, 0).unwrap().subject,
             MAIL_GLOBAL_CHANGED.to(dev).unwrap().subject,
+            OFFLINE_OP_ADD.to(dev, 1).unwrap().subject,
+            ACTIVITY_GLOBAL_GET.to(dev, 0).unwrap().subject,
+            ACTIVITY_CALENDAR_SET.to(dev, 0).unwrap().subject,
+            ACTIVITY_CALENDAR_REMOVE.to(dev, 0).unwrap().subject,
         ]
     }
 
@@ -455,6 +479,10 @@ mod tests {
             "dev.multi.p0.mail.global.send",
             "dev.multi.p0.mail.global.revoke",
             "dev.multi.mail.global.changed",
+            "dev.multi.p1.offline_op.add",
+            "dev.multi.p0.activity.global.get",
+            "dev.multi.p0.activity.calendar.set",
+            "dev.multi.p0.activity.calendar.remove",
         ];
         assert_eq!(subjects, table);
     }

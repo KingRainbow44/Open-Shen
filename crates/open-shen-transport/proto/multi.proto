@@ -88,6 +88,8 @@ message GetGlobalActivityRsp {
   uint64 revision = 2;
   repeated open_shen.common.CalendarEntryBin entries = 3;
 }
+// Multi to every game once the calendar changed; each refetches with `activity.global.get`.
+message ActivityChangedNotify { uint64 revision = 1; }
 
 // Partition 0 only; `share_code` is the client's ten digits.
 message PublishBlueprintReq {
