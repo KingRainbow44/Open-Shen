@@ -485,13 +485,16 @@ fields, handled in order 1st to 6th), `ClientAbilityInitBeginNotify`,
 2. Forward every entry unchanged to official's `getCreatureNotifyPlayerUid` set: nobody when
    `is_ignore_auth` is unset and the sender is not the resolved entity's authority (world-scene
    `controls`); every scene player for team, mp level and play team entities; the viewers of the
-   sender's current avatar for an avatar, a massive entity or an unknown id; else the entity's
-   viewers. `forward_rule` then applies `forward_type`; `TO_PEER` and `TO_PEERS` go to
+   sender's current avatar for an avatar, a massive entity or an unknown id; nobody for the
+   scene entity, which is never in sight; else the entity's viewers. `forward_rule` then applies `forward_type`; `TO_PEER` and `TO_PEERS` go to
    `forward_peer` whatever the authority, grouped with `group_receivers` into one
    `AbilityInvocationsNotify` per receiver group, pushed before any dispatch (agent: the
    official server sends HP notifies from dispatch before its batch flush; pushing the forwards
    first keeps one rule for every effect and only reorders server-owned state notifies).
 3. Per entry, in order: resolve `entity_id` in the sender's scene, falling back to `DieRecords`.
+   Official's fixed scene entity id `0x13800001` (`SCENE_ENTITY_ID`, the client hard-codes it
+   and the official `Scene::findEntity` answers it) resolves to the scene root; no notify
+   carries it except a modifier's `parent_ability_entity_id`.
 4. If found and `is_ignore_auth` or `can_handle(sender, creature)`: `dispatch_entry`.
    `can_handle` is official `canHandleAbilityInvoke`: true for the scene, weather and team
    entities, else `controls` (an avatar's owner, otherwise its `Authority` peer); the mp level
@@ -940,3 +943,17 @@ None.
   `unseen_adds` is `Unseen`, a raw row 14 for an unseen id sweeps that id's modifiers, an
   unresolved `target_id` leaves `parent_entity` as `None`, and the `max_instanced_modifier_id`
   default edits to 022 and 030 are reverted to progress lines in those plans.
+- [11-19-2026] (02:29:11) Follow-ups on `fix/world-ability-official-defaults`, human answers of
+  11-19-2026 ("Official 2000 on", "Give it an id, as official"):
+  - `[game.ability] max_instanced_modifier_id` keeps its 2000 default (official
+    `modifier_id_error_num`), already built with its 2000 and 2001 tests and the example config;
+    022's TOML sample and 030's config table still read "unset", which their progress lines
+    record.
+  - The scene root answers official's `SCENE_ENTITY_ID` (`0x13800001`) in world-scene's
+    `entity_by_id`, so scene ability invokes and init notifies dispatch; its category is
+    `Scene`, forwards for it go to nobody (official's scene entity is never on a grid), and a
+    modifier it parents syncs that id. Tests `the_scene_entity_id_finds_the_scene_itself`,
+    `a_scene_entity_invoke_is_dispatched_and_forwarded_to_nobody` and
+    `a_modifier_parented_by_the_scene_syncs_the_scene_entity_id`, seen failing first. The 6.5 to
+    7.0 layouts (shift 21) cannot decode that id, so those clients' notifies naming it still fail
+    at the gate.
