@@ -153,10 +153,14 @@ mod tests {
     };
     use open_shen_world_group::{remove_by_config, spawn_by_config};
 
+    use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
+    use open_shen_world_group::records::GroupRecords;
+
     use super::*;
     use crate::consts::GadgetState;
+    use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state};
-    use crate::testing::{CHEST, GEAR, HILI, Harness, PLAIN, WORKTOP};
+    use crate::testing::{CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, SEARCH_POINT, WORKTOP};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -337,5 +341,55 @@ mod tests {
         set_suite(&mut harness.world, group, 2, ChestRecords::Clear).unwrap();
         harness.settle();
         assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
+    }
+
+    fn picked_and_searched() -> String {
+        format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {FLOWER}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, point_type = 1001 }},\n\
+               {{ config_id = 2, gadget_id = {SEARCH_POINT}, pos = {{ x = 151, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        )
+    }
+
+    fn interact(harness: &mut Harness, gadget: Entity) {
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(gadget);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+    }
+
+    #[test]
+    fn a_picked_gather_point_and_an_opened_search_point_stay_gone_after_a_restart() {
+        let source = picked_and_searched();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        for config in [1, 2] {
+            let gadget = harness.gadget(group, config).unwrap();
+            interact(&mut harness, gadget);
+        }
+        let saved = collect_dirty_blocks(&mut harness.world).unwrap();
+        let rows = saved
+            .into_iter()
+            .map(|dirty| (dirty.block, dirty.groups))
+            .collect();
+
+        let mut restarted = Harness::new(&[(7, AT, source.as_str())]);
+        insert_loaded_blocks(&mut restarted.world, rows);
+        let scene = restarted.big_world();
+        restarted.enter(OWNER, scene, AT);
+        let group = restarted.group(scene, 7).expect("loaded around the anchor");
+        assert!(restarted.gadget(group, 1).is_none());
+        assert!(restarted.gadget(group, 2).is_none());
+        let records = restarted.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.gather_refresh.contains_key(&ConfigId(1)));
+        assert!(records.opened_chests.contains(&ConfigId(2)));
     }
 }
