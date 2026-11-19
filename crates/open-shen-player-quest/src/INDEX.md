@@ -51,8 +51,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`.
-- `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, the empty `EXECS` table, `exec_handler`,
-  `run_execs` (data order, a failing or unsupported exec is skipped), `QuestExecFailures` and the
+- `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
+  `splitToList`), the empty `EXECS` table, `exec_handler`, `run_execs` (data order, a failing or
+  unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or

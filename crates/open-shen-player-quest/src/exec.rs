@@ -27,8 +27,74 @@ pub enum ExecError {
         raw: Box<str>,
         want: &'static str,
     },
+    #[error("param {index} is missing")]
+    MissingParam { index: usize },
     #[error("target refused: {0:?}")]
     Refused(Retcode),
+}
+
+/// A quest exec's params, read as official `strVecToNum` and `splitToList`.
+#[derive(Clone, Copy, Debug)]
+pub struct ExecParams<'a>(&'a [Box<str>]);
+
+impl<'a> ExecParams<'a> {
+    pub fn of(exec: &'a QuestExec) -> Self {
+        Self(&exec.params)
+    }
+
+    pub fn u32(&self, index: usize) -> Result<u32, ExecError> {
+        self.integer(index, "an unsigned number")
+    }
+
+    pub fn i32(&self, index: usize) -> Result<i32, ExecError> {
+        self.integer(index, "a signed number")
+    }
+
+    pub fn f32(&self, index: usize) -> Result<f32, ExecError> {
+        let raw = self.raw(index)?.trim();
+        if raw.is_empty() {
+            return Ok(0.0);
+        }
+        raw.parse().map_err(|_| self.bad(index, "a decimal number"))
+    }
+
+    /// Official `strToNum<bool>`: 0 or 1, nothing else.
+    pub fn flag(&self, index: usize) -> Result<bool, ExecError> {
+        match self.integer::<u8>(index, "0 or 1")? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(self.bad(index, "0 or 1")),
+        }
+    }
+
+    /// Splits on each of `separators`; an empty piece reads 0, as official `splitToList`.
+    pub fn list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
+        self.raw(index)?
+            .split(separators)
+            .map(|piece| number(piece).ok_or_else(|| self.bad(index, "a list of numbers")))
+            .collect()
+    }
+
+    pub fn bad(&self, index: usize, want: &'static str) -> ExecError {
+        let raw = self.0.get(index).cloned().unwrap_or_default();
+        ExecError::BadParam { index, raw, want }
+    }
+
+    fn raw(&self, index: usize) -> Result<&'a str, ExecError> {
+        let raw = self.0.get(index).ok_or(ExecError::MissingParam { index })?;
+        Ok(&**raw)
+    }
+
+    fn integer<T: TryFrom<i64>>(&self, index: usize, want: &'static str) -> Result<T, ExecError> {
+        number(self.raw(index)?).ok_or_else(|| self.bad(index, want))
+    }
+}
+
+/// Official `strToNum`: trimmed, empty is 0, read as `stoll` and refused when it does not fit.
+fn number<T: TryFrom<i64>>(raw: &str) -> Option<T> {
+    let raw = raw.trim();
+    let wide = if raw.is_empty() { 0 } else { raw.parse().ok()? };
+    T::try_from(wide).ok()
 }
 
 pub struct ExecHandler {
@@ -142,6 +208,89 @@ mod tests {
             kind,
             params: vec![param.into()],
         }
+    }
+
+    fn params(raw: &[&str]) -> QuestExec {
+        QuestExec {
+            kind: TypeName::Known(QuestExecType::SetQuestVar),
+            params: raw.iter().map(|param| (*param).into()).collect(),
+        }
+    }
+
+    #[test]
+    fn params_read_trimmed_numbers_and_an_empty_one_as_zero() {
+        let exec = params(&[" 7 ", "", "-3", "14.5", "4294967295"]);
+        let read = ExecParams::of(&exec);
+
+        assert_eq!(read.u32(0).unwrap(), 7);
+        assert_eq!(read.u32(1).unwrap(), 0);
+        assert_eq!(read.i32(2).unwrap(), -3);
+        assert_eq!(read.f32(3).unwrap(), 14.5);
+        assert_eq!(read.u32(4).unwrap(), u32::MAX);
+        assert_eq!(read.f32(1).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn a_bad_or_missing_param_names_its_index() {
+        let exec = params(&["1", "-3", "2x", "4294967296"]);
+        let read = ExecParams::of(&exec);
+
+        assert!(matches!(
+            read.u32(1),
+            Err(ExecError::BadParam { index: 1, .. })
+        ));
+        assert!(matches!(
+            read.i32(2),
+            Err(ExecError::BadParam { index: 2, .. })
+        ));
+        assert!(matches!(
+            read.u32(3),
+            Err(ExecError::BadParam { index: 3, .. })
+        ));
+        assert!(matches!(
+            read.u32(4),
+            Err(ExecError::MissingParam { index: 4 })
+        ));
+        assert!(matches!(
+            read.list(4, &[',']),
+            Err(ExecError::MissingParam { index: 4 })
+        ));
+    }
+
+    #[test]
+    fn a_flag_takes_only_0_or_1() {
+        let exec = params(&["0", "1", "2", ""]);
+        let read = ExecParams::of(&exec);
+
+        assert!(!read.flag(0).unwrap());
+        assert!(read.flag(1).unwrap());
+        assert!(matches!(
+            read.flag(2),
+            Err(ExecError::BadParam { index: 2, .. })
+        ));
+        assert!(!read.flag(3).unwrap());
+    }
+
+    #[test]
+    fn a_list_splits_on_every_separator() {
+        let exec = params(&[
+            "133004058,2;133004059,3",
+            "100515:1,100520:2",
+            "4,,9",
+            "1,x",
+        ]);
+        let read = ExecParams::of(&exec);
+
+        assert_eq!(
+            read.list(0, &[',', ';']).unwrap(),
+            [133004058, 2, 133004059, 3]
+        );
+        assert_eq!(read.list(1, &[',', ':']).unwrap(), [100515, 1, 100520, 2]);
+        assert_eq!(read.list(2, &[',']).unwrap(), [4, 0, 9]);
+        assert!(matches!(
+            read.list(3, &[',']),
+            Err(ExecError::BadParam { index: 3, .. })
+        ));
     }
 
     #[test]
