@@ -194,7 +194,8 @@ pub struct GameSections {
 /// Reads `[game]` (needs `[game.tunnel]`) and `[resources]`; checks `tick_hz` in 1..=60, an
 /// `inbox_capacity` in 1..=`Semaphore::MAX_PERMITS` (above it `mpsc::channel` panics) and a
 /// non-zero `idle_unload_ms`, `home_idle_unload_ms`, `panic_limit`, `panic_window_ms`,
-/// `max_signals` and `max_rounds`.
+/// `max_signals` and `max_rounds`, and a non-zero `[game.lua]` `memory_bytes` and
+/// `instructions_per_call` (human).
 pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError>;
 ```
 
@@ -1120,3 +1121,9 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-18-2026] (21:08:21) `load_pack` with the 7.2.0 pack fits the all-in-one's world ready wait
   again (`WORLD_READY_TIMEOUT` unchanged): 046's mesh fill and parallel group loads plus 019's
   parallel compile; `group_scripts` is unchanged. In-game check on `src/lib.rs` in the index.
+- [11-19-2026] (00:04:42) Sweep (`chore/m2-sweep-small-gaps`): `load_config` refuses a zero
+  `[game.lua]` `memory_bytes` or `instructions_per_call` (019 human answer), test
+  `a_zero_lua_memory_or_instruction_limit_is_a_config_error`; `GameServer::serve` owns a task
+  calling 019's `ScriptCache::evict_idle` every 120 s with a 10 minute idle time, stopped with the
+  listener and awaited at shutdown, test
+  `the_evict_timer_drops_a_group_no_world_fetched_for_ten_minutes`. Both seen failing first.

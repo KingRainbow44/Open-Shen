@@ -232,7 +232,7 @@ reverse holds too. That rule is the point of the design: breaking it to save an 
 | `open-shen-transport` | Broker, three transports, request and reply, tunnel, internal message schemas, the config shapes several servers read (`StopServerWindow`, `HotfixConfig`) | protobuf, types, proto, common, crypto (025's signed gate ticket) |
 | `open-shen-data` | Storage interface and backends, row models, migrations | types |
 | `open-shen-resources` | Resource pack reader, typed tables, formulas over tables | types |
-| `open-shen-lua` | `mlua` wrapper: VM lifecycle, script cache, table extraction helpers | types |
+| `open-shen-lua` | `mlua` wrapper: VM lifecycle, script cache, table extraction helpers | types, resources (dev, the pack test) |
 | `open-shen-ecs` | `bevy_ecs` re-export and subset, stable ids, outbox, event and intent queues, timers, persistence and move registry, components shared by both sides | types, proto, resources |
 
 ### World side (`crates/`)
