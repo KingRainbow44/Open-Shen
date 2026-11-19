@@ -789,11 +789,11 @@ pub(crate) fn build_route(points: &[&PlatformPoint], route_type: RouteType, turn
 pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInfo>;
 
 // route.rs, official `PlatformRoute` for a scene route
-pub(crate) struct SimRoute { /* points, total_ms, kind, simulate_temp_by_time, has_reach_trigger */ }
+pub(crate) struct SimRoute { /* points, kind, total_ms, by_time, reach_trigger */ }
 impl SimRoute { pub(crate) fn new(route: &SceneRoute) -> Option<Self>; }
 pub(crate) struct Simulated { pub index: i32, pub route_time_ms: u32, pub left_temp_ms: u32,
     pub pos: Vec3, pub from: Vec3, pub reached: Vec<i32>, pub stop: bool }
-pub(crate) fn simulate(route: &SimRoute, motion: &Motion, at: Vec3, now_ms: u32) -> Simulated;
+pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Vec3, now: u32) -> Simulated;
 pub(crate) fn temp_delay_ms(route: &SimRoute, index: i32, from: Vec3) -> u32;
 pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u32>;
 ```
@@ -816,7 +816,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
   only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
-  the script position, and a restored platform is not moved to its saved point (agent).
+  the script position, and a restored platform is not moved to its saved point (agent), so a
+  restored running platform's first leg runs from the script position.
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -825,7 +826,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   point `start_index` (until `start_scene_ms`; its reach is ignored unless `first_trigger_remains`),
   then `simulateRoute` from that point: a point is reached once the time since the previous point
   covers its travel time plus its own wait, which records its index when `hasReachEvent` and stops
-  the walk when `reachStop`; a `OneWay` route ends at its last point; a `Loop` or `Reciprocate`
+  the walk when `reachStop`; a `OneWay` route ends at its last point and the platform stays
+  started there, since official stops only at `reachStop` (`isInOneWayEnd` never calls
+  `stopMove`), so a later `start` is "already started"; a `Loop` or `Reciprocate`
   route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
   (rotation is not simulated, agent).
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
@@ -840,7 +843,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   the gadget's group: `source_eid`, `source_name` the config id as text, `param1` the config id,
   `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
   stop notify goes out before the triggers' effects (agent; official runs the triggers first).
-  View entry does not update a platform (official `onEnterPlayerView` does; agent).
+  Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
+  platform arms its reach timer on first view; the view exit update is not run.
 - `start`, official `startMove`: no route (see above, or a `PointArray` platform with no point
   array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
   else `Running`, `stop_scene_ms` 0, then `PlatformStartRouteNotify { entity_id, platform,
@@ -883,7 +887,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   B C` sends `A B C B`). `turn_mode` puts every point at the gadget's position. `route_type` is the
   `RouteType` code. The script's `record_mode`, `speed_level` and `arrive_range` only steer
   official's simulation and are not read.
-- `platform_info`, official `getPlatformInfo`: `route_id` for a `Config` platform with a route,
+- `platform_info`, official `getPlatformInfo`: `route_id` for a `Config` platform with a route
+  (0 for an undefined id, kept after a failed `set_route`, as official's null `route_ptr_`),
   `start_index`, `start_route_time` (`route_time_ms`), `start_scene_time` (the later of
   `start_scene_ms` and `last_update_ms`), `is_started`, `stop_scene_time`, `moving_platform_type`,
   `is_active` true, `start_rot` the gadget's rotation as a quaternion (official `fromEuler`, Unity
@@ -1421,8 +1426,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `PLATFORM_ARRIVAL`, reach stops, the stop position) from the 7.2 scene routes (human).
 - [ ] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
   `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
-- [ ] Platform rotation along a route, the view enter and exit updates, and moving a restored
-  platform to its saved point (official `initRouteState` with `is_use_last_index`).
+- [ ] Platform rotation along a route, the view exit update, and moving a restored platform to
+  its saved point (official `initRouteState` with `is_use_last_index`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
@@ -1469,7 +1474,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `death.rs` drop through `spawn_world_drops` for script kills now, regardless of HP (not
   official for an HP-less gadget), or wait for 042's HP (agent: wait)?
 - Answered (human, 11-19-2026): a platform that never stops on its own. The server simulates scene
-  routes as official and stops at `reachStop` points and one way ends (Platforms).
+  routes as official and stops at `reachStop` points (Platforms). At a one way end without one it
+  stays started, as official.
+- Should a one way platform that ends on a point without `reachStop` stop there, so a later
+  `StartPlatform` restarts it (the answer's "not left running"), as an off-by-default `[game]`
+  option stricter than official? Until answered it stays started, as official (agent).
 - Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
   `Server/ChestDropFix.json`, read over the script's fields (Chests).
 
@@ -1747,9 +1756,15 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   official simulation (15 tests seen failing on `todo!()` stubs); `platform.rs` looks a `Config`
   platform's route up in 017's `SceneRoutes`, moves the gadget on start, stop, route change and
   its reach timer, raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at
-  reach stops and one way ends; an undefined route id is `UnknownRoute`. Its world tests (a
+  reach stops (a one way end without one stays started); an undefined route id is `UnknownRoute`. Its world tests (a
   seelie route stopping at point 2 and raising its end at point 4, a restart at the end, the stop
   position, undefined routes) were written after the wiring and checked by disabling the timer
   and the move. `Chest::from_script` reads 017's `ChestDropFixes` row over the script's fields
   (tests seen failing on a stub), and the missing chest drop generator applies the rows and names
   `overlay/common/ChestDropFix.json` as the fix location. In-game checks recorded, not run.
+- [11-19-2026] (03:07:41) Review fixes on `feat/world-gadget-platform-routes`: the docs no longer
+  claim a one way end stops a platform (official stops only at `reachStop`; the seelie test is
+  renamed to say it stays started at its end, and the question is open above). Every view entry
+  now runs official `onEnterPlayerView`'s update, so a restored running platform arms its reach
+  timer; `platform_info` sends `route_id` 0 for a `Config` platform whose route is undefined, as
+  official. Both tests seen failing first. A pack without `LevelDesign/Routes` now warns.

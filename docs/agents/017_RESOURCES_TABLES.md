@@ -318,7 +318,8 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
 
   Defaults as official `ConfigRoute`: `OneWay`, `isForward` true. A route id twice in one scene
   fails the load (official logs it as a config error); an unknown `type` fails the file. The
-  folder is optional (formats before 2.1).
+  folder is optional (formats before 2.1); a pack without it loads no routes with a warning, since
+  every `Config` platform is then `UnknownRoute` and none moves.
 - **World area shapes** (`BinOutput/Scene/WorldArea/scene<N>_worldArea.json`, 039): `{
   level1Areas: [{ level1Area: { id1, polygonData: { roadPoints: [{x, z}] } }, level2Areas }] }`,
   or `[]` for a scene without areas. Only the level 1 polygons are read, as official
