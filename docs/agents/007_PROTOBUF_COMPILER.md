@@ -628,7 +628,7 @@ pub fn load_version_schema(
 pub struct CompiledVersion<'a> {         // (agent)
     pub name: &'a str,                    // "v72", the diagnostics' scope
     pub set: &'a DescriptorSet,           // the version crate's DESCRIPTORS
-    pub first_packets: &'a [&'a str],     // the manifest's first_packets
+    pub first_packets: &'a [(u16, u16)],  // FIRST_PACKETS: (base command, compiled cmd id)
 }
 
 pub struct LoadOutcome {
@@ -657,11 +657,14 @@ Agent decisions where the design above said nothing:
   version crate's `Numbering` carries `ENTITY_ID_SHIFT`.
 - The loaded set starts from the compiled version set, not base: a base message the directory
   does not pair keeps its compiled numbers, so its gate stays shut and a directory holding part of
-  a version only changes what it covers. Payload targets are base's, kept when the load pairs
-  them or the compiled set already listed them.
-- A directory with no `.proto` files, or one that leaves a manifest first packet without a cmd
-  id, is refused (`Manifest`), as the build refuses the latter. `CompiledVersion` carries the
-  first packet names; the facade fills it from the manifest.
+  a version only changes what it covers. Shared messages take base's numbers, which every
+  version imports unchanged. Payload targets are base's, kept when the load pairs them or the
+  compiled set already listed them.
+- A directory with no `.proto` files is refused (`Manifest`). A first packet is refused only when
+  it would answer no cmd id once installed: the loaded table gives it none and gives its compiled
+  id to another message. One the directory omits or strips of its id keeps the compiled id, so a
+  partial directory loads. `CompiledVersion` carries each first packet's base command number and
+  compiled cmd id; the facade fills it from the version crate's `FIRST_PACKETS`.
 - Appended messages carry no masks, entity id marks or payloads, and only the version enums they
   use are appended; a field whose type is outside the version and shared files is left out.
   A version-only command's cmd id is kept in `cmd_ids` at its appended index, where `kind` finds
@@ -777,7 +780,7 @@ pub const ORIGIN: u16 = 72;
 pub const ENTITY_ID_SHIFT: u32 = 27;
 pub const ENTITY_INDEX_BITS: u32 = 27;
 pub const CLIENT_ENTITY_MARK: u32;
-pub const FIRST_PACKETS: &[CmdId];
+pub const FIRST_PACKETS: &[(MessageKind, CmdId)];
 pub fn kind(cmd_id: CmdId) -> Option<MessageKind>;
 pub fn cmd_id(kind: MessageKind) -> Option<CmdId>;
 pub fn decode(cmd_id: CmdId, body: &[u8]) -> Result<Packet, ProtoError>;
@@ -806,7 +809,7 @@ impl Version {
     pub const fn origin(self) -> u16;
     pub fn from_name(name: &str) -> Option<Version>;
     pub fn from_client_version(client_version: &str) -> Option<Version>;
-    pub fn first_packet_candidates(cmd_id: CmdId) -> &'static [Version];
+    pub fn first_packet_candidates(cmd_id: CmdId) -> Vec<Version>;
     pub fn kind(self, cmd_id: CmdId) -> Option<MessageKind>;
     pub fn cmd_id(self, kind: MessageKind) -> Option<CmdId>;
     pub fn decode(self, cmd_id: CmdId, body: &[u8]) -> Result<Packet, ProtoError>;
@@ -826,8 +829,9 @@ impl Version {
   encodes `QueryCurrRegionHttpRsp`, `RegionInfo` inside it, with the client's version (025).
 - `from_client_version` takes the dispatch `version` parameter (for example `OSRELWin7.2.0`),
   reads the first `major.minor` after the leading letters, and matches the manifest `client` value.
-- `first_packet_candidates` reads a sorted table from cmd id to versions, built once (a
-  `OnceLock`) from every enabled version crate's `FIRST_PACKETS`.
+- `first_packet_candidates` keeps each enabled version whose live `kind(cmd_id)` is one of its
+  `FIRST_PACKETS` kinds, so a loaded schema that moves a first packet moves its detection too
+  (agent; it was a `OnceLock` table of compiled cmd ids).
 - With no version enabled, `Version` is an empty enum and every method compiles to `match self {}`
   or an empty table, so `open-shen-game` builds against base only.
 
@@ -1072,7 +1076,12 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `installed_schema_keeps_compiled_numbers_for_a_command_it_omits` (feature `runtime-schema`)
 - `installed_schema_moves_a_compiled_command_to_a_new_cmd_id_until_cleared` (feature
   `runtime-schema`)
-- `installed_cmd_table_hides_compiled_ids_it_moved_or_dropped` (feature `runtime-schema`)
+- `installed_cmd_table_hides_compiled_ids_it_moved_or_reassigned` (feature `runtime-schema`)
+- `installed_schema_keeps_the_compiled_cmd_id_of_a_command_it_strips` (feature `runtime-schema`)
+- `installed_partial_directory_leaves_omitted_first_packets_on_their_compiled_cmd_ids` (feature
+  `runtime-schema`)
+- `first_packet_candidates_follow_an_installed_cmd_table_until_cleared` (feature
+  `runtime-schema`)
 - `packet_to_json_names_fields_and_lists_unknown_ones`
 - `fixture_schemas_match_their_lock_files`
 
@@ -1293,4 +1302,8 @@ Numbering is kept so the references above and in the progress notes stay valid.
 - [11-18-2026] (20:21:41) Review fixes on `feat/protobuf-compiler-runtime-schema`: the loader
   takes a `CompiledVersion` (name, compiled set, first packets) and starts from the compiled set,
   refuses an empty directory and a first packet left without a cmd id, and the loaded cmd table
-  hides compiled pairs it moved or dropped. Five new fixture tests, each seen failing first.
+  hides compiled pairs it moved or reassigned. Five new fixture tests, each seen failing first.
+- [11-18-2026] (20:44:34) Second review fixes: a first packet passes while its compiled cmd id
+  stays free, `first_packet_candidates` reads the live cmd tables, shared messages take base's
+  numbers, and the runtime tests pass a zeroed compiled set so every number comes from the load.
+  The partial-directory and candidates tests were seen failing first.

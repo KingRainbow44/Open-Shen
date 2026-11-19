@@ -40,4 +40,4 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 - `payload.rs`: `payload_by` checks and resolution into `PayloadIr` variants.
 - `runtime.rs`: Feature `runtime`: `load_version_schema`, `CompiledVersion`, `LoadOutcome`,
   `LoadReport`, `LoadError`; the base view of a descriptor set, unpaired base messages kept as
-  compiled, version-only messages appended after base's.
+  compiled, shared ones numbered as base, version-only messages appended after base's.

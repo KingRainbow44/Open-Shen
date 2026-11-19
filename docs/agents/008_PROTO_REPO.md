@@ -365,7 +365,7 @@ All generated except `detect`; exact signatures are in 007_PROTOBUF_COMPILER.
 | `client_codes`, `ClientCode` | Recovered client enum codes per manifest version (009; 062, 063) |
 | `Version` | One variant per enabled version; `decode`, `encode`, `kind`, `cmd_id`, `origin` |
 | `Version::from_client_version` | Dispatch `version` parameter (`OSRELWin7.2.0`) to a version |
-| `Version::first_packet_candidates` | Versions whose `first_packets` include a cmd id |
+| `Version::first_packet_candidates` | Versions whose live cmd table reads a cmd id as a first packet |
 | `Version::encode_standalone` | `QueryCurrRegionHttpRsp` under one version's numbering |
 | `Version::encode_drops` | `Raw` entries and entity ids one version's encoders left out (027) |
 | `Version::remap`, `Version::clear_remaps` | Live field-number overrides for one version |
@@ -1077,3 +1077,5 @@ In-game checks:
 - [11-18-2026] (20:21:41) `v72_loaded_at_runtime_matches_the_compiled_numbering` now compares
   every base `(message index, cmd id)` pair with `Version::V72.cmd_id`, not their count (seen
   failing with two cmd ids swapped), and passes 007's new `CompiledVersion` argument.
+- [11-18-2026] (20:44:34) The same test passes a zeroed copy of the compiled v72 set and the
+  version crate's `FIRST_PACKETS`, so every number it compares comes from the runtime load.
