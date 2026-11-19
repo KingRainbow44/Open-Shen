@@ -345,7 +345,8 @@ The load mesh is built once with it, as the official server builds it at config 
   logs once at `warn!`. Its default is Normal (agent), the level a row without `visionLevel` reads
   as, so the unknown level behaves as unset rather than as a guessed range. A monster
   or gadget whose row is missing ends the fill there, so the members after it add no cells, as
-  official.
+  official. Known gap: the game has no monster rows until 017 phase 2 (030's Task), so every
+  group with monsters stops at its first monster today.
 - `load_range(level)` is that level's `range_m` over the width of the group's mesh, in integer
   division (official `getGridLoadRange` applies `ceil` after the division, so it rounds down),
   never below 1.
@@ -681,11 +682,12 @@ takes `Index(n)` as is, and `RandomOf(list)` picks among the listed suites by th
 1. `n` must index `script.suites` (`GroupError::NoSuchSuite`). A current suite with `ban_refresh`
    refuses a `Next` refresh (`refresh` returns the current index, nothing changes).
 2. Handle `GROUP_WILL_REFRESH` (deferred when called from Lua, below); `handling = Muted`.
-3. Clean: every gadget whose config id is in suite `n` stays and is reset to its script state by
-   048's builder hook `revert`; every other member is removed without die events; triggers of the
-   old main and extra suites go; `extra` is emptied; monster tides are cleared (agent: their
-   members were just removed); records clean per `chest` (dead lists and gadget parts cleared,
-   one-off records kept; chest records kept with `Keep`).
+3. Clean: records clean per `chest` first (dead lists and gadget parts cleared, one-off records
+   kept; chest records kept with `Keep`), so a kept chest's revert reads the cleaned
+   `opened_chests`; then every gadget whose config id is in suite `n` stays and is reset to its
+   script state by 048's builder hook `revert`; every other member is removed without die events;
+   triggers of the old main and extra suites go; `extra` is emptied; monster tides are cleared
+   (agent: their members were just removed).
 4. Variables reset to their script values, except `no_refresh` ones.
 5. `handling = Running`; `main = n`; create suite `n`; `last_refresh = now`.
 6. `raise(GROUP_REFRESH)`; `GroupSuiteNotify` to viewers.
@@ -703,8 +705,10 @@ Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suit
 
 Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
 anything; `remove_extra_suite` removes members and triggers that no other active suite holds,
-silently; `kill_extra_suite` does the same but members die (`spawn::kill_member`, die events
-raised, no drops; agent, verify). `go_to_suite` is the official rand-suite variant: when `n` is
+silently; `kill_extra_suite` does the same with `RemoveMode::KillIfAlive` (die events raised, no
+drops), as official `Group::killExtraGroupSuite` kills only a `LIFE_ALIVE` creature, so an HP-less
+gadget stays in its group. Regions and NPCs leave silently in both, as official gives them a bare
+vision die. `go_to_suite` is the official rand-suite variant: when `n` is
 the current suite it drops and re-adds that suite's triggers and recreates its missing members;
 otherwise it is `set_suite(n, Keep)` without `GROUP_WILL_REFRESH`.
 
@@ -735,10 +739,12 @@ pub struct MemberBuilders {
     pub spawn: fn(&mut World, &SpawnSpec) -> Result<Entity, SpawnError>,
     pub revert: fn(&mut World, Entity, &GadgetScript),
     pub remove: fn(&mut World, Entity, RemoveMode),
+    /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
+    pub alive: fn(&World, Entity) -> bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RemoveMode { Silent, Kill }
+pub enum RemoveMode { Silent, Kill, KillIfAlive }
 
 /// Takes the parts, not a `SpawnSpec`, since it allocates the entity the spec names.
 pub fn spawn_member(world: &mut World, scene: Entity, group: Entity, group_id: GroupId,
@@ -753,7 +759,14 @@ builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`). `le
 level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
 builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
 set holds it ever see the member (official `Group` passes its `vision_type` into every entity's
-create param as `group_vision_type`).
+create param as `group_vision_type`). `RemoveMode::KillIfAlive` (`kill_extra_suite`, 053's
+`KillGroupEntity` policy path and monster list, `KillEntityByConfigId`, official's `LIFE_ALIVE`
+checks) is `Kill` for a member the builders' `alive` accepts and does nothing to any other, which
+stays in `GroupMembers`; a region never lives. `Kill` (053's `KillGroupEntity` gadget list) kills
+a member `alive` accepts; any other leaves with the builder's vision and no death, so no die
+event and no dead or one-off record, as official lambda 6 gives a `LIFE_NONE` gadget only
+`VISION_DIE`. Official `Group::delEntity` also adds an init-suite monster or gadget to
+`deleted_entity_record_map_` on any removal; no such record is kept here yet.
 
 ### Deaths and records (`records.rs`)
 
@@ -1367,6 +1380,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   with a retcode through `on_request`, as official.
 - [ ] Ask 039 for a scene despawn hook, so a despawned scene's groups drop at once instead of on
   the next unload pass.
+- [x] Suite `clean` runs `clean_for_refresh` before its member loop, tested by 048's
+  `a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again`.
+- [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
 
 ## Open questions
 
@@ -1396,3 +1412,13 @@ None.
   on the drop (`Group.scene_kind` records the store at load); home groups are runtime only
   unless 052 attached seeds, as official home `saveGroupToBin` saves nothing; the `ensure_vm`
   signature and vm tasks wording match the code.
+- [11-18-2026] (18:21:04) Follow-ups from 048 and 053: suite `clean` cleans the records before
+  its reverts, so a kept chest under `ChestRecords::Clear` closes again instead of staying opened;
+  `RemoveMode::KillIfAlive` kills a member only when the builders' new `alive` hook says it lives
+  (053's `KillGroupEntity` policy path), and leaves anything else, regions included, in its group.
+- [11-18-2026] (18:47:36) Review fixes: `kill_extra_suite` removes with `RemoveMode::KillIfAlive`,
+  as official `Group::killExtraGroupSuite`, so an HP-less gadget survives `KillExtraGroupSuite`;
+  the fill's missing-row rule is unchanged, and the empty monster rows it stops on are 030's Task.
+- [11-18-2026] (19:00:25) Second review fixes: `kill_extra_suite` removes an extra suite's NPCs
+  silently instead of passing them `KillIfAlive`; `RemoveMode::Kill` gives a member `alive`
+  rejects no death, and the missing `deleted_entity_record_map_` is recorded.

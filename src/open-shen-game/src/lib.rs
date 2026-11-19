@@ -13,10 +13,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{Registrar, Registry, RegistryError};
-use open_shen_lua::VmLimits;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
+use open_shen_types::SceneId;
 use open_shen_world_scene::aoi::VisionTable;
 use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
@@ -27,7 +27,7 @@ use tracing::{Instrument, error, info, info_span, warn};
 pub use config::{GameConfig, GameSections, load_config};
 
 use login::LoginService;
-use preset::{NoMainSceneLayout, SceneScriptError, WorldPreset};
+use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
 use save::queue::SaveQueue;
 
@@ -82,14 +82,14 @@ impl GameServer {
         broker: &Broker,
         stop: CancellationToken,
     ) -> Result<(), GameError> {
-        let (data, layouts, vision) = load_pack(config.resources, config.game.lua).await?;
+        let (data, layouts, vision, scripts) = load_pack(config.resources, &config.game).await?;
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
         let saver_stop = CancellationToken::new();
         let _worlds_guard = worlds.clone().drop_guard();
         let _saver_guard = saver_stop.clone().drop_guard();
         let login_save = config.game.login_save;
-        let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision));
+        let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision, scripts));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
@@ -169,6 +169,8 @@ pub fn stock_registry() -> Result<Registry, RegistryError> {
     let mut registrar = Registrar::new();
     registrar.add(open_shen_world_scene::PLUGIN);
     registrar.add(open_shen_world_group::PLUGIN);
+    registrar.add(open_shen_world_gadget::PLUGIN);
+    registrar.add(open_shen_script::PLUGIN);
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.add(login::plugin());
     registrar.add(seam::PLUGIN);
@@ -192,18 +194,27 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
     }
 }
 
+type LoadedPack = (Arc<ResourcePack>, SceneLayouts, VisionTable, GroupScripts);
+
 /// A bad scene meta script refuses the start, as the official server does.
 async fn load_pack(
     resources: ResourcesConfig,
-    limits: VmLimits,
-) -> Result<(Arc<ResourcePack>, SceneLayouts, VisionTable), GameError> {
+    game: &GameSections,
+) -> Result<LoadedPack, GameError> {
+    let limits = game.lua;
+    let groups = preset::group_load_config(&game.groups);
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &Area::ALL)?;
         let vision = preset::vision_table(&data.scene().vision);
-        let layouts = preset::scene_layouts(pack.read_scene_meta_scripts()?, limits)?;
+        let metas = pack.read_scene_meta_scripts()?;
+        let scenes: Vec<SceneId> = metas.iter().map(|meta| meta.scene).collect();
+        let layouts = preset::scene_layouts(metas, limits)?;
         preset::require_main_scene(&layouts)?;
-        Ok((Arc::new(data), layouts, vision))
+        let levels = preset::member_levels(data.gadget().gadgets.iter());
+        let scripts = pack.read_scripts()?;
+        let scripts = preset::group_scripts(scripts, &scenes, &levels, &vision, &groups, limits)?;
+        Ok((Arc::new(data), layouts, vision, scripts))
     })
     .await?
 }

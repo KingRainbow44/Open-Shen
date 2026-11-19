@@ -284,6 +284,25 @@ mod tests {
     }
 
     #[test]
+    fn a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again() {
+        let (mut harness, group, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.tick();
+        set_suite(&mut harness.world, group, 1, ChestRecords::Clear).unwrap();
+        harness.tick();
+        let again = harness.gadget(group, 1).expect("kept by the refresh");
+        assert_eq!(
+            try_open(&harness, OWNER, again),
+            Ok(InteractEffect::OpenChest)
+        );
+    }
+
+    #[test]
     fn a_chest_with_only_an_unresolved_drop_tag_refuses_to_open() {
         let (harness, _, chest) = harness(", drop_tag = \"puzzle\"");
         assert_eq!(

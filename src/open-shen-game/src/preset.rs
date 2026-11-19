@@ -8,14 +8,21 @@ use open_shen_ecs::prelude::World;
 use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_resources::{SceneMetaScript, VisionRows};
+use open_shen_resources::{GadgetRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
+use open_shen_world_gadget::gather::GatherConfig;
+use open_shen_world_gadget::interact::InteractLogLimit;
+use open_shen_world_group::ScriptInputs;
+use open_shen_world_group::load::GroupLoadConfig;
+use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tracing::warn;
 
-use crate::config::{AuditSection, DailySection, GameSections, WorldSection};
+use crate::config::{
+    AuditSection, DailySection, GameSections, GroupsSection, VisionLevelName, WorldSection,
+};
 use crate::seam::audit::AuditCallout;
 
 /// `Default` is what the plugins' own `init_world` would fill in; tests build worlds with it.
@@ -28,12 +35,30 @@ pub struct WorldPreset {
     audit: AuditRules,
     daily: DailyRules,
     callout: AuditCallout,
+    groups: GroupLoadConfig,
+    gather: GatherConfig,
+    interact_log: InteractLogLimit,
+    /// `None` only in tests; a server compiles the pack's scripts before its first world.
+    scripts: Option<GroupScripts>,
+}
+
+/// The shared script cache and every scene's groups, built once at pack load.
+#[derive(Clone)]
+pub struct GroupScripts {
+    pub inputs: ScriptInputs,
+    pub scenes: SceneScripts,
 }
 
 impl WorldPreset {
-    pub fn new(game: &GameSections, layouts: SceneLayouts, vision: VisionTable) -> Self {
+    pub fn new(
+        game: &GameSections,
+        layouts: SceneLayouts,
+        vision: VisionTable,
+        scripts: GroupScripts,
+    ) -> Self {
         Self {
             vision: Some(vision),
+            scripts: Some(scripts),
             ..Self::without_vision(game, layouts)
         }
     }
@@ -47,6 +72,17 @@ impl WorldPreset {
             audit: audit_rules(&game.audit),
             daily: daily_rules(game.daily),
             callout: AuditCallout::from_section(&game.audit),
+            groups: group_load_config(&game.groups),
+            gather: GatherConfig {
+                respawn_after: Duration::from_millis(game.world.gather.respawn_after_ms),
+                check_every: Duration::from_millis(game.world.gather.check_every_ms),
+            },
+            interact_log: InteractLogLimit {
+                interval: Duration::from_millis(game.world.interact_log.interval_ms),
+                limit: game.world.interact_log.limit,
+                min_count: game.world.interact_log.min_count,
+            },
+            scripts: None,
         }
     }
 
@@ -60,7 +96,73 @@ impl WorldPreset {
         world.insert_resource(self.audit.clone());
         world.insert_resource(self.daily);
         world.insert_resource(self.callout.clone());
+        world.insert_resource(self.groups);
+        world.insert_resource(self.gather);
+        world.insert_resource(self.interact_log);
+        if let Some(scripts) = &self.scripts {
+            world.insert_resource(scripts.inputs.clone());
+            world.insert_resource(scripts.scenes.clone());
+        }
     }
+}
+
+pub(crate) fn group_load_config(section: &GroupsSection) -> GroupLoadConfig {
+    GroupLoadConfig {
+        unload_delay: Duration::from_millis(section.unload_delay_ms),
+        max_unloads_per_pass: section.max_unloads_per_pass,
+        pass_every: Duration::from_millis(section.pass_every_ms),
+        half_remote_level: vision_level(section.half_remote_level),
+    }
+}
+
+fn vision_level(name: VisionLevelName) -> VisionLevel {
+    match name {
+        VisionLevelName::Normal => VisionLevel::Normal,
+        VisionLevelName::LittleRemote => VisionLevel::LittleRemote,
+        VisionLevelName::Remote => VisionLevel::Remote,
+        VisionLevelName::Super => VisionLevel::Super,
+        VisionLevelName::Nearby => VisionLevel::Nearby,
+        VisionLevelName::SuperNearby => VisionLevel::SuperNearby,
+    }
+}
+
+/// Every gadget row, empty `visionLevel` as Normal: a missing id ends 046's group fill.
+pub fn member_levels<'a>(gadgets: impl IntoIterator<Item = &'a GadgetRow>) -> MemberLevels {
+    let mut levels = MemberLevels::default();
+    for row in gadgets {
+        let level = if row.vision_level.is_empty() {
+            RowLevel::Level(VisionLevel::Normal)
+        } else {
+            VisionLevel::from_name(&row.vision_level).map_or(RowLevel::HalfRemote, RowLevel::Level)
+        };
+        levels.gadgets.insert(row.id, level);
+    }
+    levels
+}
+
+/// The startup `Vm` knows the gadget constants too, or group tables naming them fail to load.
+pub fn group_scripts(
+    scripts: Vec<(String, Vec<u8>)>,
+    scenes: &[SceneId],
+    levels: &MemberLevels,
+    vision: &VisionTable,
+    config: &GroupLoadConfig,
+    limits: VmLimits,
+) -> Result<GroupScripts, SceneScriptError> {
+    let sandbox = SandboxSpec {
+        constants: [
+            open_shen_world_group::consts::SANDBOX_TABLES,
+            open_shen_world_gadget::SANDBOX_TABLES,
+        ]
+        .concat(),
+    };
+    let cache = ScriptCache::preload(scripts);
+    let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
+    let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
+    Ok(GroupScripts {
+        inputs: ScriptInputs { cache, limits },
+        scenes,
+    })
 }
 
 fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
@@ -213,7 +315,7 @@ fn layout(script: &SceneScript) -> SceneLayout {
 mod tests {
     use open_shen_ecs::prelude::Resource;
     use open_shen_resources::VisionRow;
-    use open_shen_types::{Vec2, Vec3};
+    use open_shen_types::{GadgetId, GroupId, Vec2, Vec3};
 
     use super::*;
 
@@ -259,6 +361,16 @@ mod tests {
         overlay_table(&overlay(seed_rows())).unwrap()
     }
 
+    fn no_scripts() -> GroupScripts {
+        GroupScripts {
+            inputs: ScriptInputs {
+                cache: ScriptCache::preload(Vec::new()),
+                limits: VmLimits::default(),
+            },
+            scenes: SceneScripts::default(),
+        }
+    }
+
     fn resource<R: Resource + Clone>(preset: &WorldPreset) -> R {
         let mut world = World::new();
         preset.insert(&mut world);
@@ -272,7 +384,7 @@ mod tests {
              [audit]\nurl = \"http://audit\"\nnickname_monthly_limit = 2\nauto_pass_hours = 1\n\
              [daily]\nutc_offset_minutes = 480\n",
         );
-        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table());
+        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), no_scripts());
 
         let scene = resource::<WorldSceneConfig>(&preset);
         assert!(scene.area_polygon_check);
@@ -289,6 +401,141 @@ mod tests {
         let daily = resource::<DailyRules>(&preset);
         assert_eq!((daily.reset_hour, daily.utc_offset_minutes), (4, 480));
         assert_eq!(resource::<VisionTable>(&preset), seed_table());
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_group_gather_and_interact_log_sections() {
+        let game = sections(
+            "[groups]\nunload_delay_ms = 5000\nhalf_remote_level = \"VISION_LEVEL_LITTLE_REMOTE\"\n\
+             [world.gather]\nrespawn_after_ms = 1000\n\
+             [world.interact_log]\ninterval_ms = 2000\nlimit = 3\n",
+        );
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        let groups = resource::<GroupLoadConfig>(&preset);
+        assert_eq!(groups.unload_delay, Duration::from_secs(5));
+        assert_eq!(groups.max_unloads_per_pass, 50);
+        assert_eq!(groups.half_remote_level, VisionLevel::LittleRemote);
+        let gather = resource::<GatherConfig>(&preset);
+        assert_eq!(gather.respawn_after, Duration::from_secs(1));
+        assert_eq!(gather.check_every, Duration::from_secs(60));
+        let log = resource::<InteractLogLimit>(&preset);
+        assert_eq!(
+            (log.interval, log.limit, log.min_count),
+            (Duration::from_secs(2), 3, 1)
+        );
+    }
+
+    #[test]
+    fn member_levels_map_each_gadget_row_by_its_level_name() {
+        let row = |id, level: &str| GadgetRow {
+            id: GadgetId(id),
+            vision_level: level.to_owned(),
+            ..GadgetRow::default()
+        };
+        let rows = [
+            row(1, ""),
+            row(2, "VISION_LEVEL_SUPER"),
+            row(3, "VISION_LEVEL_HALF_REMOTE"),
+        ];
+        let levels = member_levels(&rows);
+        assert_eq!(
+            levels.gadgets.get(&GadgetId(1)),
+            Some(&RowLevel::Level(VisionLevel::Normal))
+        );
+        assert_eq!(
+            levels.gadgets.get(&GadgetId(2)),
+            Some(&RowLevel::Level(VisionLevel::Super))
+        );
+        assert_eq!(
+            levels.gadgets.get(&GadgetId(3)),
+            Some(&RowLevel::HalfRemote)
+        );
+        assert!(levels.monsters.is_empty());
+    }
+
+    #[test]
+    fn group_scripts_load_a_group_whose_table_names_a_gadget_state() {
+        let block = "groups = { { id = 7, pos = { x = 0, y = 0, z = 0 } } }";
+        let group = "gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 0, y = 0, z = 0 }, \
+                     level = 1, state = GadgetState.ChestLocked } }\n\
+                     init_config = { suite = 1 }\n\
+                     suites = { { gadgets = { 1 }, rand_weight = 100 } }\n";
+        let scene = SCENE_3.replace("blocks = {}", "blocks = { 1 }").replace(
+            "block_rects = {}",
+            "block_rects = { { min = { x = -10, z = -10 }, max = { x = 10, z = 10 } } }",
+        );
+        let sources = [
+            ("Scene/3/scene3.lua", scene.as_str()),
+            ("Scene/3/scene3_block1.lua", block),
+            ("Scene/3/scene3_group7.lua", group),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        let config = GroupLoadConfig::default();
+        let levels = MemberLevels::default();
+        let scripts = group_scripts(
+            sources,
+            &[SceneId(3)],
+            &levels,
+            &seed_table(),
+            &config,
+            VmLimits::default(),
+        )
+        .unwrap();
+        let groups = &scripts.scenes.0[&SceneId(3)];
+        assert!(
+            groups
+                .load_mesh
+                .groups_at(Vec2::new(0.0, 0.0))
+                .contains(&GroupId(7))
+        );
+        let game = sections("");
+        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), scripts);
+        let mut world = World::new();
+        preset.insert(&mut world);
+        assert!(world.contains_resource::<ScriptInputs>());
+        assert_eq!(world.resource::<SceneScripts>().0.len(), 1);
+    }
+
+    #[test]
+    fn a_normal_row_gadget_far_from_its_group_pos_loads_the_group_around_it() {
+        let block = "groups = { { id = 7, pos = { x = 0, y = 0, z = 0 } } }";
+        let group = "gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 500, y = 0, z = 500 }, \
+                     level = 1 } }\n\
+                     init_config = { suite = 1 }\n\
+                     suites = { { gadgets = { 1 }, rand_weight = 100 } }\n";
+        let scene = SCENE_3.replace("blocks = {}", "blocks = { 1 }").replace(
+            "block_rects = {}",
+            "block_rects = { { min = { x = -10, z = -10 }, max = { x = 600, z = 600 } } }",
+        );
+        let sources = [
+            ("Scene/3/scene3.lua", scene.as_str()),
+            ("Scene/3/scene3_block1.lua", block),
+            ("Scene/3/scene3_group7.lua", group),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        let row = GadgetRow {
+            id: GadgetId(1),
+            ..GadgetRow::default()
+        };
+        let levels = member_levels(&[row]);
+        let scripts = group_scripts(
+            sources,
+            &[SceneId(3)],
+            &levels,
+            &seed_table(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+        .unwrap();
+        let mesh = &scripts.scenes.0[&SceneId(3)].load_mesh;
+        assert!(
+            mesh.groups_at(Vec2::new(500.0, 500.0))
+                .contains(&GroupId(7))
+        );
     }
 
     #[test]
@@ -342,7 +589,12 @@ mod tests {
 
     #[test]
     fn the_audit_is_off_without_a_url() {
-        let preset = WorldPreset::new(&sections(""), SceneLayouts::default(), seed_table());
+        let preset = WorldPreset::new(
+            &sections(""),
+            SceneLayouts::default(),
+            seed_table(),
+            no_scripts(),
+        );
         assert!(!resource::<AuditRules>(&preset).enabled);
         assert!(resource::<AuditCallout>(&preset).url.is_none());
     }

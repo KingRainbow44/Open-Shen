@@ -913,7 +913,9 @@ Free chests go through the same handler with `cost: None`.
    `reward::items(&data.0, id)`, `Items` as is; the roll runs before `transact`, since it only
    advances `WorldRng`, and 048's `split_drops` divides it. Last, player-core
    `item::check_loose(world, player, &items, ActionReason::GADGET_INTERACT)` on the whole batch,
-   055's check for world pickups (chests and gathering).
+   055's check for world pickups (chests and gathering). A refused `check_loose` answers the
+   request before `apply`, so a chest with a full bag stays closed and opens again once there is
+   room (human, 048).
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
    or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`; the seam sets
    `plan.kind = WeeklyBoss` when 057 `is_weekly_boss_chest(rules, Some(plan.dungeon_id),
@@ -1282,3 +1284,7 @@ None.
   so the field HP bar and the co-op party list may draw from `AvatarInfo` alone. Both checks stay
   as client sanity checks; the one that proves `fight_prop_list` reaches the client is a damage
   check, which waits for 042's live `CUR_HP` and replaces this hook's half of the list.
+- [11-18-2026] (18:21:04) From 048 (human answer): a chest reward goes through `check_loose`, then
+  `grant`; a full bag refuses the interaction before `apply` and the chest stays closed. Written
+  into the worked example; `interact.rs` is not built yet. The game now registers world-gadget's
+  and script's plugins, so the M2 gadget in-game checks wait only on this handler.

@@ -32,6 +32,8 @@ mod tests {
         let expected = [
             "world-scene",
             "world-group",
+            "world-gadget",
+            "script",
             "player-core",
             "game-login",
             "game-seam",

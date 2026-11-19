@@ -47,6 +47,7 @@ fn init(world: &mut World, _: &WorldInit) {
         spawn: gadget::build_member,
         revert: state::revert_to_script,
         remove: gadget::remove_member,
+        alive: gadget::is_alive,
     });
     world
         .resource_mut::<VmInstallers>()

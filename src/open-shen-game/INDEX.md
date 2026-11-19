@@ -22,7 +22,7 @@ The game server: world tasks, login and save, offline operations.
   hotfix `version`).
 - `src/console/`: Admin command specs, registry, argument parsing and the region's command
   table, indexed in `src/console/INDEX.md`.
-- `src/lib.rs`: `GameServer` (`run`: pack, vision table and scene layout load, the world preset, saver, tunnel
+- `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the world preset, saver, tunnel
   listener, presence, accept loop, then the shutdown order: logins, worlds, save flush with the
   audit `POST`s in flight up to the same deadline, readers), `GameError` and `stock_registry`,
   the stock plugins with the seam last.
@@ -30,11 +30,20 @@ The game server: world tasks, login and save, offline operations.
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `stock_registry`.
-- `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]` and `[game.daily]` as world
-  resources, `SceneLayouts`, `VisionTable`), `vision_table` from the pack's vision overlay
-  (the seed rows, with one warning, when it is missing or bad), `scene_layouts` from the pack's
-  scene meta scripts (any broken one refuses the start), `require_main_scene` (no scene 3 layout
-  refuses it too).
+- `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather and interact log sections,
+  `[game.groups]`, `[game.audit]` and `[game.daily]` as world resources, `SceneLayouts`,
+  `VisionTable`, `GroupScripts`), `vision_table` from the pack's vision overlay (the seed rows,
+  with a warning, when it is missing), `scene_layouts` from the pack's scene meta scripts (any broken one
+  refuses the start), `require_main_scene` (no scene 3 layout refuses it too), `member_levels`
+  and `group_scripts` (the startup `Vm` with the group and gadget constant tables).
+  - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an
+    anemoculus in a group without monsters; the gadget appears as you approach (the group
+    scripts and world-gadget are preset), and the server log has no `no ScriptInputs were
+    preset` warning. A group with monsters fills only around its `pos` until 017 phase 2 loads
+    the monster rows (030's Task).
+  - [ ] **In-game:** log in, change a gadget near the spawn (open a chest once 032's interact
+    handler exists, or trigger a puzzle), log out, wait for the save, log in again; login
+    completes and the gadget keeps its saved state (group and gadget save parts round trip).
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and
     monsters ahead appear as they come in range (the vision table is preset).
   - [ ] **In-game:** start the server on a pack with `Server/VisionLevel.json` removed; it starts

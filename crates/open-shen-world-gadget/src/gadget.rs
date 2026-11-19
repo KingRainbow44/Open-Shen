@@ -186,14 +186,11 @@ pub(crate) fn script_start(world: &World, script: &GadgetScript) -> (u32, Intera
         .state
         .and_then(|state| u32::try_from(state).ok())
         .unwrap_or(GadgetState::DEFAULT);
-    let interact = match script.is_enable_interact {
-        Some(enabled) => Interactable::from_enabled(enabled),
-        None => {
-            let data = world.resource::<GameData>().0.clone();
-            let gather = gather_row_for(&data, script.gadget_id, script.point_type);
-            Interactable::from_enabled(!gather.is_some_and(|row| row.init_disable_interact))
-        }
-    };
+    let data = world.resource::<GameData>().0.clone();
+    let gather = gather_row_for(&data, script.gadget_id, script.point_type);
+    // Official `GatherComp::initByConfig` runs after the script flag is applied.
+    let gather_disabled = gather.is_some_and(|row| row.init_disable_interact);
+    let interact = Interactable::from_enabled(script.is_enable_interact && !gather_disabled);
     (state, interact)
 }
 
@@ -250,7 +247,7 @@ pub(crate) fn build_member(
     Ok(gadget)
 }
 
-/// `MemberBuilders::remove`: a kill dies as official `changeLifeState(LIFE_DEAD)`, no drops.
+/// `MemberBuilders::remove`: an HP-less kill only leaves with `VISION_DIE`, as official.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     forget_on_refresh(world, entity);
     let from = world.get::<FromGroup>(entity).copied();
@@ -258,11 +255,17 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         despawn_entities(world, &[entity], MISS);
         return;
     }
+    let alive = is_alive(world, entity);
     let source_eid = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
     despawn_entities(world, &[entity], DIE);
-    if let Some(from) = from {
+    if alive && let Some(from) = from {
         report_death(world, entity, from, source_eid);
     }
+}
+
+/// `MemberBuilders::alive`: no gadget has HP before 042, so only 049's monsters live.
+pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
+    world.get::<Gadget>(entity).is_none()
 }
 
 /// Records the death and raises `ANY_GADGET_DIE`; the entity may already be gone.
@@ -335,8 +338,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
-    use open_shen_types::{ConfigId, Vec3};
-    use open_shen_world_group::group::MemberKind;
+    use open_shen_types::Vec3;
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
@@ -396,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn a_script_interact_flag_wins_over_the_gather_row() {
+    fn a_gather_row_disable_wins_over_the_script_interact_flag() {
         let source = group(&format!(
             "{{ config_id = 1, gadget_id = {FLOWER}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 1, point_type = 1003, is_enable_interact = true }}"
@@ -404,7 +406,7 @@ mod tests {
         let (harness, _, gadget) = loaded(&source);
         assert_eq!(
             harness.world.get::<Interactable>(gadget),
-            Some(&Interactable::Enabled)
+            Some(&Interactable::Disabled)
         );
     }
 
@@ -554,10 +556,10 @@ mod tests {
     }
 
     #[test]
-    fn killing_a_member_despawns_it_and_raises_any_gadget_die() {
+    fn a_kill_despawns_a_gadget_without_hp_and_raises_no_die() {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
-               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, isOneoff = true }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \
                event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
                action = \"action_died\", trigger_count = 0 }} }}\n\
@@ -570,8 +572,26 @@ mod tests {
         open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, RemoveMode::Kill);
         harness.settle();
         assert!(harness.world.get_entity(gadget).is_err());
-        assert_eq!(harness.log(), ["7 died 1"]);
+        assert_eq!(harness.gadget(group, 1), None);
+        assert!(harness.log().is_empty());
         let records = harness.world.get::<GroupRecords>(group).unwrap();
-        assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+        assert!(records.dead.is_empty());
+        assert!(records.oneoff_dead.is_empty());
+    }
+
+    #[test]
+    fn kill_if_alive_leaves_a_gadget_without_hp_in_its_group() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
+        ));
+        let (mut harness, _, gadget) = loaded(&source);
+        let group = harness.world.get::<FromGroup>(gadget).unwrap().group;
+        let mode = RemoveMode::KillIfAlive;
+        open_shen_world_group::spawn::remove_member(&mut harness.world, gadget, mode);
+        harness.settle();
+        assert!(harness.world.get_entity(gadget).is_ok());
+        assert_eq!(harness.gadget(group, 1), Some(gadget));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
     }
 }

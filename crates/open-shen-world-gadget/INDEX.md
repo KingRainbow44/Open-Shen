@@ -22,8 +22,7 @@ worktops and the group save part.
   - [ ] **In-game:** open a chest whose group a script then refreshes keeping chest records
     (`ChestRecords::Keep`); the chest comes back opened and cannot be opened again.
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`,
-    then with `ChestRecords::Clear` keeping the chest; it opens again. Fails until 046's suite
-    `clean` clears chest records before its revert: the chest stays opened until the next refresh.
+    then with `ChestRecords::Clear` keeping the chest; it opens again.
   - [ ] **In-game:** try a chest whose script gives only a `drop_tag`; it refuses to open
     (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed. Holds until 017's chest drop mapping
     exists.

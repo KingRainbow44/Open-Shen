@@ -74,6 +74,7 @@ pub struct WorldSection {
     pub world_spawns: bool,
     pub speed_check: SpeedCheckSection,
     pub drop: DropSection,
+    pub gather: GatherSection,
     pub interact_log: InteractLogSection,
 }
 
@@ -95,6 +96,23 @@ impl Default for DropSection {
     fn default() -> Self {
         Self {
             max_split_count: 10,
+        }
+    }
+}
+
+/// One flat respawn period until the gather save types are recovered.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GatherSection {
+    pub respawn_after_ms: u64,
+    pub check_every_ms: u64,
+}
+
+impl Default for GatherSection {
+    fn default() -> Self {
+        Self {
+            respawn_after_ms: 48 * 60 * 60 * 1000,
+            check_every_ms: 60_000,
         }
     }
 }
@@ -731,6 +749,26 @@ mod tests {
             .world
             .interact_log;
         assert_eq!((log.interval_ms, log.limit), (60_000, 3));
+    }
+
+    #[test]
+    fn gather_points_default_to_a_48_hour_respawn_checked_every_minute() {
+        let gather = load("").unwrap().game.world.gather;
+        assert_eq!(gather.respawn_after_ms, 48 * 3_600_000);
+        assert_eq!(gather.check_every_ms, 60_000);
+        let gather = load(
+            "[game.world.gather]
+check_every_ms = 5000
+",
+        )
+        .unwrap()
+        .game
+        .world
+        .gather;
+        assert_eq!(
+            (gather.respawn_after_ms, gather.check_every_ms),
+            (48 * 3_600_000, 5_000)
+        );
     }
 
     #[test]
