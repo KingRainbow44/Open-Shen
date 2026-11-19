@@ -144,27 +144,30 @@ pub async fn start(
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
     let changes = broker.topic(&sdk::SETTING_CHANGED);
     let changes = broker.subscribe(&changes, Delivery::Fanout).await?;
-    let mut background = JoinSet::new();
+    let stopping = shutdown.child_token();
+    let mut tasks = JoinSet::new();
     for region in shared.state.regions.keys() {
-        background.spawn(gate_list::poll(
+        tasks.spawn(gate_list::poll(
             broker.clone(),
             region.clone(),
             shared.clone(),
-            shutdown.clone(),
+            stopping.clone(),
         ));
-        background.spawn(presence::register_with_node(
+        tasks.spawn(presence::register_with_node(
             broker.clone(),
             region.clone(),
             heartbeat_interval,
-            shutdown.clone(),
+            stopping.clone(),
         ));
     }
-    background.spawn(maintenance::follow(
+    tasks.spawn(maintenance::follow(
         broker,
         changes,
         shared.clone(),
-        shutdown,
+        stopping.clone(),
     ));
+    let mut background = JoinSet::new();
+    background.spawn(join_all(tasks, stopping));
     Ok(HttpService {
         listen,
         router: http::router(shared),
@@ -184,6 +187,25 @@ pub async fn run(
             HttpServeError::Background(error) => error,
             other => DispatchError::Http(Box::new(other)),
         })
+}
+
+/// Ends once every task has, so a superseded region's error waits for the others' unregister.
+async fn join_all(
+    mut tasks: JoinSet<Result<(), DispatchError>>,
+    stopping: CancellationToken,
+) -> Result<(), DispatchError> {
+    let mut first = Ok(());
+    while let Some(joined) = tasks.join_next().await {
+        // Nothing aborts these tasks, so a join error is a panic.
+        let ended = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        if let Err(error) = ended {
+            stopping.cancel();
+            if first.is_ok() {
+                first = Err(error);
+            }
+        }
+    }
+    first
 }
 
 /// Power-of-two warnings for one kind of failure, until it recovers.

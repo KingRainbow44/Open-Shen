@@ -508,14 +508,18 @@ async fn dispatch_registers_and_heartbeats_with_the_node_of_each_configured_regi
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_superseded_heartbeat_ends_dispatch_with_superseded() {
+async fn a_superseded_heartbeat_unregisters_every_region_then_ends_dispatch() {
     let bus = InProcessBus::new();
     let mut dev = FakeNode::new(&bus, "dev").await;
-    let (mut background, shutdown) = start_in(&bus, "").await;
+    let mut eu = FakeNode::new(&bus, "eu").await;
+    let eu_region = "[dispatch.regions.eu]\ntitle = \"EU\"\naccept_versions = [\"7.2\"]\n";
+    let (mut background, shutdown) = start_in(&bus, eu_region).await;
     dev.accept_register().await;
+    eu.accept_register().await;
     dev.answer_heartbeat(HeartbeatResult::SUPERSEDED).await;
     let first = timeout(WAIT, background.join_next()).await.unwrap();
     let first = first.unwrap().unwrap();
     assert!(matches!(first, Err(DispatchError::Superseded(region)) if region == "dev"));
     assert!(!shutdown.is_cancelled());
+    timeout(WAIT, eu.unregister.next()).await.unwrap().unwrap();
 }
