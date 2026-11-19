@@ -1,5 +1,6 @@
 #![cfg(feature = "runtime-schema")]
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -67,6 +68,21 @@ fn compiled(version: Version) -> (&'static DescriptorSet, Vec<(u16, u16)>) {
     (set, first.collect())
 }
 
+/// `set` with every number, mask and payload target cleared, so a load must supply them all.
+fn zeroed(set: &DescriptorSet) -> DescriptorSet {
+    let mut set = set.clone();
+    for message in set.messages.to_mut() {
+        for field in message.fields.to_mut() {
+            field.number = 0;
+            field.mask = None;
+            if let Some(payload) = &mut field.payload {
+                payload.messages = Cow::Borrowed(&[]);
+            }
+        }
+    }
+    set
+}
+
 fn message_index(kind: MessageKind) -> u32 {
     let index = DESCRIPTORS
         .messages
@@ -88,12 +104,13 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
     for version in [Version::V98, Version::V99] {
         let name = version.name();
         let (set, first_packets) = compiled(version);
-        let compiled = CompiledVersion {
+        let blank = zeroed(set);
+        let blank = CompiledVersion {
             name,
-            set,
+            set: &blank,
             first_packets: &first_packets,
         };
-        let outcome = load_version_schema(&DESCRIPTORS, SHARED_FILES, &compiled, &proto_dir(name))
+        let outcome = load_version_schema(&DESCRIPTORS, SHARED_FILES, &blank, &proto_dir(name))
             .expect("the fixture version loads");
         assert_eq!(outcome.schema.set, *set, "{name}");
         let mut cmd_ids: Vec<(u32, u16)> = MessageKind::ALL

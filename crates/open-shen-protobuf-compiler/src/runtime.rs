@@ -231,7 +231,7 @@ fn view_field(base: &DescriptorSet, field: &FieldDescriptor) -> ViewField {
     }
 }
 
-/// Paired base messages take the version's numbers, unpaired ones keep the compiled numbers.
+/// Paired messages take the version's numbers, unpaired the compiled ones, shared base's.
 fn loaded_schema(
     base: &DescriptorSet,
     compiled: &DescriptorSet,
@@ -245,13 +245,13 @@ fn loaded_schema(
         view.messages[index].shared || pairing.paired.contains_key(&MessageId(index))
     };
     for (index, message) in set.messages.to_mut().iter_mut().enumerate() {
-        let numbers = pairing
-            .numbering
-            .messages
-            .get(&MessageId(index))
-            .filter(|_| !view.messages[index].shared);
+        let shared = view.messages[index].shared;
+        let numbers = pairing.numbering.messages.get(&MessageId(index));
         for (field_index, field) in message.fields.to_mut().iter_mut().enumerate() {
-            if let Some(numbers) = numbers {
+            if shared {
+                field.number = base.messages[index].fields[field_index].number;
+                field.mask = None;
+            } else if let Some(numbers) = numbers {
                 let wire = numbers.fields[field_index].as_ref();
                 field.number = wire.map_or(0, |wire| wire.number);
                 // Leaked: `Mask` holds a static slice, and a load is a rare operator action.
