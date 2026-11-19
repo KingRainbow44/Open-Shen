@@ -109,8 +109,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddChallengeDuration" Challenge CORE Official M2 Zero;
     "AddChallengeProgress" Challenge CORE Official M2 Zero;
     "AddChessBuildingPoints" Play PLAY Official M8 Zero;
-    "AddEntityGlobalFloatValueByConfigId" Entity CORE Official M3 Zero;
-    "AddEntityGlobalFloatValueByEntityId" Entity CORE Official M3 Zero;
+    "AddEntityGlobalFloatValueByConfigId" Entity ABILITY Official M3 Zero;
+    "AddEntityGlobalFloatValueByEntityId" Entity ABILITY Official M3 Zero;
     "AddExhibitionAccumulableData" Activity STUB Official M8 Zero;
     "AddExhibitionAccumulableDataAfterSuccess" Activity STUB Official M8 Zero;
     "AddExhibitionAccumulableDataById" Activity STUB Official M8 Zero;
@@ -133,7 +133,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddSceneMultiStagePlayUidValue" Play PLAY Official M8 Zero;
     "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
     "AddSceneTag" Scene CORE Official M5 Zero;
-    "AddTeamEntityGlobalFloatValue" Player CORE Official M3 Zero;
+    "AddTeamEntityGlobalFloatValue" Player ABILITY Official M3 Zero;
     "AddTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "AssignPlayerShowTemplateReminder" Scene CORE Official M2 Zero;
     "AssignPlayerUidOpNotify" Player CORE Official M6 Zero;
@@ -285,8 +285,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 MinusOne;
     "GetFleurFairMultistagePlayGalleryIdVec" Play PLAY Official M8 EmptyTable;
     "GetFleurFairMultistagePlayGalleryTempValue" Play PLAY Official M8 MinusOne;
-    "GetGadgetAbilityFloatValue" Entity CORE Official M3 MinusOne;
-    "GetGadgetAbilityUIntValue" Entity CORE Official M3 MinusOne;
+    "GetGadgetAbilityFloatValue" Entity ABILITY Official M3 Zero;
+    "GetGadgetAbilityUIntValue" Entity ABILITY Official M3 Zero;
     "GetGadgetArguments" Gadget GADGET Official M2 EmptyTable;
     "GetGadgetConfigId" Gadget GADGET Official M2 MinusOne;
     "GetGadgetHpPercent" Entity GADGET Official M3 MinusOne;
@@ -334,7 +334,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetLunaRiteSacrificeNum" Activity STUB Official M8 MinusOne;
     "GetMechanicusBuildingPoints" Play PLAY Official M8 MinusOne;
     "GetMechanicusMonsterPoolVec" Play PLAY Official M8 EmptyTable;
-    "GetMonsterAbilityFloatValue" Entity CORE Official M3 MinusOne;
+    "GetMonsterAbilityFloatValue" Entity ABILITY Official M3 Zero;
     "GetMonsterAffixListByConfigId" Monster GADGET Official M2 EmptyTable;
     "GetMonsterConfigId" Monster GADGET Official M2 MinusOne;
     "GetMonsterHp" Entity GADGET Official M3 MinusOne;
@@ -374,8 +374,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetServerTimeByDate" Scene CORE Official M2 MinusOne;
     "GetServerTimeByWeek" Scene CORE Official M2 MinusOne;
     "GetSurroundUidList" Player CORE Official M6 EmptyTable;
-    "GetTeamAbilityFloatValue" Player CORE Official M3 MinusOne;
-    "GetTeamAbilityUIntValue" Player CORE Official M3 MinusOne;
+    "GetTeamAbilityFloatValue" Player ABILITY Official M3 Zero;
+    "GetTeamAbilityUIntValue" Player ABILITY Official M3 Zero;
     "GetTeamEntityIdByUid" Player CORE Official M6 MinusOne;
     "GetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "GetTeamUidByEntityId" Player CORE Recovered M6 MinusOne;
@@ -509,7 +509,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetSceneMultiStagePlayValues" Play PLAY Official M8 Zero;
     "SetScenePlayBattlePlayTeamEntityGadgetId" Play PLAY Official M8 Zero;
     "SetScenePlayBattleUidValue" Play PLAY Official M8 Zero;
-    "SetTeamEntityGlobalFloatValue" Player CORE Official M3 Zero;
+    "SetTeamEntityGlobalFloatValue" Player ABILITY Official M3 Zero;
     "SetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "SetVariableValue" Group CORE Reference M8 Zero;
     "SetWeatherAreaState" Scene CORE Official M5 Zero;
