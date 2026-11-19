@@ -1,5 +1,6 @@
 //! The core's bindings, one file per class.
 
+mod challenge;
 mod client;
 mod entity;
 mod group;
@@ -14,6 +15,7 @@ use crate::error::ScriptError;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     log::install(lua, lib)?;
+    challenge::install(lua, lib)?;
     client::install(lua, lib)?;
     entity::install(lua, lib)?;
     group::install(lua, lib)?;
