@@ -9,7 +9,7 @@ use open_shen_resources::{
     Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType,
     OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
     QuestContentType, QuestExecType, QuestTables, ResourcePack, ResourcesConfig, ScenePointKind,
-    SceneRouteType, Site, SpecialFurnitureType, TypeName, WorldAreaType,
+    SceneRouteType, Site, SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -1344,6 +1344,13 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .collect();
     assert_eq!(opens, [(221, 1), (222, 4), (223, 0)]);
     assert_eq!(depot.leader_talent, 211);
+    let third = avatar.open_configs.get("Ayaka_Constellation_3");
+    let extra = TalentMixin::AddTalentExtraLevel {
+        talent_type: TalentType::AvatarSkill,
+        talent_index: 9,
+        extra_level: 3,
+    };
+    assert_eq!(third, [extra]);
     let opens: usize = avatar
         .skill_depots
         .iter()

@@ -44,6 +44,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ConfigRoute` fields official `PlatformRoute::init` reads) from every block file of
   `BinOutput/LevelDesign/Routes`, by the file's `sceneId` and `localId`; a route id twice in one
   scene fails, and the folder is read into `SceneTables` when present.
+- `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name
+  in two files keeps the first in path order), `TalentMixin` (`AddTalentExtraLevel`, `Other` for
+  the rest) and `TalentType`, read into `AvatarTables.open_configs`.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,

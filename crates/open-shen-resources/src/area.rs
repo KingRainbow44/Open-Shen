@@ -10,6 +10,7 @@ use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
+use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
@@ -181,6 +182,7 @@ pub struct AvatarTables {
     pub talents: Table<AvatarTalentRow>,
     /// Keyed by level.
     pub levels: Table<AvatarLevelRow>,
+    pub open_configs: OpenConfigTable,
 }
 
 #[derive(Debug, Default)]
@@ -428,6 +430,10 @@ impl AvatarTables {
             proud_skills: load.table(PROUD_SKILL_EXCEL, proud_skills),
             talents: load.read_table(AVATAR_TALENT_EXCEL),
             levels: load.read_table(AVATAR_LEVEL_EXCEL),
+            open_configs: OpenConfigTable::load(pack).unwrap_or_else(|mut errors| {
+                load.errors.append(&mut errors);
+                OpenConfigTable::default()
+            }),
         };
         load.finish(tables)
     }
@@ -449,6 +455,7 @@ impl AvatarTables {
             self.proud_skills.len(),
             self.talents.len(),
             self.levels.len(),
+            self.open_configs.len(),
         ]
     }
 }
