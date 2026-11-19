@@ -11,7 +11,7 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
-use open_shen_world_group::records::{DeathKind, on_member_died};
+use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
@@ -87,6 +87,11 @@ pub(crate) const MISS: VisionContext = VisionContext {
 
 pub(crate) const DIE: VisionContext = VisionContext {
     kind: VisionType::DIE,
+    param: 0,
+};
+
+pub(crate) const PICKUP: VisionContext = VisionContext {
+    kind: VisionType::PICKUP,
     param: 0,
 };
 
@@ -281,6 +286,17 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
     despawn_entities(world, &[entity], DIE);
     if alive && let Some(from) = from {
         report_death(world, entity, from, source_eid);
+    }
+}
+
+/// Out of its group and dead until a refresh, as official `Group::delEntity`, with no event.
+pub(crate) fn record_left(world: &mut World, entity: Entity) {
+    let Some(from) = world.get::<FromGroup>(entity).copied() else {
+        return;
+    };
+    on_member_died(world, entity, from, DeathKind::Removed);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+        records.dead.insert((from.kind, from.config_id));
     }
 }
 
