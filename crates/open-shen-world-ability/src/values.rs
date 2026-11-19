@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::server_update_global_value_notify::UpdateType;
 use open_shen_proto::game::{
     AbilityScalarType, AbilityScalarValueEntry, AbilityString, ServerGlobalValueChangeNotify,
-    ability_scalar_value_entry, ability_string,
+    ServerUpdateGlobalValueNotify, ability_scalar_value_entry, ability_string,
 };
 use open_shen_resources::{AbilityKey, key_hash};
 use open_shen_types::AbilityHash;
@@ -84,6 +85,42 @@ pub fn add_server_global_value(
     let held = dynamic_value(world, entity, key_hash(key));
     let value = held.map_or(delta, |held| (held + delta).clamp(0.0, f32::MAX));
     set_server_global_value(world, entity, key, value).then_some(value)
+}
+
+/// What a `ServerUpdateGlobalValueNotify` asks the client to do with its value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GlobalValueUpdate {
+    Add(f32),
+    Set(f32),
+}
+
+/// The client applies it and the server keeps nothing; false for an entity outside a scene.
+pub fn send_global_value_update(
+    world: &mut World,
+    entity: Entity,
+    to: Recipient,
+    key: AbilityKey,
+    update: GlobalValueUpdate,
+) -> bool {
+    let Some((_, entity_id)) = scene_and_id(world, entity) else {
+        return false;
+    };
+
+    let (update_type, delta, value) = match update {
+        GlobalValueUpdate::Add(delta) => (UpdateType::ADD, delta, 0.0),
+        GlobalValueUpdate::Set(value) => (UpdateType::SET, 0.0, value),
+    };
+    let notify = ServerUpdateGlobalValueNotify {
+        key_hash: key.0.0,
+        entity_id,
+        update_type,
+        delta,
+        value,
+        ..ServerUpdateGlobalValueNotify::default()
+    };
+    send(world, to, notify);
+
+    true
 }
 
 /// A client key: its hash, and its text when sent as a string.
@@ -397,6 +434,58 @@ mod tests {
         assert_eq!(sent[0].1.entity_id, harness.entity_id(team));
         let values = harness.world.get::<ServerGlobalValues>(team).unwrap();
         assert_eq!(values.get(key_hash("SGV_Shield")), Some(4.0));
+    }
+
+    #[test]
+    fn a_global_value_update_carries_delta_or_value_to_one_player_and_keeps_nothing() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        let outside = harness.world.spawn_empty().id();
+        harness.clear_sent();
+        let key = key_hash("GV_Mark");
+        let to = Recipient::Player(OWNER);
+
+        let world = &mut harness.world;
+        assert!(send_global_value_update(
+            world,
+            team,
+            to.clone(),
+            key,
+            GlobalValueUpdate::Add(2.0)
+        ));
+        assert!(send_global_value_update(
+            world,
+            team,
+            to.clone(),
+            key,
+            GlobalValueUpdate::Set(5.0)
+        ));
+        assert!(!send_global_value_update(
+            world,
+            outside,
+            to.clone(),
+            key,
+            GlobalValueUpdate::Set(1.0)
+        ));
+
+        let sent = harness.sent::<ServerUpdateGlobalValueNotify>();
+        assert_eq!(sent.len(), 2);
+        assert!(sent.iter().all(|(recipient, _)| *recipient == to));
+        let id = harness.entity_id(team);
+        let fields = |notify: &ServerUpdateGlobalValueNotify| {
+            (
+                notify.entity_id,
+                notify.key_hash,
+                notify.update_type,
+                notify.delta,
+                notify.value,
+            )
+        };
+        assert_eq!(fields(&sent[0].1), (id, key.0.0, UpdateType::ADD, 2.0, 0.0));
+        assert_eq!(fields(&sent[1].1), (id, key.0.0, UpdateType::SET, 0.0, 5.0));
+        assert_eq!(dynamic_value(&harness.world, team, key), None);
     }
 
     #[test]

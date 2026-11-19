@@ -47,8 +47,8 @@ pub use state::{AbilityStateChanged, AbilityStates, StateChange};
 pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_ability_change};
 pub use team::init_server_entity_abilities;
 pub use values::{
-    GlobalValues, OverrideMap, ServerGlobalValues, add_server_global_value, dynamic_value,
-    set_server_global_value,
+    GlobalValueUpdate, GlobalValues, OverrideMap, ServerGlobalValues, add_server_global_value,
+    dynamic_value, send_global_value_update, set_server_global_value,
 };
 
 pub const PLUGIN: Plugin = Plugin {
