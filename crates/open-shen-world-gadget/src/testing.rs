@@ -529,6 +529,7 @@ fn point_arrays() -> ScenePointArrays {
     let array = PointArray {
         point_array_id: POINT_ARRAY,
         platform_point_list: vec![point(1, 150.0), point(2, 160.0), point(3, 170.0)],
+        ..PointArray::default()
     };
     let mut arrays = ScenePointArrays::default();
     arrays
