@@ -1571,3 +1571,10 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   the authkey re-check is unchanged in effect. 024's mapping table and test names still name
   `BannedUnproven` and the -201 login answers, which no login reaches now (024's owner). Ban in-game
   checks reworded, unticked; not run.
+- [11-18-2026] (19:16:54) Review fixes on `feat/sdk-ban-at-connect`: the authkey race test is
+  renamed `an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey`; it now holds a
+  session and a combo, and fails when the authkey refusal revokes every token kind. Plan 027's
+  dependency line and this plan say a deleted account's revoked combo answers `TOKEN_ERROR`; the
+  old revoked-token task is marked superseded. Plan 031's in-world ban check expects the gate's
+  black-uid prompt. Plan 040 lists the empty vision overlay with the bad rows in its open
+  question. The sdk index sort commit is reverted (another agent's entry).
