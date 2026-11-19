@@ -448,7 +448,8 @@ pub enum ChestKind { Common, Boss, Blossom }
   script's `boss_chest.monster_config_id` is nonzero, else `BlossomChestComp` when
   `is_blossom_chest` is set, else `ChestComp`; `Chest.kind` copies that order from 019's
   `GadgetScript`. Until their components are built (boss M3, blossom M8), `Boss` and `Blossom`
-  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent): opened as common chests they
+  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` on both ops, after the state and guest
+  checks so those keep their retcodes (agent): opened as common chests they
   would roll at the script level, with no resin cost, `take_num` or `life_time`, and be recorded.
 - Plan: `Drop { drop, count, owner_items: ItemLimit::Chest }`, `count` 1 for a `chest_drop_id`.
 - Full bag (human): the seam rolls the reward, runs 055's `check_loose` on it, then `grant`s it
@@ -1229,3 +1230,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   for the human: keep official, or ask for a pack fix. Spincrystal and search point in-game checks
   now name a gadget with loot, plus one for a bare Spincrystal. 2 tests added to or extended,
   seen failing first. In-game checks recorded, not run.
+- [11-18-2026] (23:13:11) Review fix: `chest::check` runs the boss and blossom refusal after the
+  state and guest checks, so a locked boss or blossom chest answers `CHEST_IS_LOCKED` and a guest
+  `NOT_IN_SELF_SCENE` again, as before the Start op fix. The boss and blossom test now also pins
+  the `Start` refusal and the locked retcode, seen failing first.
