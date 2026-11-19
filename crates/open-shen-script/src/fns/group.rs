@@ -5,6 +5,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_types::{ConfigId, GroupId};
 use open_shen_world_group::consts::FlowSuitePolicy;
 use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::load::set_group_replaceable;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, SuiteState};
 use open_shen_world_group::timer::AxisRepeat;
@@ -81,6 +82,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "EndAllTimeAxis", end_all_axes)?;
     bind(lua, lib, "SetGroupDead", set_dead)?;
     bind(lua, lib, "IsGroupDead", is_dead)?;
+    bind(lua, lib, "SetGroupReplaceable", set_replaceable)?;
     bind(lua, lib, "RecoverDeadGroup", recover_dead)?;
     bind(
         lua,
@@ -393,6 +395,15 @@ fn end_all_axes(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 fn set_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group_id = own_id_if_zero(cx, group_id);
     Ok(status(set_group_dead(cx.world, cx.frame.scene, group_id)))
+}
+
+/// Official 0 even for a group it cannot find; 0 is the own group.
+fn set_replaceable(cx: &mut ScriptCx, (group_id, value): (u32, bool)) -> Result<i64, ScriptError> {
+    match cx.load_group_or_own(GroupId(group_id)) {
+        Ok(group) => set_group_replaceable(cx.world, group, value),
+        Err(error) => debug!("SetGroupReplaceable: {error}"),
+    }
+    Ok(0)
 }
 
 fn is_dead(cx: &mut ScriptCx, group_id: u32) -> Result<bool, ScriptError> {
@@ -770,6 +781,24 @@ variables = {
             "",
         );
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
+    }
+
+    #[test]
+    fn set_group_replaceable_flags_the_group_and_is_zero_for_any_group() {
+        let (harness, log) = run(
+            &[],
+            "Record(context, ScriptLib.SetGroupReplaceable(context, 8, true))\n\
+             Record(context, ScriptLib.SetGroupReplaceable(context, 0, true))\n\
+             Record(context, ScriptLib.SetGroupReplaceable(context, 0, false))\n\
+             Record(context, ScriptLib.SetGroupReplaceable(context, 99, true))",
+            "",
+        );
+        assert_eq!(log, ["7 0", "7 0", "7 0", "7 0"]);
+        let replaceable = |id| {
+            let records = harness.world.get::<GroupRecords>(harness.group(id));
+            records.unwrap().is_replaceable
+        };
+        assert_eq!((replaceable(8), replaceable(7)), (true, false));
     }
 
     #[test]
