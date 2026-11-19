@@ -11,8 +11,10 @@ pub const RANK_COMBAT: LoginRank = LoginRank(550);
 /// Not the official 300: the team notifies need the avatars before them.
 pub const RANK_SCENE: LoginRank = LoginRank(600);
 pub const RANK_QUEST: LoginRank = LoginRank(700);
+pub const RANK_TALK: LoginRank = LoginRank(800);
 pub const RANK_COOK: LoginRank = LoginRank(1300);
 pub const RANK_DAILY_TASK: LoginRank = LoginRank(1700);
+pub const RANK_GIVING: LoginRank = LoginRank(2000);
 pub const RANK_FORGE: LoginRank = LoginRank(2100);
 pub const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 pub const RANK_ACTIVITY: LoginRank = LoginRank(2300);
@@ -43,15 +45,17 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 30] = [
+    const ALL: [LoginRank; 32] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
         RANK_COMBAT,
         RANK_SCENE,
         RANK_QUEST,
+        RANK_TALK,
         RANK_COOK,
         RANK_DAILY_TASK,
+        RANK_GIVING,
         RANK_FORGE,
         RANK_INVESTIGATION,
         RANK_ACTIVITY,
