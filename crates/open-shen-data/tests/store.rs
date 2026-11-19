@@ -324,6 +324,9 @@ suite!(
         the_same_request_id_on_two_uids_queues_on_both,
         appends_without_a_request_id_are_never_deduplicated,
         a_trim_parks_a_row_with_its_request_id_as_the_replay_request,
+        a_request_id_resent_after_its_op_was_trimmed_is_still_a_duplicate,
+        a_request_id_parked_by_a_trim_can_be_queued_again_for_its_replay,
+        purging_a_player_forgets_its_trimmed_request_ids,
         multi_blobs_load_all_keys_of_one_owner_in_key_order,
         a_multi_blob_save_with_a_lower_version_is_stale,
         a_deleted_multi_blob_loads_as_absent,
@@ -2182,6 +2185,77 @@ async fn a_trim_parks_a_row_with_its_request_id_as_the_replay_request(db: &TestD
     assert_eq!(parked[0].replay_request.get(), u64::MAX - 4);
     assert_eq!(parked[1].reason, "fresh id");
     assert_ne!(parked[1].replay_request.get(), u64::MAX - 4);
+}
+
+async fn a_request_id_resent_after_its_op_was_trimmed_is_still_a_duplicate(db: &TestDb) {
+    let store = db.store().await;
+    append_ops(&store, FIRST_UID, 1).await;
+    let first = store
+        .append_offline_op(FIRST_UID, request(41), 1, b"grant", UnixMillis(1))
+        .await
+        .unwrap();
+    assert_eq!(first, (OfflineOpSeq(2), true));
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(2), &[], UnixMillis(2))
+        .await
+        .unwrap();
+
+    let resent = store
+        .append_offline_op(FIRST_UID, request(41), 1, b"grant", UnixMillis(3))
+        .await
+        .unwrap();
+    assert_eq!(resent, (OfflineOpSeq(2), false));
+    let queued = store
+        .offline_ops_after(FIRST_UID, OfflineOpSeq(0), 10)
+        .await
+        .unwrap();
+    assert!(queued.is_empty());
+}
+
+async fn a_request_id_parked_by_a_trim_can_be_queued_again_for_its_replay(db: &TestDb) {
+    let store = db.store().await;
+    store
+        .append_offline_op(FIRST_UID, request(42), 1, b"grant", UnixMillis(1))
+        .await
+        .unwrap();
+    let dead = [(OfflineOpSeq(1), "rejected")];
+    store
+        .trim_offline_ops(FIRST_UID, OfflineOpSeq(1), &dead, UnixMillis(2))
+        .await
+        .unwrap();
+
+    let replayed = store
+        .append_offline_op(FIRST_UID, request(42), 1, b"grant", UnixMillis(3))
+        .await
+        .unwrap();
+    assert_eq!(replayed, (OfflineOpSeq(2), true));
+}
+
+async fn purging_a_player_forgets_its_trimmed_request_ids(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .append_offline_op(uid, request(43), 1, b"grant", UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .trim_offline_ops(uid, OfflineOpSeq(1), &[], UnixMillis(2))
+        .await
+        .unwrap();
+    store
+        .mark_player_deleted(uid, UnixMillis(10), UnixMillis(100))
+        .await
+        .unwrap();
+    store.purge_due_players(UnixMillis(200)).await.unwrap();
+
+    let after = store
+        .append_offline_op(uid, request(43), 1, b"grant", UnixMillis(300))
+        .await
+        .unwrap();
+    assert_eq!(after, (OfflineOpSeq(2), true));
 }
 
 async fn deleting_blocks_removes_only_the_listed_ids_and_counts_them(db: &TestDb) {

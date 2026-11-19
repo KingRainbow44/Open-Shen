@@ -2,6 +2,8 @@
 
 mod blobs;
 mod config;
+mod mail;
+mod offline;
 mod partition;
 pub mod proto;
 mod push;
@@ -19,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
-pub use crate::config::{MultiConfig, load_config};
+pub use crate::config::{MailConfig, MultiConfig, load_config};
 pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
@@ -81,7 +83,7 @@ pub async fn run(
     served
 }
 
-/// Registers with node only once every `alive` subject is served; drops them after unregistering.
+/// Registers with node only once every subject is served; drops them after unregistering.
 async fn serve(
     broker: &Broker,
     config: &MultiConfig,
@@ -94,6 +96,12 @@ async fn serve(
     for &(service, partition) in assignments {
         service::serve_alive(broker, service, partition, &mut tasks).await?;
     }
+    let mail: Vec<Partition> = assignments
+        .iter()
+        .filter(|&&(service, _)| service == MultiService::Mail)
+        .map(|&(_, partition)| partition)
+        .collect();
+    mail::start(broker, config, &mail, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(

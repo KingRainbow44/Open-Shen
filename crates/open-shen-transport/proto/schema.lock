@@ -112,6 +112,15 @@ message ClaimHomeRsp
   field 2 outcome HomeClaimOutcome implicit
   field 3 game_id uint32 implicit
   field 4 home_epoch fixed64 implicit
+message ClaimMailsReq
+  field 1 uid uint32 implicit
+  field 2 created_ms uint64 implicit
+  field 3 mail_ids uint32 repeated
+message ClaimMailsRsp
+  field 1 retcode int32 implicit
+  field 2 claimed open_shen.common.MailBin repeated
+  field 3 seq uint64 implicit
+  field 4 op OfflineOp implicit
 message CommandInfo
   field 1 name string implicit
   field 2 aliases string repeated
@@ -219,6 +228,12 @@ message GetGlobalActivityRsp
   field 1 retcode int32 implicit
   field 2 revision uint64 implicit
   field 3 entries open_shen.common.CalendarEntryBin repeated
+message GetMailsReq
+  field 1 uid uint32 implicit
+  field 2 created_ms uint64 implicit
+message GetMailsRsp
+  field 1 retcode int32 implicit
+  field 2 mails open_shen.common.MailBin repeated
 message GetPlayerUidReq
   field 1 account_id uint32 implicit
 message GetPlayerUidRsp
@@ -227,6 +242,10 @@ message GetPlayerUidRsp
   field 3 created bool implicit
   field 4 banned_until_ms uint64 implicit
   field 5 ban_reason string implicit
+message GlobalMailChangedNotify
+  field 1 id uint32 implicit
+message GlobalMailNotify
+  field 1 id uint32 implicit
 message GodmodeOp
   field 1 on bool implicit
 message GrantItems
@@ -393,6 +412,9 @@ message MultiBlob
   field 3 key uint32 implicit
   field 4 data_version uint32 implicit
   field 5 blob bytes implicit
+message NewMailNotify
+  field 1 uid uint32 implicit
+  field 2 mails open_shen.common.MailBin repeated
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp
@@ -679,6 +701,15 @@ message UidStandingRsp
   field 3 deleted_at_ms uint64 implicit
   field 4 purge_after_ms uint64 implicit
 message UnregisterServerNotify
+message UpdateMailsReq
+  field 1 uid uint32 implicit
+  field 2 created_ms uint64 implicit
+  field 3 op MailUpdateOp implicit
+  field 4 mail_ids uint32 repeated
+message UpdateMailsRsp
+  field 1 retcode int32 implicit
+  field 2 mail_ids uint32 repeated
+  field 3 mails open_shen.common.MailBin repeated
 message VerifyAuthkeyReq
   field 1 authkey string implicit
 message VerifyAuthkeyRsp
@@ -748,6 +779,12 @@ enum LoginOutcome
   value 4 LOGIN_OUTCOME_TARGET_OFFLINE
   value 5 LOGIN_OUTCOME_STILL_ONLINE_ELSEWHERE
   value 6 LOGIN_OUTCOME_HELD
+enum MailUpdateOp
+  value 0 MAIL_UPDATE_OP_NONE
+  value 1 MAIL_UPDATE_OP_MARK_READ
+  value 2 MAIL_UPDATE_OP_STAR
+  value 3 MAIL_UPDATE_OP_UNSTAR
+  value 4 MAIL_UPDATE_OP_DELETE
 enum PlayerPresence
   value 0 PLAYER_PRESENCE_NONE
   value 1 PLAYER_PRESENCE_ONLINE

@@ -168,6 +168,7 @@ row here in the same change; a number is never reused, and an applied file is ne
 | 0007 | `0007_sdk_settings_audit.sql` | 023 | `setting`, `admin_audit` with index `admin_audit_at` |
 | 0008 | `0008_offline_op_trimmed.sql` | 014 | `offline_op_trimmed` |
 | 0009 | `0009_account_name.sql` | 023 (DDL here) | `account_name` with index `account_name_account`, the triggers that fill it |
+| 0010 | `0010_offline_op_trimmed_request.sql` | 029 (DDL here) | `offline_op_trimmed_request` |
 
 ### Schema
 
@@ -311,6 +312,17 @@ cannot promise. SQLite gets three triggers; Postgres one PL/pgSQL function, `acc
 on all three events. The migration fills the table from the existing accounts first, so a
 database already holding two accounts that share a name fails the migration, and `connect`
 returns that error. MySQL can keep the same triggers, since they write another table.
+
+`0010_offline_op_trimmed_request.sql` (029's request id deduplication, kept past a trim):
+
+```sql
+CREATE TABLE offline_op_trimmed_request (
+    uid        INTEGER NOT NULL,
+    request_id INTEGER NOT NULL,                -- the trimmed op's nonzero request id, u64 bits
+    seq        INTEGER NOT NULL,                -- the seq it was queued at
+    PRIMARY KEY (uid, request_id)
+);
+```
 
 Promoted columns on `player` are `nickname` and `level` only (admin search and listing). The
 official row also promotes `exp`, `vip_point`, `json_data`, `extra_bin_data` and
@@ -558,7 +570,8 @@ Bans and soft delete (human: "Account ban (sdk)", "Region ban (uid)", "Account/p
   refused, the uid is never reissued, and neither `reactivate_player` nor `mark_player_deleted`
   changes it. The purge clears the queue as a trim to the end does: it raises the
   `offline_op_trimmed` mark to the highest live seq, then deletes the live ops up to the mark, so
-  an op appended to the uid later never reuses a seq.
+  an op appended to the uid later never reuses a seq. It also deletes the uid's
+  `offline_op_trimmed_request` rows.
 - `account_by_*` return the columns in `AccountRow` and `uid_for_account` in `UidRow`; refusing a
   login is the caller's (023 for accounts, 029 answers `R.dbgate.player.uid` with `BLACK_UID`).
 
@@ -641,11 +654,16 @@ the limit, and their primary key is the op's original `(uid, seq)`.
 rerun, so rule 1 holds: one insert per `dead` seq copying its live row into `offline_op_dead` (the
 given reason, `parked_at = now`, `replay_request` the row's 029 `request_id` or a random nonzero
 one), guarded by `(uid, seq)` like `park_offline_op`; then one upsert raising the uid's
-`offline_op_trimmed.seq` to `upto` itself (human), guarded so it never lowers; then one `DELETE` of
+`offline_op_trimmed.seq` to `upto` itself (human), guarded so it never lowers; then one insert
+copying `(uid, request_id, seq)` of every live row up to `upto` with a nonzero 029 request id into
+`offline_op_trimmed_request`, guarded by its key, and one delete per `dead` seq removing that copy
+again, since a parked row's request id is its replay request (agent); then one `DELETE` of
 the live rows up to `upto` and never past the mark, so an append that reads the raised mark lands
 above `upto` and keeps its row and its seq. A crash
-between them leaves the parked copies, the mark and the live rows, and the retried trim skips the
-seqs already parked. Before
+between them leaves the parked copies, the mark, the kept request ids and the live rows, and the
+retried trim skips the seqs already parked. `append_offline_op` looks a request id up in the live
+rows, then in `offline_op_trimmed_request`, so a resend after the op was applied and trimmed
+still answers its original seq; the kept rows go only with the player purge (agent). Before
 any of them, one read takes the uid's last issued seq, the larger of its live `MAX(seq)` and its
 trim mark, the same pair the append reads (rule 3); an `upto` above it is
 `DataError::TrimPastIssued` and the trim writes nothing (human). Issued seqs only grow, so the

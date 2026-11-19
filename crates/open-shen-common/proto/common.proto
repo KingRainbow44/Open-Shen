@@ -58,6 +58,33 @@ message MailBody {
   MailImportance importance = 5;
 }
 
+enum MailAttachmentState {
+  MAIL_ATTACHMENT_STATE_NONE = 0;
+  MAIL_ATTACHMENT_STATE_UNCLAIMED = 1;
+  MAIL_ATTACHMENT_STATE_CLAIMING = 2; // claim_request names the offline op being appended
+  MAIL_ATTACHMENT_STATE_CLAIMED = 3;
+}
+
+enum MailSource {
+  MAIL_SOURCE_GAME = 0;
+  MAIL_SOURCE_ADMIN = 1;
+  MAIL_SOURCE_GLOBAL = 2;
+}
+
+// One mail as multi stores it in a mailbox and hands it to the game.
+message MailBin {
+  uint32 id = 1;
+  MailBody body = 2;                 // expire_days already spent; the star is importance
+  uint64 sent_at_ms = 3;
+  uint64 expire_at_ms = 4;
+  bool read = 5;
+  MailAttachmentState attachment = 6;
+  fixed64 claim_request = 7;
+  uint32 collect_state = 8;          // the client's MailCollectState
+  MailSource source = 9;
+  uint32 global_id = 10;             // source GLOBAL
+}
+
 message EntryConditionBin { uint32 kind = 1; repeated uint32 params = 2; }
 
 // Sent by admin and the game, stored in multi's `CalendarBin`.

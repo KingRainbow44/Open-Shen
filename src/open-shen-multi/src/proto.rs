@@ -5,8 +5,8 @@ mod tests {
     use std::path::Path;
 
     use open_shen_common::proto::{
-        CalendarEntryBin, EntryConditionBin, ItemCount, MailAttachment, MailBody, MailImportance,
-        MailTemplate, mail_body,
+        CalendarEntryBin, EntryConditionBin, ItemCount, MailAttachment, MailBin, MailBody,
+        MailImportance, MailTemplate, mail_body,
     };
     use open_shen_protobuf::Message;
 
@@ -19,11 +19,34 @@ mod tests {
     }
 
     #[test]
+    fn mailbox_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x08, 0x04, 0x10, 0x09, 0x1a, 0x02, 0x0c, 0x0f, 0x20, 0x03, 0x2a, 0x02, 0x08, 0x04,
+        ];
+        let mail = MailBin {
+            id: 4,
+            ..MailBin::default()
+        };
+        let expected = MailboxBin {
+            last_id: 4,
+            global_cursor: 9,
+            globals_above_cursor: vec![12, 15],
+            applied_op_seq: 3,
+            mails: vec![mail],
+            ..MailboxBin::default()
+        };
+
+        let bin = MailboxBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
     fn global_mail_bin_encoding_matches_the_golden_bytes() {
         let bytes = [
             0x08, 0x07, 0x12, 0x15, 0x0a, 0x06, 0x08, 0xe9, 0x07, 0x12, 0x01, 0x61, 0x1a, 0x09,
             0x0a, 0x05, 0x08, 0xc9, 0x01, 0x10, 0x05, 0x10, 0x01, 0x28, 0x02, 0x18, 0xe8, 0x07,
-            0x20, 0xd0, 0x0f, 0x28, 0xf4, 0x03,
+            0x20, 0xd0, 0x0f, 0x28, 0xf4, 0x03, 0x30, 0x01,
         ];
         let template = MailTemplate {
             config_id: 1001,
@@ -52,6 +75,7 @@ mod tests {
             begin_at_ms: 1000,
             end_at_ms: 2000,
             created_before_ms: 500,
+            revoked: true,
             ..GlobalMailBin::default()
         };
 

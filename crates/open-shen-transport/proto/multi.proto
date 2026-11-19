@@ -10,6 +10,43 @@ import "open_shen/common.proto";
 message ServiceAliveReq {}
 message ServiceAliveRsp { int32 retcode = 1; }
 
+// `created_ms` is the player's creation time, which global mail filters on.
+message GetMailsReq { uint32 uid = 1; uint64 created_ms = 2; }
+message GetMailsRsp { int32 retcode = 1; repeated open_shen.common.MailBin mails = 2; }
+
+enum MailUpdateOp {
+  MAIL_UPDATE_OP_NONE = 0;
+  MAIL_UPDATE_OP_MARK_READ = 1;
+  MAIL_UPDATE_OP_STAR = 2;
+  MAIL_UPDATE_OP_UNSTAR = 3;
+  MAIL_UPDATE_OP_DELETE = 4;       // skips mails with unclaimed items and starred mails
+}
+message UpdateMailsReq {
+  uint32 uid = 1;
+  uint64 created_ms = 2;
+  MailUpdateOp op = 3;
+  repeated uint32 mail_ids = 4;
+}
+message UpdateMailsRsp {
+  int32 retcode = 1;
+  repeated uint32 mail_ids = 2;    // changed, or deleted
+  repeated open_shen.common.MailBin mails = 3; // the changed mails as stored; none on delete
+}
+
+message ClaimMailsReq { uint32 uid = 1; uint64 created_ms = 2; repeated uint32 mail_ids = 3; }
+message ClaimMailsRsp {
+  int32 retcode = 1;
+  repeated open_shen.common.MailBin claimed = 2;
+  uint64 seq = 3;                  // the highest seq this claim settled; 0 when none
+  OfflineOp op = 4;                // the op at seq; the game fetches lower ones from dbgate
+}
+
+// Multi to the game the player is online on.
+message NewMailNotify { uint32 uid = 1; repeated open_shen.common.MailBin mails = 2; }
+// Multi to every game, and to every mail partition as GlobalMailChangedNotify.
+message GlobalMailNotify { uint32 id = 1; }
+message GlobalMailChangedNotify { uint32 id = 1; }
+
 message SendMailReq {
   uint32 to_uid = 1;
   open_shen.common.MailBody mail = 2;

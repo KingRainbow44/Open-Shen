@@ -106,11 +106,12 @@ const PLAYER_UID_CREATED_AT: &str = "SELECT created_at FROM player_uid WHERE uid
 const PLAYERS_DUE: &str =
     "SELECT uid FROM player_uid WHERE purge_after <= $1 ORDER BY purge_after, uid";
 // Live ops go through MARK_PURGED and TRIM_OFFLINE_OPS, so their seqs are never reissued.
-const DELETE_PLAYER_DATA: [&str; 5] = [
+const DELETE_PLAYER_DATA: [&str; 6] = [
     "DELETE FROM player WHERE uid = $1",
     "DELETE FROM block WHERE uid = $1",
     "DELETE FROM home WHERE uid = $1",
     "DELETE FROM offline_op_dead WHERE uid = $1",
+    "DELETE FROM offline_op_trimmed_request WHERE uid = $1",
     "DELETE FROM gacha_record WHERE uid = $1",
 ];
 const FINISH_PLAYER_PURGE: &str = "UPDATE player_uid SET purge_after = NULL \
@@ -185,6 +186,8 @@ const LAST_ISSUED_OFFLINE_OP: &str = "SELECT CASE WHEN live > trimmed THEN live 
     COALESCE((SELECT seq FROM offline_op_trimmed WHERE uid = $1), 0) AS trimmed \
     FROM offline_op WHERE uid = $1) AS queue";
 const OFFLINE_OP_BY_REQUEST: &str = "SELECT seq FROM offline_op WHERE uid = $1 AND request_id = $2";
+const TRIMMED_OFFLINE_OP_BY_REQUEST: &str =
+    "SELECT seq FROM offline_op_trimmed_request WHERE uid = $1 AND request_id = $2";
 const OFFLINE_OPS_AFTER: &str = "SELECT seq, kind, payload, created_at FROM offline_op \
     WHERE uid = $1 AND seq > $2 ORDER BY seq LIMIT $3";
 // SQLite needs the WHERE here: without it, `ON CONFLICT` parses as a join constraint.
@@ -201,6 +204,13 @@ const MARK_PURGED: &str = "INSERT INTO offline_op_trimmed (uid, seq) \
     SELECT $1, top FROM (SELECT MAX(seq) AS top FROM offline_op WHERE uid = $1 AND seq <= $2) \
     AS trimmed WHERE top IS NOT NULL ON CONFLICT (uid) DO UPDATE SET seq = excluded.seq \
     WHERE offline_op_trimmed.seq < excluded.seq";
+// Copied before the delete, so a request id resent after its op was applied stays a duplicate.
+const KEEP_TRIMMED_REQUESTS: &str = "INSERT INTO offline_op_trimmed_request \
+    (uid, request_id, seq) SELECT uid, request_id, seq FROM offline_op \
+    WHERE uid = $1 AND seq <= $2 AND request_id <> 0 ON CONFLICT DO NOTHING";
+// A parked row's request id is its replay request, which must queue again.
+const FORGET_PARKED_REQUEST: &str =
+    "DELETE FROM offline_op_trimmed_request WHERE uid = $1 AND seq = $2";
 // Capped at the mark, so an op appended since MARK_PURGED keeps its seq and its row.
 const TRIM_OFFLINE_OPS: &str = "DELETE FROM offline_op WHERE uid = $1 AND seq <= $2 \
     AND seq <= (SELECT seq FROM offline_op_trimmed WHERE uid = $1) RETURNING seq";
@@ -1042,14 +1052,23 @@ where
         if request_bits == 0 {
             return Ok(None);
         }
-        let row = sqlx::query(OFFLINE_OP_BY_REQUEST)
-            .bind(i64::from(uid.0))
-            .bind(request_bits)
-            .fetch_optional(&self.pool)
-            .await?;
-        row.map(|row| Columns::new(&row, "offline_op", uid).u64("seq"))
-            .transpose()
-            .map(|seq| seq.map(OfflineOpSeq))
+        // Live first: a trim copies the row out before deleting it, so one of the two holds it.
+        for (statement, table) in [
+            (OFFLINE_OP_BY_REQUEST, "offline_op"),
+            (TRIMMED_OFFLINE_OP_BY_REQUEST, "offline_op_trimmed_request"),
+        ] {
+            let row = sqlx::query(statement)
+                .bind(i64::from(uid.0))
+                .bind(request_bits)
+                .fetch_optional(&self.pool)
+                .await?;
+            if let Some(row) = row {
+                return Columns::new(&row, table, uid)
+                    .u64("seq")
+                    .map(|seq| Some(OfflineOpSeq(seq)));
+            }
+        }
+        Ok(None)
     }
 
     pub async fn offline_ops_after(
@@ -1092,11 +1111,20 @@ where
                 .await?;
             parked += u64::from(row.is_some());
         }
-        sqlx::query(MARK_TRIMMED)
-            .bind(i64::from(uid.0))
-            .bind(sql_u64(upto.0))
-            .execute(&self.pool)
-            .await?;
+        for statement in [MARK_TRIMMED, KEEP_TRIMMED_REQUESTS] {
+            sqlx::query(statement)
+                .bind(i64::from(uid.0))
+                .bind(sql_u64(upto.0))
+                .execute(&self.pool)
+                .await?;
+        }
+        for &(seq, _) in dead {
+            sqlx::query(FORGET_PARKED_REQUEST)
+                .bind(i64::from(uid.0))
+                .bind(sql_u64(seq.0))
+                .execute(&self.pool)
+                .await?;
+        }
         let removed = sqlx::query(TRIM_OFFLINE_OPS)
             .bind(i64::from(uid.0))
             .bind(sql_u64(upto.0))

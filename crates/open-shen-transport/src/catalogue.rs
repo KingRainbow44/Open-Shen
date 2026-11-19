@@ -69,8 +69,9 @@ pub mod dbgate {
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        AdminCommandReq, AdminCommandRsp, DropHomeNotify, KickPlayerNotify, OfflineOpNotify,
-        RunCommandReq, RunCommandRsp, ServerAnnounce, TunnelOpenReq, TunnelOpenRsp,
+        AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify, KickPlayerNotify,
+        NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
+        TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
@@ -84,8 +85,13 @@ pub mod game {
     /// `R.game.{id}.home.drop`, from node when a re-announce gave the home to another game.
     pub const HOME_DROP: InstanceTopic<DropHomeNotify> =
         InstanceTopic::new(ServiceKind::Game, "home.drop");
+    /// `R.game.mail.global`, fan-out: every game refetches its players' mailboxes.
+    pub const MAIL_GLOBAL: Topic<GlobalMailNotify> = Topic::new(ServiceKind::Game, "mail.global");
     pub const PLAYER_KICK: InstanceTopic<KickPlayerNotify> =
         InstanceTopic::new(ServiceKind::Game, "player.kick");
+    /// `R.game.{id}.push.mail`, from multi once a mailbox online there gained mails.
+    pub const PUSH_MAIL: InstanceTopic<NewMailNotify> =
+        InstanceTopic::new(ServiceKind::Game, "push.mail");
     /// `R.game.{id}.push.offline_op`, from multi once it queued an op for a player online there.
     pub const PUSH_OFFLINE_OP: InstanceTopic<OfflineOpNotify> =
         InstanceTopic::new(ServiceKind::Game, "push.offline_op");
@@ -111,6 +117,37 @@ pub mod gate {
         InstanceRpc::new(ServiceKind::Gate, "proto.clear_remaps");
     pub const PROTO_LOAD_SCHEMA: InstanceRpc<ProtoLoadSchemaReq, ProtoLoadSchemaRsp> =
         InstanceRpc::new(ServiceKind::Gate, "proto.load_schema");
+}
+
+pub mod multi {
+    use crate::identity::ServiceKind;
+    use crate::proto::{
+        ClaimMailsReq, ClaimMailsRsp, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
+        RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp,
+        SendMailReq, SendMailRsp, UpdateMailsReq, UpdateMailsRsp,
+    };
+    use crate::typed::{PartitionRpc, Topic};
+
+    const MULTI: ServiceKind = ServiceKind::Multi;
+
+    /// Player-keyed: the partition is `PartitionMap::of_uid` of the mailbox owner.
+    pub const MAIL_LIST: PartitionRpc<GetMailsReq, GetMailsRsp> =
+        PartitionRpc::new(MULTI, "mail.list");
+    pub const MAIL_SEND: PartitionRpc<SendMailReq, SendMailRsp> =
+        PartitionRpc::new(MULTI, "mail.send");
+    pub const MAIL_UPDATE: PartitionRpc<UpdateMailsReq, UpdateMailsRsp> =
+        PartitionRpc::new(MULTI, "mail.update");
+    pub const MAIL_CLAIM: PartitionRpc<ClaimMailsReq, ClaimMailsRsp> =
+        PartitionRpc::new(MULTI, "mail.claim");
+    /// Partition 0 only.
+    pub const MAIL_GLOBAL_SEND: PartitionRpc<SendGlobalMailReq, SendGlobalMailRsp> =
+        PartitionRpc::new(MULTI, "mail.global.send");
+    /// Partition 0 only.
+    pub const MAIL_GLOBAL_REVOKE: PartitionRpc<RevokeGlobalMailReq, RevokeGlobalMailRsp> =
+        PartitionRpc::new(MULTI, "mail.global.revoke");
+    /// Fan-out to every mail partition, which reloads the global mail list.
+    pub const MAIL_GLOBAL_CHANGED: Topic<GlobalMailChangedNotify> =
+        Topic::new(MULTI, "mail.global.changed");
 }
 
 pub mod node {
@@ -234,11 +271,14 @@ mod tests {
         subjects.push(game::ADMIN_COMMAND.to(&dev, id).unwrap().subject);
         subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
+        subjects.push(game::MAIL_GLOBAL.to(&dev).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
+        subjects.push(game::PUSH_MAIL.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_OFFLINE_OP.to(&dev, id).unwrap().subject);
         subjects.push(game::SERVER_ANNOUNCE.to(&dev).unwrap().subject);
         subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
         subjects.extend(gate_subjects(&dev, id));
+        subjects.extend(multi_subjects(&dev));
         subjects.extend(node_subjects(&dev));
         subjects.extend(sdk_subjects());
         subjects
@@ -249,6 +289,19 @@ mod tests {
             gate::PROTO_REMAP.to(dev, id).unwrap().subject,
             gate::PROTO_CLEAR_REMAPS.to(dev, id).unwrap().subject,
             gate::PROTO_LOAD_SCHEMA.to(dev, id).unwrap().subject,
+        ]
+    }
+
+    fn multi_subjects(dev: &Scope) -> Vec<Subject> {
+        use multi::*;
+        vec![
+            MAIL_LIST.to(dev, 1).unwrap().subject,
+            MAIL_SEND.to(dev, 1).unwrap().subject,
+            MAIL_UPDATE.to(dev, 1).unwrap().subject,
+            MAIL_CLAIM.to(dev, 1).unwrap().subject,
+            MAIL_GLOBAL_SEND.to(dev, 0).unwrap().subject,
+            MAIL_GLOBAL_REVOKE.to(dev, 0).unwrap().subject,
+            MAIL_GLOBAL_CHANGED.to(dev).unwrap().subject,
         ]
     }
 
@@ -385,6 +438,25 @@ mod tests {
             "dev.game.server.announce",
         ];
         assert_eq!(subjects.map(|subject| subject.as_str().to_owned()), table);
+    }
+
+    #[test]
+    fn mail_subjects_carry_their_partition_token() {
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let subjects: Vec<String> = multi_subjects(&dev)
+            .iter()
+            .map(|subject| subject.as_str().to_owned())
+            .collect();
+        let table = [
+            "dev.multi.p1.mail.list",
+            "dev.multi.p1.mail.send",
+            "dev.multi.p1.mail.update",
+            "dev.multi.p1.mail.claim",
+            "dev.multi.p0.mail.global.send",
+            "dev.multi.p0.mail.global.revoke",
+            "dev.multi.mail.global.changed",
+        ];
+        assert_eq!(subjects, table);
     }
 
     #[test]
