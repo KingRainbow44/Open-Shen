@@ -307,15 +307,17 @@ mod tests {
         let mut schedule = schedule();
         schedule.run(&mut world);
         assert_eq!(world.get::<FightProps>(creature).unwrap().max_hp(), 100.0);
-        world.clear_trackers();
 
+        let mut props = world.get_mut::<FightProps>(creature).unwrap();
+        props.derived.set(FightProp::CurAttack, 7.0);
+        world.clear_trackers();
         let mut sources = world.get_mut::<PropSources>(creature).unwrap();
         let same = PropMap(vec![(FightProp::BaseHp, 100.0)]);
         PropSources::set(&mut sources, PropSource::Base, same);
         schedule.run(&mut world);
 
-        let props = world.entity(creature).get_ref::<FightProps>().unwrap();
-        assert!(!props.is_changed());
+        let props = world.get::<FightProps>(creature).unwrap();
+        assert_eq!(props.get(FightProp::CurAttack, Layer::WithAbility), 7.0);
     }
 
     #[test]
