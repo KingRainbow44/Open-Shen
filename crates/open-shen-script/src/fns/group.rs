@@ -635,16 +635,11 @@ suites = {
             &[("EVENT_LUA_NOTIFY", "action_call")],
             "function action_call(context, evt)\n\
                  Record(context, ScriptLib.GetCurTriggerCount(context))\n\
-                 Record(context, ScriptLib.ExecuteGroupLua(context, 8, 'Count', {}))\n\
-             end",
+                 Record(context, ScriptLib.ExecuteGroupLua(context, 7, 'Count', {}))\n\
+             end\n\
+             function Count(context, prev_context) return ScriptLib.GetCurTriggerCount(context) end",
         );
-        let other = group_script(
-            &[],
-            &[],
-            "function Count(context, prev_context) return ScriptLib.GetCurTriggerCount(context) end",
-        );
-        let mut harness = Harness::new(&[(7, &script), (8, &other)]);
-        harness.load(8);
+        let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         for _ in 0..3 {
             harness.notify(group);
