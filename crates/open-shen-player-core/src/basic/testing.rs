@@ -6,13 +6,14 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
-    CurveInfo, EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
-    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve,
-    ProudSkillRow, QualityType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow,
-    ReliquaryRow, ReliquarySetRow, ResourcePack, SpecialFurnitureType, Table, TalentMixin,
-    TalentType, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
+    ConstValueRow, ConstValues, CurveInfo, EquipAffixRow, FurnitureRow, InherentProudSkillOpen,
+    ItemTables, ItemUse, ItemUseOp, LevelLockRow, MaterialRow, MaterialType, MultiTable,
+    OpenConfigTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
+    PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponPromoteRow, WeaponProp, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
@@ -23,6 +24,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
+use crate::avatar::TraceEffectId;
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -70,6 +72,9 @@ pub(crate) const CONSTELLATION: ItemId = ItemId(900_301);
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
+/// Made-up trace effects of `OTHER_AVATAR` and of Aether.
+pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
+pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -143,6 +148,7 @@ fn test_pack() -> ResourcePack {
         overflow_transforms: Table::from_rows("overflow", vec![exp_overflow_row()]).unwrap(),
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
+        trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -458,6 +464,17 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         talent(TALENTS[0], 0, "Other_Constellation_1"),
         talent(TALENTS[1], TALENTS[0], "Other_Constellation_2"),
         talent(TALENTS[2], TALENTS[1], "Other_Constellation_3"),
+    ]
+}
+
+fn trace_effect_rows() -> Vec<AvatarTraceEffectRow> {
+    let trace = |trace: TraceEffectId, avatar_id| AvatarTraceEffectRow {
+        item_id: ItemId(trace.0),
+        avatar_id,
+    };
+    vec![
+        trace(OTHER_TRACE, OTHER_AVATAR),
+        trace(AETHER_TRACE, AETHER),
     ]
 }
 

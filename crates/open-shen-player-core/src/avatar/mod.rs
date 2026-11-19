@@ -6,6 +6,7 @@ mod obtain;
 mod persist;
 pub mod props;
 mod skill;
+mod skin;
 
 use std::collections::BTreeMap;
 
@@ -25,6 +26,9 @@ pub use persist::AVATARS;
 pub use skill::{
     DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
     check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
+};
+pub use skin::{
+    AvatarFashion, TraceEffectId, TracePlan, Wardrobe, check_trace, set_trace, unlock_trace_effect,
 };
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
@@ -102,6 +106,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(level::on_avatar_promote);
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
+    registrar.on_request(skin::on_avatar_change_trace_effect);
 }
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.

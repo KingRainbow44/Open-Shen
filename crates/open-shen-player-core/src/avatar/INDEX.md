@@ -10,7 +10,7 @@ the avatar save part and the avatar login notifies.
 ---
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
-  talents, core proud skill level, extra skill levels, equip guids, then the game's `WorldAvatarView` fill of the world-owned fields),
+  talents, core proud skill level, extra skill levels, the worn trace effect, equip guids, then the game's `WorldAvatarView` fill of the world-owned fields),
   `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
   `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair`
@@ -52,7 +52,7 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
-  levels and unlocked talents and the worn weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included.
+  levels and unlocked talents, the owned and worn trace effects and the worn weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included.
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement
   affix, artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`,
   `rebuild_base` and `rebuild_equip` for `PropSources::Base` and `Equip`, `fight_prop_map` totals.
@@ -73,3 +73,9 @@ the avatar save part and the avatar login notifies.
     page shows level 2 and the materials and Mora leave the bag.
   - [ ] **In-game:** unlock an avatar's first three constellations; the constellation screen
     lights each one, and after the third the boosted talent shows +3 on the talents page.
+- `skin.rs`: `TraceEffectId`, `Wardrobe` (owned trace effects), `AvatarFashion` (the worn one),
+  `unlock_trace_effect` with `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with
+  the `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's).
+  - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker;
+    the picker shows it owned and worn, and after the next scene entry the effect shows on the
+    field.

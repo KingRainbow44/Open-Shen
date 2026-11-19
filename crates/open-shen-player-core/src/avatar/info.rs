@@ -101,6 +101,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         avatar_type: AvatarType::FORMAL.0 as u32,
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
+        trace_effect_id: super::skin::worn_trace_effect(world, avatar),
         ..Default::default()
     };
     if let Some(fill) = world
@@ -135,6 +136,7 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     let mut notify = AvatarDataNotify {
         avatar_list,
         owned_flycloak_list: vec![DEFAULT_FLYCLOAK],
+        owned_trails_list: super::skin::owned_trace_effects(world, player),
         ..Default::default()
     };
     team::fill_avatar_data(world, player, &mut notify);
@@ -172,6 +174,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         inherent_proud_skill_list: info.inherent_proud_skill_list,
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
+        trace_effect_id: info.trace_effect_id,
         wearing_flycloak_id: info.wearing_flycloak_id,
         born_time: info.born_time,
         ..Default::default()
