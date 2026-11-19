@@ -5,6 +5,7 @@ use open_shen_common::proto::{
     MailSource as MailSourceBin,
 };
 use open_shen_data::OfflineOpRequestId;
+use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
 use super::global::{GlobalMail, GlobalMailId};
@@ -31,6 +32,10 @@ impl Mailbox {
         }
     }
 
+    pub(crate) fn stored_len(&self) -> usize {
+        self.to_bin().encoded_len()
+    }
+
     /// A stored mail with id 0 is dropped; nothing ever writes one.
     pub(crate) fn from_bin(bin: MailboxBin) -> Self {
         let mails = bin
@@ -51,6 +56,15 @@ impl Mailbox {
 }
 
 impl Mail {
+    /// What it adds to its mailbox's encoded `MailboxBin`.
+    pub(crate) fn stored_len(&self) -> usize {
+        let alone = MailboxBin {
+            mails: vec![self.to_bin()],
+            ..MailboxBin::default()
+        };
+        alone.encoded_len()
+    }
+
     pub(crate) fn to_bin(&self) -> MailBin {
         let importance = match self.importance {
             Importance::Normal => MailImportance::NORMAL,

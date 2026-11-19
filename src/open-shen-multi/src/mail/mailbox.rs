@@ -3,13 +3,19 @@ use std::mem;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use open_shen_common::proto::{MailAttachment, MailBody, MailImportance, mail_body};
+use open_shen_common::proto::{MailAttachment, MailBody, MailImportance, MailText, mail_body};
 use open_shen_data::OfflineOpRequestId;
 use open_shen_types::{ItemId, UnixMillis};
 
 use super::global::{GlobalMail, GlobalMailId, Window};
 
 const MAX_ITEMS: usize = 50;
+// The official muip `sendMail` limits.
+const MAX_TITLE_BYTES: usize = 300;
+const MAX_CONTENT_BYTES: usize = 3000;
+const MAX_SENDER_BYTES: usize = 60;
+/// Under `BlobStore`'s 1 MiB by enough for a later read and claim mark on every mail.
+const MAX_MAILBOX_BYTES: usize = 960 * 1024;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Per mailbox, increasing, never reused.
@@ -116,6 +122,12 @@ pub(crate) enum MailError {
     Full,
     #[error("mail carries {0} attachments, over 50")]
     TooManyItems(usize),
+    #[error("mail title is {0} bytes, over 300")]
+    TitleTooLong(usize),
+    #[error("mail content is {0} bytes, over 3000")]
+    ContentTooLong(usize),
+    #[error("mail sender is {0} bytes, over 60")]
+    SenderTooLong(usize),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -139,6 +151,9 @@ impl NewMail {
         if body.items.len() > MAX_ITEMS {
             return Err(MailError::TooManyItems(body.items.len()));
         }
+        if let Some(mail_body::Content::Text(text)) = &body.content {
+            check_text(text)?;
+        }
 
         let days = match body.expire_days {
             0 => default_days,
@@ -158,6 +173,20 @@ impl NewMail {
             source,
         })
     }
+}
+
+fn check_text(text: &MailText) -> Result<(), MailError> {
+    if text.title.len() > MAX_TITLE_BYTES {
+        return Err(MailError::TitleTooLong(text.title.len()));
+    }
+    if text.content.len() > MAX_CONTENT_BYTES {
+        return Err(MailError::ContentTooLong(text.content.len()));
+    }
+    if text.sender.len() > MAX_SENDER_BYTES {
+        return Err(MailError::SenderTooLong(text.sender.len()));
+    }
+
+    Ok(())
 }
 
 impl From<MailAttachment> for MailItem {
@@ -246,21 +275,13 @@ impl Mailbox {
         delivered
     }
 
-    /// At the cap it first drops one mail to make room; `Full` when none may go.
+    /// At the cap or the byte budget it first drops mails to make room; `Full` when none may go.
     pub(crate) fn insert(
         &mut self,
         mail: NewMail,
         now: UnixMillis,
         caps: MailCaps,
     ) -> Result<MailId, MailError> {
-        let counted = self
-            .mails()
-            .filter(|mail| mail.collect != CollectState::Collected)
-            .count();
-        if counted >= caps.normal {
-            self.make_room()?;
-        }
-
         let next = self.last_id.checked_add(1).and_then(NonZeroU32::new);
         let id = MailId(next.ok_or(MailError::Full)?);
         let attachment = if mail.items.is_empty() {
@@ -280,6 +301,18 @@ impl Mailbox {
             collect: CollectState::NotCollectible,
             source: mail.source,
         };
+
+        let mut counted = self
+            .mails()
+            .filter(|mail| mail.collect != CollectState::Collected)
+            .count();
+        let mut bytes = self.stored_len() + stored.stored_len();
+        while counted >= caps.normal || bytes > MAX_MAILBOX_BYTES {
+            let removed = self.make_room()?;
+            counted -= 1;
+            bytes -= removed.stored_len();
+        }
+
         self.mails.insert(id, stored);
         self.last_id = id.0.get();
 
@@ -287,7 +320,7 @@ impl Mailbox {
     }
 
     /// Soonest to expire first, as official `ensureSpaceForNewMail`; items not yet granted stay.
-    fn make_room(&mut self) -> Result<(), MailError> {
+    fn make_room(&mut self) -> Result<Mail, MailError> {
         let soonest = self
             .mails()
             .filter(|mail| matches!(mail.attachment, Attachment::None | Attachment::Claimed))
@@ -296,9 +329,10 @@ impl Mailbox {
             .map(|mail| mail.id);
 
         let id = soonest.ok_or(MailError::Full)?;
-        self.mails.remove(&id);
-
-        Ok(())
+        Ok(self
+            .mails
+            .remove(&id)
+            .expect("picked from the stored mails"))
     }
 
     /// Inserts once per `seq`; a seq at or below the last applied one is `Ok(None)`.
@@ -457,7 +491,7 @@ fn merge_items(merged: &mut Vec<MailItem>, items: &[MailItem]) {
 pub(crate) mod tests {
     use std::num::NonZeroU64;
 
-    use open_shen_common::proto::{ItemCount, MailAttachment, MailText};
+    use open_shen_common::proto::{ItemCount, MailAttachment};
 
     use super::*;
 
@@ -553,6 +587,52 @@ pub(crate) mod tests {
         };
         let refused = NewMail::from_body(crowded, MailSource::Admin, 30);
         assert_eq!(refused, Err(MailError::TooManyItems(51)));
+    }
+
+    #[test]
+    fn a_text_over_the_official_byte_limits_is_refused() {
+        let text = |title: usize, content: usize, sender: usize| MailBody {
+            content: Some(mail_body::Content::Text(MailText {
+                title: "t".repeat(title),
+                content: "c".repeat(content),
+                sender: "s".repeat(sender),
+                ..MailText::default()
+            })),
+            ..MailBody::default()
+        };
+        let parse = |body| NewMail::from_body(body, MailSource::Admin, 30).map(|_| ());
+
+        assert_eq!(parse(text(300, 3000, 60)), Ok(()));
+        assert_eq!(parse(text(301, 0, 0)), Err(MailError::TitleTooLong(301)));
+        assert_eq!(
+            parse(text(0, 3001, 0)),
+            Err(MailError::ContentTooLong(3001))
+        );
+        assert_eq!(parse(text(0, 0, 61)), Err(MailError::SenderTooLong(61)));
+    }
+
+    #[test]
+    fn a_mail_past_the_byte_budget_makes_room_or_is_full() {
+        let bulky = |items| NewMail {
+            content: Some(mail_body::Content::Text(MailText {
+                content: "x".repeat(300 * 1024),
+                ..MailText::default()
+            })),
+            ..new_mail(items)
+        };
+        let mut mailbox = Mailbox::default();
+        for item_id in 201..204 {
+            mailbox
+                .insert(bulky(vec![item(item_id, 1)]), NOW, caps(10))
+                .unwrap();
+        }
+
+        let refused = mailbox.insert(bulky(vec![]), NOW, caps(10));
+        assert_eq!(refused, Err(MailError::Full));
+        mailbox.claim(&[id(1)], NOW, request(1));
+        mailbox.confirm(request(1));
+        mailbox.insert(bulky(vec![]), NOW, caps(10)).unwrap();
+        assert_eq!(ids(&mailbox), [2, 3, 4]);
     }
 
     #[test]

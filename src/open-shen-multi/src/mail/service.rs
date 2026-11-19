@@ -196,8 +196,10 @@ impl MailService {
             _ => MailSource::Game,
         };
         let body = request.mail.unwrap_or_default();
-        let mail = NewMail::from_body(body, source, self.default_expire_days)
-            .map_err(|error| Fail::bad_request(error.to_string()))?;
+        let mail = match NewMail::from_body(body, source, self.default_expire_days) {
+            Ok(mail) => mail,
+            Err(error) => return Ok(retcode(mail_retcode(&error))),
+        };
         let uid = Uid(request.to_uid);
 
         let mut guard = self.lock(uid).await?;
@@ -221,8 +223,7 @@ impl MailService {
                     ..SendMailRsp::default()
                 });
             }
-            Err(MailError::Full) => return Ok(retcode(Retcode::MAIL_MAX_NUM)),
-            Err(error) => return Err(Fail::bad_request(error.to_string())),
+            Err(error) => return Ok(retcode(mail_retcode(&error))),
         };
         self.save(uid, &mut guard, mailbox).await?;
         let mails = bins(loaded(&guard), &[id]);
@@ -240,8 +241,13 @@ impl MailService {
         request: SendGlobalMailReq,
     ) -> Result<SendGlobalMailRsp, Fail> {
         let body = request.mail.unwrap_or_default();
-        NewMail::from_body(body.clone(), MailSource::Admin, self.default_expire_days)
-            .map_err(|error| Fail::bad_request(error.to_string()))?;
+        let checked = NewMail::from_body(body.clone(), MailSource::Admin, self.default_expire_days);
+        if let Err(error) = checked {
+            return Ok(SendGlobalMailRsp {
+                retcode: mail_retcode(&error).0,
+                ..SendGlobalMailRsp::default()
+            });
+        }
         if request.end_at_ms <= request.begin_at_ms {
             return Err(Fail::bad_request("the window ends before it begins"));
         }
@@ -560,6 +566,17 @@ fn retcode(retcode: Retcode) -> SendMailRsp {
     }
 }
 
+/// Retcodes, not failures, so 015's handoff parks the op instead of retrying it forever.
+fn mail_retcode(error: &MailError) -> Retcode {
+    match error {
+        MailError::Full => Retcode::MAIL_MAX_NUM,
+        MailError::TooManyItems(_) => Retcode::MAIL_ITEM_NUM_EXCEED,
+        MailError::TitleTooLong(_) => Retcode::MAIL_TITLE_LEN_EXCEED,
+        MailError::ContentTooLong(_) => Retcode::MAIL_CONTENT_LEN_EXCEED,
+        MailError::SenderTooLong(_) => Retcode::MAIL_SENDER_LEN_EXCEED,
+    }
+}
+
 fn internal(reason: impl Into<String>) -> Fail {
     Fail {
         status: FailStatus::Internal,
@@ -602,6 +619,7 @@ fn mail_ids(raw: &[u32]) -> Vec<MailId> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_common::proto::{MailBody, MailText, mail_body};
     use open_shen_transport::proto::AppendResult;
 
     use super::*;
@@ -671,6 +689,33 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(Retcode(sent.retcode), Retcode::PLAYER_NOT_EXIST);
+        assert!(fixture.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks() {
+        let fixture = Fixture::new().await;
+        let mut crowded = send_request(7, 5);
+        let body = crowded.mail.as_mut().unwrap();
+        body.items = vec![body.items[0].clone(); 51];
+        let sent = fixture.service.send(crowded, fixture.game()).await.unwrap();
+        assert_eq!(Retcode(sent.retcode), Retcode::MAIL_ITEM_NUM_EXCEED);
+
+        let titled = MailBody {
+            content: Some(mail_body::Content::Text(MailText {
+                title: "t".repeat(301),
+                ..MailText::default()
+            })),
+            ..MailBody::default()
+        };
+        let global = SendGlobalMailReq {
+            mail: Some(titled),
+            begin_at_ms: 1,
+            end_at_ms: 2,
+            ..SendGlobalMailReq::default()
+        };
+        let sent = fixture.service.send_global(global).await.unwrap();
+        assert_eq!(Retcode(sent.retcode), Retcode::MAIL_TITLE_LEN_EXCEED);
         assert!(fixture.db().rows.is_empty());
     }
 
