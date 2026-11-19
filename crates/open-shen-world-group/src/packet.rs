@@ -117,12 +117,14 @@ triggers = {
     { config_id = 11, name = "near", event = EventType.EVENT_AVATAR_NEAR_PLATFORM, source = "", action = "action_near", trigger_count = 0 },
     { config_id = 12, name = "client", event = EventType.EVENT_CLIENT_EXECUTE, source = "", action = "action_client", trigger_count = 0 },
     { config_id = 13, name = "arrival", event = EventType.EVENT_PLATFORM_ARRIVAL, source = "", action = "action_arrival", trigger_count = 0 },
+    { config_id = 14, name = "create", event = EventType.EVENT_GADGET_CREATE, source = "", action = "action_create", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { gadgets = { 3 }, triggers = { "near", "client", "arrival" }, rand_weight = 100 } }
+suites = { { gadgets = { 3 }, triggers = { "near", "client", "arrival", "create" }, rand_weight = 100 } }
 function action_near(context, evt) Record(context, "near " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name .. " " .. evt.uid) end
 function action_client(context, evt) Record(context, "client " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.target_eid) end
 function action_arrival(context, evt) Record(context, "arrival " .. evt.param1) end
+function action_create(context, evt) Record(context, "create " .. evt.param1) end
 "#;
 
     fn harness() -> (Harness, EntityId) {
