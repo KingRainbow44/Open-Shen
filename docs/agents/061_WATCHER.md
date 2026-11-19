@@ -954,9 +954,7 @@ None.
     `FULL_SATIATION_TEAM_AVATAR_NUM`, `TALK_NUM`, the element reaction, skill, hurt, ability
     state, motion and record types, `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`,
     `QUEST_GLOBAL_VAR_EQUAL` (its refresh reads the var, which no cond exposes),
-    `BATTLE_FOR_MONSTER_DIE_OR` and `BATTLE_FOR_MONSTER_DIE_AND` (049's `BossKilledByHate` does
-    not exist; official raises `MonsterBeKilledByHateListEvent` for each engaged player unless
-    the kill is a disappear, and `MonsterDied` carries neither), `KILL_GADGETS_BY_SPECIFIC_SKILL`
+    `KILL_GADGETS_BY_SPECIFIC_SKILL`
     (043's hit path never fills `CreatureDied::attack_tag`).
   - State or data missing: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (official compares the last
     login time, which player-core does not keep), `WORLD_LEVEL_UP` (the world level limit),
@@ -993,3 +991,15 @@ None.
 - [11-19-2026] (09:57:15) Second review fixes on `feat/player-watcher`: the `killed_by` comment
   names an owned gadget, not a bullet; the module layout lists the crate's real dependencies,
   `build.rs` and `proto/schema.lock`; the waypoint 547 check first confirms 9013 is listed.
+- [11-19-2026] (11:03:08) Built `BATTLE_FOR_MONSTER_DIE_OR` and `BATTLE_FOR_MONSTER_DIE_AND`
+  (official `BattleForMonsterDie*Watcher`) on `WatcherEvent::BossKilledByHate`, which the game
+  seam feeds from world-gadget's `BossKilledByHate` for each uid on it. The AND watcher keeps the
+  listed monsters already killed in official's `var_map_`: `WatcherState::vars` (`Vars`), saved as
+  `WatcherProgressBin.vars` (field 4, lock blessed; old saves load with none) and kept while
+  dormant (`Saved`), and `Step::Mark` records one; once every listed monster is in it the
+  watcher's progress is set to 1 (official `tryCorrectProgress(1)`). Tests
+  `battle_for_monster_die_or_counts_every_listed_kill`,
+  `battle_for_monster_die_and_waits_for_every_listed_monster`,
+  `battle_for_monster_die_and_keeps_its_kills_while_dormant`,
+  `a_watcher_s_vars_are_saved_with_its_progress`. The 7.2 rows of both types are activity
+  watchers, so they move once 062 adds them.
