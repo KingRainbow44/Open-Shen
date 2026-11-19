@@ -429,6 +429,8 @@ pub struct AvatarBuff {
 pub struct ServerBuffs(Vec<AvatarBuff>);            // on the avatar
 #[derive(Component, Clone, Debug, Default)]
 pub struct TeamBuffs { last_uid: u32, buffs: Vec<TeamBuff> }   // on the player
+// A loaded team buff's pending avatars until each gets its copy back (official
+// `onadded_avatars_set_` of a team buff): `loaded_pending: Vec<(ServerBuffUid, Guid)>`.
 
 /// Official `BuffComp::addBuff(id, time)`; `duration_ms` 0 takes the row's `time`.
 pub fn add_avatar_buff(world: &mut World, avatar: Entity, buff: BuffId, duration_ms: u32)
@@ -471,13 +473,17 @@ Rules, all official 3.4:
   `SceneTeamChanged` an avatar of the player on the field gets every live team buff it lacks (not
   marked pending, as `addAllTeamBuffToAvatar`), an avatar off the field loses its copies.
 - Leaving a scene (`LeftScene`, official `PlayerAvatarComp::onLeaveScene`) deletes the team buffs
-  with `isDelWhenLeaveScene` and pauses the rest. Entering one (the `joined` hook, official
+  with `isDelWhenLeaveScene`, from the player and from every avatar holding a copy (041's leave
+  takes the avatars off the field before `LeftScene`), and pauses the rest. Entering one (the `joined` hook, official
   `tryRecoverAllTeamBuff` and `tryRecoverAllBuff`) resumes the paused team and avatar buffs and
   gives the field avatars the team buffs they lack. Avatar buffs pause only with the player's
   clock, which stops while the player is offline (`BuffComp::onDisconnect`).
-- Avatar and team buffs with `isPersistent` are saved with their remaining time (Persistence);
-  they load paused and resume at the next scene entry. Uids and modifier ids are reallocated on
-  load and the loaded buffs count as reported (agent: official also saves the pending set).
+- Avatar and team buffs with `isPersistent` are saved with their remaining time and the guids of
+  the avatars whose client has not reported the modifier yet (official `Buff::toBin`
+  `onadded_avatars_list`); they load paused and resume at the next scene entry. Uids and modifier
+  ids are reallocated on load. A loaded own buff keeps its pending flag; a loaded team buff gives
+  its copy back pending to each listed avatar at the entry and not pending to the others, as
+  official `isModifierAdded` reads the restored set.
 - Not built: `CreatureBuffComp` (monster and gadget buffs, `is_creature_buff`), the 045 and
   player-core `AddServerBuff` and `DelServerBuff` executors, `addServerBuff`'s current avatar
   routing, and 044's two calls above; nothing produces those inputs yet.
@@ -491,13 +497,13 @@ recover 0.3 per second, penalty 30 s).
 ```rust
 /// Seconds of the player's game time, as official `Avatar::getPlayerTime`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
-pub struct Satiation { pub value: f32, pub penalty_s: f32, pub last_refresh_s: Option<f32> }
+pub struct Satiation { pub value: f32, pub penalty_s: f32, pub last_refresh_s: Option<f64> }
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct SatiationParams { pub bound: f32, pub recover_per_s: f32, pub penalty_s: f32 }
 
 /// Pure: the penalty runs out first, then `value` decays by `recover_per_s`.
-pub fn refresh(sat: &mut Satiation, now_s: f32, params: &SatiationParams);
+pub fn refresh(sat: &mut Satiation, now_s: f64, params: &SatiationParams);
 pub fn is_full(sat: &Satiation, params: &SatiationParams) -> bool;  // penalty > 0 or value >= bound
 /// count * (param_b / max(1, max_hp) + param_a); above the bound adds a penalty.
 pub fn add(sat: &mut Satiation, param_a: f32, param_b: f32, count: u32, max_hp: f32,
@@ -513,8 +519,12 @@ pub fn reset_satiation(world: &mut World, avatar: Entity);   // on the avatar's 
 `AvatarPropNotify` carries `PROP_SATIATION_VAL` (1003) and `PROP_SATIATION_PENALTY_TIME` (1004)
 in hundredths (`appendHundredIntPropValue`); `AvatarSatiationData` carries `finish_time` =
 now + penalty + value / recover and `penalty_finish_time` = now + penalty, in player seconds.
-A loaded satiation starts its decay at the first refresh after load (agent: the player clock
-does not run offline). Not built: the two props in the login `AvatarInfo` and the
+A loaded satiation decays from the player's time at load: official `Avatar::init` runs after
+`fromBin` and sets the refresh time to the loaded player time, and the player clock does not run
+offline. Built as the `joined` hook `start_decay_on_entry`, which gives every loaded satiation
+still without a refresh time the player's time at the first scene entry (the load parts have no
+order, so the clock may not be loaded yet). The save writes the value and penalty refreshed to
+the save time, as official `Avatar::toBin`. Not built: the two props in the login `AvatarInfo` and the
 `FullSatiationEvent` watcher event.
 
 ### Share cooldowns (`share_cd.rs`)
@@ -607,10 +617,13 @@ No `item.rs`: the seam builds 055's `UseTargets` itself from 041's field, `Life`
 message ServerBuffBin {
   uint32 buff_id = 1;
   uint32 left_ms = 2;          // 0 = no time limit
+  repeated uint64 pending_avatar_guids = 3;   // official `onadded_avatars_list`
 }
 ```
 
-  Buff uids and modifier ids are not saved; they are reallocated on load (buff.rs).
+  Buff uids and modifier ids are not saved; they are reallocated on load (buff.rs). The left
+  times and the satiation are taken at encode time, so the tag is encoded again on every
+  snapshot while an avatar or team buff has a running time or a satiation is above zero.
 - New tag `world-combat/share-cd`, scope `Player`, schema 1: `ShareCdCompBin { repeated
   ShareCdBin entries = 1; }`, `ShareCdBin { uint32 id = 1; repeated uint64 start_ms = 2; }`.
 - Field 8 of `AvatarCombatBin`: `float cur_hp_debts = 8`, so a debt survives a relog like HP
@@ -738,13 +751,16 @@ Unit tests:
   `a_team_change_moves_the_team_buffs_with_the_field`,
   `leaving_a_scene_pauses_team_buffs_and_drops_the_leave_scene_ones`,
   `a_reported_modifier_is_marked_added`; in `persist.rs`:
-  `persistent_buffs_save_their_remaining_time_and_resume_on_entry`.
+  `persistent_buffs_save_their_remaining_time_and_resume_on_entry`,
+  `the_pending_modifier_set_survives_a_relog`,
+  `a_running_buff_time_is_encoded_again_on_every_snapshot`.
 - `satiation.rs`: `satiation_decays_at_point_three_per_second_after_the_penalty`,
   `going_over_the_bound_adds_the_thirty_second_penalty`,
   `added_satiation_uses_max_hp_floored_at_one`, `full_means_a_penalty_or_the_bound_reached`,
   `adding_satiation_sends_the_props_then_the_finish_times`,
   `a_death_resets_satiation_and_says_so`; in `persist.rs`:
-  `satiation_round_trips_in_the_avatar_combat_state`.
+  `satiation_is_saved_refreshed_to_the_save_time`,
+  `a_loaded_full_avatar_decays_from_the_first_scene_entry`.
 - `share_cd.rs`: `a_share_cd_rejects_when_every_charge_is_cooling`,
   `an_elapsed_charge_is_reusable`, `share_cd_start_converts_to_scene_time`.
 - `debt.rs`: `split_heal_pays_the_debt_then_heals_up_to_max`, `debt_is_capped_at_twice_max_hp`,

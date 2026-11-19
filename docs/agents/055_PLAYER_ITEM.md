@@ -783,6 +783,10 @@ more `satiationParams` then fills the targets' satiation (official `afterUseItem
 player's game time, `cdTime` seconds; one `ItemCdGroupTimeNotify` with the group at once, and all
 live ones in the login burst).
 
+Not built: official `tryAddAvatarToTeamAfterUseReviveItem`, which after a used item with
+`UseItemReq.is_enter_mp_dungeon_team` and a `target_guid` puts the revived avatar in the
+multiplayer dungeon team; the dish still revives and the flag is ignored.
+
 Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 
 - Not built for scope: the `useOnGain` rows of `ADD_CUR_HP`, `GAIN_NAME_CARD` and
