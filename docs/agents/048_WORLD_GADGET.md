@@ -547,8 +547,10 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
 - Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
   seam grants it through `check_grant` and `grant` (official `GatherComp` checks strictly).
 - Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list: [item], position }`
-  at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, right after the
-  grant; its absence is the suspected cause of an Oculus vanishing unanimated); record
+  at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, after the
+  grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
+  055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing
+  unanimated); record
   `gather_refresh[config] = now` in the group's records; the gadget dies through `death.rs` with
   `DieCause::Gathered` (records, `ANY_GADGET_DIE`, `VISION_DIE`, no drops; official
   `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`); then raise
