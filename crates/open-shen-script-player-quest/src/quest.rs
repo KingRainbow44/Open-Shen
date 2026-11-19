@@ -111,18 +111,23 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 90101))
 Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
 
     #[test]
-    fn get_quest_state_reads_the_avatar_player_and_0_without_an_avatar() {
+    fn get_quest_state_reads_the_avatar_player_and_0_without_one_in_the_scene() {
         let mut harness = Harness::new(STATES);
         harness.accept(OWNER);
-        let weapon = harness.owned(OWNER, EntityCategory::Weapon);
-        let avatar = harness.owned(OWNER, EntityCategory::Avatar);
+        let scene = harness.scene();
+        let elsewhere = harness.other_scene();
+        let weapon = harness.owned(OWNER, EntityCategory::Weapon, scene);
+        let avatar = harness.owned(OWNER, EntityCategory::Avatar, scene);
+        let away = harness.owned(OWNER, EntityCategory::Avatar, elsewhere);
         let on = |target| ScriptEvent {
             target_eid: Some(target),
             ..ScriptEvent::default()
         };
 
+        assert_ne!(away, avatar);
         assert_eq!(harness.call(), ["0", "0"]);
         assert_eq!(harness.call_with(on(weapon)), ["0", "0"]);
+        assert_eq!(harness.call_with(on(away)), ["0", "0"]);
         assert_eq!(harness.call_with(on(avatar)), ["2", "0"]);
     }
 

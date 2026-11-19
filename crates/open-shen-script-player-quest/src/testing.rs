@@ -308,14 +308,14 @@ impl Harness {
         });
     }
 
-    /// An entity of `uid`'s in group 7's scene, a child of the player as avatars are.
-    pub fn owned(&mut self, uid: Uid, category: EntityCategory) -> EntityId {
+    /// An entity of `uid`'s in `scene`, a child of the player as avatars are.
+    pub fn owned(&mut self, uid: Uid, category: EntityCategory, scene: Entity) -> EntityId {
         let player = self.player(uid);
         self.guids += 1;
         let object = spawn_object(&mut self.world, player, Guid::new(uid, self.guids)).unwrap();
 
         let spec = SceneSpawnSpec {
-            scene: self.scene,
+            scene,
             category,
             transform: Transform::default(),
             visibility: Visibility::Always,
