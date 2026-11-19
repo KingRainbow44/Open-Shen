@@ -2,9 +2,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, Uid};
-use open_shen_world_ability::{
-    add_server_global_value, is_server_global_key, set_server_global_value,
-};
+use open_shen_world_ability::{add_server_global_value, set_server_global_value};
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 use open_shen_world_scene::enter::ScenePresence;
@@ -75,10 +73,9 @@ fn add_team(cx: &mut ScriptCx, (uid, key, delta): (u32, String, f32)) -> Result<
 }
 
 fn set(cx: &mut ScriptCx, creature: Entity, key: &str, value: f32) -> Result<i64, ScriptError> {
-    if !is_server_global_key(key) {
+    if !set_server_global_value(cx.world, creature, key, value) {
         return Err(not_server_key(key));
     }
-    set_server_global_value(cx.world, creature, key, value);
     Ok(0)
 }
 

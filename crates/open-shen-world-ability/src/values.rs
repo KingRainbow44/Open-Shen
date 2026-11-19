@@ -74,11 +74,6 @@ impl ServerGlobalValues {
     }
 }
 
-/// Official `isServerGlobalValueKey`: the client never writes these, scripts write only these.
-pub fn is_server_global_key(key: &str) -> bool {
-    key.starts_with(SERVER_GLOBAL_PREFIX)
-}
-
 /// Official `addOrCreateServerGlobalValue`: a new key takes `delta`, a held one floors at 0.
 pub fn add_server_global_value(
     world: &mut World,
