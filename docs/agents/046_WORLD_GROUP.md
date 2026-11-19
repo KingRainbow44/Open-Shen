@@ -448,9 +448,11 @@ stays empty.
 1. Spawn the group entity with its components; insert into `GroupIndex`.
 2. Restore the saved envelope with `restore_into(.., PersistScope::Group, ..)`: from the scene's
    `InstanceSeeds` in a dungeon or home scene, else from `BlockStore` (Persistence).
-3. Suite pick: a dynamic group takes its registered suite as `target`; one-off records older
-   than the entry's replaceable version expire; when the stored suite is 0 or a target is set,
-   pick by `refresh_suite_index` and clear `dead`; else keep the stored suite. The `refresh_id`
+3. Suite pick: one-off records older than the entry's replaceable version expire, then
+   `GroupLoadHooks::restored` runs; a dynamic group takes its registered suite as `target`; when
+   the stored suite is 0 or a target is set, pick by `refresh_suite_index` and clear `dead`, and
+   when the pick changes the stored suite run `GroupLoadHooks::cleaned` (official `cleanBin`);
+   else keep the stored suite. The `refresh_id`
    policy waits for 017's `RefreshPolicyExcelConfigData` table (Tasks), so M2 never refreshes
    on load by period.
 4. Initialise variables missing from the store with their script values.
@@ -1602,3 +1604,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `refreshDeletedGatherInfo`) and `created` after the suites spawn, before `GROUP_LOAD` (step 5
   to 6; official `initEntity`'s saved gadgets). 048 pushes its due gather refresh and its spawn of
   saved gadgets no suite holds. Wiring only, so no test here; 048's tests cover both.
+- [11-19-2026] (01:42:53) 048 agent review fixes: `load_group` expires one-off records right
+  after the save restore, before the `restored` hooks, so 048's gather refresh sees only live
+  records. `GroupLoadHooks` gained `cleaned`, run by the load's suite pick only when it changes
+  the saved suite (official `Group::init` calls `cleanBin` then); 048 pushes its drop of the
+  saved parts. 048's tests cover both.

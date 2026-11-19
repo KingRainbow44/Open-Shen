@@ -80,7 +80,8 @@ monster weapons and the monster death pipeline.
     open, pick or search.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick, the respawn timer and
-  the load-time refresh of due points (`GroupLoadHooks::restored`).
+  the load-time refresh of due points and of dead points with no refresh record
+  (`GroupLoadHooks::restored`).
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
@@ -132,7 +133,8 @@ monster weapons and the monster death pipeline.
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
   members and applied once, to each member's first spawn after load. A part no active suite
   takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
-  the rest (`GroupLoadHooks::created`).
+  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite
+  (`GroupLoadHooks::cleaned`, official `cleanBin`).
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.

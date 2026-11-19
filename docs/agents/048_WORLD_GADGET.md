@@ -635,8 +635,10 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   spawned again in the active suites and its record cleared; a one-off point never comes back.
   At group load 046's `GroupLoadHooks::restored` clears the records of due points before the
   suites spawn (official `refreshDeletedGatherInfo` in `Group::init`), so they come back with the
-  load. Official also revives a dead gather point that has no refresh time; every gather here
-  records one, so that case is not built.
+  load. Official reads a missing refresh time as due, so the same hook also revives a dead point
+  with a gather row (by `point_type`), no refresh record and no one-off record: a pick records a
+  time, but a death by any other path does not. 046 expires stale one-off records before the
+  hook runs, so a due one-off point freed by a replaceable version bump comes back too.
 - Official periods go by save type: `GatherExcelConfigMgr::rewriteGatherExcelConfig` and
   `Group::getGatherRefreshTime` replace each row's refresh id through
   `ConstValueExcelConfigMgr::getGatherRefreshIdMap`, read from
@@ -1027,10 +1029,13 @@ At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
 `gadget_bin_map_`; a member removed later keeps nothing and comes back in its script state. A save
 encodes live members only, as official `toBin`. A suite refresh drops what is left (official
-`cleanBin`). At the end of the load, 046's `GroupLoadHooks::created` (official `initEntity`)
-spawns the gadget of each part left that is not live, not in an active suite and not a dead
-one-off, outside the suites through `spawn_by_config`, which takes its part; a gadget the script
-lacks only logs. Every other part is dropped, so no part outlives its load.
+`cleanBin`), and so does a load whose suite pick changes the saved suite, through 046's
+`GroupLoadHooks::cleaned` before the suites spawn (official `Group::init` calls `cleanBin` when
+`findInitSuiteIndex` returns another suite). At the end of the load, 046's
+`GroupLoadHooks::created` (official `initEntity`) spawns the gadget of each part left that is not
+live, not in an active suite and not a dead one-off, outside the suites through `spawn_by_config`,
+which takes its part; a gadget the script lacks only logs. Every other part is dropped, so no
+part outlives its load.
 
 `changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
 changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
@@ -1169,7 +1174,9 @@ Unit tests:
   `a_gathered_point_dies_for_its_viewers_before_it_disappears`,
   `gathering_raises_any_gadget_die_then_gather`,
   `a_gather_point_respawns_after_its_refresh_period`,
-  `a_due_gather_point_is_back_as_soon_as_its_group_loads`.
+  `a_due_gather_point_is_back_as_soon_as_its_group_loads`,
+  `a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads`,
+  `a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load`.
 - `env_animal.rs`: `an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time`,
   `an_avatar_coming_back_after_the_animal_was_left_alone_kills_it_at_once`,
   `an_animal_never_left_alone_stays`, `an_animal_escapes_strictly_after_its_alive_time`,
@@ -1205,7 +1212,9 @@ Unit tests:
   `a_persistent_platform_round_trips_its_route_index_and_run_state`,
   `a_worktop_without_is_persistent_comes_back_with_its_init_options`,
   `a_saved_gadget_no_suite_holds_spawns_at_load_with_its_part`,
-  `a_saved_part_of_a_dead_one_off_is_dropped_at_load`.
+  `a_saved_part_of_a_dead_one_off_is_dropped_at_load`,
+  `a_load_that_picks_another_suite_drops_the_saved_parts`,
+  `a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts`.
 - `platform.rs`: `a_platform_type_gadget_gets_a_config_platform_with_its_route_id`,
   `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`,
   `a_route_id_on_another_gadget_type_attaches_no_platform`,
@@ -1704,3 +1713,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   passed, and a sabotaged `plan` mutating the world did not compile. Open question for the human:
   keep it out of the Tests list, or write it anyway. Not built: the script's `is_guest_can_operate`
   (387 7.2 worktops), which official copies into the worktop. In-game checks recorded, not run.
+- [11-19-2026] (01:42:53) Review fixes (`feat/world-gadget-sweep-gaps`), each new test seen
+  failing first. A load whose suite pick changes the saved suite drops the saved parts through
+  046's new `GroupLoadHooks::cleaned` (official `cleanBin`), so a part of the old suite no longer
+  spawns outside the suites. The load hook also revives dead gather points with no refresh
+  record, as official reads a missing refresh time as due (the earlier note that every gather
+  records one was wrong for deaths other than a pick). 046 now expires one-off records before the
+  `restored` hooks, so a due one-off point freed by a version bump is not left dead.
