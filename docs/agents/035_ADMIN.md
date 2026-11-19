@@ -56,7 +56,8 @@ bearer tokens from config, each bound to a permission set; the CLI is its own cr
 `src/open-shen-cli` over a small shared admin API proto crate; accounts are auto-created behind a
 switch, created by admin, or registered on a page; internal protos use the custom library and only
 the gRPC admin API uses prost; every server but sdk and dispatch belongs to a region; account bans
-(timed or permanent, login refused at sdk, online sessions kicked), region bans of a uid (refused
+(timed or permanent, online sessions kicked; refused at the game server connection, not at sdk
+login, by human answer 023#ban-vs-login), region bans of a uid (refused
 at token exchange with the black-uid retcode) and soft deletes of accounts and players (grace
 period, reactivation, then purge) are admin operations.
 
@@ -416,13 +417,15 @@ pub enum ProtoOp {
 }
 ```
 
-Bans and deletes (human): an account ban or delete goes to sdk, which refuses the account's
-logins and publishes `G.sdk.account.changed`; the gate and the game kick its sessions from that,
-so the router sends no kick itself. A uid ban or player delete goes to the region's dbgate, which
-refuses the uid at token exchange (`BLACK_UID`, or `ACCOUNT_NOT_EXIST` while deleted); after a
-`SUCC` the router also sends `R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE`
-there is not an error. Reactivation works only inside the grace; after it, sdk and dbgate have
-purged the row and answer `ACCOUNT_NOT_EXIST`, which is `NotFound`. `until_ms` 0 is permanent.
+Bans and deletes (human): an account ban or delete goes to sdk, which publishes
+`G.sdk.account.changed`; the gate and the game kick its sessions from that, so the router sends no
+kick itself. A deleted account's logins are refused at sdk; a banned account still logs in, and the
+gate refuses its connection with `BLACK_UID`, the ban's end and reason (023#ban-vs-login). A uid ban
+or player delete goes to the region's dbgate, which refuses the uid at token exchange (`BLACK_UID`,
+or `ACCOUNT_NOT_EXIST` while deleted); after a `SUCC` the router also sends
+`R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE` there is not an error.
+Reactivation works only inside the grace; after it, sdk and dbgate have purged the row and answer
+`ACCOUNT_NOT_EXIST`, which is `NotFound`. `until_ms` 0 is permanent.
 
 ```rust
 ```
@@ -1121,8 +1124,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [ ] **In-game:** `account permissions <id> command.*` while the player is online; a chat
   command to the Server contact now runs.
 - [ ] **In-game:** `account ban <id> --reason test` while the player is in the world; the client
-  shows the disconnect prompt, and logging in again shows the ban message. `account unban <id>`;
-  login works again.
+  shows the disconnect prompt, and logging in again passes the account login but stops at the
+  black-uid prompt with the ban's end date and reason. `account unban <id>`; login works again.
 - [ ] **In-game:** `player ban <uid> --reason test` while the player is in the world; the client
   is kicked, and logging in again stops at the black-uid prompt after the account login, which
   shows the ban's end date and reason.
@@ -1215,3 +1218,7 @@ None.
 - [11-17-2026] (22:07:10) Post-merge cleanup, from 023's answer on a ban whose end has passed: ban's
   `FAIL` carries 023's `BanEndPassed` text in `AccountRsp.reason`, and `convert.rs` maps it to
   `BadArgument` (`InvalidArgument`) like create's `FAIL`; its test is listed above.
+- [11-18-2026] (19:02:51) From human answer 023#ban-vs-login (023, 027): an account ban no longer
+  refuses sdk login; the gate refuses the connection with `BLACK_UID`, the ban's end and reason. The
+  Scope ledger line, the bans paragraph and the `account ban` in-game check now say so. A delete is
+  unchanged. A permanent ban's end is 50 years out (027#permanent-ban-time).

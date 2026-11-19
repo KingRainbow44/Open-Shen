@@ -299,7 +299,7 @@ async fn get_account_by_username_returns_the_same_account_as_by_id() {
 }
 
 #[tokio::test]
-async fn a_banned_account_cannot_log_in_until_the_ban_expires() {
+async fn a_banned_account_logs_in_with_a_password_a_session_and_a_combo_login() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
     let until = UnixMillis(NOW.0 + DAY_MS);
@@ -307,25 +307,26 @@ async fn a_banned_account_cannot_log_in_until_the_ban_expires() {
         .ban(id, BanUntil::At(until), "cheating", NOW)
         .await
         .unwrap();
-    let result = accounts
+    let login = accounts
         .login_password("lumine", plain(PASSWORD), client(), NOW)
-        .await;
+        .await
+        .unwrap();
+    let token = login.session.secret.expose();
+    assert_eq!(accounts.login_session(id, token, NOW).await.unwrap().id, id);
+    let combo = accounts.issue_combo(id, token, NOW).await.unwrap();
+    let verified = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
     assert!(matches!(
-        result,
+        verified,
         Err(AccountError::Banned { until: BanUntil::At(at), reason }) if at == until && reason == "cheating"
     ));
     let wrong = accounts
         .login_password("lumine", plain("wrong password"), client(), NOW)
         .await;
     assert!(matches!(wrong, Err(AccountError::WrongPassword)));
-    let after = accounts
-        .login_password("lumine", plain(PASSWORD), client(), until)
-        .await;
-    assert!(after.is_ok());
 }
 
 #[tokio::test]
-async fn banning_revokes_the_session_and_combo_tokens() {
+async fn banning_keeps_the_session_and_combo_tokens() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
     let token = session(&accounts, "lumine").await;
@@ -334,11 +335,10 @@ async fn banning_revokes_the_session_and_combo_tokens() {
         .ban(id, BanUntil::Permanent, "", NOW)
         .await
         .unwrap();
+    assert!(accounts.login_session(id, &token, NOW).await.is_ok());
     accounts.unban(id, NOW).await.unwrap();
-    let session = accounts.login_session(id, &token, NOW).await;
-    assert!(matches!(session, Err(AccountError::TokenRejected)));
     let verify = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
-    assert!(matches!(verify, Err(AccountError::TokenRejected)));
+    assert_eq!(verify.unwrap().id, id);
 }
 
 #[tokio::test]
@@ -364,16 +364,35 @@ async fn a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban() {
 }
 
 #[tokio::test]
-async fn a_login_racing_a_ban_leaves_no_token_behind() {
+async fn a_login_racing_a_delete_leaves_no_token_behind() {
     let (accounts, store) = setup("").await;
     let id = create(&accounts, "lumine").await;
-    let (login, banned) = tokio::join!(
+    let (login, deleted) = tokio::join!(
         accounts.login_password("lumine", plain(PASSWORD), client(), NOW),
+        accounts.delete(id, NOW),
+    );
+    deleted.unwrap();
+    assert!(matches!(login, Ok(_) | Err(AccountError::Deleted)));
+    assert_eq!(token_count(&store).await, 0);
+}
+
+#[tokio::test]
+async fn an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey() {
+    let (accounts, store) = setup("").await;
+    let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
+    let region = Region::new("dev").unwrap();
+    let (issued, banned) = tokio::join!(
+        accounts.issue_authkey(id, Uid(100000001), &region, NOW),
         accounts.ban(id, BanUntil::Permanent, "", NOW),
     );
     banned.unwrap();
-    assert!(matches!(login, Ok(_) | Err(AccountError::Banned { .. })));
-    assert_eq!(token_count(&store).await, 0);
+    assert!(matches!(issued, Ok(_) | Err(AccountError::Banned { .. })));
+    assert!(accounts.login_session(id, &token, NOW).await.is_ok());
+    let verified = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
+    assert!(matches!(verified, Err(AccountError::Banned { .. })));
+    assert_eq!(token_count(&store).await, 2);
 }
 
 #[tokio::test]
@@ -404,13 +423,12 @@ async fn banning_and_deleting_revoke_authkeys() {
 
 #[tokio::test]
 async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
-    let (accounts, store) = setup("").await;
+    let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
     let token = session(&accounts, "lumine").await;
     let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
-    // Straight to the store, as a ban racing the combo issue would leave the token behind.
-    store
-        .set_account_ban(id, Some(BAN_PERMANENT), "cheating")
+    accounts
+        .ban(id, BanUntil::Permanent, "cheating", NOW)
         .await
         .unwrap();
     let error = accounts
@@ -418,17 +436,17 @@ async fn a_banned_account_is_refused_at_verify_token_with_account_freeze() {
         .await
         .unwrap_err();
     assert!(matches!(
-        error,
+        &error,
         AccountError::Banned {
             until: BanUntil::Permanent,
-            ..
-        }
+            reason,
+        } if reason == "cheating"
     ));
     assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));
 }
 
 #[tokio::test]
-async fn a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing() {
+async fn a_bad_combo_answers_token_error_whatever_the_accounts_standing() {
     let (accounts, _) = setup("").await;
     let id = create(&accounts, "lumine").await;
     let token = session(&accounts, "lumine").await;
@@ -438,16 +456,14 @@ async fn a_revoked_combo_of_a_banned_or_deleted_account_answers_its_standing() {
         .ban(id, BanUntil::Permanent, "cheating", NOW)
         .await
         .unwrap();
-    let error = accounts.verify_combo(id, &combo, NOW).await.unwrap_err();
-    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));
-    let error = accounts.verify_combo(id, "", NOW).await.unwrap_err();
-    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_FREEZE));
+    for guess in ["", "A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0"] {
+        let error = accounts.verify_combo(id, guess, NOW).await.unwrap_err();
+        assert!(matches!(error, AccountError::TokenRejected), "{guess}");
+    }
     accounts.unban(id, NOW).await.unwrap();
-    let error = accounts.verify_combo(id, &combo, NOW).await.unwrap_err();
-    assert!(matches!(error, AccountError::TokenRejected));
     accounts.delete(id, NOW).await.unwrap();
     let error = accounts.verify_combo(id, &combo, NOW).await.unwrap_err();
-    assert_eq!(retcode(&error), Some(Retcode::ACCOUNT_NOT_EXIST));
+    assert_eq!(retcode(&error), Some(Retcode::TOKEN_ERROR));
     let unknown = accounts.verify_combo(AccountId(999), &combo, NOW).await;
     assert!(matches!(unknown, Err(AccountError::TokenRejected)));
 }

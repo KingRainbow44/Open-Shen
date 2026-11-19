@@ -40,16 +40,18 @@ and the gate opens one multiplexed tunnel per game server, negotiated over the b
 registry (online map, login arbitration, game choice for the gate) and routing is the broker; a
 co-op transfer saves the guest and the gate re-points the session at the host's game server, the
 same way in-process and across servers, homes included; dispatch puts the client version in the
-gate ticket; the gate belongs to a region; an account ban is refused at sdk and kicks online
-sessions, a region (uid) ban is refused at token exchange with the black-uid retcode, and a
-deleted account or player is refused. Human answers: a banned account or uid is answered
-`BLACK_UID` (21) and a deleted one `ACCOUNT_VEIRFY_ERROR` (12), codes the client has text for
-(031#ban-retcode; sdk answers a banned account's revoked token `ACCOUNT_FREEZE`, so the gate
-answers it 21, token step 2, assumed, recommended, 027#account-ban-21); an unreachable sdk is
-retried until the token request's deadline, then answered `FAIL` (027#sdk-unreachable); the
-client's transfer fields pass on a fresh login unless a `[gate]` switch zeroes them
-(027#zero-transfer-fields); a ban's 21 carries its end time and reason, from sdk for an account
-ban and from dbgate for a region ban (027#ban-details).
+gate ticket; the gate belongs to a region; an account ban kicks online sessions, a region (uid)
+ban is refused at token exchange with the black-uid retcode, and a deleted account or player is
+refused. Human answers: a banned account or uid is answered `BLACK_UID` (21) and a deleted one
+`ACCOUNT_VEIRFY_ERROR` (12), codes the client has text for (031#ban-retcode); an account ban is
+refused here, at the game server connection, not at sdk login (023#ban-vs-login, replacing the
+ledger's "refused at sdk"): sdk answers a banned account's live combo `ACCOUNT_FREEZE` and the
+gate answers it 21; an unreachable sdk is retried until the token request's deadline, then
+answered `FAIL` (027#sdk-unreachable); the client's transfer fields pass on a fresh login unless
+a `[gate]` switch zeroes them (027#zero-transfer-fields); a ban's 21 carries its end time and
+reason, from sdk for an account ban and from dbgate for a region ban (027#ban-details); a
+permanent ban ends 50 years from now, sent past `i32::MAX` in the unsigned field
+(027#permanent-ban-time).
 
 ## Depends on
 
@@ -90,8 +92,10 @@ ban and from dbgate for a region ban (027#ban-details).
   crate's cumulative relaxed-atomic totals of what its encoders left out.
 - 023_SDK_ACCOUNTS: `VerifyTokenReq { account_id, combo_token }`,
   `VerifyTokenRsp { retcode, account: AccountInfo, banned_until_ms, ban_reason }` with
-  `ACCOUNT_FREEZE` for a banned account, carrying the ban's end and reason only for a live combo
-  token, and `ACCOUNT_NOT_EXIST` for a deleted account; `AccountChangedNotify { account, change }`.
+  `ACCOUNT_FREEZE` and the ban's end and reason for a live combo of a banned account,
+  `ACCOUNT_NOT_EXIST` only for a live combo of a deleted account (a revoke that failed) and
+  `TOKEN_ERROR` for a revoked, missing, expired or foreign token;
+  `AccountChangedNotify { account, change }`.
 - 029_DBGATE: `GetPlayerUidReq { account_id }`,
   `GetPlayerUidRsp { retcode, uid, created, banned_until_ms, ban_reason }`, with `BLACK_UID` and
   the ban's end and reason for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player.
@@ -211,18 +215,17 @@ Every refusal retcode below is the one the official gate, or the dbgate behind i
    (`refuse::sdk_refusal`, human answer 031#ban-retcode). The official `converToProtoRetcode`
    maps every sdk failure to 12 but sdk's -108, which it answers 26 (`ANTI_ADDICT`) and this sdk
    never sends; 21 for a ban departs from it by the human answer, a code the client has text
-   for. sdk's `Accounts::ban` and `delete` revoke every combo token of the account (023), and
-   sdk answers a revoked, missing or expired token with the account's standing: `ACCOUNT_FREEZE`
-   for a banned account, answered 21, and `ACCOUNT_NOT_EXIST` for a deleted one, answered 12
-   (assumed, recommended, 027#account-ban-21; the gate's mapping is unchanged). The 21 carries
-   sdk's `banned_until_ms` as `black_uid_end_time` and its `ban_reason` as `msg`, as official
-   dbgate's `checkBlackUidList` fills both with its 21 (human answer 027#ban-details). sdk sets
-   them only for a live combo token of the account; the revoked or guessed token of a banned
-   account gets a bare 21, so a caller holding no token learns no ban details (023). The end is
-   in seconds, rounded down, and a permanent ban (`u64::MAX`) or any end past 2038-01-19
-   saturates to `i32::MAX` seconds, so a client reading it signed sees the same date
-   (`refuse::ban_end_time`, agent, open question 6). Every other refusal leaves both empty. An
-   active account's bad token stays `TOKEN_ERROR`, answered 12. sdk's own retcode is logged at
+   for. This is where an account ban is refused (human answer 023#ban-vs-login): sdk's ban
+   revokes no combo token and a banned account still logs in at sdk, so its live combo reaches
+   this step and sdk answers it `ACCOUNT_FREEZE`. A deleted account's combo is revoked, and a
+   missing, expired or guessed token is `TOKEN_ERROR` whatever the account's standing; both are
+   answered 12. The 21 carries sdk's `banned_until_ms` as `black_uid_end_time` and its
+   `ban_reason` as `msg`, as official dbgate's `checkBlackUidList` fills both with its 21 (human
+   answer 027#ban-details). The end is in seconds, rounded down, past `i32::MAX` when it is, up
+   to `u32::MAX`; a permanent ban (`u64::MAX`) ends 50 years of 365.25 days after the refusal,
+   which the 7.2 client renders right per human answer 027#permanent-ban-time
+   (`refuse::ban_end_time`, the refusal's own `UnixMillis::now()`). Every other refusal leaves
+   both empty. sdk's own retcode is logged at
    `info!`, throttled. A failure reply from sdk itself (broker `Remote`, any
    `FailStatus`) or one the gate cannot read (`Decode`, `Envelope`) proves sdk was reached and is
    answered `ACCOUNT_VEIRFY_ERROR` too, like the official sdk `FAIL`; a local broker fault every
@@ -530,8 +533,8 @@ cross-server" asks for.
   forwarding never touches node.
 - sdk down: token requests wait, asking sdk again every second, and are answered `FAIL` at the
   token request's deadline or a second before KCP's idle close; sdk up but failing its check:
-  `ACCOUNT_VEIRFY_ERROR`, or `BLACK_UID` for a banned account, its revoked token included, with
-  the ban's end and reason only for a live token;
+  `ACCOUNT_VEIRFY_ERROR`, or `BLACK_UID` with the ban's end and reason for a banned account's
+  combo;
   dbgate down: token requests fail with `FAIL`; routed sessions are unaffected.
 
 ### Config
@@ -603,7 +606,7 @@ Unit tests:
   `a_banned_account_is_black_uid_and_other_sdk_refusals_account_verify_error`,
   `a_deleted_player_is_account_verify_error_and_other_uid_refusals_are_copied`,
   `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`,
-  `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_saturates`,
+  `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`,
   `only_an_unreached_sdk_is_asked_again`,
   `client_disconnect_codes_map_to_close_reasons`, `unknown_client_code_maps_to_client_close`.
 - `token.rs` (in-process broker, stub sdk and dbgate services, test keys from 004):
@@ -702,16 +705,17 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   the host's world and the gate log shows the transfer reusing the tunnel.
 - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick prompt
   and the gate log shows `ServerDisconnectClientNotify` before the close.
-- [ ] **In-game:** ban the account through the admin CLI and log in; sdk refuses the account
-  login with its banned message, and a client reusing its pre-ban combo token gets `BLACK_UID`
-  from the gate and shows the black-uid prompt with no end date or reason, since the ban revoked
-  that token; both stay on the title screen. Record what the prompt shows for an end time of 0.
+- [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in;
+  the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid
+  prompt with the ban's end date and reason, then stays on the title screen.
+- [ ] **In-game:** ban the account permanently through the admin CLI and log in; the gate's
+  `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
 - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
   token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
   (record which) and stays on the title screen.
 - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client
   shows the black-uid prompt with the ban's end date and reason. Ban it permanently and record
-  what the prompt shows for the capped end (2038-01-19 UTC).
+  the date the prompt shows for the end 50 years out.
 - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on the
   title screen, the gate log shows the sdk request failing about once a second, and after about
   29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with sdk
@@ -790,11 +794,6 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
    in-flight `login.begin` (bounded by the broker request timeout) and aborts a grant it returns.
    Alternative: leave it to node's `pending_login_ttl` expiry (60 s), during which a relogin of
    that uid lands on the same game.
-6. What should `black_uid_end_time` say for a permanent ban? Official 3.4 never sends one (its
-   `checkBlackUidList` sends a configured end date), and how the 7.2 client reads the field has
-   not been recovered. Built: every end past 2038-01-19 saturates to `i32::MAX` seconds, which
-   reads the same signed or unsigned (agent). Recommended: keep it until the in-game check shows
-   the prompt. Alternatives: AstaPS's fixed far date, 2051193600 (2035-01-01), or 0.
 
 ## Progress
 
@@ -978,7 +977,7 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   `GetPlayerUidRsp` gain `banned_until_ms` and `ban_reason` (023, 029). Built on
   `feat/gate-ban-details`. Tests:
   `a_ban_refusal_carries_its_end_time_and_reason_and_no_other_refusal_does`,
-  `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_saturates`, and both ban token tests
+  `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`, and both ban token tests
   renamed to expect the end time and reason. The ban in-game checks here and in the gate's
   INDEX.md now expect the end date and reason on the prompt, unticked.
 - [11-18-2026] (18:20:37) From 031: detection keeps the verified ticket's client version text in
@@ -995,3 +994,14 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   `banned_account_is_refused_with_black_uid_its_end_time_and_reason` expect the new cap. The
   023 dependency summary above now says only a live combo token gets the end and reason (second
   review fix).
+- [11-18-2026] (19:02:51) Human answers 023#ban-vs-login and 027#permanent-ban-time built on
+  `feat/sdk-ban-at-connect`. sdk no longer refuses a banned account's login or revokes its combo, so
+  token step 2 is where an account ban is refused: 21 with the ban's end and reason. A permanent ban
+  (`u64::MAX` from sdk or dbgate) ends `PERMANENT_BAN` (50 years of 365.25 days) after the refusal's
+  `UnixMillis::now()`, and the `i32::MAX` cap is gone: an end fills the `uint32` up to `u32::MAX`.
+  `refuse::sdk_refusal` and `uid_refusal` take `now`. Open question 6 is answered and removed.
+  Tests: `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`, and
+  `banned_account_is_refused_with_black_uid_its_end_time_and_reason` expects an end 50 years out,
+  past `i32::MAX`; both failed on a `todo!()` first. In-game: a new unticked permanent-ban check on
+  `token.rs` (record the date the client shows); the account and region ban checks reworded,
+  unticked. None run.

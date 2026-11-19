@@ -13,7 +13,8 @@ node bookkeeping, kicks, ping and the client language.
   delete `ACCOUNT_VEIRFY_ERROR`, an unreached sdk logs in unchecked); `kick_account` and the
   `AccountChangedNotify` ban and delete kicks.
   - [ ] **In-game:** ban the account through the admin CLI while in the world; the client is
-    disconnected, and a login attempt afterwards is refused at the login screen.
+    disconnected, and the next attempt passes the account login but stops at the gate's
+    black-uid prompt with the ban's end date and reason.
   - [ ] **In-game:** ban the account through the admin CLI while its client shows the loading
     screen after pressing enter; the client is disconnected and never enters the world.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the

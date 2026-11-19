@@ -22,10 +22,10 @@ The game server: world tasks, login and save, offline operations.
   hotfix `version`).
 - `src/console/`: Admin command specs, registry, argument parsing and the region's command
   table, indexed in `src/console/INDEX.md`.
-- `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the world preset, saver, tunnel
-  listener, presence, accept loop, then the shutdown order: logins, worlds, save flush with the
-  audit `POST`s in flight up to the same deadline, readers), `GameError` and `stock_registry`,
-  the stock plugins with the seam last.
+- `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
+  world preset, saver, tunnel listener, presence, accept loop, then the shutdown order: logins,
+  worlds, save flush with the audit `POST`s in flight up to the same deadline, readers),
+  `GameError` and `stock_registry`, the stock plugins with the seam last.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
