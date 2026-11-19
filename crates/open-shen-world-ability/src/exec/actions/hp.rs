@@ -8,6 +8,7 @@ use tracing::debug;
 use crate::exec::actions::HpDebtHooks;
 use crate::exec::{ExecCtx, ExecError, eval, prop};
 use crate::instance::Abilities;
+use crate::modifier::Modifiers;
 
 /// Official `calcLoseHpAmount` caps every loss here.
 const MAX_LOSS: f32 = 9_999_999.0;
@@ -90,9 +91,16 @@ pub(super) fn lose_hp(
 
     let kind = &action.type_name;
     let caster = ctx.caster;
-    let held = world
-        .get::<Abilities>(caster)
-        .is_some_and(|abilities| abilities.get(ctx.ability).is_some());
+    let parented = ctx.modifier.is_none_or(|key| {
+        world
+            .get::<Modifiers>(ctx.entity)
+            .and_then(|modifiers| modifiers.get(key))
+            .is_some_and(|applied| applied.parent_entity.is_some())
+    });
+    let held = parented
+        && world
+            .get::<Abilities>(caster)
+            .is_some_and(|abilities| abilities.get(ctx.ability).is_some());
     let value = |value: &DynamicFloat| {
         if held {
             eval(world, ctx, kind, value)

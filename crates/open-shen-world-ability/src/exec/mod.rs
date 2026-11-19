@@ -828,6 +828,37 @@ mod tests {
     }
 
     #[test]
+    fn lose_hp_without_a_parent_ignores_a_same_id_instance_on_the_holder() {
+        let mut stage = Stage::new(&BASE);
+        let monster = stage.monster;
+        let local = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let params = LoseHpParams {
+            amount: DynamicFloat::Const(100.0),
+            amount_by_caster_attack_ratio: DynamicFloat::Const(1.0),
+            amount_by_target_max_hp_ratio: DynamicFloat::Key(key_hash("Ratio")),
+            ..LoseHpParams::default()
+        };
+        let site = action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)));
+        pack_lose_hp_site(&mut stage, local, site);
+        let unrelated = stage.ability(monster, Vec::new(), &[("Ratio", 0.5)]);
+        let unparented = AppliedModifier {
+            parent_entity: None,
+            parent_name: TESTED,
+            ..modifier(monster, unrelated, 7)
+        };
+        apply_modifier(&mut stage.harness.world, monster, unparented).unwrap();
+
+        meta_lose_hp(&mut stage, 7, local);
+
+        assert_eq!(stage.hp(monster), 900.0);
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
     fn lose_hp_with_no_parent_instance_and_an_unknown_config_fails() {
         let mut stage = Stage::new(&BASE);
         let monster = stage.monster;
