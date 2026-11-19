@@ -16,6 +16,7 @@ use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, 
 use open_shen_world_scene::location::PlayerLocation;
 
 use super::Commands;
+use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
 
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ExecError {
@@ -25,9 +26,9 @@ pub enum ExecError {
     Custom(String),
     #[error("{0} is not a command on this game")]
     UnknownCommand(String),
-    #[error("{prop} must be in {min}..={max}")]
+    #[error("{what} must be in {min}..={max}")]
     OutOfBounds {
-        prop: &'static str,
+        what: &'static str,
         min: i64,
         max: i64,
     },
@@ -37,9 +38,13 @@ pub enum ExecError {
     NotSettable(&'static str),
     #[error("op does not run on a game server")]
     WrongServer,
-    /// `SpawnError`'s text: an unknown id or no free entity id.
-    #[error("spawn failed: {0}")]
-    Spawn(String),
+    /// `error` names an unknown kind or id, or no free entity id.
+    #[error("spawned {spawned} of {count}, then failed: {error}")]
+    Spawn {
+        spawned: u32,
+        count: u32,
+        error: String,
+    },
 }
 
 /// Runs one online op; the caller already resolved `player` in this world.
@@ -98,8 +103,13 @@ fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<St
     )])
 }
 
-/// At the player's position, `count` times; an unknown id fails the first one.
+/// At the player's position, `count` times; a failure leaves the earlier ones standing.
 fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
+    within("count", op.count, SPAWN_COUNT)?;
+    if op.kind == SpawnKind::MONSTER {
+        within("level", op.level, MONSTER_LEVEL)?;
+    }
+
     let presence = *world
         .get::<ScenePresence>(player)
         .ok_or(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))?;
@@ -107,11 +117,32 @@ fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>,
         .get::<PlayerLocation>(player)
         .copied()
         .unwrap_or_default();
-    for _ in 0..op.count {
-        spawn_one(world, presence.scene, at, op)?;
+    for spawned in 0..op.count {
+        spawn_one(world, presence.scene, at, op).map_err(|error| ExecError::Spawn {
+            spawned,
+            count: op.count,
+            error,
+        })?;
     }
 
     Ok(vec![format!("spawned {} x {}", op.count, op.id)])
+}
+
+/// The parser's bounds again: `admin.command` also arrives from other senders.
+fn within(
+    what: &'static str,
+    value: u32,
+    bounds: std::ops::RangeInclusive<u32>,
+) -> Result<(), ExecError> {
+    if bounds.contains(&value) {
+        return Ok(());
+    }
+
+    Err(ExecError::OutOfBounds {
+        what,
+        min: i64::from(*bounds.start()),
+        max: i64::from(*bounds.end()),
+    })
 }
 
 fn spawn_one(
@@ -119,7 +150,7 @@ fn spawn_one(
     scene: Entity,
     at: PlayerLocation,
     op: &SpawnOp,
-) -> Result<(), ExecError> {
+) -> Result<(), String> {
     let spawned = match op.kind {
         SpawnKind::MONSTER => {
             let monster = MonsterSpawn {
@@ -149,17 +180,12 @@ fn spawn_one(
             };
             spawn_gadget(world, gadget)
         }
-        other => {
-            return Err(ExecError::Custom(format!(
-                "spawn kind {} is unknown",
-                other.0
-            )));
-        }
+        other => return Err(format!("spawn kind {} is unknown", other.0)),
     };
 
     spawned
         .map(drop)
-        .map_err(|error: SpawnError| ExecError::Spawn(error.to_string()))
+        .map_err(|error: SpawnError| error.to_string())
 }
 
 /// `set_prop` clamps silently, so a value past the bounds is refused here, naming them.
@@ -173,7 +199,7 @@ fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>,
         && !(min..=max).contains(&op.value)
     {
         return Err(ExecError::OutOfBounds {
-            prop: prop.name(),
+            what: prop.name(),
             min,
             max,
         });
@@ -290,12 +316,44 @@ mod tests {
         let ran = exec(&mut world, player, &set(61));
 
         let bound = ExecError::OutOfBounds {
-            prop: "PLAYER_LEVEL",
+            what: "PLAYER_LEVEL",
             min: 1,
             max: 60,
         };
         assert_eq!(ran, Err(bound.clone()));
         assert_eq!(bound.to_string(), "PLAYER_LEVEL must be in 1..=60");
+    }
+
+    #[test]
+    fn a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected() {
+        let (mut world, player) = world();
+        let spawn = |kind, count, level| {
+            op(admin_op::Op::Spawn(SpawnOp {
+                kind,
+                id: 21010101,
+                count,
+                level,
+                ..SpawnOp::default()
+            }))
+        };
+        let bound = |what, max| ExecError::OutOfBounds { what, min: 1, max };
+        let cases = [
+            (spawn(SpawnKind::MONSTER, 0, 1), bound("count", 50)),
+            (
+                spawn(SpawnKind::GADGET, 4_000_000_000, 0),
+                bound("count", 50),
+            ),
+            (spawn(SpawnKind::MONSTER, 1, 0), bound("level", 200)),
+            (spawn(SpawnKind::MONSTER, 1, 201), bound("level", 200)),
+            (
+                spawn(SpawnKind::GADGET, 1, 0),
+                ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL),
+            ),
+        ];
+
+        for (spawn, error) in cases {
+            assert_eq!(exec(&mut world, player, &spawn), Err(error));
+        }
     }
 
     #[test]
@@ -369,7 +427,7 @@ mod tests {
     #[test]
     fn exec_errors_reach_the_router_as_admin_errors() {
         let bound = ExecError::OutOfBounds {
-            prop: "PLAYER_LEVEL",
+            what: "PLAYER_LEVEL",
             min: 1,
             max: 60,
         };

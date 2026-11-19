@@ -11,8 +11,8 @@ use super::args::{ArgError, ArgReader, Names};
 use super::{Builtin, CommandSpec, SpecKind, TargetRule};
 
 const GIVE_COUNT: std::ops::RangeInclusive<u32> = 1..=1_000_000;
-const SPAWN_COUNT: std::ops::RangeInclusive<u32> = 1..=50;
-const MONSTER_LEVEL: std::ops::RangeInclusive<u32> = 1..=200;
+pub(super) const SPAWN_COUNT: std::ops::RangeInclusive<u32> = 1..=50;
+pub(super) const MONSTER_LEVEL: std::ops::RangeInclusive<u32> = 1..=200;
 
 /// The client's prop names carry it; `prop` takes a name with or without it.
 const PROP_PREFIX: &str = "PROP_";
