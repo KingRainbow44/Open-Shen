@@ -68,6 +68,12 @@ message ReliquaryBin
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit
+message ScenePointsBin
+  field 1 points uint32 repeated
+  field 2 locked_points uint32 repeated
+  field 3 areas uint32 repeated
+message SceneProgressCompBin
+  field 1 scenes map<uint32,ScenePointsBin> repeated
 message StackBin
   field 1 item_id uint32 implicit
   field 2 guid fixed64 implicit
@@ -75,8 +81,10 @@ message StackBin
 message TeamCompBin
   field 1 presets map<uint32,TeamPresetBin> repeated
   field 2 current uint32 implicit
+  field 3 backup_order uint32 repeated
 message TeamPresetBin
   field 1 avatars fixed64 repeated
+  field 2 name string implicit
   field 3 last_current fixed64 implicit
 message WeaponBin
   field 1 guid fixed64 implicit

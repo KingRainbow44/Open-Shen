@@ -1,0 +1,305 @@
+//! Teleport points: unlocking, teleporting, personal scene jumps and the point lists.
+
+use open_shen_ecs::convert::to_vector;
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::scene_progress::{
+    ClientUnlock, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
+    is_point_unlocked, is_trans_point, map_areas, unlock_point,
+};
+use open_shen_proto::game::{
+    GetMapAreaReq, GetMapAreaRsp, GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq,
+    GetScenePointRsp, PersonalSceneJumpReq, PersonalSceneJumpRsp, Retcode, SceneTransToPointReq,
+    SceneTransToPointRsp, UnlockTransPointReq, UnlockTransPointRsp,
+};
+use open_shen_resources::ScenePointKind;
+use open_shen_types::{LifeState, PointId, SceneId, SceneType, Uid, Vec3};
+use open_shen_world_combat::life::Life;
+use open_shen_world_scene::enter::{
+    ScenePresence, TransferDest, TransferReason, announce_point_unlock, begin_transfer,
+    check_point_reach,
+};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::world::WorldState;
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_request(unlock_trans_point);
+    r.on_request(scene_trans_to_point);
+    r.on_request(personal_scene_jump);
+    r.on_request(get_scene_point);
+    r.on_request(get_scene_area);
+    r.on_request(get_map_area);
+}
+
+fn unlock_trans_point(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: UnlockTransPointReq,
+) -> UnlockTransPointRsp {
+    let scene = SceneId(req.scene_id);
+    let point = PointId(req.point_id);
+    UnlockTransPointRsp {
+        retcode: retcode(try_unlock(world, ctx, scene, point)),
+        ..UnlockTransPointRsp::default()
+    }
+}
+
+/// Official `onUnlockTransPointReq`, then `unlockPointFromClient`; only in one's own world.
+fn try_unlock(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    scene: SceneId,
+    point: PointId,
+) -> Result<(), Retcode> {
+    if world.resource::<WorldState>().owner != ctx.uid {
+        return Err(Retcode::NOT_IN_SELF_SCENE);
+    }
+    let unlock = check_client_unlock(world, scene, point)?;
+    check_point_reach(world, ctx.player, scene, point).map_err(reach_retcode)?;
+    if unlock == ClientUnlock::Ignore {
+        return Ok(());
+    }
+
+    if !unlock_point(world, ctx.player, scene, point) {
+        return Err(Retcode::FAIL);
+    }
+    announce_point_unlock(world, ctx.player, scene, point);
+    Ok(())
+}
+
+fn scene_trans_to_point(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SceneTransToPointReq,
+) -> SceneTransToPointRsp {
+    let scene = SceneId(req.scene_id);
+    let point = PointId(req.point_id);
+    SceneTransToPointRsp {
+        scene_id: req.scene_id,
+        point_id: req.point_id,
+        retcode: retcode(try_trans_to_point(world, ctx.player, scene, point)),
+        ..SceneTransToPointRsp::default()
+    }
+}
+
+/// Official `onSceneTransToPointReq`: point 0 is the scene's born spot; leaving a domain is 050's.
+fn try_trans_to_point(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    point: PointId,
+) -> Result<(), Retcode> {
+    let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    if presence.kind == SceneKind::Dungeon || !current_avatar_alive(world, player) {
+        return Err(Retcode::FAIL);
+    }
+    let dest_type = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(scene)
+        .map(|row| row.scene_type);
+    check_dest_scene(presence.scene_id, scene, dest_type)?;
+    let dest = if point == PointId(0) {
+        TransferDest::Born { scene_id: scene }
+    } else {
+        let kind = point_kind(world, scene, point).ok_or(Retcode::FAIL)?;
+        if !is_trans_point(kind) {
+            return Err(Retcode::FAIL);
+        }
+        if !is_point_unlocked(world, owner_or(world, player), scene, point) {
+            return Err(Retcode::POINT_NOT_UNLOCKED);
+        }
+        TransferDest::Point {
+            scene_id: scene,
+            point_id: point,
+        }
+    };
+
+    begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
+    Ok(())
+}
+
+/// Official `jumpToScene`: another scene must be a world or a room.
+fn check_dest_scene(
+    here: SceneId,
+    dest: SceneId,
+    dest_type: Option<SceneType>,
+) -> Result<(), Retcode> {
+    if dest == here || matches!(dest_type, Some(SceneType::World | SceneType::Room)) {
+        return Ok(());
+    }
+    Err(Retcode::FAIL)
+}
+
+fn personal_scene_jump(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PersonalSceneJumpReq,
+) -> PersonalSceneJumpRsp {
+    match try_personal_jump(world, ctx.player, PointId(req.point_id)) {
+        Ok((scene, pos)) => PersonalSceneJumpRsp {
+            dest_scene_id: scene.0,
+            dest_pos: Some(to_vector(pos)),
+            ..PersonalSceneJumpRsp::default()
+        },
+        Err(retcode) => PersonalSceneJumpRsp {
+            retcode: retcode.0,
+            ..PersonalSceneJumpRsp::default()
+        },
+    }
+}
+
+/// Official `PlayerSceneComp::onPersonalSceneJumpReq`, without the jump points' open hours.
+fn try_personal_jump(
+    world: &mut World,
+    player: Entity,
+    point: PointId,
+) -> Result<(SceneId, Vec3), Retcode> {
+    let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
+    if current_avatar(world, player).is_none() || presence.kind == SceneKind::Dungeon {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let config = data
+        .scene()
+        .points
+        .get(&presence.scene_id)
+        .and_then(|points| points.get(point))
+        .filter(|config| config.kind == ScenePointKind::PersonalSceneJumpPoint)
+        .filter(|config| config.tran_pos != Vec3::ZERO)
+        .ok_or(Retcode::FAIL)?;
+    let dest_type = data
+        .scene()
+        .scenes
+        .get(config.tran_scene_id)
+        .map(|row| row.scene_type);
+    if dest_type.is_none_or(|scene_type| scene_type == SceneType::Dungeon) {
+        return Err(Retcode::FAIL);
+    }
+    if !is_point_unlocked(world, owner_or(world, player), presence.scene_id, point) {
+        return Err(Retcode::FAIL);
+    }
+
+    let dest = TransferDest::Point {
+        scene_id: presence.scene_id,
+        point_id: point,
+    };
+    begin_transfer(world, player, dest, TransferReason::PersonalScene).map_err(proto_retcode)?;
+    Ok((config.tran_scene_id, config.tran_pos))
+}
+
+fn get_scene_point(world: &mut World, _: &HandlerCtx, req: GetScenePointReq) -> GetScenePointRsp {
+    let Some(belong) = belong_player(world, Uid(req.belong_uid)) else {
+        return GetScenePointRsp {
+            retcode: Retcode::FAIL.0,
+            ..GetScenePointRsp::default()
+        };
+    };
+    let mut rsp = GetScenePointRsp {
+        scene_id: req.scene_id,
+        ..GetScenePointRsp::default()
+    };
+    fill_scene_point_rsp(world, belong, &mut rsp);
+    rsp
+}
+
+fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> GetSceneAreaRsp {
+    // Official reads 0 as the sender here, but not in `GetScenePointReq`.
+    let belong = match req.belong_uid {
+        0 => ctx.uid,
+        uid => Uid(uid),
+    };
+    let Some(belong) = belong_player(world, belong) else {
+        return GetSceneAreaRsp {
+            retcode: Retcode::FAIL.0,
+            ..GetSceneAreaRsp::default()
+        };
+    };
+    let mut rsp = GetSceneAreaRsp {
+        scene_id: req.scene_id,
+        ..GetSceneAreaRsp::default()
+    };
+    fill_scene_area_rsp(world, belong, &mut rsp);
+    rsp
+}
+
+fn get_map_area(world: &mut World, _: &HandlerCtx, _: GetMapAreaReq) -> GetMapAreaRsp {
+    let data = world.resource::<GameData>().0.clone();
+    GetMapAreaRsp {
+        map_area_info_list: map_areas(&data.scene().map_areas),
+        ..GetMapAreaRsp::default()
+    }
+}
+
+/// Official accepts any online player; a world task only knows its own.
+fn belong_player(world: &World, belong: Uid) -> Option<Entity> {
+    world.resource::<PlayerIndex>().get(belong)
+}
+
+/// Points live on the world owner's save, so a guest teleports by the host's unlocks.
+fn owner_or(world: &World, player: Entity) -> Entity {
+    let owner = world.resource::<WorldState>().owner;
+    world.resource::<PlayerIndex>().get(owner).unwrap_or(player)
+}
+
+fn current_avatar_alive(world: &World, player: Entity) -> bool {
+    current_avatar(world, player).is_some_and(|avatar| {
+        world
+            .get::<Life>(avatar)
+            .is_none_or(|life| life.state == LifeState::Alive)
+    })
+}
+
+fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePointKind> {
+    let data = &world.resource::<GameData>().0;
+    let config = data.scene().points.get(&scene)?.get(point)?;
+    Some(config.kind)
+}
+
+/// Official answers a waypoint out of reach with `DISTANCE_LONG`, not world-scene's code.
+fn reach_retcode(code: open_shen_types::Retcode) -> Retcode {
+    if code == open_shen_types::Retcode::POINT_TOO_FAR {
+        return Retcode::DISTANCE_LONG;
+    }
+    proto_retcode(code)
+}
+
+/// World-scene answers with the shared `Retcode` of `open-shen-types`; same numbers.
+fn proto_retcode(code: open_shen_types::Retcode) -> Retcode {
+    Retcode(code.0)
+}
+
+pub(super) fn retcode(result: Result<(), Retcode>) -> i32 {
+    match result {
+        Ok(()) => Retcode::SUCC.0,
+        Err(retcode) => retcode.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_teleport_to_another_scene_needs_a_world_or_a_room() {
+        let here = SceneId(3);
+        let check = |dest, dest_type| check_dest_scene(here, SceneId(dest), dest_type);
+        assert_eq!(check(3, Some(SceneType::Dungeon)), Ok(()));
+        assert_eq!(check(5, Some(SceneType::World)), Ok(()));
+        assert_eq!(check(1001, Some(SceneType::Room)), Ok(()));
+        assert_eq!(check(4001, Some(SceneType::Dungeon)), Err(Retcode::FAIL));
+        assert_eq!(check(404, None), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_waypoint_out_of_reach_answers_distance_long() {
+        use open_shen_types::Retcode as SceneRetcode;
+
+        let far = reach_retcode(SceneRetcode::POINT_TOO_FAR);
+        assert_eq!(far, Retcode::DISTANCE_LONG);
+        let unknown = reach_retcode(SceneRetcode::NOT_FOUND_CONFIG);
+        assert_eq!(unknown, Retcode::NOT_FOUND_CONFIG);
+    }
+}

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{PointId, SceneId, Vec3};
+use open_shen_types::{GadgetId, PointId, SceneId, Vec3};
 use serde::Deserialize;
 
 /// `BinOutput/Scene/Point/scene<N>_point.json`: `{"points": {"<id>": {"$type": ...}}}`.
@@ -22,6 +22,13 @@ pub struct ScenePoint {
     pub tran_pos: Vec3,
     pub tran_rot: Vec3,
     pub tran_scene_id: SceneId,
+    pub area_id: u32,
+    pub gadget_id: GadgetId,
+    /// Unlocked from the start; official `Scene::isPointUnlocked` reads it after the saved sets.
+    pub unlocked: bool,
+    pub forbid_simple_unlock: bool,
+    #[serde(rename = "type")]
+    pub trans_type: TransPointType,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -31,8 +38,22 @@ pub enum ScenePointKind {
     PersonalSceneJumpPoint,
     DungeonEntry,
     DungeonExit,
+    SceneBuildingPoint,
+    SceneVehicleSummonPoint,
     /// Any `$type` the server does not implement, or none.
     #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// Official `TransPointType`; only `Normal` points unlock from `UnlockTransPointReq`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum TransPointType {
+    #[default]
+    Normal,
+    Tower,
+    Portal,
     #[serde(other)]
     Other,
 }
@@ -54,6 +75,8 @@ mod tests {
                   "tranPos": {"x": 9617.5, "y": -323.0, "z": 4350.75}, "tranRot": {"y": 154.0},
                   "tranSceneId": 3, "unlocked": true},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
+            "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
+                  "type": "TOWER", "forbidSimpleUnlock": true},
             "9": {"alias": "", "pos": {"z": 2.0}}
         },
         "IFNMLHIOCPN": {}
@@ -82,6 +105,20 @@ mod tests {
         let quit = points.get(PointId(7)).unwrap();
         assert_eq!(quit.pos, Vec3::new(1.0, 0.0, 0.0));
         assert_eq!(quit.tran_pos, Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_statue_point_reads_its_area_gadget_and_tower_type() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        let statue = points.get(PointId(8)).unwrap();
+        assert_eq!(statue.area_id, 42);
+        assert_eq!(statue.gadget_id, GadgetId(70110009));
+        assert_eq!(statue.trans_type, TransPointType::Tower);
+        assert!(statue.forbid_simple_unlock);
+        let jump = points.get(PointId(1)).unwrap();
+        assert!(jump.unlocked);
+        assert_eq!(jump.trans_type, TransPointType::Normal);
     }
 
     #[test]

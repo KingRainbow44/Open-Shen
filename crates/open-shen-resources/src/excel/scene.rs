@@ -78,6 +78,27 @@ pub struct LevelTagRow {
     pub load_dynamic_group_list: Vec<GroupId>,
 }
 
+/// `MapAreaConfigData`: one fog area of the map.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapAreaRow {
+    pub id: u32,
+    #[serde(rename = "sceneID")]
+    pub scene_id: SceneId,
+    pub map_area_state: MapAreaState,
+}
+
+/// Rows without a `mapAreaState` start closed, as official `initMapAreaInfoOnLogin` reads them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum MapAreaState {
+    #[default]
+    #[serde(skip)]
+    None,
+    MistOpen,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WeatherRow {
@@ -133,6 +154,13 @@ impl Row for WorldAreaRow {
     }
 }
 
+impl Row for MapAreaRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 impl Row for SceneTagRow {
     type Key = u32;
     fn key(&self) -> u32 {
@@ -180,6 +208,20 @@ mod tests {
         assert_eq!(rows[1].scene_type, SceneType::Dungeon);
         assert_eq!(rows[1].subtype, "SCENE_SUB_TYPE_PERSISTENT_DUNGEON");
         assert_eq!(rows[2].scene_type, SceneType::Unknown);
+    }
+
+    #[test]
+    fn a_map_area_row_without_a_state_reads_none() {
+        let rows: Vec<MapAreaRow> = serde_json::from_str(
+            r#"[{"areaID1": [18], "id": 1, "mapAreaState": "MistOpen", "sceneID": 3,
+                 "scenePointID": 382},
+                {"id": 4, "sceneID": 3, "type": "MAP_AREA_SCENE"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].map_area_state, MapAreaState::MistOpen);
+        assert_eq!(rows[0].scene_id, SceneId(3));
+        assert_eq!(rows[1].map_area_state, MapAreaState::None);
     }
 
     #[test]

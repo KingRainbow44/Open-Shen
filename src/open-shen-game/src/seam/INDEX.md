@@ -104,3 +104,39 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
     before that), alone in your world, open the Paimon menu and wait one in-game hour's worth of
     seconds; the clock in the time menu has not moved.
+- `scene.rs`: The `UnlockTransPointReq` handler (official `onUnlockTransPointReq`: own world only,
+  player-core's `check_client_unlock`, world-scene's reach answered as `DISTANCE_LONG`, then
+  `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
+  another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
+  `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
+  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
+  player-core's `map_areas`.
+  - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
+    teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
+    only: nothing unlocks a Statue of The Seven yet.
+  - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
+    locked and nothing moves.
+  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
+    waypoints unlocked before the relog still show unlocked.
+  - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and
+    the guest can teleport to one of them.
+  - [ ] **In-game:** open the map on a fresh account; it opens without hanging and the map areas
+    the data marks `MistOpen` show uncovered.
+- `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
+  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
+  `checkIsInSafeStateForChangeTeam` (dungeon, transfer, current avatar alive), then player-core's
+  team requests, with avatar life from world-combat. `ChangeAvatarReq` first needs the avatar
+  on the field (official `isMyAvatarInSceneTeam`, so only the co-op share). `ChangeTeamNameReq`
+  goes straight to player-core's `rename`.
+  - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
+    and confirm; both join the field and the chosen one leads.
+  - [ ] **In-game:** switch a party member with the number keys; the avatar on the field changes,
+    and a second press within a second is refused.
+  - [ ] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
+    takes the field, and the choice survives a relog.
+  - [ ] **In-game:** add a backup team from the party setup screen, then delete it; the screen
+    shows it appear and go.
+  - [ ] **In-game:** in co-op with a guest, as the host with four avatars in the team, press
+    the number key of an avatar outside your two on the field; nothing switches.
+  - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
+    after a relog, and a name of seventeen characters is refused.

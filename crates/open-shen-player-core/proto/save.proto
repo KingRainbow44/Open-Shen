@@ -129,10 +129,23 @@ message ReliquaryBin {
 message TeamCompBin {
   map<uint32, TeamPresetBin> presets = 1;
   uint32 current = 2;
+  repeated uint32 backup_order = 3;
 }
 
 message TeamPresetBin {
   repeated fixed64 avatars = 1;
+  string name = 2;
   // 0 when the preset has no avatar.
   fixed64 last_current = 3;
+}
+
+// The `player-core/scene-progress` part.
+message SceneProgressCompBin {
+  map<uint32, ScenePointsBin> scenes = 1;
+}
+
+message ScenePointsBin {
+  repeated uint32 points = 1;
+  repeated uint32 locked_points = 2;
+  repeated uint32 areas = 3;
 }

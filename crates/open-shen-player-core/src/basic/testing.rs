@@ -138,6 +138,8 @@ fn test_pack() -> ResourcePack {
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
+    pack.set_scene(crate::scene_progress::tests::scene_tables());
+    pack.set_gadget(crate::scene_progress::tests::gadget_tables());
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,

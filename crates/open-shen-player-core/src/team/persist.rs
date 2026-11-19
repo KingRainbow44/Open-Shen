@@ -28,6 +28,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .map(|(id, preset)| (id.0, preset_to_bin(preset)))
             .collect(),
         current: teams.current.0,
+        backup_order: teams.backup_order.iter().map(|id| id.0).collect(),
         ..Default::default()
     }
     .encode(out);
@@ -44,6 +45,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .map(|(id, preset)| (TeamId(id), preset_from_bin(preset)))
             .collect(),
         current: TeamId(bin.current),
+        backup_order: bin.backup_order.into_iter().map(TeamId).collect(),
     };
     let root = cx.root();
     cx.world().entity_mut(root).insert(teams);
@@ -53,6 +55,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 fn preset_to_bin(preset: &TeamPreset) -> TeamPresetBin {
     TeamPresetBin {
         avatars: preset.avatars.iter().map(|guid| guid.0).collect(),
+        name: preset.name.clone(),
         last_current: preset.last_current.map_or(0, |guid| guid.0),
         ..Default::default()
     }
@@ -61,6 +64,7 @@ fn preset_to_bin(preset: &TeamPreset) -> TeamPresetBin {
 fn preset_from_bin(bin: TeamPresetBin) -> TeamPreset {
     TeamPreset {
         avatars: bin.avatars.into_iter().map(Guid).collect(),
+        name: bin.name,
         last_current: (bin.last_current != 0).then_some(Guid(bin.last_current)),
     }
 }
@@ -111,6 +115,9 @@ mod tests {
         let third = teams.presets.get_mut(&TeamId(3)).unwrap();
         third.avatars.push(guid);
         third.last_current = Some(guid);
+        third.name = "Third".to_owned();
+        teams.presets.insert(TeamId(5), TeamPreset::default());
+        teams.backup_order.push(TeamId(5));
         let saved = harness.world.get::<Teams>(player).unwrap().clone();
 
         let envelope = harness.snapshot();

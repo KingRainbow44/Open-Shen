@@ -12,20 +12,22 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_core`.
 - `proto/save.proto`: Save messages `BasicCompBin`, `ProfileBin`, `ContentAuditBin`,
   `ResinRecordBin`, `AvatarCompBin`, `AvatarBin` (its weapon and artifact guids), `DepotBin`,
-  `ItemCompBin`, `StackBin`, `WeaponBin`, `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`; pinned
-  by `proto/schema.lock`.
+  `ItemCompBin`, `StackBin`, `WeaponBin`, `ReliquaryBin`, `TeamCompBin`, `TeamPresetBin`,
+  `SceneProgressCompBin`, `ScenePointsBin`; pinned by `proto/schema.lock`.
 - `src/avatar/`: The `player-core/avatars` part, indexed in `src/avatar/INDEX.md`.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.
 - `src/equip/`: Wearing weapons and artifacts, indexed in `src/equip/INDEX.md`.
 - `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic, `ItemsObtained`, `ItemsLost`,
-  `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted` and `EquipChanged`), `ProfileField`,
-  `emit_player`.
+  `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `EquipChanged`, `PointUnlocked` and
+  `AreaUnlocked`), `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.
 - `src/item/`: The `player-core/items` part, indexed in `src/item/INDEX.md`.
 - `src/lib.rs`: `PLUGIN`.
 - `src/proto.rs`: Generated `open_shen.player_core` messages and the lock test.
+- `src/scene_progress/`: The `player-core/scene-progress` part, indexed in
+  `src/scene_progress/INDEX.md`.
 - `src/team/`: The `player-core/teams` part, indexed in `src/team/INDEX.md`.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every item a `解谜低级蒙德` chest can
   drop, at every level up to its top row, classifies, artifacts among them.
