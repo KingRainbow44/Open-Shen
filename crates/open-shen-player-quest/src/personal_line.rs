@@ -14,9 +14,9 @@ use open_shen_types::{ChapterId, ItemCount, ItemId, MainQuestId, QuestId, Retcod
 use crate::api::{is_quest_finished, main_quest_finished_cond, state};
 use crate::cond::CondCx;
 use crate::config_time::has_passed;
-use crate::event::DailyTaskFinished;
+use crate::event::{DailyTaskFinished, PersonalLineUnlocked};
 use crate::lifecycle::start_all;
-use crate::notify::audience;
+use crate::notify::{audience, uid};
 use crate::state::{ChapterState, QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::accept_by_cond;
@@ -133,6 +133,9 @@ pub fn unlock(world: &mut World, player: Entity, line: u32) -> Result<(), Refusa
     pay(world, token);
     if let Some(mut lines) = world.get_mut::<PersonalLines>(player) {
         lines.unlocked.insert(line);
+    }
+    if let Some(uid) = uid(world, player) {
+        emit(world, PersonalLineUnlocked { uid, id: line });
     }
     accept_by_cond(world, player, QuestCondType::PersonalLineUnlock, None);
     start_all(world, player);
@@ -435,6 +438,7 @@ mod tests {
         assert_eq!(left, 1);
         let accepted = harness.quest_states();
         assert!(accepted.contains(&(LINE_QUEST, QuestState::Unfinished)));
+        assert_eq!(harness.unlocked_lines(), [LINE]);
         assert_eq!(again, Err(Refusal::Code(Retcode::FAIL)));
     }
 

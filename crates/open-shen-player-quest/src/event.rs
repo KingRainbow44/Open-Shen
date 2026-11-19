@@ -67,6 +67,13 @@ pub struct DailyTaskVarChanged {
     pub value: i32,
 }
 
+/// Official `UnlockPersonalLineEvent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PersonalLineUnlocked {
+    pub uid: Uid,
+    pub id: u32,
+}
+
 impl Event for QuestStateChanged {}
 impl Event for ParentQuestStateChanged {}
 impl Event for QuestGlobalVarChanged {}
@@ -76,3 +83,4 @@ impl Event for ItemGivingFinished {}
 impl Event for BargainFinished {}
 impl Event for DailyTaskFinished {}
 impl Event for DailyTaskVarChanged {}
+impl Event for PersonalLineUnlocked {}
