@@ -115,6 +115,8 @@ pub enum ExecError {
     NoTarget(u32),
     #[error("ability {0:?} has no invoke site at local id {1}")]
     NoSite(AbilityHash, i32),
+    #[error("ability {0:?} has no mixin at local id {1} for this invoke")]
+    NoMixin(AbilityHash, i32),
     #[error("{0} has a config the server cannot read")]
     Invalid(ConfigTypeName),
     #[error("{0}")]
@@ -186,24 +188,46 @@ pub(crate) fn run_site(
                 Ok(())
             }
         },
-        Site::Mixin(mixin) => match executors.mixins[mixin.kind as usize].on_invoke {
-            Some(run) => {
-                let source = match modifier {
-                    Some(key) => MixinSource::Modifier(key),
-                    None => MixinSource::Ability(ability),
-                };
-                let slot = MixinSlot {
-                    source,
-                    local_id: head.local_id,
-                };
-                run(world, &ctx, mixin, slot)
+        Site::Mixin(mixin) => {
+            let run = executors.mixins[mixin.kind as usize].on_invoke;
+            let slot = invoke_slot(world, &config, &ctx, head.local_id)
+                .ok_or(ExecError::NoMixin(config.hash, head.local_id))?;
+            match run {
+                Some(run) => run(world, &ctx, mixin, slot),
+                None => {
+                    note_unimplemented(world, &mixin.type_name);
+                    Ok(())
+                }
             }
-            None => {
-                note_unimplemented(world, &mixin.type_name);
-                Ok(())
-            }
-        },
+        }
     }
+}
+
+/// Official `getMixin`: the modifier's own mixins, then the ability's, else the invoke fails.
+fn invoke_slot(
+    world: &World,
+    config: &ConfigAbility,
+    ctx: &ExecCtx,
+    local_id: i32,
+) -> Option<MixinSlot> {
+    let index = ctx.modifier.and_then(|key| {
+        let applied = world.get::<Modifiers>(ctx.entity)?.get(key)?;
+        Some((key, applied.config_index))
+    });
+    if let Some((key, index)) = index
+        && config.sites.modifier_mixins(index).contains(&local_id)
+    {
+        return Some(MixinSlot {
+            source: MixinSource::Modifier(key),
+            local_id,
+        });
+    }
+
+    let held = config.sites.ability_mixins().contains(&local_id);
+    held.then_some(MixinSlot {
+        source: MixinSource::Ability(ctx.ability),
+        local_id,
+    })
 }
 
 /// Official `metaHandleLoseHp`: a `LoseHP` site of the modifier's instance or named config.
@@ -601,8 +625,8 @@ mod tests {
         AbilityString, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
-        AbilityConfigs, ActionParams, LocalId, LoseHpParams, Op, SetOverrideMapValueParams, Token,
-        key_hash,
+        AbilityConfigs, ActionParams, LocalId, LoseHpParams, MixinParams, Op,
+        SetOverrideMapValueParams, Token, key_hash,
     };
 
     use super::testing::*;
@@ -1159,5 +1183,74 @@ mod tests {
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
         assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(3.0));
+    }
+
+    #[test]
+    fn a_mixin_invoke_runs_only_on_a_mixin_of_its_modifier_or_ability() {
+        use open_shen_proto::game::AbilityMixinAvatarCombat;
+
+        use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates};
+
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let combat = || mixin(MixinKind::AvatarCombat, MixinParams::None);
+        let of_modifier = |modifier| LocalId::ModifierMixin {
+            modifier,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let of_ability = LocalId::AbilityMixin {
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let sites = vec![
+            (of_modifier(0), combat()),
+            (of_modifier(1), combat()),
+            (of_ability, combat()),
+        ];
+        let id = stage.ability_with(avatar, sites, &[], 2);
+        let key = stage.apply(avatar, id, 0, 3);
+        let head = |local: LocalId| AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 3,
+            local_id: local.encode(),
+            ..AbilityInvokeEntryHead::default()
+        };
+        let entering = || {
+            AbilityData::AbilityMixinAvatarCombat(AbilityMixinAvatarCombat {
+                is_enter_combat: true,
+                ..AbilityMixinAvatarCombat::default()
+            })
+        };
+        let held = |stage: &Stage| {
+            let states = stage.harness.world.get::<MixinStates>(avatar).unwrap();
+            states
+                .iter()
+                .map(|(slot, _, state)| (slot, state))
+                .collect::<Vec<_>>()
+        };
+        let ability_slot = MixinSlot {
+            source: MixinSource::Ability(id),
+            local_id: of_ability.encode(),
+        };
+        let modifier_slot = MixinSlot {
+            source: MixinSource::Modifier(key),
+            local_id: of_modifier(0).encode(),
+        };
+
+        stage.invoke_head(avatar, head(of_modifier(1)), entering());
+        let idle = MixinState::InCombat(false);
+        assert_eq!(held(&stage), [(ability_slot, idle), (modifier_slot, idle)]);
+        assert_eq!(fails(&mut stage).len(), 1);
+
+        stage.invoke_head(avatar, head(of_modifier(0)), entering());
+        stage.invoke_head(avatar, head(of_ability), entering());
+        let fighting = MixinState::InCombat(true);
+        assert_eq!(
+            held(&stage),
+            [(ability_slot, fighting), (modifier_slot, fighting)]
+        );
     }
 }
