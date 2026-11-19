@@ -130,7 +130,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn stock_harness_on(preset: WorldPreset) -> Harness {
-        let registry = crate::stock_registry().unwrap();
+        let registry = crate::GameBuilder::stock().assemble().unwrap().registry;
         let login_save = LoginSaveConfig::default();
         Harness::with_world(registry, login_save, fixture_pack(), preset).await
     }

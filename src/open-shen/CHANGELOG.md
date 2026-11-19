@@ -42,3 +42,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `[[dispatch.hotfix]]` is also read by the game, for `PlayerLoginRsp`'s version fields, and the
   game refuses to start on an unknown key or an empty or duplicate `version` there; a game
   deployed apart from dispatch needs the same entries in its own file.
+- The game builder: `GameBuilder` with `new` (the core `world-scene` and `player-core` only),
+  `stock` (plus `stock_plugins`), `add`, `without`, `command` and `build`, and `BuildError`
+  (`CoreOmitted`, `OmittedButRequired`, `Command`, `Registry`); the game's own plugins and
+  `game-seam` always register last.
+
+### Removed
+
+- `GameServer::new` is no longer public: the stock server is built only through `GameBuilder`,
+  and `open_shen_game::stock_registry` is gone.

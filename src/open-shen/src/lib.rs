@@ -12,7 +12,10 @@ pub use open_shen_types as types;
 
 #[cfg(feature = "game")]
 pub mod game {
-    pub use open_shen_game::{GameConfig, GameError, GameSections, GameServer, load_config};
+    pub use open_shen_game::{
+        BuildError, GameBuilder, GameConfig, GameError, GameSections, GameServer, load_config,
+        stock_plugins,
+    };
 }
 
 pub mod servers {
