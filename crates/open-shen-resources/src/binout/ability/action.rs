@@ -429,14 +429,31 @@ pub struct CrashDamageParams {
 pub struct FightPropertyParams {
     pub fight_prop: FightProp,
     pub global_value_key: String,
+    #[serde(rename = "fightPropSourceTarget")]
+    pub source: FightPropSource,
 }
 
-/// Starlight reads no `useLimitRange`, `minValue`, `maxValue` or `randomInRange`, nor do we.
+/// Whose prop `GetFightProperty` reads; the value is still written under the target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum FightPropSource {
+    #[default]
+    Target,
+    Caster,
+    CasterOriginOwner,
+    /// `OriginOwner`, `SelfAttackTarget`, `CurLocalAvatar`, `AllPlayerAvatars` in 7.2.
+    #[serde(other)]
+    Other,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct GlobalValueV2Params {
     pub key: String,
     pub value: DynamicFloat,
+    pub use_limit_range: bool,
+    pub min_value: DynamicFloat,
+    pub max_value: DynamicFloat,
+    pub random_in_range: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -834,17 +851,30 @@ mod tests {
         let expected = FightPropertyParams {
             fight_prop: FightProp::MaxHp,
             global_value_key: "_MaxHp".to_owned(),
+            source: FightPropSource::Caster,
         };
         assert_eq!(fight, ActionParams::FightProperty(expected));
+        let other = parse(
+            "GetFightProperty",
+            r#"{ "fightProp": "FIGHT_PROP_MAX_HP", "fightPropSourceTarget": "SelfAttackTarget" }"#,
+        );
+        let ActionParams::FightProperty(other) = other else {
+            panic!("{other:?}");
+        };
+        assert_eq!(other.source, FightPropSource::Other);
         let set = parse(
             "SetGlobalValueV2",
-            r#"{ "key": "_Phase", "value": [1.0, "Step", "ADD"], "maxValue": 0.0 }"#,
+            r#"{ "key": "_Phase", "value": [1.0, "Step", "ADD"], "maxValue": 3.4,
+                 "minValue": -0.4, "useLimitRange": true, "randomInRange": true }"#,
         );
         let ActionParams::GlobalValueV2(set) = set else {
             panic!("{set:?}");
         };
         assert_eq!(set.key, "_Phase");
         assert!(matches!(set.value, DynamicFloat::Expr(_)));
+        assert!(set.use_limit_range && set.random_in_range);
+        assert_eq!(set.min_value, DynamicFloat::Const(-0.4));
+        assert_eq!(set.max_value, DynamicFloat::Const(3.4));
     }
 
     #[test]

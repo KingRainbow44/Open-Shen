@@ -25,7 +25,7 @@ pub use area::{
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams, ConfigAction,
     ConfigMixin, ConfigTypeName, CostStaminaParams, CrashDamageParams, DropElemBallType,
-    ElemBallParams, FightPropertyParams, GadgetLuaParams, GadgetStateParams,
+    ElemBallParams, FightPropSource, FightPropertyParams, GadgetLuaParams, GadgetStateParams,
     GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
     KillSelfParams, KillSelfType, LoseHpParams, MixinKind, MixinParams,
     RandomOverrideMapValueParams, ResetAbilitySpecialParams, SetOverrideMapValueParams,
