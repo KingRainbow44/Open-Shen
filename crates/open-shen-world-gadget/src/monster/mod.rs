@@ -12,6 +12,7 @@ use open_shen_proto::game::{
     scene_entity_info,
 };
 use open_shen_types::{EntityCategory, GadgetId, MonsterId, Vec3};
+use open_shen_world_combat::{MpScale, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group};
@@ -23,6 +24,7 @@ use open_shen_world_scene::entity::{
     BornPos, SpawnId, SpawnSpec, Transform, despawn_entities, spawn_entities,
 };
 use open_shen_world_scene::ids::InScene;
+use tracing::warn;
 
 use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, vision_level};
@@ -160,6 +162,10 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
     world
         .entity_mut(monster)
         .insert((state, BornPos(spawn.pos)));
+    let players = world.resource::<PlayerIndex>().len().clamp(1, 4) as u8;
+    if let Err(error) = init_monster_props(world, monster, row, spawn.level, MpScale { players }) {
+        warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
+    }
     let transform = Transform {
         pos: spawn.pos,
         rot: spawn.rot,

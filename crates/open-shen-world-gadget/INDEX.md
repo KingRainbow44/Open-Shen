@@ -92,8 +92,8 @@ pipeline.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
 - `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
-  `spawn_monster` with its weapons, `affix_list`, the group builder raising `ANY_MONSTER_LIVE`
-  and the `SceneMonsterInfo` hook.
+  `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
+  group builder raising `ANY_MONSTER_LIVE` and the `SceneMonsterInfo` hook.
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
