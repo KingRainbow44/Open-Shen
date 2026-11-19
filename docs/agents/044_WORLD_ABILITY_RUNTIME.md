@@ -484,6 +484,15 @@ reaches only max HP and the max energy props, as world-combat's `appear_map`.
 
 `AbilityKey` is the resources type above, re-exported from `key.rs`.
 
+For 053's `AddTeamServerGlobalValue`, `add_server_global_value(world, entity, key, delta) ->
+Option<f32>` is official `Creature::addOrCreateServerGlobalValue`: a key the entity's
+`dynamic_value` lacks (global values, then server global values: official's single map, so an
+`SGV_` key `SetGlobalValueV2` wrote counts) takes `delta` as it is and a held one adds it clamped
+to 0 and above, written and sent through `set_server_global_value`; it returns the new value, or
+`None` when `set_server_global_value` refuses the key. `set_server_global_value` also overwrites a
+global values copy of the key, so `dynamic_value` reads what it wrote. `dynamic_value` is public
+for 053's `GetTeamServerGlobalValue`.
+
 ```rust
 #[derive(Clone, Debug, Default)]
 pub struct OverrideMap(BTreeMap<AbilityKey, f32>);   // per instance
@@ -832,7 +841,9 @@ Unit tests:
   `a_max_hp_property_refills_a_monster_but_not_an_avatar`.
 - `avatar/props.rs` (player-core): `ability_props_reach_only_max_hp_and_max_energy`.
 - `seam/avatar.rs` (game): `avatar_info_leaves_ability_buffs_out_of_the_attack`.
-- `values.rs`: `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`.
+- `values.rs`: `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`,
+  `adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero`,
+  `adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map`.
 - `exec/mod.rs`: `a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop`,
   `a_malformed_expression_evaluates_to_zero_and_fails_nothing`,
   `a_server_global_value_is_read_only_under_the_switch`,
@@ -1237,3 +1248,15 @@ None.
   `addModifierOnIndex` (a holder with no `ServerBuffs`, not an avatar, is left alone). Tests
   `an_added_server_buff_modifier_records_the_buff_as_added`,
   `a_server_buff_modifier_that_fails_to_apply_leaves_the_buff_pending`.
+- [11-19-2026] (11:18:47) E31 on `feat/script-world-ability`: `SetIsAllowUseSkill` bound on
+  `set_allow_use_skill` in the new `open-shen-script-world-ability` (053), with the server global
+  value setters. Added `add_server_global_value` and `is_server_global_key` for
+  `AddTeamServerGlobalValue`; test
+  `adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero`, seen failing
+  first. Official's `TeamServerGlobalValueChangeEvent` (a team value change raised to the
+  player's watchers) is not built.
+- [11-19-2026] (11:41:01) E31 review fixes: `add_server_global_value` reads the held value through
+  `dynamic_value` (official's single map) and returns `None` on `set_server_global_value`'s
+  refusal; `is_server_global_key` is gone. `set_server_global_value` overwrites a global values
+  copy of its key. `dynamic_value` is public for 053's `GetTeamServerGlobalValue`. Test
+  `adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map`, seen failing first.

@@ -92,12 +92,14 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 ### Crates
 
 The core `open-shen-script` depends on `open-shen-lua`, `open-shen-ecs`, `open-shen-world-scene`,
-`open-shen-world-combat`, `open-shen-world-ability`, `open-shen-world-group` and
-`open-shen-player-core`, which every build with group scripts has (001). It has no Cargo
-features. It holds the binding layer, the catalogue and stubs, the executors, `ExecuteGroupLua`,
-and the classes those crates provide: log, the stateless client notifies, group, region,
-challenge (046, 047), scene, player (the world-side player functions and `GetPlayerItemNum`) and
-entity. A dependency is added with the first binding that calls it: stage 1 needs `open-shen-lua`,
+`open-shen-world-combat`, `open-shen-world-group` and `open-shen-player-core`, which every build
+with group scripts has (001). It has no Cargo features. It holds the binding layer, the catalogue
+and stubs, the executors, `ExecuteGroupLua`, and the classes those crates provide: log, the
+stateless client notifies, group, region, challenge (046, 047), scene, player (the world-side
+player functions and `GetPlayerItemNum`) and entity. The skill lock and the server global value
+calls are world-ability's and live in `open-shen-script-world-ability`, below (human: abilities
+are not necessarily scripts), though `world-group` always brings world-ability. A dependency is
+added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 `open-shen-ecs`, `open-shen-proto`, `open-shen-types`, `open-shen-world-scene` and
 `open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
@@ -108,6 +110,7 @@ its derive macros and `tracing`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
+| `open-shen-script-world-ability` | `open-shen-world-ability` (044) | `skill.rs`, `values.rs` |
 | `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
@@ -745,7 +748,22 @@ Per class, how a binding reaches the state and why (001 section 5):
   that player's `GroupVisionTypes::own()`.
 - **Skill lock** (M3, official `ScriptLib::SetIsAllowUseSkill`): `SetIsAllowUseSkill` calls 044's
   `set_allow_use_skill(world, player, allowed)` for every player in the frame's scene, and logs
-  each player for whom it returns `false` (the value already matched).
+  each player for whom it returns `false` (the value already matched). It returns 0, as official
+  `Scene::foreachPlayer`; any non-zero argument allows. Bound in `open-shen-script-world-ability`.
+- **Server global values** (M3, official `ScriptLib::SetEntityServerGlobalValueByConfigId`,
+  `SetEntityServerGlobalValueByEntityId`, `SetTeamServerGlobalValue`, `AddTeamServerGlobalValue`,
+  each `(context, target, key, value)`), in `open-shen-script-world-ability`. The target is a
+  creature (avatar, monster, gadget, team, mp level, play team or scene entity; never an NPC or a
+  region): `ByConfigId` a monster or gadget of the frame's own group (official
+  `Group::findEntityByConfigId<Creature>`), `ByEntityId` a creature of the frame's scene (the
+  scene entity by its `SceneRoot`, since its id's category bits read as a monster), and the
+  team calls the team entity of the player `uid` names, who must stand in the frame's scene
+  (official `Scene::findPlayer`, then `getTeamEntity`). A missing target or a key without the
+  `SGV_` prefix (official `isServerGlobalValueKey`) is -1, else 0. The setters call 044's
+  `set_server_global_value`; `AddTeamServerGlobalValue` calls 044's `add_server_global_value`.
+  `GetTeamServerGlobalValue(context, uid, key)` finds the same team entity and returns its 044
+  `dynamic_value` under `key`, any key as official `hasDynamicValue`; a missing player, team
+  entity or key is 0.0, as official's float return.
 - **Scene points** (M5): `HideScenePoint`, `UnhideScenePoint` and `LockCurScenePoint` act on the
   frame scene's owner player with the frame's scene id (official `Scene::getOwnPlayer`, then
   `PlayerSceneComp::hidePoint`, `unhidePoint` and `lockPoint`): 057's `set_point_hidden(..,
@@ -1189,7 +1207,8 @@ The names the stage 1 builders left unbound, with what each waits for (human, 20
 coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provide them). The
 catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
-the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
+the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
+`SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
 `CreateMonsterByConfigIdByPosByBornType`.
 
@@ -1219,7 +1238,7 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
-| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
+| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
 | `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
@@ -1674,3 +1693,22 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (11:28:41) `AutoMonsterTide` is bound in script-world-gadget over 046's
   `start_tide` (see 046), which now matches official `addMonsterTide`: an existing index is
   refused and total 0 is infinite. Of that blocked row, only `PauseAutoMonsterTide` stays unbuilt.
+- [11-19-2026] (11:18:47) M3 skill lock and server global values (044's E31), branch
+  `feat/script-world-ability`: the new binding crate `open-shen-script-world-ability` (`PLUGIN`
+  `script-world-ability`, game and facade features `world-ability` and `script-world-ability`,
+  in `all-scripts`) binds `SetIsAllowUseSkill`, `SetEntityServerGlobalValueByConfigId`,
+  `SetEntityServerGlobalValueByEntityId`, `SetTeamServerGlobalValue` and
+  `AddTeamServerGlobalValue` as designed under Per-class bindings; the catalogue names the crate
+  as their provider. Tests in `skill.rs` and `values.rs`, each seen failing first. Not built:
+  `GetTeamServerGlobalValue` (not in this slice) and the `SetIsAllowUseSkill` resend official
+  makes for an argument other than 0 or 1 (no 7.2 script passes one).
+- [11-19-2026] (11:41:01) Review fixes on `feat/script-world-ability`, after merging main: the
+  crate stays (human), so 001, 022 and the core paragraph above now name it.
+  `GetTeamServerGlobalValue` is bound (0.0 on any miss; test
+  `get_team_reads_the_held_value_back_and_0_on_any_miss`, seen
+  failing first). `ByEntityId` finds the scene entity by its `SceneRoot` (test
+  `by_entity_id_sets_the_scene_entity`, which failed with monster ids refused). Tests
+  `team_calls_miss_a_player_standing_in_another_scene` and
+  `the_skill_lock_skips_a_player_standing_in_another_scene` pin the scene filter. The setters
+  read `set_server_global_value`'s refusal instead of a prefix check. The box count in-game
+  check now looks for the skiff effect.

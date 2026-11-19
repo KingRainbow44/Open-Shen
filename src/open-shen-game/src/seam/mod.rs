@@ -77,6 +77,8 @@ mod tests {
             "world-group",
             "world-gadget",
             "script",
+            #[cfg(feature = "script-world-ability")]
+            "script-world-ability",
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
             "player-quest",

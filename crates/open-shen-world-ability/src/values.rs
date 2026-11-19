@@ -74,6 +74,18 @@ impl ServerGlobalValues {
     }
 }
 
+/// Official `addOrCreateServerGlobalValue`: a new key takes `delta`, a held one floors at 0.
+pub fn add_server_global_value(
+    world: &mut World,
+    entity: Entity,
+    key: &str,
+    delta: f32,
+) -> Option<f32> {
+    let held = dynamic_value(world, entity, key_hash(key));
+    let value = held.map_or(delta, |held| (held + delta).clamp(0.0, f32::MAX));
+    set_server_global_value(world, entity, key, value).then_some(value)
+}
+
 /// A client key: its hash, and its text when sent as a string.
 pub(crate) fn key_of(
     key: Option<&AbilityString>,
@@ -136,7 +148,15 @@ pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, val
         return false;
     }
 
-    write_server_global_value(world, entity, key_hash(key), value);
+    let key = key_hash(key);
+    // Official has one map, so a client-set copy must not shadow this write in `dynamic_value`.
+    if let Some(mut values) = world.get_mut::<GlobalValues>(entity)
+        && let Some(copy) = values.0.get_mut(&key)
+    {
+        *copy = value;
+    }
+    write_server_global_value(world, entity, key, value);
+
     true
 }
 
@@ -185,7 +205,7 @@ pub(crate) fn scene_and_id(world: &World, entity: Entity) -> Option<(Entity, u32
 }
 
 /// Client global values, then our `SGV_` store (official keeps both in one map).
-pub(crate) fn dynamic_value(world: &World, entity: Entity, key: AbilityKey) -> Option<f32> {
+pub fn dynamic_value(world: &World, entity: Entity, key: AbilityKey) -> Option<f32> {
     let client = world.get::<GlobalValues>(entity);
     let server = world.get::<ServerGlobalValues>(entity);
     client
@@ -261,6 +281,57 @@ mod tests {
             assert!(!set_global_value(&mut world, entity, &named("Charge", value)).unwrap());
         }
         assert!(world.get::<GlobalValues>(entity).is_none());
+    }
+
+    #[test]
+    fn adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
+
+        let world = &mut harness.world;
+        assert_eq!(
+            add_server_global_value(world, avatar, "SGV_Coin", -2.0),
+            Some(-2.0)
+        );
+        assert_eq!(
+            add_server_global_value(world, avatar, "SGV_Coin", 5.0),
+            Some(3.0)
+        );
+        assert_eq!(
+            add_server_global_value(world, avatar, "SGV_Coin", -10.0),
+            Some(0.0)
+        );
+        assert_eq!(add_server_global_value(world, avatar, "Coin", 1.0), None);
+
+        let values = harness.world.get::<ServerGlobalValues>(avatar).unwrap();
+        assert_eq!(values.get(key_hash("SGV_Coin")), Some(0.0));
+        assert_eq!(values.get(key_hash("Coin")), None);
+        let sent = harness.sent::<ServerGlobalValueChangeNotify>();
+        let carried: Vec<f32> = sent.iter().map(|(_, notify)| notify.value).collect();
+        assert_eq!(carried, [-2.0, 3.0, 0.0]);
+    }
+
+    #[test]
+    fn adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let key = key_hash("SGV_Coin");
+
+        let world = &mut harness.world;
+        set_dynamic_value(world, avatar, key, 4.0);
+        assert_eq!(
+            add_server_global_value(world, avatar, "SGV_Coin", -1.0),
+            Some(3.0)
+        );
+        assert_eq!(dynamic_value(world, avatar, key), Some(3.0));
+        assert_eq!(
+            add_server_global_value(world, avatar, "SGV_Coin", 2.0),
+            Some(5.0)
+        );
+        assert_eq!(dynamic_value(world, avatar, key), Some(5.0));
     }
 
     #[test]

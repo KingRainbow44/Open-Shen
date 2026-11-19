@@ -147,5 +147,6 @@ authorities read.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
   `set_global_value` (client writes to `SGV_` keys are ignored), `set_server_global_value`
-  (`SGV_` keys only, sent to every player in the scene) and the server-side global value writes
-  the value actions share.
+  (`SGV_` keys only, sent to every player in the scene), `add_server_global_value`,
+  `dynamic_value` (client values, then server ones, official's single map) and the server-side
+  global value writes the value actions share.
