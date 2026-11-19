@@ -95,7 +95,6 @@ mod tests {
         assert!(found > 0, "no server library found beside the facade");
     }
 
-    // Vacuous until the first logic crate: both sides have no logic features yet.
     #[test]
     fn facade_features_match_the_game_crate_features() {
         assert_eq!(
@@ -104,7 +103,6 @@ mod tests {
         );
     }
 
-    // Vacuous until the first `open-shen-script-<provider>` crate exists.
     #[test]
     fn every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider() {
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
