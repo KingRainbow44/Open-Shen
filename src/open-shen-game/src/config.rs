@@ -9,7 +9,6 @@ use open_shen_transport::tunnel::TunnelListenConfig;
 use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
-use tracing::warn;
 
 use crate::login::ping::TIMESCALE_LIMIT;
 use crate::runtime::RuntimeConfig;
@@ -639,12 +638,7 @@ fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
     Ok(hotfix)
 }
 
-/// Server-side damage is not built, so `recompute_damage` only warns.
 fn check_combat(section: &CombatSection) -> Result<(), ConfigError> {
-    if section.recompute_damage {
-        warn!("game.combat.recompute_damage is not built yet, the client's damage is applied");
-    }
-
     match section.max_hit_damage {
         Some(limit) if !(limit.is_finite() && limit > 0.0) => Err(ConfigError::Invalid {
             path: "game.combat".into(),
