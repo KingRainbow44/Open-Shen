@@ -1152,12 +1152,12 @@ variables = { { config_id = 1, name = "stage", value = 0 } }
 init_config = { io_type = 1, suite = 1, end_suite = 2, rand_suite = false }
 suite_disk = {
     [1] = {
-        monsters = { 1 }, gadgets = { { config_id = 3, state = 0 } }, regions = { 6 },
+        monsters = { { config_id = 1 } }, gadgets = { { config_id = 3, state = 0 } }, regions = { 6 },
         triggers = { "first", "refreshed" }, npcs = { },
         variables = { { config_id = 1, name = "stage", value = 1 } }
     },
     [2] = {
-        monsters = { 2 },
+        monsters = { { config_id = 2 } },
         gadgets = {
             { config_id = 3, state = 202 },
             { config_id = 4, state = 201, platform_info = { point_id = 0, move_type = 1, route_id = 0, route_index = 3, is_started = false } }
@@ -1166,7 +1166,8 @@ suite_disk = {
         variables = { { config_id = 1, name = "stage", value = 2 } }
     },
     [3] = {
-        monsters = { 2 }, gadgets = { { config_id = 5, state = 201 } }, regions = { },
+        monsters = { { config_id = 2 } }, gadgets = { { config_id = 5, state = 201 } },
+        regions = { },
         triggers = { "second", "refreshed" }, npcs = { }, variables = { }
     },
 }
