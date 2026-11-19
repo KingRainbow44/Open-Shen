@@ -17,17 +17,18 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     exists); the progress is unchanged.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
   `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every live watcher.
-  - [ ] **In-game:** perform an action a client-reported tutorial watches (for example a plunge
-    attack); the tutorial for it appears.
+  - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
+    2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
 - `global.rs`: Global watchers: the login pass (official `onLogin`), `on_quest_finished` (official
   `onFinishQuest`), `finish` (official `finishGlobalWatcher`, which starts the push tips); only
   `PREDICATE_QUEST_FINISH` is evaluated, so current avatar and card game level rows stay off.
-  - [ ] **In-game:** on a fresh account, obtain a material a live global `OBTAIN_MATERIAL_NUM`
-    watcher counts, short of its target, then relog; the burst still lists the watcher and the
-    next pickup finishes it (its tip enters the tips list).
-  - [ ] **In-game:** on a fresh account, finish the quest that unlocks the first combat tutorial;
-    the tutorial tip appears in the tips list and can be opened.
+  - [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
+    `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the
+    tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
+  - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
+    watcher), relog, then ride an airflow; tip 1026 enters the tips list. The relog is needed:
+    the 7.2 `WatcherChangeNotify` has no fields, so a mid-session enable never reaches the client.
 - `input.rs`: `WatcherEvent`, `EventKind`, `SceneClass`, `feed` (official `onBaseEvent`) and the
   `PlayerEvent` translation (forge and furniture make reasons skipped, as official).
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the login burst.
