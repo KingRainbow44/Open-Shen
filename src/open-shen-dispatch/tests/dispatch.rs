@@ -387,6 +387,22 @@ async fn a_window_sdk_publishes_stops_the_region_before_the_next_list() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_failed_list_keeps_the_windows_sdk_listed_last() {
+    let listed = vec![setting("maintenance/dev", RUNTIME)];
+    let harness = harness_with("", "", "", Some(listed)).await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "runtime");
+
+    *harness.sdk.lock().unwrap() = None;
+    tokio::time::advance(Duration::from_secs(60)).await;
+    settle().await;
+    let rsp = cur_region(&harness.router).await;
+    assert_eq!(rsp.retcode, Retcode::STOP_SERVER.0);
+    assert_eq!(stop_message(&rsp), "runtime");
+}
+
+#[tokio::test(start_paused = true)]
 async fn with_sdk_down_at_start_the_config_window_serves_until_sdk_lists_its_own() {
     let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
                   message = \"config\"\n";
