@@ -74,6 +74,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<DailyRules>();
     world.init_resource::<AuditRules>();
     world.init_resource::<OpenStateRules>();
+    world.init_resource::<notify::RegionId>();
     if !world.contains_resource::<ResinRules>()
         || !world.contains_resource::<NameLimits>()
         || !world.contains_resource::<StaminaRules>()

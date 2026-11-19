@@ -54,6 +54,9 @@ zero_fresh_transfer_fields = false
 [dbgate.database]
 url = "sqlite://data/region-dev.db"
 
+[game]
+region_id = 0
+
 [game.runtime]
 tick_hz = 10
 
@@ -106,6 +109,7 @@ auto_pass_hours = 72
 utc_offset_minutes = 0
 
 [game.player.bag]
+legendary_key_limit = 3
 
 [game.shop]
 

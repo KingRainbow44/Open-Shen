@@ -650,7 +650,7 @@ mod tests {
             item: ItemId(202),
             count: 300,
         };
-        let reason = crate::item::ActionReason::GADGET_INTERACT;
+        let reason = open_shen_proto::game::ActionReasonType::GADGET_INTERACT.into();
         crate::item::grant(&mut harness.world, player, &[mora], reason);
         harness.settle();
 

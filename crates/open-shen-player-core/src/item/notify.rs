@@ -1,12 +1,21 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    Equip, Item, ItemAddHintNotify, ItemHint, PlayerStoreNotify, StoreItemChangeNotify, StoreType,
-    StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
+    ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Item, ItemAddHintNotify, ItemHint,
+    PlayerStoreNotify, StoreItemChangeNotify, StoreType, StoreWeightLimitNotify,
+    Weapon as WeaponInfo, equip, item,
 };
+use open_shen_types::ItemType;
 
 use super::equipment::{EquipLock, Weapon};
 use super::grant::ObtainedItem;
 use super::{ActionReason, BagLimits};
+
+/// Which bag check refused; official sets `is_drop` only for the loose one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BagCheck {
+    Strict,
+    Loose,
+}
 
 /// Runtime only: what one settle round changed, flushed by `flush_store`.
 #[derive(Component, Default)]
@@ -71,6 +80,30 @@ pub(super) fn send_store_change(world: &mut World, player: Entity, entity: Entit
     send(world, Recipient::Player(uid), change);
 }
 
+/// Official `tryNotifyCheckAddItemExceedLimitNotify`: sent at once, unless the reason hides it.
+pub(super) fn send_exceed_limit(
+    world: &mut World,
+    player: Entity,
+    reason: ActionReason,
+    check: BagCheck,
+    full_store: ItemType,
+) {
+    if !reason.is_show_check_add_item_exceed_limit_notify {
+        return;
+    }
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let notify = CheckAddItemExceedLimitNotify {
+        exceeded_item_type_list: vec![full_store.code()],
+        is_drop: check == BagCheck::Loose,
+        msg_type: reason.item_exceed_msg_type,
+        reason: reason.reason_type.0 as u32,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 pub(super) fn queue_change(world: &mut World, player: Entity, entity: Entity) {
     let mut player = world.entity_mut(player);
     let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
@@ -83,10 +116,10 @@ pub(super) fn queue_change(world: &mut World, player: Entity, entity: Entity) {
 pub(super) fn queue_hint(
     world: &mut World,
     player: Entity,
-    reason: ActionReason,
+    reason: ActionReasonType,
     obtained: &[ObtainedItem],
 ) {
-    if reason == ActionReason::AUTO_RECOVER || reason == ActionReason::BUY_RESIN {
+    if reason == ActionReasonType::AUTO_RECOVER || reason == ActionReasonType::BUY_RESIN {
         return;
     }
     let (transformed, kept): (Vec<_>, Vec<_>) =
@@ -261,7 +294,7 @@ mod tests {
         assert_eq!(notify.store_type, StoreType::PACK);
     }
 
-    fn give(harness: &mut Harness, list: &[(ItemId, u32)], reason: ActionReason) {
+    fn give(harness: &mut Harness, list: &[(ItemId, u32)], reason: ActionReasonType) {
         let items: Vec<_> = list
             .iter()
             .map(|(item, count)| ItemCount {
@@ -270,7 +303,7 @@ mod tests {
             })
             .collect();
         let player = harness.player;
-        crate::item::grant(&mut harness.world, player, &items, reason);
+        crate::item::grant(&mut harness.world, player, &items, reason.into());
     }
 
     fn kinds(packets: &[Packet]) -> Vec<MessageKind> {
@@ -280,7 +313,7 @@ mod tests {
     #[test]
     fn one_settle_round_sends_one_store_change_with_every_item() {
         let mut harness = Harness::spawned();
-        let reason = ActionReason::GADGET_INTERACT;
+        let reason = ActionReasonType::GADGET_INTERACT;
         give(&mut harness, &[(DULL_BLADE, 1)], reason);
         give(
             &mut harness,
@@ -309,7 +342,7 @@ mod tests {
     #[test]
     fn currency_props_precede_the_store_change_and_the_hint() {
         let mut harness = Harness::spawned();
-        let reason = ActionReason::GADGET_INTERACT;
+        let reason = ActionReasonType::GADGET_INTERACT;
         give(&mut harness, &[(MORA, 120), (DULL_BLADE, 1)], reason);
         harness.settle();
 
@@ -338,8 +371,12 @@ mod tests {
     #[test]
     fn each_grant_sends_its_own_hint() {
         let mut harness = Harness::spawned();
-        give(&mut harness, &[(MORA, 1)], ActionReason::GADGET_INTERACT);
-        give(&mut harness, &[(MORA, 2)], ActionReason::QUEST_REWARD);
+        give(
+            &mut harness,
+            &[(MORA, 1)],
+            ActionReasonType::GADGET_INTERACT,
+        );
+        give(&mut harness, &[(MORA, 2)], ActionReasonType::QUEST_REWARD);
         harness.settle();
 
         let hints: Vec<_> = harness
@@ -348,7 +385,10 @@ mod tests {
             .filter(|packet| packet.kind() == MessageKind::ItemAddHintNotify)
             .map(|packet| ItemAddHintNotify::try_from(packet).unwrap().reason)
             .collect();
-        let reasons = [ActionReason::GADGET_INTERACT, ActionReason::QUEST_REWARD];
+        let reasons = [
+            ActionReasonType::GADGET_INTERACT,
+            ActionReasonType::QUEST_REWARD,
+        ];
         assert_eq!(hints, reasons.map(|reason| reason.0 as u32));
     }
 
@@ -357,7 +397,7 @@ mod tests {
         set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 60);
         harness.settle();
         harness.sent();
-        give(harness, list, ActionReason::GADGET_INTERACT);
+        give(harness, list, ActionReasonType::GADGET_INTERACT);
         harness.settle();
         let hint = harness
             .sent()
@@ -400,9 +440,13 @@ mod tests {
         give(
             &mut harness,
             &[(ItemId(106), 1)],
-            ActionReason::AUTO_RECOVER,
+            ActionReasonType::AUTO_RECOVER,
         );
-        give(&mut harness, &[(ItemId(106), 60)], ActionReason::BUY_RESIN);
+        give(
+            &mut harness,
+            &[(ItemId(106), 60)],
+            ActionReasonType::BUY_RESIN,
+        );
         harness.settle();
 
         assert_eq!(kinds(&harness.sent()), [MessageKind::PlayerPropNotify]);

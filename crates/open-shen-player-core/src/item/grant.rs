@@ -1,13 +1,13 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::Retcode;
-use open_shen_types::{Guid, ItemCount, ItemId};
+use open_shen_proto::game::{ActionReasonType, Retcode};
+use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
-use super::limits::weapon_count;
-use super::notify::{queue_change, queue_hint, send_store_change};
+use super::limits::{LegendaryKeyLimit, weapon_count};
+use super::notify::{BagCheck, queue_change, queue_hint, send_exceed_limit, send_store_change};
 use super::stacks::{ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify};
 use crate::basic::guid::next_guid;
@@ -63,6 +63,7 @@ pub fn grant(
         );
         report.lost.push(line);
     }
+    let reason = reason.reason_type;
     add_lines(world, player, &lines, reason, &mut report);
     if report.obtained.is_empty() {
         return report;
@@ -114,32 +115,47 @@ const REFUSED_GENESIS: ItemClass = ItemClass::Currency(Currency::Genesis);
 const REFUSED_HOME_EXP: ItemClass = ItemClass::Applied(AppliedVirtual::HomeExp);
 
 /// Strict, all or nothing: an exceed code past a soft limit or a cap, `FAIL` for a refused id.
-pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
+pub fn check_grant(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut weapons = 0u32;
+    let mut weapons_past_u32 = false;
     let (lines, past_u32) = merge(items);
     for ItemCount { item, count } in lines {
         let overflowed = past_u32.iter().any(|line| line.item == item);
         match classify(&data, item) {
             None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => return Err(Retcode::FAIL),
             Some(ItemClass::Currency(currency))
-                if overflowed || count > currency_room(world, player, currency) =>
+                if overflowed || count > check_room(world, player, currency) =>
             {
                 return Err(currency.exceed_limit());
             }
+            Some(ItemClass::Weapon) => {
+                weapons = weapons.saturating_add(count);
+                weapons_past_u32 |= overflowed;
+            }
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
-            Some(ItemClass::Weapon) => weapons = weapons.saturating_add(count),
             Some(_) => {}
         }
     }
-    if weapons > weapon_room(world, player) {
+    if weapons_past_u32 || weapons > weapon_room(world, player) {
+        send_exceed_limit(world, player, reason, BagCheck::Strict, ItemType::Weapon);
         return Err(Retcode::ITEM_EXCEED_LIMIT);
     }
     Ok(())
 }
 
 /// Loose, for world pickups: `ITEM_EXCEED_LIMIT` only when a needed store is already full.
-pub fn check_loose(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode> {
+pub fn check_loose(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let mut has_weapon = false;
     for line in merge(items).0 {
@@ -150,19 +166,24 @@ pub fn check_loose(world: &World, player: Entity, items: &[ItemCount]) -> Result
         }
     }
     if has_weapon && weapon_room(world, player) == 0 {
+        send_exceed_limit(world, player, reason, BagCheck::Loose, ItemType::Weapon);
         return Err(Retcode::ITEM_EXCEED_LIMIT);
     }
     Ok(())
 }
 
-/// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
+/// The whole batch to the bag when `check_grant` passes, else to mail; never the exceed notify.
 pub fn grant_or_mail(
     world: &mut World,
     player: Entity,
     items: &[ItemCount],
     reason: ActionReason,
 ) -> GrantOrMail {
-    if check_grant(world, player, items).is_ok() {
+    let silent = ActionReason {
+        is_show_check_add_item_exceed_limit_notify: false,
+        ..reason
+    };
+    if check_grant(world, player, items, silent).is_ok() {
         return GrantOrMail::Granted(grant(world, player, items, reason));
     }
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
@@ -171,6 +192,7 @@ pub fn grant_or_mail(
     };
     let (mut items, past_u32) = merge(items);
     items.extend(past_u32);
+    let reason = reason.reason_type;
     request(world, SendOverflowMail { uid, items, reason });
     GrantOrMail::Mailed
 }
@@ -180,7 +202,7 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     match classify(&data, item) {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
-        Some(ItemClass::Currency(currency)) => currency_room(world, player, currency),
+        Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
         Some(ItemClass::Applied(_)) => u32::MAX,
         Some(ItemClass::Weapon) => weapon_room(world, player),
     }
@@ -213,6 +235,17 @@ fn currency_room(world: &World, player: Entity, currency: Currency) -> u32 {
         _ => u32::MAX,
     };
     cap.saturating_sub(count(world, player, currency.item_id()))
+}
+
+/// The checks' cap; `grant` adds Legendary Key past its limit, as official `addLegendaryKey` does.
+fn check_room(world: &World, player: Entity, currency: Currency) -> u32 {
+    match currency {
+        Currency::LegendaryKey => {
+            let limit = world.resource::<LegendaryKeyLimit>().0;
+            limit.saturating_sub(count(world, player, currency.item_id()))
+        }
+        _ => currency_room(world, player, currency),
+    }
 }
 
 fn weapon_room(world: &World, player: Entity) -> u32 {
@@ -287,7 +320,7 @@ fn add_lines(
     world: &mut World,
     player: Entity,
     lines: &[ItemCount],
-    reason: ActionReason,
+    reason: ActionReasonType,
     report: &mut GrantReport,
 ) {
     let data = world.resource::<GameData>().0.clone();
@@ -313,7 +346,7 @@ fn apply(
     player: Entity,
     applied: AppliedVirtual,
     count: u32,
-    reason: ActionReason,
+    reason: ActionReasonType,
     report: &mut GrantReport,
 ) {
     let item = applied.item_id();
@@ -342,12 +375,12 @@ fn add_adventure_exp(
     world: &mut World,
     player: Entity,
     exp: u32,
-    reason: ActionReason,
+    reason: ActionReasonType,
     report: &mut GrantReport,
 ) {
     let outcome = add_exp(world, player, exp, reason);
     let converted_from = report.obtained.len();
-    let transform = ActionReason::OVERFLOW_TRANSFORM;
+    let transform = ActionReasonType::OVERFLOW_TRANSFORM;
     add_lines(world, player, &outcome.converted, transform, report);
     for item in &mut report.obtained[converted_from..] {
         item.by_overflow_transform = true;
@@ -419,7 +452,10 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::{ItemAddHintNotify, StoreItemChangeNotify, StoreType};
+    use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
+    use open_shen_proto::game::{
+        CheckAddItemExceedLimitNotify, ItemAddHintNotify, StoreItemChangeNotify, StoreType,
+    };
     use open_shen_resources::{AvatarTables, ResourcePack};
 
     use super::*;
@@ -429,7 +465,7 @@ mod tests {
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, UID};
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
-    use crate::item::{BagLimits, Currency, Limit, Weapon, count};
+    use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Weapon, count};
 
     const MORA: ItemId = ItemId(202);
     const PRIMOGEM: ItemId = ItemId(201);
@@ -437,6 +473,7 @@ mod tests {
     const INVOKATION_EXP: ItemId = ItemId(146);
     const ADVENTURE_EXP: ItemId = ItemId(102);
     const HOME_EXP: ItemId = ItemId(121);
+    const LEGENDARY_KEY: ItemId = ItemId(107);
     /// A material, which classifies as `None` until the material rows exist.
     const UNCLASSIFIED: ItemId = ItemId(104_013);
 
@@ -467,8 +504,35 @@ mod tests {
 
     fn give(harness: &mut Harness, list: &[(ItemId, u32)]) -> GrantReport {
         let player = harness.player;
-        let reason = ActionReason::GADGET_INTERACT;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
         grant(&mut harness.world, player, &items(list), reason)
+    }
+
+    fn strict(harness: &mut Harness, batch: &[ItemCount]) -> Result<(), Retcode> {
+        let player = harness.player;
+        let reason = ActionReasonType::SHOP.into();
+        check_grant(&mut harness.world, player, batch, reason)
+    }
+
+    fn loose(harness: &mut Harness, batch: &[ItemCount]) -> Result<(), Retcode> {
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+        check_loose(&mut harness.world, player, batch, reason)
+    }
+
+    fn reward(harness: &mut Harness, batch: &[ItemCount]) -> GrantOrMail {
+        let player = harness.player;
+        let reason = ActionReasonType::QUEST_REWARD.into();
+        grant_or_mail(&mut harness.world, player, batch, reason)
+    }
+
+    fn exceed_notifies(harness: &mut Harness) -> Vec<CheckAddItemExceedLimitNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::CheckAddItemExceedLimitNotify)
+            .map(|packet| CheckAddItemExceedLimitNotify::try_from(packet).unwrap())
+            .collect()
     }
 
     #[test]
@@ -573,7 +637,7 @@ mod tests {
             .collect();
         let expected = PlayerEventKind::ItemsObtained {
             items: vec![obtained],
-            reason: ActionReason::GADGET_INTERACT,
+            reason: ActionReasonType::GADGET_INTERACT,
         };
         assert_eq!(events, [expected]);
 
@@ -638,15 +702,12 @@ mod tests {
     #[test]
     fn a_merged_count_past_u32_is_lost_by_grant_and_mailed_whole_by_grant_or_mail() {
         let mut harness = Harness::spawned();
-        let player = harness.player;
         let batch = items(&[(MORA, u32::MAX), (MORA, 5)]);
         assert_eq!(
-            check_grant(&harness.world, player, &batch),
+            strict(&mut harness, &batch),
             Err(Retcode::SCOIN_EXCEED_LIMIT)
         );
-        let reason = ActionReason::QUEST_REWARD;
-        let outcome = grant_or_mail(&mut harness.world, player, &batch, reason);
-        assert_eq!(outcome, GrantOrMail::Mailed);
+        assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         assert_eq!(harness.mailed()[0].items, batch);
 
         let report = give(&mut harness, &[(MORA, u32::MAX), (MORA, 5)]);
@@ -658,21 +719,14 @@ mod tests {
     fn check_grant_refuses_a_non_currency_sum_past_u32_so_grant_or_mail_mails_it() {
         let mut harness = Harness::spawned();
         small_weapon_bag(&mut harness, u32::MAX, u32::MAX);
-        let player = harness.player;
-        let world = &harness.world;
         let weapons = items(&[(DULL_BLADE, u32::MAX), (DULL_BLADE, 1)]);
         assert_eq!(
-            check_grant(world, player, &weapons),
+            strict(&mut harness, &weapons),
             Err(Retcode::ITEM_EXCEED_LIMIT)
         );
         let exp = items(&[(INVOKATION_EXP, u32::MAX), (INVOKATION_EXP, 1)]);
-        assert_eq!(
-            check_grant(world, player, &exp),
-            Err(Retcode::ITEM_EXCEED_LIMIT)
-        );
-        let reason = ActionReason::QUEST_REWARD;
-        let outcome = grant_or_mail(&mut harness.world, player, &exp, reason);
-        assert_eq!(outcome, GrantOrMail::Mailed);
+        assert_eq!(strict(&mut harness, &exp), Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(reward(&mut harness, &exp), GrantOrMail::Mailed);
         assert_eq!(harness.mailed()[0].items, exp);
     }
 
@@ -766,31 +820,24 @@ mod tests {
         let mut harness = Harness::spawned();
         small_weapon_bag(&mut harness, 2, 5);
         give(&mut harness, &[(DULL_BLADE, 1)]);
-        let player = harness.player;
-        let world = &harness.world;
         let fits = items(&[(MORA, 100), (DULL_BLADE, 1)]);
-        assert_eq!(check_grant(world, player, &fits), Ok(()));
+        assert_eq!(strict(&mut harness, &fits), Ok(()));
         let over = items(&[(MORA, 100), (DULL_BLADE, 1), (AQUILA_FAVONIA, 1)]);
-        assert_eq!(
-            check_grant(world, player, &over),
-            Err(Retcode::ITEM_EXCEED_LIMIT)
-        );
+        assert_eq!(strict(&mut harness, &over), Err(Retcode::ITEM_EXCEED_LIMIT));
     }
 
     #[test]
     fn check_grant_answers_the_currency_s_own_code_past_its_cap() {
         let mut harness = Harness::spawned();
         give(&mut harness, &[(MORA, u32::MAX - 5)]);
-        let player = harness.player;
-        let world = &harness.world;
         let too_much_mora = items(&[(MORA, 6)]);
         assert_eq!(
-            check_grant(world, player, &too_much_mora),
+            strict(&mut harness, &too_much_mora),
             Err(Retcode::SCOIN_EXCEED_LIMIT)
         );
         let too_much_resin = items(&[(RESIN, ResinRules::default().hard_max + 1)]);
         assert_eq!(
-            check_grant(world, player, &too_much_resin),
+            strict(&mut harness, &too_much_resin),
             Err(Retcode::RESIN_EXCEED_LIMIT)
         );
     }
@@ -800,12 +847,9 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
         let batch = items(&[(MORA, 10), (UNCLASSIFIED, 1)]);
-        let world = &harness.world;
-        assert_eq!(check_grant(world, player, &batch), Err(Retcode::FAIL));
-        assert_eq!(check_loose(world, player, &batch), Err(Retcode::FAIL));
-        let reason = ActionReason::QUEST_REWARD;
-        let outcome = grant_or_mail(&mut harness.world, player, &batch, reason);
-        assert_eq!(outcome, GrantOrMail::Mailed);
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         assert_eq!(count(&harness.world, player, MORA), 0);
     }
 
@@ -815,12 +859,9 @@ mod tests {
         let player = harness.player;
         for refused in [Currency::Genesis.item_id(), HOME_EXP] {
             let batch = items(&[(refused, 60), (MORA, 100)]);
-            let world = &harness.world;
-            assert_eq!(check_grant(world, player, &batch), Err(Retcode::FAIL));
-            assert_eq!(check_loose(world, player, &batch), Ok(()));
-            let reason = ActionReason::QUEST_REWARD;
-            let outcome = grant_or_mail(&mut harness.world, player, &batch, reason);
-            assert_eq!(outcome, GrantOrMail::Mailed);
+            assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+            assert_eq!(loose(&mut harness, &batch), Ok(()));
+            assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         }
         assert_eq!(count(&harness.world, player, MORA), 0);
         assert_eq!(harness.mailed().len(), 2);
@@ -832,7 +873,7 @@ mod tests {
         small_weapon_bag(&mut harness, 2, 5);
         give(&mut harness, &[(DULL_BLADE, 1)]);
         let batch = items(&[(DULL_BLADE, 3), (MORA, 10)]);
-        assert_eq!(check_loose(&harness.world, harness.player, &batch), Ok(()));
+        assert_eq!(loose(&mut harness, &batch), Ok(()));
     }
 
     #[test]
@@ -840,14 +881,12 @@ mod tests {
         let mut harness = Harness::spawned();
         small_weapon_bag(&mut harness, 2, 5);
         give(&mut harness, &[(DULL_BLADE, 2)]);
-        let player = harness.player;
-        let world = &harness.world;
         let with_weapon = items(&[(MORA, 10), (DULL_BLADE, 1)]);
         assert_eq!(
-            check_loose(world, player, &with_weapon),
+            loose(&mut harness, &with_weapon),
             Err(Retcode::ITEM_EXCEED_LIMIT)
         );
-        assert_eq!(check_loose(world, player, &items(&[(MORA, 10)])), Ok(()));
+        assert_eq!(loose(&mut harness, &items(&[(MORA, 10)])), Ok(()));
     }
 
     #[test]
@@ -856,24 +895,155 @@ mod tests {
         small_weapon_bag(&mut harness, 1, 5);
         give(&mut harness, &[(DULL_BLADE, 1)]);
         let player = harness.player;
-        let reward = items(&[(MORA, 100), (DULL_BLADE, 1)]);
-        let reason = ActionReason::QUEST_REWARD;
-        let outcome = grant_or_mail(&mut harness.world, player, &reward, reason);
-        assert_eq!(outcome, GrantOrMail::Mailed);
+        let batch = items(&[(MORA, 100), (DULL_BLADE, 1)]);
+        assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
         assert_eq!(count(&harness.world, player, MORA), 0);
         assert_eq!(weapons(&mut harness), 1);
         let mailed = SendOverflowMail {
             uid: UID,
-            items: reward.clone(),
-            reason,
+            items: batch.clone(),
+            reason: ActionReasonType::QUEST_REWARD,
         };
         assert_eq!(harness.mailed(), [mailed]);
 
         let fits = items(&[(MORA, 100)]);
-        let outcome = grant_or_mail(&mut harness.world, player, &fits, reason);
+        let outcome = reward(&mut harness, &fits);
         assert!(matches!(outcome, GrantOrMail::Granted(report) if report.obtained.len() == 1));
         assert_eq!(count(&harness.world, player, MORA), 100);
         assert!(harness.mailed().is_empty());
+    }
+
+    #[test]
+    fn check_loose_sets_is_drop_and_check_grant_does_not() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let player = harness.player;
+        let batch = items(&[(MORA, 10), (DULL_BLADE, 1)]);
+        let dialog = ActionReason {
+            item_exceed_msg_type: ItemExceedLimitMsgType::DIALOG,
+            ..ActionReasonType::GADGET_INTERACT.into()
+        };
+        let refused = check_loose(&mut harness.world, player, &batch, dialog);
+        assert_eq!(refused, Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(
+            strict(&mut harness, &batch),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+
+        let expected =
+            |is_drop, msg_type, reason: ActionReasonType| CheckAddItemExceedLimitNotify {
+                exceeded_item_type_list: vec![4],
+                is_drop,
+                msg_type,
+                reason: reason.0 as u32,
+                ..Default::default()
+            };
+        let loose_notify = expected(
+            true,
+            ItemExceedLimitMsgType::DIALOG,
+            ActionReasonType::GADGET_INTERACT,
+        );
+        let strict_notify = expected(
+            false,
+            ItemExceedLimitMsgType::DEFAULT,
+            ActionReasonType::SHOP,
+        );
+        assert_eq!(exceed_notifies(&mut harness), [loose_notify, strict_notify]);
+    }
+
+    #[test]
+    fn a_reason_that_hides_the_exceed_notify_refuses_without_sending_it() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let player = harness.player;
+        let hidden = ActionReason {
+            is_show_check_add_item_exceed_limit_notify: false,
+            ..ActionReasonType::GADGET_INTERACT.into()
+        };
+        let batch = items(&[(DULL_BLADE, 1)]);
+        let world = &mut harness.world;
+        let refused = Err(Retcode::ITEM_EXCEED_LIMIT);
+        assert_eq!(check_grant(world, player, &batch, hidden), refused);
+        assert_eq!(check_loose(world, player, &batch, hidden), refused);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_currency_past_its_cap_refuses_without_the_exceed_notify() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(MORA, u32::MAX), (DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let batch = items(&[(MORA, 1), (DULL_BLADE, 1)]);
+        assert_eq!(
+            strict(&mut harness, &batch),
+            Err(Retcode::SCOIN_EXCEED_LIMIT)
+        );
+        assert!(exceed_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn an_unclassified_id_fails_before_a_full_weapon_store_sends_the_exceed_notify() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let batch = items(&[(DULL_BLADE, 1), (UNCLASSIFIED, 1)]);
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::FAIL));
+        assert!(exceed_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn grant_or_mail_refuses_without_the_exceed_notify() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1)]);
+        harness.settle();
+        harness.sent();
+        let batch = items(&[(DULL_BLADE, 1)]);
+        assert_eq!(reward(&mut harness, &batch), GrantOrMail::Mailed);
+        assert!(exceed_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn check_grant_refuses_legendary_keys_past_the_configured_limit() {
+        let mut harness = Harness::spawned();
+        assert_eq!(
+            *harness.world.resource::<LegendaryKeyLimit>(),
+            LegendaryKeyLimit(3)
+        );
+        give(&mut harness, &[(LEGENDARY_KEY, 2)]);
+        let player = harness.player;
+        assert_eq!(strict(&mut harness, &items(&[(LEGENDARY_KEY, 1)])), Ok(()));
+        assert_eq!(
+            strict(&mut harness, &items(&[(LEGENDARY_KEY, 2)])),
+            Err(Retcode::LEGENDARY_KEY_EXCEED_LIMIT)
+        );
+        assert_eq!(room_for(&harness.world, player, LEGENDARY_KEY), 1);
+
+        harness.world.insert_resource(LegendaryKeyLimit(5));
+        assert_eq!(room_for(&harness.world, player, LEGENDARY_KEY), 3);
+        assert_eq!(strict(&mut harness, &items(&[(LEGENDARY_KEY, 3)])), Ok(()));
+    }
+
+    #[test]
+    fn grant_adds_legendary_keys_past_the_limit() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(LEGENDARY_KEY, 5)]);
+        assert_eq!(report.obtained[0].count, 5);
+        assert!(report.lost.is_empty());
+        let player = harness.player;
+        assert_eq!(count(&harness.world, player, LEGENDARY_KEY), 5);
+        assert_eq!(room_for(&harness.world, player, LEGENDARY_KEY), 0);
     }
 
     #[test]

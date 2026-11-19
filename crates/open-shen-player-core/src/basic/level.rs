@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, PropChangeReason};
 use open_shen_resources::{LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table};
@@ -11,6 +13,10 @@ use crate::event::{PlayerEventKind, emit_player};
 
 /// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
 const PLAYER_EXP_ITEM: ItemId = ItemId(102);
+
+/// Official `reward_taken_level_set_`: the levels whose reward was taken, not the pending ones.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct LevelRewardsTaken(pub BTreeSet<u32>);
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct ExpOutcome {

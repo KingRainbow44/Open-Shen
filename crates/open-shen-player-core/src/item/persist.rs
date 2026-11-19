@@ -132,11 +132,12 @@ fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActionReasonType;
     use open_shen_types::ItemCount;
 
     use super::*;
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, NOW, UID};
-    use crate::item::{ActionReason, EquipInit, count, grant, grant_equipment, item_proto};
+    use crate::item::{EquipInit, count, grant, grant_equipment, item_proto};
 
     const MORA: ItemId = ItemId(202);
 
@@ -278,7 +279,12 @@ mod tests {
                 count: 1,
             },
         ];
-        grant(&mut harness.world, player, &items, ActionReason::NONE);
+        grant(
+            &mut harness.world,
+            player,
+            &items,
+            ActionReasonType::NONE.into(),
+        );
         let stacks = harness.world.get::<ItemStacks>(player).cloned().unwrap();
         let history = harness.world.get::<ItemHistory>(player).cloned().unwrap();
         let envelope = harness.snapshot();

@@ -29,6 +29,9 @@ pub struct GameConfig {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GameSections {
+    /// Official `Config::getRegionId`, sent in `PlayerDataNotify`.
+    #[serde(default)]
+    pub region_id: u32,
     #[serde(default)]
     pub runtime: RuntimeConfig,
     pub tunnel: TunnelListenConfig,
@@ -257,14 +260,27 @@ impl Default for TeamsSection {
     }
 }
 
-/// An unset store keeps the pack's 7.2 constant.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// An unset store keeps the pack's 7.2 constant; the 7.2 pack has no Legendary Key limit.
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BagSection {
     pub weapons: Option<BagLimit>,
     pub relics: Option<BagLimit>,
     pub material_kinds: Option<BagLimit>,
     pub furniture_kinds: Option<BagLimit>,
+    pub legendary_key_limit: u32,
+}
+
+impl Default for BagSection {
+    fn default() -> Self {
+        Self {
+            weapons: None,
+            relics: None,
+            material_kinds: None,
+            furniture_kinds: None,
+            legendary_key_limit: 3,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -599,6 +615,8 @@ mod tests {
         assert_eq!(game.audit.auto_pass_hours, 72);
         assert_eq!(game.daily.utc_offset_minutes, 0);
         assert_eq!(game.player.bag.weapons, None);
+        assert_eq!(game.player.bag.legendary_key_limit, 3);
+        assert_eq!(game.region_id, 0);
         assert_eq!(game.shop.rotate_anchor, None);
         assert!(game.gcg.match_punish_secs.is_empty());
         assert_eq!(game.home.furniture_make_slots_fallback, None);
@@ -879,5 +897,15 @@ check_every_ms = 5000
             .bag;
         assert_eq!(bag.weapons, Some(BagLimit { soft: 1, hard: 2 }));
         assert_eq!(bag.relics, None);
+        assert_eq!(bag.legendary_key_limit, 3);
+    }
+
+    #[test]
+    fn the_region_id_and_the_legendary_key_limit_are_read_from_the_game_table() {
+        let game = load("[game]\nregion_id = 9\n[game.player.bag]\nlegendary_key_limit = 5\n")
+            .unwrap()
+            .game;
+        assert_eq!(game.region_id, 9);
+        assert_eq!(game.player.bag.legendary_key_limit, 5);
     }
 }

@@ -55,11 +55,13 @@ and `pay` (063, 064, 068).
 - 017_RESOURCES_TABLES: `drop::roll`, `reward::items`, `ConstValues`; rows listed under Data.
 - 003_TYPES: `ItemId`, `Guid`, `Uid`, `ItemCount { item: ItemId, count: u32 }`,
   `Retcode`, `UnixMillis`, `DropId`, `RewardId`, `FightProp`.
-- 008: `open_shen_proto::game::ActionReasonType`, re-exported here as `item::ActionReason`.
+- 008: `open_shen_proto::game::ActionReasonType`, which `item::ActionReason` carries, and
+  `check_add_item_exceed_limit_notify::ItemExceedLimitMsgType`.
 - 032_GAME_SEAM uses `GrantReason::Interact`; the reason type is `ActionReason` and that value is
-  `ActionReason::GADGET_INTERACT`. 062, 067 and 069 assume `GrantReason` and a `Granted` result;
-  the names here are `ActionReason` and `GrantReport`. 063, 064 and 069 assume
-  `item::Cost(pub Vec<ItemCount>)`, defined here; `check_cost` also takes the reason.
+  `ActionReasonType::GADGET_INTERACT.into()`. 062, 067 and 069 assume `GrantReason` and a
+  `Granted` result; the names here are `ActionReason` and `GrantReport`. 063, 064 and 069 assume
+  `item::Cost(pub Vec<ItemCount>)`, defined here; `check_cost` also takes the bare
+  `ActionReasonType`.
 - 054's `intent.rs`: `SendOverflowMail { uid, items, reason }`, which 065 executes (it picks the
   template from the reason); 065 calls `check_grant` before a claim.
 - 015_SAVE_FORMAT offline ops and 035_ADMIN: the `ChargeBack` op (this plan's) that 035's admin
@@ -193,7 +195,7 @@ pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount
 - `charge_back` is the official `subHcoinNegative` for each debt currency; `Currency::debt_prop`
   `None` refuses it with an `error!`. It runs from the `ChargeBack { currency, amount, reason }`
   offline op (015), which 035's admin API appends (refunds, and recharge reversals once 064 has
-  any) with `reason` 0, `ActionReason::NONE`: the official
+  any) with `reason` 0, `ActionReasonType::NONE`: the official
   `PlayerOfflineMsgComp::subCoinNegativeOp` carries no reason and `subHcoinNegative` sends only
   the prop notify.
 - A grant of a currency in debt repays the debt first and adds only the rest to the count
@@ -259,6 +261,19 @@ The official item component adds without checking and leaves the bag check to th
 `grantRewardsOrSendMail`, `addItemBatchWithStackLimit`). The functions here are those, one to one.
 
 ```rust
+/// Official `ActionReason`, the fields this crate reads; `new` takes the official defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActionReason {
+    pub reason_type: ActionReasonType,
+    pub is_show_check_add_item_exceed_limit_notify: bool,
+    pub item_exceed_msg_type: ItemExceedLimitMsgType,
+}
+impl ActionReason {
+    /// Shown, with the default message type, as the official constructor sets them.
+    pub const fn new(reason_type: ActionReasonType) -> Self;
+}
+impl From<ActionReasonType> for ActionReason;
+
 /// Adds everything; bag limits are not checked. Never fails: unknown ids are reported.
 pub fn grant(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
     -> GrantReport;
@@ -267,10 +282,12 @@ pub fn grant_equipment(world: &mut World, player: Entity, item_id: ItemId, init:
     reason: ActionReason) -> GrantReport;
 /// Strict: an exceed code when anything would pass a soft limit, stack limit or cap; else `FAIL`
 /// for an id with no item row, Genesis or home exp.
-pub fn check_grant(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode>;
+pub fn check_grant(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
+    -> Result<(), Retcode>;
 /// Loose: `ITEM_EXCEED_LIMIT` only when a store the batch needs is already at its soft limit;
 /// `FAIL` for an id with no item row.
-pub fn check_loose(world: &World, player: Entity, items: &[ItemCount]) -> Result<(), Retcode>;
+pub fn check_loose(world: &mut World, player: Entity, items: &[ItemCount], reason: ActionReason)
+    -> Result<(), Retcode>;
 /// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
 pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantOrMail;
@@ -338,9 +355,8 @@ check at the call site; 032's transactions run the check before the pay step.
 5. `Currency`: repays debt first, then adds; Resin is capped at `ResinRules.hard_max` and calls
    `resin::on_changed`; any other currency refuses only a `u32` overflow (official
    `checkAddScoin`, `SCOIN_EXCEED_LIMIT` and the like), which is reported as lost. Legendary Key
-   (107) has its own official limit too (`checkAddLegendaryKey` against
-   `ConstValueExcelConfigMgr::getLegendaryKeyLimit`), whose 7.2 value is not recovered (open
-   question), so it is capped at the `u32` range until then. Genesis (203) is lost with a
+   (107) is added past its limit too: official `addLegendaryKey` refuses only a `u32` overflow,
+   and only the checks read the limit (below). Genesis (203) is lost with a
    `warn!`, as official `addVirtualItem` refuses Mcoin, and `check_grant` refuses it first, so a
    reward holding it is mailed; recharge (064) adds it another way.
 6. `Material`, `Furniture`: added whole; a count past `stackLimit` is kept and logged, as the
@@ -352,8 +368,9 @@ check at the call site; 032's transactions run the check before the pay step.
 
 `check_grant` is all or nothing over the batch: a material past `stackLimit`, a new material or
 furniture kind past its soft kind limit or equipment past its soft count refuses the whole batch
-with `ITEM_EXCEED_LIMIT`; a currency past its cap (Resin's `hard_max`, the `u32` range for the
-rest) refuses it with the currency's own code, as official `checkAddVirtualItem` passes it up
+with `ITEM_EXCEED_LIMIT`; a currency past its cap (Resin's `hard_max`, Legendary Key's
+`LegendaryKeyLimit`, the `u32` range for the rest) refuses it with the currency's own code, as
+official `checkAddVirtualItem` passes it up
 (`Currency::exceed_limit`: `HCOIN_EXCEED_LIMIT` 626, `SCOIN_EXCEED_LIMIT` 627,
 `MCOIN_EXCEED_LIMIT` 656, `HOME_COIN_EXCEED_LIMIT` 9724, `RESIN_EXCEED_LIMIT` 661,
 `LEGENDARY_KEY_EXCEED_LIMIT` 8002, and the 7.2 `GCG_COIN_EXCEED_LIMIT` 12101 for the card game
@@ -366,21 +383,30 @@ holding one is refused (a reward is mailed) rather than paid for and lost.
 new material kind with material kinds at the limit, any weapon with weapons at the limit, and so
 on) or a material is already at its `stackLimit`; anything less is granted whole, even past the
 soft limit. It fails an id with no item row (official `checkFrontLooseAddItemBatch` answers -1)
-and passes every virtual item, Genesis included. Both refusals send `CheckAddItemExceedLimitNotify { exceeded_item_list,
-exceeded_item_type_list, is_drop, msg_type, reason }` when the reason shows it, with `is_drop`
-true only for `check_loose`; materials with `useOnGain` are never listed. Not built: the checks
-take `&World` and the plan's `ActionReason` lacks the official per-call show flag and message
-type, so this notify waits on the open question below.
+and passes every virtual item, Genesis included. A store refusal of either check (never a
+currency code or `FAIL`) sends `CheckAddItemExceedLimitNotify { exceeded_item_list,
+exceeded_item_type_list, is_drop, msg_type, reason }` at once, as official
+`tryNotifyCheckAddItemExceedLimitNotify` does, when the reason's
+`is_show_check_add_item_exceed_limit_notify` is set: `msg_type` is its `item_exceed_msg_type`,
+`reason` its type, `is_drop` true only for `check_loose`. `exceeded_item_list` holds the
+materials and furniture past their `stackLimit` in id order, never one with `useOnGain`;
+`exceeded_item_type_list` the full stores' `ItemType` codes (material 2, reliquary 3, weapon 4,
+furniture 6) in code order; nothing is sent when both are empty. Weapons are the only store built,
+so the item list stays empty until 017's material rows land, and the 7.2 client's notify has no
+recovered field for either list. A non-currency sum past the `u32` range (agent) refuses without
+the notify, except weapons, which official sums saturating into the weapon count.
 
-`grant_or_mail` pushes one `SendOverflowMail { uid, items, reason }` with the whole batch when
-`check_grant` fails, and nothing reaches the bag; 065 picks the template from `reason`.
+`grant_or_mail` checks with the notify off, as official `grantRewardsOrSendMail` clears the flag
+on its copy of the reason, and pushes one `SendOverflowMail { uid, items, reason }` (the bare
+type) with the whole batch when `check_grant` fails, and nothing reaches the bag; 065 picks the
+template from `reason`.
 
 ### Paying (`pay.rs`)
 
 ```rust
 /// Built only by the check functions, so `pay` needs no second validation.
 #[derive(Debug)]
-pub struct CostToken { player: Entity, lines: Vec<CostLine>, reason: ActionReason }
+pub struct CostToken { player: Entity, lines: Vec<CostLine>, reason: ActionReasonType }
 
 #[derive(Debug)]
 enum CostLine { Stack { item_id: ItemId, count: u32 }, Equipment { entity: Entity, guid: Guid } }
@@ -388,15 +414,16 @@ enum CostLine { Stack { item_id: ItemId, count: u32 }, Equipment { entity: Entit
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cost(pub Vec<ItemCount>);
 
-pub fn check_cost(world: &World, player: Entity, cost: &Cost, reason: ActionReason)
+pub fn check_cost(world: &World, player: Entity, cost: &Cost, reason: ActionReasonType)
     -> Result<CostToken, Retcode>;
 /// Weapons or artifacts fed or consumed: owned, unlocked, not worn.
-pub fn check_equipment_cost(world: &World, player: Entity, guids: &[Guid], reason: ActionReason)
-    -> Result<CostToken, Retcode>;
+pub fn check_equipment_cost(world: &World, player: Entity, guids: &[Guid],
+    reason: ActionReasonType) -> Result<CostToken, Retcode>;
 impl CostToken { pub fn and(self, other: CostToken) -> CostToken; }
 pub fn pay(world: &mut World, token: CostToken);
 ```
 
+- The reason is the bare type: official `SubItemReason` carries no exceed notify fields.
 - Equal ids are summed before checking, so `Cost(vec![(202, 100), (202, 100)])` needs 200.
 - A zero count, an applied virtual id or an unknown id is `FAIL`, as official `checkSubItemBatch`
   answers -1 for each (no skipping of zero lines).
@@ -419,7 +446,16 @@ pub struct Limit { pub soft: u32, pub hard: u32 }
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct BagLimits { pub weapons: Limit, pub relics: Limit, pub material_kinds: Limit,
     pub furniture_kinds: Limit, pub weight: u32 }
+
+/// Official `getLegendaryKeyLimit`; `[game.player.bag] legendary_key_limit`, default 3.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LegendaryKeyLimit(pub u32);
 ```
+
+The 7.2 client's const values hold no Legendary Key limit, so it is a setting (answered: "Setting.
+Default to 3"): the world preset inserts `LegendaryKeyLimit` from `[game.player.bag]
+legendary_key_limit`, and a bare world gets 3. `check_grant` and `room_for` read it, as official
+`checkAddLegendaryKey` refuses past it with `LEGENDARY_KEY_EXCEED_LIMIT`; `grant` does not.
 
 The official limits are data, read by `ConstValueExcelConfigMgr`: the soft limit is value 0 of
 `CONST_VALUE_MATERIAL_ITEM_LIMIT`, `CONST_VALUE_WEAPON_ITEM_LIMIT`,
@@ -448,7 +484,9 @@ A react system `flush_store`, in `Phase::Player` and ordered after 054's prop fl
    `overflow_transformed_item_list` with `is_new` false, and its count is also added to the
    `item_list` entry of the same id, or appended there with `is_new` false (official
    `triggerItemAddEvent`).
-5. `CheckAddItemExceedLimitNotify` when a check refused.
+
+`CheckAddItemExceedLimitNotify` is not batched: a refused check sends it at once, and the refusal
+grants nothing, so no store notify of the same batch follows it.
 
 `AvatarAddNotify` from a use-on-gain avatar is sent by 056 immediately, so it precedes all of
 these. The order is the official one as far as the call sites show (store change inside
@@ -848,6 +886,11 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `check_loose_passes_a_batch_that_goes_past_the_soft_limit`,
   `check_loose_refuses_a_weapon_when_weapons_are_already_at_the_soft_limit`,
   `check_loose_sets_is_drop_and_check_grant_does_not`,
+  `a_reason_that_hides_the_exceed_notify_refuses_without_sending_it`,
+  `a_currency_past_its_cap_refuses_without_the_exceed_notify`,
+  `grant_or_mail_refuses_without_the_exceed_notify`,
+  `check_grant_refuses_legendary_keys_past_the_configured_limit`,
+  `grant_adds_legendary_keys_past_the_limit`,
   `grant_or_mail_mails_the_whole_reward_when_any_part_does_not_fit`,
   `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`,
   `the_soft_and_hard_limits_default_to_the_7_2_constants`,
@@ -1001,17 +1044,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 
 ## Open questions
 
-- `CheckAddItemExceedLimitNotify`: official `tryNotifyCheckAddItemExceedLimitNotify` sends only
-  when the caller's `ActionReason` struct sets `is_show_check_add_item_exceed_limit_notify`, with
-  its `item_exceed_msg_type`; this plan's `ActionReason` is the bare `ActionReasonType`, and both
-  checks take `&World`. Should the checks return the exceeded ids and types for the caller to
-  send, or take a show option with the message type and queue the notify through `StoreBatch`
-  (the checks then take `&mut World`)?
-
-- Legendary Key limit: official `checkAddLegendaryKey` refuses with `LEGENDARY_KEY_EXCEED_LIMIT`
-  past `ConstValueExcelConfigMgr::getLegendaryKeyLimit()`, but the 7.2 client's const values hold
-  no such constant. Which value is it (a `[game.player.bag]` setting, an overlay entry)? Until
-  answered, Legendary Key is capped at the `u32` range only.
+None open. Answered and written into the design above: the exceed notify (`ActionReason` is a
+struct carrying the official show flag and message type, and the checks send the notify), and the
+Legendary Key limit (a `[game.player.bag]` setting, default 3).
 
 ## Progress
 
@@ -1105,3 +1140,20 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [11-18-2026] (17:31:40) Review fix: `add_exp` reports nothing absorbed when the player's level
   has no row in the level table, so `grant` no longer lists item 102 as obtained while storing
   none of it.
+- [11-18-2026] (18:26:20) Human answers built test-first (`feat/player-core-drain2`), written into
+  the design above: `ActionReason` is a struct carrying `reason_type`,
+  `is_show_check_add_item_exceed_limit_notify` (default true) and `item_exceed_msg_type` (default
+  `DEFAULT`), built with `ActionReason::new` or `From<ActionReasonType>`; `check_grant` and
+  `check_loose` take `&mut World` and the reason and send `CheckAddItemExceedLimitNotify` at once
+  for a full weapon store (type 4, `is_drop` only for `check_loose`); `grant_or_mail` checks with
+  the flag cleared, as official `grantRewardsOrSendMail`; `check_cost`, events and
+  `SendOverflowMail` keep the bare type. `LegendaryKeyLimit` (default 3, `[game.player.bag]
+  legendary_key_limit` through the world preset) caps Legendary Key in `check_grant` and
+  `room_for`, not in `grant`. Not built: the official `is_by_overflow_transform` reason field,
+  which 054's `add_exp` would read (the brief named only the two exceed fields), and the item id
+  list of the notify, which waits on 017's material rows. In-game check recorded unticked in
+  `src/item/INDEX.md`; it needs a world pickup that calls `check_loose`.
+- [11-18-2026] (18:42:09) Review fixes (`feat/player-core-drain2`): the currency cap and `FAIL`
+  tests now run with a full weapon store, so they catch an exceed notify sent before either code;
+  `intent.rs` names `ActionReasonType` directly; 054 and 055 write the bare type where the code
+  keeps it; 022 and 030 list `[game] region_id` and `[game.player.bag] legendary_key_limit`.

@@ -25,14 +25,16 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
-  silent `Login` walk.
+  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken.
   - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states), `summary` and `ProfileSummary`.
-- `notify.rs`: `notify_all`, the basic login burst.
+- `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
   - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
     adventure rank and world level.
+  - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login
+    completes and the paimon menu opens as it does with 0.
 - `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set`, `recheck`,
   `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [ ] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default

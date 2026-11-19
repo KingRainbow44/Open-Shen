@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::ActionReasonType as ActionReason;
+use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
     DungeonId, Guid, ItemCount, ItemId, PointId, SceneId, Uid, UnixMillis, Vec3,
 };
@@ -106,7 +106,7 @@ pub struct SendMail {
 pub struct SendOverflowMail {
     pub uid: Uid,
     pub items: Vec<ItemCount>,
-    pub reason: ActionReason,
+    pub reason: ActionReasonType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,11 +1,11 @@
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::Retcode;
+use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_types::ItemCount;
 use tracing::error;
 
 use super::grant::merge;
 use super::stacks::{ItemStacks, Stack, count};
-use super::{ActionReason, ItemClass, classify};
+use super::{ItemClass, classify};
 use crate::basic::props::queue_currency_notify;
 use crate::event::{PlayerEventKind, emit_player};
 
@@ -17,7 +17,7 @@ pub struct Cost(pub Vec<ItemCount>);
 pub struct CostToken {
     player: Entity,
     lines: Vec<ItemCount>,
-    reason: ActionReason,
+    reason: ActionReasonType,
 }
 
 /// Equal ids are summed first; only currencies are payable until the material rows exist.
@@ -25,7 +25,7 @@ pub fn check_cost(
     world: &World,
     player: Entity,
     cost: &Cost,
-    reason: ActionReason,
+    reason: ActionReasonType,
 ) -> Result<CostToken, Retcode> {
     // Official `checkSubItemBatch` fails a zero count instead of skipping it.
     if cost.0.iter().any(|line| line.count == 0) {
@@ -132,15 +132,15 @@ mod tests {
     fn funded(list: &[(ItemId, u32)]) -> Harness {
         let mut harness = Harness::spawned();
         let player = harness.player;
-        let reason = ActionReason::GADGET_INTERACT;
-        grant(&mut harness.world, player, &cost(list).0, reason);
+        let reason = ActionReasonType::GADGET_INTERACT;
+        grant(&mut harness.world, player, &cost(list).0, reason.into());
         harness.settle();
         harness.sent();
         harness
     }
 
     fn check(harness: &Harness, list: &[(ItemId, u32)]) -> Result<CostToken, Retcode> {
-        let reason = ActionReason::NONE;
+        let reason = ActionReasonType::NONE;
         check_cost(&harness.world, harness.player, &cost(list), reason)
     }
 
@@ -210,7 +210,7 @@ mod tests {
             .collect();
         let expected = PlayerEventKind::ItemsLost {
             items: cost(&[(MORA, 100), (PRIMOGEM, 60)]).0,
-            reason: ActionReason::NONE,
+            reason: ActionReasonType::NONE,
         };
         assert_eq!(lost, [expected]);
     }
@@ -235,7 +235,7 @@ mod tests {
             .collect();
         let taken = |count| PlayerEventKind::ItemsLost {
             items: cost(&[(MORA, count)]).0,
-            reason: ActionReason::NONE,
+            reason: ActionReasonType::NONE,
         };
         assert_eq!(lost, [taken(80), taken(20)]);
     }

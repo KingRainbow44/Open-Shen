@@ -481,7 +481,7 @@ current stamina exists on the player side and 032 has no stamina bridge.
 ### Adventure rank and world level (`level.rs`)
 
 ```rust
-/// `ActionReasonType` until 055's `ActionReason` lands; then its transform flag is read too.
+/// `ActionReasonType` until 055's `ActionReason` carries `is_by_overflow_transform`.
 pub fn add_exp(world: &mut World, player: Entity, exp: u32, reason: ActionReasonType)
     -> ExpOutcome;
 
@@ -539,16 +539,18 @@ Algorithm of `add_exp`:
    unconverted, as the official code does. The conversion is `overflow_items` over the
    `OverflowTransformExcelConfigData` row of item 102 (7.2: base count 1, 10 Mora per exp),
    granted by 055's `item::grant` inside the grant that carried item 102, with
-   `ActionReason::OVERFLOW_TRANSFORM` and marked `by_overflow_transform`, and listed in
+   `ActionReasonType::OVERFLOW_TRANSFORM` and marked `by_overflow_transform`, and listed in
    `ItemAddHintNotify.overflow_transformed_item_list` by 055. `add_exp` itself grants nothing.
    `ExpOutcome.absorbed` is the exp actually kept (the official result lists item 102 with it),
    0 when the level table lacks the player's level and nothing is stored;
    `converted` is the transform grant. `overflow_items` converts nothing, with a warning, for a
    row whose base count is 0, and saturates a count past `u32::MAX` (agent).
 5. Each level gained sets `PlayerLevel`, rebuilds `PlayerCard`, emits
-   `PlayerEventKind::LevelUp`, and adds the level to `PendingLevelRewards` (rewards are taken by
-   `TakePlayerLevelRewardReq`, `rewardId` of the level row, granted with
-   `PLAYER_UPGRADE_REWARD`), then rechecks open states (`CondKey::PlayerLevel`).
+   `PlayerEventKind::LevelUp`, then rechecks open states (`CondKey::PlayerLevel`). Rewards are
+   taken by `TakePlayerLevelRewardReq` (`rewardId` of the level row, granted with
+   `PLAYER_UPGRADE_REWARD`), which adds the level to `LevelRewardsTaken`, the official
+   `reward_taken_level_set_` (answered: the store holds the levels whose reward was taken, not the
+   pending ones). `PlayerLevelRewardUpdateNotify.level_list` carries that set, in level order.
 6. World level: after each walk the limit from `level_limits` is compared with the stored
    `WorldLevelLimit`. Only a higher limit acts (official `tryUpgradeWorldLevel` compares with
    `last_world_level_limit_`): it sets `WorldLevelLimit`, raises `WorldLevel` to the new limit
@@ -679,8 +681,9 @@ state. Rules:
   deadline adds one and moves the deadline by `regen_every`; reaching the cap clears it. Values
   above the cap (refills) never regen and never get clipped below `hard_max`.
 - A wall timer (020 `Clock::Wall`, owner the player) is scheduled at the deadline; on fire,
-  `regen` runs and the grant goes through 055 with `ActionReason::AUTO_RECOVER`, which sends
-  `ResinChangeNotify { cur_value, next_add_timestamp, cur_buy_count }` and the prop notify.
+  `regen` runs and the grant goes through 055 with `ActionReasonType::AUTO_RECOVER.into()`,
+  which sends `ResinChangeNotify { cur_value, next_add_timestamp, cur_buy_count }` and the prop
+  notify.
 - On `Spawned`, `regen` catches up for the time the player was offline, then the timer is
   scheduled again (timers do not persist, 020).
 - Every resin change from 055 (`pay`, `grant`) calls `resin::on_changed` so the deadline starts
@@ -774,7 +777,7 @@ has an avatar is `REPEAT_SET_PLAYER_BORN_DATA`, then the length and control-char
 (10000005 and 10000007 in 7.2) pass, others are `AVATAR_ID_ERROR`.
 `set_born_data` runs `check_born_data` again, sets the nickname without an audit (the official
 `Player::setPlayerBornData` calls `setNickName` directly), and calls 056
-`avatar::obtain(.., ActionReason::INIT_AVATAR, AddNotify::Skip)` (the official `setBornAvatar`
+`avatar::obtain(.., ActionReasonType::INIT_AVATAR, AddNotify::Skip)` (the official `setBornAvatar`
 sends no `AvatarAddNotify`), stores the new guid as 056's `ChooseAvatar` (official
 `setChooseAvatarGuid`), and calls 057's `team::init_first_team` with it, before the nickname, as
 official. Any obtain failure answers `AVATAR_ID_ERROR` (115), as official `setPlayerBornData` does
@@ -807,8 +810,8 @@ pub enum PlayerEventKind {
     PauseChanged { state: ClockState },
     StaminaLimitChanged { limit: StaminaValue },
     // items (055)
-    ItemsObtained { items: Vec<ObtainedItem>, reason: ActionReason },
-    ItemsLost { items: Vec<ItemCount>, reason: ActionReason },
+    ItemsObtained { items: Vec<ObtainedItem>, reason: ActionReasonType },
+    ItemsLost { items: Vec<ItemCount>, reason: ActionReasonType },
     ItemUsed { item_id: ItemId, count: u32, target: Option<Guid> },
     UseOpOnGain { item_id: ItemId, op: ItemUseOp, params: Vec<String>, count: u32 },
     WeaponUpgraded { guid: Guid, item_id: ItemId, old_level: u32, new_level: u32 },
@@ -816,7 +819,7 @@ pub enum PlayerEventKind {
     WeaponRefined { guid: Guid, item_id: ItemId, refinement: u32 },
     RelicUpgraded { guid: Guid, item_id: ItemId, old_level: u32, new_level: u32 },
     // avatars (056)
-    AvatarObtained { guid: Guid, avatar_id: AvatarId, reason: ActionReason },
+    AvatarObtained { guid: Guid, avatar_id: AvatarId, reason: ActionReasonType },
     AvatarRemoved { guid: Guid, avatar_id: AvatarId },
     AvatarLevelUp { guid: Guid, avatar_id: AvatarId, old: u32, new: u32 },
     AvatarPromoted { guid: Guid, avatar_id: AvatarId, promote_level: u32 },
@@ -900,7 +903,11 @@ pub struct SubmitAudit { pub uid: Uid, pub kind: AuditKind, pub content: String,
 pub struct SendMail { pub to: Uid, pub mail: OutgoingMail }
 /// A whole reward 055's `grant_or_mail` could not place; 065 picks the template from `reason`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SendOverflowMail { pub uid: Uid, pub items: Vec<ItemCount>, pub reason: ActionReason }
+pub struct SendOverflowMail {
+    pub uid: Uid,
+    pub items: Vec<ItemCount>,
+    pub reason: ActionReasonType,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutgoingMail {
@@ -958,7 +965,10 @@ order, the official `Player::notifyAllData` then `PlayerBasicComp::notifyAllData
 `PlayerNicknameAuditDataNotify`, `PlayerLevelRewardUpdateNotify`, `OpenStateUpdateNotify`, then
 `PlayerSignatureAuditDataNotify` (the official social component's burst sends it; it goes last
 here, to verify in-game). 031 calls 055, 056 and 057's
-`notify_all` after it, in that order.
+`notify_all` after it, in that order. `region_id` is the `RegionId` resource, which the world
+preset fills from `[game] region_id` (answered: a numeric config key, official
+`Config::getRegionId`); unset, and in a bare world, it is 0. `PlayerLevelRewardUpdateNotify`
+lists `LevelRewardsTaken`.
 
 ## Persistence
 
@@ -978,7 +988,7 @@ message BasicCompBin {
   reserved 6;                            // was game_time, before 039 took the clock
   uint64 player_time_ms = 7;
   uint32 guid_seq = 8;
-  repeated uint32 pending_level_rewards = 9;
+  repeated uint32 reward_taken_levels = 9; // official reward_taken_level_set_
   fixed64 register_time_ms = 11;
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
@@ -1146,6 +1156,8 @@ Unit tests, in the file they cover:
   `the_last_seq_is_handed_out_once_and_then_none`.
 - `persist.rs`: `basic_comp_bin_encodes_to_the_golden_bytes`,
   `an_empty_blob_loads_first_login_defaults`, `a_basic_save_round_trips_every_field`.
+- `notify.rs`: `the_burst_sends_player_data_first_and_the_signature_audit_last`,
+  `the_burst_sends_the_region_id_and_the_taken_level_rewards`.
 - `born.rs`: `born_data_accepts_only_the_two_traveler_ids`,
   `check_born_data_refuses_a_long_nickname_and_changes_nothing`,
   `born_data_gives_the_avatar_its_team_and_the_nickname`,
@@ -1361,3 +1373,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   102 to `add_exp` with the grant's reason and grants `ExpOutcome.converted` in the same grant, so
   the rank 20 in-game check no longer waits on 055. Still not built: `resin::on_changed`, which
   055's resin grant and pay would call.
+- [11-18-2026] (18:26:20) Human answers built test-first (`feat/player-core-drain2`), written into
+  the design above: `PlayerDataNotify.region_id` reads the `RegionId` resource, which the world
+  preset fills from the new `[game] region_id` (default 0; the key sits under `[game]`, not
+  `[server]`, since `[server]` belongs to the bootstrap crate); save field 9 is
+  `reward_taken_levels`, loaded into `LevelRewardsTaken` (the official `reward_taken_level_set_`)
+  and listed by `PlayerLevelRewardUpdateNotify.level_list` in the burst. Nothing adds to the set
+  yet: `TakePlayerLevelRewardReq` is still not built, so no in-game check of the reward list is
+  recorded. The region id in-game check is recorded unticked in `src/basic/INDEX.md`.

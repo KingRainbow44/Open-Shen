@@ -8,6 +8,8 @@ use open_shen_ecs::prelude::World;
 use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::notify::RegionId;
+use open_shen_player_core::item::LegendaryKeyLimit;
 use open_shen_resources::{GadgetRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::gather::GatherConfig;
@@ -40,6 +42,8 @@ pub struct WorldPreset {
     interact_log: InteractLogLimit,
     /// `None` only in tests; a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
+    region: RegionId,
+    legendary_keys: LegendaryKeyLimit,
 }
 
 /// The shared script cache and every scene's groups, built once at pack load.
@@ -83,6 +87,8 @@ impl WorldPreset {
                 min_count: game.world.interact_log.min_count,
             },
             scripts: None,
+            region: RegionId(game.region_id),
+            legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
         }
     }
 
@@ -103,6 +109,8 @@ impl WorldPreset {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
         }
+        world.insert_resource(self.region);
+        world.insert_resource(self.legendary_keys);
     }
 }
 
@@ -536,6 +544,17 @@ mod tests {
             mesh.groups_at(Vec2::new(500.0, 500.0))
                 .contains(&GroupId(7))
         );
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_region_id_and_the_legendary_key_limit() {
+        let game = sections("region_id = 4\n[player.bag]\nlegendary_key_limit = 6\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        assert_eq!(resource::<RegionId>(&preset), RegionId(4));
+        assert_eq!(resource::<LegendaryKeyLimit>(&preset), LegendaryKeyLimit(6));
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<RegionId>(&unset), RegionId(0));
+        assert_eq!(resource::<LegendaryKeyLimit>(&unset), LegendaryKeyLimit(3));
     }
 
     #[test]
