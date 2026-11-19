@@ -578,6 +578,8 @@ pub enum MixinKind {
     LimitHpDebtsByTag,
     ModifyBeHitDamage,
     ModifyDamage,
+    ModifyDamageCount,
+    MonsterDefend,
     ReviveElemEnergy,
     ShieldBar,
     SwitchHealToHpDebts,
@@ -587,7 +589,7 @@ pub enum MixinKind {
 impl MixinKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 15] = [
+    pub const SERVER: [Self; 17] = [
         Self::AvatarCombat,
         Self::AvatarSteerByCamera,
         Self::ClampDamageReceived,
@@ -600,6 +602,8 @@ impl MixinKind {
         Self::LimitHpDebtsByTag,
         Self::ModifyBeHitDamage,
         Self::ModifyDamage,
+        Self::ModifyDamageCount,
+        Self::MonsterDefend,
         Self::ReviveElemEnergy,
         Self::ShieldBar,
         Self::SwitchHealToHpDebts,
@@ -626,6 +630,8 @@ impl MixinKind {
             Self::LimitHpDebtsByTag => "LimitHpDebtsByTagMixin",
             Self::ModifyBeHitDamage => "ModifyBeHitDamageMixin",
             Self::ModifyDamage => "ModifyDamageMixin",
+            Self::ModifyDamageCount => "ModifyDamageCountMixin",
+            Self::MonsterDefend => "MonsterDefendMixin",
             Self::ReviveElemEnergy => "ReviveElemEnergyMixin",
             Self::ShieldBar => "ShieldBarMixin",
             Self::SwitchHealToHpDebts => "SwitchHealToHPDebtsMixin",
@@ -734,6 +740,8 @@ impl MixinParams {
             | MixinKind::Debug
             | MixinKind::ElementShield
             | MixinKind::GlobalSubShield
+            | MixinKind::ModifyDamageCount
+            | MixinKind::MonsterDefend
             | MixinKind::ShieldBar
             | MixinKind::Other => return Self::None,
         };
