@@ -130,7 +130,10 @@ mod tests {
         let add = TalentMixin::AddAbility {
             ability_name: "Valeriy_Constellation_1".to_owned(),
         };
-        assert_eq!(table.get("Valeriy_Constellation_1"), [TalentMixin::Other, add]);
+        assert_eq!(
+            table.get("Valeriy_Constellation_1"),
+            [TalentMixin::Other, add]
+        );
         let point = TalentMixin::ModifySkillPoint {
             skill_id: SkillId(10372),
             point_delta: 1,
