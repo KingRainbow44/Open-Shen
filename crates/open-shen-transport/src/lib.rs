@@ -14,6 +14,8 @@ mod in_process;
 mod incoming;
 mod metrics;
 pub mod multi;
+#[cfg(feature = "nats")]
+mod nats;
 mod payload;
 mod presence;
 pub mod proto;
@@ -25,6 +27,8 @@ pub mod tunnel;
 mod typed;
 
 pub use broker::Broker;
+#[cfg(feature = "nats")]
+pub use config::NatsConfig;
 pub use config::{BackendConfig, BrokerConfig, HubAddress, HubAddressError, HubConfig};
 pub use envelope::{Context, EnvelopeError, ReplyStatus, Sender, TraceId};
 pub use error::{BackendError, BrokerError};
