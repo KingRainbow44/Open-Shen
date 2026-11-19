@@ -485,17 +485,17 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 
 ## Tasks
 
-- [ ] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
+- [x] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
 - [x] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; the `NpcTalkReq`
   handler (in this crate, no 032 seam handler).
 - [x] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
 - [x] `giving.rs`: `check_offer` tests, then the request handlers.
 - [x] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
-- [ ] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
-- [ ] `coop.rs`: state machine tests, then handlers.
-- [ ] `personal_line.rs`, `rand_task.rs`: tests, then code.
-- [ ] `persist_tasks.rs` and messages: round-trip tests, then entries; burst hooks.
-- [ ] Wire 059's M5+ handlers to these modules; record the in-game items; full gate.
+- [x] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
+- [x] `coop.rs`: state machine tests, then handlers.
+- [x] `personal_line.rs`, `rand_task.rs`: tests, then code.
+- [x] `persist_tasks.rs` and messages: round-trip tests, then entries; burst hooks.
+- [x] Wire 059's M5+ handlers to these modules; record the in-game items; full gate.
 
 ## Open questions
 
@@ -721,3 +721,23 @@ None.
     vars and the conds and execs over them; filter city; personal line unlock order, redeem and
     the counter cap; rand reward count across a day; coop opening chapters, lock reasons, the
     refusals; one save round trip per new tag.
+- [11-19-2026] (15:17:33) Slice B built as designed above; every module is test-first and the
+  gate is recorded below. Gaps and picks:
+  - Blocked by data: the common daily pool is built and tested but not run (7.2 rows carry no
+    `weight`), so only the first refresh's custom pool issues tasks; the sure and possible pools
+    and finish actions (no 7.2 fields); the rand task cap and grant (const row unrecovered); every
+    coop graph step (no point graphs, so no chapter unlocks and `StartCoopPointReq` answers
+    `COOP_POINT_LOCKED`); the coop save point contents (no graph to raise them).
+  - Blocked by protocol: the base schema gives `DailyTaskFilterCityReq` and `SaveCoopDialogReq`
+    no command id, so neither handler is registered (`daily::on_filter_city` is ready); the
+    other unmapped requests are registered and wait on the 7.2 dump.
+  - Not built: `GATHER` progress (no point type on the world event), guest-side commission tests
+    (the harness holds one player), chapter pre-open and the personal line and coop opening
+    timers.
+  - Agent picks: login seeds the personal line unlockable set silently and later rechecks notify
+    only new lines; coop chapter updates go out only when a chapter's lock reasons changed;
+    `is_have_progress` reads a non-zero current point; the 8007 chapter is the lowest-level one
+    with no level-limit floor; a blank or unparsable start time has passed; quest tasks count no
+    world events.
+  - Gate: fmt, workspace clippy and workspace tests pass with the 7.2 pack set (5150
+    passed, postgres tests skipped without a URL); every in-game item is recorded unticked.
