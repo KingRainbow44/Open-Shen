@@ -1,6 +1,7 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
 pub mod config;
+pub mod energy;
 pub mod error;
 pub mod events;
 pub mod guard;
@@ -16,8 +17,12 @@ use open_shen_proto::game::SceneEntityInfo;
 use open_shen_types::EntityCategory;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::info::InfoHooks;
+use tracing::error;
 
 pub use config::CombatConfig;
+pub use energy::{
+    EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
+};
 pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
 pub use guard::{GmInvincible, HpGuards, Pile};
@@ -56,6 +61,14 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<CombatConfig>();
+    let data = world.resource::<GameData>().0.clone();
+    let consts = &data.item().const_values;
+    let ratios = EnergyRatios::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_ENERGY_RECHANGE_RATIO, using the 7.2 one");
+        EnergyRatios::default()
+    });
+    world.insert_resource(ratios);
+
     world.resource_mut::<InfoHooks>().entity.push(entity_info);
 }
 

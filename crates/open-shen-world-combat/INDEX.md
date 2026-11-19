@@ -10,6 +10,14 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
 ---
 
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
+- `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
+  (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar or the scene team), `clear_energy`.
+  - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
+    same element and an off-field one; the on-field burst bar fills about three times as much per
+    particle as the off-field bar of an avatar of another element.
+  - [ ] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
+    recharge avatar on the field; the on-field bar rises more than the off-field ones and the
+    high recharge avatar gains more than the others.
 - `src/error.rs`: `CombatError`.
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`.
 - `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
