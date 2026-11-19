@@ -217,14 +217,16 @@ pub(crate) fn eval(
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
-    eval_with(world, ctx.caster, instance, kind, value)
+    let specials = instance.map(|instance| &instance.config.specials);
+    eval_with(world, ctx.caster, instance, specials, kind, value)
 }
 
-/// `eval` on `instance`, held by `caster`; without one only globals and fight props resolve.
+/// `eval` for `caster`: `instance` overrides, then `specials` (the config's `abilitySpecials`).
 pub(crate) fn eval_with(
     world: &World,
     caster: Entity,
     instance: Option<&AbilityInstance>,
+    specials: Option<&BTreeMap<AbilityKey, f32>>,
     what: impl Display,
     value: &DynamicFloat,
 ) -> f32 {
@@ -242,7 +244,7 @@ pub(crate) fn eval_with(
         if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
             return value;
         }
-        if let Some(value) = instance.and_then(|instance| instance.config.specials.get(&key)) {
+        if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
             return *value;
         }
         if let Some(value) = globals.and_then(|globals| globals.get(key)) {

@@ -289,7 +289,14 @@ fn modifier_change(
         let instance = parent
             .and_then(|parent| world.get::<Abilities>(parent))
             .and_then(|abilities| abilities.get(parent_ability));
-        eval_with(world, caster, instance, "Actor_HpThresholdRatio", ratio)
+        eval_with(
+            world,
+            caster,
+            instance,
+            Some(&config.specials),
+            "Actor_HpThresholdRatio",
+            ratio,
+        )
     });
     let properties = change
         .properties
@@ -574,6 +581,26 @@ mod tests {
         .unwrap();
 
         assert_eq!(meta.modifier(3).unwrap().state, None);
+    }
+
+    #[test]
+    fn a_threshold_modifier_change_without_an_instance_reads_the_named_config_specials() {
+        let mut meta = Meta::new();
+        let change = AbilityMetaModifierChange {
+            parent_ability_name: Some(named("Test_Guarded")),
+            modifier_local_id: 2,
+            ..AbilityMetaModifierChange::default()
+        };
+
+        meta.run(
+            on_modifier(3),
+            AbilityData::AbilityMetaModifierChange(change),
+        )
+        .unwrap();
+
+        assert_eq!(meta.modifier(3).unwrap().hp_threshold_ratio, Some(0.25));
+        let guards = meta.harness.world.get::<HpGuards>(meta.avatar).unwrap();
+        assert_eq!(guards.hp_threshold_ratio, 0.25);
     }
 
     #[test]
