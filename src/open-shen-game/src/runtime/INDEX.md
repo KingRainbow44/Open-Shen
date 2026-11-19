@@ -19,8 +19,9 @@ packets to it, dispatch, settle and the flush back to the gates.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`
   (one `GateBatch` per tunnel, entries in outbox order, one encode per entry, frames past the
   tunnel cap dropped and their receivers returned for a kick), `send` (frame or fan-out per entry).
-  - [ ] **In-game:** two players in co-op in one scene, a group script calls `ShowReminder`; the
-    reminder shows on both clients.
+  - [ ] **In-game:** (M6 co-op, M2 `ShowReminder`) two players in co-op in scene 3, one walks
+    into region 4018 of group 133001004 near (1989, 221, -1564); reminder 1110244 shows on both
+    clients.
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),
