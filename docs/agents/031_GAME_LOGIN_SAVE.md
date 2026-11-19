@@ -1610,3 +1610,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `the_login_hook_runs_after_the_offline_ops` are written; they cover behaviour that was already
   built, so they passed from the start. The stock test harness now carries the stock offline op
   table.
+- [11-18-2026] (20:41:12) Review fix: the born screen's held offline ops change which packets the
+  client sees after `SetPlayerBornDataRsp`, so `login/INDEX.md` now records an unticked in-game
+  check under `born.rs`: a Mora grant pushed while on the born screen shows after the intro with no
+  client error or reconnect. Not run.

@@ -27,6 +27,9 @@ node bookkeeping, kicks, ping and the client language.
     the name as refused and the screen stays open; a valid name then goes through.
   - [ ] **In-game:** close the client on the born screen, log in again; the born screen shows
     again and finishing it enters the world.
+  - [ ] **In-game:** log in on a new account and stay on the character choice screen; grant 100
+    Mora through the admin CLI (a push); pick a traveler and a name; the intro plays to its end,
+    the avatar spawns, and the Mora counter shows 100 with no client error or reconnect.
 - `burst.rs`: `RANK_*` login burst ranks, 100 times the official player component index.
 - `driver.rs`: `drive`, one task per login attempt: `PlayerLoginReq`, sdk account check, node
   commit, load, offline op list from the saved cursor, world call; `LoginError`, its retcodes,
