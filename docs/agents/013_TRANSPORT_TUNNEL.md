@@ -928,3 +928,5 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   `an_untraced_session_open_golden_bytes_carry_no_flag_and_no_trace` and
   `a_gate_built_before_the_trace_header_is_refused`. `decode_rejects_unknown_flag_bits` now uses
   0x08. No in-game check added; 011's log check covers the trace end to end.
+- [11-19-2026] (00:09:10) Review fix, docs only: 030 and 027 get progress lines naming the new
+  `Opened { trace }` and `session_open(.., trace)` shapes their call sites now use.

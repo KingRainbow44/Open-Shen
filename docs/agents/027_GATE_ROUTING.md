@@ -1005,3 +1005,6 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   past `i32::MAX`; both failed on a `todo!()` first. In-game: a new unticked permanent-ban check on
   `token.rs` (record the date the client shows); the account and region ban checks reworded,
   unticked. None run.
+- [11-19-2026] (00:09:10) 013's answered open question 2 moved the trace out of the body: step 5's
+  batch is now `session_open(session, &open, self.context.trace)`, the session's `Context.trace`
+  as the third argument of `OutboundBatch::session_open`, sent in the `TRACE_ID` header.
