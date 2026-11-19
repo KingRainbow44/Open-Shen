@@ -465,11 +465,11 @@ pub trait Ret { fn failure() -> Self; }   // i64 -> -1, bool -> false, Vec<_> ->
 implementations (agent). The generated Lua function:
 
 1. Receives `(context, args...)` untyped and converts `args` to `A` itself; a context that is not
-   a table, or a wrong or missing argument, returns the name's catalogue `Fallback` and logs
-   through the throttle below, never a Lua error (human, 2026-11-19), so the rest of the action
-   runs.
+   a table, or a wrong or missing argument, returns the binding's `R::failure()` (-1 for a status
+   function) and logs through the throttle below, never a Lua error (human, 2026-11-19,
+   re-confirmed), so the rest of the action runs.
 2. Calls `host::<World, _>(&context, |world| ...)`; a context kept past its call fails here, with
-   the catalogue `Fallback` too.
+   `R::failure()` too.
 3. Takes `current_frame`; no frame is an internal error, logged at `error!`, returning failure.
 4. Opens a `trace_span!("scriptlib", name, group = frame.group_id)` and calls `f`.
 5. `Ok(r)` returns `r`. `Err(e)` logs through the throttle below and returns `R::failure()`.
@@ -505,11 +505,11 @@ Conventions, matching the official functions' observed returns (agent where unob
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
 - Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
   `RecoverDeadGroup`, which official passes on unchanged, so `RecoverDeadGroup(context, 0)` is -1.
-- A Lua argument of the wrong type, or a missing one, returns the catalogue's `Fallback` for the
-  name, the value an unbound name returns, and the action goes on (human, 2026-11-19: "the
-  catalogue's fallback: -1, false, 0, nil per function"). A status function's fallback is 0, so
-  `InitTimeAxis(context, 'a', { 'x' }, false)` is 0, where an error inside a binding is still its
-  `Ret::failure` (-1). `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
+- A Lua argument of the wrong type, or a missing one, returns the binding's `Ret::failure`, the
+  same value as an error inside the binding, and the action goes on (human, 2026-11-19,
+  re-confirmed: the binding's failure value, -1 for status functions, not the catalogue fallback
+  0). So `InitTimeAxis(context, 'a', { 'x' }, false)` is -1. Only an unbound name returns the
+  catalogue `Fallback`. `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
   `bind.rs`'s helpers. `PrintLog` takes any arguments.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
@@ -1034,13 +1034,13 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `bind.rs`: `a_binding_reads_the_frame_not_the_context_table`,
   `a_failing_status_binding_returns_minus_one`, `a_failing_getter_returns_minus_one`,
   `a_failing_list_getter_returns_an_empty_table`,
-  `a_wrong_argument_type_returns_the_fallback_and_the_action_continues`,
-  `a_missing_argument_returns_the_fallback_and_the_action_continues`,
-  `a_context_that_is_not_a_table_returns_the_fallback`,
-  `a_context_kept_past_its_call_returns_the_fallback_and_the_action_continues`,
+  `a_wrong_argument_type_returns_the_failure_and_the_action_continues`,
+  `a_missing_argument_returns_the_failure_and_the_action_continues`,
+  `a_context_that_is_not_a_table_returns_the_failure`,
+  `a_context_kept_past_its_call_returns_the_failure_and_the_action_continues`,
   `binding_errors_are_logged_on_powers_of_two`.
 - `open-shen-script-world-gadget` `platform.rs`:
-  `a_wrong_argument_type_returns_the_fallback_and_the_action_continues`.
+  `a_wrong_argument_type_returns_the_failure_triple_and_the_action_continues`.
 - `unimplemented.rs`: `an_unbound_catalogue_function_returns_its_fallback`,
   `an_unknown_scriptlib_name_returns_zero`, `a_stub_logs_once_per_name`.
 - `lib.rs`: `binding_a_name_twice_fails_the_install_naming_it`,
@@ -1289,3 +1289,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `Scene::findGroup` (`load_group_in_scene`, so group id 0 is -1), the gadget by config id in it,
   then 048's `set_talk_state` (`GadgetTalkChangeNotify` on a change); 0, else -1. 1 test, seen
   failing on a `todo!()` stub. In-game check recorded, not run.
+- [11-19-2026] (02:43:20) Human answer re-confirmed: a wrong-type or missing argument, a context
+  that is not a table and a context kept past its call return the binding's `Ret::failure` (-1
+  for status functions), not the catalogue fallback; the 01:36:40 change is reverted and the
+  `bind.rs` and `platform.rs` tests pin -1, false and the failure triple again.
