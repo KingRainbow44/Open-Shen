@@ -264,6 +264,8 @@ pub(crate) fn on_combine(world: &mut World, ctx: &HandlerCtx, req: CombineReq) -
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use open_shen_ecs::prelude::ObjectGuid;
     use open_shen_player_core::basic::open_state;
     use open_shen_types::AvatarId;
@@ -347,6 +349,19 @@ mod tests {
         assert_eq!(combined.returned, [line(RICE, 2)]);
         assert_eq!(harness.count(FLOUR), 4);
         assert_eq!(harness.count(RICE), 98);
+    }
+
+    #[test]
+    fn a_huge_count_with_a_talented_avatar_is_refused_without_paying() {
+        let mut harness = ready();
+        let request = req(&harness, COMBINE, u32::MAX, NO_COOK);
+        let started = Instant::now();
+
+        let result = combine(&mut harness.world, harness.player, &request);
+
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(result.is_err());
+        assert_eq!(harness.count(RICE), 100);
     }
 
     #[test]

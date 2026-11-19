@@ -40,7 +40,7 @@ pub(crate) const ENHANCED_ORE: ItemId = ItemId(9032);
 const BLADE: ItemId = ItemId(11901);
 
 pub(crate) const COOK: AvatarId = AvatarId(10000901);
-/// Holds `CookCanNotCook`.
+/// Holds `CookCanNotCook` and a 50% `CombineMultiplyOutput`.
 pub(crate) const NO_COOK: AvatarId = AvatarId(10000902);
 /// Holds a certain `CookPerfectMultiOutput`, a 50% `ForgeReduceTime` and certain combine talents.
 pub(crate) const DOUBLER: AvatarId = AvatarId(10000903);
@@ -116,6 +116,11 @@ fn avatar_tables() -> AvatarTables {
             5,
             "PROUD_EFFECT_COMBINE_RETURN_MATERIAL",
             &["10000", "1", "0.5"],
+        ),
+        proud(
+            6,
+            "PROUD_EFFECT_COMBINE_MULTIPLY_OUTPUT",
+            &["5000", "1", "1"],
         ),
     ];
     let closed = |id: OpenStateId| OpenStateRow {
@@ -339,6 +344,8 @@ impl Harness {
         for (avatar, skill) in [(COOK, None), (NO_COOK, Some(1)), (DOUBLER, Some(2))] {
             harness.obtain(avatar, skill);
         }
+        let no_cook = avatar::by_id(&harness.world, harness.player, NO_COOK).unwrap();
+        add_proud_skill(&mut harness.world, no_cook, 6);
         let doubler = avatar::by_id(&harness.world, harness.player, DOUBLER).unwrap();
         for skill in [3, 4, 5] {
             add_proud_skill(&mut harness.world, doubler, skill);
