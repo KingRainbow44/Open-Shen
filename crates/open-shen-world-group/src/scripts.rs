@@ -645,6 +645,7 @@ mod tests {
             is_oneoff: false,
             persistent: false,
             showcutscene: false,
+            autopick: false,
             is_use_point_array: false,
             mark_flag: None,
             vision_level: None,
