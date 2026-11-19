@@ -49,6 +49,12 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "AssignPlayerShowTemplateReminder",
         assign_player_show_template_reminder,
     )?;
+    bind(
+        lua,
+        lib,
+        "SendServerMessageByLuaKey",
+        send_server_message_by_lua_key,
+    )?;
     bind(lua, lib, "ScenePlaySound", scene_play_sound)?;
     bind(lua, lib, "ShowCommonPlayerTips", show_common_player_tips)?;
     bind(
@@ -182,6 +188,15 @@ fn assign_player_show_template_reminder(
     }
 
     Ok(0)
+}
+
+/// Always -1: official looks the key up in the reminder excel's lua keys, which 7.2 lacks.
+fn send_server_message_by_lua_key(
+    _cx: &mut ScriptCx,
+    (key_name, _uids): (String, BTreeSet<u32>),
+) -> Result<i64, ScriptError> {
+    debug!("server message: no lua key {key_name:?} in the reminder excel");
+    Ok(-1)
 }
 
 /// A missing key or an element that is not a `T` is an error; a non-table reads as `None`.
@@ -830,6 +845,16 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         };
         assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(reminder)]);
+    }
+
+    #[test]
+    fn a_server_message_by_lua_key_is_minus_1_and_sends_nothing() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.SendServerMessageByLuaKey(context, \
+             \"HOMEOWRLD_DUPLICATE_GALLERY\", { 1 }))",
+        );
+        assert_eq!(log, ["7 -1"]);
+        assert_eq!(sent, []);
     }
 
     #[test]

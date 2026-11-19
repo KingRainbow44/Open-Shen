@@ -29,7 +29,8 @@ unbound name.
   `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
   and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
-  `ScenePlaySound`, `NotifyAllPlayerPerformOperation`,
+  `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
+  `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
