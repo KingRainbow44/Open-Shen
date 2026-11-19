@@ -9,9 +9,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use open_shen_data::{
     AccountRow, AuditFilter, AuditRow, BAN_PERMANENT, Backend, BlobKind, BlockWrite, DataError,
-    DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordWrite, HomeWrite, NewAccount,
-    OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerSummary, PlayerWrite, SaveOutcome,
-    SealedBlob, SettingRow, Store, TokenKind, TokenRow,
+    DataVersion, DatabaseConfig, DeadOfflineOpRow, GachaRecordWrite, HomeWrite, MultiBlobKey,
+    MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerSummary,
+    PlayerWrite, SaveOutcome, SealedBlob, SettingRow, Store, TokenKind, TokenRow,
 };
 use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
 
@@ -324,6 +324,9 @@ suite!(
         the_same_request_id_on_two_uids_queues_on_both,
         appends_without_a_request_id_are_never_deduplicated,
         a_trim_parks_a_row_with_its_request_id_as_the_replay_request,
+        multi_blobs_load_all_keys_of_one_owner_in_key_order,
+        a_multi_blob_save_with_a_lower_version_is_stale,
+        a_deleted_multi_blob_loads_as_absent,
     ],
     file: [
         migrations_apply_to_an_empty_database_and_a_second_connect_applies_none,
@@ -338,6 +341,7 @@ suite!(
         a_purge_that_cannot_clear_purge_after_keeps_the_players_data,
         concurrent_creates_never_give_one_name_two_accounts,
         migration_0009_claims_the_names_of_existing_accounts,
+        a_database_migrated_through_0009_without_0003_gains_multi_blob,
     ],
     postgres_only: [
         concurrent_connects_to_a_fresh_database_all_migrate_it,
@@ -397,6 +401,14 @@ fn home(uid: Uid, version: u32, text: &str) -> HomeWrite {
         uid,
         data_version: DataVersion(version),
         blob: sealed(BlobKind::Home, text),
+    }
+}
+
+fn multi_blob(kind: u16, owner: u32, key: u32, version: u32, blob: &[u8]) -> MultiBlobRecord {
+    MultiBlobRecord {
+        key: MultiBlobKey { kind, owner, key },
+        data_version: DataVersion(version),
+        blob: blob.to_vec(),
     }
 }
 
@@ -2460,4 +2472,89 @@ fn every_migration_file_has_a_row_in_the_migration_ledger() {
             "{file} has no row in the migration ledger"
         );
     }
+}
+
+async fn multi_blobs_load_all_keys_of_one_owner_in_key_order(db: &TestDb) {
+    let store = db.store().await;
+    let rows = [
+        multi_blob(5, 7, 3, 1, b"three"),
+        multi_blob(5, 7, 1, 1, b"one"),
+        multi_blob(5, 7, 2, 4, b"two"),
+        multi_blob(5, 8, 0, 1, b"other owner"),
+        multi_blob(6, 7, 0, 1, b"other kind"),
+    ];
+    for row in &rows {
+        let saved = store.save_multi_blob(row, UnixMillis(1)).await.unwrap();
+        assert_eq!(saved, SaveOutcome::Written);
+    }
+    let keys = |records: Vec<MultiBlobRecord>| -> Vec<(u32, u32, Vec<u8>)> {
+        records
+            .into_iter()
+            .map(|record| (record.key.key, record.data_version.0, record.blob))
+            .collect()
+    };
+
+    let all = store.load_multi_blobs(5, 7, &[]).await.unwrap();
+    assert_eq!(
+        keys(all),
+        [
+            (1, 1, b"one".to_vec()),
+            (2, 4, b"two".to_vec()),
+            (3, 1, b"three".to_vec())
+        ]
+    );
+
+    let picked = store.load_multi_blobs(5, 7, &[3, 9, 1, 3]).await.unwrap();
+    assert_eq!(
+        keys(picked),
+        [(1, 1, b"one".to_vec()), (3, 1, b"three".to_vec())]
+    );
+    let one = MultiBlobKey {
+        kind: 6,
+        owner: 7,
+        key: 0,
+    };
+    let stored = store.load_multi_blob(one).await.unwrap().unwrap();
+    assert_eq!(stored, rows[4]);
+}
+
+async fn a_multi_blob_save_with_a_lower_version_is_stale(db: &TestDb) {
+    let store = db.store().await;
+    let kept = multi_blob(1, FIRST_UID.0, 0, 3, b"kept");
+    let saved = store.save_multi_blob(&kept, UnixMillis(1)).await.unwrap();
+    assert_eq!(saved, SaveOutcome::Written);
+
+    let lost = multi_blob(1, FIRST_UID.0, 0, 2, b"lost");
+    let outcome = store.save_multi_blob(&lost, UnixMillis(2)).await.unwrap();
+    assert_eq!(
+        outcome,
+        SaveOutcome::Stale {
+            stored: DataVersion(3)
+        }
+    );
+    let equal = multi_blob(1, FIRST_UID.0, 0, 3, b"equal");
+    let saved = store.save_multi_blob(&equal, UnixMillis(3)).await.unwrap();
+    assert_eq!(saved, SaveOutcome::Written);
+    let stored = store.load_multi_blob(equal.key).await.unwrap();
+    assert_eq!(stored, Some(equal));
+}
+
+async fn a_deleted_multi_blob_loads_as_absent(db: &TestDb) {
+    let store = db.store().await;
+    let row = multi_blob(8, 0, 42, 1, b"layout");
+    store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
+    assert!(store.delete_multi_blob(row.key).await.unwrap());
+    assert!(!store.delete_multi_blob(row.key).await.unwrap());
+    assert_eq!(store.load_multi_blob(row.key).await.unwrap(), None);
+    assert!(store.load_multi_blobs(8, 0, &[]).await.unwrap().is_empty());
+}
+
+async fn a_database_migrated_through_0009_without_0003_gains_multi_blob(db: &TestDb) {
+    db.store().await.close().await;
+    db.run("DROP TABLE multi_blob; DELETE FROM _sqlx_migrations WHERE version = 3")
+        .await;
+    let store = db.store().await;
+    let row = multi_blob(2, 0, 1, 1, b"late");
+    let saved = store.save_multi_blob(&row, UnixMillis(1)).await.unwrap();
+    assert_eq!(saved, SaveOutcome::Written);
 }

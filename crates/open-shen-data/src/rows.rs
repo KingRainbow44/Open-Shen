@@ -116,6 +116,21 @@ pub struct HomeWrite {
     pub blob: SealedBlob,
 }
 
+/// `kind` is multi's `BlobKind`; this crate never interprets it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MultiBlobKey {
+    pub kind: u16,
+    pub owner: u32,
+    pub key: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultiBlobRecord {
+    pub key: MultiBlobKey,
+    pub data_version: DataVersion,
+    pub blob: Vec<u8>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct OfflineOpSeq(pub u64);
 
