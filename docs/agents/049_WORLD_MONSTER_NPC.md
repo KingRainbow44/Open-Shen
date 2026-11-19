@@ -154,6 +154,51 @@ param2: is_from_script, param4: monster type code, source_eid }` to the group, a
 `Group::createMonster` (`is_from_script` is 0 for suite spawns). A tide monster
 (`SpawnSource::TideMonster`) is the same spawn; 046 raises the tide event.
 
+Script spawns and born types: official sets `GroupEntityParam.is_from_script` in exactly five
+callers, `ScriptLib::CreateMonster` (immediate and delayed), `CreateMonsterWithGlobalValue`,
+`CreateMonsterByConfigIdByPosByBornType` (so `CreateMonsterByConfigIdByPos` too),
+`CreateMonsterFaceAvatar` and `MonsterTideComp::checkAndAddTideMonster`; suite, refresh and
+`spawn_by_config` spawns leave it 0. 046's `SpawnSource` carries it:
+
+```rust
+pub enum SpawnSource<'a> {
+    Monster(&'a MonsterScript),
+    /// A `ScriptLib` create (official `is_from_script`); `born` NONE keeps the default.
+    ScriptMonster { script: &'a MonsterScript, born: MonsterBornType },
+    TideMonster { script: &'a MonsterScript, tide: u32 },
+    ..
+}
+```
+
+The builder reads `ANY_MONSTER_LIVE.param2` as 1 for `ScriptMonster` and `TideMonster`, 0 for
+`Monster`, and the monster's born type as `born` when it is not NONE, else `DEFAULT` (official
+`createMonster` copies `param.monster.born_type` only when non-zero), so it reaches
+`SceneMonsterInfo.born_type`. Tests: `a_script_spawn_raises_any_monster_live_from_script`, and
+053's `create_monster_by_born_type_appears_with_that_born_type`.
+
+`CreateMonsterFaceAvatar` (053, official 3.4 `ScriptLib::CreateMonsterFaceAvatar`): designed
+here, not built. Official reads `{entity_id, monsters = {config_id, ..}, ranges = {near, far},
+angle}`, uses the scene owner's avatar when `entity_id` is 0, and for each config id draws an
+angle in `[-angle/2, angle/2)` and a length in `[near, far)`; the monster's `rot.y` is the
+entity's yaw plus the angle plus 180 (less 360 above 360), and its position the entity's minus
+`length` along that yaw (x by sine, z by cosine), so it stands in front of the entity facing it.
+Returns: -5 without a scene, group or owner, -1 for a missing `entity_id` key or entity, -3
+for an `angle` outside `(0, 360]` or `ranges` without two growing entries, -2 for `monsters`
+that is no list or names a config id the group lacks; a monster that then fails to spawn is
+logged and skipped, and the call is 0. Each position must lie in a `ConfigEnvironmentZone` of
+event type 8 (`ZONE_AMBUSH_MONSTER`) for the scene and the owner's level-1 area
+(`JsonConfigMgr::findConfigEnvironmentZone`, 039's `CurrentArea.level1`); one miss fails the
+whole call with -4 before anything spawns, else every monster spawns as a script spawn with born
+type 2 (`RANDOM`). It needs 018 to read `Scripts/Scene/<scene>/scene<scene>_environment.json`
+(the zones `docs/wiki/missing-resources/scene-env-animals.md` describes; scene 3's 7.1-era file
+has 10 `ZONE_AMBUSH_MONSTER` zones). Official's zone test (`findConfigEnvironmentZone`): the
+zones of that level-1 area whose `zoneBitType` has bit 8, the point inside the zone's x/z
+bounding box, inside `bottom..top` when `isUseHeightRange`, then `isInSimplePolygon` on
+`pointVec` (resources' `AreaPolygon::contains`). Blocked: the pack's files carry `eventTypeList`
+but no `zoneBitType`, the key official reads. Reading it as the OR of the list's enum values
+(`ZONE_ANIMAL` 1, `ZONE_RAND_TASK` 2, `ZONE_RAND_QUEST` 4, `ZONE_AMBUSH_MONSTER` 8, official
+3.4's `EnvZoneEventType`) is a guess no official code makes; waits on the human (Open questions).
+
 M2 shape (built): `Monster` holds `monster_id`, `kind`, `born`, `level` (the script level),
 `pose_id`, `init_pose_id`, `affixes`, `is_elite`, `title_id`, `special_name_id` and `weapons`;
 `drop`, `ai` and `summoner` arrive with their milestones. `MonsterKind` carries official 3.4
@@ -456,7 +501,8 @@ Unit tests:
 
 - `monster/mod.rs`: `a_group_monster_spawns_with_its_script_pose_and_affixes`,
   `an_unknown_monster_id_fails_to_spawn`, `scene_monster_info_lists_weapon_entity_ids`,
-  `a_spawned_group_monster_raises_any_monster_live`, `a_script_vision_level_wins_over_the_row`,
+  `a_spawned_group_monster_raises_any_monster_live`,
+  `a_script_spawn_raises_any_monster_live_from_script`, `a_script_vision_level_wins_over_the_row`,
   `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
   `affixes_merge_into_a_sorted_set_without_padding`.
 - `level.rs`: `a_fixed_policy_keeps_the_script_level`,
@@ -569,12 +615,20 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
+- [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
+  1 (tides too) and carry their born type; test first.
+- [ ] 018's environment zones and the `CreateMonsterFaceAvatar` placement, once the
+  `zoneBitType` question is answered.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
 
 ## Open questions
 
-None.
+- `CreateMonsterFaceAvatar` (053): official matches zones on `ConfigEnvironmentZone.zoneBitType`,
+  which the pack's 7.1-era `scene<N>_environment.json` files lack; they carry `eventTypeList`.
+  Read `zoneBitType` as the OR of the list's `EnvZoneEventType` values (1, 2, 4, 8), or wait for
+  files that carry the key? Recommended: the OR, since each official value is one bit and the
+  only server readers test single bits.
 
 ## Progress
 
@@ -632,3 +686,10 @@ None.
   (scene 3 areas up to 24), every `envType` with a 7.2 weight row; the later 7.2 areas have none.
   048's butterfly catch check runs through 034's console `spawn gadget <id>`; its other checks
   need a script spawn away from the avatar.
+- [11-19-2026] (03:05:11) Born type and `is_from_script` (`feat/world-gadget-gear-state-time`): official sets
+  `is_from_script` in `CreateMonster`, `CreateMonsterWithGlobalValue`,
+  `CreateMonsterByConfigIdByPosByBornType`, `CreateMonsterFaceAvatar` and the tides; 046's new
+  `SpawnSource::ScriptMonster` carries it with the born type, and the builder puts it in
+  `ANY_MONSTER_LIVE.param2` and the born type (NONE keeps `DEFAULT`) in `SceneMonsterInfo`. Test
+  seen failing first. `CreateMonsterFaceAvatar` designed above, not built: the pack's
+  environment zones lack `zoneBitType` (Open questions).

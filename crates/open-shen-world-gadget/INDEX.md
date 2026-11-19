@@ -45,10 +45,15 @@ monster weapons and the monster death pipeline.
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
+  - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
+    full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
+    weapons adds both.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
   `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
+  - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
+    animates as in the official game (the recovered state values).
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).

@@ -1728,3 +1728,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   a saved suite the script no longer has loads as suite 0 and is cleaned the same way, as official
   `findInitSuiteIndex` returns 0 there. Step 3 lists what of `cleanBin` is not ported. 3 tests,
   2 seen failing before the fix (the third is a guard).
+- [11-19-2026] (03:05:11) 049 and 053 (`feat/world-gadget-gear-state-time`): `SpawnSource::ScriptMonster {
+  script, born }` for the `ScriptLib` monster creates, official `GroupEntityParam.is_from_script`
+  with its born type; world-gadget's builder raises `ANY_MONSTER_LIVE.param2` 1 for it and for
+  `TideMonster`. The two test spawners match it with `Monster`.
