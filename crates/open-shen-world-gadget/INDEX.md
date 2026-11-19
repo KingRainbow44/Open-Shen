@@ -59,7 +59,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
-    disappears and its ore drops.
+    disappears and its ore drops. Needs the ability branch: the 7.2 vein has 99999 HP and breaks
+    when its `Gather_Ore` shield runs `KillSelf`, and the ore is a `DropSubfield` drop.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
