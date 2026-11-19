@@ -1427,4 +1427,8 @@ None.
   `a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst` check it).
   The `entity_id` half is not built. In-game check recorded unticked on `avatar.rs` in the seam
   index; not run.
-
+- [11-19-2026] (04:44:35) Drop route on `feat/world-combat-gadget-hp-drop-tags`: `monster_drop.rs`
+  gains the tag fallback (`script_drop`, pure, 3 tests seen failing on a `todo!()` stub),
+  `check_loose` per owner on the bag-checked lines (`interact.rs`'s `bag_checked`, shared), and the
+  `GadgetDied` route: count 1, scene owner's level, `GADGET_DIE`, born `GADGET`. No `drops.rs` or
+  `DropLevel`; the two routes stay in `monster_drop.rs`.

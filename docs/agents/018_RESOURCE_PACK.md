@@ -480,7 +480,7 @@ Initial tables:
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
 | `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
-| `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
+| `MonsterDropTag` | `dropTag`, `minLevel` | AstaPS `src/main/resources/defaults/data/MonsterDrop.json` (fan-made; `index` written as `dropTag`), the official `findMonsterDropConfig` shape; AstaPS-Resource `MonsterMapping.json` holds no tag | seeded | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` and `BinOutput/Quest/` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`, which 058's Data section details; quest 0 placeholders left out) | seeded | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
 | `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
@@ -957,3 +957,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `names/binout/7.2.0/LevelDesign/Routes.json`; the overlay `ChestDropFix` is keyed by `sceneId`,
   `groupId` and `configId` and seeded empty, with the contribution steps in `overlay/README.md`
   and the pack README. Tool tests seen failing first; 7.2.0 pack rebuilt.
+- [11-19-2026] (04:44:35) `MonsterDropTag` seeded on `feat/world-combat-gadget-hp-drop-tags`: the
+  pack tool keys it by `dropTag` and `minLevel`, `overlay/common/MonsterDropTag.json` holds AstaPS's
+  1,150 rows over 46 tags (`index` written as `dropTag`), provenance in `overlay/README.md`.

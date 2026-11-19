@@ -268,9 +268,11 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
 2. Clear `MonsterAlert`.
 3. Drop owners: `engaged_players`, or the killer alone when the list is empty, or the world owner
    when there is no killer (agent). Emit `MonsterDied` (below): quest, watcher and the drop route
-   (official sends the kill events, then `Monster::dropDie`). The seam route rolls `drop_id`, else
-   `drop_tag` through the overlay monster mapping (018's `Server/MonsterDropTag`), else
-   `kill_drop`, splits it (048 `split_drops`, built) and spawns world drops at the death position
+   (official sends the kill events, then `Monster::dropDie`). The seam route rolls the script
+   drop, official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the
+   `drop_tag` row of 018's `Server/MonsterDropTag` at the monster's level (`dropId`, rolled
+   `dropCount` times), else none; then the excel `kill_drop` on top, as official rolls both. It
+   splits each (048 `split_drops`, built) and spawns world drops at the death position
    (048 `drop_origin` gives every monster `MONSTER_DIE`; once 042's `Life` exists it must read
    `Life.state == Alive` for `MONSTER_HIT`, else an HP-threshold drop sets `origin.born` itself;
    `spawn_world_drops` one owner at a time) for the
@@ -457,8 +459,11 @@ Present in animegamedata2 at 7.2:
   `CaptureExcelConfigData` (151, partly obfuscated), `EnvAnimalGatherExcelConfigData` (64),
   `EnvAnimalWeightExcelConfigData` (15).
 - `BinOutput/Monster` configs through 018's path index (abilities, AI config).
-- Overlay (018's tables): `Server/MonsterDropTag` and `Server/DropTable` (AstaPS-Resource seeds
-  from `MonsterMapping` and `DropTableExcelConfigData`, fan-made) for `drop_tag`. Blocked without
+- Overlay (018's tables): `Server/MonsterDropTag` by `dropTag` and `minLevel` (official
+  `findMonsterDropConfig`, the same shape as `ChestDrop`; seeded from AstaPS
+  `src/main/resources/defaults/data/MonsterDrop.json`, fan-made, whose 46 tags cover every 7.2
+  script tag) and `Server/DropTable` for `drop_tag`. Not used: AstaPS-Resource
+  `MonsterMapping`, which names configs, not tags. Blocked without
   them: monster drops by tag. `Server/WorldSpawns` (018; seed from Grasscutter's `Spawns.json`
   and `GadgetSpawns.json`, fan-made): read only with `world_spawns` on.
 - Blocked: scene env animal zones beyond the 7.1-era set (see the env animal section); capture
@@ -668,3 +673,9 @@ None.
   dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).
 - [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `CreatureDied.reason` is 042's
   `HpReason`, so step 6's `DeathCause::Unnatural` is `HpReason::SubFall` or `HpReason::SubDrawn`.
+- [11-19-2026] (04:44:35) Drop tags on `feat/world-combat-gadget-hp-drop-tags`: `Monster` keeps the
+  script `drop_tag`; `MonsterDied` carries it with the monster's level. The seam resolves `drop_id`
+  once, else the tag's `Server/MonsterDropTag` row at that level with its `dropCount`, as official
+  `findDropIdCountByFallbackDropIdOrDropTag`, then the excel `kill_drop_id` on top. The poly-drop
+  overload (`getCurrentMonsterDropTag` through `MonsterRelationship`) is not built. Each owner's
+  roll now takes `check_loose` first. Pack overlay seeded with 1,150 rows over 46 tags.

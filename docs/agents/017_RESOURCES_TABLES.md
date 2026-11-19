@@ -1077,3 +1077,9 @@ In-game checks:
   format 2.1), and `DropTables.chest_drop_fixes` is `ChestDropFixes` from the optional
   `Server/ChestDropFix.json`. Parse tests seen failing on `todo!()` stubs; the real-pack scene test
   pins 11,636 routes and seelie route 310600152.
+- [11-19-2026] (04:44:35) On `feat/world-combat-gadget-hp-drop-tags`: `GadgetTables` gains `props`
+  (`GadgetPropRow`), `curves` (`GadgetCurveRow` by level) and `configs` (`GadgetConfigs`,
+  `BinOutput/Gadget` property blocks), `GadgetRow` gains `json_name`, and `DropTables` gains
+  `monster_drop_tags` from the optional `Server/MonsterDropTag.json` (`ChestDrops` rows). Real-pack
+  test: 327 prop rows, 200 curve levels, 12,396 configs, 1,150 tag rows. Parse tests seen failing on
+  `todo!()` stubs.

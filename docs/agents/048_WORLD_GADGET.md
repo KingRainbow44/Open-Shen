@@ -1042,10 +1042,10 @@ pub fn die(world: &mut World, gadget: Entity, cause: DieCause, killer: Option<Ui
 ```
 
 1. Life state dead; `GadgetStateComp` unchanged.
-2. Drops: `drop_id` or `drop_tag` rolled by the seam route on `GadgetDied` (world drops only;
-   official `Gadget::dropDie`) with the gadget's `drop_count` (1 when absent) and the scene
-   owner's level (official `dropDie` takes `Scene::getOwnPlayer`), then `check_loose` and
-   `grant` as above; skipped for `DieCause::Gathered`.
+2. Drops: the script's `drop_id` alone, rolled once by the seam route on `GadgetDied` (world
+   drops only; official `Gadget::dropDie` passes a count of 1 and reads no tag), none for a
+   `Chest`, at the scene owner's level (official `dropDie` takes `Scene::getOwnPlayer`), then
+   `check_loose` and `grant` as above; skipped for `DieCause::Gathered`.
 3. `on_member_died(Killed)` (046), then raise `ANY_GADGET_DIE { param1: config_id, source_eid }`.
 4. Despawn with `VISION_DIE`; emit `GadgetDied`.
 
@@ -1151,9 +1151,9 @@ Published (mechanism 1), types in this crate:
   `config_id` are 0 for a gadget outside any group, such as a home plant.
 - `GadgetStateChanged { gadget_id, group_id, config_id, old: u32, new: u32 }`: quest content
   `GADGET_STATE_CHANGE`.
-- `GadgetDied { scene: Entity, pos: Vec3, gadget_id, group_id, config_id, killer: Option<Uid>,
-  drop: Option<DropId>, drop_count: u32, owners: Vec<Uid> }`: seam drop route (`drop_count` is
-  the gadget's script drop_count, 1 when absent), quest `DESTROY_GADGET`.
+- `GadgetDied { scene: Entity, entity_id, pos: Vec3, rot: Vec3, killer: Option<Uid>, gadget_id,
+  group_id, config_id, owners: Vec<Uid>, drop: Option<DropId> }`: seam drop route (rolled once),
+  quest `DESTROY_GADGET`.
 - `WorktopSelected { uid, gadget_id, group_id, config_id, option }`: quest and watcher.
 - `GadgetInteracted { uid, gadget_id, group_id, config_id, kind: InteractKind }`: quest content
   `INTERACT_GADGET`; never for a caught env animal, monster or gadget.
@@ -1912,3 +1912,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   a one way `reachStop` end stops a platform only on its first arrival, and a restart there leaves
   it started, as official; the Answered line keeps only the human's words, and the one way and
   missing routes folder questions are open above.
+- [11-19-2026] (04:44:35) Gadget death through HP on `feat/world-combat-gadget-hp-drop-tags`:
+  `death.rs` holds `GadgetDied` and `DieDrop` and runs on world-combat's `CreatureDied` for a gadget
+  (the event, a gather point's refresh time, `VISION_DIE`, `ANY_GADGET_DIE` with the killer's uid);
+  there is no `die`/`DieCause`, the interaction deaths keep their own paths. Corrections from
+  official `Gadget::dropDie`: count 1 (the script's `drop_count` plays no part), `drop_id` only, no
+  drop for a `Chest`. Agent pick: the drop owners are the killer, else the world owner, since the
+  `getDropSurroundPlayers` range is unrecovered. `spawn_gadget` inits props from 042 at
+  `GadgetSpawn::level` (the script level; the group revise level is not kept). A script kill of a
+  living gadget takes its HP to zero (`HpReason::SubScript`), as official `ScriptLib::killEntity`; a
+  blocked kill still despawns it. 4 of its 5 tests seen failing on a `todo!()` stub (the spawn test
+  passed on 042's init). The ore vein's item drop is official `DropSubfield` (045), not built here.
