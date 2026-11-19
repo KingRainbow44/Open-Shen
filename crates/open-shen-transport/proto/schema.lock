@@ -384,6 +384,9 @@ message LoginCommitRsp
 message LookupBlueprintReq
   field 1 uid uint32 implicit
   field 2 share_code string implicit
+message LookupBlueprintRsp
+  field 1 retcode int32 implicit
+  field 2 blueprint open_shen.common.BlueprintBin implicit
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit

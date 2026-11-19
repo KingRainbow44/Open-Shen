@@ -61,5 +61,6 @@ message PublishBlueprintReq {
 }
 message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
 message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
+message LookupBlueprintRsp { int32 retcode = 1; open_shen.common.BlueprintBin blueprint = 2; }
 message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message DeleteBlueprintRsp { int32 retcode = 1; }
