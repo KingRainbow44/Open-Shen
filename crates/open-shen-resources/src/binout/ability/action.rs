@@ -29,6 +29,8 @@ pub enum ActionKind {
     HealHp,
     LoseHp,
     ReduceHpDebts,
+    ReviveAvatar,
+    ReviveDeadAvatar,
     ReviveElemEnergy,
     ReviveStamina,
     ServerMonsterLog,
@@ -39,7 +41,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 12] = [
+    pub const SERVER: [Self; 14] = [
         Self::AddHpDebts,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
@@ -48,6 +50,8 @@ impl ActionKind {
         Self::HealHp,
         Self::LoseHp,
         Self::ReduceHpDebts,
+        Self::ReviveAvatar,
+        Self::ReviveDeadAvatar,
         Self::ReviveElemEnergy,
         Self::ReviveStamina,
         Self::ServerMonsterLog,
@@ -71,6 +75,8 @@ impl ActionKind {
             Self::HealHp => "HealHP",
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
+            Self::ReviveAvatar => "ReviveAvatar",
+            Self::ReviveDeadAvatar => "ReviveDeadAvatar",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
             Self::ReviveStamina => "ReviveStamina",
             Self::ServerMonsterLog => "ServerMonsterLog",
@@ -93,6 +99,7 @@ pub enum ActionParams {
     #[default]
     None,
     Invalid,
+    /// `HealHP`, and the revive kinds that derive from it.
     HealHp(Box<HealHpParams>),
     LoseHp(Box<LoseHpParams>),
     SkillStart(SkillStartParams),
@@ -222,7 +229,9 @@ impl ActionParams {
     /// A server kind whose fields fail to parse is `Invalid`; every other kind is `None`.
     pub fn parse(kind: ActionKind, object: &Value) -> Self {
         let parsed = match kind {
-            ActionKind::HealHp => typed(object).map(|params| Self::HealHp(Box::new(params))),
+            ActionKind::HealHp | ActionKind::ReviveAvatar | ActionKind::ReviveDeadAvatar => {
+                typed(object).map(|params| Self::HealHp(Box::new(params)))
+            }
             ActionKind::LoseHp => typed(object).map(|params| Self::LoseHp(Box::new(params))),
             ActionKind::AvatarSkillStart => typed(object).map(Self::SkillStart),
             ActionKind::ReviveElemEnergy
@@ -397,5 +406,25 @@ mod tests {
             &object(r#"{ "costStaminaDelta": [1, {}] }"#),
         );
         assert_eq!(mixin, MixinParams::Invalid);
+    }
+
+    #[test]
+    fn the_revive_kinds_read_heal_hp_fields() {
+        let params = ActionParams::parse(
+            ActionKind::ReviveDeadAvatar,
+            &object(
+                r#"{ "$type": "ReviveDeadAvatar", "cdRatio": 1, "doOffStage": false,
+                     "amountByTargetMaxHPRatio": 0.5, "skillID": 10355, "range": 40 }"#,
+            ),
+        );
+        let ActionParams::HealHp(heal) = params else {
+            panic!("{params:?}");
+        };
+        assert_eq!(heal.amount_by_target_max_hp_ratio, DynamicFloat::Const(0.5));
+        assert_eq!(heal.heal_ratio, 1.0);
+        assert_eq!(
+            ActionKind::from_type("ReviveAvatar"),
+            ActionKind::ReviveAvatar
+        );
     }
 }
