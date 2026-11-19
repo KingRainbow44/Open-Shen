@@ -578,8 +578,8 @@ Official 3.4 `GadgetEnvAnimalComp`, attached to every gadget of excel type `EnvA
 70590038, 70590039 and fireflies 70590008, 70590040, each with a `Gadget` row in
 `EnvAnimalGatherExcelConfigData`. No 7.2 group script places one; official spawns them through
 `SceneEnvAnimalComp` (049, blocked on data), so until then only a script or command spawn reaches
-this. Crystalflies are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather
-rows by `point_type`) and stay on the gather path.
+this. Oculi are not env animals: they are `GatherObject` gadgets (Anemoculus 70590004 and kin,
+gather rows by `point_type`) and stay on the gather path.
 
 ```rust
 /// Unix seconds, 0 for unset, as official compares them.
