@@ -608,8 +608,10 @@ removes `GmInvincible`. Shared components written (mechanism 3): `Stamina`.
 Sent:
 
 - `AvatarFightPropNotify` (full map) to the owner: an avatar's first recalc calls
-  `send_full_avatar_props` after the saved state is restored, which covers login (after the
-  avatar burst) and avatar unlock.
+  `send_full_avatar_props` after the saved state is restored, which covers a fresh login and
+  avatar unlock. A reconnect to a held player re-runs the login burst with no recalc, so a login
+  burst hook at the game's `RANK_COMBAT` (550, after `RANK_AVATAR`) sends it for every avatar
+  that already has `FightProps`; on a fresh login none has them yet, so it sends nothing there.
 - On every diff: `EntityFightPropUpdateNotify` to viewers, then `AvatarFightPropUpdateNotify` to
   the owner, then `EntityFightPropChangeReasonNotify` for HP and energy changes with a reason.
 - `LifeStateChangeNotify` to viewers, then `AvatarLifeStateChangeNotify` to scene players. The
@@ -835,3 +837,8 @@ None.
   HP show `LIFE_NONE` until gadget props land; world-gadget adds the `world-combat` plugin. Not
   built: a monster config's `combat.property.isLockHP` and `isInvincible` at spawn, since no
   loader reads the monster config combat block yet; until then 043's hit intake damages them.
+- [11-19-2026] (01:40:07) Second review fixes on `feat/world-combat-props`: a login burst hook
+  at the game's new `RANK_COMBAT` (550) sends `AvatarFightPropNotify` for every summed avatar, so
+  a reconnect to a held player shows live HP on the party and attributes pages after
+  player-core's full-HP `AvatarDataNotify`. `AvatarInfo.life_state` stays player-core's `Alive`
+  on that path (056/031 follow-up); NPCs now appear as `LIFE_NONE`, with an in-game check.

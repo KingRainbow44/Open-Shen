@@ -63,7 +63,9 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
   `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
-  `send_full_avatar_props`.
+  `send_full_avatar_props`, the login burst part for avatars already summed.
+  - [ ] **In-game:** take fall damage, kill the client and log in again within the reconnect
+    hold; the party and attributes pages show the same damaged HP as the field HP bar.
 - `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
   `recalc_fight_props` react system; an avatar's first sum sends `AvatarFightPropNotify`.
   - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
