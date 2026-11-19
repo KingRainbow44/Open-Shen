@@ -458,9 +458,14 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   then (agent).
 - `MaterialRow` (055, built): `id`, `item_type` (`itemType`, an `ItemType` counted by rule 5;
   7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
-  that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` and `FurnitureRow`
-  (`HomeWorldFurnitureExcelConfigData`, 2,541 rows) hold only `id`, so `drop::roll`'s item check
-  knows an artifact or furniture. All three live in `ItemTables` beside `ConstValues`.
+  that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` (4,352 rows): `id`,
+  `main_prop_depot_id`, `append_prop_depot_id`, `append_prop_num` (0 when absent) (055).
+  `FurnitureRow` (`HomeWorldFurnitureExcelConfigData`, 2,541 rows): `id`, `stack_limit` (055).
+  `ReliquaryMainPropRow` (66 rows: `id`, `prop_depot_id`, `prop_type`) and `ReliquaryAffixRow`
+  (350 rows: `id`, `depot_id`, `group_id`, `prop_type`) carry the weights of 055's optional
+  `Server/ReliquaryMainStatWeight.json` (`weight`) and `Server/ReliquarySubStatWeight.json`
+  (`weight`, `upgrade_weight`), 0 without a row; a weight row naming an id the excel lacks, or
+  one id twice, fails the load. All live in `ItemTables` beside `ConstValues`.
 - `DropTables` (`Area::Drop`, built): `drops: Table<DropRow>` from `Server/DropTable.json` and
   `Server/DropSubTable.json`, both optional, in one id space (a duplicate id across the two fails
   the load). `DropRow { id, random_type, min_level, max_level, entries: Vec<DropEntry { id,
@@ -997,3 +1002,13 @@ In-game checks:
   is not ported either. `the_scene_of_a_world_area_file_comes_from_its_name` tests the
   `_worldArea.json` suffix the loader uses (seen failing with `_WorldArea.json`); the test list
   now names `a_level_one_id_twice_in_one_file_fails_its_read`.
+- [11-18-2026] (21:43:01) 055's artifact and furniture grant
+  (`feat/player-core-reliquary-furniture-grant`), written into "Rows and fields other plans
+  declare": `ReliquaryRow` depots and `append_prop_num`, `FurnitureRow.stack_limit`, the new
+  `ReliquaryMainPropRow` and `ReliquaryAffixRow` in the `Item` area with the two optional weight
+  overlays (`server/reliquary_weight.rs`). Parse and overlay tests seen failing first (the overlay
+  merge on a `todo!()` stub); made-up fixture rows; `the_real_pack_item_rows_match_the_7_2_data`
+  pins 81543 and 81544 (depots 4000 and 501, 3 and 4 sub stats), 66 main prop and 350 affix rows
+  and passes against the 7.2.0 directory. The pack has no weight overlay yet (018). Not added:
+  `ReliquaryLevelExcelConfigData` and `ReliquarySetExcelConfigData`, which only upgrade and set
+  bonuses read.

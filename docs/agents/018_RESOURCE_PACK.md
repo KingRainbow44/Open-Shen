@@ -861,3 +861,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   The rebuilt 7.2.0 pack and zip carry `Server/DropTable.json`, `Server/DropSubTable.json` and
   `Server/ChestDrop.json` and the renamed level columns; 017's ignored real pack tests pass on
   both. Agent picks, human pending: the AstaPS seed for chest tags, and keeping `1000100` empty.
+- [11-18-2026] (21:43:01) From 055 (`feat/player-core-reliquary-furniture-grant`): the server reads
+  `Server/ReliquaryMainStatWeight.json` (`[{"mainPropId": 10002, "weight": 1334}]`, key changed
+  from `depotId`, agent) and `Server/ReliquarySubStatWeight.json` (`[{"affixId": 101021,
+  "weight": 150, "upgradeWeight": 1000}]`), both optional, and needs them at M2, not M4: chests
+  that can drop an artifact stay closed without them. AstaPS-Resource at `6cfecfb5` carries a main
+  stat `weight` on every row, so `ReliquaryMainStatWeight` can be seeded instead of authored. The
+  table above and Tasks still say `depotId`, M4 and authored, for this plan's owner to update.

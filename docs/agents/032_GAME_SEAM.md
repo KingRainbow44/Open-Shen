@@ -1340,3 +1340,10 @@ None.
   most Mondstadt common chests can reach a 1-star artifact, so the pre-roll check still refuses
   them with `GADGET_INTERACT_COND_NOT_MEET` until 055 grants artifacts; search points and chests
   whose drop reaches only items 055 grants roll and grant.
+- [11-18-2026] (21:43:01) From 055 (`feat/player-core-reliquary-furniture-grant`): `classify` now
+  knows furniture and every artifact the pack's weights can roll, so the pre-roll check in
+  `interact.rs` passes a drop that can reach them and only refuses one that can reach an
+  unrollable artifact or a `useOnGain` material; no seam code changed, its test pack and the
+  pre-roll tests did (`a_drop_that_can_reach_an_artifact_or_furniture_rolls`). On the 7.2.0 pack,
+  which lacks 018's reliquary weight overlays, Mondstadt common chests still refuse until they are
+  seeded.
