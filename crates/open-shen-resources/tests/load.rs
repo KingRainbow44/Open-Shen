@@ -1167,7 +1167,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
                     action.params == ActionParams::Invalid,
                 ),
                 Site::Mixin(mixin) if mixin.kind != MixinKind::Other => {
-                    ("CostStaminaMixin", mixin.params == MixinParams::Invalid)
+                    (mixin.kind.type_name(), mixin.params == MixinParams::Invalid)
                 }
                 _ => continue,
             };
@@ -1181,23 +1181,32 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     let expected = [
         ("AddHPDebts", (22, 0)),
         ("AttackByEnergy", (19, 0)),
+        ("AvatarCombatMixin", (46, 0)),
         ("AvatarSkillStart", (843, 0)),
+        ("AvatarSteerByCameraMixin", (75, 0)),
         ("ChangeGadgetState", (2_114, 0)),
         ("CostStaminaMixin", (46, 0)),
         ("DebugLog", (5_577, 0)),
+        ("DebugMixin", (1, 0)),
         ("DeductStamina", (11, 0)),
+        ("ElementShieldMixin", (249, 0)),
+        ("EliteShieldMixin", (11, 0)),
         ("EquipAffixStart", (50, 0)),
         ("ExecuteGadgetLua", (963, 0)),
         ("GenerateElemBall", (422, 0)),
         ("GetFightProperty", (299, 0)),
         ("GetTeamTotalMaxEnergyToOverridemap", (3, 0)),
+        ("GlobalMainShieldMixin", (50, 0)),
+        ("GlobalSubShieldMixin", (45, 0)),
         ("HealHP", (740, 0)),
         ("KillSelf", (5_399, 0)),
+        ("LimitHpDebtsByTagMixin", (1, 0)),
         ("LoseHP", (534, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("ReviveAvatar", (14, 0)),
         ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
+        ("ReviveElemEnergyMixin", (16, 0)),
         ("ReviveStamina", (73, 0)),
         ("ServerMonsterLog", (743, 0)),
         ("SetCrashDamage", (1, 0)),
@@ -1207,6 +1216,8 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("SetOverrideMapValue", (2_377, 0)),
         ("SetRandomOverrideMapValue", (425, 0)),
         ("SetTeamFightPropertyToOverrideMapKey", (2, 0)),
+        ("ShieldBarMixin", (235, 0)),
+        ("SwitchHealToHPDebtsMixin", (2, 0)),
     ];
     let expected: BTreeMap<String, (usize, usize)> = expected
         .into_iter()
