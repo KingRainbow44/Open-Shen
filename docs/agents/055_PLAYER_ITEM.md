@@ -1281,3 +1281,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   longer counted lost; `grant` keeps furniture lines apart, so a second line for the same id clips
   as a held stack. The `grant_equipment` and `check_grant` blocks and the weight overlay note match
   the code.
+- [11-18-2026] (22:28:21) From 018 (`feat/resources-reliquary-weights`): the 7.2.0 pack now carries
+  `Server/ReliquaryMainStatWeight.json` and `Server/ReliquarySubStatWeight.json`, seeded from
+  AstaPS-Resource, so artifacts roll. New ignored `tests/pack.rs`
+  (`every_item_a_common_mondstadt_chest_can_drop_classifies`): every item `drop::reachable_items`
+  finds under the `解谜低级蒙德` row for levels 1 to 25 classifies, artifacts among them; seen
+  failing on the pack without the two overlays. In scene 3, 428 of the 7,594 common chests with a
+  drop still refuse (4,974 before the seed): 392 can reach the `useOnGain` material 2024 and 18
+  each the virtual items 131 and 145, which `classify` does not know. 183 boss and blossom chests
+  refuse as not built (048), 3,585 have no drop, and 14 name a drop id the drop tables lack.

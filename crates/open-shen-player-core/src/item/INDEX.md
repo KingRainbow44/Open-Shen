@@ -26,8 +26,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
     `Server/ReliquarySubStatWeight.json`, open a common Mondstadt chest (drop tag `解谜低级蒙德`);
     it opens, Mora, the materials and a 1 or 2 star artifact reach the bag, and the artifact's
-    detail shows a main stat and its sub stats. On the 7.2.0 pack, which lacks both overlays, the
-    same chest refuses and stays closed.
+    detail shows a main stat and its sub stats. On a pack without both overlays, the same chest
+    refuses and stays closed.
   - [ ] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit; `[game.player.bag]` does
     not reach `BagLimits` yet), open a chest that can drop an artifact; the full-bag notice shows
     and nothing is picked up.
