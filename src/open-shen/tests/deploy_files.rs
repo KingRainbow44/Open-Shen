@@ -6,27 +6,50 @@ use std::time::Duration;
 use open_shen_bootstrap::ServerSection;
 use open_shen_game::GameSections;
 use open_shen_gate::GateConfig;
+use open_shen_transport::{BackendConfig, BrokerConfig};
 use toml::{Table, Value};
 
 const DEV_COMPOSE: &str = include_str!("../../../resources/dev-compose.yml");
+const DEPLOY_COMPOSE: &str = include_str!("../../../resources/deploy-compose.yml");
+const REGION_COMPOSE: &str = include_str!("../../../resources/region-compose.yml");
 const SOLO_COMPOSE: &str = include_str!("../../docker-compose.yml");
 const COMPOSE_CONFIG: &str = include_str!("../../../resources/open-shen.compose.toml");
 const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.toml");
 const CADDYFILE: &str = include_str!("../../../resources/Caddyfile");
 const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerignore");
+const NATS_CONF: &str = include_str!("../../../resources/nats.conf");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
 const DISPATCH_ROUTER: &str = include_str!("../../open-shen-dispatch/src/http.rs");
 
 /// Each compose file with the config its servers mount.
-const COMPOSE_FILES: [(&str, &str, &str); 2] = [
+const COMPOSE_FILES: [(&str, &str, &str); 4] = [
     ("resources/dev-compose.yml", DEV_COMPOSE, COMPOSE_CONFIG),
+    (
+        "resources/deploy-compose.yml",
+        DEPLOY_COMPOSE,
+        COMPOSE_CONFIG,
+    ),
+    (
+        "resources/region-compose.yml",
+        REGION_COMPOSE,
+        COMPOSE_CONFIG,
+    ),
     ("src/docker-compose.yml", SOLO_COMPOSE, EXAMPLE_CONFIG),
 ];
-const REGIONAL_BINARIES: [&str; 4] = [
+const REGION_FILES: [(&str, &str); 2] = [
+    ("resources/dev-compose.yml", DEV_COMPOSE),
+    ("resources/region-compose.yml", REGION_COMPOSE),
+];
+const GLOBAL_FILES: [(&str, &str); 2] = [
+    ("resources/dev-compose.yml", DEV_COMPOSE),
+    ("resources/deploy-compose.yml", DEPLOY_COMPOSE),
+];
+const REGIONAL_BINARIES: [&str; 5] = [
     "open-shen-node",
     "open-shen-dbgate",
     "open-shen-game",
     "open-shen-gate",
+    "open-shen-multi",
 ];
 
 fn listen_port(config: &str, section: &[&str]) -> u16 {
@@ -116,6 +139,36 @@ fn dispatch_paths() -> Vec<String> {
         .collect()
 }
 
+/// A NATS config size: `k`, `m` and `g` count in thousands, `kb`, `mb` and `gb` in 1024s.
+fn nats_size(text: &str) -> usize {
+    let digits = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    let (number, suffix) = text.split_at(digits);
+    let unit = match suffix.to_ascii_lowercase().as_str() {
+        "" => 1,
+        "k" => 1000,
+        "kb" => 1 << 10,
+        "m" => 1_000_000,
+        "mb" => 1 << 20,
+        "g" => 1_000_000_000,
+        "gb" => 1 << 30,
+        other => panic!("{other:?} is not a NATS size suffix"),
+    };
+
+    number.parse::<usize>().unwrap() * unit
+}
+
+/// The broker's default payload limit, read off a hub config that sets none.
+fn broker_max_payload() -> usize {
+    let config = "kind = \"hub\"\n[hub]\naddress = \"tcp:127.0.0.1:1\"";
+    let config: BrokerConfig = toml::from_str(config).unwrap();
+    let BackendConfig::Hub { hub } = config.backend else {
+        unreachable!("the config names the hub");
+    };
+    hub.max_payload_bytes
+}
+
 fn ignore_patterns() -> Vec<&'static str> {
     DOCKERIGNORE
         .lines()
@@ -127,13 +180,20 @@ fn ignore_patterns() -> Vec<&'static str> {
 #[test]
 fn compose_files_publish_the_default_gate_port() {
     let port = GateConfig::default().listen.port();
-    for (name, compose, config) in COMPOSE_FILES {
-        assert_eq!(listen_port(config, &["gate"]), port, "{name}'s config");
-        let published = format!("\"{port}:{port}/udp\"");
-        assert!(
-            compose.contains(&published),
-            "{name} does not publish {published}"
-        );
+    for config in [COMPOSE_CONFIG, EXAMPLE_CONFIG] {
+        assert_eq!(listen_port(config, &["gate"]), port);
+    }
+
+    let published = [
+        format!("\"{port}:{port}/udp\""),
+        format!("\"${{GATE_1_PORT:-{port}}}:{port}/udp\""),
+    ];
+    let with_a_gate = REGION_FILES
+        .into_iter()
+        .chain([("src/docker-compose.yml", SOLO_COMPOSE)]);
+    for (name, compose) in with_a_gate {
+        let publishes = published.iter().any(|form| compose.contains(form));
+        assert!(publishes, "{name} does not publish {port}/udp");
     }
 }
 
@@ -161,21 +221,27 @@ fn the_caddyfile_routes_every_dispatch_path() {
 
 #[test]
 fn every_regional_server_health_check_runs_its_own_binary() {
-    for binary in REGIONAL_BINARIES {
-        let probe = format!("test: [\"CMD\", \"{binary}\", \"--health\"]");
-        let service = service_running(DEV_COMPOSE, binary);
-        assert!(service.lines().any(|line| line.trim() == probe), "{binary}");
+    for (name, compose) in REGION_FILES {
+        for binary in REGIONAL_BINARIES {
+            let probe = format!("test: [\"CMD\", \"{binary}\", \"--health\"]");
+            let service = service_running(compose, binary);
+            let probed = service.lines().any(|line| line.trim() == probe);
+            assert!(probed, "{name}: {binary}");
+        }
     }
 }
 
 #[test]
 fn sdk_and_dispatch_health_checks_probe_healthz() {
-    for (binary, section) in [("open-shen-sdk", "sdk"), ("open-shen-dispatch", "dispatch")] {
-        let port = listen_port(COMPOSE_CONFIG, &[section, "http"]);
-        let url = format!("http://127.0.0.1:{port}/healthz");
-        let probe = format!("test: [\"CMD\", \"curl\", \"-fsS\", \"{url}\"]");
-        let service = service_running(DEV_COMPOSE, binary);
-        assert!(service.lines().any(|line| line.trim() == probe), "{binary}");
+    for (name, compose) in GLOBAL_FILES {
+        for (binary, section) in [("open-shen-sdk", "sdk"), ("open-shen-dispatch", "dispatch")] {
+            let port = listen_port(COMPOSE_CONFIG, &[section, "http"]);
+            let url = format!("http://127.0.0.1:{port}/healthz");
+            let probe = format!("test: [\"CMD\", \"curl\", \"-fsS\", \"{url}\"]");
+            let service = service_running(compose, binary);
+            let probed = service.lines().any(|line| line.trim() == probe);
+            assert!(probed, "{name}: {binary}");
+        }
     }
 }
 
@@ -196,6 +262,15 @@ fn stop_grace_period_exceeds_the_shutdown_bounds() {
             }
         }
     }
+}
+
+#[test]
+fn nats_max_payload_matches_the_broker_payload_limit() {
+    let max_payload = NATS_CONF
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("max_payload:"))
+        .expect("nats.conf sets max_payload");
+    assert_eq!(nats_size(max_payload.trim()), broker_max_payload());
 }
 
 #[test]
