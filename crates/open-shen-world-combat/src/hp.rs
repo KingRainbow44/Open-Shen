@@ -12,7 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::config::CombatConfig;
 use crate::events::{AvatarHpChanged, HpRatioChanged};
 use crate::guard::{GmInvincible, HpGuards};
-use crate::life::{DieInfo, Life, set_life_state};
+use crate::life::{DieInfo, Life, is_alive, set_life_state};
 use crate::props::FightProps;
 use crate::props::formula::{hp_ratio, normalise_hp};
 use crate::props::notify::{PropDiff, avatar_owner, send_diff};
@@ -109,6 +109,7 @@ pub enum Blocked {
     Dead,
     GmInvincible,
     ZeroDelta,
+    NotFinite,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,6 +120,10 @@ pub enum HealAmount {
 
 /// `invincible`, `lock_hp` and `lock_heal` are the callers' to check; limbo is checked here.
 pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutcome {
+    // NaN fails every `delta < 0.0` guard below and would kill.
+    if !change.delta.is_finite() {
+        return HpOutcome::Unchanged(Blocked::NotFinite);
+    }
     let (Some(props), Some(life)) = (world.get::<FightProps>(entity), world.get::<Life>(entity))
     else {
         return HpOutcome::Unchanged(Blocked::NotACreature);
@@ -159,12 +164,16 @@ pub fn heal(world: &mut World, entity: Entity, amount: HealAmount, reason: HpRea
     change_hp(world, entity, HpChange::new(delta.max(0.0), reason))
 }
 
-/// Statue, GM and revive refills; never kills or revives.
+/// Statue and GM refills of a living creature, never below 1 HP; `revive` raises the dead.
 pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32) {
+    if !ratio.is_finite() || !is_alive(world, entity) {
+        return;
+    }
     let Some(max_hp) = world.get::<FightProps>(entity).map(FightProps::max_hp) else {
         return;
     };
-    write_hp(world, entity, max_hp * ratio.clamp(0.0, 1.0), None);
+    let hp = (max_hp * ratio.clamp(0.0, 1.0)).max(1.0);
+    write_hp(world, entity, hp, None);
 }
 
 /// Writes `CUR_HP`, sends its diff and reason, and publishes the HP fact; returns the real delta.
@@ -579,6 +588,65 @@ mod tests {
                 ratio: 0.75,
             }]
         );
+    }
+
+    #[test]
+    fn a_non_finite_delta_changes_nothing_on_a_gm_invincible_avatar() {
+        let mut scene = Scene::new();
+        let (avatar, monster) = creature(&mut scene);
+        scene.world.entity_mut(scene.player).insert(GmInvincible);
+
+        for delta in [f32::NAN, f32::NEG_INFINITY] {
+            let outcome = change_hp(
+                &mut scene.world,
+                avatar,
+                HpChange::new(delta, HpReason::SubMonster),
+            );
+            assert_eq!(outcome, HpOutcome::Unchanged(Blocked::NotFinite));
+        }
+        let outcome = damage(&mut scene, monster, f32::NAN, HpReason::SubAvatar);
+
+        assert_eq!(outcome, HpOutcome::Unchanged(Blocked::NotFinite));
+        assert_eq!((hp(&scene, avatar), hp(&scene, monster)), (MAX, MAX));
+        let life = scene.world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
+        assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn set_hp_ratio_ignores_a_non_finite_ratio() {
+        let mut scene = Scene::new();
+        let (avatar, _) = creature(&mut scene);
+        damage(&mut scene, avatar, 400.0, HpReason::SubMonster);
+
+        set_hp_ratio(&mut scene.world, avatar, f32::NAN);
+
+        assert_eq!(hp(&scene, avatar), 600.0);
+    }
+
+    #[test]
+    fn set_hp_ratio_leaves_a_dead_creature_at_zero() {
+        let mut scene = Scene::new();
+        let (_, monster) = creature(&mut scene);
+        damage(&mut scene, monster, 5000.0, HpReason::SubAvatar);
+        scene.clear();
+
+        set_hp_ratio(&mut scene.world, monster, 1.0);
+
+        assert_eq!(hp(&scene, monster), 0.0);
+        assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn set_hp_ratio_never_leaves_a_living_creature_below_one_hp() {
+        let mut scene = Scene::new();
+        let (_, monster) = creature(&mut scene);
+
+        set_hp_ratio(&mut scene.world, monster, 0.0);
+
+        assert_eq!(hp(&scene, monster), 1.0);
+        let life = scene.world.get::<Life>(monster).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
     }
 
     #[test]
