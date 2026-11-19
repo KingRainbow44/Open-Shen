@@ -1063,9 +1063,14 @@ Unit tests:
   `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
   `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
+  `ping_checks_off_never_runs_the_tick_time_check`,
+  `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
+  `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
+  `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
+  `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
+  `a_ping_check_failure_still_answers_the_ping`; unbuilt with the `ue_time` check:
   `ping_checks_off_never_runs_the_timescale_check`,
-  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`,
-  `a_ping_check_failure_keeps_the_session_open`,
+  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`;
   `set_language_zero_or_unknown_is_refused`, `set_language_updates_client_language`,
   `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`,
   `a_player_that_never_pinged_is_not_timed_out`.
@@ -1256,7 +1261,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Open questions
 
-1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`, `ping_checks`,
+1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`,
    `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
    the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
    keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
@@ -1567,7 +1572,12 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `login/INDEX.md`; not run.
 - Not built: the `ue_time` check and `ping_timescale_limit`, since `delta` needs the packet head's
   `sent_ms` and forwarding it changes the tunnel `Data` frame and `HandlerCtx`, more than a few
-  lines; the security channel check, since the official rule decrypts `sc_data` with the channel
-  opened at login (`sc_info`, which this server leaves default) through `DecryptClientReport`,
-  which hk4e-sources does not hold; `a_home_root_waits_for_the_home_save_interval` (033, 052).
+  lines; the security channel check, since its white-box cipher (`SCSimpleWBDecrypt`) reads a
+  data table hk4e-sources does not hold, and the server would also have to open the channel at
+  login (`InitChannelInfo` into `PlayerLoginRsp.sc_info`), which it does not do;
+  `a_home_root_waits_for_the_home_save_interval` (033, 052).
   Officially the tick pivot is saved in `PlayerBasicCompBin`; here it starts over each login.
+- [11-18-2026] (19:50:05) Review fixes: the not-built note names the real security channel gap
+  (the `SCSimpleWBDecrypt` data table and the unopened `sc_info`), the `login/ping.rs` test list
+  carries the built tick time tests, open question 1 no longer lists `ping_checks`, and 015's
+  metrics table names `open_shen_game_save_sealed_bytes`.
