@@ -1807,3 +1807,20 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_zero_tick_time_leaves_no_pivot_to_save` passed from the start; it pins the moved-only write.
   In-game check recorded unticked in `login/INDEX.md`: the pivot tracked with checks off passes
   once they are turned on. Not run.
+- [11-19-2026] (17:20:00) From 033 (`feat/game-coop-transfer`): this plan's transfer half is
+  built there. `LeaveReason::Transfer(coop::Target)` keeps the session open with route
+  `Transferring`; once the save-wait entry completes, `went_offline` publishes `Offline` then sends
+  `session_transfer`; past `transfer_timeout_ms` (30 s) the session closes with `TransferFailed`.
+  The pending transfer is a `PendingTransfer` in `LoginService`, keyed by uid with an id per
+  transfer, not `AfterSave::Transfer` in the save-wait entry. A transfer login is no longer refused
+  with `TransferFailed`: it is admitted through `coop::admit`, entered with its role and
+  `begin_arrival`, gets `JoinPlayerFailNotify` on a fallback, and its response carries
+  `is_transfer` and the target. `transfer_timeout_ms` is accepted now that its slice is built, as
+  open question 1 recommends. The named transfer tests run as 033's: `a_transfer_keeps_the_session_open_until_the_save_is_acked`
+  as `a_transfer_waits_for_the_save_acknowledgement` (with `an_unacknowledged_transfer_closes_with_transfer_failed`),
+  `the_host_leaves_after_its_guests` as `dissolve_sends_every_guest_home_before_the_host_leaves`,
+  and the transfer half of `fresh_and_relogin_map_to_login_enter_and_a_transfer_to_its_arrival`
+  as `a_guest_moves_within_one_server_through_the_same_steps` and
+  `a_missing_host_sends_the_guest_home_with_join_player_fail`;
+  `a_failed_home_target_sends_no_join_home_fail_notify_from_here` is not written, since homes are
+  not hosted yet.

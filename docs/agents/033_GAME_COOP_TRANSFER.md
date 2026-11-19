@@ -285,13 +285,17 @@ pub struct AllowedGuests(BTreeMap<Uid, UnixMillis>);   // official setEnterAllow
 pub struct Applying { pub host: Uid, pub since: UnixMillis }
 ```
 
-`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): the pending
-apply must exist; on agree the slot check runs again (`RET_MP_WORLD_IS_FULL`,
-`RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
+`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): only the
+world's owner answers (`RET_FAIL` otherwise, as official `checkMpSceneEnterable` refuses a player
+outside its own world); the pending apply must exist; on agree the host's own checks run
+(`judge::host_takes_guests`, official `checkMyWorldEnterable`: leaving the world
+`RET_MP_TARGET_ENTERING_OTHER`, in a dungeon of a single-player world `RET_MP_PLAYER_IN_DUNGEON`),
+then the slot check again (`RET_MP_WORLD_IS_FULL`, `RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
 pending entry is removed; `runtime::defer` publishes `MpApplyResultNotify` to
 `R.game.{reply_game}.mp.apply_result`; the response is `PlayerApplyEnterMpResultRsp { retcode,
 apply_uid, is_agreed }`. The official server keeps no pending apply and leaves its timeout to the
-host's client; here a world timer drops a pending apply after `apply_ttl`, the 7.2 client's own
+host's client; here a timer on the world root (so the host leaving cannot strand it) drops a
+pending apply after `apply_ttl`, the 7.2 client's own
 apply prompt timeout, and publishes a refusal with `REASON_SYSTEM_JUDGE`, so the guest learns
 the outcome when the host's prompt runs out.
 
@@ -362,7 +366,12 @@ burst, then `begin_arrival(world, player, arrival)` sends `PlayerEnterSceneNotif
 other, reason `TeamJoin`, `target_uid = host`), then `PlayerLoginRsp { is_transfer: true,
 target_uid: host }`. The official gate forwards the target server's `PlayerLoginRsp` to the client
 during a transfer, so this plan keeps it and 027 forwards it; the join in-game check confirms the
-7.2 client accepts it. Everything after (`GuestBeginEnterSceneNotify` to the
+7.2 client accepts it. The arrival reruns the host's checks first, as official `joinPlayerScene`
+does: `host_takes_guests` fails the join (`JoinPlayerFailNotify`) when the host is leaving the
+world or in a dungeon of a single-player world, and a host in a dungeon of a multiplayer world is
+joined in the big-world scene it left, at `SavedPresence.prev_*` (official `getMainWorldScene`).
+A guest counts as arrived (`coop::arrived`) before its session attaches, so a session that closed
+during the transfer login holds a joined guest. Everything after (`GuestBeginEnterSceneNotify` to the
 host, `EnterScenePeerNotify`, `WorldPlayerInfoNotify`,
 `ScenePlayerInfoNotify`, `SceneTeamUpdateNotify`) is 041's enter sequence.
 
@@ -453,7 +462,8 @@ pub fn dissolve(cx: &mut WorldCx, reason: LeaveReason);
 | `Transfer(home)` | `KICK_BY_HOST_ENTER_HOME` | same |
 | `Disconnect` | none | the host is saved and held for 120 s (031); guests stay, and `GraceExpired` dissolves the world if the host has not come back |
 
-Guests leave first, so their saves and transfers start while the host's world still exists. On
+Guests leave first, so their saves and transfers start while the host's world still exists. A
+stopping world leaves its owner first, so the dissolve runs before any guest's own leave. On
 `Shutdown` the gate's `Fresh` login for each guest goes to another live game, since node never
 chooses a draining one; with no other game it closes the session with `TransferFailed` and the
 guest logs in again later.
@@ -566,7 +576,7 @@ follow this rule.
 | save | transient dbgate errors | retried by 031; past `transfer_timeout` the session closes with `TransferFailed`; the save-wait entry keeps the data |
 | save | foreign write | session closed with `ServerKick` (031) |
 | gate | node refuses (`TARGET_OFFLINE`, `NO_GAME_SERVER`, or still refused at the 30 s deadline) | session closed with `TransferFailed`; the next login is `Fresh` |
-| target | host gone, allowance missing or expired, world full | `Fallback`: own world on the target server and `JoinPlayerFailNotify` (`RET_MP_OWNER_NOT_ENTER`, `RET_MP_PLAYER_NOT_ALLOW_ENTER`, `RET_MP_WORLD_IS_FULL`) |
+| target | host gone, leaving or alone in a dungeon, allowance missing or expired, world full | `Fallback`: own world on the target server and `JoinPlayerFailNotify` (`RET_MP_OWNER_NOT_ENTER`, `RET_MP_PLAYER_NOT_ALLOW_ENTER`, `RET_MP_WORLD_IS_FULL`, `RET_MP_PLAYER_IN_DUNGEON`, `RET_MP_TARGET_ENTERING_OTHER`) |
 | target | load or restore fails | 031's `RET_LOGIN_INIT_FAIL` and close; data stays in save-wait or dbgate |
 | target | home hosted elsewhere, home full or in edit mode | own world on the target server and `JoinHomeWorldFailNotify { target_uid, retcode }` |
 | any | target game dies after the handoff | the gate disconnects the client; the guest's data is saved; the next login is `Fresh` |
@@ -893,3 +903,30 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   executors (071), the blacklist and in-match checks (066, 071), the dropped home unload (open
   questions 1 and 2) and the multi directory publish (037). The co-op tests step the paused
   clock a second at a time: one jump past the tunnel's 15 s ping timeout drops the gate tunnel.
+- [11-19-2026] (17:20:00) Review fixes on `feat/game-coop-transfer`. Only the world's owner
+  answers an apply, and an agree first runs `judge::host_takes_guests` (official
+  `checkMyWorldEnterable`), as official `onPlayerApplyEnterMpResultReq` does. `host_admits`
+  reruns it at the arrival as official `joinPlayerScene`: read from the 3.4 reference, a host in a
+  dungeon is redirected to its main world scene, then `checkMpSceneEnterable` fails the join with
+  `RET_MP_PLAYER_IN_DUNGEON` unless the world is already multiplayer; both halves are built, the
+  redirect landing at `SavedPresence.prev_*`. A host leaving the world fails it with
+  `RET_MP_TARGET_ENTERING_OTHER` (official: its destination scene belongs to another world). The
+  apply expiry timer sits on the world root; `coop::arrived` runs before attach; a transfer's
+  timeout ends only its own transfer (an id per transfer, as holds have); a stopping world leaves
+  its owner first; `on_conflicting_homes` matches the claim through `drops` like `on_drop`. Agent
+  pick: a host's decline is not refused by those checks (official runs them before reading
+  `is_agreed`, which only delays the guest's refusal to the expiry). The two leave tests the
+  16:47:03 entry claimed, `dissolve_sends_every_guest_home_before_the_host_leaves` and
+  `a_disconnected_guest_keeps_its_slot_for_the_120_s_hold`, are now written (they passed at once:
+  the behaviour was built). New tests, each seen failing first:
+  `a_guests_answer_to_the_hosts_apply_is_refused`,
+  `a_host_leaving_or_alone_in_a_dungeon_cannot_agree`,
+  `a_pending_apply_expires_after_its_host_left`,
+  `a_guest_whose_session_closes_before_attach_is_held_as_a_joined_guest` (`apply.rs`),
+  `a_host_leaving_or_alone_in_a_dungeon_fails_the_join`,
+  `a_host_in_a_dungeon_with_guests_is_joined_where_it_left_the_big_world` (`admit.rs`),
+  `a_stopping_coop_world_sends_every_guest_home` (`leave.rs`, failing about half the runs before,
+  with the player order a `HashMap`'s) and `a_transfer_timeout_ends_only_its_own_transfer`
+  (`login/mod.rs`). In-game checks added unticked in `coop/INDEX.md`: enter freely, the explicit
+  host logout, a killed guest's relogin within the hold, and a host entering a domain before the
+  guest arrives. Not run.
