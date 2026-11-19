@@ -2194,7 +2194,6 @@ dependencies = [
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",
- "rand 0.10.4",
  "reqwest",
  "serde",
  "serde_json",

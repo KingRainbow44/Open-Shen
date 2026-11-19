@@ -71,7 +71,7 @@ tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and proc
   VmLimits }`, the world resource that carries both (019 has no `bevy_ecs`, so `VmLimits` is not
   a `Resource` itself).
 - 015_SAVE_FORMAT: `OfflineOpKind`, `OfflineOpHandler`; 022 builds the `OfflineOpTable`.
-- 039_WORLD_SCENE_CORE (assumed): `open_shen_world_scene::players_in_scene(&World, Entity) ->
+- 039_WORLD_SCENE_CORE: `open_shen_world_scene::scene::players_in_scene(&World, Entity) ->
   Vec<Uid>`. 040_WORLD_SCENE_AOI: the `AoiStats` world resource, exported on `/metrics`.
 - 059_QUEST_HANDLERS: `QuestExecFailures`, one per process, shared by every world.
   062_FEATURE_ACTIVITY: `ActivityKinds`, built by `GameBuilder::build` (022).
@@ -688,7 +688,8 @@ The time from `received` to the end of the flush is measured; above `slow_input`
 ```rust
 pub(crate) struct Resolved { pub entry: Outbound, pub receivers: Vec<Uid> }
 
-pub(crate) fn resolve(attached: &HashMap<Uid, SessionRef>, to: &Recipient) -> Vec<Uid>;
+pub(crate) fn resolve(world: &World, attached: &HashMap<Uid, SessionRef>, to: &Recipient)
+    -> Vec<Uid>;
 
 /// One per tunnel: each outbox entry once, with the sessions on that tunnel it reaches.
 pub(crate) struct GateBatch {
@@ -700,17 +701,17 @@ pub(crate) struct GateBatch {
 
 /// One batch per tunnel, entries in outbox order, each encoded once; also the uids whose
 /// frame passed 013's cap.
-pub(crate) fn group(attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>)
+pub(crate) fn group(world: &World, attached: &HashMap<Uid, SessionRef>, entries: Vec<Outbound>)
     -> (Vec<GateBatch>, Vec<Uid>);
 /// One `TunnelTx::send` per tunnel; returns the frames sent.
 pub(crate) fn send(batches: Vec<GateBatch>) -> u64;
 ```
 
-`resolve` takes the `World` back with 039: until `players_in_scene` exists, a `Scene` recipient
-reaches nobody (dropped at `debug!`). Batches are grouped by the `SessionRef`'s reader, one per
-tunnel: while a gate's replacement tunnel takes over, the old tunnel's sessions and the new one's
-share a gate id, and grouping by it sent the new sessions' frames down the dead tunnel (agent).
-A fan-out frame carries no `client_seq`; only responses set one, and they name one player.
+`resolve` reads the `World` for 039's `players_in_scene`. Batches are grouped by the
+`SessionRef`'s reader, one per tunnel: while a gate's replacement tunnel takes over, the old
+tunnel's sessions and the new one's share a gate id, and grouping by it sent the new sessions'
+frames down the dead tunnel (agent). A fan-out frame carries no `client_seq`; only responses set
+one, and they name one player.
 
 1. `Outbox::take()`.
 2. Resolve each entry: `Player` and `Players` as given; `Scene { scene, except }` through
@@ -814,8 +815,7 @@ siblings before the first world starts:
 | `aoi_slow_ticks_total` | counter | `AoiStats::slow_ticks`, ticks whose `update_sight` took over 5 ms |
 | `open_shen_game_quest_exec_failures_total` | counter, label `exec` (the exec type name) | 059's `run_execs`, beside `QuestExecFailures::record` |
 
-M1 records and describes the `open_shen_game_*` rows above the AOI ones. The AOI deltas and their
-descriptions land with 040's `AoiStats`, the quest counter with 059 (agent).
+M1 records and describes every row but the quest counter, which lands with 059 (agent).
 
 The player gauges and the login and save counters are 031's. The quest counter is the one a
 logic crate records itself (059), through the same process recorder; it is listed here because
@@ -845,8 +845,8 @@ Unit tests in `src/open-shen-game`, with tokio time paused (`#[tokio::test(start
 and a real in-process tunnel pair from 013 where a tunnel is needed:
 
 - `runtime/flush.rs`: `entries_for_one_receiver_keep_push_order`,
-  `a_scene_recipient_skips_its_except_uid` (with 039; M1 has
-  `a_scene_recipient_reaches_nobody_until_scenes_exist`),
+  `a_scene_recipient_skips_its_except_uid`,
+  `a_scene_recipient_reaches_the_attached_members_of_that_scene_only`,
   `a_world_recipient_reaches_every_attached_player_once`,
   `an_entry_for_a_detached_player_is_dropped`, `an_entry_is_encoded_once_for_all_receivers`,
   `receivers_on_two_gates_get_one_batch_per_tunnel`,
@@ -926,7 +926,7 @@ session to a test-only handle whose inbox nobody reads, so it fills on paused ti
 tick test alone runs on real time over four workers: its tick has to block its worker past the
 period, and paused time cannot pass inside a synchronous system.
 
-In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime/INDEX.md`:
+In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.rs` unless named:
 
 - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
   rubber-banding, and the ping display stays steady.
@@ -934,6 +934,12 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
   clears and the avatar lands on the chosen waypoint every time.
 - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood,
   with the same team and HP.
+- [ ] **In-game:** `flush.rs`, (M6 co-op, M2 `ShowReminder`) host account that has not solved
+  group 133001004's seelie puzzle; with the guest already in the host's scene 3, one player walks
+  into region 4018 near (1989, 221, -1564) for the first time since the group loaded; reminder
+  1110244 shows on both clients.
+- [ ] **In-game:** `stats.rs`, log in fresh and walk across a few AOI cells while reading the
+  game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 
 ## References
 
@@ -973,7 +979,7 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 - [x] `member_levels`: fill `MemberLevels.monsters` from `MonsterExcelConfigData` `visionLevel`
   once 017 phase 2 loads the monster rows (049).
 - [x] `runtime/flush.rs`: resolution and batching tests, then `resolve`, `group`, `send`.
-- [ ] `runtime/flush.rs`: `Scene` recipients through `players_in_scene`, with 039.
+- [x] `runtime/flush.rs`: `Scene` recipients through `players_in_scene`, with 039.
 - [x] `runtime/input.rs` and `runtime/dispatch.rs`: response-order tests with a two-handler test
   registry, then dispatch.
 - [x] `runtime/guard.rs`: panic tests, then the guard, `PanicWindow` and schedule rebuild.
@@ -982,7 +988,7 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 - [x] `runtime/sessions.rs`: tests on an in-process tunnel pair, then the reader.
 - [x] `runtime/stats.rs`, the spans and the `open_shen_game_*` metrics in the table above and
   their descriptions.
-- [ ] `runtime/stats.rs`: the AOI deltas and descriptions, with 040's `AoiStats`.
+- [x] `runtime/stats.rs`: the AOI deltas and descriptions, with 040's `AoiStats`.
 - [x] Create `src/open-shen-game/src/runtime/INDEX.md` with the in-game items; run the full gate.
 - [x] `runtime/flush.rs` and `task.rs`: the oversize frame drop, its kick and its metric, tests
   first.
@@ -1094,3 +1100,20 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-18-2026] (19:27:56) 049 build: `member_levels` takes the monster rows too and maps both kinds by the same
   rule, so groups with monsters fill the load mesh around every member (test
   `a_normal_row_monster_far_from_its_group_pos_loads_the_group_around_it`).
+- [11-18-2026] (19:34:41) M1 audit gaps built: `resolve` and `group` take the `World`, and a
+  `Scene { scene, except }` recipient resolves through `players_in_scene`, then drops `except`,
+  duplicates and detached uids like the others. `stats::aoi_growth` adds the growth of 040's
+  `AoiStats` over the task's last-seen copy to the five `aoi_*` counters after every turn of the
+  select loop and once more after `stop`; a world without the resource adds nothing. All five are
+  described. The world seed comes from `RandomState::new().hash_one(key)`, logged at `debug!`
+  (020), so the game crate no longer depends on `rand`. Tests seen failing first:
+  `a_scene_recipient_reaches_the_attached_members_of_that_scene_only` (replacing the test that
+  expected nobody) and `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`;
+  `a_scene_recipient_skips_its_except_uid` holds the `except` check, split out of the first
+  after it went green.
+- [11-18-2026] (19:43:57) Review fixes: the 039 dependency names its real path
+  `open_shen_world_scene::scene::players_in_scene`, the in-game list adds the `flush.rs` and
+  `stats.rs` checks, and the `flush.rs` one names group 133001004's region 4018 and its
+  milestones (M6 co-op, M2 `ShowReminder`).
+- [11-18-2026] (19:46:26) Review fix: the `flush.rs` check names its preconditions, an unsolved seelie
+  puzzle and the guest present before region 4018's one-shot trigger first fires.

@@ -5,6 +5,7 @@ use metrics::{
     Unit, counter, describe_counter, describe_gauge, describe_histogram, gauge, histogram,
 };
 use open_shen_ecs::prelude::WorldKind;
+use open_shen_world_scene::aoi::AoiStats;
 
 /// Per world, read through `WorldHandle::run`; `/metrics` serves the sum over every world.
 #[derive(Clone, Debug, Default)]
@@ -65,6 +66,25 @@ impl WorldStats {
 pub(crate) fn throttle(failures: &AtomicU32) -> Option<u32> {
     let count = failures.fetch_add(1, Ordering::Relaxed) + 1;
     (count == 1 || count.is_power_of_two()).then_some(count)
+}
+
+/// Adds what `now` grew by since `seen` to the AOI counters, then remembers `now` in `seen`.
+pub(crate) fn aoi_growth(seen: &mut AoiStats, now: &AoiStats) {
+    let fields = [
+        ("aoi_recomputes_total", &mut seen.recomputes, now.recomputes),
+        (
+            "aoi_relocations_total",
+            &mut seen.relocations,
+            now.relocations,
+        ),
+        ("aoi_appears_total", &mut seen.appears, now.appears),
+        ("aoi_disappears_total", &mut seen.disappears, now.disappears),
+        ("aoi_slow_ticks_total", &mut seen.slow_ticks, now.slow_ticks),
+    ];
+    for (name, seen, now) in fields {
+        counter!(name).increment(now.saturating_sub(*seen));
+        *seen = now;
+    }
 }
 
 pub(crate) fn input_seconds(elapsed: Duration) {
@@ -155,4 +175,106 @@ pub(crate) fn describe() {
         Unit::Seconds,
         "From a packet's arrival to the end of its flush."
     );
+    describe_counter!("aoi_recomputes_total", "Full AOI view recomputes.");
+    describe_counter!(
+        "aoi_relocations_total",
+        "Entities moved to another AOI cell or room."
+    );
+    describe_counter!(
+        "aoi_appears_total",
+        "Entities added to a player's AOI view."
+    );
+    describe_counter!(
+        "aoi_disappears_total",
+        "Entities removed from a player's AOI view."
+    );
+    describe_counter!(
+        "aoi_slow_ticks_total",
+        "Ticks whose update_sight took over 5 ms."
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::sync::atomic::AtomicU64;
+    use std::sync::{Arc, Mutex};
+
+    use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString};
+
+    use super::*;
+
+    /// Unlabelled counters by name, for `metrics::with_local_recorder`.
+    #[derive(Default)]
+    struct Counters(Mutex<HashMap<String, Arc<AtomicU64>>>);
+
+    impl Counters {
+        fn get(&self, name: &str) -> u64 {
+            let counters = self.0.lock().unwrap();
+            counters
+                .get(name)
+                .map_or(0, |count| count.load(Ordering::Relaxed))
+        }
+    }
+
+    impl Recorder for Counters {
+        fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn register_counter(&self, key: &Key, _: &Metadata<'_>) -> Counter {
+            let mut counters = self.0.lock().unwrap();
+            let name = key.name().to_owned();
+            Counter::from_arc(counters.entry(name).or_default().clone())
+        }
+
+        fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+            Gauge::noop()
+        }
+
+        fn register_histogram(&self, _: &Key, _: &Metadata<'_>) -> Histogram {
+            Histogram::noop()
+        }
+    }
+
+    fn aoi_counters(counters: &Counters) -> [u64; 5] {
+        [
+            "aoi_recomputes_total",
+            "aoi_relocations_total",
+            "aoi_appears_total",
+            "aoi_disappears_total",
+            "aoi_slow_ticks_total",
+        ]
+        .map(|name| counters.get(name))
+    }
+
+    #[test]
+    fn aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake() {
+        let counters = Counters::default();
+        let mut seen = AoiStats::default();
+        let first = AoiStats {
+            recomputes: 3,
+            relocations: 1,
+            appears: 10,
+            disappears: 0,
+            slow_ticks: 1,
+        };
+        metrics::with_local_recorder(&counters, || aoi_growth(&mut seen, &first));
+        assert_eq!(aoi_counters(&counters), [3, 1, 10, 0, 1]);
+
+        let second = AoiStats {
+            recomputes: 5,
+            relocations: 1,
+            appears: 12,
+            disappears: 4,
+            slow_ticks: 1,
+        };
+        metrics::with_local_recorder(&counters, || {
+            aoi_growth(&mut seen, &second);
+            aoi_growth(&mut seen, &second);
+        });
+        assert_eq!(aoi_counters(&counters), [5, 1, 12, 4, 1]);
+    }
 }
