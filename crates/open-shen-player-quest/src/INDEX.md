@@ -102,8 +102,6 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
     once, and after a relog it can be accepted again.
-  - [ ] **In-game:** fail a quest step that rolls back to a checkpoint (`ROLLBACK_QUEST`) while
-    alive; the player is moved to the checkpoint's position at once.
 - `notify.rs`: `quest_proto`, `parent_proto`, the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
