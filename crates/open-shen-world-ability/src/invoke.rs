@@ -193,6 +193,14 @@ pub(crate) fn dispatch(
     entity: Entity,
     entry: &AbilityInvokeEntry,
 ) {
+    if world.get::<SceneRoot>(entity).is_some() {
+        trace!(
+            "scene ability invoke {:?} from {} dispatched",
+            entry.ability_data.argument(),
+            sender.uid
+        );
+    }
+
     // Official `serverCommonInvokeHandler` takes a non-zero `local_id`; forward-only until 045.
     if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
         return;

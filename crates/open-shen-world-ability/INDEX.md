@@ -36,8 +36,8 @@ the ability sync late joiners and new authorities read.
   `is_ignore_auth`, nor for the scene entity), then dispatched when `is_ignore_auth` or
   `can_handle`.
   - [ ] **In-game:** with `open_shen_world_ability=trace`, log in and enter the big world; the
-    scene entity's ability invokes are dispatched: the log has no "unknown entity 0x13800001"
-    line.
+    log shows "scene ability invoke ... dispatched" and no "unknown entity 0x13800001" or
+    "unknown entity 327155713" line.
   - [ ] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
