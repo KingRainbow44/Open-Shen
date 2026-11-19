@@ -142,6 +142,11 @@ monster weapons and the monster death pipeline.
     is still gone.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
   `engaged_players`, the hate list less players outside the monster's scene.
+- `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
+  world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
+  for the first time, owned like `MonsterDied`'s drops with no killer. Not saved.
+  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
+    drops beside it, and hitting it further drops no second one.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's script level through world-combat's `adjust_monster_level` at the world owner's
   `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is in a

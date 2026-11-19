@@ -38,6 +38,7 @@ pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
+pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
@@ -64,6 +65,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
+    r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.persist(persist::GADGET_PARTS);
 }
 

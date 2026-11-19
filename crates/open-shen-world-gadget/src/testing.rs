@@ -12,7 +12,7 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConstValueRow, ConstValues, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
-    GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction, InteractCond,
+    GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction, InteractCond,
     ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
     NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
     ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
@@ -106,6 +106,8 @@ pub(crate) const LOST: ItemId = ItemId(104013);
 /// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
+/// At 75, 50 and 25 percent HP, listed highest first as the excel has them.
+pub(crate) const SLIME_HP_DROPS: [DropId; 3] = [DropId(9_075), DropId(9_050), DropId(9_025)];
 pub(crate) const HILI_KILL_DROP: DropId = DropId(22010010);
 /// Holds `MONSTER_WEAPON`.
 pub(crate) const WEAPON_HILI: MonsterId = MonsterId(25010105);
@@ -168,6 +170,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::monster::death::MonsterDied>);
+        r.on_event(record::<crate::monster::hp_drop::MonsterHpDropped>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
     },
 };
@@ -349,9 +352,20 @@ fn monster_tables() -> MonsterTables {
         equips: vec![MONSTER_WEAPON, GadgetId(0)],
         ..monster(WEAPON_HILI, "MONSTER_ORDINARY", "")
     };
+    let slime = MonsterRow {
+        hp_drops: SLIME_HP_DROPS
+            .iter()
+            .zip([75.0, 50.0, 25.0])
+            .map(|(drop_id, hp_percent)| HpDrop {
+                drop_id: *drop_id,
+                hp_percent,
+            })
+            .collect(),
+        ..monster(SLIME, "MONSTER_ORDINARY", "")
+    };
     let rows = vec![
         hili,
-        monster(SLIME, "MONSTER_ORDINARY", ""),
+        slime,
         weapon_hili,
         monster(LIZARD, "MONSTER_ENV_ANIMAL", ""),
         monster(ROWLESS_ANIMAL, "MONSTER_ENV_ANIMAL", ""),

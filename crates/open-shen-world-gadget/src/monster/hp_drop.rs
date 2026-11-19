@@ -1,0 +1,201 @@
+//! Official `Monster::dropChangeHp`: the excel `hpDrops` fall as a monster's HP crosses them.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_resources::HpDrop;
+use open_shen_types::{DropId, MonsterId, Uid};
+use open_shen_world_combat::HpRatioChanged;
+
+use crate::monster::Monster;
+use crate::monster::death::drop_owners;
+use crate::trifle::{DropOrigin, drop_origin};
+
+/// Percent of max HP at full health, official's starting `dropped_hp_percent_`.
+const FULL: f32 = 100.0;
+
+/// Official `dropped_hp_percent_`: the lowest percent dropped so far; absent means 100.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct DroppedHpPercent(pub f32);
+
+/// One HP drop, rolled once for each owner by the seam.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonsterHpDropped {
+    /// `owner` is the first of `owners`; the route lands a copy for each.
+    pub origin: DropOrigin,
+    pub monster_id: MonsterId,
+    pub drop: DropId,
+    /// The engaged players, else the world owner.
+    pub owners: Vec<Uid>,
+}
+
+impl Event for MonsterHpDropped {}
+
+/// World-combat's `HpRatioChanged` subscriber.
+pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
+    let monster = changed.entity;
+    let Some(monster_id) = world.get::<Monster>(monster).map(|state| state.monster_id) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.monster().monsters.get(monster_id) else {
+        return;
+    };
+    let dropped = world
+        .get::<DroppedHpPercent>(monster)
+        .map_or(FULL, |dropped| dropped.0);
+    let (drops, lowest) = crossed(&row.hp_drops, dropped, changed.ratio * FULL);
+    if drops.is_empty() {
+        return;
+    }
+    world.entity_mut(monster).insert(DroppedHpPercent(lowest));
+
+    let owners = drop_owners(world, monster, None);
+    let reason = ActionReasonType::MONSTER_CHANGE_HP;
+    let Some(origin) = drop_origin(world, monster, owners[0], reason) else {
+        return;
+    };
+    for drop in drops {
+        let dropped = MonsterHpDropped {
+            origin,
+            monster_id,
+            drop,
+            owners: owners.clone(),
+        };
+        emit(world, dropped);
+    }
+}
+
+/// The drops at or above `hp` and below `dropped`, highest first, and the new `dropped`.
+fn crossed(drops: &[HpDrop], dropped: f32, hp: f32) -> (Vec<DropId>, f32) {
+    if hp >= dropped {
+        return (Vec::new(), dropped);
+    }
+    let mut by_percent: Vec<&HpDrop> = drops.iter().collect();
+    by_percent.sort_by(|a, b| b.hp_percent.total_cmp(&a.hp_percent));
+
+    let mut fired = Vec::new();
+    let mut lowest = dropped;
+    for drop in by_percent {
+        if hp > drop.hp_percent {
+            break;
+        }
+        if drop.hp_percent < lowest {
+            lowest = drop.hp_percent;
+            fired.push(drop.drop_id);
+        }
+    }
+
+    (fired, lowest)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::combat_invoke_entry::CombatData;
+    use open_shen_proto::game::{
+        AttackResult, CombatInvocationsNotify, CombatInvokeEntry, EvtBeingHitInfo, ForwardType,
+        GadgetBornType,
+    };
+    use open_shen_types::Vec3;
+    use open_shen_world_scene::team::current_avatar;
+
+    use super::*;
+    use crate::testing::{Harness, OWNER, SLIME, SLIME_HP_DROPS};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn drop(id: u32, hp_percent: f32) -> HpDrop {
+        HpDrop {
+            drop_id: DropId(id),
+            hp_percent,
+        }
+    }
+
+    #[test]
+    fn each_hp_threshold_drops_once() {
+        let drops = [drop(75, 75.0), drop(50, 50.0), drop(25, 25.0)];
+
+        assert_eq!(crossed(&drops, 100.0, 80.0), (vec![], 100.0));
+        assert_eq!(crossed(&drops, 100.0, 75.0), (vec![DropId(75)], 75.0));
+        assert_eq!(crossed(&drops, 75.0, 70.0), (vec![], 75.0));
+        assert_eq!(
+            crossed(&drops, 75.0, 10.0),
+            (vec![DropId(50), DropId(25)], 25.0)
+        );
+        assert_eq!(crossed(&drops, 25.0, 0.0), (vec![], 25.0));
+
+        let unsorted = [drop(25, 25.0), drop(75, 75.0)];
+        assert_eq!(
+            crossed(&unsorted, 100.0, 0.0),
+            (vec![DropId(75), DropId(25)], 25.0)
+        );
+    }
+
+    fn hit(harness: &mut Harness, monster: Entity, damage: f32) {
+        let player = harness.player(OWNER);
+        let avatar = current_avatar(&harness.world, player).unwrap();
+        let attack = AttackResult {
+            attacker_id: harness.entity_id(avatar).raw(),
+            defense_id: harness.entity_id(monster).raw(),
+            damage,
+            ..AttackResult::default()
+        };
+        let entry = CombatInvokeEntry {
+            combat_data: CombatData::EvtBeingHit(EvtBeingHitInfo {
+                attack_result: Some(attack),
+                ..EvtBeingHitInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL,
+            ..CombatInvokeEntry::default()
+        };
+        let hits = CombatInvocationsNotify {
+            invoke_list: vec![entry],
+            ..CombatInvocationsNotify::default()
+        };
+        harness.notify(OWNER, hits);
+    }
+
+    #[test]
+    fn hits_past_each_threshold_drop_it_for_the_attacker_from_the_living_monster() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        let id = harness.entity_id(monster);
+
+        hit(&mut harness, monster, 20.0);
+        assert!(harness.events::<MonsterHpDropped>().is_empty());
+        hit(&mut harness, monster, 10.0);
+        hit(&mut harness, monster, 10.0);
+
+        let dropped = harness.events::<MonsterHpDropped>();
+        let drops: Vec<DropId> = dropped.iter().map(|hp| hp.drop).collect();
+        assert_eq!(drops, [SLIME_HP_DROPS[0]]);
+        let origin = dropped[0].origin;
+        assert_eq!((origin.source, origin.pos), (id, AT));
+        assert_eq!(origin.born, GadgetBornType::MONSTER_HIT);
+        assert_eq!(
+            (dropped[0].monster_id, dropped[0].owners.as_slice()),
+            (SLIME, &[OWNER][..])
+        );
+        assert_eq!(
+            harness.world.get::<DroppedHpPercent>(monster),
+            Some(&DroppedHpPercent(75.0))
+        );
+
+        hit(&mut harness, monster, 60.0);
+        let drops: Vec<DropId> = harness
+            .events::<MonsterHpDropped>()
+            .iter()
+            .map(|hp| hp.drop)
+            .collect();
+        assert_eq!(drops, SLIME_HP_DROPS);
+    }
+}
