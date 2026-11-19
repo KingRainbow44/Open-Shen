@@ -3,12 +3,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_world_combat::adjust_monster_level;
 use open_shen_world_group::group::Group;
+use open_shen_world_scene::kind::SceneKind;
 
 /// The script level lifted by the world owner's world level, unless the group opts out.
 pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
-    let ignored = world
-        .get::<Group>(group)
-        .is_some_and(|group| group.entry.is_ignore_world_level_revise);
+    // Official `DungeonScene::getGroupInitWorldLevel` is 0 unless the dungeon is dynamic level.
+    let ignored = world.get::<Group>(group).is_some_and(|group| {
+        group.entry.is_ignore_world_level_revise || group.scene_kind == SceneKind::Dungeon
+    });
     if ignored {
         return base_level;
     }
@@ -30,10 +32,11 @@ fn owner_world_level(world: &World) -> u32 {
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;
+    use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 
     use super::*;
     use crate::monster::Monster;
-    use crate::testing::{Harness, OWNER, SLIME};
+    use crate::testing::{BIG_WORLD, Harness, OWNER, SLIME};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -71,6 +74,18 @@ mod tests {
     fn world_level_zero_keeps_the_script_level() {
         let mut harness = at_world_level(0);
         let scene = harness.big_world();
+
+        let group = harness.load(scene, 7);
+
+        let monster = harness.monster(group, 1).unwrap();
+        assert_eq!(harness.world.get::<Monster>(monster).unwrap().level, 30);
+    }
+
+    #[test]
+    fn a_dungeon_group_monster_keeps_the_script_level() {
+        let mut harness = at_world_level(8);
+        let dungeon = SceneKind::Dungeon;
+        let scene = get_or_spawn_scene_of_kind(&mut harness.world, BIG_WORLD, dungeon).unwrap();
 
         let group = harness.load(scene, 7);
 
