@@ -652,8 +652,8 @@ fn scene_trans_to_point(world: &mut World, ctx: &HandlerCtx, req: SceneTransToPo
   `is_point_unlocked` (already unlocked answers `POINT_ALREAY_UNLOCKED`); apply 041
   `announce_point_unlock`, whose `TransPointUnlocked` route calls `record_point`
   (`ScenePointUnlockNotify`); then the response.
-- `WorldPlayerReviveReq`: check 041 `revive_destination(world, player, team_death(world,
-  player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
+- `WorldPlayerReviveReq` (official `rebornTeam`): check 041 `revive_destination(world, player,
+  team_death(world, player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
   revivable_after_all_dead }` coming from 043's `team_death`; apply `begin_transfer(dest,
   Revival)`; HP restore and life state are 042's on arrival.
 
@@ -1427,4 +1427,11 @@ None.
   `a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst` check it).
   The `entity_id` half is not built. In-game check recorded unticked on `avatar.rs` in the seam
   index; not run.
-
+- [11-19-2026] (04:51:14) Revive crossing built on `feat/world-combat-revive` in `seam/revive.rs`:
+  `WorldPlayerReviveReq` (7.2 id 21369, recovered from the 7.2 client) through `rebornTeam`;
+  `AvatarDieAnimationEndReq` through 043's `after_die_animation`, then for a dead team outside a
+  dungeon the team revive when `revivable_after_all_dead`, else `WorldPlayerDieNotify` with the
+  murderer's monster or gadget id; a `TransferFinished` route calling `start_die_invincible` after
+  an all-dead entry. Waiting on 057: `is_point_unlocked` (the seam passes `|_| false`, so the team
+  revives at the born point) and `switch_current` (a death with others alive does not switch).
+  Not built: dungeon deaths (050), `TeamDeadEvent`. Not run in-game.

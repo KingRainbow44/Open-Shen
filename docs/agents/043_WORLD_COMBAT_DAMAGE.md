@@ -77,7 +77,7 @@ crates/open-shen-world-combat/src/
                       apply_pending_hits, CreatureDamaged, AvatarBeaten
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
   kill.rs             kill, on_killed, DieRecords, DieInvincible, start_die_invincible,
-                      LastDieType, team_death, CreatureDied, AvatarDied
+                      LastDeath, team_death, CreatureDied, AvatarDied
   fall.rs             FallHurt, 042's fall damage on every LAND_SPEED entry
   element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
   buff.rs             BuffId, ServerBuffUid, BuffKind, ServerBuffs, add_server_buff, del_server_buff
@@ -281,13 +281,13 @@ pub struct DieInvincible { pub until_ms: u64 }   // on the player, in its Pausab
 pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub struct LastDieType(pub PlayerDieType);   // on the player entity, saved
+pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
 ```
 
-`team_death` reads `LastDieType`, written on every avatar death (the official
+`team_death` reads `LastDeath`, written on every avatar death (the official
 `PlayerAvatarComp::onAvatarDie` and `allAvatarDie` both set `die_type_`), and computes
 `revivable_after_all_dead` as the official `PlayerAvatarComp::isRevivableAfterAllDead`: true when
 any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, with `p` from
@@ -551,7 +551,7 @@ message ServerBuffBin {
   ShareCdBin entries = 1; }`, `ShareCdBin { uint32 id = 1; repeated uint64 start_ms = 2; }`.
 - Field 8 of `AvatarCombatBin`: `float cur_hp_debts = 8`, so a debt survives a relog like HP
   (agent).
-- Field 3 of `AvatarCombatStateCompBin`: `LastDieType`, as the official
+- Field 3 of `AvatarCombatStateCompBin`: `LastDeath`'s die type, as the official
   `PlayerAvatarCompBin.die_type`.
 - `DieRecords`, `DieInvincible`, `ElementAura`, `PendingHits`, `HpDebtLimit` are runtime only.
 
@@ -653,7 +653,7 @@ Unit tests:
   `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`,
   `die_records_are_forgotten_a_second_after_the_death`,
   `die_invincible_lasts_the_const_window_in_player_time`,
-  `the_die_invincible_window_reads_the_const_table`; with `LastDieType`:
+  `the_die_invincible_window_reads_the_const_table`; with `LastDeath`:
   `team_death_carries_the_last_avatar_die_type`,
   `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
   `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`.
@@ -763,7 +763,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
   the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins, and
   `recompute_damage` as the third `CombatLimits` field.
-- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDieType`,
+- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
 - [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
 - [ ] `evt.rs`: one forwarding test per server action, then the handlers.
@@ -821,3 +821,12 @@ None.
 - [11-19-2026] (03:02:00) Second review fixes: under a strict `CombatLimits` switch the combined
   hit notify forwards only the 50 hits it took; the Design section's `AcceptedHit`, hit-kill
   attack tag and `BEING_HEALED_NTF` step now match the code.
+- [11-19-2026] (04:51:14) Revive built on `feat/world-combat-revive`, in `revive.rs`: `LastDeath` (die type and
+  murderer, official `die_type_` and `murderer_entity_id_`, the die type saved as field 3),
+  `ReviveRules` from the two HP percent constants, `is_all_dead`, `team_death`, the entry revive on
+  041's `InfoHooks::joined` (official `initEnterSceneAvatar`: the no-hurt cut, else every avatar at
+  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`, silent, marking `AllDiedEntry`), `take_all_died_entry` for
+  032's `start_die_invincible`, `ReviveAfterDie` with `mark_revive_after_die` (045's `ReviveAvatar`)
+  and `after_die_animation` (official `procAfterAvatarDie` up to its choice). Not built:
+  `clearAllModifier` (044), `isBanRevive` (roguelike), the drown and abyss `allAvatarDie` callers.
+  Not run in-game.

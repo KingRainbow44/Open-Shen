@@ -658,8 +658,8 @@ hit wins:
    `PlayerLocation.last_valid_pos` and `last_valid_rot`, unless that position is outside the
    scene layout or within 0.1 m of the current position.
 3. The scene's `ReviveOverride` with `AfterLastValid`.
-4. In a big world or room scene, the nearest unlocked `SceneTransPoint` of the scene from the
-   current avatar's position (`PlayerSceneComp::getNearestUnlockedSceneTransPoint`).
+4. In a big world or room scene, the nearest unlocked `SceneTransPoint` of the scene from
+   `PlayerLocation.pos` (`PlayerSceneComp::getNearestUnlockedSceneTransPoint`).
 5. `Born`: the scene layout's born position.
 
 `unlocked` comes from player-core and `death` from 043, both through 032's
@@ -1067,3 +1067,8 @@ None.
   valid position and rotation the player left (official `getMyPrevSceneInfo` reads
   `getPlayerLocation`), not the raw position at `begin_transfer`, so a relogin from a dungeon
   also lands on the last ground spot. `Resume` and `join_scene` design text updated to match.
+- [11-19-2026] (04:51:14) Revive slice built on `feat/world-combat-revive`: `TeamDeath`, `is_no_hurt_die`,
+  `ReviveOverride`, `ReviveSlot`, `nearest_point` and `revive_destination` in `points.rs`, as
+  designed; `on_field` is public, and `InfoHooks::joined` runs at the end of `join_scene` for
+  043's entry revive (official `initEnterSceneAvatar` runs inside `playerEnterScene`). Nothing
+  sets `ReviveOverride` yet. Not run in-game.
