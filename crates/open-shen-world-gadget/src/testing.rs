@@ -46,6 +46,8 @@ pub(crate) const CHEST: GadgetId = GadgetId(70210101);
 /// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
 pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
+/// Typed `GatherPoint`, the model-less id 7.2 scripts give every gather point.
+pub(crate) const GATHER_POINT: GadgetId = GadgetId(70500000);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
@@ -150,6 +152,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
         gadget_row(SEARCH_POINT, "Chest", ""),
         gadget_row(FLOWER, "GatherObject", ""),
+        gadget_row(GATHER_POINT, "GatherPoint", ""),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
     ];
@@ -300,6 +303,7 @@ fn levels() -> MemberLevels {
         CHEST,
         SEARCH_POINT,
         FLOWER,
+        GATHER_POINT,
         WORKTOP,
     ] {
         levels

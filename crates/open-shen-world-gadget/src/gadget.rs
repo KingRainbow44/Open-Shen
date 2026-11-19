@@ -24,7 +24,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
-use crate::gather::{Gather, gather_row_for};
+use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::persist::SavedGadgets;
 use crate::worktop::Worktop;
 
@@ -215,10 +215,11 @@ pub(crate) fn build_member(
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
     clear_opened(world, spec.group, spec.config_id);
+    let gadget_id = created_gadget_id(&world.resource::<GameData>().0, script);
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,
-        gadget_id: script.gadget_id,
+        gadget_id,
         pos: script.pos,
         rot: script.rot,
         born: GadgetBornType::NONE,
@@ -328,7 +329,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CHEST, FLOWER, FLOWER_ITEM, HALF_REMOTE, Harness, OWNER, PLAIN, SEARCH_POINT,
+        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, OWNER, PLAIN, SEARCH_POINT,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -393,6 +394,36 @@ mod tests {
             harness.world.get::<Interactable>(gadget),
             Some(&Interactable::Disabled)
         );
+    }
+
+    #[test]
+    fn a_gather_point_spawns_as_its_rows_gadget() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {GATHER_POINT}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, point_type = 1001 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let held = harness.world.get::<Gadget>(gadget).unwrap();
+        assert_eq!(
+            (held.gadget_id, held.kind),
+            (FLOWER, GadgetType::GatherObject)
+        );
+        assert_eq!(
+            harness.world.get::<Gather>(gadget).unwrap().item,
+            FLOWER_ITEM
+        );
+    }
+
+    #[test]
+    fn a_point_type_without_a_row_keeps_the_scripts_gadget() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {GATHER_POINT}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, point_type = 4242 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let held = harness.world.get::<Gadget>(gadget).unwrap();
+        assert_eq!(held.gadget_id, GATHER_POINT);
+        assert!(harness.world.get::<Gather>(gadget).is_none());
     }
 
     #[test]
