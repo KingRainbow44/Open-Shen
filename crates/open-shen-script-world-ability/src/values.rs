@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, EntityCategory, EntityId, Uid};
+use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid};
 use open_shen_world_ability::{
     add_server_global_value, dynamic_value, key_hash, set_server_global_value,
 };
@@ -27,7 +27,10 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "SetTeamServerGlobalValue", set_team)?;
     bind(lua, lib, "AddTeamServerGlobalValue", add_team)?;
-    bind(lua, lib, "GetTeamServerGlobalValue", get_team)
+    bind(lua, lib, "GetTeamServerGlobalValue", get_team)?;
+    bind(lua, lib, "GetTeamAbilityFloatValue", get_team)?;
+    bind(lua, lib, "GetGadgetAbilityFloatValue", get_gadget)?;
+    bind(lua, lib, "GetMonsterAbilityFloatValue", get_monster)
 }
 
 /// Official's `float` getters report 0.0, not -1, when the call fails.
@@ -63,21 +66,23 @@ fn set_by_config_id(
     set(cx, creature, &key, value)
 }
 
-/// Official `Scene::findEntity<Creature>`: any creature of the frame's scene, the scene too.
 fn set_by_entity_id(
     cx: &mut ScriptCx,
     (entity_id, key, value): (u32, String, f32),
 ) -> Result<i64, ScriptError> {
-    let id = EntityId::from_raw(entity_id);
-    let creature = cx
-        .scene_entity(id)
-        .filter(|&entity| cx.world.get::<SceneRoot>(entity).is_some() || is_creature(id))
-        .ok_or_else(|| ScriptError::BadArgument {
-            name: "entity_id",
-            message: format!("no creature {entity_id} in this scene"),
-        })?;
+    let creature = scene_creature(cx, entity_id).ok_or_else(|| ScriptError::BadArgument {
+        name: "entity_id",
+        message: format!("no creature {entity_id} in this scene"),
+    })?;
 
     set(cx, creature, &key, value)
+}
+
+/// Official `Scene::findEntity<Creature>`: any creature of the frame's scene, the scene too.
+pub(crate) fn scene_creature(cx: &ScriptCx, entity_id: u32) -> Option<Entity> {
+    let id = EntityId::from_raw(entity_id);
+    cx.scene_entity(id)
+        .filter(|&entity| cx.world.get::<SceneRoot>(entity).is_some() || is_creature(id))
 }
 
 fn set_team(cx: &mut ScriptCx, (uid, key, value): (u32, String, f32)) -> Result<i64, ScriptError> {
@@ -95,6 +100,48 @@ fn get_team(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<FloatOrZero,
     let team = team_entity(cx, Uid(uid))?;
     let value = dynamic_value(cx.world, team, key_hash(&key)).unwrap_or_default();
     Ok(FloatOrZero(value))
+}
+
+/// Config id 0 is the controller call's gadget; else group 0 is the own one, as official.
+fn get_gadget(
+    cx: &mut ScriptCx,
+    (group_id, config_id, key): (u32, u32, String),
+) -> Result<FloatOrZero, ScriptError> {
+    let gadget = match config_id {
+        0 => cx.context_gadget()?,
+        _ => group_member(cx, group_id, MemberKind::Gadget, config_id)?,
+    };
+    Ok(ability_value(cx, gadget, &key))
+}
+
+/// As `get_gadget`, but no frame carries official's context monster, so config id 0 misses.
+fn get_monster(
+    cx: &mut ScriptCx,
+    (group_id, config_id, key): (u32, u32, String),
+) -> Result<FloatOrZero, ScriptError> {
+    let monster = group_member(cx, group_id, MemberKind::Monster, config_id)?;
+    Ok(ability_value(cx, monster, &key))
+}
+
+/// Official `ScriptLib::findEntityByConfigId`: group 0 is the own one, else `Scene::findGroup`.
+fn group_member(
+    cx: &mut ScriptCx,
+    group_id: u32,
+    kind: MemberKind,
+    config_id: u32,
+) -> Result<Entity, ScriptError> {
+    let group_id = GroupId(group_id);
+    let config_id = ConfigId(config_id);
+    let group = cx.load_group_or_own(group_id)?;
+    member(cx.world, group, kind, config_id).ok_or(ScriptError::NoEntity {
+        group_id,
+        config_id,
+    })
+}
+
+/// Official `getDynamicValue<float>`, 0.0 for a key the entity does not hold.
+fn ability_value(cx: &ScriptCx, entity: Entity, key: &str) -> FloatOrZero {
+    FloatOrZero(dynamic_value(cx.world, entity, key_hash(key)).unwrap_or_default())
 }
 
 fn set(cx: &mut ScriptCx, creature: Entity, key: &str, value: f32) -> Result<i64, ScriptError> {
@@ -127,7 +174,7 @@ fn is_creature(id: EntityId) -> bool {
 }
 
 /// Official `Scene::findPlayer(uid)`, then that player's team entity.
-fn team_entity(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
+pub(crate) fn team_entity(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
     let world: &World = cx.world;
     let scene = cx.frame.scene;
     let in_scene = world
@@ -262,6 +309,43 @@ mod tests {
 
         harness.enter_owner();
         assert_eq!(harness.call(), ["0", "2.5", "0"]);
+    }
+
+    #[test]
+    fn ability_float_getters_read_a_gadget_or_monster_of_the_named_group_and_0_on_a_miss() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetGadgetAbilityFloatValue(context, 7, 2, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityFloatValue(context, 0, 2, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityFloatValue(context, 0, 2, 'SGV_B'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityFloatValue(context, 7, 1, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityFloatValue(context, 99, 2, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityFloatValue(context, 7, 0, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetMonsterAbilityFloatValue(context, 7, 1, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetMonsterAbilityFloatValue(context, 0, 2, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetMonsterAbilityFloatValue(context, 7, 0, 'SGV_A'))",
+        );
+        let gadget = harness.member(MemberKind::Gadget, 2);
+        let monster = harness.member(MemberKind::Monster, 1);
+        set_server_global_value(&mut harness.world, gadget, "SGV_A", 2.5);
+        set_server_global_value(&mut harness.world, monster, "SGV_A", 4.0);
+
+        assert_eq!(
+            harness.call(),
+            ["2.5", "2.5", "0", "0", "0", "0", "4", "0", "0"]
+        );
+    }
+
+    #[test]
+    fn get_team_ability_float_value_reads_the_team_entity_as_the_server_value_getter() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetTeamAbilityFloatValue(context, 1, 'SGV_T'))\n\
+             Record(context, ScriptLib.GetTeamAbilityFloatValue(context, 2, 'SGV_T'))",
+        );
+        assert_eq!(harness.call(), ["0", "0"]);
+
+        let team = harness.enter_owner();
+        set_server_global_value(&mut harness.world, team, "SGV_T", 3.5);
+        assert_eq!(harness.call(), ["3.5", "0"]);
     }
 
     #[test]
