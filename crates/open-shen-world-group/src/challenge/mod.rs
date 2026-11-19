@@ -68,7 +68,7 @@ pub struct Challenge {
     pub start_ms: Option<u64>,
     /// `AttachChildChallenge`'s uid list; empty shows it to every viewer.
     pub uid_set: BTreeSet<Uid>,
-    /// Group viewers at begin (official `recordToViewingPlayersOnChallengeBegin`).
+    /// Viewers it is shown to, kept in step with the group's view (official `PlayerSceneComp`).
     pub viewers: BTreeSet<Uid>,
     pub trans_no: String,
     pub succ_points: u32,
@@ -617,7 +617,6 @@ fn raise_finish_event(
 
 /// Official `onChallengeBegin`: notifies, viewers, then the conditions' begin checks.
 fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
-    let viewers = group_viewers(world, group);
     let Some(group_id) = group_id(world, group) else {
         return;
     };
@@ -627,9 +626,8 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
     else {
         return;
     };
-    let shown: Vec<Uid> = viewers
-        .iter()
-        .copied()
+    let shown: Vec<Uid> = group_viewers(world, group)
+        .into_iter()
         .filter(|uid| challenge.shown_to(*uid))
         .collect();
     if !shown.is_empty() {
@@ -642,7 +640,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
     if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
         && let Some(held) = slots.challenges.get_mut(&index)
     {
-        held.viewers = viewers.iter().copied().collect();
+        held.viewers = shown.iter().copied().collect();
     }
     if let Some((scene_id, group_id)) = keys(world, group) {
         let started = ChallengeStarted {
@@ -650,7 +648,7 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
             group_id,
             index,
             challenge_id: challenge.id,
-            uids: viewers,
+            uids: shown,
         };
         emit(world, started);
     }
@@ -1612,6 +1610,35 @@ function action_tagged(context, evt) return 0 end
         assert_eq!(world.harness.log(), ["7 lost 101 6"]);
         assert!(world.running(100));
         assert!(!world.running(101));
+    }
+
+    #[test]
+    fn a_child_begun_for_the_owner_leaves_a_viewing_guest_out() {
+        let mut world = world();
+        with_guest(&mut world);
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 1,
+            fail: 1,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 60, points, false).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(6),
+            vec![7, 2],
+            vec![OWNER],
+            points,
+        )
+        .unwrap();
+        start_father(w, world.group, father).unwrap();
+        world.harness.settle();
+        let slots = world.harness.world.get::<ChallengeSlots>(world.group);
+        let viewers = &slots.unwrap().get(child).unwrap().viewers;
+        assert_eq!(viewers.iter().copied().collect::<Vec<_>>(), [OWNER]);
     }
 
     #[test]
