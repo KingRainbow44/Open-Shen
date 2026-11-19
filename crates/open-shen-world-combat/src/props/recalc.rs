@@ -29,7 +29,7 @@ pub struct Refresh {
     pub after: BTreeMap<u32, f32>,
 }
 
-/// A creature with no max HP yet is being initialised and starts full; one at 0 HP stays there.
+/// A creature with no max HP yet starts full, one at 0 HP stays there, any other keeps 1 HP.
 pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     let before = props.client_map();
     let old_max = props.max_hp();
@@ -63,7 +63,7 @@ pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
     let hp = if old_max.abs() <= f32::EPSILON {
         max_hp
     } else if old_ratio != 0.0 {
-        normalise_hp(max_hp * old_ratio)
+        normalise_hp((max_hp * old_ratio).max(1.0).min(max_hp))
     } else {
         props.cur_hp()
     };
@@ -201,6 +201,23 @@ mod tests {
 
         assert_eq!(props.max_hp(), 2000.0);
         assert_eq!(props.cur_hp(), 500.0);
+    }
+
+    #[test]
+    fn a_rescale_never_leaves_a_living_creature_below_one_hp() {
+        let mut props = FightProps::default();
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 2000.0)])]),
+        );
+        props.set_cur(FightProp::CurHp, 1.0);
+
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 100.0)])]),
+        );
+
+        assert_eq!(props.cur_hp(), 1.0);
     }
 
     #[test]
