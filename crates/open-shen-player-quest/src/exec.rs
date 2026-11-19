@@ -56,8 +56,8 @@ impl<'a> ExecParams<'a> {
     }
 
     pub fn f32(&self, index: usize) -> Result<f32, ExecError> {
-        let raw = self.raw(index)?.trim();
-        if raw.is_empty() {
+        let raw = self.raw(index)?;
+        if raw.trim().is_empty() {
             return Ok(0.0);
         }
         raw.parse().map_err(|_| self.bad(index, "a decimal number"))
@@ -72,11 +72,11 @@ impl<'a> ExecParams<'a> {
         }
     }
 
-    /// Splits on each of `separators`; an empty piece reads 0, as official `splitToList`.
+    /// Splits on `separators` and trims each piece; an empty one reads 0, as `splitToList`.
     pub fn list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
         self.raw(index)?
             .split(separators)
-            .map(|piece| number(piece).ok_or_else(|| self.bad(index, "a list of numbers")))
+            .map(|piece| number(piece.trim()).ok_or_else(|| self.bad(index, "a list of numbers")))
             .collect()
     }
 
@@ -95,10 +95,13 @@ impl<'a> ExecParams<'a> {
     }
 }
 
-/// Official `strToNum`: trimmed, empty is 0, read as `stoll` and refused when it does not fit.
+/// Official `strToNum`: blank is 0, padding or a value that does not fit is refused.
 fn number<T: TryFrom<i64>>(raw: &str) -> Option<T> {
-    let raw = raw.trim();
-    let wide = if raw.is_empty() { 0 } else { raw.parse().ok()? };
+    let wide = if raw.trim().is_empty() {
+        0
+    } else {
+        raw.parse().ok()?
+    };
     T::try_from(wide).ok()
 }
 
@@ -304,8 +307,8 @@ mod tests {
     }
 
     #[test]
-    fn params_read_trimmed_numbers_and_an_empty_one_as_zero() {
-        let exec = params(&[" 7 ", "", "-3", "14.5", "4294967295"]);
+    fn params_read_a_blank_one_as_zero_and_refuse_padding() {
+        let exec = params(&["7", "  ", "-3", "14.5", "4294967295", " 144", "1.5 "]);
         let read = ExecParams::of(&exec);
 
         assert_eq!(read.u32(0).unwrap(), 7);
@@ -314,6 +317,15 @@ mod tests {
         assert_eq!(read.f32(3).unwrap(), 14.5);
         assert_eq!(read.u32(4).unwrap(), u32::MAX);
         assert_eq!(read.f32(1).unwrap(), 0.0);
+        assert!(!read.flag(1).unwrap());
+        assert!(matches!(
+            read.u32(5),
+            Err(ExecError::BadParam { index: 5, .. })
+        ));
+        assert!(matches!(
+            read.f32(6),
+            Err(ExecError::BadParam { index: 6, .. })
+        ));
     }
 
     #[test]
@@ -364,6 +376,7 @@ mod tests {
             "100515:1,100520:2",
             "4,,9",
             "1,x",
+            " 4 , 9 ",
         ]);
         let read = ExecParams::of(&exec);
 
@@ -373,6 +386,7 @@ mod tests {
         );
         assert_eq!(read.list(1, &[',', ':']).unwrap(), [100515, 1, 100520, 2]);
         assert_eq!(read.list(2, &[',']).unwrap(), [4, 0, 9]);
+        assert_eq!(read.list(4, &[',']).unwrap(), [4, 9]);
         assert!(matches!(
             read.list(3, &[',']),
             Err(ExecError::BadParam { index: 3, .. })

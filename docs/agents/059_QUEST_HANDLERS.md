@@ -923,7 +923,7 @@ Unit tests, each in the file of the handler group:
   `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`.
 - `refresh.rs`: `index_drops_a_quest_when_it_finishes`,
   `a_facts_change_refreshes_only_the_keys_that_changed`.
-- `ExecParams`, in `exec.rs`: `params_read_trimmed_numbers_and_an_empty_one_as_zero`,
+- `ExecParams`, in `exec.rs`: `params_read_a_blank_one_as_zero_and_refuse_padding`,
   `a_bad_or_missing_param_names_its_index`, `a_flag_takes_only_0_or_1`,
   `a_list_splits_on_every_separator`.
 
@@ -1046,9 +1046,11 @@ None.
   var and blocked-on-059 sentences match the build.
 - [11-19-2026] (10:20:43) Slice B design, each official 3.4 `PlayerQuestComp::execAction`:
   - `ExecParams` reads params as official `strVecToNum` and `splitToList`: a missing index is
-    `ExecError::MissingParam`, extra params are ignored, each value is trimmed and an empty one
-    reads 0, a number must fit its type whole (`u32`, `i32`, `f32`), a flag is 0 or 1, and
-    `list(index, separators)` splits on every listed separator, an empty piece reading 0.
+    `ExecError::MissingParam`, extra params are ignored, a blank value reads 0 and a padded one is
+    refused (official `strToNum` compares the parse end with the untrimmed length), a number
+    must fit its type whole (`u32`, `i32`, `f32`), a flag is 0 or 1, and
+    `list(index, separators)` splits on every listed separator, trims each piece and reads an
+    empty one as 0.
   - Quest execs (`exec/quest.rs`): `ADD_QUEST_PROGRESS` queues `ContentEvent::AddProgress`, which
     the `ADD_QUEST_PROGRESS` content adds by its count when `params[0]` is the id; the quest and
     global var execs read the current value and write it back (`INC` and `DEC` wrap as `int32`);
