@@ -1134,3 +1134,7 @@ None.
   `.replace_permissions` take game as well as admin (assumed, recommended,
   023#permissions-from-game), since 034's `permission` command and 035's `R.game.{id}.admin.run`
   send them from the game; the caller column says so.
+- [11-18-2026] (19:30:21) From 025's branch: dispatch runs one presence client per configured
+  region with its `Scope::Global` identity, as Discovery describes, and consumes
+  `G.sdk.setting.list` and `G.sdk.setting.changed` per the subject table. Nothing in transport
+  changed.
