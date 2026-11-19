@@ -777,9 +777,12 @@ writes the overlay, one row per 7.2 sub quest that has an older row of the same 
 - `acceptCond` comes from the flattened `QuestExcelConfigData` row, and from the seed's
   `BinOutput/Quest/<main>.json` sub quest only where the excel list is missing, empty or the quest
   0 placeholder, or for mains 351 and 363 (17 sub quests). AstaPS applies its `BinOutput/Quest/`
-  accept conds for those two mains only and says they are not proof of native records; 8 other
-  sub quests (37003, 37114, 37115, 39607, 39805, 39806, 39807, 39815) hold a different real cond
-  there and take the excel's. `acceptCondComb` comes from the row that gave `acceptCond`.
+  accept conds for those two mains only and says they are not proof of native records; filling
+  the other 13 (36203, 37001, 37101, 37201, 37301, 37501, 37601, 37701, 37901, 38401, 39601,
+  39701, 39901, all quest 0 placeholders in the excel) from it is this seed's own choice, the
+  default until answered (see Open questions). 8 other sub quests (37003, 37114, 37115, 39607,
+  39805, 39806, 39807, 39815) hold a different real cond there and take the excel's.
+  `acceptCondComb` comes from the row that gave `acceptCond`.
 - `beginExec`, `finishCondComb` and `failCondComb` come from the `BinOutput/Quest/` sub quest when
   there and not empty, else from the excel row. A finish or fail comb is kept only when that row's
   contents (type and params) equal the 7.2 sub quest's, so a rerun on a pack whose contents moved
@@ -936,6 +939,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   4,395 of 4,507 main quests are `NoAcceptData` and the gate blocks them (GM accept needs
   `--force`). The alternative seeds them as they are: those mains pass the gate, but a step whose
   only accept cond names quest 0 never auto-accepts, so their entrance never starts on its own.
+- `BinOutput/Quest/` fill for 13 excel quest 0 placeholders outside mains 351 and 363 (listed in
+  Data). Default until answered: keep the fill, so those entrance steps auto-accept on conds
+  AstaPS calls not proof, among them 36203's AND of 99902 finished and 35200 not finished (the
+  latter twice). The alternative leaves them as placeholders, as AstaPS does, so 13 more sub
+  quests get no row.
 
 ## Progress
 
@@ -999,9 +1007,13 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   is `docs/wiki/missing-resources/quest-accept.md`, written by resources'
   `missing_quest_accept` example. The M5 to M8+ support counts above predate the quest 0 rule.
 - [11-19-2026] (03:05:41) Seed review fixes: `acceptCond` now comes from the seed's excel and from
-  its `BinOutput/Quest/` only where the excel lost it or for mains 351 and 363, as AstaPS does (17
-  rows; 37003, 37114, 37115, 39607, 39805, 39806, 39807 and 39815 change), `acceptCondComb` from
-  the same row, and a finish or fail comb only over contents equal to 7.2's (none dropped); a
-  native placeholder over an empty excel list, or an excel row with no `acceptCond`, seeds
-  nothing. `QuestAcceptRow` refuses unknown keys. The quest 0 placeholder exclusion is now an open
+  its `BinOutput/Quest/` only where the excel lost it or for mains 351 and 363 (17 rows; 37003,
+  37114, 37115, 39607, 39805, 39806, 39807 and 39815 change), `acceptCondComb` from the same row,
+  and a finish or fail comb only over contents equal to 7.2's (none dropped); a native
+  placeholder over an empty excel list, or no `acceptCond` in either source, seeds nothing.
+  `QuestAcceptRow` refuses unknown keys. The quest 0 placeholder exclusion is now an open
   question, its default kept.
+- [11-19-2026] (03:15:28) Seed docs fixes: AstaPS takes `BinOutput/Quest/` accept conds for mains
+  351 and 363 only, so the seed's fill of 13 excel quest 0 placeholders elsewhere is its own
+  choice, now an open question with the fill kept as the default; the Data bullet on a missing
+  excel `acceptCond` now says the `BinOutput/Quest/` list still seeds it.
