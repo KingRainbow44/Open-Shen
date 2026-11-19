@@ -66,7 +66,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   execs, `RANDOM_QUEST_VAR` (max excluded) and `RANDOM_CLOSED_QUEST_VAR`.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
-  `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_GAME_TIME`.
+  `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
+  non-zero state opens), `SET_GAME_TIME`.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point.
@@ -85,8 +86,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to
     the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
-  `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `LockWeather`,
-  `LockGameTime`, `SetGameTime`.
+  `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
+  `LockWeather`, `LockGameTime`, `SetGameTime`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
   `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held

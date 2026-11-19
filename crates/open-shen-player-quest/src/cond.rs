@@ -177,7 +177,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 29] = [
+    const M5_EXECS: [QuestExecType; 31] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -191,6 +191,7 @@ mod tests {
         QuestExecType::DelPackItemBatch,
         QuestExecType::RefreshGroupSuite,
         QuestExecType::SetGameTime,
+        QuestExecType::SetWeatherGadget,
         QuestExecType::AddQuestProgress,
         QuestExecType::RefreshGroupSuiteRandom,
         QuestExecType::DelAllSpecificPackItem,
@@ -206,11 +207,12 @@ mod tests {
         QuestExecType::AddSceneTag,
         QuestExecType::DelSceneTag,
         QuestExecType::ChangeSceneLevelTag,
+        QuestExecType::ModifyWeatherArea,
         QuestExecType::RandomClosedQuestVar,
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 32] = [
+    const M5_EXECS_WAITING: [QuestExecType; 30] = [
         QuestExecType::UnlockForce,
         QuestExecType::LockForce,
         QuestExecType::ChangeAvatarElemet,
@@ -218,7 +220,6 @@ mod tests {
         QuestExecType::GrantTrialAvatar,
         QuestExecType::LockPoint,
         QuestExecType::RemoveTrialAvatar,
-        QuestExecType::SetWeatherGadget,
         QuestExecType::CreatePatternGroup,
         QuestExecType::RemovePatternGroup,
         QuestExecType::LockAvatarTeam,
@@ -236,7 +237,6 @@ mod tests {
         QuestExecType::ChangeMapAreaState,
         QuestExecType::UnlockPlayerWorldScene,
         QuestExecType::LockPlayerWorldScene,
-        QuestExecType::ModifyWeatherArea,
         QuestExecType::GrantTrialAvatarBatchAndLockTeam,
         QuestExecType::RefreshWorldQuestFlowGroupSuite,
         QuestExecType::HideScenePoint,
