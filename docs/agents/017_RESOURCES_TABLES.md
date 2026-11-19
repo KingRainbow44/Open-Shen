@@ -379,7 +379,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
 | 3 | `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
-| 3 | `RewardExcelConfigData`; `MaterialExcelConfigData`, `ReliquaryExcelConfigData` for `drop::roll`'s item check | excel | Drop, Item |
+| 3 | `RewardExcelConfigData`; `MaterialExcelConfigData`, `ReliquaryExcelConfigData`, `HomeWorldFurnitureExcelConfigData` for `drop::roll`'s item check | excel | Drop, Item |
 | 3 | `DropTable`, `DropSubTable`, monster and chest drop mappings | overlay; seed in AstaPS-Resource `Server/` (fan-made) | Drop |
 | 4 | `MaterialExcelConfigData`, `ReliquaryExcelConfigData`, `ReliquaryMainPropExcelConfigData`, `ReliquaryAffixExcelConfigData`, `ReliquaryLevelExcelConfigData`, `ReliquarySetExcelConfigData` | excel | Item |
 | 4 | `AvatarLevelExcelConfigData`, `WeaponLevelExcelConfigData`, `AvatarFettersLevelExcelConfigData` | excel | Avatar, Weapon |
@@ -429,8 +429,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   then (agent).
 - `MaterialRow` (055, built): `id`, `item_type` (`itemType`, an `ItemType` counted by rule 5;
   7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
-  that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` holds only `id`, so `drop::roll`'s
-  item check knows an artifact. Both live in `ItemTables` beside `ConstValues`.
+  that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` and `FurnitureRow`
+  (`HomeWorldFurnitureExcelConfigData`, 2,541 rows) hold only `id`, so `drop::roll`'s item check
+  knows an artifact or furniture. All three live in `ItemTables` beside `ConstValues`.
 - `DropTables` (`Area::Drop`, built): `drops: Table<DropRow>` from `Server/DropTable.json` and
   `Server/DropSubTable.json`, both optional, in one id space (a duplicate id across the two fails
   the load). `DropRow { id, random_type, min_level, max_level, entries: Vec<DropEntry { id,
@@ -905,3 +906,7 @@ In-game checks:
   read as is: its rows include phlogiston (`ITEM_USE_ADD_PHLOGISTON`), codex book pages and
   `ITEM_USE_OPEN_RANDOM_CHEST` chests, which are used on gain; AstaPS-Resource names the same
   column `isForceGetHint`. The 7.2 golden pins 120961 and 100178 as used on gain, 104013 not.
+- [11-18-2026] (20:17:08) `FurnitureRow` (id only, `ItemTables.furniture`) loaded from
+  `HomeWorldFurnitureExcelConfigData`, so `drop::roll` and `reachable_items` count furniture as an
+  item, as official `processDropNode` does; before, a weighted row dropped a furniture entry and an
+  independent row failed the roll on it. The fixture row is made up; the 7.2 golden is 2,541 rows.

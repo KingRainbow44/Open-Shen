@@ -912,9 +912,10 @@ Free chests go through the same handler with `cost: None`.
    when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
    `reward::items(&data.0, id)` once 048 adds that variant (M3; 048's `InteractReward` has only
    `None`, `Drop` and `Items`). Before the roll, a drop whose `reachable_items` include one
-   player-core's `classify` refuses (an artifact, furniture, a `useOnGain` material) answers
-   `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot reroll past it (agent); a roll that ends in
-   `DropError` answers `FAIL` (official `processDropNode` -1). The roll runs before `transact`,
+   player-core's `classify` refuses (an artifact, furniture, a `useOnGain` material, a virtual item
+   it does not know such as 133) answers `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot
+   reroll past it (agent); a roll that ends in `DropError` answers `FAIL` (official
+   `processDropNode` -1). The roll runs before `transact`,
    since it only advances `WorldRng`, and 048's `split_drops` divides it. Last, the bag check on
    the whole batch under the reward's reason, `OPEN_CHEST` for a chest and `GATHER` for a gather
    point (official `ChestComp` and `GatherComp`; `GADGET_INTERACT` is only the cost's): a chest
@@ -1327,3 +1328,7 @@ None.
   `GADGET_INTERACT`; gathered items take the strict `check_grant`, as official `GatherComp`
   (deviation from 048's plan text, which named `check_loose`). Correction to the 19:32:41 line:
   the worked example's `Reward(id)` is not one of 048's variants; it is now marked M3.
+- [11-18-2026] (20:17:08) Review fixes to `interact.rs`: furniture now reaches the pre-roll check
+  (017's new `FurnitureRow`), so a chest that can roll furniture refuses every time instead of
+  only on the draw. The strict or loose bag check is chosen in `check_reward`, tested with a gather
+  past a stack limit that a chest takes.
