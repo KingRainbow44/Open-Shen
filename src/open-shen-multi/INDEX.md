@@ -64,12 +64,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
-  drawn request id for 0, retcodes for a full queue or a missing player, the `OfflineOpNotify`
-  push).
+  drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
+  detached `OfflineOpNotify` push).
   - [ ] **In-game:** with the player logged out, grant items through admin; at the next login
     they are in the bag, once.
-  - [ ] **In-game:** with the player online, charge back some Mora through admin; the Mora count
-    drops without relogging.
+  - [ ] **In-game:** with content audit on and the player online, change the signature, then send
+    a passing `AuditResult` for that text through admin; the new signature shows without
+    relogging.
 - `src/partition.rs`: The served partition list and the count check against node's server list.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the

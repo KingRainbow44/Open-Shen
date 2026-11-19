@@ -941,10 +941,13 @@ of the login load, and routing it through multi would add a hop and a dependency
 (agent).
 
 Slice D answers (agent): a uid another partition owns and an empty `op` are `BadRequest`;
-`QUEUE_FULL` answers `Retcode::FAIL`, as official `onSendOfflineOpReq` answers -1 for a full
+`QUEUE_FULL` answers `OFFLINE_OP_FULL_LENGTH` (2013), as official `sendOfflineOp` does for a full
 queue; `NO_SUCH_PLAYER` answers `PLAYER_NOT_EXIST`; an append dbgate refused (`BadRequest`, over
-64 KiB) is `BadRequest`, one it may have queued (three timeouts, another result) is
-`Unavailable`. A duplicate is pushed again; the game's cursor skips a seq it already applied.
+64 KiB) is `BadRequest`, one it may have queued (a timeout, another result) is `Unavailable`. The
+handler tries dbgate once, so its answer lands inside the caller's own request timeout and a
+resend under the caller's `request_id` stays the caller's job. The push runs detached, so the
+reply never waits on node's locate. A duplicate is pushed again; the game's cursor skips a seq it
+already applied.
 `append` keeps the `Appended` answer the mail claims built on; the handler reads dbgate's reply
 itself, since it needs the duplicate flag and the refusal kind.
 
@@ -1028,7 +1031,8 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
   `BadRequest`; inside one set a later entry with the same kind and id wins. A set or remove that
   changes nothing keeps the revision and publishes nothing. A calendar over the 1 MiB blob cap is
   `BadRequest`. The calendar loads on first use and stays cached; a failed load is retried on the
-  next call, a stale save evicts it. A failed `activity.changed` publish is logged and the change
+  next call, a stale save evicts it, and a save failing on the broker (its reply may be lost after
+  dbgate stored it) evicts it and publishes `activity.changed`, as mail's global send does. A failed `activity.changed` publish is logged and the change
   stands. `ActivityChangedNotify { uint64 revision = 1; }` lives in `multi.proto`.
 - Not built in slice D: pack entries (no `Server/ActivitySchedule` table in
   `open-shen-resources` yet, and multi loads no pack, the `Area::Item` task), so the calendar
@@ -1443,7 +1447,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
   entries. Built: the calendar kinds, operator entries, `activity.global.get`, `.calendar.set`
   and `.calendar.remove`; left: the pack entries (no `Server/ActivitySchedule` table, no pack in
-  multi) and the glue (no game multi glue yet).
+  multi) and the glue (its targets, `feature_activity::apply_calendar`,
+  `feature_gacha::apply_banner_windows` and `feature_shop::apply_battle_pass_windows`, wait on
+  062, 063 and 064, which are not built).
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
@@ -1541,6 +1547,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   under both designs. Not built: the pack entries, `Calendar::merge` and `open_at` (so
   `operator_entries_replace_pack_entries_with_the_same_kind_and_id`,
   `only_activity_schedule_rows_become_pack_entries` and the two `open_at` tests are not
-  written); `activity.data.*`; the game glue's split by kind (no `src/open-shen-game/src/multi/`
-  on main, and 062, 063 and 064 are not built); admin's calls of the new subjects (035). Every
+  written); `activity.data.*`; the game glue's split by kind (its targets,
+  `feature_activity::apply_calendar`, `feature_gacha::apply_banner_windows` and
+  `feature_shop::apply_battle_pass_windows`, wait on 062, 063 and 064, which are not built); admin's calls of the new subjects (035). Every
   new test was seen failing on `todo!()` first. Three in-game checks added, unrun.
+- [11-19-2026] (17:48:10) Slice D review fixes: a full queue answers `OFFLINE_OP_FULL_LENGTH`
+  (2013) as official does, not -1; `offline_op.add` tries dbgate once and pushes detached, so it
+  answers inside the caller's timeout; a calendar save failing on the broker evicts the cache and
+  announces, so a stored change with a lost reply is neither hidden nor overwritten. Tests cover
+  the lost reply, an oversized calendar and a failed first load; the lost-reply, detached-push and
+  single-try tests were seen failing first, the other two were checked by breaking the code. The
+  charge-back in-game check is replaced by an audit result one, since the stock game has no
+  `ChargeBack` handler; unrun.
