@@ -15,7 +15,9 @@ mod session;
 mod time;
 
 pub use entity::{EntityCategory, EntityId, EntityIdError};
-pub use enums::{ElementType, ItemType, LifeState, PlayerDieType, SceneType, WeaponType};
+pub use enums::{
+    ElementType, EquipType, ItemType, LifeState, PlayerDieType, SceneType, WeaponType,
+};
 pub use fight_prop::FightProp;
 pub use ids::{
     AbilityHash, AccountId, AvatarId, BlockId, ChapterId, ConfigId, DropId, DungeonId, GadgetId,

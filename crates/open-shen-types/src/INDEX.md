@@ -17,8 +17,8 @@ retcodes, session values and permission sets.
   - [ ] **In-game:** walk to an enemy camp and attack a monster; the hit registers and the gate's
     trace shows the attack's target id decoding to `EntityCategory::Monster`.
   - [ ] **In-game:** open a chest gadget; the chest opens, so the client resolved the gadget id.
-- `enums.rs`: `ElementType`, `WeaponType`, `ItemType`, `SceneType`, `LifeState`, `PlayerDieType`:
-  client codes and 7.2 excel strings.
+- `enums.rs`: `ElementType`, `WeaponType`, `ItemType`, `EquipType`, `SceneType`, `LifeState`,
+  `PlayerDieType`: client codes and 7.2 excel strings.
 - `fight_prop.rs`: `FightProp`, every Grasscutter fight property plus the HP debt props.
 - `ids.rs`: Id newtypes (`Uid`, `Guid`, excel and scene ids), `Guid` packing, `AbilityHash::of`.
 - `item.rs`: `ItemCount`, an item id with a count.
