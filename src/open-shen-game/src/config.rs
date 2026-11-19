@@ -166,12 +166,14 @@ impl Default for CombatSection {
 #[serde(default, deny_unknown_fields)]
 pub struct AbilitySection {
     pub max_instanced_modifier_id: u32,
+    pub use_server_override_map: bool,
 }
 
 impl Default for AbilitySection {
     fn default() -> Self {
         Self {
             max_instanced_modifier_id: 2000,
+            use_server_override_map: false,
         }
     }
 }
@@ -706,6 +708,7 @@ mod tests {
         assert_eq!(game.combat.max_hit_damage, None);
         assert!(game.combat.abyss_kill_limbo_monster);
         assert_eq!(game.ability.max_instanced_modifier_id, 2000);
+        assert!(!game.ability.use_server_override_map);
         assert_eq!(game.groups.unload_delay_ms, 10_000);
         assert_eq!(game.groups.max_unloads_per_pass, 50);
         assert_eq!(game.groups.pass_every_ms, 1_000);
