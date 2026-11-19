@@ -41,7 +41,7 @@ fn set_gadget_hp(
     cx: &mut ScriptCx,
     (group_id, config_id, percent): (u32, u32, f32),
 ) -> Result<i64, ScriptError> {
-    if percent < f32::EPSILON {
+    if percent.is_nan() || percent < f32::EPSILON {
         return Err(below_epsilon(percent));
     }
 
@@ -54,7 +54,7 @@ fn set_monster_hp(
     cx: &mut ScriptCx,
     (group_id, config_id, percent): (u32, u32, f32),
 ) -> Result<i64, ScriptError> {
-    if percent < f32::EPSILON {
+    if percent.is_nan() || percent < f32::EPSILON {
         return Err(below_epsilon(percent));
     }
 
@@ -191,13 +191,15 @@ mod tests {
              Record(context, ScriptLib.SetMonsterHp(context, 0, 10, 0))\n\
              Record(context, ScriptLib.SetMonsterHp(context, 0, 99, 10))\n\
              Record(context, ScriptLib.SetGadgetHp(context, 0, 2, 10))\n\
-             Record(context, ScriptLib.SetGadgetHp(context, 9, 1, 10))",
+             Record(context, ScriptLib.SetGadgetHp(context, 9, 1, 10))\n\
+             Record(context, ScriptLib.SetMonsterHp(context, 0, 10, 0/0))\n\
+             Record(context, ScriptLib.SetGadgetHp(context, 0, 1, 0/0))",
         );
         let gadget = harness.gadget(own, 1).unwrap();
 
         harness.notify(own);
 
-        assert_eq!(harness.log(), ["0", "0", "-1", "-1", "0", "-1"]);
+        assert_eq!(harness.log(), ["0", "0", "-1", "-1", "0", "-1", "-1", "-1"]);
         assert_eq!(cur_hp(&harness, monster), 250.0);
         assert_eq!(cur_hp(&harness, gadget), 101.0);
     }
