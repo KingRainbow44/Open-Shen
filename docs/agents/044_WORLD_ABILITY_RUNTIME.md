@@ -1028,3 +1028,7 @@ None.
     and remove. Other modifier properties stay unread (`props.rs`). Tests
     `a_modifier_reads_its_hp_threshold_ratio`, `the_threshold_ratio_is_the_highest_pile_index`,
     `a_threshold_modifier_change_evaluates_on_the_parent_instance`.
+- [11-19-2026] (05:25:33) Review fixes built as designed at 05:14:15: four non-humanoid gadget
+  moves and no abilities for an obfuscated one, the `Actor_HpThresholdRatio` pile behind the
+  limbo line (so E16's limbo phases now hold at their line), and 045's `KillSelf` leave and
+  `configIdArray` filter. Other modifier properties (`props.rs`) stay unread.
