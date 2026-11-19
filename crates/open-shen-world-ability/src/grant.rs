@@ -1,11 +1,12 @@
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{AbilityKey, ConfigEntity, key_hash};
-use open_shen_types::AbilityHash;
+use open_shen_resources::{AbilityKey, ConfigEntity, EntityAbility, ResourcePack, key_hash};
+use open_shen_types::{AbilityHash, GadgetId, MonsterId};
 use open_shen_world_scene::ids::InScene;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState, Origin, remove_ability};
 use crate::sync::send_ability_change;
@@ -38,9 +39,15 @@ impl Wanted {
 pub(crate) struct MissingConfigs(HashSet<AbilityHash>);
 
 pub(crate) fn config_wanted(config: &ConfigEntity, origin: Origin) -> Vec<Wanted> {
-    config
-        .abilities
-        .iter()
+    entries_wanted(&config.abilities, origin)
+}
+
+fn entries_wanted<'a>(
+    entries: impl IntoIterator<Item = &'a EntityAbility>,
+    origin: Origin,
+) -> Vec<Wanted> {
+    entries
+        .into_iter()
         .filter(|ability| !ability.ability_name.is_empty())
         .map(|ability| Wanted::named(&ability.ability_name, &ability.ability_override, origin))
         .collect()
@@ -153,17 +160,107 @@ pub(crate) fn sync_granted_abilities(
     }
 }
 
+/// What a monster's embryos depend on beyond its excel row; `affixes` sorted, as official.
+pub struct MonsterEmbryos<'a> {
+    pub monster_id: MonsterId,
+    pub affixes: &'a [u32],
+    pub is_elite: bool,
+    pub is_light_config: bool,
+}
+
+/// Official `getAllCommonAbility` for a monster; none while the pack hides the non-humanoid list.
+pub fn init_monster_abilities(world: &mut World, monster: Entity, embryos: &MonsterEmbryos) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(non_humanoid) = non_humanoid_list(&data) else {
+        return;
+    };
+    let mut affixes = Vec::with_capacity(embryos.affixes.len());
+    for id in embryos.affixes {
+        let Some(affix) = data.monster().affixes.get(*id) else {
+            warn!("{monster}: monster affix {id} is not in the pack, no abilities");
+            return;
+        };
+        affixes.push(affix);
+    }
+    let defaults = &data.ability().defaults;
+    let affix_names = |pre_add: bool| {
+        affixes
+            .iter()
+            .filter(move |affix| affix.pre_add == pre_add)
+            .flat_map(|affix| &affix.ability_name)
+    };
+
+    let mut wanted = default_wanted(affix_names(true));
+    wanted.extend(default_wanted(non_humanoid));
+    if let Some(config) = data
+        .monster()
+        .monsters
+        .get(embryos.monster_id)
+        .and_then(|row| data.path_hashes().path(row.combat_config_hash))
+        .and_then(|path| data.ability().entities.get(path))
+    {
+        let kept = config
+            .abilities
+            .iter()
+            .filter(|ability| !(embryos.is_light_config && ability.light_weight_remove));
+        wanted.extend(entries_wanted(kept, Origin::Config));
+    }
+    if embryos.is_elite {
+        wanted.extend(default_wanted([&defaults.monster_elite_ability_name]));
+    }
+    wanted.extend(default_wanted(affix_names(false)));
+
+    reconcile(world, monster, &wanted);
+}
+
+/// Official `Gadget::initAbility`; a moving gadget waits on the non-humanoid list as a monster.
+pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: GadgetId) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        return;
+    };
+    let Some(config) = data.ability().gadgets.get(&row.json_name) else {
+        return;
+    };
+    let mut wanted = Vec::new();
+    if row.has_move && NON_HUMANOID_MOVES.contains(&config.movement.kind.as_str()) {
+        let Some(non_humanoid) = non_humanoid_list(&data) else {
+            return;
+        };
+        wanted.extend(default_wanted(non_humanoid));
+    }
+    wanted.extend(config_wanted(config, Origin::Config));
+
+    reconcile(world, gadget, &wanted);
+}
+
+/// The moves official `Gadget::initAbility` counts as non-humanoid, matched by exact type.
+const NON_HUMANOID_MOVES: [&str; 2] = ["ConfigRigidbodyMove", "ConfigAnimatorMove"];
+
+/// Embryo ids are positional, so a missing list would shift every id after it.
+fn non_humanoid_list(data: &ResourcePack) -> Option<&Vec<String>> {
+    static UNNAMED: AtomicBool = AtomicBool::new(false);
+    let list = data.ability().defaults.non_humanoid_move_abilities.as_ref();
+    if list.is_none() && !UNNAMED.swap(true, Ordering::Relaxed) {
+        debug!("nonHumanoidMoveAbilities unnamed, no monster or moving gadget abilities");
+    }
+    list
+}
+
 pub(crate) type GrantQuery = (Entity, Option<&'static Abilities>);
 pub(crate) type GrantFilter = (With<Avatar>, Or<(Added<Avatar>, Changed<GrantedAbilities>)>);
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_proto::game::AbilityChangeNotify;
     use open_shen_types::Vec3;
 
     use super::*;
     use crate::testing::{
-        AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, GRANTED, Harness, OWNER, SHIELD,
+        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, GRANTED, Harness, MONSTER, OWNER,
+        POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD, STILL_GADGET,
     };
 
     fn names(harness: &Harness, entity: Entity) -> Vec<(u32, AbilityHash, Origin)> {
@@ -186,6 +283,118 @@ mod tests {
         let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
         GrantedAbilities::set(&mut granted, source, names);
         harness.settle();
+    }
+
+    fn embryo_names(harness: &Harness, entity: Entity) -> Option<Vec<AbilityHash>> {
+        let abilities = harness.world.get::<Abilities>(entity)?;
+        Some(
+            abilities
+                .iter()
+                .map(|instance| instance.config.hash)
+                .collect(),
+        )
+    }
+
+    fn name_non_humanoid_list(harness: &mut Harness) {
+        let mut tables = testing::ability_tables();
+        tables.defaults.non_humanoid_move_abilities = Some(vec!["NonHumanoid_Test".to_owned()]);
+        let mut pack = testing::pack();
+        pack.set_ability(tables);
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    fn monster(is_elite: bool, is_light_config: bool) -> MonsterEmbryos<'static> {
+        MonsterEmbryos {
+            monster_id: MONSTER,
+            affixes: &[POST_AFFIX, PRE_AFFIX],
+            is_elite,
+            is_light_config,
+        }
+    }
+
+    #[test]
+    fn a_monster_gets_pre_affixes_the_non_humanoid_list_config_elite_then_affixes() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let entity = harness.world.spawn_empty().id();
+
+        init_monster_abilities(&mut harness.world, entity, &monster(true, false));
+
+        let names = [
+            "Affix_Pre",
+            "NonHumanoid_Test",
+            "Monster_Test_Light",
+            "Monster_Test_Config",
+            "Elite_Test",
+            "Affix_Post",
+        ];
+        assert_eq!(
+            embryo_names(&harness, entity),
+            Some(names.map(AbilityHash::of).to_vec())
+        );
+    }
+
+    #[test]
+    fn a_light_config_monster_leaves_out_light_weight_entries() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let entity = harness.world.spawn_empty().id();
+
+        init_monster_abilities(&mut harness.world, entity, &monster(false, true));
+
+        let names = [
+            "Affix_Pre",
+            "NonHumanoid_Test",
+            "Monster_Test_Config",
+            "Affix_Post",
+        ];
+        assert_eq!(
+            embryo_names(&harness, entity),
+            Some(names.map(AbilityHash::of).to_vec())
+        );
+    }
+
+    #[test]
+    fn a_monster_gets_no_abilities_while_the_non_humanoid_list_is_unnamed() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        init_monster_abilities(&mut harness.world, entity, &monster(false, false));
+
+        assert_eq!(embryo_names(&harness, entity), None);
+    }
+
+    #[test]
+    fn a_moving_gadget_gets_the_non_humanoid_list_before_its_config() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let entity = harness.world.spawn_empty().id();
+
+        init_gadget_abilities(&mut harness.world, entity, ROLLING_GADGET);
+
+        let names = ["NonHumanoid_Test", "Gadget_Test_Rolling"];
+        assert_eq!(
+            embryo_names(&harness, entity),
+            Some(names.map(AbilityHash::of).to_vec())
+        );
+    }
+
+    #[test]
+    fn a_still_gadget_gets_its_config_even_with_the_list_unnamed() {
+        let mut harness = Harness::new();
+        let (still, rolling) = (
+            harness.world.spawn_empty().id(),
+            harness.world.spawn_empty().id(),
+        );
+
+        init_gadget_abilities(&mut harness.world, still, STILL_GADGET);
+        init_gadget_abilities(&mut harness.world, rolling, ROLLING_GADGET);
+
+        assert_eq!(
+            embryo_names(&harness, still),
+            Some(vec![AbilityHash::of("Gadget_Test_Still")])
+        );
+        assert_eq!(embryo_names(&harness, rolling), None);
     }
 
     #[test]
