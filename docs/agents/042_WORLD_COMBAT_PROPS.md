@@ -976,3 +976,5 @@ None.
 - [11-19-2026] (12:40:00) The alert set fix is built as designed above, tests seen failing on
   `todo!()` stubs first; the Stamina section, module map and Tests list now name `StaminaHooks`
   and the two alert slot tests.
+- [11-19-2026] (13:10:00) Review fix: the player's alert set is also cleared on a same-scene
+  entry (official `disappearInCurScene`), at world-gadget's `SceneInitFinished`; 049 says how.

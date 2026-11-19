@@ -356,9 +356,11 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   it waits for the AI config data.
 - `AlertMonsters`, official `alert_monster_set_` (`PlayerAvatarComp::onMonsterAlertChange`): the
   same notify inserts each monster for the avatar's owner on `is_alert` and removes it otherwise,
-  so any one avatar's end clears it. A `LeftScene` removes it (official `onLeaveScene`), and
-  `MonsterAlert`'s `on_discard` hook takes a despawning monster out of its avatars' owners' sets
-  (official `clearAlertAvatar`). `player_in_alert`, the set not empty, fills 042's `StaminaHooks`.
+  so any one avatar's end clears it. A `LeftScene` removes it (official `onLeaveScene`), as does
+  a `SceneInitFinished` (official `disappearInCurScene` at a same-scene `enterSceneReady`, which
+  emits no `LeftScene`; here one step later, at init finish). `MonsterAlert`'s `on_discard` hook
+  takes a despawning monster out of its avatars' owners' sets (official `clearAlertAvatar`).
+  `player_in_alert`, the set not empty, fills 042's `StaminaHooks`.
 - `CreatureDamaged` adds the attacker uid's damage to the hate list.
 - `engaged_players`: hate list uids plus owners of alerted avatars, those still in the scene.
   Used for drop owners and `BossKilledByHate`. Official `getEngagedPlayerOnScene` reads only the
@@ -641,7 +643,9 @@ Unit tests:
   `an_alert_from_a_client_without_authority_is_ignored`,
   `a_player_is_in_alert_while_a_monster_is_alert_to_one_of_its_avatars`,
   `an_alert_end_for_any_avatar_of_the_player_ends_its_alert`,
-  `leaving_the_scene_ends_the_players_alert`, `a_despawned_monster_ends_the_players_alert`,
+  `leaving_the_scene_ends_the_players_alert`,
+  `entering_the_same_scene_again_ends_the_players_alert`,
+  `a_despawned_monster_ends_the_players_alert`,
   `engaged_players_include_the_owners_of_alerted_avatars`; `hate.rs` (built):
   `engaged_players_are_the_hate_list_still_in_the_monsters_scene`.
 - `death.rs` (M2, built): `a_killed_monster_raises_die_before_leave_scene_then_any_monster_die`,
@@ -967,3 +971,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   cleared on `LeftScene` and by `MonsterAlert`'s `on_discard` hook; the Alert section says how.
   The old scene-filtered test is replaced by the four in the `alert.rs` Tests line, seen failing
   on `todo!()` stubs first.
+- [11-19-2026] (13:10:00) Review fix on `fix/world-combat-small-gaps`: a `SceneInitFinished`
+  also clears `AlertMonsters` (official `disappearInCurScene` on a same-scene entry), test
+  `entering_the_same_scene_again_ends_the_players_alert` seen failing on a `todo!()` stub first.
