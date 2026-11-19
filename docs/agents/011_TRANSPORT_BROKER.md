@@ -609,7 +609,8 @@ pub enum FailStatus {
 ```
 
 `FailStatus::from_reply` maps every status this build does not name to `Unknown` with its raw
-value, and `fail(Unknown(n))` sends status `n` unchanged (agent).
+value, and `fail(Unknown(n))` sends status `n` unchanged, except 0, which would read as OK and
+goes out as `INTERNAL` (agent).
 
 `fail` is for the broker-level statuses above. A handler's business failure is an OK reply whose
 body carries the retcode (010's `retcode = 1`); a response message that needs text carries it in
@@ -1006,9 +1007,11 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] `GET /healthz` for dispatch: served by its router (025).
 - [x] `GET /healthz` for sdk: `health()` is built, but nothing serves it until sdk's `run` merges
   it (023's task).
-- [ ] `FailStatus::Unknown(i32)` for a reply status this build does not know, test first.
-- [ ] `serve_ping` fills `uptime` with the milliseconds since process start, test first.
-- [ ] With 012's owner: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0.
+- [x] `FailStatus::Unknown(i32)` for a reply status this build does not know, test first.
+- [x] `serve_ping` fills `uptime` with the milliseconds since process start, test first.
+- [x] With 012's owner: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0.
+- [x] `Context::span` entered by every server's handler loop, and the received `Context` passed
+  on node's kicks and server changes and on gate's login after the token check.
 - [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
   dispatch health checks probe `/healthz` instead of `--health`.
 
@@ -1143,3 +1146,21 @@ None.
   `.replace_permissions` take game as well as admin (assumed, recommended,
   023#permissions-from-game), since 034's `permission` command and 035's `R.game.{id}.admin.run`
   send them from the game; the caller column says so.
+- [11-18-2026] (19:51:45) Built the M1 gaps the human named: `FailStatus::Unknown(i32)`
+  (`fail(Unknown(0))` sends `INTERNAL`, never OK), `PingRsp.uptime` from a process-wide start taken
+  by the first `Broker`, the hub client's `HubError::ZeroIncarnation` and `Context::span`. Seen
+  failing first: `reply_with_an_unknown_status_surfaces_as_unknown_with_its_value`,
+  `serve_ping_reports_the_milliseconds_since_the_process_start` and
+  `client_refuses_a_hello_ok_whose_hub_incarnation_is_zero`. The `rpc` span wraps node's select
+  loop, sdk's request tasks, dbgate's jobs (its own span helper replaced), game's kick and account
+  change handling and gate's change watchers. Node's kicks, home drops and server change notifies
+  carry the context of the message that caused them, and gate sends a session's token check, uid
+  lookup, login begin and abort on one trace (`Routing::context`); node's
+  `kick_is_published_to_the_game_holding_the_player` and gate's
+  `the_token_check_and_the_login_go_out_on_one_trace` pin both, each seen failing with the old fresh
+  trace. Full gate passed on the whole workspace.
+- Not built: the game's login never sees gate's trace, since the tunnel header carries none; a
+  kick's leave, status publish and save run on the world task and the save queue under their own
+  per-player contexts, and carrying the kick's context there needs a home for a `Context` on a
+  player that no plan gives. The uptime test pins the value against the start instant, not that the
+  start is process-wide.

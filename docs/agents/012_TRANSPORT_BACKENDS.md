@@ -828,3 +828,6 @@ None.
     023. The server and client tests written after their code stay as recorded above.
 - [11-17-2026] (21:24:45) From 011: the broker payload cap is 10 MiB (human, for 029's
   `block_page` of 30); the figures above that meant the 8 MiB cap now say 10 MiB.
+- [11-18-2026] (19:51:45) From 011: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0
+  with `HubError::ZeroIncarnation` and retries, before checking the proof;
+  `client_refuses_a_hello_ok_whose_hub_incarnation_is_zero` was seen failing first.
