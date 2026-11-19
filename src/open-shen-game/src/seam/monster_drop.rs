@@ -53,12 +53,11 @@ fn script_drop(
     Some((row.drop_id, row.drop_count))
 }
 
-/// Rolled once at the scene owner's level, as official `Gadget::dropDie`.
+/// Rolled once per owner at that owner's level, as official `Gadget::dropDie`.
 fn on_gadget_died(world: &mut World, died: &GadgetDied) {
     let Some(drop) = died.drop else {
         return;
     };
-    let level = player_level(world, world.resource::<WorldOwner>().uid);
     for owner in &died.owners {
         let origin = DropOrigin {
             scene: died.scene,
@@ -69,6 +68,7 @@ fn on_gadget_died(world: &mut World, died: &GadgetDied) {
             owner: *owner,
             reason: ActionReasonType::GADGET_DIE,
         };
+        let level = player_level(world, *owner);
         drop_for(world, &origin, drop, 1, level);
     }
 }
