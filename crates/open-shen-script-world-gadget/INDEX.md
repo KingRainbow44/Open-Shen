@@ -15,10 +15,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280,
     z -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003
     and the chest beside it unlocks. Waits on 032's `GadgetInteractReq` handler.
-  - [ ] **In-game:** after that, leave chest 328003 closed, walk away until group 133001328
-    unloads and come back; its `GROUP_LOAD` trigger reads the shrine's `GearStart` through
-    `GetGadgetStateByConfigId`, sets the chest with `SetGroupGadgetStateByConfigId`, and the chest
-    appears unlocked.
+  - [ ] **In-game:** in group 133101085 (scene 3, near x 1246, y 256, z 1197), uncover mole
+    hole 85004 so its option 171 shows, then walk away until the group unloads and come back;
+    `GROUP_LOAD_85010` sees `HoleHasShowed` at 1 and sets the non-persistent hole to
+    `GearAction1` through `SetGadgetStateByConfigId`, so it shows open with option 171 again.
   - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit
     and the chest appears when all are lit.
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
