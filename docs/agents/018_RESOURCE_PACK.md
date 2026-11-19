@@ -472,7 +472,7 @@ Initial tables:
 | `ChestDrop` | `dropTag`, `minLevel` | AstaPS `data/ChestDrop.json` (fan-made; `index` written as `dropTag`, its `type` label left out) | seeded | 017 Drop area, 048, M2 |
 | `DropTable` | `id` | AstaPS-Resource `Server/DropTableExcelConfigData.json` (fan-made), 50 of its empty rows filled from AstaPS's drop snapshot | seeded | 017 Drop area, M2 |
 | `DropSubTable` | `id` | AstaPS-Resource `Server/DropSubTableExcelConfigData.json` | seeded | 017 Drop area, M2 |
-| `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
+| `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seeded; read for `autoPick` (row `{"itemId": 305, "autoPick": true}`, the Anemo Sigil), the stand-in for the hidden `autoEnterBag` until the name map locates it | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
 | `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
 | `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
@@ -915,3 +915,16 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-18-2026] (23:10:54) Review fix: the `overlay/README.md` `DropTable` row now says only the
   common `1000100` chests open with nothing (220 in scene 3) while boss and blossom chests stay
   shut, and the design text and drop fill entry above are rewrapped. Pack README only, no rebuild.
+- [11-19-2026] (01:01:22) `DropMaterial` seed in `Open-Shen-Resources` (branch
+  `feat/pack-drop-material`, merged into its `main`): the build keys the table by `itemId` (SPEC
+  rule 3, one overlay test seen failing first), and `overlay/common/DropMaterial.json` holds the
+  `autoPick` of every row of AstaPS-Resource `Server/DropMaterialExcelConfigData.json` at
+  `6cfecfb5` with its MIT notice. CustomGCResources' table holds the same rows; no local 3.4 dump
+  carries the material `autoEnterBag` column (hk4e-sources only reads it). All 3,921 ids are in the
+  7.2.0 material table, so none is dropped; 1,929 pick automatically, among them the seven element
+  sigils `301` to `307` (the Anemo Sigil is `305`; `110001` is Flour, `221001` an Anemoculus
+  resonance stone recipe, both in the seed) and the Radiant Spincrystal `141001`. The 6,758 7.2.0
+  materials the seed lacks, `308` (Luna Sigil) among them, never enter the bag on their own. The
+  rebuilt 7.2.0 pack and zip carry 3,921 `Server/DropMaterial` rows; 017's real pack item test now
+  pins the 1,929 and `305`/`110001` (seen failing on a pack copy without the file) and passes on
+  both.

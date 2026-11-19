@@ -1095,8 +1095,8 @@ All present in animegamedata2 at 7.2 unless stated:
   AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
   `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
   carries no tags) and `Server/DropMaterial` (only its `autoPick`, standing in for
-  `autoEnterBag`, seeded from `DropMaterialExcelConfigData`; row `{"itemId": 221001, "autoPick":
-  true}`, agent; optional, and the 7.2.0 pack does not carry it yet); all fan-made.
+  `autoEnterBag`, seeded from `DropMaterialExcelConfigData`; row `{"itemId": 305, "autoPick":
+  true}`, the Anemo Sigil, agent; optional, the 7.2.0 pack carries it); all fan-made.
 - Blocked: scene route data for platform reach points (hash-named, needs 018's name map).
 - Scripts: `Scripts/Gadget/*.lua` controller scripts (7.1-era) for M3 gadget controllers.
 
@@ -1266,10 +1266,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     animates as in the official game (the recovered or fallback state values).
 - `trifle.rs`:
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and other
-    drops fall around it, only adventure and character exp reach the bag at once, and walking to
-    each drop picks it into the bag.
-  - [ ] **In-game:** on a pack carrying `Server/DropMaterial.json`, open a Mondstadt chest that
-    drops Anemo Sigils (221001); the sigils go straight to the bag while the rest falls.
+    drops fall around it, only adventure and character exp and the `autoPick` materials (Anemo
+    Sigils) reach the bag at once, and walking to each drop picks it into the bag.
+  - [ ] **In-game:** open a common Mondstadt chest (`解谜低级蒙德`, drop 52010400 at level 25);
+    its 3 Anemo Sigils (305, `autoPick` in `Server/DropMaterial.json`) go straight to the bag
+    while the rest falls.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
@@ -1337,7 +1338,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [x] M3: `trifle.rs` with its tests; the seam lands chest drops through it.
 - [ ] M3: `death.rs` (with its drops, see Open questions) and `client.rs` with their tests.
-- [ ] Seed `Server/DropMaterial.json` in the resource pack repository from AstaPS-Resource
+- [x] Seed `Server/DropMaterial.json` in the resource pack repository from AstaPS-Resource
   (`id` written as `itemId`, only `autoPick`, rows the 7.2 material excel lacks left out), so
   sigils and the other `autoPick` items skip the ground.
 - [x] `platform.rs`: start, stop, route change, point arrays, first sight start, persistence.
@@ -1663,3 +1664,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `chest-drops.md` says where a script fix goes is still open (new open question). Chest counts
   are unchanged; output identical from the 7.2.0 directory and zip. The design text no longer
   calls `tests/pack.rs` ignored.
+- [11-19-2026] (01:01:22) `Server/DropMaterial.json` seeded (018): the rebuilt 7.2.0 pack marks
+  1,929 materials `auto_enter_bag`, so a common Mondstadt chest's Anemo Sigils (`305`, three in
+  drop 52010400) and the Radiant Spincrystal (`141001`) skip the ground. The sigil in-game item
+  named the wrong id (`221001` is an Anemoculus resonance stone recipe) and now names `305` and the
+  chest's drop; the common chest and spincrystal items say the `autoPick` materials reach the bag
+  at once. All still unticked, not run.
