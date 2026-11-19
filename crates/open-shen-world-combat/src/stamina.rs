@@ -239,7 +239,7 @@ fn hundredths(points: f32) -> i32 {
     (points * 100.0).round() as i32
 }
 
-/// The 200 ms timer, official `procStaminaInTimer`, for every player's current avatar.
+/// The 200 ms timer, official `procStaminaInTimer`, for every player's living current avatar.
 pub(crate) fn stamina_tick(world: &mut World, _: Fired) {
     tick_players(world);
 }
@@ -257,7 +257,7 @@ fn tick_players(world: &mut World) {
 }
 
 fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
-    if world.get::<InScene>(avatar).is_none() {
+    if world.get::<InScene>(avatar).is_none() || !is_alive(world, avatar) {
         return;
     }
     let Some(state) = world.get::<Motion>(avatar).map(|motion| motion.state) else {
@@ -559,9 +559,10 @@ pub(crate) fn on_stamina_step(
 mod tests {
     use open_shen_proto::game::Vector;
     use open_shen_resources::ConstValueRow;
-    use open_shen_types::FightProp;
+    use open_shen_types::{FightProp, LifeState};
 
     use super::*;
+    use crate::life::Life;
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
@@ -718,6 +719,29 @@ mod tests {
 
         tick(&mut scene);
         assert_eq!(current(&scene), stamina(4_500, 0));
+    }
+
+    #[test]
+    fn a_dead_current_avatar_neither_recovers_nor_drains() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(5_000, 0), 10_000);
+        scene.world.get_mut::<Life>(avatar).unwrap().state = LifeState::Dead;
+        advance(&mut scene, Duration::from_secs(5));
+
+        tick(&mut scene);
+        assert_eq!(current(&scene), stamina(5_000, 0));
+
+        let dashing = StaminaMotion {
+            state: MotionState::DASH,
+            in_dash: true,
+            last_sub: 0.0,
+        };
+        scene
+            .world
+            .entity_mut(avatar)
+            .insert((motion(MotionState::DASH), dashing));
+        tick(&mut scene);
+        assert_eq!(current(&scene), stamina(5_000, 0));
     }
 
     #[test]
