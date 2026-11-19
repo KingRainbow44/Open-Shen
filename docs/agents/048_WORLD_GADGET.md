@@ -1213,3 +1213,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `scene_gadget_info` now only defaults `ability_info`, so a block 044's hook fills survives in
   either hook order. Since every gadget now gets the block, a regression check for plain chests,
   Sweet Flowers and investigation points is recorded on `gadget.rs`, not run.
+- [11-18-2026] (23:21:50) Second review fix: the regression check on `gadget.rs` now describes
+  the gadgets that share the empty `ability_info` block instead of naming "the change".
