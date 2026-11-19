@@ -13,5 +13,6 @@ GitHub configuration: issue and pull request templates and the Actions workflows
 - `pull_request_template.md`: The PR body every pull request fills in (`commits.md`).
 - `workflows/ci.yml`: `cargo fmt`, `clippy` and `test` on every push and pull request, `clippy`
   and `test` again with the `runtime-schema` and compiler `runtime` features, plus
-  `docker compose config -q` on `src/docker-compose.yml` and `resources/dev-compose.yml`.
+  `docker compose config -q` on every compose file in `src/` and `resources/` and on the
+  registration override, with dummy values for the variables they require.
 - `workflows/image.yml`: Builds `resources/Dockerfile` and pushes it to ghcr.io on `v*.*.*` tags.
