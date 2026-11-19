@@ -65,6 +65,8 @@ pub struct GroupLoadHooks {
     pub restored: Vec<fn(&mut World, Entity)>,
     /// After the suites spawn, before `GROUP_LOAD`: official `initEntity`'s saved gadgets.
     pub created: Vec<fn(&mut World, Entity)>,
+    /// When the suite pick changes the saved suite: official `cleanBin` in `Group::init`.
+    pub cleaned: Vec<fn(&mut World, Entity)>,
 }
 
 /// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
@@ -466,13 +468,21 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     if state.main != 0 && state.target == 0 {
         return;
     }
+    let restored = state.main;
     let mut rng = world.resource_mut::<WorldRng>();
     state.main = refresh_suite_index(&script, &mut state, 0, &mut rng);
+    let changed = state.main != restored;
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         *held = state;
     }
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.dead.clear();
+    }
+    if changed {
+        let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
+        for hook in cleaned {
+            hook(world, group);
+        }
     }
 }
 
