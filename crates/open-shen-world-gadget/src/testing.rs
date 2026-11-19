@@ -14,7 +14,7 @@ use open_shen_resources::{
     EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
     InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
     NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, ScenePointArrays, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables,
+    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
@@ -312,6 +312,10 @@ fn const_values() -> ConstValues {
             &["3", "5", "2", "", "", ""],
         ),
         row("CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID", &["70600065", ""]),
+        row(
+            "CONST_VALUE_WORLD_LEVEL_FORMULA",
+            &["-15", "15", "60", "", "", ""],
+        ),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
@@ -433,6 +437,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         point_arrays: point_arrays(),
+        world_levels: world_levels(),
         ..SceneTables::default()
     });
     let relic = ReliquaryRow {
@@ -468,6 +473,16 @@ pub(crate) fn pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack
+}
+
+/// 7.2's monster levels for world levels 1 and 8.
+fn world_levels() -> ResourceTable<WorldLevelRow> {
+    let row = |level, monster_level| WorldLevelRow {
+        level,
+        monster_level,
+    };
+    let rows = vec![row(1, 26), row(8, 90)];
+    ResourceTable::from_rows("WorldLevelExcelConfigData.json", rows).unwrap()
 }
 
 fn point_arrays() -> ScenePointArrays {

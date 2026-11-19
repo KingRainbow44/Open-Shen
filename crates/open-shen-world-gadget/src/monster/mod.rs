@@ -2,6 +2,7 @@
 
 pub mod death;
 pub(crate) mod env_animal;
+mod level;
 
 use std::collections::BTreeSet;
 
@@ -71,7 +72,7 @@ pub struct Monster {
     pub monster_id: MonsterId,
     pub kind: MonsterKind,
     pub born: MonsterBornType,
-    /// The script level; world level scaling waits for 042's formula.
+    /// A group member's script level is lifted by the world level; other spawns keep theirs.
     pub level: u32,
     pub pose_id: u32,
     pub init_pose_id: u32,
@@ -216,7 +217,7 @@ pub(crate) fn build_member(
         monster_id: script.monster_id,
         pos: script.pos,
         rot: script.rot,
-        level: spec.level,
+        level: level::group_spawn_level(world, spec.group, spec.level),
         born: MonsterBornType::DEFAULT,
         script: Some(script),
     };
