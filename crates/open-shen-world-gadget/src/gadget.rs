@@ -106,7 +106,7 @@ pub struct GadgetSpawn<'a> {
     pub interact: Interactable,
     pub owner: Option<Entity>,
     pub script: Option<&'a GadgetScript>,
-    /// Scales the gadget's prop row; official adds the group's revise level, not kept here.
+    /// Scales the gadget's prop row.
     pub level: u32,
 }
 

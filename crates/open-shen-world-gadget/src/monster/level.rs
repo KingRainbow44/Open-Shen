@@ -3,10 +3,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_world_combat::adjust_monster_level;
 use open_shen_world_group::group::Group;
+use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::kind::SceneKind;
 
-/// The script level lifted by the world owner's world level, except opted-out or dungeon groups.
+/// Script plus group revise level, lifted by the owner's world level unless opted out or dungeon.
 pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
+    let base_level = base_level.saturating_add(group_revise_level(world, group));
     // Official `DungeonScene::getGroupInitWorldLevel` is 0 unless the dungeon is dynamic level.
     let ignored = world.get::<Group>(group).is_some_and(|group| {
         group.entry.is_ignore_world_level_revise || group.scene_kind == SceneKind::Dungeon
@@ -17,6 +19,13 @@ pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -
 
     let data = &world.resource::<GameData>().0;
     adjust_monster_level(data, owner_world_level(world), base_level)
+}
+
+/// Official `getFinalReviseLevel` without the activity growth rows, which nothing loads yet.
+fn group_revise_level(world: &World, group: Entity) -> u32 {
+    world
+        .get::<GroupRecords>(group)
+        .map_or(0, |records| records.revise_level)
 }
 
 /// 0, so the script level, while the owner has none; official reads `PlayerWorld::getLevel`.
@@ -91,6 +100,32 @@ mod tests {
 
         let monster = harness.monster(group, 1).unwrap();
         assert_eq!(harness.world.get::<Monster>(monster).unwrap().level, 30);
+    }
+
+    #[test]
+    fn the_group_revise_level_is_added_before_the_world_level_adjusts_it() {
+        let mut harness = at_world_level(1);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.revise_level = 4;
+
+        assert_eq!(group_spawn_level(&harness.world, group, 30), 36);
+    }
+
+    #[test]
+    fn a_group_ignoring_the_world_level_still_takes_its_revise_level() {
+        let mut harness = at_world_level(8);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        let mut held = harness.world.get_mut::<Group>(group).unwrap();
+        held.entry.is_ignore_world_level_revise = true;
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.revise_level = 4;
+
+        assert_eq!(group_spawn_level(&harness.world, group, 1), 5);
     }
 
     #[test]
