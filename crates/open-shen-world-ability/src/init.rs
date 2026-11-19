@@ -18,7 +18,7 @@ const TEAM_INIT_INVOKES: usize = 500;
 /// Official `onClientAbilitiesInitFinishCombineNotify` caps, per notify and per entity.
 const COMBINED_ENTITIES: usize = 50;
 const COMBINED_INVOKES: usize = 50;
-/// Starlight (kitkat-multiverse), 7.0.
+/// Official `onClientAbilityChangeNotify` stops at index 499 and still forwards the whole notify.
 const CHANGE_INVOKES: usize = 500;
 
 pub(crate) fn on_init_finish(
@@ -111,13 +111,12 @@ pub(crate) fn on_ability_change(
     }
     if msg.invokes.len() > CHANGE_INVOKES {
         warn!(
-            "{} ability change of {entity} has {} invokes, dropped",
+            "{} ability change of {entity} has {} invokes, only {CHANGE_INVOKES} handled",
             ctx.uid,
             msg.invokes.len()
         );
-        return;
     }
-    for entry in &msg.invokes {
+    for entry in msg.invokes.iter().take(CHANGE_INVOKES) {
         let Some(target) = resolve(world, sender.scene, entry.entity_id) else {
             continue;
         };
@@ -125,6 +124,7 @@ pub(crate) fn on_ability_change(
             dispatch(world, &sender, target, entry);
         }
     }
+    finish_init(world, entity);
 
     let receivers = others(players_in_scene(world, sender.scene), ctx.uid);
     if !receivers.is_empty() {
@@ -366,6 +366,34 @@ mod tests {
         let ctx = harness.ctx(OWNER);
         on_ability_change(&mut harness.world, &ctx, msg.clone());
 
+        assert_eq!(
+            harness.sent::<ClientAbilityChangeNotify>(),
+            [(Recipient::Players(vec![GUEST]), msg)]
+        );
+    }
+
+    #[test]
+    fn a_change_notify_handles_its_first_500_invokes_and_finishes_init() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        harness.clear_sent();
+        let id = harness.entity_id(team);
+        let msg = ClientAbilityChangeNotify {
+            entity_id: id,
+            invokes: (0..=CHANGE_INVOKES)
+                .map(|index| global(id, &format!("K{index}")))
+                .collect(),
+            ..ClientAbilityChangeNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(globals(&harness, team), CHANGE_INVOKES);
+        assert_eq!(init_state(&harness, team), InitState::Finished);
         assert_eq!(
             harness.sent::<ClientAbilityChangeNotify>(),
             [(Recipient::Players(vec![GUEST]), msg)]
