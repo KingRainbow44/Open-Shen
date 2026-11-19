@@ -51,7 +51,7 @@ pub async fn run(
         config.lanes
     );
     let purge = tokio::spawn(purge::run_purge(Arc::clone(&store), stop.clone()));
-    let shared = Shared::new(Arc::clone(&store), &config);
+    let shared = Shared::new(Arc::clone(&store), broker.clone(), &config);
     let served = serve(&broker, shared, &config, &stop).await;
     stop.cancel();
     for (task, finished) in [("purge", purge.await), ("ping", ping.await)] {

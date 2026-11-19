@@ -39,12 +39,12 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
   each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
 - `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject, the caller
-  kind check, validation, lane submit, the supersede skip, replies, metrics and the shutdown
-  drain.
+  kind check, validation, lane submit, the supersede skip, the block delete's node hold, replies,
+  metrics and the shutdown drain.
   - [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
     through both (log lines from each), log out and in; progress from the last minute is there.
   - [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,
     log out and in; the avatar spawns where it logged out.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: undecodable requests, two instances on one
-  SQLite file, node registration and supersede.
+  SQLite file, node registration and supersede, block delete against a stub node.
