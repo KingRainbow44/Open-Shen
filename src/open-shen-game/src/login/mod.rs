@@ -475,6 +475,11 @@ pub fn describe_metrics() {
         Unit::Bytes,
         "Sealed size of each save sent to dbgate, by kind"
     );
+    describe_counter!(
+        "open_shen_game_ping_check_failures_total",
+        Unit::Count,
+        "Ping anti-cheat check failures, by check; only with ping_checks on"
+    );
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

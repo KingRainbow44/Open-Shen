@@ -65,6 +65,7 @@ listen = "mem"
 
 [game.login_save]
 save_drain_timeout_ms = 60000
+ping_checks = false
 
 [game.lua]
 memory_bytes = 67108864

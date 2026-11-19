@@ -428,6 +428,8 @@ pub struct LoginSaveConfig {
     pub retry_base_ms: u64,
     pub retry_cap_ms: u64,
     pub save_drain_timeout_ms: u64,
+    /// The official ping anti-cheat checks; they only log and count.
+    pub ping_checks: bool,
 }
 
 impl Default for LoginSaveConfig {
@@ -442,6 +444,7 @@ impl Default for LoginSaveConfig {
             retry_base_ms: 1_000,
             retry_cap_ms: 60_000,
             save_drain_timeout_ms: 60_000,
+            ping_checks: false,
         }
     }
 }
