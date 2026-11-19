@@ -178,8 +178,8 @@ mod tests {
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
 
-    const LAWACHURL: u32 = 21_020_101;
-    const DVALIN: u32 = 22_010_101;
+    const FIRST_BOSS: u32 = 21_020_101;
+    const SECOND_BOSS: u32 = 22_010_101;
 
     fn hate_kill(harness: &mut Harness, monster_id: u32) {
         harness.feed(WatcherEvent::BossKilledByHate {
@@ -197,10 +197,10 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        hate_kill(&mut harness, LAWACHURL);
+        hate_kill(&mut harness, FIRST_BOSS);
         hate_kill(&mut harness, 21_010_101);
-        hate_kill(&mut harness, LAWACHURL);
-        hate_kill(&mut harness, DVALIN);
+        hate_kill(&mut harness, FIRST_BOSS);
+        hate_kill(&mut harness, SECOND_BOSS);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 3);
     }
@@ -215,11 +215,11 @@ mod tests {
         );
         harness.add(ID, &watcher);
 
-        hate_kill(&mut harness, LAWACHURL);
-        hate_kill(&mut harness, LAWACHURL);
+        hate_kill(&mut harness, FIRST_BOSS);
+        hate_kill(&mut harness, FIRST_BOSS);
         hate_kill(&mut harness, 21_010_101);
         assert_eq!(harness.progress(ID).unwrap().cur, 0);
-        hate_kill(&mut harness, DVALIN);
+        hate_kill(&mut harness, SECOND_BOSS);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
@@ -233,7 +233,7 @@ mod tests {
             1,
         );
         harness.add(ID, &watcher);
-        hate_kill(&mut harness, LAWACHURL);
+        hate_kill(&mut harness, FIRST_BOSS);
 
         harness.run(|world, player| {
             let saved = crate::api::take(world, player, ID).unwrap();
@@ -241,7 +241,7 @@ mod tests {
             watchers.dormant.insert(ID, saved);
         });
         harness.add(ID, &watcher);
-        hate_kill(&mut harness, DVALIN);
+        hate_kill(&mut harness, SECOND_BOSS);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }
