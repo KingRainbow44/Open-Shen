@@ -169,11 +169,16 @@ pub struct SuiteDiskScript {
     pub variables: BTreeMap<String, i64>,
 }
 
-/// `{ config_id, state, platform_info = { point_id, route_id, is_started } }`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FlowGadgetScript {
     pub config_id: ConfigId,
     pub state: i64,
+    /// Lua `platform_info`; official parses only `move_type = MOVING_PLATFORM_USE_CONFIG`.
+    pub platform: Option<FlowPlatform>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FlowPlatform {
     pub point_id: u32,
     pub route_id: u32,
     pub is_started: bool,
@@ -557,17 +562,19 @@ fn disk_suite(
 }
 
 fn flow_gadget(reader: &TableReader) -> Result<FlowGadgetScript, LuaError> {
-    let mut gadget = FlowGadgetScript {
+    let platform = match reader.child("platform_info")? {
+        Some(platform) => Some(FlowPlatform {
+            point_id: platform.opt("point_id")?.unwrap_or_default(),
+            route_id: platform.opt("route_id")?.unwrap_or_default(),
+            is_started: platform.flag("is_started")?,
+        }),
+        None => None,
+    };
+    Ok(FlowGadgetScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         state: reader.opt("state")?.unwrap_or_default(),
-        ..FlowGadgetScript::default()
-    };
-    if let Some(platform) = reader.child("platform_info")? {
-        gadget.point_id = platform.opt("point_id")?.unwrap_or_default();
-        gadget.route_id = platform.opt("route_id")?.unwrap_or_default();
-        gadget.is_started = platform.flag("is_started")?;
-    }
-    Ok(gadget)
+        platform,
+    })
 }
 
 #[cfg(test)]
@@ -993,12 +1000,15 @@ suite_disk = {
             first.variables,
             BTreeMap::from([("isFinished".to_owned(), 0), ("stage".to_owned(), 2)])
         );
-        let seelie = FlowGadgetScript {
-            config_id: ConfigId(3),
-            state: 201,
+        let platform = FlowPlatform {
             point_id: 7,
             route_id: 300100,
             is_started: true,
+        };
+        let seelie = FlowGadgetScript {
+            config_id: ConfigId(3),
+            state: 201,
+            platform: Some(platform),
         };
         let plain = FlowGadgetScript {
             config_id: ConfigId(2),
