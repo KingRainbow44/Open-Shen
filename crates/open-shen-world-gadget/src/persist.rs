@@ -53,8 +53,8 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
 }
 
 /// Inside a suite refresh the parts left from load go, as official `cleanBin`.
-pub(crate) fn forget_on_refresh(world: &mut World, gadget: Entity) {
-    let Some(group) = world.get::<FromGroup>(gadget).map(|from| from.group) else {
+pub(crate) fn forget_on_refresh(world: &mut World, member: Entity) {
+    let Some(group) = world.get::<FromGroup>(member).map(|from| from.group) else {
         return;
     };
     let refreshing = world
@@ -156,7 +156,7 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::state::{set_interactable, set_state};
-    use crate::testing::{CHEST, GEAR, Harness, PLAIN, WORKTOP};
+    use crate::testing::{CHEST, GEAR, HILI, Harness, PLAIN, WORKTOP};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -311,5 +311,31 @@ mod tests {
             harness.world.get::<GadgetStateComp>(chest).unwrap().0,
             GadgetState::DEFAULT
         );
+    }
+
+    #[test]
+    fn a_refresh_removing_only_monsters_still_drops_the_saved_parts() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 2, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 155 }}, level = 1 }} }}\n\
+             gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 2 }}, rand_weight = 100 }}, \
+               {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let part = GadgetPart {
+            state: GadgetState::GEAR_START,
+            interact: Interactable::Disabled,
+            worktop: None,
+        };
+        let saved = SavedGadgets(BTreeMap::from([(ConfigId(1), part)]));
+        harness.world.entity_mut(group).insert(saved);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Clear).unwrap();
+        harness.settle();
+        assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
     }
 }

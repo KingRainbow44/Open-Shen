@@ -25,7 +25,7 @@ use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, gather_row_for};
-use crate::persist::{SavedGadgets, forget_on_refresh};
+use crate::persist::SavedGadgets;
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -240,7 +240,6 @@ pub(crate) fn build_member(
 
 /// `MemberBuilders::remove`: an HP-less kill only leaves with `VISION_DIE`, as official.
 pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
-    forget_on_refresh(world, entity);
     let from = world.get::<FromGroup>(entity).copied();
     if mode == RemoveMode::Silent || world.get::<Gadget>(entity).is_none() {
         despawn_entities(world, &[entity], MISS);

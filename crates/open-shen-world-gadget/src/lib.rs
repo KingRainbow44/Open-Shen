@@ -85,6 +85,7 @@ fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpaw
 }
 
 fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
+    persist::forget_on_refresh(world, entity);
     if world.get::<Monster>(entity).is_some() {
         monster::remove_member(world, entity, mode);
     } else {
