@@ -46,6 +46,7 @@ open-shen-protobuf-compiler = { workspace = true }
 
 [dev-dependencies]
 open-shen-protobuf-compiler = { workspace = true }
+open-shen-script-world-gadget = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = [
     "io-util",

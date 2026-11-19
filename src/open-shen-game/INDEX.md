@@ -70,3 +70,6 @@ The game server: world tasks, login and save, offline operations.
   indexed in `src/save/INDEX.md`.
 - `src/seam/`: The `game-seam` plugin: event routes, intent executors and the audit callout,
   indexed in `src/seam/INDEX.md`.
+- `tests/groups.rs`: Groups on the real scene, group, gadget and script plugins with a
+  hand-written pack: a camp's chest unlocking after its monsters die, and a group keeping its
+  state through a block save, the block codec and a fresh world.
