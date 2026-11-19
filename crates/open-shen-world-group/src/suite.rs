@@ -400,13 +400,14 @@ fn drop_extra_suite(
     if let Some(mut held) = world.get_mut::<SuiteState>(group) {
         held.extra.remove(&suite);
     }
-    if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
-        table.remove_suite(suite);
-    }
-    let still_held = held_members(&script, &state);
     let Some(dropped) = suite_script(&script, suite) else {
         return Ok(());
     };
+    if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
+        table.remove_suite(suite);
+        table.drop_defaults(|name| !dropped.triggers.iter().any(|listed| listed == name));
+    }
+    let still_held = held_members(&script, &state);
     let lists = [
         (MemberKind::Monster, &dropped.monsters),
         (MemberKind::Gadget, &dropped.gadgets),
@@ -441,8 +442,10 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     let (script, state) = script_and_state(world, group)?;
     check_suite(&script, suite)?;
     if suite == state.main {
+        let listed = suite_script(&script, suite).map_or(&[][..], |config| &config.triggers);
         if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
             table.remove_suite(suite);
+            table.drop_defaults(|name| listed.iter().any(|kept| kept == name));
         }
         create(world, group, suite);
         return Ok(());

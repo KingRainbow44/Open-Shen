@@ -93,6 +93,19 @@ impl TriggerTable {
         }
     }
 
+    /// Official deletes triggers by name, so a default one `keep` refuses stops being held.
+    pub(crate) fn drop_defaults(&mut self, keep: impl Fn(&str) -> bool) {
+        let mut gone = Vec::new();
+        for (name, slot) in &mut self.slots {
+            if !keep(name) && slot.suites.remove(&NO_SUITE) && slot.suites.is_empty() {
+                gone.push(name.clone());
+            }
+        }
+        for name in gone {
+            self.remove(&name);
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         self.by_event.clear();
         self.slots.clear();
@@ -173,7 +186,7 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
     Ok(())
 }
 
-/// The suite a default trigger is held by: none, so no suite drop removes it.
+/// The suite a default trigger is held by: none, so it goes only by name (`drop_defaults`).
 const NO_SUITE: u32 = 0;
 
 /// Entity types a group's region triggers name; avatars are always tracked besides.
@@ -319,7 +332,7 @@ mod tests {
     use open_shen_types::{Uid, Vec3};
 
     use super::*;
-    use crate::suite::add_extra_suite;
+    use crate::suite::{add_extra_suite, go_to_suite, remove_extra_suite};
     use crate::testing::{Harness, OWNER, Recorded, Setup};
 
     const GROUP: &str = r#"
@@ -549,7 +562,34 @@ function action_unknown(context, evt) Record(context, "unknown") end
             "{missing}"
         );
         let log = fire(&mut harness, group, "remove", None);
-        assert_eq!(log, ["7 condition removed", "7 remover", "7 removed"]);
+        assert_eq!(log, ["7 condition removed", "7 remover"]);
+    }
+
+    #[test]
+    fn removing_a_suite_drops_a_default_trigger_it_lists_by_name() {
+        let (mut harness, group) = harness(VmLimits::default());
+        let held = |harness: &Harness| {
+            let table = harness.world.get::<TriggerTable>(group).unwrap();
+            table.slot("b_removed").is_some()
+        };
+        add_default_trigger(&mut harness.world, group, "b_removed").unwrap();
+        remove_extra_suite(&mut harness.world, group, 2).unwrap();
+        assert!(!held(&harness));
+
+        add_default_trigger(&mut harness.world, group, "b_removed").unwrap();
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        remove_extra_suite(&mut harness.world, group, 2).unwrap();
+        assert!(!held(&harness));
+    }
+
+    #[test]
+    fn going_to_the_main_suite_drops_a_default_trigger_it_does_not_list() {
+        let (mut harness, group) = harness(VmLimits::default());
+        add_default_trigger(&mut harness.world, group, "b_removed").unwrap();
+        go_to_suite(&mut harness.world, group, 1).unwrap();
+        let table = harness.world.get::<TriggerTable>(group).unwrap();
+        assert!(table.slot("b_removed").is_none());
+        assert!(table.slot("twice").is_some());
     }
 
     #[test]
