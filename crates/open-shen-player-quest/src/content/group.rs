@@ -72,6 +72,17 @@ pub(super) fn monster_die(
     first_is(content, monster_id.0).then_some(Step::Add(1))
 }
 
+pub(super) fn destroy_gadget(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::GadgetDestroyed { gadget_id }) = *event else {
+        return None;
+    };
+    first_is(content, gadget_id.0).then_some(Step::Add(1))
+}
+
 pub(super) fn kill_monster(
     _: &ContentCx,
     content: &QuestContent,
@@ -87,7 +98,7 @@ pub(super) fn kill_monster(
 mod tests {
     use open_shen_resources::{QuestContentType, TypeName};
 
-    use open_shen_types::MonsterId;
+    use open_shen_types::{GadgetId, MonsterId};
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
@@ -175,6 +186,26 @@ mod tests {
             Some(Step::Add(1))
         );
         assert_eq!(monster_die(&cx(&harness), &slime, &died(20010201)), None);
+    }
+
+    #[test]
+    fn destroy_gadget_matches_its_gadget_id() {
+        let harness = Harness::new();
+        let rock = content(QuestContentType::DestroyGadget, &[70300014, 0]);
+        let destroyed = |id| {
+            world(QuestTrigger::GadgetDestroyed {
+                gadget_id: GadgetId(id),
+            })
+        };
+
+        assert_eq!(
+            destroy_gadget(&cx(&harness), &rock, &destroyed(70300014)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(
+            destroy_gadget(&cx(&harness), &rock, &destroyed(70300015)),
+            None
+        );
     }
 
     #[test]

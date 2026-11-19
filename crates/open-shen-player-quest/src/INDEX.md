@@ -32,8 +32,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
-  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`.
+  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
+  - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`.
