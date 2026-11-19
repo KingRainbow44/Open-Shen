@@ -10,11 +10,14 @@ The game server: world tasks, login and save, offline operations.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.game` with `InternalBuild`.
 - `proto/save.proto`: Save envelopes `PlayerData`, `PartData`, `GroupData`, `BlockData`,
-  `HomeData`; pinned by `proto/schema.lock`.
+  `HomeData`, and the game's own part `OfflineOpCursorBin`; pinned by `proto/schema.lock`.
   - [ ] **In-game:** open a chest, log out, restart every server, log in; the chest is still opened
     and the Mora from it is still in the bag.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a
     chest you opened in your world before joining is still opened.
+- `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
+  `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
+  register last, the stock offline op handlers are `GrantItems` and `AuditResult`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a
@@ -25,11 +28,11 @@ The game server: world tasks, login and save, offline operations.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   world preset, saver, tunnel listener, presence, accept loop, then the shutdown order: logins,
   worlds, save flush with the audit `POST`s in flight up to the same deadline, readers),
-  `GameError` and `stock_registry`, the stock plugins with the seam last.
+  `GameError`, `GameServer::commands`.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
-  `stock_registry`.
+  `GameBuilder::stock`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather and interact log sections,
   `[game.groups]`, `[game.audit]`, `[game.daily]`, `[game] region_id` and `[game.player.bag]
   legendary_key_limit` as world resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
