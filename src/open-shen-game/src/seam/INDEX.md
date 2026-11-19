@@ -37,8 +37,10 @@ and info hooks, and the moderation callout.
   fight prop maps from player-core's `fight_prop_map`.
   - [ ] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
     the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
-  - [ ] **In-game:** level an avatar with exp books on a client whose `AvatarUpgradeReq` carries
-    `item_id` and `count`; the level-up screen shows the old and new HP, ATK and DEF.
+  - [ ] **In-game:** once the 7.2 `AvatarUpgradeReq` is mapped (v72 lacks it, so the request is
+    unhandled today) and 042 sends `AvatarFightPropNotify` before the response, level an avatar
+    with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2
+    `AvatarUpgradeRsp` has no fight prop maps.
   - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
