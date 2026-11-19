@@ -156,8 +156,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `get_or_spawn_scene_of_kind`, `despawn_scene` (runs the `despawning` hooks
-  first), `players_in_scene`.
+  `SceneLayout(s)`, `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
+  `despawn_scene` (runs the `despawning` hooks first), `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and `LevelTagDataNotify`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
@@ -184,14 +184,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
 - `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
-  (`scene_weather_areas`; `open_weather_area` and `close_weather_area`, official
-  `addWeatherArea` and `removeWeatherArea`, on the owned world for a world or room scene, else
-  `SceneWeather` on the scene), `weather_area_at` and `climate_at` with `MeshCell` and the
-  `WeatherCells` hook (official `findWeatherAreaByPosition`), `PlayerWeather` taken from position
-  on entry, leave, each open or close and the 1 s check (`ClimateCheck`), and the
-  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
-  - [ ] **In-game:** walk from Mondstadt city toward Andrius's arena in Wolvendom (scene 3, near
-    x 1982, z -239); the sky turns to the arena's own cloudy weather on entering it and back on
-    leaving, with no reload.
+  (`scene_weather_areas`; `init_scene_weather`, official `initWeatherArea` once at spawn and none
+  in a room; `open_weather_area` and `close_weather_area`, official `addWeatherArea` and
+  `removeWeatherArea`, on the owned world for a world or room scene, else `SceneWeather` on the
+  scene), `weather_area_at` and `climate_at` with `MeshCell` and the `WeatherCells` hook
+  (official `findWeatherAreaByPosition`), `PlayerWeather` taken from position on entry, leave,
+  each open or close and the 1 s check (`ClimateCheck`), `enter_weather_area` (ScriptLib
+  `EnterWeatherArea`), and the `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
+  - [ ] **In-game:** in scene 3 walk from x -3034, z -4300 south past z -4390; the sunny sky of
+    weather area 3084 turns to area 3048's mist within a load cell past the line and back on
+    walking north, with no reload (no script or quest exec toggles either area).
 - `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
   `set_mode`.
