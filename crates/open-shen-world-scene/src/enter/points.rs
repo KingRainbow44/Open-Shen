@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_resources::ScenePointKind;
+use open_shen_resources::{ScenePoint, ScenePointKind, ScenePointType};
 use open_shen_types::{PlayerDieType, PointId, Retcode, SceneId, Vec3};
 use tracing::debug;
 
@@ -7,7 +7,6 @@ use crate::config::WorldSceneConfig;
 use crate::enter::{ScenePresence, TransferDest};
 use crate::entity::Transform;
 use crate::events::TransPointUnlocked;
-use crate::kind::SceneKind;
 use crate::location::PlayerLocation;
 use crate::scene::SceneLayouts;
 use crate::team::current_avatar;
@@ -160,12 +159,10 @@ pub fn revive_destination(
         return Ok(dest);
     }
 
-    if matches!(presence.kind, SceneKind::BigWorld | SceneKind::Room)
-        && let Some(point_id) = nearest_unlocked(world, scene_id, location.pos, unlocked)
-    {
-        return Ok(TransferDest::Point { scene_id, point_id });
+    match nearest_unlocked(world, scene_id, location.pos, unlocked) {
+        Some(point_id) => Ok(TransferDest::Point { scene_id, point_id }),
+        None => Ok(TransferDest::Born { scene_id }),
     }
-    Ok(TransferDest::Born { scene_id })
 }
 
 /// Official `getNearestUnlockedSceneTransPoint`.
@@ -180,10 +177,15 @@ fn nearest_unlocked(
     let candidates: Vec<(PointId, Vec3)> = points
         .points
         .iter()
-        .filter(|(id, point)| point.kind == ScenePointKind::SceneTransPoint && unlocked(**id))
+        .filter(|(id, point)| is_revive_point(point) && (point.unlocked || unlocked(**id)))
         .map(|(id, point)| (*id, point.pos))
         .collect();
     nearest_point(&candidates, from)
+}
+
+fn is_revive_point(point: &ScenePoint) -> bool {
+    point.kind.is_trans_point()
+        && matches!(point.point_type, ScenePointType::Normal | ScenePointType::Tower)
 }
 
 #[cfg(test)]
@@ -315,13 +317,28 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
 
-        let dest = revive_destination(&harness.world, owner, hurt(), &|_| true);
+        let unlocked = |point| point == testing::WAYPOINT;
+        let dest = revive_destination(&harness.world, owner, hurt(), &unlocked);
 
         let waypoint = TransferDest::Point {
             scene_id: SceneId(3),
             point_id: testing::WAYPOINT,
         };
         assert_eq!(dest, Ok(waypoint));
+    }
+
+    #[test]
+    fn a_dungeon_entry_is_a_revive_point_and_a_portal_is_not() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        let dest = revive_destination(&harness.world, owner, hurt(), &|_| true);
+
+        let entry = TransferDest::Point {
+            scene_id: SceneId(3),
+            point_id: testing::DUNGEON_ENTRY,
+        };
+        assert_eq!(dest, Ok(entry));
     }
 
     #[test]
@@ -340,7 +357,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dungeon_revives_at_its_born_point_whatever_is_unlocked() {
+    fn a_dungeon_revives_at_a_point_its_config_unlocks() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let dungeon = TransferDest::Pos {
@@ -350,14 +367,13 @@ mod tests {
         };
         harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
 
-        let dest = revive_destination(&harness.world, owner, hurt(), &|_| true);
+        let dest = revive_destination(&harness.world, owner, hurt(), &|_| false);
 
-        assert_eq!(
-            dest,
-            Ok(TransferDest::Born {
-                scene_id: testing::DUNGEON
-            })
-        );
+        let waypoint = TransferDest::Point {
+            scene_id: testing::DUNGEON,
+            point_id: testing::DUNGEON_WAYPOINT,
+        };
+        assert_eq!(dest, Ok(waypoint));
     }
 
     #[test]

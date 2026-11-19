@@ -12,8 +12,8 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AreaPolygon, ConstValueRow, ConstValues, ItemTables, LevelTagRow, ResourcePack, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
-    WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    ScenePointKind, ScenePointType, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow,
+    Table, WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -50,6 +50,11 @@ pub(crate) const ROOM: SceneId = SceneId(2001);
 pub(crate) const HOME: SceneId = SceneId(2002);
 pub(crate) const WAYPOINT: PointId = PointId(10);
 pub(crate) const JUMP_POINT: PointId = PointId(11);
+/// Scene 3's, both nearer the born point than `WAYPOINT`.
+pub(crate) const DUNGEON_ENTRY: PointId = PointId(12);
+pub(crate) const PORTAL: PointId = PointId(13);
+/// `DUNGEON`'s only point, unlocked by its config.
+pub(crate) const DUNGEON_WAYPOINT: PointId = PointId(20);
 pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
 pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
 pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
@@ -155,8 +160,33 @@ fn pack() -> ResourcePack {
         tran_scene_id: DUNGEON,
         ..ScenePoint::default()
     };
+    let entry = ScenePoint {
+        kind: ScenePointKind::DungeonEntry,
+        pos: Vec3::new(40.0, 0.0, 40.0),
+        ..ScenePoint::default()
+    };
+    let portal = ScenePoint {
+        kind: ScenePointKind::SceneTransPoint,
+        point_type: ScenePointType::Portal,
+        pos: Vec3::new(5.0, 0.0, 5.0),
+        ..ScenePoint::default()
+    };
     let points = ScenePoints {
-        points: [(WAYPOINT, waypoint), (JUMP_POINT, jump)].into(),
+        points: [
+            (WAYPOINT, waypoint),
+            (JUMP_POINT, jump),
+            (DUNGEON_ENTRY, entry),
+            (PORTAL, portal),
+        ]
+        .into(),
+    };
+    let dungeon_waypoint = ScenePoint {
+        kind: ScenePointKind::SceneTransPoint,
+        unlocked: true,
+        ..ScenePoint::default()
+    };
+    let dungeon_points = ScenePoints {
+        points: [(DUNGEON_WAYPOINT, dungeon_waypoint)].into(),
     };
     let tag = |id, scene_id, is_default_valid, cond: &str| SceneTagRow {
         id,
@@ -227,7 +257,7 @@ fn pack() -> ResourcePack {
     ];
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
-        points: [(SceneId(3), points)].into(),
+        points: [(SceneId(3), points), (DUNGEON, dungeon_points)].into(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),

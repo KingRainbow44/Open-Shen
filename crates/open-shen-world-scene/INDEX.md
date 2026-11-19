@@ -101,7 +101,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
 - `src/enter/points.rs`: `check_point_reach`, `announce_point_unlock`, and the team revive spot:
   `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `nearest_point` and
-  `revive_destination` (official `findRebornPositionRotation`, no quest rewind).
+  `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
+  `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
   - [ ] **In-game:** once 057's `is_point_unlocked` is wired into the seam, let the whole team die
     near an unlocked waypoint and press revive; the team revives on that waypoint.
   - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
