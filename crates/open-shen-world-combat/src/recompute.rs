@@ -36,6 +36,9 @@ const CRITICAL_LIMIT: &str = "CONST_VALUE_CRITICAL_LIMIT";
 const MAX_DAMAGE: f32 = 9_999_999.0;
 const MAX_LEVEL: u32 = 80;
 
+/// Official `findTopOwner` gives up past this many owners.
+const MAX_OWNER_HOPS: usize = 10;
+
 /// `DAMAGE_PROPS` values of one creature, 0 when absent.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct DamageProps(pub BTreeMap<&'static str, f32>);
@@ -317,12 +320,19 @@ fn is_avatar_side(world: &World, entity: Entity) -> bool {
 /// Official `getOwner` or `findTopOwner` of the attacker, by `canBeModifiedBy`.
 fn modifier_owner(world: &World, attacker: Entity, by: ModifiedBy) -> Option<Entity> {
     let mut owner = gadget_owner(world, attacker)?;
-    if by == ModifiedBy::OriginOwner {
-        while let Some(next) = gadget_owner(world, owner).filter(|next| *next != owner) {
-            owner = next;
+    match by {
+        ModifiedBy::None => None,
+        ModifiedBy::Owner => Some(owner),
+        ModifiedBy::OriginOwner => {
+            for _ in 0..MAX_OWNER_HOPS {
+                match gadget_owner(world, owner) {
+                    Some(next) => owner = next,
+                    None => return Some(owner),
+                }
+            }
+            None
         }
     }
-    (by != ModifiedBy::None).then_some(owner)
 }
 
 /// Official `calcReduceDamageRatioByDefenseRatio`.
@@ -477,6 +487,7 @@ mod tests {
     use open_shen_resources::LevelSuppressRow;
 
     use super::*;
+    use crate::kill::KillHooks;
 
     const CONSTS: DamageConsts = DamageConsts {
         a1: 5.0,
@@ -686,5 +697,33 @@ mod tests {
             clamp_received(500.0, clamp(DamageClampType::HpMaxPercent), 0.0, 0.0),
             500.0
         );
+    }
+
+    #[derive(Component)]
+    struct TestOwner(Entity);
+
+    #[test]
+    fn the_origin_owner_walk_gives_up_past_ten_owners() {
+        let mut world = World::new();
+        world.insert_resource(KillHooks {
+            gadget_owner: Some(|world, gadget| world.get::<TestOwner>(gadget).map(|owner| owner.0)),
+            ..KillHooks::default()
+        });
+        let mut chain = vec![world.spawn_empty().id()];
+        for _ in 0..11 {
+            let owner = *chain.last().unwrap();
+            chain.push(world.spawn(TestOwner(owner)).id());
+        }
+        let first = world.spawn_empty().id();
+        let second = world.spawn(TestOwner(first)).id();
+        world.entity_mut(first).insert(TestOwner(second));
+
+        let origin = |world: &World, entity| modifier_owner(world, entity, ModifiedBy::OriginOwner);
+        assert_eq!(origin(&world, chain[10]), Some(chain[0]));
+        assert_eq!(origin(&world, chain[11]), None);
+        assert_eq!(origin(&world, first), None);
+        let owner = modifier_owner(&world, chain[11], ModifiedBy::Owner);
+        assert_eq!(owner, Some(chain[10]));
+        assert_eq!(modifier_owner(&world, chain[11], ModifiedBy::None), None);
     }
 }
