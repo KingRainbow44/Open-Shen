@@ -83,7 +83,8 @@ src/item/limits.rs     BagLimits, capacity checks
 src/item/notify.rs     StoreBatch, flush_store (react system), flush_item_notifies, item_proto,
                        notify_all
 src/item/weapon.rs     weapon upgrade, promote, refine: pure math and handlers
-src/item/relic.rs      artifact upgrade and rolls: pure math and handler
+src/item/relic.rs      artifact stat rolls: pure math
+src/item/relic_upgrade.rs  artifact upgrade: exp walk and handler
 src/item/use_item.rs   UseTargets, UsePlan, check_use, consume, ItemEffect, UseOpClaims
 src/item/destroy.rs    DestroyMaterialReq, destroy returns
 src/item/cooldown.rs   ItemCooldowns
@@ -1086,6 +1087,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `Currency`.
 - [ ] `weapon.rs` and `relic.rs` pure functions: golden tests red, then green.
   - [x] M2: `roll_main`, `roll_append`, `initial_appends` for a new artifact.
+  - [x] M4: weapon upgrade math and artifact `apply_exp` (`relic_upgrade.rs`); not
+    `roll_power_up` or `refine_level`.
 - [ ] `pay.rs`: tests, then `check_cost`, `check_equipment_cost`, `pay`.
   - [x] M2: `Cost`, `CostToken`, `check_cost` and `pay` for currencies.
 - [ ] `stacks.rs` debt: tests, then `CurrencyDebt`, `charge_back`, the `ChargeBack` offline op;
@@ -1106,6 +1109,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
 - [ ] Weapon and artifact handlers; lock, destroy and exchange handlers.
+  - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
+    `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
 - [ ] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
 - [ ] `persist.rs`: golden and round-trip tests, then `ITEMS`.
   - [x] M2: stacks and history in `ItemCompBin`.
@@ -1318,3 +1323,30 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   short material is `ITEM_COUNT_NOT_ENOUGH`, any other kind `FAIL`), and `pay` sends
   `StoreItemDelNotify` after the change notify for a stack paid to zero; artifacts get an
   `EquipSummary` like weapons, needed by 056's exp books, promotion and equip.
+- [11-19-2026] (05:10:00) M4 slice (`feat/player-item-upgrade-use`), test-first, official 3.4:
+  017 reads `WeaponLevelExcelConfigData` (`WeaponTables.levels`), `WeaponPromoteRow` `costItems`,
+  `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `ReliquaryRow` `maxLevel`, `baseConvExp`,
+  `addPropLevels`, and the `ITEM_USE_ADD_WEAPON_EXP` and `ITEM_USE_ADD_RELIQUARY_EXP` ops.
+  `pay.rs` gains `check_equipment_cost` (owned, unlocked, not worn, each guid once) and
+  `CostToken::and`; `pay` despawns paid equipment with `StoreItemDelNotify`. `weapon.rs` is
+  official `checkWeaponUpgradeAndReturnItems`, `getWeaponUpgradeExp` and `checkWeaponPromote`:
+  open states 10 and 5, the food weapon itself `ITEM_INVALID_TARGET`, a repeated food or empty
+  feed `FAIL`, ores read by their single `ITEM_USE_ADD_WEAPON_EXP` use (the material type check
+  is dropped, every 7.2 ore passes it), food exp `ceil(base + total * 0.8)` summed in `f32`,
+  Mora on base and ore exp only, the largest single item refusal, exp clamped to the cap with the
+  rest returned greedily as the three return ores after a `check_grant`, then the level walk of
+  `Weapon::addExp`. Promotion answers `WEAPON_PROMOTE_LEVEL_EXCEED_LIMIT`, `WEAPON_LEVEL_INVALID`,
+  `PLAYER_LEVEL_LESS_THAN`, then the cost's retcode. `relic_upgrade.rs` (a new file beside
+  `relic.rs`) is official `checkReliquaryUpgrade`, `getReliquaryUpgradeExp` and `reliquaryUpgrade`
+  with open state 11, `baseConvExp` foods, Mora at the rank's cost ratio, and one `roll_append`
+  per `addPropLevels` entry crossed. Both rewrite `EquipSummary`, queue the store change and
+  rebuild a wearer's equip props and scene info; events `WeaponUpgraded`, `WeaponPromoted`,
+  `RelicUpgraded`. The 7.2 `WeaponUpgradeReq` (5955), `CalcWeaponUpgradeReturnItemsReq` (20346)
+  and `ReliquaryUpgradeReq` (27964) were recovered from the 7.2 client and mapped. Agent picks:
+  power up is always 1, since no pack carries the `ReliquaryPowerupWeight` overlay; a target or
+  food that is not the player's answers `FAIL`, as official's failed `findItem`. Not built:
+  `WeaponAwakenReq` (the 7.2 request carries an item guid list and a material count that base
+  lacks), `DestroyMaterialReq` (`MaterialInfo` unmapped in 7.2), the 7.2 append prop lists of
+  `ReliquaryUpgradeRsp` (unmapped), item use, cooldowns, expiring materials, locking. Item use is
+  blocked on 043: every 7.2 healing and revive dish carries `ITEM_USE_ADD_SERVER_BUFF`, and no
+  server buff executor exists. In-game checks recorded unticked in `src/item/INDEX.md`.
