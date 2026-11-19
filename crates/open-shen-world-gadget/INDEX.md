@@ -194,9 +194,10 @@ monster weapons and the monster death pipeline.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
-  `drop_origin` (a monster gives `MONSTER_DIE` until 042's life state), `spawn_world_drops`
-  (owner-only, official scatter ring, the item's or the default material gadget, `trifle_gadget`
-  content), pickup and the 600 s expiry, both dead then `VISION_DIE`.
+  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
+  `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
+  item's or the default material gadget, `trifle_gadget` content), pickup and the 600 s expiry,
+  both dead then `VISION_DIE`.
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora
     fall around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.

@@ -9,7 +9,10 @@ use open_shen_proto::game::{
     VisionType, Weapon, equip, item, scene_gadget_info,
 };
 use open_shen_resources::{MaterialType, ResourcePack};
-use open_shen_types::{EntityCategory, EntityId, GadgetId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_types::{
+    EntityCategory, EntityId, GadgetId, ItemCount, ItemId, LifeState, Uid, Vec3,
+};
+use open_shen_world_combat::Life;
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
@@ -154,8 +157,12 @@ pub fn drop_origin(
 ) -> Option<DropOrigin> {
     let in_scene = world.get::<InScene>(source)?;
     let transform = world.get::<Transform>(source).copied().unwrap_or_default();
-    let born = if world.get::<Monster>(source).is_some() {
-        // Official reads the life state; before 042 a living source's caller sets MONSTER_HIT.
+    let alive = world
+        .get::<Life>(source)
+        .is_some_and(|life| life.state == LifeState::Alive);
+    let born = if world.get::<Monster>(source).is_some() && alive {
+        GadgetBornType::MONSTER_HIT
+    } else if world.get::<Monster>(source).is_some() {
         GadgetBornType::MONSTER_DIE
     } else if world.get::<Gadget>(source).is_some() {
         GadgetBornType::GADGET
@@ -497,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn a_monster_drops_born_from_its_death() {
+    fn a_monster_drops_born_from_its_death_or_while_alive_from_a_hit() {
         let mut fixture = fixture();
         let monster = Monster {
             monster_id: crate::testing::HILI,
@@ -521,8 +528,13 @@ mod tests {
         let source = world.spawn((monster, in_scene)).id();
 
         let origin = drop_origin(world, source, OWNER, REASON).unwrap();
-
         assert_eq!(origin.born, GadgetBornType::MONSTER_DIE);
+
+        world
+            .entity_mut(source)
+            .insert(open_shen_world_combat::Life::ALIVE);
+        let origin = drop_origin(world, source, OWNER, REASON).unwrap();
+        assert_eq!(origin.born, GadgetBornType::MONSTER_HIT);
     }
 
     #[test]
