@@ -44,7 +44,7 @@ node bookkeeping, kicks, ping and the client language.
 - `enter.rs`: `enter_world` (the loaded blocks into the block store, restore, silent stage with the listed offline ops, attach and an
   offline op catch-up list, then the born notify for a player without an avatar, else the burst
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
-  `rebind`, both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify`, then
+  `rebind` (a guest's relogin enters through `coop::rejoin`), both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify`, then
   041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,
   `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`;
   `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.

@@ -12,7 +12,8 @@ the host's kick, the dissolve, and the home claim matching.
 - `admit.rs`: `AllowedGuests` (allowances and arriving slots), `Admission`, `admit` (the world a
   transfer login enters: the own world as owner, the host's as guest, else the own world with a
   `JoinPlayerFailNotify` retcode), `host_admits` (rechecks the host, joins a host in a dungeon
-  where it left the big world), `CoopReason` and `coop_reason`, `arrived` (the
+  where it left the big world), `rejoin` (a held guest's relogin re-enters its unfinished entry,
+  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (the
   first guest turns the world multiplayer and jumps the host in place).
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's
@@ -22,6 +23,8 @@ the host's kick, the dissolve, and the home claim matching.
     result, and the gate log shows A's session re-pointed to B's server.
   - [ ] **In-game:** B accepts A's request, then enters a domain before A arrives; A's client
     shows the join failure and A loads into A's own world.
+  - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
+    again within two minutes loads into B's world next to B.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, `Applying`, `ApplyBook`, the applying window and
   apply expiry timers, `serve_apply` (`mp.apply` on the host's game) and `deliver`

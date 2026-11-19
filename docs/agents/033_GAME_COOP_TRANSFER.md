@@ -286,11 +286,13 @@ pub struct Applying { pub host: Uid, pub since: UnixMillis }
 ```
 
 `PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): only the
-world's owner answers (`RET_FAIL` otherwise, as official `checkMpSceneEnterable` refuses a player
-outside its own world); the pending apply must exist; on agree the host's own checks run
-(`judge::host_takes_guests`, official `checkMyWorldEnterable`: leaving the world
-`RET_MP_TARGET_ENTERING_OTHER`, in a dungeon of a single-player world `RET_MP_PLAYER_IN_DUNGEON`),
-then the slot check again (`RET_MP_WORLD_IS_FULL`, `RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
+world's owner answers (`RET_MP_PLAYER_NOT_ENTERABLE` otherwise, as official
+`checkMpSceneEnterable` refuses a player outside its own world); the pending apply must exist; on
+agree the host's own checks run (`judge::host_takes_guests`, official `checkMyWorldEnterable`:
+leaving the world, or in a dungeon of a single-player world), any failure answered
+`RET_MP_PLAYER_NOT_ENTERABLE` as official does whatever the inner code (those inner codes,
+`RET_MP_TARGET_ENTERING_OTHER` and `RET_MP_PLAYER_IN_DUNGEON`, go out only at the arrival's
+`JoinPlayerFailNotify`), then the slot check again (`RET_MP_WORLD_IS_FULL`, `RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
 pending entry is removed; `runtime::defer` publishes `MpApplyResultNotify` to
 `R.game.{reply_game}.mp.apply_result`; the response is `PlayerApplyEnterMpResultRsp { retcode,
 apply_uid, is_agreed }`. The official server keeps no pending apply and leaves its timeout to the
@@ -442,8 +444,11 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   `leave_world(target, Transfer(target's own uid))`.
 - A guest who disconnects is saved at once and held in the host's world for 120 s (031's
   `reconnect_grace`, the official `time_wait_reconnect`), keeping its slot; a login inside the
-  hold rebinds there (031). After it the guest leaves with `GraceExpired`: `Offline`, no
-  transfer, and its next login is `Fresh` and lands in its own world.
+  hold rebinds there (031). world-scene's `Resume` is the owner's, so the guest's rebind enters
+  as an arrival (`admit::rejoin`): its unfinished entry again, else where it stands with reason
+  `Login`, else the host's join (`TeamJoin`) when it never entered a scene. After it the guest
+  leaves with `GraceExpired`: `Offline`, no transfer, and its next login is `Fresh` and lands in
+  its own world.
 
 ### Host leaves: dissolve, not migration (human)
 
@@ -930,3 +935,15 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   (`login/mod.rs`). In-game checks added unticked in `coop/INDEX.md`: enter freely, the explicit
   host logout, a killed guest's relogin within the hold, and a host entering a domain before the
   guest arrives. Not run.
+- [11-19-2026] (17:45:00) Second review fixes on `feat/game-coop-transfer`. An apply result from
+  a non-owner, or from a host `host_takes_guests` refuses, answers `RET_MP_PLAYER_NOT_ENTERABLE`
+  (1205, added to the retcodes), as official `onPlayerApplyEnterMpResultReq`; the inner codes the
+  17:20:00 entry named stay with `host_admits`. A held guest's relogin no longer hits
+  world-scene's owner-only `Resume`: `rebind` enters it through `admit::rejoin` (the unfinished
+  entry, where it stands, or the host's join). New tests, each seen failing first (kicked):
+  `a_held_guest_logging_in_again_lands_back_in_the_hosts_scene` (`leave.rs`),
+  `a_guest_held_before_its_first_entry_logs_in_again_at_the_host` and
+  `a_guest_held_mid_arrival_logs_in_again_into_that_arrival` (`apply.rs`). Not changed: the
+  dissolve test still pins the guest's quit before the host's close, since the saver sends
+  different aggregates concurrently and dbgate sees the two saves in either order. In-game check
+  added unticked: a guest killed on the loading screen relogs into the host's world. Not run.
