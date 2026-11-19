@@ -91,7 +91,7 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
 }
 
 /// Diffs the entity's embryo instances against `wanted`, returning whether any changed; new
-/// instances take the talent specials, as official `ActorAbility::init`.
+/// instances take the talent specials into their server map, as official `ActorAbility::init`.
 pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) -> bool {
     let current: Vec<(crate::ids::InstancedAbilityId, AbilityHash, AbilityKey)> = world
         .get::<Abilities>(entity)
@@ -125,7 +125,6 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
         }
     }
 
-    let fresh = current.is_empty();
     let data = world.resource::<GameData>().0.clone();
     world.entity_mut(entity).entry::<Abilities>().or_default();
     let mut added = Vec::new();
@@ -143,8 +142,7 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
         added.push(abilities.insert(None, config.clone(), want.override_name, want.origin));
     }
 
-    let seed = if fresh { Seed::Both } else { Seed::Server };
-    seed_talent_specials(world, entity, &added, seed);
+    seed_talent_specials(world, entity, &added);
     changed || !added.is_empty()
 }
 
@@ -320,17 +318,8 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
     effects
 }
 
-/// Which override maps a talent special lands in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Seed {
-    /// Official `refreshServerTalentOverrideMap`, on an instance's init and later refreshes.
-    Server,
-    /// Official `initOverrideMapByOwnerAvatar`, when every ability of the avatar is built anew.
-    Both,
-}
-
-/// Only specials the config lists change, to `(1 + ratios) * (value + deltas)`.
-fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId], seed: Seed) {
+/// Official `refreshServerTalentOverrideMap`; the client map stays empty, avatars have no owner.
+fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId]) {
     let Some(granted) = world.get::<GrantedTalents>(entity) else {
         return;
     };
@@ -351,9 +340,6 @@ fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbili
             };
             let modified = (1.0 + change.ratio) * (value + change.delta);
             instance.server_overrides.set(*key, modified);
-            if seed == Seed::Both {
-                instance.overrides.set(*key, modified);
-            }
         }
     }
 }
@@ -371,7 +357,18 @@ fn refresh_talents(world: &mut World, avatar: Entity) {
         .get::<Abilities>(avatar)
         .map(|abilities| abilities.iter().map(|instance| instance.id).collect())
         .unwrap_or_default();
-    seed_talent_specials(world, avatar, &ids, Seed::Server);
+    // Official builds every instance anew on scene entry, so a removed talent leaves nothing.
+    if world.get::<InScene>(avatar).is_none()
+        && let Some(mut abilities) = world.get_mut::<Abilities>(avatar)
+    {
+        for id in &ids {
+            if let Some(instance) = abilities.get_mut(*id) {
+                instance.server_overrides.clear();
+            }
+        }
+    }
+
+    seed_talent_specials(world, avatar, &ids);
 }
 
 pub(crate) type GrantQuery = (
@@ -492,9 +489,13 @@ mod tests {
         let avatar = talented_avatar(&mut harness, vec![GUARDED, SWORD], talents);
 
         let guarded = instance(&harness, avatar, GUARDED);
-        assert_eq!(guarded.overrides.get(LIMBO_RATIO), Some(2.0));
         assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(2.0));
-        assert_eq!(guarded.overrides.iter().count(), 1, "only config specials");
+        assert_eq!(
+            guarded.server_overrides.iter().count(),
+            1,
+            "only config specials"
+        );
+        assert!(guarded.overrides.is_empty(), "the client map stays empty");
         let sword = instance(&harness, avatar, SWORD);
         assert!(sword.overrides.is_empty() && sword.server_overrides.is_empty());
     }
@@ -531,7 +532,19 @@ mod tests {
 
         let guarded = instance(&harness, avatar, GUARDED);
         assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(2.0));
-        assert_eq!(guarded.overrides.get(LIMBO_RATIO), Some(0.75));
+        assert_eq!(guarded.overrides.get(LIMBO_RATIO), None);
+    }
+
+    #[test]
+    fn a_talent_removed_off_scene_rebuilds_the_server_overrides() {
+        let mut harness = Harness::new();
+        let first = talent("Talent_A", &[0.25, 0.5]);
+        let avatar = talented_avatar(&mut harness, vec![GUARDED], vec![first]);
+
+        set_talents(&mut harness, avatar, Vec::new());
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), None);
     }
 
     #[test]

@@ -36,7 +36,7 @@ authorities read.
   given instance and config specials) of a `DynamicFloat` (a malformed one is 0); test `Stage`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
-  order; talent `ModifyAbility` specials into the override maps, `UnlockTalentParam` into
+  order; talent `ModifyAbility` specials into the server override map, `UnlockTalentParam` into
   `TalentParams`), `init_monster_abilities` and
   `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, as 7.2 does, nor for a gadget
