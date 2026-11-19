@@ -1,1 +1,101 @@
 # Setting Up a Development Environment
+
+This guide gets a contributor from a fresh clone to a running server and a client logged in to
+it. Operators running a server for players want [USER_RUNNING.md](USER_RUNNING.md) instead.
+
+## Prerequisites
+
+- **rustup.** The repository pins a nightly toolchain in `rust-toolchain.toml`. Run
+  `rustup toolchain install` once from the repository root to install it; rustup's habit of
+  installing a pinned toolchain on first use is deprecated, so don't rely on it.
+- **git with submodules.** The protocol definitions live in a submodule at
+  `crates/open-shen-proto`, and nothing builds without it. Clone with
+  `git clone --recurse-submodules`, or run `git submodule update --init` in an existing clone.
+- **Docker with Compose 2**, optional. Only needed for the compose stacks below.
+- **bun**, optional. Only needed for the scripts in the protocol repository.
+
+## Building and the CI gate
+
+CI runs three commands on every push and pull request. Run the same three before you push:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+A few test suites need something outside the repository and are skipped when it isn't there:
+
+- `OPEN_SHEN_TEST_NATS_URL`, for example `nats://127.0.0.1:4222`, runs the transport tests
+  against a real NATS server.
+- `OPEN_SHEN_TEST_POSTGRES_URL`, for example `postgres://user:password@127.0.0.1/open_shen_test`,
+  runs the storage tests against Postgres as well as SQLite.
+- `OPEN_SHEN_TEST_PACK`, the path of a resource pack folder, runs the tests that read real game
+  data.
+
+## A resource pack
+
+The server reads game data from a resource pack: a folder holding `pack.toml` and the data next
+to it. Packs are built and published from their own repository, `Open-Shen-Resources`; download
+a built pack for 7.2 rather than building one.
+
+The config key `[resources] path` names the pack folder. The example config expects it at
+`pack/7.2` inside the repository; `pack/` is kept out of Docker builds, so a pack stored there
+never ends up in an image.
+
+## Keys
+
+The committed community key set under `resources/keys/` works with the stock client patch, and
+it is the default `[crypto] keys_dir`, so there is nothing to set up.
+
+To use private keys, keep a folder with the same layout as `resources/keys/` outside the
+repository and point `crypto.keys_dir` at it. The patch fetches the public halves from sdk when
+the game starts, so it needs no rebuild.
+
+## Running
+
+The all-in-one binary runs every server in one process, on the in-process broker, with SQLite
+files under `data/`:
+
+```sh
+cargo run -p open-shen --bin open-shen -- --config resources/open-shen.example.toml
+```
+
+To run every server in its own container instead, the way a deployment does, use the dev
+compose stack from the repository root. `OPEN_SHEN_PACK` must be an absolute path to the folder
+holding `pack.toml`:
+
+```sh
+export OPEN_SHEN_PACK=$PWD/pack/7.2
+docker compose -f resources/dev-compose.yml up --build
+```
+
+The stack has one region, `dev`. node hosts the message hub on a Unix socket in the `hub`
+volume; sdk, dispatch, dbgate, game, gate and multi each run in their own container and keep
+their SQLite files in the `data` volume. A Caddy proxy serves the HTTP side on port 8080 and the
+gate listens on UDP 22102. `docker compose -f resources/dev-compose.yml ps` shows when every
+service is healthy.
+
+Set `PUBLIC_IP` to the IP the client reaches your machine on if it isn't `127.0.0.1`. It must be
+an IP, not a host name.
+
+## Connecting the 7.2 client
+
+Build the patch DLL in `src/open-shen-client` and copy its `config.example.toml` beside the game
+executable as `config.toml`. The defaults (`localhost`, port 8080, plain HTTP) already point at
+both the all-in-one and the dev stack.
+
+When a login fails, raise the log level of the server involved. `RUST_LOG` takes the usual
+filter syntax:
+
+- `RUST_LOG=open_shen_sdk=debug` for account and token problems;
+- `RUST_LOG=open_shen_dispatch=debug` when the client stops at the region list;
+- `RUST_LOG=open_shen_gate=debug,open_shen_game=debug` when it stops after the door screen.
+
+In the dev stack, set `RUST_LOG` before `docker compose up`; every server reads it.
+
+## Where to read next
+
+`AGENTS.md` describes the repository layout and the conventions every change follows, and
+`docs/agents/` holds the design plan of each part of the server.
+[CONFIGURATION.md](CONFIGURATION.md) explains the config file and its environment overrides.
