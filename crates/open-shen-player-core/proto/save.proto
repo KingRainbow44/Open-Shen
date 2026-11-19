@@ -20,6 +20,9 @@ message BasicCompBin {
   ContentAuditBin signature_audit = 13;
   // Calendar month, year * 12 + month, the submit counts belong to.
   uint32 audit_month = 14;
+  // The total tick time check's pivot, official `pivot_client_time` and `pivot_unix_time`.
+  double tick_pivot_client_secs = 15;
+  double tick_pivot_unix_secs = 16;
 }
 
 message ContentAuditBin {

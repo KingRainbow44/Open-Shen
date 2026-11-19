@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use metrics::counter;
 use open_shen_ecs::prelude::{Component, HandlerCtx, Resource, WallClock, World};
+use open_shen_player_core::basic::time::TickPivot;
 use open_shen_proto::game::{PingReq, PingRsp};
 use open_shen_types::{Retcode, UnixMillis};
 use tracing::warn;
@@ -22,13 +23,6 @@ pub struct LastPing(pub UnixMillis);
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct PingChecks {
     pub enabled: bool,
-}
-
-/// Runtime only: the official `pivot_client_time_` and `pivot_unix_time_`.
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
-pub struct TickPivot {
-    client_secs: f64,
-    unix_secs: f64,
 }
 
 pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> PingRsp {

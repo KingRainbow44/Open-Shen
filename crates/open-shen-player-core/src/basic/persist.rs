@@ -13,7 +13,7 @@ use super::open_state::{OpenStateId, OpenStates};
 use super::profile::{Birthday, HeadImage, Profile, ProfilePictureId};
 use super::props::{PlayerProp, PlayerProps, PropOwner, StaminaRules};
 use super::resin::ResinRecord;
-use super::time::Registration;
+use super::time::{Registration, TickPivot};
 use crate::proto::{BasicCompBin, ContentAuditBin, ProfileBin, ResinRecordBin};
 
 pub const BASIC: PersistEntry = PersistEntry {
@@ -30,7 +30,7 @@ pub const BASIC: PersistEntry = PersistEntry {
 const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 2] =
     [(PlayerProp::PlayerLevel, 1), (PlayerProp::IsDiveable, 1)];
 
-/// The player clock is left out: it moves every tick, and the next save carries it anyway.
+/// The clock and tick pivot are left out: they move every tick or ping, and saves carry them.
 fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<Profile>(cx)
         || changed_on_root::<ContentAudits>(cx)
@@ -86,12 +86,17 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         PausableClock::new(bin.player_time_ms, now),
         GuidSeq(bin.guid_seq),
         LevelRewardsTaken(bin.reward_taken_levels.iter().copied().collect()),
+        TickPivot {
+            client_secs: bin.tick_pivot_client_secs,
+            unix_secs: bin.tick_pivot_unix_secs,
+        },
     ));
     Ok(())
 }
 
 fn to_bin(root: EntityRef) -> BasicCompBin {
     let audits = root.get::<ContentAudits>().cloned().unwrap_or_default();
+    let pivot = root.get::<TickPivot>().copied().unwrap_or_default();
     BasicCompBin {
         profile: root.get::<Profile>().map(profile_to_bin),
         props: root
@@ -123,6 +128,8 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         nickname_audit: Some(audit_to_bin(&audits.nickname)),
         signature_audit: Some(audit_to_bin(&audits.signature)),
         audit_month: audits.month,
+        tick_pivot_client_secs: pivot.client_secs,
+        tick_pivot_unix_secs: pivot.unix_secs,
         ..Default::default()
     }
 }
@@ -223,6 +230,7 @@ mod tests {
             b"\x40\x07",
             b"\x4a\x02\x05\x0a",
             b"\x70\x83\xbe\x01",
+            b"\x79\x00\x00\x00\x00\x00\x00\xf8\x3f",
         ]
         .concat();
         let bin = BasicCompBin::decode(&bytes).unwrap();
@@ -236,6 +244,7 @@ mod tests {
             guid_seq: 7,
             reward_taken_levels: vec![5, 10],
             audit_month: 2026 * 12 + 11,
+            tick_pivot_client_secs: 1.5,
             ..Default::default()
         };
         assert_eq!(bin, expected);
@@ -254,6 +263,7 @@ mod tests {
         assert_eq!(world.get::<GuidSeq>(player), Some(&GuidSeq(0)));
         assert_eq!(world.get::<PausableClock>(player).unwrap().now_ms(), 0);
         assert_eq!(world.get::<PlayerLevel>(player), Some(&PlayerLevel(1)));
+        assert_eq!(world.get::<TickPivot>(player), Some(&TickPivot::default()));
     }
 
     #[test]
@@ -272,6 +282,10 @@ mod tests {
             birthday: Birthday::new(2, 29).ok(),
             name_cards: BTreeSet::from([ItemId(210_001), ItemId(210_002)]),
             pictures: BTreeSet::from([ProfilePictureId(4)]),
+        };
+        let pivot = TickPivot {
+            client_secs: 1_234.5,
+            unix_secs: 1_795_046_370.25,
         };
         let audits = ContentAudits {
             nickname: ContentAudit {
@@ -301,6 +315,7 @@ mod tests {
             GuidSeq(41),
             PausableClock::new(12_345, NOW),
             LevelRewardsTaken(BTreeSet::from([5, 10])),
+            pivot,
         ));
         entity
             .get_mut::<PlayerProps>()
@@ -336,5 +351,6 @@ mod tests {
             harness.world.get::<DailyReset>(harness.player)
         );
         assert_eq!(world.get::<WorldLevel>(player), Some(&WorldLevel(3)));
+        assert_eq!(world.get::<TickPivot>(player), Some(&pivot));
     }
 }

@@ -12,6 +12,13 @@ pub struct Registration {
     pub at: UnixMillis,
 }
 
+/// The official `pivot_client_time_` and `pivot_unix_time_`; saved, as `PlayerBasicCompBin` has.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct TickPivot {
+    pub client_secs: f64,
+    pub unix_secs: f64,
+}
+
 /// Runtime only: the client's last `PlayerSetPauseReq`, held until co-op allows it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct PauseRequest(ClockState);
