@@ -14,10 +14,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `EquipSummary` for weapons and artifacts, and `write_summaries`, which the avatars' `Spawned`
   hook runs.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
-  `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
-  `StoreItemChangeNotify` goes out at once. A currency grant repays its `CurrencyDebt` first; a
-  resin grant calls 054's `resin::on_changed`. Adventure exp goes to 054's `add_exp`, and its
-  overflow transform is granted in the same grant. A full store refused by either check sends
+  `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
+  `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. A currency grant repays its
+  `CurrencyDebt` first; a resin grant calls 054's `resin::on_changed`. Adventure exp goes to 054's
+  `add_exp`, and its overflow transform is granted in the same grant; avatar exp goes to 056's
+  `avatar::add_exp` for each active-team avatar. `grant_with_stack_limit` cuts each material and
+  furniture line to its stack room first, as official `addItemBatchWithStackLimit`. A full store refused by either check sends
   `CheckAddItemExceedLimitNotify` when the `ActionReason` shows it; `grant_or_mail` never does.
   The checks cap Legendary Key at `LegendaryKeyLimit`; `grant` does not. Materials stack past
   `stackLimit` in `grant`, and furniture added to a held stack is clipped at it, each furniture
@@ -34,6 +36,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     notice shows and nothing is picked up.
   - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
     by 1000 and the pickup popup lists it as converted.
+  - [ ] **In-game:** with a four-avatar field team, grant 1000 of item 101 (avatar exp) through a
+    command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
   - [ ] **In-game:** grant 1000 Mora and a Dull Blade in one command grant; the Mora counter

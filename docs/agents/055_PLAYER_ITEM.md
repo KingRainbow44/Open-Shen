@@ -306,7 +306,7 @@ pub fn check_loose(world: &mut World, player: Entity, items: &[ItemCount], reaso
 /// Rewards: the whole batch to the bag when `check_grant` passes, else the whole batch to mail.
 pub fn grant_or_mail(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantOrMail;
-/// Clips each material and furniture to its `stackLimit` first; the excess is dropped.
+/// Clips each material and furniture line to its `stackLimit` left first; the excess is lost.
 pub fn grant_with_stack_limit(world: &mut World, player: Entity, items: &[ItemCount],
     reason: ActionReason) -> GrantReport;
 /// The count of `item` that still fits under its soft limit, stack limit or currency cap; 0 for an
@@ -341,7 +341,11 @@ claims, upgrade returns, gathering as official `GatherComp`), `grant_or_mail` fo
 already left their source (quests, dungeon passes, level and promote rewards, achievements),
 `check_loose` for world pickups (monster and gadget drops, chests, statues and boss chests),
 `grant_with_stack_limit` where the official code clips (the stack limit variants of drops and
-rewards). Each plan names its check at the call site; 032's transactions run the check before the pay step.
+rewards). It follows official `addItemBatchWithStackLimit` line by line against the held count:
+a material with a nonzero `stackLimit` or any furniture (a `stackLimit` of 0 included) is cut to
+the room left, a line with no room is dropped, the cut part goes into `GrantReport.lost`, and the
+rest goes through `grant`. Official `Scene::dropItem` adds each chest bag line with it on its own,
+so the seam calls it once per line. Each plan names its check at the call site; 032's transactions run the check before the pay step.
 
 `grant`, per call:
 
@@ -360,7 +364,9 @@ rewards). Each plan names its check at the call site; 032's transactions run the
    again, and marked `by_overflow_transform` (official `internalCheckAndModifyOverflowedExp`
    runs a nested `addItemBatch` that sends no hint of its own); then item 102 is reported with
    `ExpOutcome.absorbed`, or not at all when every point spilled. `AvatarExp` and `FetterExp` give the full
-   amount to each avatar of the active team (`team::active_avatars`), fetter exp doubled by
+   amount to each avatar of the active team (`team::active_avatars`, official
+   `getMyAvatarGuidSetForTeamProduct`) and report the whole count as obtained, as official
+   `addVirtualItem` cases 101 and 105 do; avatar exp through 056's `avatar::add_exp`, fetter exp doubled by
    `CONST_VALUE_MULTI_PLAY_FETTER_EXP_RATIO` when `WorldFacts.players > 1`; `GcgExp` emits
    `ItemsObtained` only (074 applies it, as the official `addVirtualItem` case 146 calls
    `PlayerGCGComp::addExp`); `TribeExp` likewise emits `ItemsObtained` only (069's `tribal`
@@ -956,6 +962,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `grant_adds_legendary_keys_past_the_limit`,
   `grant_or_mail_mails_the_whole_reward_when_any_part_does_not_fit`,
   `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`,
+  `grant_with_stack_limit_grants_nothing_when_every_line_is_full`,
   `the_soft_and_hard_limits_default_to_the_7_2_constants`,
   `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
   `adventure_exp_goes_to_the_player_level`,
@@ -1101,6 +1108,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] Resin grants and payments call 054's `resin::on_changed`.
   - [x] M2: artifacts (rolled, `EquipInit::NEW_RELIQUARY`) and furniture in `classify`, `grant`,
     both checks, `room_for`, the store change, the login store and `ItemCompBin.reliquaries`.
+  - [x] M2: avatar exp to each active-team avatar through 056's `avatar::add_exp`; fetter exp
+    waits on 056's fetter exp.
+  - [x] M2: `grant_with_stack_limit`, and the seam's chest bag lines through it.
 - [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
   `delete_info` in `item_proto`.
 - [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
@@ -1318,3 +1328,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   short material is `ITEM_COUNT_NOT_ENOUGH`, any other kind `FAIL`), and `pay` sends
   `StoreItemDelNotify` after the change notify for a stack paid to zero; artifacts get an
   `EquipSummary` like weapons, needed by 056's exp books, promotion and equip.
+- [11-19-2026] (03:05:00) M2 re-sweep: `AvatarExp` (101) goes to 056's `avatar::add_exp` for each
+  active-team avatar and is reported whole, as official `addMyAvatarExpForTeam`; `FetterExp` (105)
+  is still lost until 056's fetter exp. `grant_with_stack_limit` built from official
+  `addItemBatchWithStackLimit`, and the seam grants a chest's bag lines through it one at a time,
+  as official `Scene::dropItem`; gathering and env animals keep `grant`. Tests
+  `avatar_exp_goes_to_every_active_team_avatar`,
+  `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`,
+  `grant_with_stack_limit_grants_nothing_when_every_line_is_full` and the seam's
+  `a_chest_cuts_each_bag_line_at_its_stack_limit_where_gathering_keeps_it_all`, seen failing first.
