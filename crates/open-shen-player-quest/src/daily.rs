@@ -321,6 +321,8 @@ fn register_groups(world: &mut World, player: Entity, row: &DailyTaskRow) {
     let Some(intent) = group_intent(world, player, row) else {
         return;
     };
+    let data = tables(world);
+    let revise_level = data.quest().daily.group_revise_level(level(world, player));
 
     request(
         world,
@@ -329,6 +331,7 @@ fn register_groups(world: &mut World, player: Entity, row: &DailyTaskRow) {
             task_id: row.id,
             scene_id: intent.1,
             groups: row.new_group_vec.clone(),
+            revise_level,
         },
     );
 }
@@ -1063,8 +1066,9 @@ mod tests {
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
-        DAILY_CITY_QUEST, DAILY_GROUP, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP, DAILY_SCENE,
-        Harness, MAIN, MATERIAL, QUEST, SCORE_PREVIEW, UID, kinds, of, run_exec,
+        DAILY_CITY_QUEST, DAILY_GROUP, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP,
+        DAILY_REVISE_LEVEL, DAILY_SCENE, Harness, MAIN, MATERIAL, QUEST, SCORE_PREVIEW, UID, kinds,
+        of, run_exec,
     };
 
     /// The groups in scene 3, the city quest live.
@@ -1152,6 +1156,7 @@ mod tests {
                 task_id: DAILY_SCENE,
                 scene_id: SceneId(3),
                 groups: vec![DAILY_GROUP],
+                revise_level: DAILY_REVISE_LEVEL,
             }
         );
         assert_eq!(harness.intents(), [register]);

@@ -135,6 +135,8 @@ pub struct RegisterDailyTaskGroups {
     pub task_id: u32,
     pub scene_id: SceneId,
     pub groups: Vec<GroupId>,
+    /// Official `findGroupReviseLevel` of the player's level when the task starts.
+    pub revise_level: u32,
 }
 
 impl Intent for RegisterDailyTaskGroups {}
