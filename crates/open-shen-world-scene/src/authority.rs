@@ -92,6 +92,24 @@ fn announce(world: &mut World, scene: Entity, mut changed: Vec<(EntityId, Entity
     send(world, Recipient::Players(players), notify);
 }
 
+/// Official `batchRefreshAuthority` to one player: false unless a `Viewer` entity in a scene.
+pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool {
+    if world.get::<AuthorityRule>(entity) != Some(&AuthorityRule::Viewer) {
+        return false;
+    }
+    let Some(in_scene) = world.get::<InScene>(entity).copied() else {
+        return false;
+    };
+    if world.get::<Authority>(entity) == Some(&Authority(peer)) {
+        return true;
+    }
+
+    world.entity_mut(entity).insert(Authority(peer));
+    announce(world, in_scene.scene, vec![(in_scene.id, entity, peer)]);
+
+    true
+}
+
 fn wanted_authority(
     world: &World,
     entity: Entity,
@@ -181,6 +199,39 @@ mod tests {
             },
         )
         .unwrap()[0]
+    }
+
+    #[test]
+    fn forcing_moves_a_viewer_entity_once_and_never_an_owned_one() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let host_avatar = harness.field_avatar(harness.owner, scene, Vec3::new(100.0, 0.0, 0.0));
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::new(10.0, 0.0, 0.0));
+        let monster = spawn_viewer_monster(&mut harness, scene, Vec3::ZERO);
+        harness.sent::<EntityAuthorityChangeNotify>();
+
+        assert!(force_authority(&mut harness.world, monster, PeerId(1)));
+        assert_eq!(
+            harness.world.get::<Authority>(monster),
+            Some(&Authority(PeerId(1)))
+        );
+        let sent = harness.sent::<EntityAuthorityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner, Uid(20)]));
+        let change = &sent[0].1.authority_change_list[0];
+        let id = harness.world.get::<InScene>(monster).unwrap().id.raw();
+        assert_eq!((change.entity_id, change.authority_peer_id), (id, 1));
+
+        assert!(force_authority(&mut harness.world, monster, PeerId(1)));
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
+
+        assert!(!force_authority(&mut harness.world, host_avatar, PeerId(2)));
+        assert_eq!(
+            harness.world.get::<Authority>(host_avatar),
+            Some(&Authority(PeerId(1)))
+        );
+        assert!(harness.sent::<EntityAuthorityChangeNotify>().is_empty());
     }
 
     #[test]
