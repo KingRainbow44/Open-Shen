@@ -3,6 +3,7 @@
 pub mod builder;
 pub mod config;
 pub mod console;
+pub mod coop;
 pub mod login;
 pub(crate) mod multi;
 pub mod preset;
@@ -171,6 +172,7 @@ impl GameServer {
         let _console_guard = console_stop.clone().drop_guard();
         let console_serve = console::serve::start(console.clone(), console_stop.clone()).await?;
         self.console.attach(&console);
+        let coop = coop::start(&env).await?;
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
@@ -206,6 +208,7 @@ impl GameServer {
         if let Err(error) = console_serve.await {
             error!("console task failed: {error}");
         }
+        coop.stop().await;
         env.login.stop().await;
         worlds.cancel();
         env.directory.wait().await;

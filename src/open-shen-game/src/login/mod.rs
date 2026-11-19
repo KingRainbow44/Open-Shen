@@ -20,7 +20,7 @@ use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge}
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, Registrar};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
-use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
+use open_shen_transport::proto::TunnelSessionOpen;
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
 use open_shen_transport::{Context, HotfixConfig, TraceId, hotfix_for};
 use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
@@ -36,7 +36,8 @@ pub(crate) use node::run_save_events;
 pub use node::{PresenceTask, start_presence};
 
 use crate::config::LoginSaveConfig;
-use crate::runtime::{RuntimeEnv, SessionRef, WorldHandle, WorldTaskId};
+use crate::coop::Target;
+use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldHandle, WorldTaskId};
 use crate::save::wait::SaveWaitCache;
 
 /// Frames held until the driver reads `PlayerLoginReq`, as many as the gate parks behind it.
@@ -181,6 +182,15 @@ pub(crate) struct Opened {
     pub uid: Uid,
     pub account: AccountId,
     pub epoch: LoginEpoch,
+    /// The session's `TunnelSessionOpen.transfer`, never the request's own target fields.
+    pub transfer: Option<Target>,
+}
+
+/// A transfer out of this game, sent on the session once the player's saves are acknowledged.
+#[derive(Clone)]
+pub(crate) struct PendingTransfer {
+    pub session: SessionRef,
+    pub target: Target,
 }
 
 struct Attempt {
@@ -213,6 +223,9 @@ pub struct LoginService {
     /// Each hold's id, so a grace expiry already queued on the world ends only its own hold.
     holds: Mutex<HashMap<Uid, (u64, AbortHandle)>>,
     next_hold: AtomicU64,
+    /// Each transfer's id, so a timeout ends only its own transfer, not a later one of the uid.
+    transfers: Mutex<HashMap<Uid, (u64, PendingTransfer)>>,
+    next_transfer: AtomicU64,
     tasks: TaskTracker,
     stopping: CancellationToken,
 }
@@ -228,6 +241,8 @@ impl LoginService {
             uid_locks: Mutex::default(),
             holds: Mutex::default(),
             next_hold: AtomicU64::new(0),
+            transfers: Mutex::default(),
+            next_transfer: AtomicU64::new(0),
             tasks: TaskTracker::new(),
             stopping: CancellationToken::new(),
         }
@@ -334,6 +349,46 @@ impl LoginService {
         true
     }
 
+    /// Holds the transfer for `went_offline`; past `transfer_timeout` it closes `TransferFailed`.
+    pub(crate) fn begin_transfer(
+        self: &Arc<Self>,
+        uid: Uid,
+        pending: PendingTransfer,
+        sessions: Arc<SessionTable>,
+    ) {
+        let session = pending.session.clone();
+        let id = self.next_transfer.fetch_add(1, Ordering::Relaxed);
+        lock(&self.transfers).insert(uid, (id, pending));
+        let (login, stopping) = (self.clone(), self.stopping.clone());
+        let timeout = self.config.transfer_timeout();
+        self.tasks.spawn(async move {
+            tokio::select! {
+                () = tokio::time::sleep(timeout) => {}
+                () = stopping.cancelled() => return,
+            }
+            if login.end_transfer(uid, id) {
+                warn!("transfer of {} not saved within {timeout:?}, closed", uid.0);
+                sessions.kick_session(&session, CloseReason::TransferFailed);
+            }
+        });
+    }
+
+    pub(crate) fn take_transfer(&self, uid: Uid) -> Option<PendingTransfer> {
+        lock(&self.transfers)
+            .remove(&uid)
+            .map(|(_, pending)| pending)
+    }
+
+    /// True when transfer `id` was still the uid's; it is over either way.
+    fn end_transfer(&self, uid: Uid, id: u64) -> bool {
+        let mut transfers = lock(&self.transfers);
+        if transfers.get(&uid).is_none_or(|(held, _)| *held != id) {
+            return false;
+        }
+        transfers.remove(&uid);
+        true
+    }
+
     pub(crate) fn cancel_hold(&self, uid: Uid) {
         if let Some((_, hold)) = lock(&self.holds).remove(&uid) {
             hold.abort();
@@ -399,21 +454,12 @@ pub fn on_session_open(
         uid: Uid(open.uid),
         account: AccountId(open.account_id),
         epoch,
+        transfer: open.transfer.as_ref().and_then(Target::from_proto),
     };
     let context = login_context(trace, opened.uid);
-    let refusal = match open.transfer.and_then(|transfer| transfer.target) {
-        Some(transfer_target::Target::PlayerUid(_) | transfer_target::Target::HomeOwnerUid(_)) => {
-            warn!(
-                "transfer login of {} refused: co-op transfers are not built",
-                open.uid
-            );
-            Some(CloseReason::TransferFailed)
-        }
-        None if env.login.stopping.is_cancelled() => Some(CloseReason::ServerShutdown),
-        None => None,
-    };
-    if let Some(reason) = refusal {
-        env.sessions.kick_session(&session, reason);
+    if env.login.stopping.is_cancelled() {
+        env.sessions
+            .kick_session(&session, CloseReason::ServerShutdown);
         node::publish_abort(env, opened.uid, epoch, &context);
         return;
     }
@@ -646,5 +692,27 @@ mod tests {
                 .login
                 .cancel_attempts(Uid(10001), CloseReason::ServerKick)
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_transfer_timeout_ends_only_its_own_transfer() {
+        use crate::coop::testing::{Coop, GUEST, HOST};
+
+        let coop = Coop::pair(open_shen_proto::game::MpSettingType::ENTER_AFTER_APPLY).await;
+        let env = coop.harness.env.clone();
+        let session = env.sessions.session(coop.harness.gate.key(8)).unwrap();
+        let pending = || PendingTransfer {
+            session: session.clone(),
+            target: Target::Player(HOST),
+        };
+        env.login
+            .begin_transfer(GUEST, pending(), env.sessions.clone());
+        coop.pass(20).await;
+        assert!(env.login.take_transfer(GUEST).is_some());
+        env.login
+            .begin_transfer(GUEST, pending(), env.sessions.clone());
+        coop.pass(15).await;
+        assert!(env.login.take_transfer(GUEST).is_some());
+        coop.shutdown().await;
     }
 }

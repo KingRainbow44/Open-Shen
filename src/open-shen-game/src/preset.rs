@@ -31,6 +31,7 @@ use crate::config::{
     AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, VisionLevelName,
     WorldSection,
 };
+use crate::coop::CoopTimes;
 use crate::login::ping::PingChecks;
 use crate::seam::audit::AuditCallout;
 
@@ -59,6 +60,7 @@ pub struct WorldPreset {
     limits: CombatLimits,
     quest_exec_failures: QuestExecFailures,
     mail: MailSettings,
+    coop: CoopTimes,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -130,6 +132,7 @@ impl WorldPreset {
             },
             quest_exec_failures: QuestExecFailures::default(),
             mail: crate::multi::mail::settings(&game.mail),
+            coop: CoopTimes::from(&game.coop),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
@@ -166,6 +169,7 @@ impl WorldPreset {
         world.insert_resource(self.ability);
         world.insert_resource(self.quest_exec_failures.clone());
         world.insert_resource(self.mail.clone());
+        world.insert_resource(self.coop);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]

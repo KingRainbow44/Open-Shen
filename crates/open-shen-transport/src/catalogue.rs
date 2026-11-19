@@ -69,9 +69,10 @@ pub mod dbgate {
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify, KickPlayerNotify,
-        NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
-        SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
+        AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify, HomeEnterReq,
+        HomeEnterRsp, KickPlayerNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp, NewMailNotify,
+        OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce, SocialPushNotify,
+        TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
@@ -87,6 +88,15 @@ pub mod game {
         InstanceTopic::new(ServiceKind::Game, "home.drop");
     /// `R.game.mail.global`, fan-out: every game refetches its players' mailboxes.
     pub const MAIL_GLOBAL: Topic<GlobalMailNotify> = Topic::new(ServiceKind::Game, "mail.global");
+    /// `R.game.{id}.home.enter`, from a visitor's game to the game hosting the home.
+    pub const HOME_ENTER: InstanceRpc<HomeEnterReq, HomeEnterRsp> =
+        InstanceRpc::new(ServiceKind::Game, "home.enter");
+    /// `R.game.{id}.mp.apply`, from the applicant's game to the host's.
+    pub const MP_APPLY: InstanceRpc<MpApplyReq, MpApplyRsp> =
+        InstanceRpc::new(ServiceKind::Game, "mp.apply");
+    /// `R.game.{id}.mp.apply_result`, back to the game named by `MpApplyReq.reply_game_id`.
+    pub const MP_APPLY_RESULT: InstanceTopic<MpApplyResultNotify> =
+        InstanceTopic::new(ServiceKind::Game, "mp.apply_result");
     pub const PLAYER_KICK: InstanceTopic<KickPlayerNotify> =
         InstanceTopic::new(ServiceKind::Game, "player.kick");
     /// `R.game.{id}.push.mail`, from multi once a mailbox online there gained mails.
@@ -322,6 +332,9 @@ mod tests {
         subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::MAIL_GLOBAL.to(&dev).unwrap().subject);
+        subjects.push(game::HOME_ENTER.to(&dev, id).unwrap().subject);
+        subjects.push(game::MP_APPLY.to(&dev, id).unwrap().subject);
+        subjects.push(game::MP_APPLY_RESULT.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_MAIL.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_OFFLINE_OP.to(&dev, id).unwrap().subject);

@@ -303,6 +303,15 @@ message HoldLoginsReq
   field 2 hold_ms uint32 implicit
 message HoldLoginsRsp
   field 1 retcode int32 implicit
+message HomeEnterReq
+  field 1 visitor_uid uint32 implicit
+  field 2 owner_uid uint32 implicit
+  field 3 visitor_game_id uint32 implicit
+  field 4 apply_notify GamePayload implicit
+message HomeEnterRsp
+  field 1 retcode int32 implicit
+  field 2 outcome HomeEnterOutcome implicit
+  field 3 enter_retcode int32 implicit
 message ImportPlayerReq
   field 1 uid uint32 implicit
   field 2 expected_data_version uint32 implicit
@@ -451,6 +460,25 @@ message LookupBlueprintReq
 message LookupBlueprintRsp
   field 1 retcode int32 implicit
   field 2 blueprint open_shen.common.BlueprintBin implicit
+message MpApplyReq
+  field 1 kind ApplyKind implicit
+  field 2 applicant_uid uint32 implicit
+  field 3 target_uid uint32 implicit
+  field 4 reply_game_id uint32 implicit
+  field 5 notify GamePayload implicit
+  field 6 applicant_blacklist uint32 repeated
+message MpApplyResultNotify
+  field 1 kind ApplyKind implicit
+  field 2 applicant_uid uint32 implicit
+  field 3 target_uid uint32 implicit
+  field 4 agreed bool implicit
+  field 5 reason uint32 implicit
+  field 6 target_nickname string implicit
+message MpApplyRsp
+  field 1 retcode int32 implicit
+  field 2 outcome ApplyOutcome implicit
+  field 3 reason uint32 implicit
+  field 4 target_nickname string implicit
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit
@@ -869,6 +897,15 @@ enum AppendResult
   value 2 APPEND_RESULT_DUPLICATE
   value 3 APPEND_RESULT_QUEUE_FULL
   value 4 APPEND_RESULT_NO_SUCH_PLAYER
+enum ApplyKind
+  value 0 APPLY_KIND_NONE
+  value 1 APPLY_KIND_WORLD
+  value 2 APPLY_KIND_HOME
+enum ApplyOutcome
+  value 0 APPLY_OUTCOME_NONE
+  value 1 APPLY_OUTCOME_QUEUED
+  value 2 APPLY_OUTCOME_ACCEPTED
+  value 3 APPLY_OUTCOME_REFUSED
 enum AuditKind
   value 0 AUDIT_KIND_NICKNAME
   value 1 AUDIT_KIND_SIGNATURE
@@ -891,6 +928,11 @@ enum HomeClaimOutcome
   value 0 HOME_CLAIM_OUTCOME_NONE
   value 1 HOME_CLAIM_OUTCOME_GRANTED
   value 2 HOME_CLAIM_OUTCOME_HOSTED_ELSEWHERE
+enum HomeEnterOutcome
+  value 0 HOME_ENTER_OUTCOME_NONE
+  value 1 HOME_ENTER_OUTCOME_ALLOWED
+  value 2 HOME_ENTER_OUTCOME_QUEUED
+  value 3 HOME_ENTER_OUTCOME_REFUSED
 enum KickOutcome
   value 0 KICK_OUTCOME_NONE
   value 1 KICK_OUTCOME_KICKED

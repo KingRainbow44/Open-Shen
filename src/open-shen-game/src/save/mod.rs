@@ -27,9 +27,10 @@ use tracing::{debug, error, info, warn};
 
 pub use state::Backoff;
 
-use crate::login::OnlineEntry;
-use crate::login::node::{publish_status, status};
-use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
+use crate::coop::{self, Target};
+use crate::login::node::{publish_status, status, went_offline};
+use crate::login::{OnlineEntry, PendingTransfer};
+use crate::runtime::{Route, RuntimeEnv, SessionRef, WorldCx, WorldKey, defer};
 use cadence::LastSave;
 use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
 use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
@@ -45,6 +46,8 @@ pub enum LeaveReason {
     /// dbgate holds a newer save than any this server sent.
     ForeignWrite,
     Shutdown,
+    /// The session stays open, re-pointed at the target once the saves are acknowledged.
+    Transfer(Target),
 }
 
 /// Runtime only: the versions loaded, each raised by one with every save of its row.
@@ -89,6 +92,9 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
         _ => {}
     }
+    if cx.key() == own_big_world(uid) && cx.players() > 1 {
+        coop::dissolve(cx, reason);
+    }
     let mut versions = cx
         .world
         .get::<SaveVersions>(player)
@@ -116,7 +122,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     if cx.world.get_entity(player).is_ok() {
         cx.world.despawn(player);
     }
-    close_session(cx, uid, reason);
+    coop::left(cx.world, cx.key(), uid);
+    let transferring = close_session(cx, uid, reason);
     let online = login.locator.remove_from(uid, cx.id());
     if reason == LeaveReason::ForeignWrite {
         return published_offline(cx, uid, online);
@@ -146,10 +153,20 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         }
     }
     info!("player {} left: {reason:?}", uid.0);
-    if let Some(online) = online {
-        let held = owner_blocks(cx, uid, &versions);
-        enter_save_wait(cx.env(), uid, &online, held);
+    let Some(online) = online else {
+        if let Some(session) = transferring {
+            cx.env()
+                .sessions
+                .kick_session(&session, CloseReason::TransferFailed);
+        }
+        return;
+    };
+    if let (LeaveReason::Transfer(target), Some(session)) = (reason, transferring) {
+        let sessions = cx.env().sessions.clone();
+        login.begin_transfer(uid, PendingTransfer { session, target }, sessions);
     }
+    let held = owner_blocks(cx, uid, &versions);
+    enter_save_wait(cx.env(), uid, &online, held);
 }
 
 /// The `Leaving` hooks ran but nothing was taken out; re-entered, or held again with no client.
@@ -201,11 +218,10 @@ pub(crate) fn enter_save_wait(
         env.login.waits.insert(uid, entry);
         Some(())
     });
-    let presence = match waiting {
-        Some(()) => PlayerPresence::SAVE_WAIT,
-        None => PlayerPresence::OFFLINE,
-    };
-    publish_status(env, node_status(uid, presence, online));
+    match waiting {
+        Some(()) => publish_status(env, node_status(uid, PlayerPresence::SAVE_WAIT, online)),
+        None => went_offline(env, uid, online.epoch),
+    }
 }
 
 /// `None` with no save of the player or its blocks waiting.
@@ -393,18 +409,33 @@ fn detach_and_hold(cx: &mut WorldCx<'_>, uid: Uid) {
     }
 }
 
-fn close_session(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) {
-    let Some(session) = cx.detach(uid) else {
-        return;
-    };
+/// A transfer keeps its session, routed nowhere until the target's login takes it.
+fn close_session(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason) -> Option<SessionRef> {
+    let session = cx.detach(uid)?;
     let close = match reason {
         LeaveReason::Kick(close) => close,
         LeaveReason::Shutdown => CloseReason::ServerShutdown,
         LeaveReason::Logout => CloseReason::ClientClose,
         LeaveReason::ForeignWrite => CloseReason::ServerKick,
-        LeaveReason::Disconnect(_) | LeaveReason::GraceExpired => return,
+        LeaveReason::Disconnect(_) | LeaveReason::GraceExpired => return None,
+        LeaveReason::Transfer(_) => {
+            let route = Route::Transferring { uid };
+            return cx
+                .env()
+                .sessions
+                .set_route(&session, route)
+                .then_some(session);
+        }
     };
     cx.env().sessions.kick_session(&session, close);
+    None
+}
+
+fn own_big_world(uid: Uid) -> WorldKey {
+    WorldKey {
+        kind: WorldKind::Big,
+        owner: uid,
+    }
 }
 
 /// Nothing of this player will be saved, so node may log it in anywhere.
