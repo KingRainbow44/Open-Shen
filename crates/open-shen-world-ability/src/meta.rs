@@ -184,7 +184,7 @@ pub(crate) fn missing_instance(
 }
 
 /// `Unseen` when the parent holder has `unseen_adds`: its modifier may never have been stored.
-fn missing_modifier(
+pub(crate) fn missing_modifier(
     world: &World,
     entity: Entity,
     parent: Option<Entity>,
@@ -196,14 +196,14 @@ fn missing_modifier(
     }
 }
 
-fn has_unseen_adds(world: &World, entity: Entity) -> bool {
+pub(crate) fn has_unseen_adds(world: &World, entity: Entity) -> bool {
     world
         .get::<Abilities>(entity)
         .is_some_and(|abilities| abilities.unseen_adds)
 }
 
 /// Owner of the parent ability: the head's `target_id`, else the entry's entity.
-fn parent_of(
+pub(crate) fn parent_of(
     world: &World,
     sender: &InvokeCtx,
     entity: Entity,

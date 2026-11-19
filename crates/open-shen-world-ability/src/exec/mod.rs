@@ -6,14 +6,15 @@ mod mixins;
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::AbilityInvokeEntry;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
+use open_shen_proto::game::{AbilityInvokeEntry, AbilityInvokeEntryHead};
 use open_shen_resources::{
     AbilityKey, ActionKind, ConfigAction, ConfigMixin, DynamicFloat, MixinKind, Site, TypeName,
     key_hash,
 };
-use open_shen_types::{AbilityHash, FightProp};
+use open_shen_types::{AbilityHash, EntityCategory, FightProp};
 use open_shen_world_combat::{FightProps, Layer};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
@@ -21,7 +22,7 @@ use crate::error::AbilityError;
 use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
-use crate::meta::{missing_instance, modifier_key};
+use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
 use crate::modifier::{ModifierKey, Modifiers};
 use crate::values::GlobalValues;
 
@@ -121,7 +122,7 @@ pub(crate) fn run_site(
         let applied = world
             .get::<Modifiers>(entity)
             .and_then(|modifiers| modifiers.get(key))
-            .ok_or(AbilityError::NoModifier(entity, key.1))?;
+            .ok_or_else(|| unstored_modifier(world, sender, entity, &head))?;
         let parent = applied.parent_ability;
         let caster = applied
             .parent_entity
@@ -135,7 +136,7 @@ pub(crate) fn run_site(
         .get::<Abilities>(caster)
         .and_then(|abilities| abilities.get(ability))
         .map(|instance| instance.config.clone())
-        .ok_or_else(|| missing_instance(world, caster, ability))?;
+        .ok_or_else(|| unstored_instance(world, caster, ability))?;
     let site = config
         .sites
         .get(head.local_id)
@@ -165,6 +166,31 @@ pub(crate) fn run_site(
                 Ok(())
             }
         },
+    }
+}
+
+/// `Unseen` when the entity or the parent's holder had an add the server could not store.
+fn unstored_modifier(
+    world: &World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+) -> AbilityError {
+    if has_unseen_adds(world, entity) {
+        return AbilityError::Unseen(entity, InstancedAbilityId(head.instanced_ability_id));
+    }
+    missing_modifier(world, entity, parent_of(world, sender, entity, head), head)
+}
+
+/// Team abilities never get an instance while 7.2's `defaultTeamAbilities` key is obfuscated.
+fn unstored_instance(world: &World, holder: Entity, ability: InstancedAbilityId) -> AbilityError {
+    let team = world
+        .get::<InScene>(holder)
+        .and_then(|in_scene| in_scene.id.category())
+        == Some(EntityCategory::Team);
+    match missing_instance(world, holder, ability) {
+        AbilityError::NoInstance(..) if team => AbilityError::Unseen(holder, ability),
+        error => error,
     }
 }
 
@@ -521,6 +547,46 @@ mod tests {
         stage.invoke_head(avatar, head, AbilityData::default());
 
         assert_eq!(fails(&mut stage).len(), 3);
+    }
+
+    #[test]
+    fn a_modifier_missing_after_an_unseen_add_fails_nothing() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let id = stage.ability(avatar, Vec::new(), &[]);
+        let world = &mut stage.harness.world;
+        world.get_mut::<Abilities>(avatar).unwrap().unseen_adds = true;
+        let head = |target_id| AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 7,
+            local_id: on_added(1).encode(),
+            target_id,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let avatar_id = stage.harness.entity_id(avatar);
+
+        stage.invoke_head(monster, head(avatar_id), AbilityData::default());
+        stage.invoke_head(avatar, head(0), AbilityData::default());
+        assert!(fails(&mut stage).is_empty());
+        stage.invoke_head(monster, head(0), AbilityData::default());
+        assert_eq!(fails(&mut stage).len(), 1);
+    }
+
+    #[test]
+    fn a_team_entity_without_the_instance_fails_nothing_until_team_abilities_load() {
+        let mut stage = Stage::new(&BASE);
+        let scene = stage.harness.big_world();
+        let team = stage.harness.team_entity(crate::testing::OWNER, scene);
+
+        stage.invoke(
+            team,
+            InstancedAbilityId(3),
+            on_added(1),
+            None,
+            AbilityData::default(),
+        );
+
+        assert!(fails(&mut stage).is_empty());
     }
 
     #[test]
