@@ -204,9 +204,14 @@ mod tests {
              Record(context, ScriptLib.SetPlatformPointArray(context, 2, {POINT_ARRAY}, {{ 1 }}, {{}}))\n\
              local many = {{}}\n\
              for i = 1, 1001 do many[i] = 1 end\n\
-             Record(context, ScriptLib.SetPlatformPointArray(context, 3, {POINT_ARRAY}, many, {{}}))"
+             Record(context, ScriptLib.SetPlatformPointArray(context, 3, {POINT_ARRAY}, many, {{}}))\n\
+             Record(context, ScriptLib.SetPlatformPointArray(context, 3, {POINT_ARRAY}, {{}}, {{}}))\n\
+             Record(context, ScriptLib.SetPlatformPointArray(context, 3, 901, {{}}))"
         ));
-        assert_eq!(harness.log(), ["0", "-1", "-1", "-1", "-1", "-1", "-1"]);
+        assert_eq!(
+            harness.log(),
+            ["0", "-1", "-1", "-1", "-1", "-1", "-1", "-1", "-1"]
+        );
         let held = platform(&harness, own, 3);
         assert_eq!(
             (held.kind, held.run),

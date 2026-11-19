@@ -231,20 +231,24 @@ pub fn set_point_array(
     };
     let at = transform.pos;
 
-    let unknown = GadgetError::UnknownRoute(setup.point_array_id);
-    if setup.point_ids.len() > MAX_ROUTE_POINTS {
-        return Err(unknown);
+    let unknown = || GadgetError::UnknownRoute(setup.point_array_id);
+    if setup.point_ids.is_empty() || setup.point_ids.len() > MAX_ROUTE_POINTS {
+        return Err(unknown());
     }
     let data = world.resource::<GameData>().0.clone();
-    let array = data.scene().point_arrays.get(scene, setup.point_array_id);
+    let array = data
+        .scene()
+        .point_arrays
+        .get(scene, setup.point_array_id)
+        .ok_or_else(unknown)?;
     let points: Option<Vec<&PlatformPoint>> = setup
         .point_ids
         .iter()
-        .map(|point_id| array?.point(*point_id))
+        .map(|point_id| array.point(*point_id))
         .collect();
     let route = points
         .and_then(|points| build_route(&points, setup.route_type, setup.turn_mode, at))
-        .ok_or(unknown)?;
+        .ok_or_else(unknown)?;
 
     let now = scene_time(world, gadget);
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
@@ -780,6 +784,14 @@ mod tests {
         assert!(matches!(error, Err(GadgetError::UnknownRoute(POINT_ARRAY))));
         let error = set_point_array(world, gadget, setup(&[1; 1001], RouteType::OneWay));
         assert!(matches!(error, Err(GadgetError::UnknownRoute(POINT_ARRAY))));
+        let error = set_point_array(world, gadget, setup(&[], RouteType::OneWay));
+        assert!(matches!(error, Err(GadgetError::UnknownRoute(POINT_ARRAY))));
+        let unknown_empty = PointArraySetup {
+            point_array_id: 901,
+            ..setup(&[], RouteType::OneWay)
+        };
+        let error = set_point_array(world, gadget, unknown_empty);
+        assert!(matches!(error, Err(GadgetError::UnknownRoute(901))));
         assert!(harness.sent::<PlatformStartRouteNotify>().is_empty());
         assert!(platform(&harness, gadget).point_array.is_none());
     }
