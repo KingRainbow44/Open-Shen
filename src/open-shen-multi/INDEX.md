@@ -13,14 +13,23 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `proto/store.proto`: The stored payloads built so far: `MailboxBin`, `GlobalMailBin` and
   `CalendarBin`, over common's `MailBin`, `MailBody` and `CalendarEntryBin`; blueprint records
   store common's `BlueprintBin`.
+- `src/activity/calendar.rs`: `CalendarKind` and the set check (a known kind, `begin < end`);
+  set by kind and id, remove, each change bumping the revision.
+- `src/activity/mod.rs`: `start`: serves `activity.global.get`, `activity.calendar.set` and
+  `activity.calendar.remove` on partition 0.
+- `src/activity/service.rs`: `ActivityService`: the stored operator calendar (`CalendarBin`),
+  loaded on first use, write-through saves and the `R.game.activity.changed` notice.
+  - [ ] **In-game:** set an `Activity` calendar entry through admin for an activity whose type
+    has a client code, open from now for a day; without relogging the activity shows in the
+    events list, and once the entry is removed it is gone.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap) and `[multi.mail]` (`MailConfig`), `load_config` and its checks; `[broker]
   heartbeat_interval_ms` as `heartbeat_interval`.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail and
-  offline services, node presence with the `services` and `partitions` endpoints) and
-  `MultiError`.
+  offline services, the calendar on partition 0, node presence with the `services` and
+  `partitions` endpoints) and `MultiError`.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves

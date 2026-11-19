@@ -1,5 +1,6 @@
 //! Multi: the region's mail, social, offline, calendar and match services, partitioned by uid.
 
+mod activity;
 mod blobs;
 mod config;
 mod mail;
@@ -104,6 +105,9 @@ async fn serve(
     mail::start(broker, config, &mail, &mut tasks).await?;
     let offline = served_by(assignments, MultiService::Offline);
     offline::start(broker, config, &offline, &mut tasks).await?;
+    if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
+        activity::start(broker, config, &mut tasks).await?;
+    }
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(

@@ -1,0 +1,258 @@
+use open_shen_transport::catalogue::game;
+use open_shen_transport::proto::{
+    ActivityChangedNotify, GetGlobalActivityRsp, RemoveCalendarEntriesReq,
+    RemoveCalendarEntriesRsp, SetCalendarEntriesReq, SetCalendarEntriesRsp,
+};
+use open_shen_transport::{Broker, Context};
+use tokio::sync::{Mutex, MutexGuard};
+use tracing::{error, warn};
+
+use super::calendar;
+use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::proto::CalendarBin;
+use crate::service::Fail;
+
+type Held = Option<Versioned<CalendarBin>>;
+
+/// The region calendar on partition 0: the stored operator entries, loaded on first use.
+pub(crate) struct ActivityService {
+    broker: Broker,
+    store: BlobStore,
+    calendar: Mutex<Held>,
+}
+
+impl ActivityService {
+    pub(crate) fn new(broker: Broker) -> Self {
+        Self {
+            store: BlobStore::new(broker.clone()),
+            broker,
+            calendar: Mutex::new(None),
+        }
+    }
+
+    pub(crate) async fn get(&self) -> Result<GetGlobalActivityRsp, Fail> {
+        let held = self.lock().await?;
+        let calendar = &loaded(&held).value;
+
+        Ok(GetGlobalActivityRsp {
+            revision: calendar.revision,
+            entries: calendar.entries.clone(),
+            ..GetGlobalActivityRsp::default()
+        })
+    }
+
+    pub(crate) async fn set(
+        &self,
+        request: SetCalendarEntriesReq,
+    ) -> Result<SetCalendarEntriesRsp, Fail> {
+        let edit = |calendar: &mut CalendarBin| {
+            calendar::set(calendar, request.entries)
+                .map_err(|error| Fail::bad_request(error.to_string()))
+        };
+        let revision = self.change(edit).await?;
+
+        Ok(SetCalendarEntriesRsp {
+            revision,
+            ..SetCalendarEntriesRsp::default()
+        })
+    }
+
+    pub(crate) async fn remove(
+        &self,
+        request: RemoveCalendarEntriesReq,
+    ) -> Result<RemoveCalendarEntriesRsp, Fail> {
+        let edit = |calendar: &mut CalendarBin| {
+            calendar::remove(calendar, &request.keys);
+            Ok(())
+        };
+        let revision = self.change(edit).await?;
+
+        Ok(RemoveCalendarEntriesRsp {
+            revision,
+            ..RemoveCalendarEntriesRsp::default()
+        })
+    }
+
+    /// Write-through: the cache takes the edit only once dbgate stored it, then games hear of it.
+    async fn change(
+        &self,
+        edit: impl FnOnce(&mut CalendarBin) -> Result<(), Fail>,
+    ) -> Result<u64, Fail> {
+        let mut held = self.lock().await?;
+        let mut changed = loaded(&held).clone();
+        edit(&mut changed.value)?;
+        if changed.value.revision == loaded(&held).value.revision {
+            return Ok(changed.value.revision);
+        }
+
+        let saved = self
+            .store
+            .save(BlobKind::Calendar, 0, 0, &mut changed)
+            .await;
+        if let Err(error) = saved {
+            return Err(save_failure(&mut held, error));
+        }
+
+        let revision = changed.value.revision;
+        *held = Some(changed);
+        self.announce(revision).await;
+
+        Ok(revision)
+    }
+
+    /// A failed load leaves the calendar unloaded, so the next call retries it.
+    async fn lock(&self) -> Result<MutexGuard<'_, Held>, Fail> {
+        let mut held = self.calendar.lock().await;
+        if held.is_none() {
+            *held = Some(self.store.load(BlobKind::Calendar, 0, 0).await?);
+        }
+
+        Ok(held)
+    }
+
+    async fn announce(&self, revision: u64) {
+        let notify = ActivityChangedNotify {
+            revision,
+            ..ActivityChangedNotify::default()
+        };
+        let route = self.broker.topic(&game::ACTIVITY_CHANGED);
+        let context = Context::default();
+        if let Err(error) = self.broker.publish(&route, &notify, &context).await {
+            warn!("calendar revision {revision} stored but the games were not told: {error}");
+        }
+    }
+}
+
+fn loaded(held: &Held) -> &Versioned<CalendarBin> {
+    held.as_ref()
+        .expect("the calendar is loaded under its lock")
+}
+
+/// A stale save means a second writer, so the cached copy goes; an oversized one is the caller's.
+fn save_failure(held: &mut Held, error: StoreError) -> Fail {
+    match error {
+        StoreError::Stale { .. } => {
+            error!("evicting the calendar: {error}");
+            *held = None;
+            error.into()
+        }
+        StoreError::TooLarge { .. } => Fail::bad_request(error.to_string()),
+        error => error.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_common::proto::CalendarEntryBin;
+    use open_shen_protobuf::Message;
+    use open_shen_transport::proto::CalendarKeyBin;
+    use open_shen_transport::{Delivery, FailStatus, ServiceKind};
+
+    use super::*;
+    use crate::mail::fake::{Fixture, broker};
+
+    const CALENDAR_ROW: (u32, u32, u32) = (6, 0, 0);
+
+    fn service(fixture: &Fixture) -> ActivityService {
+        ActivityService::new(broker(&fixture.bus, ServiceKind::Multi, 2))
+    }
+
+    fn set_request(kind: u32, id: u32) -> SetCalendarEntriesReq {
+        let entry = CalendarEntryBin {
+            kind,
+            id,
+            ref_id: 5072,
+            begin_ms: 1000,
+            end_ms: 2000,
+            ..CalendarEntryBin::default()
+        };
+        SetCalendarEntriesReq {
+            entries: vec![entry],
+            ..SetCalendarEntriesReq::default()
+        }
+    }
+
+    fn stored_calendar(fixture: &Fixture) -> CalendarBin {
+        CalendarBin::decode(&fixture.db().rows[&CALENDAR_ROW].1).unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_set_is_stored_announced_and_served_after_a_restart() {
+        let fixture = Fixture::new().await;
+        let game = broker(&fixture.bus, ServiceKind::Game, 4);
+        let route = game.topic(&game::ACTIVITY_CHANGED);
+        let mut changed = game.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let activity = service(&fixture);
+
+        let set = activity.set(set_request(1, 10)).await.unwrap();
+        assert_eq!(set.revision, 1);
+        assert_eq!(stored_calendar(&fixture).entries[0].id, 10);
+        assert_eq!(changed.next().await.unwrap().message.revision, 1);
+
+        let remove = RemoveCalendarEntriesReq {
+            keys: vec![CalendarKeyBin {
+                kind: 1,
+                id: 10,
+                ..CalendarKeyBin::default()
+            }],
+            ..RemoveCalendarEntriesReq::default()
+        };
+        assert_eq!(activity.remove(remove.clone()).await.unwrap().revision, 2);
+        assert_eq!(changed.next().await.unwrap().message.revision, 2);
+        assert_eq!(activity.remove(remove).await.unwrap().revision, 2);
+        let quiet = tokio::time::timeout(Duration::from_secs(1), changed.next());
+        assert!(
+            quiet.await.is_err(),
+            "a remove that changes nothing is not announced"
+        );
+
+        activity.set(set_request(2, 20)).await.unwrap();
+        let restarted = service(&fixture).get().await.unwrap();
+        assert_eq!(restarted.revision, 3);
+        assert_eq!(restarted.entries.len(), 1);
+        assert_eq!(restarted.entries[0].origin, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_save_leaves_the_calendar_unchanged() {
+        let fixture = Fixture::new().await;
+        let activity = service(&fixture);
+        activity.set(set_request(1, 10)).await.unwrap();
+
+        fixture.db().fail_saves = 1;
+        assert!(activity.set(set_request(1, 11)).await.is_err());
+        let held = activity.get().await.unwrap();
+        assert_eq!(held.revision, 1);
+        assert_eq!(held.entries.len(), 1);
+        assert_eq!(stored_calendar(&fixture).revision, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_bad_entry_is_a_bad_request_and_stores_nothing() {
+        let fixture = Fixture::new().await;
+        let activity = service(&fixture);
+
+        let refused = activity.set(set_request(9, 10)).await.unwrap_err();
+        assert_eq!(refused.status, FailStatus::BadRequest);
+        assert!(!fixture.db().rows.contains_key(&CALENDAR_ROW));
+        assert_eq!(activity.get().await.unwrap().revision, 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stale_save_evicts_the_calendar_and_answers_internal() {
+        let fixture = Fixture::new().await;
+        let activity = service(&fixture);
+        activity.set(set_request(1, 10)).await.unwrap();
+        let other = service(&fixture);
+        other.set(set_request(1, 11)).await.unwrap();
+        other.set(set_request(1, 13)).await.unwrap();
+
+        let stale = activity.set(set_request(1, 12)).await.unwrap_err();
+        assert_eq!(stale.status, FailStatus::Internal);
+        let reloaded = activity.get().await.unwrap();
+        assert_eq!(reloaded.revision, 3);
+        assert_eq!(reloaded.entries.len(), 3);
+    }
+}
