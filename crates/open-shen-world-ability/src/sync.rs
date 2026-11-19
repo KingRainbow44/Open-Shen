@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn sync_state_recovers_ability_mixins_before_modifier_mixins() {
+    fn sync_state_recovers_ability_then_server_buff_then_ability_modifier_mixins() {
         use open_shen_proto::game::ability_mixin_recover_info::Source;
         use open_shen_resources::MixinKind;
 
@@ -301,6 +301,17 @@ mod tests {
             MixinKind::GlobalSubShield,
             MixinState::Held,
         );
+        let buff = MixinSlot {
+            source: MixinSource::Modifier((ModifierScope::ServerBuff, InstancedModifierId(9))),
+            local_id: 1,
+        };
+        set_state(
+            world,
+            entity,
+            buff,
+            MixinKind::ElementShield,
+            MixinState::PlayerNum(1),
+        );
 
         let infos = ability_sync_state(world, entity).mixin_recover_infos;
 
@@ -312,6 +323,7 @@ mod tests {
             got,
             [
                 (Some(Source::InstancedAbilityId(2)), 3, vec![1]),
+                (Some(Source::InstancedModifierId(9)), 1, vec![1]),
                 (Some(Source::InstancedModifierId(4)), 7, vec![2]),
             ]
         );

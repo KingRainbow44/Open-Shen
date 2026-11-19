@@ -8,6 +8,7 @@ mod shield;
 mod stamina;
 mod steer;
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -56,10 +57,33 @@ const fn invoke_only(on_invoke: MixinFn) -> MixinHooks {
 }
 
 /// Whose mixin list holds the mixin: an ability instance or an applied modifier.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MixinSource {
     Ability(InstancedAbilityId),
     Modifier(ModifierKey),
+}
+
+impl MixinSource {
+    /// Official `foreachMixin`: abilities, then server buff modifiers, then ability modifiers.
+    fn rank(self) -> (u8, u32) {
+        match self {
+            Self::Ability(id) => (0, id.0),
+            Self::Modifier((ModifierScope::ServerBuff, id)) => (1, id.0),
+            Self::Modifier((ModifierScope::Ability, id)) => (2, id.0),
+        }
+    }
+}
+
+impl Ord for MixinSource {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.rank().cmp(&other.rank())
+    }
+}
+
+impl PartialOrd for MixinSource {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 /// One mixin of one ability or modifier on its actor, as official `BaseAbilityMixin`.
@@ -82,7 +106,7 @@ pub enum MixinState {
     Held,
 }
 
-/// Held stateful mixins in official `foreachMixin` order: abilities, then modifiers.
+/// Held stateful mixins in `MixinSource` order, as official `foreachMixin` walks them.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct MixinStates(BTreeMap<MixinSlot, (MixinKind, MixinState)>);
 
