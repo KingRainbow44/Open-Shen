@@ -131,7 +131,8 @@ monster weapons and the monster death pipeline.
     is still gone.
 - `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
-  group builder raising `ANY_MONSTER_LIVE`, the `SceneMonsterInfo` hook and `force_alert`
+  group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (`param2` 1 for script
+  and tide spawns), the `SceneMonsterInfo` hook and `force_alert`
   (`MonsterForceAlertNotify` to group viewers).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
