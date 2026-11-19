@@ -557,7 +557,7 @@ fn add_adventure_exp(
     }
 }
 
-/// Past `stackLimit` official `addCount` keeps a material but clips a held furniture stack.
+/// Official `addCount` clips held furniture at `stackLimit`, not a material; all is obtained.
 fn add_stack(
     world: &mut World,
     player: Entity,
@@ -584,18 +584,13 @@ fn add_stack(
         added
     };
     if kept < added {
-        let clipped = added - kept;
-        warn!("{clipped} of furniture {item} lost past its stack limit {limit}");
-        report.lost.push(ItemCount {
-            item,
-            count: clipped,
-        });
+        warn!(
+            "{} of furniture {item} lost past its stack limit {limit}",
+            added - kept
+        );
     }
-    if kept == 0 {
-        return;
-    }
-    if !add_to_stack(world, player, item, kept) {
-        report.lost.push(ItemCount { item, count: kept });
+    if kept > 0 && !add_to_stack(world, player, item, kept) {
+        report.lost.push(ItemCount { item, count: added });
         return;
     }
     if held.saturating_add(kept) > limit {
@@ -604,7 +599,7 @@ fn add_stack(
     queue_stack_change(world, player, item);
     report.obtained.push(ObtainedItem {
         item_id: item,
-        count: kept,
+        count: added,
         guid: None,
         new: false,
         by_overflow_transform: false,
@@ -1603,23 +1598,30 @@ mod tests {
     }
 
     #[test]
-    fn furniture_added_to_a_held_stack_is_clipped_at_its_stack_limit() {
+    fn furniture_added_to_a_held_stack_is_clipped_but_reported_whole() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         give(&mut harness, &[(CHAIR, 1)]);
         let report = give(&mut harness, &[(CHAIR, 3)]);
         assert_eq!(count(&harness.world, player, CHAIR), 2);
         assert_eq!(report.obtained.len(), 1);
-        assert_eq!(report.obtained[0].count, 1);
-        assert_eq!(report.lost, items(&[(CHAIR, 2)]));
+        assert_eq!(report.obtained[0].count, 3);
+        assert!(report.lost.is_empty());
         harness.settle();
         harness.sent();
 
         let report = give(&mut harness, &[(CHAIR, 1)]);
-        assert!(report.obtained.is_empty());
-        assert_eq!(report.lost, items(&[(CHAIR, 1)]));
+        assert_eq!(report.obtained.len(), 1);
+        assert_eq!(report.obtained[0].count, 1);
+        assert!(report.lost.is_empty());
         harness.settle();
-        assert!(store_changes(&mut harness).is_empty());
+        let changes = store_changes(&mut harness);
+        let detail = changes[0].item_list[0].detail.clone();
+        let expected = item::Detail::Furniture(Furniture {
+            count: 2,
+            ..Default::default()
+        });
+        assert_eq!(detail, Some(expected));
     }
 
     #[test]
