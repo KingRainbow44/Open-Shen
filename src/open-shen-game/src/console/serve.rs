@@ -192,12 +192,14 @@ pub(crate) fn announce_notify(announce: &ServerAnnounce, now: UnixMillis) -> Ser
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::Packet;
+    use open_shen_resources::Lang;
+    use open_shen_transport::Context;
     use open_shen_transport::admin::{AdminOp, CallerInfo, GrantItemsOp, admin_op};
 
-    use open_shen_resources::Lang;
-
     use super::*;
-    use crate::runtime::testing::{empty_registry, env};
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::testing::{Harness, Sent, empty_registry, env, login_registry, within};
 
     #[tokio::test]
     async fn a_command_for_a_uid_not_here_is_not_here() {
@@ -232,6 +234,41 @@ mod tests {
         assert_eq!(refused, Err(others));
         let unparsable = run(&console, &request("Command..Give")).await;
         assert!(matches!(unparsable, Err(AdminError::BadArgument(_))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_announcement_reaches_every_online_player_once() {
+        let mut harness = Harness::new(login_registry(), LoginSaveConfig::default()).await;
+        harness.log_in_new(1, 100_000_001).await;
+        harness.log_in_new(2, 100_000_002).await;
+        let env = harness.env.clone();
+        let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
+        let stop = CancellationToken::new();
+        let serving = start(console, stop.clone()).await.unwrap();
+        let announce = ServerAnnounce {
+            text: "Restart in five minutes".to_owned(),
+            seconds: 30,
+            ..ServerAnnounce::default()
+        };
+        let broker = &harness.env.broker;
+        let topic = broker.topic(&game::SERVER_ANNOUNCE);
+
+        broker
+            .publish(&topic, &announce, &Context::new_trace())
+            .await
+            .unwrap();
+
+        let mut reached = Vec::new();
+        let next = Duration::from_secs(1);
+        while let Ok(sent) = tokio::time::timeout(next, harness.gate.next_sent()).await {
+            if let Sent::Packet(session, Packet::ServerAnnounceNotify(_), _) = sent {
+                reached.push(session);
+            }
+        }
+        reached.sort_unstable();
+        assert_eq!(reached, [1, 2]);
+        stop.cancel();
+        within(serving).await.unwrap();
     }
 
     #[test]

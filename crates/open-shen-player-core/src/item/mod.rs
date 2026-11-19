@@ -21,13 +21,13 @@ pub(crate) use equipment::write_summaries;
 pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon};
 pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
-    grant_or_mail, room_for,
+    grant_or_mail, grant_with_stack_limit, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{flush_item_notifies, item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
-pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
+pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count, set_debt};
 
 /// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

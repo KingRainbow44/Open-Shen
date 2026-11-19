@@ -14,12 +14,14 @@ use super::notify::{
 };
 use super::stacks::{CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
+use crate::avatar;
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
+use crate::team::active_avatars;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct GrantReport {
@@ -87,6 +89,63 @@ pub fn grant(
         PlayerEventKind::ItemsObtained { items, reason },
     );
     report
+}
+
+/// Official `addItemBatchWithStackLimit`: each material or furniture line is cut to its stack room.
+pub fn grant_with_stack_limit(
+    world: &mut World,
+    player: Entity,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> GrantReport {
+    let data = world.resource::<GameData>().0.clone();
+    let mut kept = Vec::with_capacity(items.len());
+    let mut dropped = Vec::new();
+    for &line in items {
+        let Some(limit) = clipped_stack_limit(&data, line.item) else {
+            kept.push(line);
+            continue;
+        };
+        let held = count(world, player, line.item);
+        if held.saturating_add(line.count) <= limit {
+            kept.push(line);
+            continue;
+        }
+
+        let room = limit.saturating_sub(held);
+        debug!(
+            "item {} clipped from {} to {room} at its stack limit",
+            line.item, line.count
+        );
+        dropped.push(ItemCount {
+            item: line.item,
+            count: line.count - room,
+        });
+        if room > 0 {
+            kept.push(ItemCount {
+                item: line.item,
+                count: room,
+            });
+        }
+    }
+
+    let mut report = if kept.is_empty() {
+        GrantReport::default()
+    } else {
+        grant(world, player, &kept, reason)
+    };
+    report.lost.extend(dropped);
+    report
+}
+
+/// Official clips a furniture row at any limit, 0 included, and a material only at a nonzero one.
+fn clipped_stack_limit(data: &ResourcePack, item: ItemId) -> Option<u32> {
+    let tables = data.item();
+    if let Some(material) = tables.materials.get(item) {
+        let clips = material.item_type == ItemType::Material && material.stack_limit > 0;
+        return clips.then_some(material.stack_limit);
+    }
+    tables.furniture.get(item).map(|row| row.stack_limit)
 }
 
 /// Past every bag limit, as official `forceAddEquipByAddAvatar`: store change at once, no hint.
@@ -530,8 +589,20 @@ fn apply(
             warn!("{count} home exp lost: official `addVirtualItem` never adds it");
             report.lost.push(ItemCount { item, count });
         }
-        AppliedVirtual::AvatarExp | AppliedVirtual::FetterExp => {
-            warn!("{count} of exp item {item} lost: nothing applies it yet");
+        AppliedVirtual::AvatarExp => {
+            for avatar in active_avatars(world, player) {
+                avatar::add_exp(world, avatar, count);
+            }
+            report.obtained.push(ObtainedItem {
+                item_id: item,
+                count,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            });
+        }
+        AppliedVirtual::FetterExp => {
+            warn!("{count} fetter exp lost: nothing applies it yet");
             report.lost.push(ItemCount { item, count });
         }
     }
@@ -681,12 +752,13 @@ mod tests {
     use open_shen_resources::AvatarTables;
 
     use super::*;
+    use crate::avatar::{AddNotify, AvatarCore, by_id, obtain};
     use crate::basic::guid::GuidSeq;
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ON_GAIN, ORE, RELIC, SINGLE, UID,
-        UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, LUMINE, ON_GAIN, ORE, OTHER_AVATAR,
+        RELIC, SINGLE, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -697,6 +769,7 @@ mod tests {
     const RESIN: ItemId = ItemId(106);
     const INVOKATION_EXP: ItemId = ItemId(146);
     const ADVENTURE_EXP: ItemId = ItemId(102);
+    const AVATAR_EXP: ItemId = ItemId(101);
     const HOME_EXP: ItemId = ItemId(121);
     const LEGENDARY_KEY: ItemId = ItemId(107);
     /// In no table of the test pack.
@@ -1070,12 +1143,101 @@ mod tests {
     }
 
     #[test]
-    fn exp_with_no_executor_yet_is_lost_not_stored() {
+    fn fetter_exp_with_no_executor_yet_is_lost_not_stored() {
         let mut harness = Harness::spawned();
-        let list = [(ItemId(101), 10), (ItemId(105), 30)];
+        let list = [(ItemId(105), 30)];
         let report = give(&mut harness, &list);
         assert!(report.obtained.is_empty());
         assert_eq!(report.lost, items(&list));
+    }
+
+    #[test]
+    fn avatar_exp_goes_to_every_active_team_avatar() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let mut avatars = Vec::new();
+        for avatar_id in [OTHER_AVATAR, AETHER, LUMINE] {
+            let reason = ActionReasonType::ADD_AVATAR;
+            obtain(
+                &mut harness.world,
+                player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+            avatars.push(by_id(&harness.world, player, avatar_id).unwrap());
+        }
+        let [first, second, benched] = avatars[..] else {
+            unreachable!()
+        };
+        let team = ActiveTeam {
+            avatars: vec![first, second],
+            current: first,
+        };
+        harness.world.entity_mut(player).insert(team);
+
+        let report = give(&mut harness, &[(AVATAR_EXP, 1_000 + 5)]);
+
+        let obtained = ObtainedItem {
+            item_id: AVATAR_EXP,
+            count: 1_005,
+            guid: None,
+            new: true,
+            by_overflow_transform: false,
+        };
+        assert_eq!(report.obtained, [obtained]);
+        assert!(report.lost.is_empty());
+        let core = |avatar| *harness.world.get::<AvatarCore>(avatar).unwrap();
+        assert_eq!((core(first).level, core(first).exp), (2, 5));
+        assert_eq!((core(second).level, core(second).exp), (2, 5));
+        assert_eq!((core(benched).level, core(benched).exp), (1, 0));
+    }
+
+    #[test]
+    fn grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(ORE, 99_990), (SINGLE, 1)]);
+        let player = harness.player;
+        let list = [
+            (ORE, 20),
+            (SINGLE, 2),
+            (CHAIR, 5),
+            (VIRTUAL_CHAIR, 1),
+            (MORA, 10),
+        ];
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+
+        let report = grant_with_stack_limit(&mut harness.world, player, &items(&list), reason);
+
+        let granted: Vec<(ItemId, u32)> = report
+            .obtained
+            .iter()
+            .map(|item| (item.item_id, item.count))
+            .collect();
+        assert_eq!(granted, [(ORE, 9), (MORA, 10), (CHAIR, 2)]);
+        let lost = [(ORE, 11), (SINGLE, 2), (CHAIR, 3), (VIRTUAL_CHAIR, 1)];
+        assert_eq!(report.lost, items(&lost));
+        assert_eq!(count(&harness.world, player, ORE), 99_999);
+        assert_eq!(count(&harness.world, player, SINGLE), 1);
+        assert_eq!(count(&harness.world, player, CHAIR), 2);
+    }
+
+    #[test]
+    fn grant_with_stack_limit_grants_nothing_when_every_line_is_full() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(SINGLE, 1)]);
+        harness.settle();
+        harness.sent();
+        let player = harness.player;
+        let reason = ActionReasonType::GADGET_INTERACT.into();
+
+        let batch = items(&[(SINGLE, 1)]);
+        let report = grant_with_stack_limit(&mut harness.world, player, &batch, reason);
+
+        assert!(report.obtained.is_empty());
+        assert_eq!(report.lost, batch);
+        harness.settle();
+        assert!(store_changes(&mut harness).is_empty());
     }
 
     #[test]

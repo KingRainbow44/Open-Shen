@@ -465,11 +465,11 @@ pub trait Ret { fn failure() -> Self; }   // i64 -> -1, bool -> false, Vec<_> ->
 implementations (agent). The generated Lua function:
 
 1. Receives `(context, args...)` untyped and converts `args` to `A` itself; a context that is not
-   a table, or a wrong or missing argument, returns the name's catalogue `Fallback` and logs
-   through the throttle below, never a Lua error (human, 2026-11-19), so the rest of the action
-   runs.
+   a table, or a wrong or missing argument, returns the binding's `R::failure()` (-1 for a status
+   function) and logs through the throttle below, never a Lua error (human, 2026-11-19,
+   re-confirmed), so the rest of the action runs.
 2. Calls `host::<World, _>(&context, |world| ...)`; a context kept past its call fails here, with
-   the catalogue `Fallback` too.
+   `R::failure()` too.
 3. Takes `current_frame`; no frame is an internal error, logged at `error!`, returning failure.
 4. Opens a `trace_span!("scriptlib", name, group = frame.group_id)` and calls `f`.
 5. `Ok(r)` returns `r`. `Err(e)` logs through the throttle below and returns `R::failure()`.
@@ -514,11 +514,11 @@ Conventions, matching the official functions' observed returns (agent where unob
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
 - Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
   `RecoverDeadGroup`, which official passes on unchanged, so `RecoverDeadGroup(context, 0)` is -1.
-- A Lua argument of the wrong type, or a missing one, returns the catalogue's `Fallback` for the
-  name, the value an unbound name returns, and the action goes on (human, 2026-11-19: "the
-  catalogue's fallback: -1, false, 0, nil per function"). A status function's fallback is 0, so
-  `InitTimeAxis(context, 'a', { 'x' }, false)` is 0, where an error inside a binding is still its
-  `Ret::failure` (-1). `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
+- A Lua argument of the wrong type, or a missing one, returns the binding's `Ret::failure`, the
+  same value as an error inside the binding, and the action goes on (human, 2026-11-19,
+  re-confirmed: the binding's failure value, -1 for status functions, not the catalogue fallback
+  0). So `InitTimeAxis(context, 'a', { 'x' }, false)` is -1. Only an unbound name returns the
+  catalogue `Fallback`. `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
   `bind.rs`'s helpers. `PrintLog` takes any arguments.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
@@ -958,6 +958,84 @@ Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `a_point_array_route_defaults_to_one_way_without_turn_mode`,
 `get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
 
+### Client notifies and scene getters (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`)
+
+The M2 re-sweep names, as official `script_lib.cpp` writes each. "Owner" is the world owner
+(`CallFrame::owner_uid`, official `Scene::getOwnPlayer`); "the notify player" is official's
+`findScriptNotifyPlayer` shape: the frame's `uid` when that player is in the scene, else the
+owner when in the scene (official `getHostPlayer`), else nobody (0 all the same).
+
+| Name | Lua arguments | Sends or reads | Returns |
+|---|---|---|---|
+| `sendShowCommonTipsToClient` | `(title, content, close_time)` | `ShowCommonTipsNotify` to the owner | 0 |
+| `sendCloseCommonTipsToClient` | `()` | `CloseCommonTipsNotify` to the owner | 0 |
+| `ShowClientGuide` | `(guide_name)` | `ShowClientGuideNotify` to the scene | 0 |
+| `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
+| `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
+| `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
+| `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
+| `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
+| `GetSceneOwnerUid` | `()` | the owner's uid | uid |
+| `GetGameHour` | `()` | world-scene `game_minutes` % 1440 / 60 | hour |
+| `GetGameTimePassed` | `()` | `{hour, minute_in_day}` | table |
+| `GetServerTimeByDate` | `(year, month, day)` | Unix seconds of local midnight, as `u32` | seconds, 0 for a date that does not exist |
+| `GetServerTimeByWeek` | `()` | local weekday, Monday 1 to Sunday 7 | 1 to 7 |
+| `GetGmtOffset` | `()` | the region offset in seconds, as `u32` | seconds |
+| `GetPlayerItemNum` | `(uid, item_id)` | player-core `item::count` | count, -1 for a player not in this world or an id in no item table |
+| `ShowCommonPlayerTips` | `(notify_type, {text_map_id, ...})` | `CommonPlayerTipsNotify` to the owner | 0, -1 with no owner |
+| `NotifyAllPlayerPerformOperation` | `(entity_id, operate_type, index, pos, rot)` | `PerformOperationNotify` to the scene | 0, -1 |
+| `SetPlayerInteractOption` | `(option)` | `LuaSetOptionNotify { option_type: PLAYER_INPUT, lua_set_param }` to the scene | 0 |
+| `SetEnvironmentEffectState` | `(type, effect_alias, {float, ...}, {int, ...})` | `LuaEnvironmentEffectNotify` to the scene | 0 |
+| `IsPlayerTransmittable` | `(uid)` | the player is in the frame's scene and world-scene `is_entering` is false | true, false |
+| `GetSceneTimeSeconds` | `()` | the scene's `PausableClock` / 1000, as `u32` (0 without one) | seconds |
+| `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
+
+- Camera looks read the table as official: `look_configid` first, then `look_pos`; both
+  failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
+  entity id goes in `entity_id` and `look_pos` is zeroed, not found it is logged and the look
+  still goes out. `BeginCameraSceneLook` needs `duration`, `is_force` and `is_broadcast` (-1
+  otherwise); the template variant needs `is_broadcast`. Every other key is optional with
+  official's defaults (`is_recover_keep_current` true, the rest zero), each read on its own
+  (agent: official reads them in one call whose failure it ignores). A `keep_rot_type` or
+  `follow_type` outside its enum is -1. The `KeepRotType` Lua global holds official's
+  `KEEP_ROT_X` (0) and `KEEP_ROT_XY` (1), which 42 pack calls pass.
+- The 7.2 `BeginCameraSceneLookNotify` maps only `other_params`, `keep_rot_type`, `entity_id` and
+  `duration`; `look_pos`, `is_force`, `follow_pos` and the flags are dropped on the 7.2 wire
+  until 009 recovers them, so only a look by `look_configid` reaches the 7.2 client with a
+  target. The template notify likewise lacks `look_pos` and `follow_pos`.
+- Recipients: `is_broadcast` sends to the scene, else the notify player, resolved when the
+  notify goes out.
+- `delay` (whole seconds) above 0 schedules the send on the scene's game clock instead (official
+  `SceneTimer::startS`). A scene holds one pending look (official `camera_look_timer_ptr_`,
+  a `PendingCameraLook` component here); a second delayed look while one waits is -1. The
+  timer clears it when it fires.
+- The region offset is player-core's `DailyRules::utc_offset_minutes` (official
+  `TimeUtils::gmtoff`); a world without the resource reads 0.
+- `GetPlayerItemNum` is official's: -1 when `findOnlinePlayer` fails (`NoPlayer`), -1 when
+  `ItemExcelConfigMgr::findItemConfig` has no row (`NoItem`: the material, weapon, reliquary
+  and furniture tables), else what `item::count` holds, currencies included.
+- `NotifyAllPlayerPerformOperation` refuses an `operate_type` other than `OPERATE_TYPE_EFFECT`
+  and a `pos` or `rot` without all three axes, as official.
+- Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
+  waits on 057's force record), `AssignPlayerShowTemplateReminder` and
+  `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
+  `ShowTemplateReminderNotify` has no `is_revoke`), and the other catalogue-M2 names listed
+  under Unbuilt names.
+- Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
+  tutorial with no uids goes to the owner and with uids to each one in the scene; a template
+  reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
+  it reaches the scene; a camera look by `look_configid` carries the gadget's entity id; a
+  delayed look goes out only after its delay and a second one while it waits is -1;
+  `GetSceneOwnerUid`, `GetGameHour` and `GetGameTimePassed` read the owner and the clock;
+  `GetServerTimeByDate` of a real and an impossible date; `GetServerTimeByWeek` on a known
+  Monday and Sunday; `GetPlayerItemNum` of an unheld item, an absent player and an id in no
+  table; `KeepRotType` members reach the notify; the player tips go to the owner; a perform
+  operation of a bad type or a short vector is -1; the option and effect notifies reach the
+  scene; a player is transmittable in the scene until a transfer starts; `GetSceneTimeSeconds`
+  and `GetTimeOffsetSec` read the scene clock and the reset hour.
+  In-game: camera looks, the common tips, a sound, the rain effect and the interact option
+  (`crates/open-shen-script/INDEX.md`).
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -1013,6 +1091,15 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
+| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes | M2 |
+| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`), which resources does not load | M2 |
+| `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
+| `IsPlayerAllAvatarDie` | 042 life state across the player's team (official `PlayerAvatarComp::isAllAvatarDead`) | M2 |
+| `UpdatePlayerValidPos` | a 039 write of the player's last valid location and the current avatar's (official `Scene::isPosValid`, `setPlayerLastValidLocation`, `Avatar::setLastValidPos`) | M2 |
+| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType`) | M2 |
+| `GetPlayerVehicleType` | player vehicles (official `PlayerVehicleComp::getCurVehicleType`), which nothing builds before `CreateVehicle` | M2 |
+| `SwitchSceneEnvAnimal` | 049's env animal refresh switch (official `SceneEnvAnimalComp::setIsEnableRefreshEnvAnimal`, `clearEnvAnimals`) | M2 |
+| `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
@@ -1047,9 +1134,10 @@ None. Group variables and timers belong to 046; nothing in a call frame outlives
 
 ## Packets
 
-Sent here (`fns/client.rs`, stateless): `DungeonShowReminderNotify`, `BeginCameraSceneLookNotify`,
-`CutSceneBeginNotify`, `ShowClientTutorialNotify`, `ShowClientGuideNotify`, `ShowCommonTipsNotify`,
-`CloseCommonTipsNotify`. Other bindings call functions that send their owners' packets. Packet
+Sent here (`fns/client.rs`, stateless but for a delayed camera look): `DungeonShowReminderNotify`,
+`BeginCameraSceneLookNotify`, `BeginCameraSceneLookWithTemplateNotify`, `CutSceneBeginNotify`,
+`ShowClientTutorialNotify`, `ShowClientGuideNotify`, `ShowCommonTipsNotify`,
+`CloseCommonTipsNotify`, `ShowTemplateReminderNotify`, `ScenePlayerSoundNotify`. Other bindings call functions that send their owners' packets. Packet
 order follows Lua call order within a trigger, since every send is an outbox push in call order.
 
 ## Data
@@ -1065,13 +1153,13 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `bind.rs`: `a_binding_reads_the_frame_not_the_context_table`,
   `a_failing_status_binding_returns_minus_one`, `a_failing_getter_returns_minus_one`,
   `a_failing_list_getter_returns_an_empty_table`,
-  `a_wrong_argument_type_returns_the_fallback_and_the_action_continues`,
-  `a_missing_argument_returns_the_fallback_and_the_action_continues`,
-  `a_context_that_is_not_a_table_returns_the_fallback`,
-  `a_context_kept_past_its_call_returns_the_fallback_and_the_action_continues`,
+  `a_wrong_argument_type_returns_the_failure_and_the_action_continues`,
+  `a_missing_argument_returns_the_failure_and_the_action_continues`,
+  `a_context_that_is_not_a_table_returns_the_failure`,
+  `a_context_kept_past_its_call_returns_the_failure_and_the_action_continues`,
   `binding_errors_are_logged_on_powers_of_two`.
 - `open-shen-script-world-gadget` `platform.rs`:
-  `a_wrong_argument_type_returns_the_fallback_and_the_action_continues`.
+  `a_wrong_argument_type_returns_the_failure_triple_and_the_action_continues`.
 - `unimplemented.rs`: `an_unbound_catalogue_function_returns_its_fallback`,
   `an_unknown_scriptlib_name_returns_zero`, `a_stub_logs_once_per_name`.
 - `lib.rs`: `binding_a_name_twice_fails_the_install_naming_it`,
@@ -1169,10 +1257,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   context-gadget functions for the `GadgetLuaCall` executor, `monster.rs` for 049.
 - [x] Stage 1 `monster.rs`, the rest of the gadget class whose provider is on main and the core
   entity getters, as the monster and entity section above lists them.
-- [ ] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`): needs a
-  public reader of 046's `RegionMembers`.
-- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
-  a 046 call ending every axis of a group.
+- [x] `EndAllTimeAxis` with a 046 call ending every axis of a group (slice B below).
 - [x] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`) in
   `fns/region.rs`.
 - [x] Stage 1 group class slice B: `EndAllTimeAxis`, millisecond `InitTimeAxis`, `SetGroupDead`,
@@ -1185,7 +1270,22 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `load_group_in_scene`); 1 test, seen failing first.
 - [x] Persistent `CreateMonster` through 046's `persistent_extra`; 1 test, seen failing first.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
+- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
+  `suite_disk`), `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
+- [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
+- [x] The other buildable catalogue-M2 names: `ShowClientGuide`, `ShowClientTutorial`,
+  `ShowTemplateReminder`, `ScenePlaySound`, `GetSceneOwnerUid`, `GetGameHour`,
+  `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset`,
+  `GetPlayerItemNum`, `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
+  `GetSceneTimeSeconds`, `GetTimeOffsetSec`, and the `KeepRotType` global.
+- [ ] Once 009 maps the 7.2 `BeginCameraSceneLookNotify` `look_pos`, `is_force`, `follow_pos`
+  and flag fields (and the template notify's `look_pos` and `follow_pos`), run the look by
+  position check in `crates/open-shen-script/INDEX.md`.
+- [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
+  1110204 for group 201032001, run the scene 1032 `unlock_input` check in
+  `crates/open-shen-script/INDEX.md`.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
   `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
   list stays `Kill`, which leaves an HP-less gadget with no death.
@@ -1198,10 +1298,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
   `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
   stay stubs.
-- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable`, `GetTeamUidByEntityId`) with
-  `Origin::Recovered`; `GetConfigIdByEntityId` is bound with the stage 1 entity getters.
-- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable` done, `GetConfigIdByEntityId`,
-  `GetTeamUidByEntityId`) with `Origin::Recovered`.
+- [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
+  `Origin::Recovered`.
+- [ ] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
 - [ ] Copy 040's eye-prop guard with the eye point bindings.
 - [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
@@ -1347,3 +1446,50 @@ unless a binding crate is named; they exercise 046 and 048 too):
   fields on 048's `Gear` maxima and last times. Not bound: the gear getters and setters,
   `GetGadgetStateBeginTime`, `GetGatherConfigIdList` and `GetGadgetArguments` (all on the context
   gadget, which waits for `GadgetLuaCall`), and `CreateMonsterFaceAvatar` (049's question).
+- [11-19-2026] (02:43:20) Human answer re-confirmed: a wrong-type or missing argument, a context
+  that is not a table and a context kept past its call return the binding's `Ret::failure` (-1
+  for status functions), not the catalogue fallback; the 01:36:40 change is reverted and the
+  `bind.rs` and `platform.rs` tests pin -1, false and the failure triple again.
+- [11-19-2026] (04:40:00) M2 re-sweep names built (design under "Client notifies and scene
+  getters"): the two camera looks with `look_configid` and the delayed send on the scene clock,
+  the common tips, guide, tutorial, template reminder and sound in `fns/client.rs`; the owner,
+  game time and server time getters in `fns/scene.rs` (adding the `open-shen-player-core`
+  dependency for `DailyRules`); `GetPlayerItemNum` in `fns/player.rs`. New `ScriptError::NoPlayer`,
+  and `Harness::advance` in the test harness. Tests: `the_common_tips_go_to_the_owner_only`,
+  `a_tutorial_without_uids_goes_to_the_owner_and_with_uids_to_each_in_the_scene`,
+  `the_guide_and_a_template_reminder_go_to_the_whole_scene`,
+  `a_sound_needs_is_broadcast_and_without_a_player_reaches_the_host`,
+  `a_camera_look_by_config_id_carries_the_gadgets_entity_id_and_no_position`,
+  `a_delayed_camera_look_waits_its_delay_and_a_second_one_is_refused`,
+  `the_owner_uid_and_the_game_hour_come_from_the_world`,
+  `server_time_by_date_is_local_midnight_and_zero_for_a_date_that_does_not_exist`,
+  `server_time_by_week_counts_local_monday_as_one`,
+  `the_gmt_offset_is_in_seconds_and_wraps_below_zero_as_a_u32`,
+  `get_player_item_num_is_minus_one_for_a_player_not_in_this_world`, each seen failing on a
+  `todo!()` stub. The 7.2 `BeginCameraSceneLookNotify` maps only `other_params`,
+  `keep_rot_type`, `entity_id` and `duration`, so a look by position reaches the 7.2 client
+  without its `look_pos` until the protocol maps the rest. `LockForce`, `UnlockForce` and the
+  per-player template reminders stay unbuilt (Unbuilt names). Tasks housekeeping: the duplicate
+  region line dropped, `EndAllTimeAxis` split off and ticked, the recovered-name lines merged.
+- [11-19-2026] (04:05:00) Review fixes on the M2 re-sweep names. `GetPlayerItemNum` follows
+  official's decompiled body (`script_lib.cpp`): -1 also for an id in no item table (new
+  `ScriptError::NoItem`). New `KeepRotType` Lua global (`KEEP_ROT_X` 0, `KEEP_ROT_XY` 1, as
+  official `script_lib_base`), without which 42 pack calls failed in Lua before the binding.
+  Bound from official `script_lib.cpp`: `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
+  `GetSceneTimeSeconds`, `GetTimeOffsetSec`; the other catalogue-M2 names the sweep missed went
+  into Unbuilt names, and the `LockForce` row now names official's body and the 057 force record
+  it waits on. The look by position in-game check waits on 009 mapping the 7.2 camera look
+  fields; a `look_configid` check is added. Tests:
+  `get_player_item_num_is_minus_one_for_an_absent_player_or_an_item_in_no_table`,
+  `keep_rot_type_is_a_global_with_officials_two_members`,
+  `common_player_tips_go_to_the_owner_with_their_text_map_ids`,
+  `a_perform_operation_needs_the_effect_type_and_full_vectors`,
+  `an_interact_option_and_an_environment_effect_go_to_the_whole_scene`,
+  `a_player_in_the_scene_is_transmittable_until_a_transfer_starts`,
+  `scene_time_is_the_scene_clock_in_seconds_and_the_offset_is_the_reset_hour`, each seen failing
+  first (a wrong value, a Lua error or a `todo!()` stub).
+- [11-19-2026] (04:13:00) Second review fixes, docs only. The group 133212022 rain check now
+  follows its group load and leave region triggers (nothing writes `RainState`, and no monster
+  HP change is raised yet); the scene 1032 `unlock_input` check and a new task name the 050 or
+  058 event it waits on. The `KeepRotType` pack count is 42, not 84.

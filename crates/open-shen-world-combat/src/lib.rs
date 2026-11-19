@@ -57,7 +57,9 @@ pub use props::init::{
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
-pub use stamina::{StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit};
+pub use stamina::{
+    StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit, set_temporary_stamina,
+};
 
 /// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(550);

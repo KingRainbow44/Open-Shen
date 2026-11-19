@@ -56,7 +56,8 @@ and the save parts.
     unverified.
   - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
-- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
+- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
+  per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
   dropped until monsters follow routes).
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows

@@ -1,4 +1,8 @@
+use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
+use open_shen_player_core::item;
+use open_shen_types::{ItemId, Uid};
+use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use tracing::trace;
 
 use crate::bind::bind;
@@ -7,11 +11,110 @@ use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "MarkPlayerAction", mark_action)?;
-    bind(lua, lib, "MarkGroupLuaAction", mark_action)
+    bind(lua, lib, "MarkGroupLuaAction", mark_action)?;
+    bind(lua, lib, "GetPlayerItemNum", get_player_item_num)?;
+    bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)
+}
+
+/// Official: the player is in the frame's scene and has no transfer under way.
+fn is_player_transmittable(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptError> {
+    let Some(player) = cx.world.resource::<PlayerIndex>().get(Uid(uid)) else {
+        return Ok(false);
+    };
+    let in_scene = cx
+        .world
+        .get::<ScenePresence>(player)
+        .is_some_and(|presence| presence.scene == cx.frame.scene);
+
+    Ok(in_scene && !is_entering(cx.world, player))
+}
+
+/// Official -1s: a player who is not online here, or an id in no item table.
+fn get_player_item_num(cx: &mut ScriptCx, (uid, item_id): (u32, u32)) -> Result<i64, ScriptError> {
+    let uid = Uid(uid);
+    let item_id = ItemId(item_id);
+    let player = cx
+        .world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(ScriptError::NoPlayer(uid))?;
+    if !is_item(cx.world, item_id) {
+        return Err(ScriptError::NoItem(item_id));
+    }
+
+    Ok(item::count(cx.world, player, item_id).into())
+}
+
+/// Official `ItemExcelConfigMgr::findItemConfig`: materials, weapons, reliquaries and furniture.
+fn is_item(world: &World, id: ItemId) -> bool {
+    let pack = &world.resource::<GameData>().0;
+    let item = pack.item();
+    item.materials.contains(id)
+        || pack.weapon().weapons.contains(id)
+        || item.reliquaries.contains(id)
+        || item.furniture.contains(id)
 }
 
 /// Official telemetry only.
 fn mark_action(cx: &mut ScriptCx, args: MultiValue) -> Result<i64, ScriptError> {
     trace!("group {} marked an action: {args:?}", cx.frame.group_id);
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::*;
+    use open_shen_world_scene::enter::LeavingWorld;
+
+    use crate::testing::{Harness, OWNER, group_script};
+
+    #[test]
+    fn a_player_in_the_scene_is_transmittable_until_a_transfer_starts() {
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!(
+                "function action_call(context, evt)\n\
+                 Record(context, ScriptLib.IsPlayerTransmittable(context, {owner}))\n\
+                 Record(context, ScriptLib.IsPlayerTransmittable(context, 99))\n\
+                 end",
+                owner = OWNER.0
+            ),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.notify(group);
+        harness.enter_owner();
+        harness.notify(group);
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        harness.world.entity_mut(owner).insert(LeavingWorld);
+        harness.notify(group);
+
+        assert_eq!(
+            harness.log(),
+            [
+                "7 false", "7 false", "7 true", "7 false", "7 false", "7 false"
+            ]
+        );
+    }
+
+    #[test]
+    fn get_player_item_num_is_minus_one_for_an_absent_player_or_an_item_in_no_table() {
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!(
+                "function action_call(context, evt)\n\
+                 Record(context, ScriptLib.GetPlayerItemNum(context, {owner}, 202))\n\
+                 Record(context, ScriptLib.GetPlayerItemNum(context, 99, 202))\n\
+                 Record(context, ScriptLib.GetPlayerItemNum(context, {owner}, 999999))\n\
+                 end",
+                owner = OWNER.0
+            ),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.notify(group);
+        assert_eq!(harness.log(), ["7 0", "7 -1", "7 -1"]);
+    }
 }

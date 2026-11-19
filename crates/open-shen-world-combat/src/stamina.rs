@@ -134,6 +134,7 @@ pub enum StaminaReason {
     Recover,
     Ability,
     ItemUse,
+    Gm,
 }
 
 /// Official `changeCurStamina`: a cost drains persist before temporary and restarts the wait.
@@ -172,6 +173,18 @@ pub fn change_stamina(
 
     write(world, player, old, new);
     new.cur_persist
+}
+
+/// A GM write; no cost or recovery sets the temporary stamina, so nothing clamps it.
+pub fn set_temporary_stamina(world: &mut World, player: Entity, value: StaminaValue) {
+    let Some(old) = world.get::<Stamina>(player).copied() else {
+        return;
+    };
+    let new = Stamina {
+        cur_temporary: value,
+        ..old
+    };
+    write(world, player, old, new);
 }
 
 /// `StaminaLimitChanged`: keeps the limit, clamps `cur_persist`; skips a player already gone.

@@ -8,12 +8,12 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    DungeonChallengeRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -236,7 +236,16 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
-    pack.set_item(ItemTables::default());
+    let mora = MaterialRow {
+        id: ItemId(202),
+        item_type: ItemType::Virtual,
+        ..MaterialRow::default()
+    };
+    pack.set_item(ItemTables {
+        materials: ResourceTable::from_rows("MaterialExcelConfigData.json", vec![mora]).unwrap(),
+        ..ItemTables::default()
+    });
+    pack.set_weapon(WeaponTables::default());
     let challenge = |id, kind: &str| DungeonChallengeRow {
         id,
         challenge_type: kind.to_owned(),
@@ -425,6 +434,28 @@ impl Harness {
     pub fn tick(&mut self) {
         self.tick.run(&mut self.world);
         self.settle();
+    }
+
+    /// Moves the wall clock a second at a time, firing every due timer and settling after each.
+    pub fn advance(&mut self, by: std::time::Duration) {
+        let step = std::time::Duration::from_secs(1);
+        let mut left = by;
+        while !left.is_zero() {
+            let now = self
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(left.min(step));
+            left = left.saturating_sub(step);
+            self.world.resource_mut::<WallClock>().set(now);
+            advance_clocks(&mut self.world);
+
+            let registry = self.registry.clone();
+            let react = &mut self.react;
+            fire_due(&mut self.world, &mut |world| {
+                settle(world, registry.routes(), react, SettleLimits::default());
+            });
+        }
     }
 
     pub fn log(&mut self) -> Vec<String> {

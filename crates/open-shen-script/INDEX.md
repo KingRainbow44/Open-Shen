@@ -11,8 +11,8 @@ unbound name.
 ---
 
 - `src/bind.rs`: `bind`, `Ret`, `OrZero`, `bind_function` (catalogue and double-binding checks),
-  the call path through `host` and `current_frame`, the catalogue fallback for a bad context or
-  argument, and the process-wide per-name failure throttle.
+  the call path through `host` and `current_frame`, the binding's failure value for a bad context
+  or argument, and the process-wide per-name failure throttle.
 - `src/catalogue.rs`: `CATALOGUE`, all 465 names with `FnClass`, provider crate, `Origin`,
   `Milestone` and `Fallback`; `entry`.
 - `src/cx.rs`: `ScriptCx`, the lent world and frame, with the group lookups bindings share
@@ -26,7 +26,29 @@ unbound name.
   - [ ] **In-game:** start a timed open-world challenge (kill the enemies within the time); the
     challenge UI counts kills and time, success spawns the reward chest.
 - `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
-  `ShowReminderRadius` (to players whose current avatar is inside the radius).
+  `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
+  and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
+  `ShowTemplateReminder`, `ScenePlaySound`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
+  look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
+  - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
+    axis pass; the camera turns to x 1746, y 200, z -1526 for 3 s and gives control back. Waits
+    on the 7.2 `BeginCameraSceneLookNotify` `look_pos` and `is_force` fields, which the protocol
+    does not map yet (009).
+  - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
+    `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
+  - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster
+    has died; when the group loads, the heavy rain effect shows around x -3698, z -1756.
+  - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759
+    (its region 22012); the heavy rain effect changes as its leave region trigger resets it.
+  - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the
+    player input its script disabled comes back. Waits on 050 raising `EVENT_DUNGEON_REVIVE` in
+    scene 1032, or 058 raising `EVENT_QUEST_FINISH` 1110204 for group 201032001's `tutorial`
+    timer; nothing else disables the input or starts that timer.
+  - [ ] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548);
+    the horn sound `LevelHornSound001` plays at x 1868, z -1548.
+  - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
+    common tip shows, and closes when the script closes it.
   - [ ] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297,
     z -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder
     text shows on screen.
@@ -62,14 +84,18 @@ unbound name.
     the four suite 2 hilichurls appear.
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
-- `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`).
-- `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`.
+- `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
+  `GetPlayerItemNum` (player-core's `item::count`, -1 for an id in no item table),
+  `IsPlayerTransmittable` (in the scene and not entering).
+- `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
+  `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
+  offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource`, `CallStack`,
   `current_frame` over 046's `CurrentCall`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
-  owner's avatar and ticks, the `Record` probe, `group_script`.
+  owner's avatar, ticks and timers, the `Record` probe, `group_script`.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
   - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
     unimplemented `ScriptLib` function appears at most once in the log.
