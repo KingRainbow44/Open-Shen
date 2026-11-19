@@ -1736,3 +1736,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   (scene 1) have no weather area and now load; 133217118 sits in open area 3118 (sunny above
   205 m) and stays out; 133212197 is `dynamic_load`, which skips the rule. Official reloads
   nothing on a weather change, so the gate is re-checked at each reload only.
+- [11-19-2026] (03:19:52) `weathers` review fixes: 039's `climate_at` closes an area with any
+  row not `isDefaultValid`, as official `initWeatherArea` does (no 7.2 area mixes the two, so the
+  five groups land as before). The in-game check for 111101113 now expects an empty suite 1, and
+  a scene 3 check for 133217118 staying out is added.
