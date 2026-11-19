@@ -50,6 +50,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `LUA_NOTIFY` (its `param_str` key).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
   - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
+  - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the
+    scripted action; the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`.

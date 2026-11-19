@@ -302,7 +302,6 @@ pub enum QuestTrigger {
     WorktopSelect { group_id: GroupId, config_id: ConfigId, option: u32 },
     GroupTrigger { group_id: GroupId, config_id: ConfigId },
     GroupCleared { group_id: GroupId },
-    LuaNotify { key: Arc<str> },
     GameHour { day: u32, hour: u32 },
     TeamDead,
     SkillCast { skill_id: u32 },
@@ -892,6 +891,9 @@ Unit tests, each in the file of the handler group:
   `a_finished_quest_ignores_later_triggers`.
 - As built, the event and state tests sit in `content/group.rs`, `content/items.rs` and
   `content/scene.rs`; `kill_monster_counts_one_per_kill` is in `content/group.rs`.
+- As built, the Lua notify key travels as `ContentEvent::LuaNotify { key }`, not a `QuestTrigger`
+  variant (`QuestTrigger` stays `Copy`), and its test is `content/group.rs`:
+  `lua_notify_matches_its_param_str_key`.
 - `content/event.rs`: `lua_notify_matches_on_param_str_only`,
   `complete_any_talk_matches_any_listed_talk`,
   `worktop_select_needs_both_config_and_option`,

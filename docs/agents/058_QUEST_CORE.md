@@ -574,7 +574,7 @@ pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(
 pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode>;
 pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger);       // 059
 pub fn state(world: &World, player: Entity, quest: QuestId) -> QuestState;   // 053 binding
-/// `trigger(.., QuestTrigger::LuaNotify { key })`; 053 calls it for the scene owner only.
+/// Queues `ContentEvent::LuaNotify { key }`; 053 calls it for the scene owner only.
 pub fn lua_notify(world: &mut World, player: Entity, key: &str);
 pub fn parent_state(world: &World, player: Entity, main: MainQuestId) -> Option<ParentQuestState>;
 pub fn is_quest_finished(world: &World, player: Entity, quest: QuestId) -> bool;
