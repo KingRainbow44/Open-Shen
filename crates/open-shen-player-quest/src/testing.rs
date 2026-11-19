@@ -135,8 +135,7 @@ pub(crate) const GIVE_RESET: u32 = 9302;
 pub(crate) const GIVE_KEEP: u32 = 9303;
 /// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
 pub(crate) const BARGAIN: u32 = 93;
-/// City 1 opens on `DAILY_CITY_QUEST`, GM-only; the first refresh issues `DAILY_SCENE` and
-/// `DAILY_QUEST`.
+/// City 1 opens on `DAILY_CITY_QUEST`; the first refresh issues both daily tasks.
 pub(crate) const DAILY_SCENE: u32 = 9101;
 pub(crate) const DAILY_QUEST: u32 = 9102;
 pub(crate) const DAILY_GROUP: GroupId = GroupId(133000101);

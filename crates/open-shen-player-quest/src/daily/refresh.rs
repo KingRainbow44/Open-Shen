@@ -270,8 +270,7 @@ mod tests {
             weights: &weights,
         };
 
-        // City 0 of 2; pools 11, 12, 13, 14, 19 sampled for 2 slots keep 11 and 12; in pool
-        // 11 a draw of 1 out of 4 lands past 101's weight 1, on 102.
+        // City 0; pools 11 and 12 sampled; draw 1 of 4 lands on 102.
         let script = [(2, 0), (5, 0), (4, 0), (4, 1), (5, 4)];
         let generated = generate(&input(&rows, 2, 9, &[], Some(common)), &mut draws(&script));
 
