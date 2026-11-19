@@ -133,6 +133,37 @@ pub(crate) fn guard_protected_calls(lua: &Lua, budget: Arc<AtomicI64>) -> mlua::
     globals.raw_set("xpcall", xpcall)
 }
 
+/// Empties a table into a hidden one it reads through; a write raises an error in the writer.
+const SEAL: &str = r#"
+local name, table = ...
+if getmetatable(table) == false then return end
+local inner, meta = {}, getmetatable(table)
+for key, value in next, table do inner[key] = value end
+for key in next, inner do rawset(table, key, nil) end
+if meta ~= nil then setmetatable(inner, meta) end
+setmetatable(table, {
+    __index = inner,
+    __newindex = function(_, key) error(name .. "." .. tostring(key) .. " is read-only", 2) end,
+    __pairs = function() return next, inner, nil end,
+    __metatable = false,
+})
+"#;
+
+/// Every table in the base table but `_G`; sealing one twice is a no-op.
+pub(crate) fn seal_globals(lua: &Lua) -> mlua::Result<()> {
+    let globals = lua.globals();
+    let seal = lua.load(SEAL).set_name("=open_shen.seal").into_function()?;
+    for pair in globals.pairs::<Value, Value>() {
+        let (name, value) = pair?;
+        if let (Value::String(name), Value::Table(table)) = (name, value)
+            && table != globals
+        {
+            seal.call::<()>((name, table))?;
+        }
+    }
+    Ok(())
+}
+
 /// A chunk environment: its globals stay in it, reads fall through to the base table.
 pub(crate) fn new_env(lua: &Lua, env_meta: &Table) -> mlua::Result<Table> {
     let env = lua.create_table()?;
@@ -202,6 +233,75 @@ mod tests {
             .unwrap();
         assert_eq!(reader.req::<i64>("known").unwrap(), 4);
         assert_eq!(reader.req::<i64>("unknown").unwrap(), UNKNOWN_CONSTANT);
+    }
+
+    #[test]
+    fn a_write_to_a_library_or_constant_table_errors_in_that_script_only() {
+        let spec = SandboxSpec {
+            constants: vec![ConstTable {
+                name: "EventType",
+                members: &[("EVENT_ENTER_REGION", 4)],
+            }],
+        };
+        let cache = ScriptCache::compile([
+            (
+                "Gadget/a.lua".to_owned(),
+                b"math_write = pcall(function() math.floor = nil end)
+                  constant_write = pcall(function() EventType.EVENT_ENTER_REGION = 1 end)
+                  new_member = pcall(function() string.shout = string.upper end)"
+                    .to_vec(),
+            ),
+            (
+                "Gadget/b.lua".to_owned(),
+                b"floor = math.floor(2.5)
+                  known = EventType.EVENT_ENTER_REGION
+                  unknown = EventType.EVENT_NOT_YET
+                  upper = ('x'):upper()
+                  count = 0
+                  for _ in pairs(EventType) do count = count + 1 end"
+                    .to_vec(),
+            ),
+        ]);
+        let mut vm = Vm::new(Arc::new(cache), &spec, VmLimits::default()).unwrap();
+        let a = vm
+            .load_chunk(ChunkKey::Gadget("a".into()), "Gadget/a.lua")
+            .unwrap();
+        for write in ["math_write", "constant_write", "new_member"] {
+            assert!(!a.req::<bool>(write).unwrap(), "{write}");
+        }
+        let b = vm
+            .load_chunk(ChunkKey::Gadget("b".into()), "Gadget/b.lua")
+            .unwrap();
+        assert_eq!(b.req::<i64>("floor").unwrap(), 2);
+        assert_eq!(b.req::<i64>("known").unwrap(), 4);
+        assert_eq!(b.req::<i64>("unknown").unwrap(), UNKNOWN_CONSTANT);
+        assert_eq!(b.req::<String>("upper").unwrap(), "X");
+        assert_eq!(b.req::<i64>("count").unwrap(), 1);
+    }
+
+    #[test]
+    fn a_table_installed_before_the_seal_is_read_only_after_it() {
+        let path = "Gadget/probe.lua";
+        let cache = ScriptCache::compile([(
+            path.to_owned(),
+            b"answer = Host.answer()
+              ok, message = pcall(function() Host.answer = nil end)"
+                .to_vec(),
+        )]);
+        let vm = Vm::new(Arc::new(cache), &SandboxSpec::default(), VmLimits::default());
+        let mut vm = vm.unwrap();
+        let host = vm.lua().create_table().unwrap();
+        let answer = vm.lua().create_function(|_, ()| Ok(42)).unwrap();
+        host.raw_set("answer", answer).unwrap();
+        vm.install_global("Host", Value::Table(host)).unwrap();
+        vm.seal_globals().unwrap();
+        let reader = vm
+            .load_chunk(ChunkKey::Gadget("probe".into()), path)
+            .unwrap();
+        assert_eq!(reader.req::<i64>("answer").unwrap(), 42);
+        assert!(!reader.req::<bool>("ok").unwrap());
+        let message = reader.req::<String>("message").unwrap();
+        assert!(message.ends_with("Host.answer is read-only"), "{message}");
     }
 
     #[test]

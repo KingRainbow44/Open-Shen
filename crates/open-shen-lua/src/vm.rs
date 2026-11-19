@@ -95,7 +95,7 @@ impl Vm {
             path: "sandbox".into(),
             message: error.to_string(),
         })?;
-        Ok(Self {
+        let vm = Self {
             lua,
             cache,
             chunks: HashMap::new(),
@@ -103,7 +103,15 @@ impl Vm {
             budget,
             limits,
             sandbox: sandbox.clone(),
-        })
+        };
+        vm.seal_globals()?;
+        Ok(vm)
+    }
+
+    /// Library, constant and installed tables turn read-only; call after the last `install_global`.
+    pub fn seal_globals(&self) -> Result<(), LuaError> {
+        self.reset_budget();
+        sandbox::seal_globals(&self.lua).map_err(|error| self.load_error(&error, "sandbox"))
     }
 
     /// Lands in the base table every environment reads through; call before the first load.

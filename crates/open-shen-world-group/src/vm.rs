@@ -74,6 +74,9 @@ pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError> {
             error!("a script VM installer failed: {error}");
         }
     }
+    if let Err(error) = vm.seal_globals() {
+        error!("ScriptLib and the installed tables stay writable: {error}");
+    }
     let mut groups = world.query::<&Group>();
     for group in groups.iter(world) {
         if group.life == GroupLife::Active {
