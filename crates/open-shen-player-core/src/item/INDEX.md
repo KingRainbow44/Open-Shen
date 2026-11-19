@@ -122,8 +122,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     the wheel rises by 40 and the dish shows a five minute cooldown.
   - [ ] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
   - [ ] **In-game:** eat a Sweet Madame with an injured avatar; HP rises.
-  - [ ] **In-game:** once 043's server buffs exist, eat a Sweet Madame with an injured avatar;
-    the avatar's HP rises.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
