@@ -108,7 +108,7 @@ crates/open-shen-world-gadget/src/
 pub const GADGET_STATE: ConstTable;   // values below
 pub const GADGET_BORN_TYPE: ConstTable;   // NONE 0, IN_AIR 1, PLAYER 2, MONSTER_HIT 3,
                                           // MONSTER_DIE 4, GADGET 5, GROUND 6
-pub const ROUTE_TYPE: ConstTable;     // OneWay, Round, Reciprocate: values from 7.2 route data
+pub const ROUTE_TYPE: ConstTable;     // OneWay 0, Reciprocate 1, Loop 2 (official 3.4)
 ```
 
 `GadgetState` values: official 3.4 table `Default` 0, `GatherDrop` 1, `ChestLocked` 101,
@@ -138,7 +138,7 @@ attached for, Open Shen milestone and owner.
   `069_FEATURE_EXPLORATION`.
 - `GatherComp`, gather gadgets (`GatherObject`, `point_type`): M2, here.
 - `WorktopComp`, type `Worktop`, also on `SealGadget` and `CoinCollectLevelGadget`: M2, here.
-- `PlatformComp`, any gadget with `route_id` (type `Platform` is the common case): M2, here.
+- `PlatformComp`, a script `is_use_point_array` gadget or excel type `Platform`: M2, here.
 - `GearComp`, type `Gear`: M2, here (state only).
 - `TrifleComp`, world drop items (`DropItem`): M3, here.
 - `GadgetClientComp`, gadgets created by `EvtCreateGadgetNotify`: M3, here.
@@ -284,8 +284,8 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
   the script's `is_enable_interact` alone (official `revertInitState` never reruns
   `GatherComp::initByConfig`, so a kept gather point with `initDisableInteract` comes back
   enabled), clears worktop options to the script's (empty until 019 parses
-  `worktop_config`, see worktops), drops the group's saved parts (official `cleanBin`) and stops a
-  started platform. A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
+  `worktop_config`, see worktops), drops the group's saved parts (official `cleanBin`) and leaves a
+  platform alone (official `PlatformComp` has no revert). A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
   kept refresh never reopens it; 046's `clean` clears the records first, so under
   `ChestRecords::Clear` a kept chest closes again.
 - State meaning the server enforces: a chest opens only from `Default` (official
@@ -732,26 +732,116 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
 ### Platforms (`platform.rs`)
 
 ```rust
-#[derive(Component, Clone, Debug)]
-pub struct Platform { pub route_id: u32, pub state: PlatformRun, pub start_index: u32,
-                      pub start_scene_ms: u64, pub point_array: bool }
+/// Official `MovingPlatformType`: `USE_CONFIG` 1 and `ROUTE` 3; `ABILITY` 2 is 044's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlatformKind { Config, PointArray }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformRun { Stopped, Running }
+/// The `RouteType` Lua table and `Route.route_type`, official 3.4 values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouteType { OneWay = 0, Reciprocate = 1, Loop = 2 }
+
+#[derive(Component, Clone, Debug)]
+pub struct Platform {
+    pub kind: PlatformKind,
+    pub route_id: u32,               // the scene route of a `Config` platform, 0 for none
+    pub start_route: bool,           // script `start_route`, 019 reads absent as true
+    pub run: PlatformRun,
+    pub start_index: i32,            // official `route_index_`
+    pub start_scene_ms: u32,
+    pub stop_scene_ms: u32,
+    pub point_array: Option<PointArrayRoute>,
+    pub entered_sight: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct PointArrayRoute { pub point_array_id: u32, pub route: Route }
+pub struct PointArraySetup { pub point_array_id: u32, pub point_ids: Vec<u32>,
+                             pub route_type: RouteType, pub turn_mode: bool }
 
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
 pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(), GadgetError>;
+pub fn set_point_array(world: &mut World, gadget: Entity, setup: PointArraySetup)
+    -> Result<(), GadgetError>;
+pub fn point_array_point(world: &World, scene: Entity, point_array_id: u32, point_id: u32)
+    -> Option<&PlatformPoint>;
+pub(crate) fn build_route(points: &[&PlatformPoint], route_type: RouteType, turn_mode: bool,
+    at: Vec3) -> Option<Route>;
+pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInfo>;
 ```
 
-- `start` and `stop` send `PlatformStartRouteNotify` and `PlatformStopRouteNotify` with the
-  platform info (route id, start index, start scene time) to the scene; `set_route` sends
-  `PlatformChangeRouteNotify`. A script `start_route = true` starts at spawn.
-- Reach events: `PLATFORM_REACH_POINT { param1: config_id, param2: route_id, param3: point }` is
-  raised by a scene-clock timer per route point (official `PlatformComp`); the route timings need
-  the scene route binout, which is hash-named in animegamedata2 and needs 018's name map, so
-  reach points are blocked on data (M2 ships start, stop and route change only).
-  `AVATAR_NEAR_PLATFORM` and `PLATFORM_ARRIVAL` come from `ClientScriptEventNotify` (046 forwards)
-  and are raised with the client's params.
+- Attachment, official `Group::genGroupEntityParam` and `addGadgetComp`: a script
+  `is_use_point_array` gadget gets a `PointArray` platform; otherwise an excel type `Platform`
+  gadget gets a `Config` platform with the script `route_id` (0 when absent). A `route_id` on any
+  other type attaches nothing, which replaces the earlier "any gadget with `route_id`". The
+  platform sits beside whatever kind component the gadget has.
+- The server does not simulate routes. The client moves a `Config` platform along its own copy of
+  the scene route named by `route_id`, and a `PointArray` platform along the `Route` the server
+  sends. Official `PlatformComp` simulates both on the server (route timings, reach timers, the
+  stop position, the saved point); that needs the scene route config, and the 7.2 pack carries
+  none for scene 3 (the 7.1-era `Scripts/Scene/<N>/*_routes.json` cover other scenes: 1,283 scene 3
+  route ids are used, none defined). So a `Config` platform's route counts as present whenever
+  `route_id` is nonzero (agent), and route ids are not checked against route data.
+- `start`, official `startMove`: no route (`route_id` 0, or a `PointArray` platform with no point
+  array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
+  else `Running`, `start_scene_ms` the scene clock (`PausableClock`), `stop_scene_ms` 0, then
+  `PlatformStartRouteNotify { entity_id, platform, scene_time }` to the viewers. Official also
+  emits `PlatformStartMoveEvent` to the scene owner for a script start (no consumer yet).
+- `stop`, official `stopMove`: no route is `UnknownRoute`; a stopped platform is `Ok` with nothing
+  sent; else `Stopped`, `start_scene_ms` and `stop_scene_ms` the scene clock, then
+  `PlatformStopRouteNotify` to the viewers. Official first moves the entity to its simulated
+  position and keeps the reached index; without simulation `start_index` stays where it was.
+- `set_route`, official `SetPlatformRouteId` then `changeRouteId`: the same route id is `Ok` with
+  nothing sent, checked first as official; then a `PointArray` platform is `FixedRoute` (official
+  "cannot change OffsetPlatform's route id"); route id 0 is `UnknownRoute`. Else the new id with
+  `start_index` 0, `stop_scene_ms` 0 (official `initRouteState`); a running platform restarts at the
+  scene clock without a start notify (`OnChangeRoute`); then `PlatformChangeRouteNotify` to the
+  viewers.
+- `set_point_array`, official `SetPlatformPointArray` then `setupRouteAndStartMove`: only a
+  `PointArray` platform (else `NotAPlatform`); an empty point list or more than 1000 points
+  (`MAX_ROUTE_POINT_NUM`), a point array 017's `ScenePointArrays` lacks for the gadget's scene
+  (looked up before any point, as official `findScenePointArray`), a point id the array lacks, or a
+  `Loop` or `Reciprocate` route of fewer than two points is `UnknownRoute(point_array_id)`. Then the
+  route replaces the old one, `start_index` 0, and the platform starts even when running
+  (`OnSetupPointArrayRoute`, with the start notify).
+- `build_route`, official `PlatformRoute::initByPointArray` and `ArrayRoutePoint::toClient`, one
+  `RoutePoint` per listed point in list order: `position`, `arrive_range`; `has_reach_event` stays
+  false, since official `ArrayRoutePoint::toClient` never writes it (only `toMonsterRoutePoint`
+  does; the simulation's reach flag is `isReachEvent`, or the last point of a `OneWay` route,
+  `is_trigger_one_way_end`, true by default); `velocity` when above 0, else `time` when above 0,
+  else neither; `rotation` when `rotAxis` is zero and `rotSpeed` 0, `rotation_speed { x, y, z:
+  rotation, w: rotSpeed in radians }` when only `rotAxis` is zero, else `axis_speed { x, y, z:
+  rotAxis, w: rotSpeed in radians }`. A `Reciprocate` route appends the inner points in reverse (`A
+  B C` sends `A B C B`). `turn_mode` puts every point at the gadget's position. `route_type` is the
+  `RouteType` code. The script's `record_mode`, `speed_level` and `arrive_range` only steer
+  official's simulation and are not read.
+- `platform_info`, official `getPlatformInfo`: `route_id` for a `Config` platform with a route,
+  `start_index`, `start_scene_time`, `is_started`, `stop_scene_time`, `moving_platform_type`,
+  `is_active` true, `start_rot` the gadget's rotation as a quaternion (official `fromEuler`, Unity
+  order; official takes the simulated start transform, agent), `pos_offset` and `rot_offset`
+  always present at official's `PlatformParam` default (all zero, the quaternion's `w` too), and
+  the `route` of a `PointArray` platform. It fills
+  `SceneGadgetInfo.platform` and the three notifies.
+- First sight, official `onEnterPlayerView`: the first time the gadget enters any player's view
+  (040's `ViewHooks::entered`, after the appear), a `start_route` platform with a route starts.
+  The plan's "starts at spawn" is replaced.
+- `revert_to_script` leaves the platform alone: official `revertInitState` runs only the chest and
+  gear overrides, `PlatformComp` has none. This replaces "stops a started platform".
+- `ROUTE_TYPE` (`RouteType`: `OneWay` 0, `Reciprocate` 1, `Loop` 2, official
+  `script_lib_base`) joins `SANDBOX_TABLES`.
+- Reach events: `PLATFORM_REACH_POINT { param1: config_id, param2: route_id, param3: point }`
+  is raised by official's reach timers from the simulated route; not built (no simulation). Every
+  seelie puzzle finishes on it (the court's `GearStart`, `StopPlatform`, the seelie's kill and the
+  chest suite), so no seelie puzzle can be completed until it exists.
+- `ClientScriptEventNotify`, official `SceneHandler::onClientScriptEventNotify`, handled in 046's
+  `packet.rs`: the source entity is looked up in the sender's scene and must belong to a group,
+  else dropped with a log; `event_type` must be `CLIENT_EXECUTE` 10, `AVATAR_NEAR_PLATFORM` 25 or
+  `PLATFORM_ARRIVAL` 2701. The event takes `source_eid`, `source_name` (the config id as text),
+  `target_eid`, `param1` to `param3` from the first three of `param_list`, and the sender's
+  `uid`, and goes to the source's group. `AVATAR_NEAR_PLATFORM` overwrites `param1` with the
+  source's config id. `PLATFORM_ARRIVAL` needs a monster on a point array route (official
+  `Monster::getMonsterRoute`), which nothing builds yet, so it is dropped with a log, as official
+  drops one whose monster has no route.
 
 ### Weapon gadgets (`weapon.rs`)
 
@@ -889,14 +979,16 @@ pub enum GadgetError {
     NotAPlatform(Entity),
     #[error("route {0} is not in the route data")]
     UnknownRoute(u32),
+    #[error("{0:?} follows a point array, its route id is fixed")]
+    FixedRoute(Entity),
 }
 ```
 
 ### Functions for 053
 
 `set_state`, `set_interactable`, `set_options`, `del_option`, `platform::{start, stop,
-set_route}`, `gadget_state(world, gadget) -> Option<u32>`, `spawn_world_drops` (for
-`ScriptLib.DropSubfield`-style calls), all by entity; 053 resolves `(group, config_id)` through
+set_route, set_point_array, point_array_point}`, `gadget_state(world, gadget) -> Option<u32>`,
+`spawn_world_drops` (for `ScriptLib.DropSubfield`-style calls), all by entity; 053 resolves `(group, config_id)` through
 046's `member`.
 
 ## Persistence
@@ -914,8 +1006,15 @@ message GadgetPartBin {
   PlatformPartBin platform = 102;
 }
 message WorktopPartBin { repeated uint32 options = 1; }
-message PlatformPartBin { uint32 route_id = 1; uint32 point_index = 2; bool running = 3; }
+message PlatformPartBin { uint32 route_id = 1; int32 point_index = 2; bool running = 3; }
 ```
+
+`PlatformPartBin` holds a `Config` platform's `route_id`, `start_index` and run state (official
+`GadgetPlatformBin` 1 to 3, `point_index` an `int32` as there); a `PointArray` platform saves
+none, since official saves only its simulated `point_id`. The part's `platform` is 102, not
+official 101, which `worktop` already holds. Applied as official `fromBin`: a nonzero route id,
+the index and the run state, with `start_scene_ms` 0, and a saved running platform does not
+start again on first sight.
 
 At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each member's first
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
@@ -1089,7 +1188,29 @@ Unit tests:
   `leaving_the_field_despawns_the_weapon`.
 - `client.rs`: `a_client_gadget_in_a_scene_with_a_level_override_takes_that_level`.
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
-- `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`.
+- `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`,
+  `a_persistent_platform_round_trips_its_route_index_and_run_state`.
+- `platform.rs`: `a_platform_type_gadget_gets_a_config_platform_with_its_route_id`,
+  `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`,
+  `a_route_id_on_another_gadget_type_attaches_no_platform`,
+  `a_start_route_platform_starts_once_when_it_first_enters_a_view`,
+  `a_platform_with_start_route_off_waits_for_a_start`,
+  `starting_a_platform_sends_its_info_to_the_viewers_at_the_scene_time`,
+  `stopping_a_platform_records_the_stop_time_and_notifies_once`,
+  `a_platform_without_a_route_refuses_to_start_or_stop`,
+  `a_gadget_without_a_platform_is_not_a_platform`,
+  `changing_the_route_resets_the_index_and_notifies_the_change`,
+  `a_running_platform_restarts_on_a_route_change_without_a_start_notify`,
+  `a_point_array_platform_keeps_its_route_id`,
+  `setting_a_point_array_sends_its_route_and_starts_even_when_running`,
+  `an_unknown_point_array_or_point_is_an_unknown_route`,
+  `build_route_picks_the_official_move_and_rotate_params`,
+  `a_reciprocate_route_comes_back_through_its_inner_points`,
+  `a_platform_route_carries_no_reach_event_like_official_to_client`,
+  `turn_mode_puts_every_point_at_the_gadget`,
+  `euler_angles_convert_like_unity_quaternion_euler`, `a_platform_appears_with_its_platform_info`,
+  `a_suite_refresh_revert_leaves_a_running_platform_running`.
+- `consts.rs`: `route_type_values_match_the_official_table`.
 
 Ignored pack test, run with `OPEN_SHEN_TEST_PACK` set to the 7.2 pack:
 
@@ -1219,6 +1340,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Seed `Server/DropMaterial.json` in the resource pack repository from AstaPS-Resource
   (`id` written as `itemId`, only `autoPick`, rows the 7.2 material excel lacks left out), so
   sigils and the other `autoPick` items skip the ground.
+- [x] `platform.rs`: start, stop, route change, point arrays, first sight start, persistence.
+- [ ] Platform route simulation (reach points, `PLATFORM_REACH_POINT`, the stop position,
+  `GetPlatformPointArray`, `SetPlatformRouteIndexToNext`), once the pack carries scene 3's routes.
+  Until then a seelie's court does not light and its chest does not appear.
+- [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -1263,6 +1389,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   script kill (`KillEntityByConfigId`) of a gadget with a `drop_id` drops nothing. Build the
   `death.rs` drop through `spawn_world_drops` for script kills now, regardless of HP (not
   official for an HP-less gadget), or wait for 042's HP (agent: wait)?
+- Without simulation a platform never stops on its own: official `checkReachTriggerAndCheckStop`
+  calls `stopMove(true)` at a stop point or a one-way end, here `Running` holds until a script
+  stops it. So a seelie that starts on first sight restarts on its region enter route at once, and
+  the `StartPlatform` from its `AVATAR_NEAR_PLATFORM` is "already started" and sends nothing: the
+  seelie stays at its first waiting point. Keep official `startMove` (agent, until simulation), or
+  treat a client `AVATAR_NEAR_PLATFORM` as the source platform stopped at point `param3`, so the
+  next script start sends its start notify from there?
 
 ## Progress
 
@@ -1494,3 +1627,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-19-2026] (00:44:23) Review fix: `drop_origin`'s `is_alive` check was always true for a
   monster, so it gives every monster `MONSTER_DIE` again; 042's `Life` brings `MONSTER_HIT`, and
   042 and 049 say so. Test reworded and seen failing first.
+- [11-19-2026] (00:06:27) `platform.rs` built as the Platforms section: `Config` and `PointArray`
+  platforms, start, stop, route change and point arrays with their notifies, first sight start
+  through `ViewHooks::entered`, `PlatformInfo` in the appear, `PlatformPartBin` 102 for `Config`
+  platforms, and `RouteType` in `SANDBOX_TABLES`. No server simulation: route ids are relayed,
+  not checked, since the pack defines no scene 3 route. `revert_to_script` leaves platforms alone,
+  as official. 22 tests, seen failing on `todo!()` stubs.
+- [11-19-2026] (00:35:40) Review fixes: `set_point_array` refuses an empty point list and resolves
+  the point array before its points; routes go out without `has_reach_event`, as official
+  `toClient`; `set_route` answers the same route id before `FixedRoute`; `PlatformInfo` always
+  carries the zero offsets. A platform that the client stops stays `Running` here, which leaves
+  seelies stuck; that is an open question.

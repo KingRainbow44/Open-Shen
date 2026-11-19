@@ -42,8 +42,8 @@ monster weapons and the monster death pipeline.
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
-- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` Lua
-  table and `SANDBOX_TABLES`.
+- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` and
+  `RouteType` Lua tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
@@ -122,6 +122,16 @@ monster weapons and the monster death pipeline.
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
   per group, saved from live members and applied once, to each member's first spawn after load.
+- `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
+  `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
+  simulates the movement.
+  - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
+    the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
+    `StartPlatform` moves it on to its next waiting point.
+  - [ ] **In-game:** lead a seelie to its court; until `PLATFORM_REACH_POINT` is built the court
+    stays dark and no chest appears.
+  - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
+    players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
   the `GadgetStateNotify` send.

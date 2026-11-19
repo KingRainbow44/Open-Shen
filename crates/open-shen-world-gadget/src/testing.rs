@@ -13,8 +13,8 @@ use open_shen_resources::{
     AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
     EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
     InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
-    NpcTables, ReliquaryRow, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
-    WeaponRow, WeaponTables,
+    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, ScenePointArrays, SceneRow,
+    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
@@ -56,6 +56,9 @@ pub(crate) const IN_AIR_POINT: u32 = 3011;
 pub(crate) const NEARBY_POINT: u32 = 2036;
 pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
+pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
+/// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
+pub(crate) const POINT_ARRAY: u32 = 900;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
@@ -210,6 +213,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(GATHER_POINT, "GatherPoint", ""),
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
+        gadget_row(PLATFORM, "Platform", ""),
         gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),
         gadget_row(ROWLESS_BUTTERFLY, "EnvAnimal", ""),
@@ -428,6 +432,7 @@ pub(crate) fn pack() -> ResourcePack {
     };
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        point_arrays: point_arrays(),
         ..SceneTables::default()
     });
     let relic = ReliquaryRow {
@@ -463,6 +468,26 @@ pub(crate) fn pack() -> ResourcePack {
         ..DropTables::default()
     });
     pack
+}
+
+fn point_arrays() -> ScenePointArrays {
+    let point = |point_id: u32, x: f32| PlatformPoint {
+        point_id,
+        position: Vec3::new(x, 0.0, 150.0),
+        velocity: 2.0,
+        arrive_range: 0.5,
+        is_reach_event: point_id == 3,
+        ..PlatformPoint::default()
+    };
+    let array = PointArray {
+        point_array_id: POINT_ARRAY,
+        platform_point_list: vec![point(1, 150.0), point(2, 160.0), point(3, 170.0)],
+    };
+    let mut arrays = ScenePointArrays::default();
+    arrays
+        .insert("scene3_point_array.json", BIG_WORLD, vec![array])
+        .unwrap();
+    arrays
 }
 
 /// Tag `low chest`: drop 3001 once from level 1, drop 3006 twice from level 6.
@@ -524,6 +549,7 @@ fn levels() -> MemberLevels {
         BUTTERFLY,
         ROWLESS_BUTTERFLY,
         FIREFLY,
+        PLATFORM,
     ] {
         levels
             .gadgets

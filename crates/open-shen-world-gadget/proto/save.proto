@@ -13,9 +13,18 @@ message GadgetPartBin {
   bool interact_disabled = 2;
   // Official `GroupGadgetBin` field numbers are kept from 101.
   WorktopPartBin worktop = 101;
+  // Not official 101, which `worktop` took first.
+  PlatformPartBin platform = 102;
 }
 
 message WorktopPartBin {
   // Ascending.
   repeated uint32 options = 1;
+}
+
+// A route id platform only, official `GadgetPlatformBin` 1 to 3.
+message PlatformPartBin {
+  uint32 route_id = 1;
+  int32 point_index = 2;
+  bool running = 3;
 }

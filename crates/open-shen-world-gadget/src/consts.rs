@@ -141,8 +141,14 @@ gadget_types! {
     CoinCollectLevelGadget = 72,
 }
 
+/// Official 3.4 `script_lib_base` `RouteType`, the codes of `platform::RouteType`.
+pub const ROUTE_TYPE: ConstTable = ConstTable {
+    name: "RouteType",
+    members: &[("OneWay", 0), ("Reciprocate", 1), ("Loop", 2)],
+};
+
 /// This crate's tables; world-group's `SANDBOX_TABLES` bring the rest.
-pub const SANDBOX_TABLES: &[ConstTable] = &[GADGET_STATE];
+pub const SANDBOX_TABLES: &[ConstTable] = &[GADGET_STATE, ROUTE_TYPE];
 
 /// `VmInstallers` entry: the tables as globals, unknown members read `UNKNOWN_CONSTANT`.
 pub(crate) fn install_tables(vm: &mut Vm) -> Result<(), LuaError> {
@@ -221,6 +227,20 @@ mod tests {
         for (name, value) in extra {
             assert_eq!(member(name), Some(value), "{name}");
         }
+    }
+
+    #[test]
+    fn route_type_values_match_the_official_table() {
+        let route_types = ROUTE_TYPE.members.iter().map(|(name, code)| {
+            let parsed = crate::platform::RouteType::from_code(*code).map(|kind| kind.code());
+            (*name, parsed)
+        });
+        let expected = [
+            ("OneWay", Some(0)),
+            ("Reciprocate", Some(1)),
+            ("Loop", Some(2)),
+        ];
+        assert!(route_types.eq(expected));
     }
 
     #[test]

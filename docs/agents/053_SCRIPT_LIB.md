@@ -108,7 +108,7 @@ its derive macros and `tracing`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
-| `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `monster.rs` |
+| `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
@@ -792,7 +792,7 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
   `stop_last_time`, official `GearComp`) are ignored until 048 has a gear component; no 7.1-era
   call passes them.
 - Not in this stage: `SetGadgetState`, `GetGadgetState` and the other functions on the context's
-  own gadget wait for the `GadgetLuaCall` executor; the platform functions for 048's platforms.
+  own gadget wait for the `GadgetLuaCall` executor. The platform functions are in `platform.rs`.
 
 Tests: one binding test per row with logic of its own (the own-group and group-0 lookup, the
 missing gadget, the optional state, the one-off skip, the live refusal, the option parsing);
@@ -890,6 +890,36 @@ condition; the remaining count with and without a gadget id set; the source gadg
 calls; the own-group config id getters; the category bits of `GetEntityType`. In-game: the
 locked chest that unlocks when its guards die, a worktop option offered by `SetWorktopOptions`,
 and a camp whose script spawns monsters with a delay.
+### Platform bindings (`open-shen-script-world-gadget`, `platform.rs`)
+
+Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`, then
+`findEntityByConfigId`); a missing group, gadget or `PlatformComp` is -1, as is any refusal from
+048's platform functions.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `StartPlatform` | `(config_id)` | `start` | 0, -1 |
+| `StopPlatform` | `(config_id)` | `stop` | 0, -1 |
+| `SetPlatformRouteId` | `(config_id, route_id)` | `set_route` | 0, -1 |
+| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode})` | `set_point_array` | 0, -1 |
+| `GetPlatformArrayInfoByPointId` | `(point_array_id, point_id)` | `point_array_point` | `(0, pos, rot)`, `(-1, zero, zero)` |
+
+- `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
+  unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
+  parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
+  `route_type` outside `RouteType` is -1 (agent). `record_mode`, `speed_level` and `arrive_range`
+  only steer official's simulation.
+- `SetPlatformPointArray` on a monster is -1: official calls `Monster::setupMonsterRoute`, which
+  needs 049's monster routes.
+- `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
+  are `{ x, y, z }` tables, as scripts read only their fields.
+- Not bound: `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` read and move the
+  simulated route position, which 048 does not simulate.
+
+Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
+`set_platform_point_array_starts_the_route_from_the_listed_points`,
+`a_point_array_route_defaults_to_one_way_without_turn_mode`,
+`get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
 
 ### Staging
 
@@ -982,6 +1012,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
     interaction; the option shows, choosing it starts the mechanism, and the option disappears
     afterwards.
+- `open-shen-script-world-gadget` `platform.rs`:
   - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
     stops at the end.
 - `fns/challenge.rs`:
@@ -1163,3 +1194,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official, so it is -1; the nested `GetCurTriggerCount` test calls into its own group, so a
   leaked trigger name would show; the gadget crate's two `Scene::findGroup` calls are recorded as
   loaded-only until they switch to `load_group_or_own`.
+- [11-19-2026] (00:10:41) Platform bindings in `open-shen-script-world-gadget`'s `platform.rs`:
+  `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`, `SetPlatformPointArray` and
+  `GetPlatformArrayInfoByPointId`, own group only as official. `GetPlatformPointArray` and
+  `SetPlatformRouteIndexToNext` stay stubs until 048 simulates routes; `SetPlatformPointArray` on a
+  monster waits for 049's monster routes.

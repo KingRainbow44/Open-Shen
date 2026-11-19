@@ -2,6 +2,7 @@
 
 mod gadget;
 mod monster;
+mod platform;
 #[cfg(test)]
 mod testing;
 
@@ -30,7 +31,11 @@ fn init(world: &mut World, _: &WorldInit) {
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
-        .and_then(|lib| gadget::install(lua, &lib).and_then(|()| monster::install(lua, &lib)))
+        .and_then(|lib| {
+            gadget::install(lua, &lib)?;
+            monster::install(lua, &lib)?;
+            platform::install(lua, &lib)
+        })
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),
             message: error.to_string(),

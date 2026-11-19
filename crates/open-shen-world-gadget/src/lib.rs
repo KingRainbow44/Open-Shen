@@ -10,6 +10,7 @@ pub mod interact;
 pub mod monster;
 pub mod npc;
 pub mod persist;
+pub mod platform;
 pub mod proto;
 pub mod state;
 pub mod trifle;
@@ -23,6 +24,7 @@ use open_shen_world_group::VmInstallers;
 use open_shen_world_group::spawn::{
     MemberBuilders, RemoveMode, SpawnError as GroupSpawnError, SpawnSource, SpawnSpec,
 };
+use open_shen_world_scene::aoi::ViewHooks;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
@@ -31,6 +33,10 @@ pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, spawn_gadge
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
+pub use platform::{
+    Platform, PlatformKind, PlatformRun, PointArraySetup, RouteType, point_array_point,
+    set_point_array, set_route, start as start_platform, stop as stop_platform,
+};
 pub use state::{GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state};
 pub use worktop::{del_option, set_options};
 
@@ -64,6 +70,10 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
+    world
+        .resource_mut::<ViewHooks>()
+        .entered
+        .push(platform::on_entered_view);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
