@@ -38,7 +38,7 @@ fn avatar_die_animation_end(
     let player = ctx.player;
     rsp.retcode = match after_die_animation(world, player) {
         Ok(AfterDie::RevivedInPlace) => Retcode::SUCC.0,
-        Ok(AfterDie::OthersAlive) => {
+        Ok(AfterDie::OthersAlive(_)) => {
             debug!("{player}: switching to a living avatar is not built");
             Retcode::SUCC.0
         }
