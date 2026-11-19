@@ -1,5 +1,9 @@
 //! Begin, finish and fail exec handlers, keyed by `QuestExecType`.
 
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use metrics::counter;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{QuestExec, QuestExecType};
 use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
@@ -35,6 +39,24 @@ pub struct ExecHandler {
 }
 
 pub(crate) static EXECS: &[ExecHandler] = &[];
+
+/// One per process: the game's world preset clones it into every world, so all share one table.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct QuestExecFailures(Arc<Mutex<BTreeMap<(MainQuestId, QuestExecType), u64>>>);
+
+impl QuestExecFailures {
+    pub fn record(&self, main: MainQuestId, kind: QuestExecType) {
+        let mut counts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *counts.entry((main, kind)).or_default() += 1;
+    }
+
+    pub fn snapshot(&self) -> BTreeMap<(MainQuestId, QuestExecType), u64> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
 
 pub fn exec_handler(kind: QuestExecType) -> Option<&'static ExecHandler> {
     Handlers::BUILT.exec(kind)
@@ -72,8 +94,17 @@ pub(crate) fn run_execs(
                 "quest {quest}: exec {index} {:?} failed: {error}",
                 handler.kind
             );
+            count_failure(world, main, handler.kind);
         }
     }
+}
+
+/// Quest ids stay out of the metric labels so their number stays bounded.
+fn count_failure(world: &World, main: MainQuestId, kind: QuestExecType) {
+    if let Some(failures) = world.get_resource::<QuestExecFailures>() {
+        failures.record(main, kind);
+    }
+    counter!("open_shen_game_quest_exec_failures_total", "exec" => kind.excel_name()).increment(1);
 }
 
 #[cfg(test)]
@@ -143,5 +174,51 @@ mod tests {
 
         let ran: Vec<&str> = world.resource::<Ran>().0.iter().map(|p| &**p).collect();
         assert_eq!(ran, ["1", "2"]);
+    }
+
+    #[test]
+    fn a_failing_exec_is_counted_per_main_quest_and_type() {
+        let mut world = World::new();
+        world.init_resource::<Ran>();
+        world.init_resource::<QuestExecFailures>();
+        let player = world.spawn(PlayerUid(Uid(10001))).id();
+        let set = TypeName::Known(QuestExecType::SetQuestVar);
+        let execs = [
+            exec(set.clone(), "bad"),
+            exec(set.clone(), "1"),
+            exec(set, "bad"),
+        ];
+        world.insert_resource(Handlers {
+            execs: TEST_EXECS,
+            ..Handlers::BUILT
+        });
+
+        run_execs(&mut world, player, QuestId(35100), MainQuestId(351), &execs);
+        run_execs(
+            &mut world,
+            player,
+            QuestId(35200),
+            MainQuestId(352),
+            &execs[..1],
+        );
+
+        let counts = world.resource::<QuestExecFailures>().snapshot();
+        let expected = BTreeMap::from([
+            ((MainQuestId(351), QuestExecType::SetQuestVar), 2),
+            ((MainQuestId(352), QuestExecType::SetQuestVar), 1),
+        ]);
+        assert_eq!(counts, expected);
+    }
+
+    #[test]
+    fn clones_of_quest_exec_failures_record_into_one_table() {
+        let failures = QuestExecFailures::default();
+        let clone = failures.clone();
+
+        clone.record(MainQuestId(351), QuestExecType::RollbackQuest);
+        failures.record(MainQuestId(351), QuestExecType::RollbackQuest);
+
+        let key = (MainQuestId(351), QuestExecType::RollbackQuest);
+        assert_eq!(failures.snapshot(), BTreeMap::from([(key, 2)]));
     }
 }
