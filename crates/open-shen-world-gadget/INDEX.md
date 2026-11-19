@@ -77,6 +77,8 @@ pipeline.
     the server log shows the trigger).
   - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
     stays empty until its refresh time.
+  - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
+    the whole animation plays from the `Die` disappear, with nothing cut short.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
   `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and
   `capture`, recorded dead without a kill event, then gone with `VISION_PICKUP`.
