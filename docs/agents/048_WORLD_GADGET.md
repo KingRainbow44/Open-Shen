@@ -139,7 +139,7 @@ attached for, Open Shen milestone and owner.
 - `GatherComp`, gather gadgets (`GatherObject`, `point_type`): M2, here.
 - `WorktopComp`, type `Worktop`, also on `SealGadget` and `CoinCollectLevelGadget`: M2, here.
 - `PlatformComp`, a script `is_use_point_array` gadget or excel type `Platform`: M2, here.
-- `GearComp`, type `Gear`: M2, here (state only).
+- `GearComp`, type `Gear`: M2, here (state, and the start and stop values 053's gear calls read).
 - `TrifleComp`, world drop items (`DropItem`): M3, here.
 - `GadgetClientComp`, gadgets created by `EvtCreateGadgetNotify`: M3, here.
 - `GadgetAbilityComp`, server-created ability gadgets: M3, here with 044.
@@ -1669,3 +1669,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   and the gadget side of 053's context-gadget calls. 053's unbuilt table also keeps these M2 on
   this plan: `GearComp` start and stop values (beyond state only), `TalkState` with its notify,
   a state begin time, and `CreateGather` against the gather points.
+- [11-19-2026] (01:36:40) Review fix: 002's M2 row for this plan now names route simulation with
+  `EVENT_PLATFORM_REACH_POINT`, `GearComp` start and stop values, `TalkState` and its notify and
+  the gadget state begin time, matching 053's unbuilt table; `GearComp` above is no longer state
+  only.

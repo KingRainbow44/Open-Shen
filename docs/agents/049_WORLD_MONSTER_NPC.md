@@ -613,3 +613,7 @@ None.
 - [11-19-2026] (00:05:27) Scope (human-accepted): the `WorldSpawns` overlay is out of M2 and is its
   own task, spanning 017's `WorldSpawnRow` and `Area::WorldSpawns`, 022's `[game.world]
   world_spawns` switch and 046's `GroupOrigin::Overlay`; its design and tasks above stay as written.
+- [11-19-2026] (01:36:40) "Catalogue wins" (human, 2026-11-19): 002's M2 slice for this plan now
+  includes a born type input on world-gadget's group monster builder and monster routes (official
+  `Monster::setupMonsterRoute`), for 053's `CreateMonsterByConfigIdByPosByBornType` and
+  `SetPlatformPointArray` on a monster. Neither is designed here yet.

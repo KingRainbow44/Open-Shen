@@ -71,11 +71,12 @@ back in at the saved position. A second client sees nothing of the first yet. Ev
 
 | Plan | Slice |
 |---|---|
+| `018_RESOURCE_PACK` | The `ConfigEnvironmentZone` lookup (zone type 8) that 053's `CreateMonsterFaceAvatar` reads |
 | `019_LUA` | All of it |
-| `046_WORLD_GROUP` | Blocks, groups, suites, triggers, variables, persistence |
+| `046_WORLD_GROUP` | Blocks, groups, suites, triggers, variables, persistence, and `persistent_extra` (members created outside suites, for 053's persistent `CreateMonster`) |
 | `047_WORLD_GROUP_CHALLENGE` | What the catalogue's M2 challenge functions need: `DungeonChallengeRow`, `kind.rs` (`compose`), the challenge lifecycle in `mod.rs` and `timer.rs`, father and child challenges, the notifies, records, the trigger hook and 049's monster deaths, and the conditions whose inputs exist in M2 (`InTime`, `AllTime`, `KillCount`, `KillMonster`, `KillFast`, `TimeInc`, `TimeDec`, `Trigger`, `ChildSucc`, `ChildFail`, `Unnatural`, `Lua`) |
-| `048_WORLD_GADGET` | Chests, gather points, worktops, drop gadgets, platforms (`PlatformComp`, routes, point arrays and the route position the platform calls read), and the gadget side of the context-gadget calls |
-| `049_WORLD_MONSTER_NPC` | Spawning, NPCs, death pipeline without combat maths; the `WorldSpawns` overlay behind its switch (off) is descoped from M2 into its own task |
+| `048_WORLD_GADGET` | Chests, gather points, worktops, drop gadgets, platforms (`PlatformComp`, routes, point arrays and the route position the platform calls read), route simulation with `EVENT_PLATFORM_REACH_POINT`, `GearComp` start and stop values, `TalkState` and its notify, the gadget state begin time, and the gadget side of the context-gadget calls |
+| `049_WORLD_MONSTER_NPC` | Spawning, NPCs, death pipeline without combat maths, a born type input on the group monster builder and monster routes (053's `CreateMonsterByConfigIdByPosByBornType` and `SetPlatformPointArray` on a monster); the `WorldSpawns` overlay behind its switch (off) is descoped from M2 into its own task |
 | `053_SCRIPT_LIB` | Stage 1 functions, every catalogue row tagged M2 among them: the platform functions, the context-gadget calls with the `GadgetLuaCall` executor that gives them a context gadget, and the challenge class |
 | `055_PLAYER_ITEM` | Grant, pay, the bag notifies |
 | `034_GAME_COMMANDS` | Registry, stdin and chat frontends, the starter commands, the pack's name index, routing to the game servers that registered a command |
@@ -164,3 +165,7 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   challenge class, and 047's catalogue-M2 slice (lifecycle, father and child challenges,
   notifies, records and the conditions with M2 inputs) moves from M3 into M2. The combat-fed
   conditions of 047 stay M3.
+- [11-19-2026] (01:36:40) Review fix, "Catalogue wins" applied to every catalogue-M2 row of 053's
+  "Unbuilt names by milestone": M2 also names 018's `ConfigEnvironmentZone` lookup, 046's
+  `persistent_extra`, 048's route simulation, `GearComp` start and stop values, `TalkState` notify
+  and state begin time, and 049's born type input and monster routes.

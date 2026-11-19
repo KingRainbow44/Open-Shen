@@ -1185,7 +1185,7 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  reserved 12;   // persistent_extra: members created outside suites, not built in M2
+  reserved 12;   // persistent_extra: members created outside suites, M2 (002), not built yet
 }
 message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
 message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
@@ -1625,3 +1625,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `switching_avatars_inside_a_region_moves_membership_without_an_event`, seen failing first. The
   `PlayerControlled` text now says what the code does (its own `param2`, no reload, silent
   release), and those three choices are open question 2.
+- [11-19-2026] (01:36:40) "Catalogue wins" (002): `persistent_extra` is now in this plan's M2
+  slice, for 053's persistent `CreateMonster`.
