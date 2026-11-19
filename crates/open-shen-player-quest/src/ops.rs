@@ -103,6 +103,13 @@ pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator
     push_with(world, player, ops, crate::lifecycle::run);
 }
 
+/// Whether `op` still waits in the queue of the drain now running.
+pub(crate) fn is_queued(world: &World, player: Entity, op: QuestOp) -> bool {
+    world
+        .get::<QuestOps>(player)
+        .is_some_and(|ops| ops.queue.contains(&op))
+}
+
 /// [`push_all`] with the op runner passed in, so the queue is tested on its own.
 pub(crate) fn push_with(
     world: &mut World,

@@ -12,7 +12,7 @@ use crate::gate::{Startability, startability_with};
 use crate::handler::Handlers;
 use crate::lifecycle::finished_once;
 use crate::notify::{audience, uid};
-use crate::ops::{QuestOp, push};
+use crate::ops::{QuestOp, is_queued, push};
 use crate::state::QuestBook;
 use crate::{plugins, tables};
 
@@ -20,7 +20,7 @@ use crate::{plugins, tables};
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CondMeet {
     offered: BTreeSet<QuestId>,
-    /// Checked by the next `QuestOp::CondMeet`, after the accepts queued before it.
+    /// Checked by the last queued `QuestOp::CondMeet`, after the accepts queued before it.
     pending: BTreeSet<QuestId>,
 }
 
@@ -35,12 +35,13 @@ pub(crate) fn check(world: &mut World, player: Entity, quests: &[QuestId]) {
     let Some(mut meet) = world.get_mut::<CondMeet>(player) else {
         return;
     };
-    let before = meet.pending.len();
-    meet.pending.extend(quests.iter().filter(talk));
-
-    if meet.pending.len() > before {
-        push(world, player, QuestOp::CondMeet);
+    let talk_quests: Vec<QuestId> = quests.iter().filter(talk).copied().collect();
+    if talk_quests.is_empty() {
+        return;
     }
+    meet.pending.extend(talk_quests);
+
+    push(world, player, QuestOp::CondMeet);
 }
 
 /// Every quest with a `COMPLETE_TALK` accept cond, as official's login accept round does.
@@ -53,6 +54,10 @@ pub(crate) fn check_all(world: &mut World, player: Entity) {
 
 /// `QuestOp::CondMeet`: each pending quest added or dropped, one notify listing them all.
 pub(crate) fn flush(world: &mut World, player: Entity) {
+    // A later check queued accepts behind this op; only the last queued one reads their result.
+    if is_queued(world, player, QuestOp::CondMeet) {
+        return;
+    }
     let Some(mut meet) = world.get_mut::<CondMeet>(player) else {
         return;
     };
@@ -153,7 +158,9 @@ fn holds(cx: &CondCx, accept: &AcceptData, talked: bool) -> bool {
 mod tests {
     use super::*;
     use crate::cond::CONDS;
+    use crate::ops::push_with;
     use crate::state::ParentQuest;
+    use crate::state::{QuestState, SubQuest};
     use crate::talk::on_talk;
     use crate::testing::{Harness, TALK_UNOFFERED, TALK_WAITED, TALKED_INTO, of};
     use open_shen_types::MainQuestId;
@@ -207,6 +214,46 @@ mod tests {
         for update in sent {
             assert_eq!(update.del_quest_id_list, [TALKED_INTO.0, TALK_UNOFFERED.0]);
         }
+    }
+
+    const ROUNDS: QuestOp = QuestOp::RemoveParent {
+        main: MainQuestId(1),
+    };
+    const HELD_BACK: QuestOp = QuestOp::RemoveParent {
+        main: MainQuestId(2),
+    };
+
+    /// Checks the quest, holds it live unstarted as an under-level chapter does, checks it again.
+    fn rounds(world: &mut World, player: Entity, op: QuestOp) {
+        if op == ROUNDS {
+            check(world, player, &[TALKED_INTO]);
+            push(world, player, HELD_BACK);
+            check(world, player, &[TALKED_INTO]);
+        } else if op == HELD_BACK {
+            let main = tables(world).quest().subs.get(TALKED_INTO).unwrap().main;
+            let mut book = world.get_mut::<QuestBook>(player).unwrap();
+            let held = SubQuest {
+                id: TALKED_INTO,
+                main,
+                state: QuestState::Unstarted,
+                ..SubQuest::default()
+            };
+            book.quests.insert(TALKED_INTO, held);
+        } else {
+            crate::lifecycle::run(world, player, op);
+        }
+    }
+
+    #[test]
+    fn a_quest_checked_again_behind_a_queued_check_is_judged_by_the_last_one() {
+        let mut harness = with_built_conds();
+
+        push_with(&mut harness.world, harness.player, [ROUNDS], rounds);
+
+        assert!(offered(&harness).is_empty());
+        let sent = updates(&mut harness);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].del_quest_id_list, [TALKED_INTO.0]);
     }
 
     #[test]
