@@ -10,7 +10,7 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     AcceptData, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
-    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopTables,
+    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
     DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
     DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
     InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
@@ -164,6 +164,8 @@ pub(crate) const COOP_LATER: u32 = 9402;
 pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
 /// GM-only, in `COOP_MAIN`.
 pub(crate) const COOP_QUEST: QuestId = QuestId(93901);
+/// `COOP_CHAPTER`'s, no conds, grants `REWARD`.
+pub(crate) const COOP_REWARD: u32 = 94001;
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
@@ -449,11 +451,17 @@ fn test_coop() -> CoopTables {
         id: COOP_CHAPTER,
         main_quest_series: 94,
     };
+    let reward = CoopRewardRow {
+        id: COOP_REWARD,
+        chapter_id: COOP_CHAPTER,
+        reward_cond: Vec::new(),
+        reward_id: REWARD,
+    };
     CoopTables {
         mains: Table::from_rows("main coops", vec![main]).unwrap(),
         chapters: Table::from_rows("coop chapters", chapters).unwrap(),
         points: Table::from_rows("coop points", points).unwrap(),
-        rewards: Table::default(),
+        rewards: Table::from_rows("coop rewards", vec![reward]).unwrap(),
     }
 }
 

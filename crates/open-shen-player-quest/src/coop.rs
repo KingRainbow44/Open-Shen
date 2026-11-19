@@ -558,13 +558,14 @@ pub(crate) fn on_set_viewed(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item::count;
+    use open_shen_types::ItemId;
 
     use super::*;
     use crate::gate::Gate;
     use crate::ops::AcceptSource;
     use crate::testing::{
-        COOP_CHAPTER, COOP_LATER, COOP_MAIN, COOP_POINT, COOP_QUEST, Harness, MATERIAL, QUEST,
-        kinds, of, run_exec,
+        COOP_CHAPTER, COOP_LATER, COOP_MAIN, COOP_POINT, COOP_QUEST, COOP_REWARD, Harness,
+        MATERIAL, QUEST, REWARD_MORA, kinds, of, run_exec,
     };
 
     fn chapters(harness: &mut Harness) -> Vec<(u32, wire::coop_chapter::State, Vec<u32>)> {
@@ -597,6 +598,10 @@ mod tests {
     fn unlock_directly(harness: &mut Harness, chapter: u32) {
         let mut book = harness.world.get_mut::<CoopBook>(harness.player).unwrap();
         book.chapters.insert(chapter, CoopChapter::default());
+    }
+
+    fn mora(harness: &Harness) -> u32 {
+        count(&harness.world, harness.player, ItemId(202))
     }
 
     #[test]
@@ -783,5 +788,48 @@ mod tests {
 
         let sent = harness.sent();
         assert!(of::<wire::CoopDataNotify>(&sent)[0].is_have_progress);
+    }
+
+    #[test]
+    fn a_coop_reward_is_granted_once() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        let locked = take_reward(&mut harness.world, player, COOP_REWARD);
+        unlock_directly(&mut harness, COOP_CHAPTER);
+        let unknown = take_reward(&mut harness.world, player, 1);
+        let taken = take_reward(&mut harness.world, player, COOP_REWARD);
+        let again = take_reward(&mut harness.world, player, COOP_REWARD);
+
+        assert_eq!((locked, unknown), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(taken, Ok(()));
+        assert_eq!(again, Err(Retcode::COOP_REWARD_HAS_TAKEN));
+        assert_eq!(mora(&harness), REWARD_MORA);
+    }
+
+    #[test]
+    fn a_cancel_refuses_in_official_order_then_clears_the_progress() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        running(&mut harness);
+        unlock_directly(&mut harness, COOP_LATER);
+
+        let locked = cancel_task(&mut harness.world, player, COOP_CHAPTER);
+        let later = cancel_task(&mut harness.world, player, COOP_LATER);
+        unlock_directly(&mut harness, COOP_CHAPTER);
+        harness.set_players(2);
+        let crowded = cancel_task(&mut harness.world, player, COOP_CHAPTER);
+        harness.set_players(1);
+        harness.sent();
+        let cancelled = cancel_task(&mut harness.world, player, COOP_CHAPTER);
+
+        assert_eq!((locked, crowded), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert_eq!(later, Err(Retcode::COOP_CHAPTER_NOT_OPEN));
+        assert_eq!(cancelled, Ok(()));
+        let book = harness.world.get::<CoopBook>(player).unwrap();
+        assert_eq!((book.point, book.main.is_none()), (0, true));
+        assert!(book.chapters.contains_key(&COOP_CHAPTER));
+        let progress = harness.last_sent::<wire::CoopProgressUpdateNotify>();
+        assert!(!progress.is_have_progress);
     }
 }
