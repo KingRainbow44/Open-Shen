@@ -701,7 +701,17 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
-    loading screen no monster hit lowers HP (waits on 032 calling `start_die_invincible`).
+    loading screen no monster hit lowers HP.
+- `revive.rs`:
+  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
+    avatar revives at a statue/waypoint.
+  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
+    every avatar stands with about a third of its max HP.
+  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
+    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
+    the current avatar at or below a tenth of its max HP and another above; the living one loads
+    in as the current avatar.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -830,3 +840,10 @@ None.
   and `after_die_animation` (official `procAfterAvatarDie` up to its choice). Not built:
   `clearAllModifier` (044), `isBanRevive` (roguelike), the drown and abyss `allAvatarDie` callers.
   Not run in-game.
+- [11-19-2026] (05:43:04) Revive review fixes: an entry with no field avatars marks no
+  `AllDiedEntry` (official returns on a null appear avatar); `LastDeath.murderer` follows official
+  `getDieInfoFromAttacker` (a monster is itself, a gadget its owner through the new `KillHooks`
+  that world-gadget fills, anyone else none) and a gadget with an owner kills as `KillByMonster`.
+  Not built: `initEnterSceneAvatar`'s appear avatar swap (a dead current avatar after the entry
+  revive becomes the first living one), which needs 057's switch since `ActiveTeam` has one
+  writer; until then a multi-avatar team whose current avatar died keeps it dead on the field.

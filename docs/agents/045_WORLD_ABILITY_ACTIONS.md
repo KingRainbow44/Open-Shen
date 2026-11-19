@@ -1155,8 +1155,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [ ] `exec/target.rs` and the server trigger path (`Trigger::ServerHook`, `run_predicates`).
 - [ ] `predicates.rs`: S1 predicate tests, then implementations.
 - [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
-  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`, and
-  `ChangeGadgetState` from world-gadget.
+  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`,
+  `ReviveAvatar`, `ReviveDeadAvatar`, and `ChangeGadgetState` from world-gadget.
 - [ ] S1 actions left: `KillSelf`, the buff actions,
   `GenerateElemBall` (with 048's `SpawnTrifles` stubbed as an intent with no executor),
   `AvatarShareCDSkillStart`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, the other
@@ -1260,3 +1260,5 @@ into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-c
 field avatar of the target's player with `ADD_REVIVE`. Not built: `skillID` with its CD and
 `onSkillStart` (no skill CD yet), `range` and the other-player switch (7.2 field `KGHOMBBGBDI`, not
 recovered), `EvtBeingHealedNotify` (no 7.2 mapping). Not run in-game.
+
+[11-19-2026] (05:43:42) Revive review fix: both actions are in the built S1 list above.

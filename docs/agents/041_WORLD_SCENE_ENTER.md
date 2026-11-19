@@ -658,8 +658,10 @@ hit wins:
    `PlayerLocation.last_valid_pos` and `last_valid_rot`, unless that position is outside the
    scene layout or within 0.1 m of the current position.
 3. The scene's `ReviveOverride` with `AfterLastValid`.
-4. In a big world or room scene, the nearest unlocked `SceneTransPoint` of the scene from
-   `PlayerLocation.pos` (`PlayerSceneComp::getNearestUnlockedSceneTransPoint`).
+4. In any scene kind, the nearest unlocked trans point of the scene from `PlayerLocation.pos`
+   (`PlayerSceneComp::getNearestUnlockedSceneTransPoint`): a `SceneTransPoint`,
+   `VirtualTransPoint` or `DungeonEntry` (the classes deriving from `data::SceneTransPoint`) of
+   type `NORMAL` or `TOWER`, unlocked by its config (`unlocked`) or by `unlocked`.
 5. `Born`: the scene layout's born position.
 
 `unlocked` comes from player-core and `death` from 043, both through 032's
@@ -972,7 +974,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `team/mod.rs` `sync_scene_team`: switch and member change tests, then the react system.
 - [ ] `team/mod.rs`: co-op resize tests, then the player count trigger and `on_join_world`.
 - [x] `enter/points.rs`: tests, then reach check and unlock announcement.
-- [ ] `enter/points.rs`: revive tests, then `revive_destination` and its types.
+- [x] `enter/points.rs`: revive tests, then `revive_destination` and its types.
 - [ ] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
   cap and the start time (it reads the player's round trip time) from
   `internalMoveAvatarByPointArray`, and the route building from `PlatformRoute::initByPointArray`.
@@ -1072,3 +1074,6 @@ None.
   designed; `on_field` is public, and `InfoHooks::joined` runs at the end of `join_scene` for
   043's entry revive (official `initEnterSceneAvatar` runs inside `playerEnterScene`). Nothing
   sets `ReviveOverride` yet. Not run in-game.
+- [11-19-2026] (05:39:35) Revive review fix: the revive point filter follows official
+  `getNearestUnlockedSceneTransPoint` (trans point classes, `NORMAL` or `TOWER`, config-unlocked
+  points too) with no scene kind gate; 017's `ScenePoint` reads `type` and `unlocked`.
