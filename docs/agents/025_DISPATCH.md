@@ -1038,3 +1038,6 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
     `a_failed_list_keeps_the_windows_sdk_listed_last` (both seen failing against a broken
     `follow`); the superseded test now runs two regions. The warning change gets no test
     (log output, `testing.md`).
+- [11-18-2026] (19:59:15) Second review fix: the superseded test reads eu's unregister with a zero
+  timeout, so it fails when a first-error abort leaves that unregister to a detached publish
+  (seen failing against that regression).
