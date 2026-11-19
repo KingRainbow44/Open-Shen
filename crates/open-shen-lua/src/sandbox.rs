@@ -16,7 +16,7 @@ pub struct ConstTable {
 }
 
 /// Constant tables come from the crates that own their values; this one knows none.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct SandboxSpec {
     pub constants: Vec<ConstTable>,
 }
