@@ -16,6 +16,10 @@ use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
+use crate::excel::craft::{
+    CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
+    ForgeUpdateRow,
+};
 use crate::excel::dungeon::DungeonChallengeRow;
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::{
@@ -70,10 +74,11 @@ pub enum Area {
     Home,
     Gcg,
     Names,
+    Craft,
 }
 
 impl Area {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -93,6 +98,7 @@ impl Area {
         Self::Home,
         Self::Gcg,
         Self::Names,
+        Self::Craft,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
@@ -148,6 +154,13 @@ const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcel
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
+const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
+const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
+const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
+const COMPOUND_BOOST_EXCEL: &str = "ExcelBinOutput/CompoundBoostExcelConfigData.json";
+const FORGE_EXCEL: &str = "ExcelBinOutput/ForgeExcelConfigData.json";
+const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json";
+const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -260,6 +273,19 @@ pub struct NpcTables {
 #[derive(Debug, Default)]
 pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct CraftTables {
+    pub recipes: Table<CookRecipeRow>,
+    pub bonuses: Table<CookBonusRow>,
+    pub compounds: Table<CompoundRow>,
+    /// Keyed by the item a boost consumes.
+    pub compound_boosts: Table<CompoundBoostRow>,
+    pub forges: Table<ForgeRow>,
+    /// Keyed by player level.
+    pub forge_updates: Table<ForgeUpdateRow>,
+    pub combines: Table<CombineRow>,
 }
 
 #[derive(Debug, Default)]
@@ -675,6 +701,34 @@ impl NpcTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.npcs.len()]
+    }
+}
+
+impl CraftTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            recipes: load.read_table(COOK_RECIPE_EXCEL),
+            bonuses: load.read_table(COOK_BONUS_EXCEL),
+            compounds: load.read_table(COMPOUND_EXCEL),
+            compound_boosts: load.read_table(COMPOUND_BOOST_EXCEL),
+            forges: load.read_table(FORGE_EXCEL),
+            forge_updates: load.read_table(FORGE_UPDATE_EXCEL),
+            combines: load.read_table(COMBINE_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.recipes.len(),
+            self.bonuses.len(),
+            self.compounds.len(),
+            self.compound_boosts.len(),
+            self.forges.len(),
+            self.forge_updates.len(),
+            self.combines.len(),
+        ]
     }
 }
 

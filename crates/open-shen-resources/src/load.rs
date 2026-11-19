@@ -5,8 +5,8 @@ use std::time::Instant;
 use tracing::{info, warn};
 
 use crate::area::{
-    Area, AvatarTables, DropTables, DungeonTables, GadgetTables, ItemTables, MonsterTables,
-    NpcTables, SceneTables, WeaponTables,
+    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
+    MonsterTables, NpcTables, SceneTables, WeaponTables,
 };
 use crate::binout::ability::AbilityTables;
 use crate::config::ResourcesConfig;
@@ -32,6 +32,7 @@ pub struct ResourcePack {
     drop: Option<DropTables>,
     quest: Option<QuestTables>,
     names: Option<NameIndex>,
+    craft: Option<CraftTables>,
 }
 
 type AreaResult<T> = Option<Result<T, Vec<PackError>>>;
@@ -62,6 +63,7 @@ impl ResourcePack {
             drop,
             quest,
             names,
+            craft,
         ) = thread::scope(|scope| {
             let path_hashes = needs_path_hashes
                 .then(|| scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error])));
@@ -77,6 +79,7 @@ impl ResourcePack {
             let drop = wants(Area::Drop).then(|| scope.spawn(|| DropTables::load(pack)));
             let quest = wants(Area::Quest).then(|| scope.spawn(|| QuestTables::load(pack)));
             let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
+            let craft = wants(Area::Craft).then(|| scope.spawn(|| CraftTables::load(pack)));
             (
                 join(path_hashes),
                 join(avatar),
@@ -91,6 +94,7 @@ impl ResourcePack {
                 join(drop),
                 join(quest),
                 join(names),
+                join(craft),
             )
         });
 
@@ -109,6 +113,7 @@ impl ResourcePack {
             drop: collect(drop, &mut errors),
             quest: collect(quest, &mut errors),
             names: collect(names, &mut errors),
+            craft: collect(craft, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
         if !errors.is_empty() {
@@ -147,6 +152,7 @@ impl ResourcePack {
             drop: None,
             quest: None,
             names: None,
+            craft: None,
         }
     }
 
@@ -196,6 +202,10 @@ impl ResourcePack {
 
     pub fn set_quest(&mut self, tables: QuestTables) {
         self.quest = Some(tables);
+    }
+
+    pub fn set_craft(&mut self, tables: CraftTables) {
+        self.craft = Some(tables);
     }
 
     pub fn set_names(&mut self, names: NameIndex) {
@@ -249,6 +259,12 @@ impl ResourcePack {
 
     pub fn npc(&self) -> &NpcTables {
         self.npc.as_ref().expect("npc tables requested at startup")
+    }
+
+    pub fn craft(&self) -> &CraftTables {
+        self.craft
+            .as_ref()
+            .expect("craft tables requested at startup")
     }
 
     pub fn dungeon(&self) -> &DungeonTables {
@@ -353,6 +369,9 @@ impl ResourcePack {
         }
         if let Some(names) = &self.names {
             counts.push(names.len());
+        }
+        if let Some(craft) = &self.craft {
+            counts.extend(craft.row_counts());
         }
         counts
     }

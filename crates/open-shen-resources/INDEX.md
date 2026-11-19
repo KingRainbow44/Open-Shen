@@ -21,12 +21,12 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
   `Server/DropMaterial.json` and the main and sub stat weight overlays, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
-  sub quests, a chapter, two quest global vars and two rows in `Server/QuestAccept.json`; no
-  copied game data.
+  sub quests, a chapter, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
+  table (two forge update rows); no copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, player, scene (weather areas included), avatar and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows with the
-  quest accept seed), skipped
+  quest accept seed, the 7.2 craft rows), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.

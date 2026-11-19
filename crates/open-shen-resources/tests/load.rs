@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CountRange,
-    DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType, MixinKind, MixinParams,
-    NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode,
-    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, ResourcePack,
-    ResourcesConfig, ScenePointKind, SceneRouteType, Site, SpecialFurnitureType, TypeName,
-    WorldAreaType,
+    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CookFoodType,
+    CountRange, DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType, MixinKind,
+    MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
+    SpecialFurnitureType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -207,6 +207,11 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         NameMatch::One(10000901)
     );
     assert_eq!(resources.path_hashes().len(), 2);
+    assert_eq!(
+        resources.craft().recipes.get(901).unwrap().max_proficiency,
+        3
+    );
+    assert_eq!(resources.craft().forge_updates.len(), 2);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
@@ -1586,6 +1591,46 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
     assert_eq!(first.required_player_level, 15);
     assert_eq!(first.cost_items.len(), 3);
+}
+
+#[test]
+fn the_real_pack_craft_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Craft]).unwrap();
+
+    let craft = resources.craft();
+    let sweet_madame = craft.recipes.get(1003).unwrap();
+    assert_eq!(sweet_madame.food_type, CookFoodType::Heal);
+    assert_eq!(sweet_madame.quality_output_vec.len(), 3);
+    assert_eq!(
+        craft
+            .recipes
+            .iter()
+            .filter(|row| row.is_default_unlocked)
+            .count(),
+        9
+    );
+    let bonus = craft.bonuses.get((AvatarId(10000021), 1004)).unwrap();
+    assert_eq!(bonus.complex_param_vec, [10, 15, 20]);
+    assert_eq!(craft.compounds.get(1001).unwrap().cost_time_secs, 60);
+    let ore = craft.forges.get(11001).unwrap();
+    assert_eq!(ore.forge_point, 400);
+    assert_eq!(ore.result_item_id, ItemId(104011));
+    assert_eq!(
+        craft
+            .forges
+            .iter()
+            .filter(|row| row.forge_point > 0)
+            .count(),
+        7
+    );
+    assert_eq!(craft.forge_updates.get(15).unwrap().forge_queue_num, 4);
+    let convert = craft.combines.get(51001).unwrap();
+    assert_eq!(convert.recipe_type, RecipeType::Convert);
+    assert_eq!(convert.drop_id, DropId(22005000));
 }
 
 #[test]

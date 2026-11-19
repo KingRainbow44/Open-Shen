@@ -1,0 +1,40 @@
+syntax = "proto3";
+package open_shen.feature_craft;
+
+// The `feature-craft/cook` part: recipes and the cooking pot's compound queues.
+message CookCompBin {
+  uint32 grade = 1;
+  // Recipe id to proficiency; default unlocked recipes appear once cooked.
+  map<uint32, uint32> recipe_proficiency = 2;
+  repeated uint32 unlocked_compounds = 3;
+  map<uint32, CompoundQueueBin> compound_queues = 4;
+}
+
+// Unix seconds each queued item is done, oldest first.
+message CompoundQueueBin {
+  repeated uint32 output_secs = 1;
+}
+
+// The `feature-craft/forge` part; the point balance is the `ForgePoint` prop.
+message ForgeCompBin {
+  // Was `last_queue_id`; queue ids follow the highest live one instead.
+  reserved 1;
+  map<uint32, ForgeQueueBin> queues = 2;
+  repeated uint32 unlocked_forges = 3;
+  fixed64 last_point_refresh_ms = 4;
+}
+
+message ForgeQueueBin {
+  uint32 forge_id = 1;
+  uint32 avatar_id = 2;
+  uint32 count = 3;
+  uint32 taken = 4;
+  uint32 start_secs = 5;
+  uint32 single_secs = 6;
+  uint32 finished = 7;
+}
+
+// The `feature-craft/combine` part.
+message CombineCompBin {
+  repeated uint32 unlocked_combines = 1;
+}
