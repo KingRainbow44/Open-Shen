@@ -220,7 +220,7 @@ impl Vm {
         self.reported(path, result)
     }
 
-    /// Runs a chunk into a fresh environment that replaces the kept one, as gadget controllers need.
+    /// Runs a chunk into a fresh environment replacing the kept one, as gadget controllers need.
     pub fn reload_chunk(&mut self, key: ChunkKey, path: &str) -> Result<(), LuaError> {
         let result = self
             .run(path)
