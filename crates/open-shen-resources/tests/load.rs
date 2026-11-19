@@ -1845,6 +1845,19 @@ fn the_real_pack_drop_overlays_match_the_seed() {
         count,
     };
     assert_eq!(archon, [line(101, 500), line(102, 225), line(202, 975)]);
+    // `playerExp` and `scoin` are columns of the row, not entries of its list.
+    let main_467 = open_shen_resources::reward::items(&resources, RewardId(100467)).unwrap();
+    assert_eq!(
+        main_467,
+        [
+            line(102, 125),
+            line(202, 2500),
+            line(100011, 5),
+            line(100017, 5),
+            line(100062, 5),
+            line(100064, 10)
+        ]
+    );
 }
 
 #[test]

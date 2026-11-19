@@ -98,7 +98,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
-- `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding.
+- `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
+  the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
