@@ -121,7 +121,7 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinParams::ModifyDamage(params),
             ) => {
                 if applies(world, &ctx, mixin, params, calc, calc.defender) {
-                    modify(world, &ctx, mixin, params, &mut calc.attack, true);
+                    modify(world, &ctx, mixin, params, &mut calc.attack, hook);
                 }
             }
             (
@@ -130,7 +130,7 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinParams::ModifyDamage(params),
             ) => {
                 if applies(world, &ctx, mixin, params, calc, calc.attacker) {
-                    modify(world, &ctx, mixin, params, &mut calc.attack, false);
+                    modify(world, &ctx, mixin, params, &mut calc.attack, hook);
                 }
             }
             (
@@ -227,26 +227,23 @@ fn applies(
     run_predicates(world, &predicate_ctx, &mixin.predicates)
 }
 
-/// Official `applyModifiedAttackPropertyByMixin`; `onBeHittingOther` adds every float.
+/// Official `applyModifiedAttackPropertyByMixin`; `onBeHittingOther` skips the two it never reads.
 fn modify(
     world: &World,
     ctx: &ExecCtx,
     mixin: &ConfigMixin,
     params: &ModifyDamageParams,
     attack: &mut AttackConfig,
-    replace_percentage: bool,
+    hook: MixinHook,
 ) {
     let float = |value: &Option<DynamicFloat>| {
         value
             .as_ref()
             .map(|value| hook_eval(world, ctx, mixin, value))
     };
-    if let Some(value) = float(&params.damage_percentage) {
-        if replace_percentage {
-            attack.damage_percentage = value;
-        } else {
-            attack.damage_percentage += value;
-        }
+    let hitting = hook == MixinHook::HittingOther;
+    if hitting && let Some(value) = float(&params.damage_percentage) {
+        attack.damage_percentage = value;
     }
     let added = [
         (
@@ -270,7 +267,7 @@ fn modify(
             *field += value;
         }
     }
-    if params.true_damage {
+    if hitting && params.true_damage {
         attack.true_damage = true;
     }
 }
@@ -535,6 +532,24 @@ mod tests {
         );
 
         assert_eq!(recompute(&mut stage, ability), Some(150.0));
+    }
+
+    #[test]
+    fn modify_be_hit_damage_reads_neither_damage_percentage_nor_true_damage() {
+        let mut stage = stage();
+        let ignored = ModifyDamageParams {
+            attack_tags: vec!["Normal".to_owned()],
+            damage_percentage: Some(DynamicFloat::Const(5.0)),
+            true_damage: true,
+            ..ModifyDamageParams::default()
+        };
+        let ability = abilities(
+            &mut stage,
+            Vec::new(),
+            vec![modify(MixinKind::ModifyBeHitDamage, ignored)],
+        );
+
+        assert_eq!(recompute(&mut stage, ability), Some(100.0));
     }
 
     #[test]
