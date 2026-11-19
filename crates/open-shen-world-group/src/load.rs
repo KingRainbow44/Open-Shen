@@ -521,7 +521,7 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     }
 }
 
-/// Official `initFlowGroup`: the saved suite, else the init suite, and never `cleanBin`.
+/// Official `initFlowGroup`: a saved suite the disk lacks stays unentered, not replaced.
 fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut state: SuiteState) {
     if state.main == 0 || state.target != 0 {
         let mut rng = world.resource_mut::<WorldRng>();
