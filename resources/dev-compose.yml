@@ -68,7 +68,7 @@ services:
             - hub:/run/open-shen
             - data:/data
             - ${OPEN_SHEN_PACK:?set OPEN_SHEN_PACK to the absolute path of the pack folder holding pack.toml}:/pack:ro
-        # A Unix socket on the hub volume: a `tcp:` tunnel endpoint takes an IP, not `game`.
+        # Plaintext, guarded by who mounts the hub volume; a `tcp:` tunnel would run TLS.
         environment:
             <<: *env
             OPEN_SHEN__GAME__TUNNEL__LISTEN: unix:/run/open-shen/game-1.sock
