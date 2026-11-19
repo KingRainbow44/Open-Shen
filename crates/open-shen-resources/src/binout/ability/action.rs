@@ -137,6 +137,7 @@ pub struct LoseHpParams {
     pub amount_by_target_max_hp_ratio: DynamicFloat,
     #[serde(rename = "amountByTargetCurrentHPRatio")]
     pub amount_by_target_current_hp_ratio: DynamicFloat,
+    pub amount_by_caster_attack_ratio: DynamicFloat,
     #[serde(rename = "limboByTargetMaxHPRatio")]
     pub limbo_by_target_max_hp_ratio: DynamicFloat,
     pub lethal: bool,
@@ -152,6 +153,7 @@ impl Default for LoseHpParams {
             amount_by_caster_max_hp_ratio: DynamicFloat::default(),
             amount_by_target_max_hp_ratio: DynamicFloat::default(),
             amount_by_target_current_hp_ratio: DynamicFloat::default(),
+            amount_by_caster_attack_ratio: DynamicFloat::default(),
             limbo_by_target_max_hp_ratio: DynamicFloat::default(),
             lethal: true,
             enable_invincible: false,
@@ -341,11 +343,18 @@ mod tests {
 
     #[test]
     fn lose_hp_is_lethal_unless_it_says_otherwise() {
-        let lethal = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "amount": 5 }"#));
+        let lethal = ActionParams::parse(
+            ActionKind::LoseHp,
+            &object(r#"{ "amount": 5, "amountByCasterAttackRatio": 0.5 }"#),
+        );
         let ActionParams::LoseHp(lethal) = lethal else {
             panic!("{lethal:?}");
         };
         assert!(lethal.lethal);
+        assert_eq!(
+            lethal.amount_by_caster_attack_ratio,
+            DynamicFloat::Const(0.5)
+        );
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
     }
