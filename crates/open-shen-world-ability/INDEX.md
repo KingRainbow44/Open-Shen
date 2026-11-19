@@ -16,7 +16,10 @@ authorities read.
   `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and `DeductStamina`
   (`stamina.rs`), `SetOverrideMapValue` into the server override map (`values.rs`), `DebugLog`
   and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and `ReduceHPDebts` through `HpDebtHooks`,
-  which world-combat's debt calls fill, as does `HealHP` on an avatar (`debt.rs`).
+  which world-combat's debt calls fill, as does `HealHP` on an avatar (`debt.rs`),
+  `ReviveAvatar` and `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+  - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
+    Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
     Pyro aura and the server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and

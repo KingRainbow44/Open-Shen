@@ -62,12 +62,12 @@ elemental energy and in-scene stamina.
     its HP bar stops at the threshold during that phase and drops again after it.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
-  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player. An avatar's death zeroes its energy.
+  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
+  of the player's last avatar death). An avatar's death zeroes its energy.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
-    loading screen no monster hit lowers HP. Holds until the seam's revive calls
-    `start_die_invincible`.
+    loading screen no monster hit lowers HP.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
   `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
@@ -88,8 +88,8 @@ elemental energy and in-scene stamina.
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
-- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar)
-  and `world-combat/stamina`.
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar,
+  the `LastDeath` die type) and `world-combat/stamina`.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
@@ -113,6 +113,17 @@ elemental energy and in-scene stamina.
   - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
+- `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
+  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `is_all_dead`, `team_death`, the `InfoHooks::joined`
+  entry revive (official `initEnterSceneAvatar`) with `AllDiedEntry` and `take_all_died_entry`,
+  `ReviveAfterDie` with `mark_revive_after_die`, and `after_die_animation` (official
+  `procAfterAvatarDie` up to its choice).
+  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
+    avatar revives at a statue/waypoint.
+  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
+    every avatar stands with about a third of its max HP.
+  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
+    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
   `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
