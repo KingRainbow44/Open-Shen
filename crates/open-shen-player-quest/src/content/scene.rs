@@ -193,6 +193,24 @@ mod tests {
     use open_shen_resources::{QuestContentType, TypeName};
 
     use super::*;
+    use crate::testing::{Harness, MAIN, QUEST, content};
+
+    fn cx(harness: &Harness) -> ContentCx<'_> {
+        ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        }
+    }
+
+    fn enter(scene: u32, kind: Entered) -> ContentEvent {
+        ContentEvent::World(QuestTrigger::EnterScene {
+            scene_id: SceneId(scene),
+            kind,
+        })
+    }
 
     fn tick(days: i64, hours: &str) -> QuestContent {
         QuestContent {
@@ -258,5 +276,65 @@ mod tests {
             ..content.clone()
         };
         assert_eq!(scene_range(&named), None);
+    }
+
+    #[test]
+    fn enter_my_world_counts_only_the_owners_own_world() {
+        let harness = Harness::new();
+        let home = content(QuestContentType::EnterMyWorld, &[0, 0]);
+
+        let got = |event| enter_my_world(&cx(&harness), &home, &event);
+        assert_eq!(got(enter(3, Entered::MyWorld)), Some(Step::Add(1)));
+        assert_eq!(got(enter(3, Entered::Other)), None);
+        assert_eq!(got(enter(3, Entered::MyRoom)), None);
+    }
+
+    #[test]
+    fn enter_my_world_scene_needs_its_scene_in_the_owners_world() {
+        let harness = Harness::new();
+        let teyvat = content(QuestContentType::EnterMyWorldScene, &[3, 0]);
+
+        let got = |event| enter_my_world_scene(&cx(&harness), &teyvat, &event);
+        assert_eq!(got(enter(3, Entered::MyWorld)), Some(Step::Add(1)));
+        assert_eq!(got(enter(5, Entered::MyWorld)), None);
+        assert_eq!(got(enter(3, Entered::Other)), None);
+    }
+
+    #[test]
+    fn enter_room_needs_its_scene_as_the_owners_room() {
+        let harness = Harness::new();
+        let room = content(QuestContentType::EnterRoom, &[2010, 0]);
+
+        let got = |event| enter_room(&cx(&harness), &room, &event);
+        assert_eq!(got(enter(2010, Entered::MyRoom)), Some(Step::Add(1)));
+        assert_eq!(got(enter(2011, Entered::MyRoom)), None);
+        assert_eq!(got(enter(2010, Entered::Other)), None);
+    }
+
+    #[test]
+    fn leave_scene_sets_on_entering_any_other_scene() {
+        let harness = Harness::new();
+        let left = content(QuestContentType::LeaveScene, &[3, 0]);
+        let no_scene = content(QuestContentType::LeaveScene, &[]);
+
+        let got = |event| leave_scene(&cx(&harness), &left, &event);
+        assert_eq!(got(enter(5, Entered::Other)), Some(Step::Set(1)));
+        assert_eq!(got(enter(3, Entered::MyWorld)), None);
+        let entered = enter(5, Entered::MyWorld);
+        assert_eq!(leave_scene(&cx(&harness), &no_scene, &entered), None);
+    }
+
+    #[test]
+    fn any_manual_transport_counts_each_transport() {
+        let harness = Harness::new();
+        let any = content(QuestContentType::AnyManualTransport, &[0, 0]);
+        let transport = ContentEvent::World(QuestTrigger::ManualTransport);
+
+        assert_eq!(
+            any_manual_transport(&cx(&harness), &any, &transport),
+            Some(Step::Add(1))
+        );
+        let entered = enter(3, Entered::MyWorld);
+        assert_eq!(any_manual_transport(&cx(&harness), &any, &entered), None);
     }
 }
