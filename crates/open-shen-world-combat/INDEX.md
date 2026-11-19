@@ -42,6 +42,8 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
   - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each
     still reacts to the interaction or the hit.
   - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
+  - [ ] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
+    dialogue when talked to.
 - `src/life.rs`: `Life`, `DieInfo`, `ReviveHp`, `set_life_state`, `revive`, the life state
   notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
