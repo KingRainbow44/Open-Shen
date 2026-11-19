@@ -693,6 +693,8 @@ mod tests {
     fn a_room_scene_inits_no_weather_areas() {
         let mut harness = testing::harness();
         harness.entered_owner();
+        let saved = &mut owned_world_mut(&mut harness.world).unwrap().scenes;
+        saved.entry(testing::ROOM).or_default().weather_areas = Some(WeatherAreas::default());
 
         harness.scene(testing::ROOM, SceneKind::Room);
 
