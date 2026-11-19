@@ -2,6 +2,7 @@ pub(crate) mod avatar;
 pub(crate) mod craft;
 pub(crate) mod dungeon;
 pub(crate) mod gadget;
+pub(crate) mod inference;
 pub(crate) mod item;
 pub(crate) mod monster;
 pub(crate) mod npc;

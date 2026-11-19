@@ -6,6 +6,7 @@ use tracing::warn;
 
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
+use crate::excel::inference::InferenceTables;
 use crate::excel::quest::{ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow};
 use crate::excel::quest_type::QuestCondType;
 use crate::json::{Presence, read_dir, read_rows};
@@ -16,6 +17,9 @@ use crate::table::{Row, Table};
 const MAIN_QUEST_EXCEL: &str = "ExcelBinOutput/MainQuestExcelConfigData.json";
 const CHAPTER_EXCEL: &str = "ExcelBinOutput/ChapterExcelConfigData.json";
 const GLOBAL_VAR_EXCEL: &str = "ExcelBinOutput/QuestGlobalVarConfigData.json";
+const INFERENCE_PAGE_EXCEL: &str = "ExcelBinOutput/InferencePageExcelConfigData.json";
+const INFERENCE_WORD_EXCEL: &str = "ExcelBinOutput/InferenceWordExcelConfigData.json";
+const INFERENCE_CONCLUSION_EXCEL: &str = "ExcelBinOutput/InferenceConclusionExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 
@@ -26,6 +30,7 @@ pub struct QuestTables {
     pub subs: Table<SubQuestRow>,
     pub chapters: Table<ChapterRow>,
     pub global_vars: Table<QuestGlobalVarRow>,
+    pub inference: InferenceTables,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -187,6 +192,11 @@ impl QuestTables {
         let mains = read_table(pack, MAIN_QUEST_EXCEL, &mut errors);
         let chapters = read_table(pack, CHAPTER_EXCEL, &mut errors);
         let global_vars = read_table(pack, GLOBAL_VAR_EXCEL, &mut errors);
+        let inference = InferenceTables::new(
+            read_table(pack, INFERENCE_PAGE_EXCEL, &mut errors),
+            read_table(pack, INFERENCE_WORD_EXCEL, &mut errors),
+            read_table(pack, INFERENCE_CONCLUSION_EXCEL, &mut errors),
+        );
 
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
@@ -207,7 +217,10 @@ impl QuestTables {
         });
 
         if errors.is_empty() {
-            Ok(Self::new(mains, subs, chapters, global_vars))
+            Ok(Self {
+                inference,
+                ..Self::new(mains, subs, chapters, global_vars)
+            })
         } else {
             Err(errors)
         }
@@ -219,6 +232,9 @@ impl QuestTables {
             self.subs.len(),
             self.chapters.len(),
             self.global_vars.len(),
+            self.inference.pages.len(),
+            self.inference.words.len(),
+            self.inference.conclusions.len(),
         ]
     }
 }

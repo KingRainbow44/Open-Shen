@@ -1,0 +1,7 @@
+[
+  {"wordId": 901101, "pageId": 9011, "defaultUnlock": true, "isCanInterpret": true,
+   "isCanAssociate": true, "JMNFMDPLDLI": [901102],
+   "associateAction": [{"param": "901103", "type": "INFERENCE_ACTION_UNLOCK_WORD"}, {}]},
+  {"wordId": 901102, "pageId": 9011, "defaultUnlock": true},
+  {"wordId": 901103, "pageId": 9011, "interpretAction": [{}]}
+]

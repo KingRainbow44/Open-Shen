@@ -71,6 +71,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   and hide flags.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
+- `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
+  the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
+  word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
@@ -138,7 +141,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   paths leaving the pack root.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`, `post_quests`
   (official `findPostQuestSet`), `entrances_of` (official `findParentQuestEntrance`),
-  `chapter_begun_by`, `chapter_ended_by`.
+  `chapter_begun_by`, `chapter_ended_by`, and the inference tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, the `Server/ChestDrop.json` chest drop
   tag overlay by tag and `minLevel`, with `find` at the highest `minLevel` not above a level;
   optional, and a repeated tag and level or a tag not starting at level 1 fails the load.

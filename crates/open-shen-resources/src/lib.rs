@@ -55,6 +55,10 @@ pub use excel::craft::{
 };
 pub use excel::dungeon::DungeonChallengeRow;
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
+pub use excel::inference::{
+    InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
+    InferenceTables, InferenceWordRow,
+};
 pub use excel::item::{
     ConstValueRow, ConstValues, EquipAffixRow, FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget,
     MaterialRow, MaterialType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow,
