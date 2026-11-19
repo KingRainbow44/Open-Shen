@@ -954,6 +954,54 @@ cumulative share of 7.1 calls it covers.
 
 Stubs make every stage safe to ship: an unbound function logs once and returns its fallback.
 
+### Unbuilt names by milestone
+
+The names the stage 1 builders left unbound, with what each waits for (human, 2026-11-19: the
+coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provide them). The
+catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
+`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`.
+
+| Name | Needs | Milestone |
+|---|---|---|
+| `ActiveChallenge`, `AddChallengeDuration`, `AddChallengeProgress`, `AttachChildChallenge`, `CreateFatherChallenge`, `EndFatherChallenge`, `GetChallengeTransaction`, `IsChallengeStartedByChallengeId`, `IsChallengeStartedByChallengeIndex`, `ModifyFatherChallengeProperty`, `PauseChallenge`, `SetChallengeDuration`, `SetChallengeEventMark`, `StartChallenge`, `StartFatherChallenge`, `StopChallenge` | 047's M2 slice (002) | M2 |
+| `AddExtraFlowSuite`, `GoToFlowSuite`, `KillExtraFlowSuite`, `RemoveExtraFlowSuite`, `SetFlowSuite` | 019's `GroupScript` `io_type` and `suite_disk`, then 046's flow groups | M2 |
+| `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
+| `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
+| `SetGroupReplaceable` | a 046 runtime replaceable flag on groups | M2 |
+| `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
+| `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
+| `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
+| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
+| `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
+| `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
+| `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor and a 048 state begin time | M2 |
+| `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
+| `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | start and stop values on 048's `GearComp` (official `GearComp`) | M2 |
+| `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
+| `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
+| `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
+| `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
+| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
+| `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
+| `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
+| `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
+| `EndMonsterTide` | 046's `finishMonsterTide` with `end_type` | M3 |
+| `KillMonsterTide` | 046's `delMonsterTide` | M3 |
+| `AutoPoolMonsterTide`, `ClearPoolMonsterTide`, `EndPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide` | 046 pool monster tides (official `PoolMonsterTideComp`) | M3 |
+| `CreateGadgetWave` | official `CreateGadgetWave`'s layout read in full, and the HP kill (042); no 7.1-era call | M3 |
+| `DelAllSubEntityByOriginOwnerConfigId` | sub entities and summons with an origin owner (044, 045) | M3 |
+| `DropSubfield` | 049 drop subfields on the context gadget or monster | M3 |
+| `ForceRefreshAuthorityByConfigId`, `TryReallocateEntityAuthority` | authority reallocation (039, 043) | M3 |
+| `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
+| `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
+| `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
+| `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
+| `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
+| `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
+| `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
+| `CreateVariable`, `GetVariableValue`, `SetVariableValue` | semantics: the references are unimplemented stubs | M8 |
+| `GetMonsterID` | a source for its meaning: reference-only, never called, both references return 0 | M8 |
+
 ## Persistence
 
 None. Group variables and timers belong to 046; nothing in a call frame outlives the call.
@@ -1126,9 +1174,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   truncate (agent).
 - `GetConfigIdByEntityId` for a missing entity: 0, as official's other config id getters, or the
   catalogue's -1 fallback? Built: 0 (agent).
-- Staging lists platforms and the context-gadget functions under stage 1 (M2), and the catalogue
-  rows say M2, but the roadmap's M2 slice for 048 has no platforms and the `GadgetLuaCall`
-  executor is a later stage. Which milestone do they belong to?
+- Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
+  functions are M2.
 
 ## Progress
 
@@ -1212,3 +1259,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (00:41:05) Review fix: `tests/catalogue.rs` reads the pack's scripts through 016's
   `PackDir::read_scripts`, so it runs on a zip pack too; 328 functions and 246,783 calls from both
   the 7.2.0 directory and zip, the same as the old directory walk.
+- [11-19-2026] (01:15:23) Human answers applied. A wrong-type or missing Lua argument, a context
+  that is not a table and a context kept past its call now return the binding's `Ret::failure`
+  and log through the per-name throttle, now process-wide, instead of raising (`bind.rs`, and
+  `ExecuteGroupLua` through its helpers); tests on `SetGroupVariableValue`, `IsGroupDead`,
+  `GetRegionEntityCount`, `GetPosByEntityId`, `GetGroupVariableValue`, `ExecuteGroupLua`,
+  `GetGroupSuite`, `GetPlatformArrayInfoByPointId` and `StartPlatform`. "Catalogue wins": 002's
+  M2 now holds the platforms, the context-gadget calls with the `GadgetLuaCall` executor and the
+  challenge class (open question 3 closed). The unbuilt stage 1 names are assigned in "Unbuilt
+  names by milestone"; catalogue rows moved: `ContinueAutoMonster`, `CreateGadgetByParamTable`,
+  `CreateGadgetWave`, `DelAllSubEntityByOriginOwnerConfigId` and `DropSubfield` to M3,
+  `UnfreezeGroupLimit` to M5, `CreateFoundation`, `CreateFoundations`, `CreateVehicle`,
+  `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue`, `GetMonsterID`,
+  `CreateVariable`, `GetVariableValue` and `SetVariableValue` to M8.
