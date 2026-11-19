@@ -140,12 +140,13 @@ Seed values for the overlay (fan-made, as Grasscutter and AstaPS ship them in
 | SuperNearby | 20 | 20 | 1 |
 
 The game builds `VisionTable::from_rows` from the overlay and inserts it through the world preset.
-A pack without `Server/VisionLevel.json`, or with a bad one (an unknown level name, a missing
-level, a zero width), starts with the seed values above compiled into the game, whole, and a
-seed `warn!` naming why (a missing file also gets the pack's optional-table warning) (human). A
-malformed file (bad JSON, a duplicate level, an unknown field) fails the pack load in
-`open-shen-resources`, so the game does not start (human answer 040#vision-malformed: only a
-missing file falls back to the seed; open question 1 asks about the bad rows above). A world
+A pack without `Server/VisionLevel.json`, with an empty one (`[]`), or with bad rows (an
+unknown level name, a missing level, a zero width), starts with the seed values above compiled
+into the game, whole, and a seed `warn!` naming why (a missing file also gets the pack's
+optional-table warning) (human). A malformed file (bad JSON, a duplicate level, an unknown field)
+fails the pack load in `open-shen-resources`, so the game does not start (human answer
+040#vision-malformed: only a missing file falls back to the seed; open question 1 asks about the
+empty file and the bad rows above). A world
 without a table (tests only) logs a warning at creation and never shows a ranged entity, while
 `Always` entities still work.
 
@@ -730,7 +731,8 @@ spawn command to have entities to see):
 ## Open questions
 
 1. Human answer 040#vision-malformed says only a missing file falls back to the seed, while the
-   earlier answer built in `preset::vision_table` also starts on the seed for rows that parse but
+   earlier answer built in `preset::vision_table` also starts on the seed for a present but empty
+   file (`[]` parses to empty `VisionRows`, read like a missing one) and for rows that parse but
    are bad (an unknown level name, a missing level, a zero width). Should those fail the start
    too? Recommended: yes, refuse them as `GameError::Vision` did, so the seed covers only a
    missing file. Alternative: keep the seed fallback for them, as built.
