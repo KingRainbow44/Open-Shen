@@ -24,6 +24,12 @@ const DEFAULT_FLYCLOAK: u32 = 140_001;
 /// Friendship of a new avatar, until friendship exp exists.
 const FIRST_FETTER_LEVEL: u32 = 1;
 
+/// Set by the game so `AvatarInfo` carries the world-owned fields without naming world-combat.
+#[derive(Resource, Clone, Copy)]
+pub struct WorldAvatarView {
+    pub fill_info: fn(&World, Entity, &mut AvatarInfo),
+}
+
 /// `None` when `avatar` is not an avatar.
 pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
@@ -38,7 +44,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     ];
     let depots = world.get::<AvatarDepots>(avatar);
     let depot = depots.and_then(AvatarDepots::current_state);
-    Some(AvatarInfo {
+    let mut info = AvatarInfo {
         avatar_id: avatar_id.0,
         guid: guid.0,
         prop_map: props
@@ -74,7 +80,12 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
         ..Default::default()
-    })
+    };
+    if let Some(view) = world.get_resource::<WorldAvatarView>() {
+        (view.fill_info)(world, avatar, &mut info);
+    }
+
+    Some(info)
 }
 
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
@@ -242,6 +253,27 @@ mod tests {
         assert_eq!(u64::from(info.born_time), NOW.0 / 1000);
         assert_eq!(info.fetter_info.unwrap().exp_level, 1);
         assert_eq!(avatar_info(&harness.world, harness.player), None);
+    }
+
+    fn hurt_and_dead(_: &World, _: Entity, info: &mut AvatarInfo) {
+        info.fight_prop_map.insert(FightProp::CurHp.code(), 12.0);
+        info.life_state = LifeState::Dead.code();
+    }
+
+    #[test]
+    fn the_world_view_fills_the_world_owned_fields_last() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let view = WorldAvatarView {
+            fill_info: hurt_and_dead,
+        };
+        harness.world.insert_resource(view);
+
+        let info = avatar_info(&harness.world, avatar).unwrap();
+
+        assert_eq!(info.fight_prop_map[&FightProp::CurHp.code()], 12.0);
+        assert_eq!(info.life_state, LifeState::Dead.code());
+        assert_eq!(info.avatar_id, OTHER_AVATAR.0);
     }
 
     #[test]
