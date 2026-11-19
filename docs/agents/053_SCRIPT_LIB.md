@@ -1771,3 +1771,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   bound to the existing `GetTeamServerGlobalValue` function. Not built:
   `DelAllSubEntityByOriginOwnerConfigId` (no origin owner tracking) and the two uint getters (Open
   questions).
+- [11-19-2026] (14:31:52) Review fixes on `feat/script-m3-ability-values`: a creature forced by
+  `ForceRefreshAuthorityByConfigId` stays with that player while it is in the scene, until it first
+  sees the creature (039's `ForcedAuthority`, test
+  `a_forced_holder_keeps_the_entity_unseen_until_it_has_seen_it`); the creature global value
+  updates skip an authority player outside the frame's scene (test
+  `creature_calls_skip_an_authority_player_standing_in_another_scene`). Official's ability string
+  table refusal is recorded under Global value updates as a divergence, since 044 keeps no table.

@@ -20,8 +20,9 @@ and global value update `ScriptLib` functions, bound into the core's `ScriptLib`
 - `src/testing.rs`: Test harness: group 7 with a monster, a gadget and an NPC, a second scene
   with no group, the owner's team entity, the `Record` probe and the sent messages.
 - `src/update.rs`: `AddEntityGlobalFloatValueByConfigId` and `ByEntityId` (to each creature's
-  authority player), `AddTeamEntityGlobalFloatValue` and `SetTeamEntityGlobalFloatValue` (to each
-  named player, on its team entity): `ServerUpdateGlobalValueNotify` only, the server keeps nothing.
+  authority player in the frame's scene), `AddTeamEntityGlobalFloatValue` and
+  `SetTeamEntityGlobalFloatValue` (to each named player, on its team entity):
+  `ServerUpdateGlobalValueNotify` only, the server keeps nothing.
   - [ ] **In-game:** in group 133212135 (scene 3, near x -3856, z -2181), turn a reflector of the
     light puzzle; the dragon-head shooter 135008 fires again (`_CHECK_FIRE_BULLET` added on it).
 - `src/values.rs`: `SetEntityServerGlobalValueByConfigId` (a monster or gadget of the own group),
