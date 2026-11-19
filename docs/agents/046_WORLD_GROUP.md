@@ -1249,8 +1249,8 @@ Script (mechanism 7): 053 calls `api.rs` directly.
 - Handled: `ExecuteGroupTriggerReq { source_name, source_entity_id, target_entity_id, param1..3 }`,
   registered with `on_request` and answered with `ExecuteGroupTriggerRsp { retcode }` (7.2 cmd id
   1665, retcode at 12), as official `onExecuteGroupTriggerReq`: no scene is `FAIL`, a
-  `source_entity_id` not found (here also one the sender cannot see, logged at `debug!`) is
-  `ENTITY_NOT_EXIST`, a member without `FromGroup` is `GROUP_NOT_EXIST`, and a member that ran a
+  `source_entity_id` not found in the sender's scene (logged at `debug!`; whether the sender
+  can see it is not checked, as official) is `ENTITY_NOT_EXIST`, a member without `FromGroup` is `GROUP_NOT_EXIST`, and a member that ran a
   trigger 5 s or less ago (official `getLastExecuteTriggerTime`, in whole seconds, a runtime
   `LastExecuteTrigger` component here) is `FREQUENT`; otherwise it raises `CLIENT_EXECUTE` with
   those fields and `uid`, records the time and answers `SUCC`.
@@ -1739,3 +1739,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `a_members_second_request_within_five_seconds_is_frequent` and
   `a_request_for_an_unknown_entity_is_entity_not_exist`, seen failing on a `todo!()` stub. The
   visibility check stays, though official only looks the entity up in the scene.
+- [11-19-2026] (04:03:46) `ExecuteGroupTriggerReq` drops the check that the sender can see the
+  source entity: official only looks it up in the sender's scene, so an entity that just left
+  the sender's view still runs its trigger. The first handler test, renamed
+  `an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ`, sends for a
+  member the sender never saw; seen failing with `ENTITY_NOT_EXIST` before the fix.
