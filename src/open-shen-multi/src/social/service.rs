@@ -578,7 +578,7 @@ impl SocialService {
         Err(Fail::bad_request(reason))
     }
 
-    /// The lower uid's half, then the higher's; a refused or failed second one reverts the first.
+    /// Saves the lower record last, so a refusal on either side writes nothing there.
     async fn pair(
         &self,
         partition: Partition,
@@ -600,44 +600,28 @@ impl SocialService {
         }
 
         let mut guard = self.record(low).await?;
-        let original = loaded(&guard).clone();
-        let mut record = original.clone();
+
+        let mut high_applied = Applied::Unchanged;
+        let mut record = loaded(&guard).clone();
         let low_applied = match low_half.map(|half| record.apply(high, half, &self.limits)) {
             None => Applied::Unchanged,
             Some(Ok(applied)) => applied,
             Some(Err(refused)) => return Ok(Err(refused)),
         };
-        self.save(low.0, 0, &mut guard, record).await?;
 
-        let second = match high_half {
-            None => Ok(Ok(Applied::Unchanged)),
-            Some(half) => self.apply_half(partition, high, low, half).await,
-        };
-        let high_applied = match second {
-            Ok(Ok(applied)) => applied,
-            Ok(Err(refused)) => {
-                self.revert(low, &mut guard, original).await;
-                return Ok(Err(refused));
+        if let Some(half) = high_half {
+            match self.apply_half(partition, high, low, half).await? {
+                Ok(applied) => high_applied = applied,
+                Err(refused) => return Ok(Err(refused)),
             }
-            Err(fail) => {
-                self.revert(low, &mut guard, original).await;
-                return Err(fail);
-            }
-        };
+        }
+
+        self.save(low.0, 0, &mut guard, record).await?;
 
         if a < b {
             Ok(Ok((low_applied, high_applied)))
         } else {
             Ok(Ok((high_applied, low_applied)))
-        }
-    }
-
-    async fn revert(&self, uid: Uid, guard: &mut SlotGuard<SocialRecord>, original: SocialRecord) {
-        if let Err(fail) = self.save(uid.0, 0, guard, original).await {
-            error!(
-                "uid {} keeps half of a pair edit its peer refused: {}",
-                uid.0, fail.reason
-            );
         }
     }
 
@@ -1260,7 +1244,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_refused_peer_half_reverts_the_first_save() {
+    async fn a_refused_peer_half_leaves_the_first_record_unwritten() {
         let fixture = Fixture::new(2, &[0, 1]).await;
         let mut accepter = SocialRecord::default();
         accepter.asks_in.insert(Uid(7), UnixMillis(1));
@@ -1270,12 +1254,24 @@ mod tests {
 
         let refused = fixture.deal(4, 7, true).await;
         assert_eq!(refused, Retcode::TARGET_FRIEND_COUNT_EXCEED.0);
-        assert_eq!(fixture.stored_record(4), (3, accepter));
+        assert_eq!(fixture.stored_record(4), (1, accepter));
         assert_eq!(fixture.stored_record(7).0, 1);
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_peer_half_nobody_answers_reverts_the_first_save_and_is_unavailable() {
+    async fn a_bogus_accept_from_the_higher_uid_writes_nothing() {
+        let fixture = Fixture::new(2, &[0, 1]).await;
+        fixture.put_record(4, &SocialRecord::default());
+        fixture.put_record(7, &SocialRecord::default());
+
+        let refused = fixture.deal(7, 4, true).await;
+        assert_eq!(refused, Retcode::PLAYER_NOT_ASK_FRIEND.0);
+        assert_eq!(fixture.stored_record(4), (1, SocialRecord::default()));
+        assert_eq!(fixture.stored_record(7), (1, SocialRecord::default()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_half_nobody_answers_writes_nothing_and_is_unavailable() {
         let fixture = Fixture::new(2, &[0]).await;
         let mut accepter = SocialRecord::default();
         accepter.asks_in.insert(Uid(7), UnixMillis(1));
@@ -1290,7 +1286,7 @@ mod tests {
         };
         let failed = service.deal(partition, request).await.unwrap_err();
         assert_eq!(failed.status, FailStatus::Unavailable);
-        assert_eq!(fixture.stored_record(4), (3, accepter));
+        assert_eq!(fixture.stored_record(4), (1, accepter));
     }
 
     #[tokio::test(start_paused = true)]
