@@ -1280,5 +1280,12 @@ first and the leave finds the monster gone. A monster still there leaves as offi
 own death flow. `KillSelfParams` gains `config_id_array`; a non-empty one without the target's
 gadget or monster id skips the action (open question above). Tests
 `kill_self_reads_its_config_id_array`, `kill_self_removes_a_gadget_killed_through_its_hp`,
-`kill_self_removes_a_dead_target`, `kill_self_removes_a_monster_whose_hp_change_is_refused`,
+`kill_self_removes_a_dead_monster_without_a_second_death`,
+`kill_self_removes_a_monster_whose_hp_change_is_refused`,
 `kill_self_spares_a_target_missing_from_its_config_id_array`.
+
+[11-19-2026] (05:38:42) `KillSelf` review fixes built as designed at 05:14:15, with one change
+from a second review: only a target the HP step killed waits for `KillSelfLeave` behind
+`CreatureDied`. A dead or HP-less target, or one whose HP change was refused, leaves inside the
+action as official `leaveScene` does, so a later action or invoke entry no longer finds it in its
+scene. Test `kill_self_removes_an_hp_less_gadget_before_the_next_action`.
