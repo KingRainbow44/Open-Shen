@@ -16,6 +16,8 @@ use crate::platform::{PointArraySetup, RouteType, array_points, build_route};
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct MonsterRoute {
     pub point_array_id: u32,
+    /// One per `route` point, a `Reciprocate` route's way back included.
+    pub point_ids: Vec<u32>,
     pub route: game::MonsterRoute,
 }
 
@@ -58,6 +60,7 @@ pub fn set_monster_route(
 
     world.entity_mut(monster).insert(MonsterRoute {
         point_array_id: setup.point_array_id,
+        point_ids: mirrored(setup.point_ids, setup.route_type),
         route: route.clone(),
     });
 
@@ -77,19 +80,25 @@ pub fn set_monster_route(
 /// Official `initByPointArray`'s `has_reach_event`, in the order `build_route` lays the points.
 fn reach_events(points: &[&PlatformPoint], route_type: RouteType) -> Vec<bool> {
     let last = points.len().saturating_sub(1);
-    let mut reach: Vec<bool> = points
+    let reach = points
         .iter()
         .enumerate()
         .map(|(index, point)| {
             point.is_reach_event || (route_type == RouteType::OneWay && index == last)
         })
         .collect();
-    if route_type == RouteType::Reciprocate {
-        let mirrored: Vec<bool> = reach[1..last].iter().rev().copied().collect();
-        reach.extend(mirrored);
+
+    mirrored(reach, route_type)
+}
+
+/// `build_route`'s layout: a `Reciprocate` route walks its inner points back.
+fn mirrored<T: Clone>(mut items: Vec<T>, route_type: RouteType) -> Vec<T> {
+    if route_type == RouteType::Reciprocate && items.len() > 2 {
+        let back: Vec<T> = items[1..items.len() - 1].iter().rev().cloned().collect();
+        items.extend(back);
     }
 
-    reach
+    items
 }
 
 #[cfg(test)]
@@ -180,6 +189,7 @@ mod tests {
         assert_eq!(route.route_points[0].arrive_range, 0.5);
         let stored = held(&harness, monster).unwrap();
         assert_eq!(stored.point_array_id, POINT_ARRAY);
+        assert_eq!(stored.point_ids, [3, 1, 2]);
         assert_eq!(&stored.route, route);
     }
 
@@ -200,10 +210,12 @@ mod tests {
     fn a_reciprocate_route_mirrors_its_reach_flags_and_a_loop_has_no_end() {
         let (mut harness, monster, _) = watched();
         let world = &mut harness.world;
-        set_monster_route(world, monster, setup(&[1, 2, 3], RouteType::Reciprocate)).unwrap();
-        let route = held(&harness, monster).unwrap().route;
-        assert_eq!(xs(&route), [150.0, 160.0, 170.0, 160.0]);
-        assert_eq!(reach(&route), [false, false, true, false]);
+        set_monster_route(world, monster, setup(&[1, 3, 2], RouteType::Reciprocate)).unwrap();
+        let stored = held(&harness, monster).unwrap();
+        assert_eq!(stored.point_ids, [1, 3, 2, 3]);
+        let route = stored.route;
+        assert_eq!(xs(&route), [150.0, 170.0, 160.0, 170.0]);
+        assert_eq!(reach(&route), [false, true, false, true]);
         assert_eq!(route.route_type, 1);
 
         let world = &mut harness.world;
