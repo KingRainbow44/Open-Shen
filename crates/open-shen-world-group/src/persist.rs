@@ -67,6 +67,10 @@ impl BlockStore {
         self.0.get(&block)?.groups.get(&group)
     }
 
+    pub fn blocks(&self) -> impl Iterator<Item = (BlockId, &BTreeMap<GroupId, SaveEnvelope>)> {
+        self.0.iter().map(|(block, state)| (*block, &state.groups))
+    }
+
     pub(crate) fn store(&mut self, block: BlockId, group: GroupId, envelope: SaveEnvelope) {
         let state = self.0.entry(block).or_default();
         state.groups.insert(group, envelope);
@@ -74,20 +78,17 @@ impl BlockStore {
     }
 }
 
-/// 031 calls it with the owner's block rows before the first scene starts.
+/// 031 calls it with the owner's block rows at each login; a block already held is newer.
 pub fn insert_loaded_blocks(
     world: &mut World,
     blocks: Vec<(BlockId, BTreeMap<GroupId, SaveEnvelope>)>,
 ) {
     let mut store = world.resource_mut::<BlockStore>();
     for (block, groups) in blocks {
-        store.0.insert(
-            block,
-            BlockState {
-                groups,
-                dirty: false,
-            },
-        );
+        store.0.entry(block).or_insert(BlockState {
+            groups,
+            dirty: false,
+        });
     }
 }
 
@@ -524,6 +525,18 @@ function action_once(context, evt) Record(context, "once") end
         set_variable(&mut harness.world, group, "x", 3).unwrap();
         unload(&mut harness, group);
         let group = harness.load(home, 7);
+        assert_eq!(variable(&harness.world, group, "x"), Some(3));
+    }
+
+    #[test]
+    fn a_loaded_block_never_replaces_one_the_store_holds() {
+        let (mut harness, scene) = harness();
+        let group = harness.load(scene, 7);
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+        let older = BTreeMap::from([(GroupId(7), SaveEnvelope::default())]);
+        insert_loaded_blocks(&mut harness.world, vec![(BlockId(1), older)]);
+        let group = harness.load(scene, 7);
         assert_eq!(variable(&harness.world, group, "x"), Some(3));
     }
 

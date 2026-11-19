@@ -1444,3 +1444,10 @@ None.
   a refused spawn logs a warning and the work runs on fewer threads instead of panicking.
 - [11-18-2026] (22:03:19) 049's `env_animal::capture` writes `GroupRecords::dead` for a caught
   env animal, the one removal that stands in for official `Group::delEntity`'s record.
+- [11-18-2026] (23:07:11) `insert_loaded_blocks` keeps a block the store already holds, so a login
+  into a world still running never puts older rows over newer state
+  (`a_loaded_block_never_replaces_one_the_store_holds`). The block store now reaches dbgate
+  through 031's block saves; before that every group record was lost with its world task.
+- [11-18-2026] (23:48:31) `BlockStore::blocks` lists every held block for 031's save-wait entry.
+  031 now starts a fresh world for a login loaded from dbgate, so `insert_loaded_blocks` keeps a
+  held block only on a save-wait login into a world still running, where the store is current.

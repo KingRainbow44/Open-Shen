@@ -32,11 +32,15 @@ node bookkeeping, kicks, ping and the client language.
     the avatar spawns, and the Mora counter shows 100 with no client error or reconnect.
 - `burst.rs`: `RANK_*` login burst ranks, 100 times the official player component index.
 - `driver.rs`: `drive`, one task per login attempt: `PlayerLoginReq`, sdk account check, node
-  commit, load, offline op list from the saved cursor, world call; `LoginError`, its retcodes,
+  commit, load, offline op list from the saved cursor, a fresh world for a load from dbgate,
+  world call; `LoginError`, its retcodes,
   failure response, node abort or status.
   - [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
     the saved position, and the inventory and party match the last session.
-- `enter.rs`: `enter_world` (restore, silent stage with the listed offline ops, attach and an
+  - [ ] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the
+    avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates,
+    and the server log shows the old world stopping before the load.
+- `enter.rs`: `enter_world` (the loaded blocks into the block store, restore, silent stage with the listed offline ops, attach and an
   offline op catch-up list, then the born notify for a player without an avatar, else the burst
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
   `rebind`, both on the world task; `burst_and_enter`, `refuse_entry`; `LoginInput`,
@@ -53,7 +57,10 @@ node bookkeeping, kicks, ping and the client language.
     version with `has a hotfix entry: true`, and the login enters the world and the avatar
     spawns.
 - `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.
-- `load.rs`: `load`: the save-wait entry, else dbgate's `player.load` opened with `open_player`.
+- `load.rs`: `load`, `LoadedBlock`: the save-wait entry and its blocks (over dbgate's block pages
+  only when it holds just the unacknowledged ones, the player from dbgate when it holds none),
+  else dbgate's `player.load` and every block page, opened with `open_player` and `open_block`; a
+  new player keeps only the versions of rows left without a player row, marked dirty to overwrite.
 - `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries), `LoginEpoch`,
   `PlayerLocator`, `OnlineEntry`, `on_session_open` (picks the session's hotfix entry by the
   ticket's client version), `on_frame`, `on_session_closed`, the reconnect hold timer (none

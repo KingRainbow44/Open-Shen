@@ -203,7 +203,9 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         is_new: false,
         envelope: Arc::default(),
         versions: SaveVersions::default(),
-        from_wait: false,
+        blocks: Vec::new(),
+        emptied: Vec::new(),
+        from_wait: None,
         kick: kick.clone(),
         hotfix: hotfix.clone(),
         offline_ops: Vec::new(),
@@ -234,15 +236,34 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let offline_ops = offline::list(&env.broker, uid, cursor)
         .await
         .map_err(committed)?;
+    // Left running since the owner went offline, its blocks may be older than dbgate's rows.
+    if loaded.from_wait.is_none()
+        && let Some(stale) = env.directory.get(big(uid))
+    {
+        stale.shutdown().await;
+    }
     // Sent at once: a handle held across a whole idle window can find its world gone.
     let world = env.directory.get_or_start(big(uid), &env);
+    let mut versions = SaveVersions {
+        player: loaded.version,
+        ..SaveVersions::default()
+    };
+    let mut blocks = Vec::with_capacity(loaded.blocks.len());
+    let mut emptied = Vec::new();
+    for (block, loaded) in loaded.blocks {
+        versions.blocks.insert(block, loaded.version);
+        blocks.push((block, loaded.groups));
+        if loaded.dirty {
+            emptied.push(block);
+        }
+    }
     let entering = LoginInput {
         created_at: loaded.created_at,
         is_new: loaded.is_new,
         envelope: loaded.envelope,
-        versions: SaveVersions {
-            player: loaded.version,
-        },
+        versions,
+        blocks,
+        emptied,
         from_wait: loaded.from_wait,
         offline_ops,
         ..input(world.clone())
@@ -400,19 +421,24 @@ fn fail(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use open_shen_data::SealedBlob;
-    use open_shen_ecs::prelude::PlayerIndex;
+    use open_shen_ecs::prelude::{PlayerIndex, SaveEnvelope};
     use open_shen_transport::TraceId;
     use open_shen_transport::proto::{
-        AccountInfo, LoadPlayerRsp, LoginCommitRsp, TunnelSessionOpen,
+        AccountInfo, BlockData, LoadPlayerRsp, LoginCommitRsp, TunnelSessionOpen,
     };
+    use open_shen_types::{BlockId, GroupId};
+    use open_shen_world_group::persist::BlockStore;
 
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::ping::{LastPing, PingClock};
     use crate::proto::{PartData, PlayerData};
-    use crate::runtime::Route;
     use crate::runtime::testing::{Harness, LEVEL, Sent, login_registry, until};
+    use crate::runtime::{Route, WorldCx};
+    use crate::save::envelope::{BlockGroups, seal_block, seal_player};
     use crate::save::wait::SaveWaitEntry;
 
     async fn harness() -> Harness {
@@ -593,9 +619,12 @@ mod tests {
         SaveWaitEntry {
             epoch: LoginEpoch::new(epoch).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
+            blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
+            player_acked: false,
         }
     }
 
@@ -707,9 +736,12 @@ mod tests {
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
+            blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
+            player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), entry);
         harness.start_login(7, 10001);
@@ -719,6 +751,7 @@ mod tests {
         assert!(harness.env.login.waits.get(Uid(10001)).is_none());
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "dbgate was not asked");
+        assert_eq!(harness.dbgate.block_loads(), 0);
         harness.shutdown().await;
     }
 
@@ -732,9 +765,12 @@ mod tests {
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
+            blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
+            player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), entry);
         harness.start_login(7, 10001);
@@ -787,9 +823,12 @@ mod tests {
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
+            blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
+            player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), entry);
         world.finish();
@@ -1004,5 +1043,40 @@ mod tests {
         harness.node.commit().await;
         harness.gate.login_rsp(8).await;
         harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn block_pages_are_fetched_until_the_cursor_is_zero() {
+        let mut harness = crate::login::born::tests::stock_harness("").await;
+        for (block, version) in [(1, 5), (2, 6), (3, 7)] {
+            let groups = BlockGroups::from([(GroupId(block * 10), SaveEnvelope::default())]);
+            let row = BlockData {
+                block_id: block,
+                data_version: version,
+                blob: seal_block(&groups).unwrap().as_bytes().to_vec(),
+                ..BlockData::default()
+            };
+            harness.dbgate.put_block(row);
+        }
+        let blob = seal_player(&SaveEnvelope::default()).unwrap();
+        harness.start_login(7, 10001);
+        harness.node.commit().await;
+        harness.answer_load(Some(blob.as_bytes().to_vec()), 2).await;
+        harness.gate.login_rsp(7).await;
+        let world = harness.world(10001);
+        let read = |cx: &mut WorldCx<'_>| {
+            let store = cx.world.resource::<BlockStore>();
+            let held: Vec<bool> = (1..=3)
+                .map(|block| store.group(BlockId(block), GroupId(block * 10)).is_some())
+                .collect();
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
+            let versions = cx.world.get::<SaveVersions>(player).unwrap().blocks.clone();
+            (held, versions)
+        };
+        let (held, versions) = world.run(read).await.unwrap();
+        assert_eq!(held, [true, true, true]);
+        let expected = [(1, 5), (2, 6), (3, 7)]
+            .map(|(block, version)| (BlockId(block), open_shen_data::DataVersion(version)));
+        assert_eq!(versions, BTreeMap::from(expected));
     }
 }

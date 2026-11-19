@@ -13,7 +13,8 @@ use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
 use open_shen_transport::HotfixConfig;
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{AccountId, BlockId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks, mark_block_dirty};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use tracing::{debug, warn};
 
@@ -25,6 +26,7 @@ use super::ping::{LastPing, PingClock};
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
+use crate::save::envelope::BlockGroups;
 use crate::save::offline;
 use crate::save::{LeaveReason, SaveVersions, leave_world};
 
@@ -58,8 +60,12 @@ pub(crate) struct LoginInput {
     pub is_new: bool,
     pub envelope: Arc<SaveEnvelope>,
     pub versions: SaveVersions,
-    /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
-    pub from_wait: bool,
+    /// The owner's block rows, for the block store before any group loads.
+    pub blocks: Vec<(BlockId, BlockGroups)>,
+    /// Of those, the ones emptied over a row dbgate still holds, dirty from the start.
+    pub emptied: Vec<BlockId>,
+    /// The save-wait entry it loaded from, by version, which goes once the player is in.
+    pub from_wait: Option<DataVersion>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
@@ -70,13 +76,19 @@ pub(crate) struct LoginInput {
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
 pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result<(), LoginError> {
     let mark = cx.world.resource::<Outbox>().len();
+    if cx.world.contains_resource::<BlockStore>() {
+        insert_loaded_blocks(cx.world, std::mem::take(&mut input.blocks));
+        for block in &input.emptied {
+            mark_block_dirty(cx.world, *block);
+        }
+    }
     let player =
         cx.registry
             .restore_player(cx.world, input.uid, &input.envelope, WorldRole::Owner)?;
     let now = cx.world.resource::<WallClock>().now();
     let raw_language = i32::try_from(input.req.language_type).unwrap_or_default();
     cx.world.entity_mut(player).insert((
-        input.versions,
+        input.versions.clone(),
         LoginInfo {
             kind: LoginKind::Fresh,
             is_new: input.is_new,
@@ -104,9 +116,8 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         created_at: input.created_at,
     };
     // Before attach: a leave from here on puts its own entry in at this same version.
-    if input.from_wait {
-        let login = &cx.env().login;
-        login.waits.remove_version(input.uid, input.versions.player);
+    if let Some(version) = input.from_wait {
+        cx.env().login.waits.remove_version(input.uid, version);
     }
     if !attach(cx, &input, online) {
         return Ok(());
@@ -158,13 +169,12 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     let version = cx
         .world
         .get::<SaveVersions>(player)
-        .copied()
-        .unwrap_or_default();
+        .map_or(DataVersion(0), |versions| versions.player);
     respond(
         cx,
         &input,
         player,
-        login_rsp(retcode.0, false, is_relogin, version.player),
+        login_rsp(retcode.0, false, is_relogin, version),
     );
     Ok(())
 }

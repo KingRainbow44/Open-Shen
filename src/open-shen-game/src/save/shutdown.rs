@@ -27,11 +27,8 @@ pub async fn flush(env: &RuntimeEnv) -> Result<(), Vec<AggregateKey>> {
         }
     };
     if let Err(left) = &drained {
-        for AggregateKey::Player(uid) in left {
-            error!(
-                "save of {} still unacknowledged at shutdown, its progress is lost",
-                uid.0
-            );
+        for key in left {
+            error!("save of {key:?} still unacknowledged at shutdown, its progress is lost");
         }
     }
     drained
@@ -141,7 +138,7 @@ mod tests {
         harness.env.shutdown.cancel();
         within(harness.env.directory.wait()).await;
         let mut left = within(flush(&harness.env)).await.unwrap_err();
-        left.sort_by_key(|AggregateKey::Player(uid)| uid.0);
+        left.sort();
         let expected = [
             AggregateKey::Player(Uid(10001)),
             AggregateKey::Player(Uid(10002)),

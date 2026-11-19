@@ -714,3 +714,7 @@ None.
   follows only a save dbgate answered `Written`. This replaces the agent pick above that trimmed
   after any acknowledged save; a superseded or stale ack no longer trims, and the next save asks
   again. 031 has the saver change and its tests.
+- [11-18-2026] (23:07:11) Block envelope functions built for 031's block saves: `BLOCK_FORMAT`,
+  `BlockGroups`, `encode_block`, `decode_block`, `seal_block`, `open_block` and
+  `EnvelopeError::NewerBlockFormat`, with a golden, a sealed round trip, a newer format refusal and
+  a player blob refused as a block. Home functions still wait on 052.

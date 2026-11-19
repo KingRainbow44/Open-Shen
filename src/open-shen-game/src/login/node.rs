@@ -12,6 +12,7 @@ use open_shen_transport::{
     Context, Delivery, Load, LoadReport, Presence, PresenceEvent, Scope, ServerState,
 };
 use open_shen_types::{CloseReason, Uid};
+use open_shen_world_group::persist::{BlockStore, mark_block_dirty};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
@@ -149,28 +150,26 @@ pub(crate) async fn run_save_events(env: RuntimeEnv, mut events: mpsc::Receiver<
 fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
     match event {
         SaveEvent::Acked {
-            key: AggregateKey::Player(uid),
+            key,
             version,
             outcome,
             after_ack,
         } => {
+            let uid = key.uid();
             if outcome == AckOutcome::Written
                 && let AfterAck::TrimOfflineOps { upto } = after_ack
             {
                 offline::trim(env, uid, upto);
             }
-            if let Some(done) = env.login.waits.mark_acked(uid, version) {
+            if let Some(done) = env.login.waits.mark_acked(key, version) {
                 publish_status(env, status(uid, PlayerPresence::OFFLINE, done.epoch, None));
             }
         }
-        SaveEvent::Foreign {
-            key: AggregateKey::Player(uid),
-            sent,
-            stored,
-        } => {
+        SaveEvent::Foreign { key, sent, stored } => {
+            let uid = key.uid();
             error!(
-                "dbgate holds version {} for {}, above our {}; dropping our copy",
-                stored.0, uid.0, sent.0
+                "dbgate holds version {} for {key:?}, above our {}; dropping our copy",
+                stored.0, sent.0
             );
             if let Some(dropped) = env.login.waits.remove(uid) {
                 publish_status(
@@ -189,28 +188,37 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
                 }
             });
         }
-        SaveEvent::Failed {
-            key: AggregateKey::Player(uid),
-            version,
-        } => {
+        SaveEvent::Failed { key, version } => {
+            let uid = key.uid();
             error!(
-                "save of {} version {} was refused and will not be retried",
-                uid.0, version.0
+                "save of {key:?} version {} was refused and will not be retried",
+                version.0
             );
             let Some(world) = env.login.locator.world_of(uid) else {
                 return;
             };
             env.login.spawn(async move {
-                let redirty = move |cx: &mut WorldCx<'_>| {
-                    let index = cx.world.resource::<open_shen_ecs::prelude::PlayerIndex>();
-                    if let Some(player) = index.get(uid) {
-                        open_shen_ecs::persist::mark_dirty(cx.world, player);
-                    }
-                };
-                if let Err(error) = world.run(redirty).await {
+                if let Err(error) = world.run(move |cx| redirty(cx, key)).await {
                     debug!("marking {} dirty failed: {error}", uid.0);
                 }
             });
+        }
+    }
+}
+
+/// The refused state goes out again with the next save instead of being forgotten.
+fn redirty(cx: &mut WorldCx<'_>, key: AggregateKey) {
+    match key {
+        AggregateKey::Player(uid) => {
+            let index = cx.world.resource::<open_shen_ecs::prelude::PlayerIndex>();
+            if let Some(player) = index.get(uid) {
+                open_shen_ecs::persist::mark_dirty(cx.world, player);
+            }
+        }
+        AggregateKey::Block(_, block) => {
+            if cx.world.contains_resource::<BlockStore>() {
+                mark_block_dirty(cx.world, block);
+            }
         }
     }
 }
@@ -354,9 +362,12 @@ mod tests {
         let waiting = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(2),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: AccountId(10002),
             created_at: UnixMillis(0),
+            blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
+            player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10002), waiting);
 
@@ -387,9 +398,12 @@ mod tests {
         let waiting = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(2),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: AccountId(10001),
             created_at: UnixMillis(0),
+            blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
+            player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), waiting);
         harness.start_login(8, 10002);

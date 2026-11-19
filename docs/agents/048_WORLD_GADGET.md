@@ -1257,3 +1257,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   Sweet Flowers and investigation points is recorded on `gadget.rs`, not run.
 - [11-18-2026] (23:21:50) Second review fix: the regression check on `gadget.rs` now describes
   the gadgets that share the empty `ability_info` block instead of naming "the change".
+- [11-18-2026] (23:07:11) Picked gather points and opened search points came back after server
+  restarts: their `GroupRecords` were right but the block store was never saved (031's block
+  saves, now built). `a_picked_gather_point_and_an_opened_search_point_stay_gone_after_a_restart`
+  in `persist.rs` pins both through `collect_dirty_blocks` and `insert_loaded_blocks` into a fresh
+  world; it passed before the fix, since the loss was in the game's save path.
