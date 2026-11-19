@@ -103,7 +103,8 @@ entity. A dependency is added with the first binding that calls it: stage 1 need
 
 Every other provider crate Lua reaches has its own binding crate, which depends on the core, that
 provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`) and the
-infrastructure crates (`open-shen-ecs`, `open-shen-lua`, `open-shen-types`) only:
+infrastructure crates (`open-shen-ecs`, `open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for
+its derive macros and `tracing`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
@@ -814,7 +815,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
 | `SetMonsterBattleByGroup` | `(config_id, group_id)`, named | 0, -1 |
 
 - `CreateMonster` reads `config_id` and `delay_time` as unsigned integers and both are required
-  (official `getTableValue` of the pair); a fractional delay truncates as the cast does. `level`
+  (official `getTableValue` of the pair); a fractional delay truncates toward zero (agent). `level`
   is optional and overrides the spawn level when non-zero; `affix_list` replaces the script's
   affixes when it reads as a set, else is ignored as official logs and carries on; `pos` and
   `rot` must read as `{x, y, z}` when present. A `server_global_value` that is not a string to
@@ -825,7 +826,9 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   `createMonsterDelay`, a `SceneTimer` in seconds) and returns 0. The timer is owned by the group
   entity, so an unloaded group never spawns it. Official clears pending delays on every refresh
   (`cleanSuite`); here the timer remembers `GroupRecords::last_refresh` and skips the spawn when
-  it changed, which misses a second refresh in the same millisecond as the first (agent).
+  it changed (agent). It misses a second refresh in the same server tick as the first, and
+  drops a delay scheduled after a deferred Lua `RefreshGroup` in the same call, which official
+  keeps; the exact clear waits on a 046 refresh hook.
 - `CreateMonsterByConfigIdByPos` is official's `ByBornType` call with `MONSTER_BORN_DEFAULT`: a
   live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required.
 - A monster created outside its suites is not saved: official keeps `persistent` ones in
@@ -1052,15 +1055,23 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
   `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
   stay stubs.
-- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable`, `GetConfigIdByEntityId`,
-  `GetTeamUidByEntityId`) with `Origin::Recovered`.
+- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable`, `GetTeamUidByEntityId`) with
+  `Origin::Recovered`; `GetConfigIdByEntityId` is bound with the stage 1 entity getters.
 - [ ] Copy 040's eye-prop guard with the eye point bindings.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
 ## Open questions
 
-None.
+- `CreateMonster` with a fractional `delay_time` (47 call sites in 7.1-era scripts, such as 0.5
+  and 1.5 in group 133002115): truncate toward zero, refuse with -1, or read 0? Official reads it
+  as an unsigned int through luabind; the server's Lua conversion is not recovered. Built:
+  truncate (agent).
+- `GetConfigIdByEntityId` for a missing entity: 0, as official's other config id getters, or the
+  catalogue's -1 fallback? Built: 0 (agent).
+- Staging lists platforms and the context-gadget functions under stage 1 (M2), and the catalogue
+  rows say M2, but the roadmap's M2 slice for 048 has no platforms and the `GadgetLuaCall`
+  executor is a later stage. Which milestone do they belong to?
 
 ## Progress
 
@@ -1117,3 +1128,8 @@ None.
   `GetPosByEntityId`, `GetRotationByEntityId`, and `ScriptCx` gains the scene entity lookups.
   Not built: the context-gadget functions (`GadgetLuaCall`), monster tides, HP, gear, platform,
   talk, born type, face-avatar, vehicle, sub-entity and server global value functions.
+- [11-19-2026] (00:00:11) Monster review fixes: the unload test reloads the group before the
+  delay elapses; the in-game checks follow the `delay_time` truncation and name their blockers;
+  the truncation, `GetConfigIdByEntityId`'s 0 and the platform staging are open questions; the
+  refresh gap is worded as a tick, not a millisecond; binding crates may depend on `bevy_ecs` and
+  `tracing`.
