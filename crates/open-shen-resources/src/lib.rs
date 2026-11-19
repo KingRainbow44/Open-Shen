@@ -25,8 +25,8 @@ pub use area::{
 pub use binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
     DropElemBallType, ElemBallParams, GadgetLuaParams, GadgetStateParams, HealHpParams,
-    HpDebtsParams, LoseHpParams, MixinKind, MixinParams, SetOverrideMapValueParams,
-    SkillStartParams,
+    HpDebtsParams, KillSelfParams, KillSelfType, LoseHpParams, MixinKind, MixinParams,
+    SetOverrideMapValueParams, SkillStartParams,
 };
 pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
 pub use binout::ability::site::{Site, Sites};
@@ -34,7 +34,7 @@ pub use binout::ability::{
     AbilityConfigs, AbilityKey, AbilityState, AbilityTables, ConfigAbility, ConfigModifier,
     LocalId, key_hash,
 };
-pub use binout::entity::{ConfigEntity, EntityAbility};
+pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
 pub use binout::global_combat::DefaultAbilities;
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};

@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::ConstValues;
+use open_shen_resources::{ConstValues, KillSelfType};
 use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Uid, UnixMillis};
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
 use open_shen_world_scene::ids::InScene;
@@ -66,6 +66,7 @@ pub struct CreatureDied {
     pub killer_entity: Option<Entity>,
     pub reason: HpReason,
     pub attack_tag: Option<String>,
+    pub kill_self_type: KillSelfType,
 }
 
 impl Event for CreatureDied {}
@@ -123,6 +124,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         killer_entity: change.source,
         reason: change.reason,
         attack_tag: change.attack_tag.clone(),
+        kill_self_type: change.kill_self_type,
     };
     emit(world, died);
 
@@ -216,7 +218,7 @@ mod tests {
     use open_shen_types::{FightProp, LifeState};
 
     use super::*;
-    use crate::guard::{GmInvincible, HpGuards};
+    use crate::guard::{GmInvincible, HpGuards, PileSlot};
     use crate::life::Life;
     use crate::props::testing::with_base;
     use crate::testing::{GUID, OWNER, Scene};
@@ -238,8 +240,8 @@ mod tests {
         let mut scene = Scene::new();
         let monster = scene.monster(props());
         let mut guards = scene.world.get_mut::<HpGuards>(monster).unwrap();
-        guards.invincible.push();
-        guards.lock_hp.push();
+        guards.invincible.set(PileSlot::Base, true);
+        guards.lock_hp.set(PileSlot::Base, true);
 
         let outcome = kill(&mut scene.world, monster, HpReason::SubScript, None);
 
@@ -278,6 +280,7 @@ mod tests {
                 killer_entity: Some(avatar),
                 reason: HpReason::SubAvatar,
                 attack_tag: None,
+                kill_self_type: KillSelfType::None,
             }]
         );
     }

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use tracing::debug;
 
+use crate::binout::ability::dynamic::DynamicFloat;
 use crate::binout::ability::site::{Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
@@ -20,13 +21,17 @@ use crate::pack::{Depth, PackDir, join};
 
 const ABILITY_DIR: &str = "BinOutput/Ability";
 const AVATAR_CONFIG_DIR: &str = "BinOutput/Avatar";
+const MONSTER_CONFIG_DIR: &str = "BinOutput/Monster";
+const GADGET_CONFIG_DIR: &str = "BinOutput/Gadget";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
 pub struct AbilityTables {
     pub configs: AbilityConfigs,
-    /// By pack path, as `Index/PathHash.json` names them; avatars only for now.
+    /// Avatars and monsters by pack path, as `Index/PathHash.json` names them.
     pub entities: HashMap<String, ConfigEntity>,
+    /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
+    pub gadgets: HashMap<String, ConfigEntity>,
     pub defaults: DefaultAbilities,
 }
 
@@ -50,6 +55,16 @@ impl AbilityTables {
                 Err(mut failed) => errors.append(&mut failed),
             }
         }
+        match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
+            Ok(files) => entities.extend(files),
+            Err(mut failed) => errors.append(&mut failed),
+        }
+        let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
+            .map(by_gadget_name)
+            .unwrap_or_else(|mut failed| {
+                errors.append(&mut failed);
+                HashMap::new()
+            });
 
         let defaults = if pack.exists(GLOBAL_COMBAT) {
             match read_json::<GlobalCombatFile>(pack, GLOBAL_COMBAT) {
@@ -69,13 +84,55 @@ impl AbilityTables {
         Ok(Self {
             configs,
             entities,
+            gadgets,
             defaults,
         })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.configs.len(), self.entities.len()]
+        vec![self.configs.len(), self.entities.len(), self.gadgets.len()]
     }
+}
+
+/// Every `.json` under `dir`, in path order, by pack path; a missing folder reads empty.
+fn read_tree<T: serde::de::DeserializeOwned>(
+    pack: &PackDir,
+    dir: &str,
+) -> Result<Vec<(String, T)>, Vec<PackError>> {
+    if !pack.exists(dir) {
+        return Ok(Vec::new());
+    }
+    let mut names = pack
+        .list(dir, ".json", Depth::All)
+        .map_err(|error| vec![error])?;
+    names.sort();
+
+    let mut files = Vec::with_capacity(names.len());
+    let mut errors = Vec::new();
+    for name in names {
+        let path = join(dir, &name);
+        match read_json(pack, &path) {
+            Ok(value) => files.push((path, value)),
+            Err(error) => errors.push(error),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    Ok(files)
+}
+
+fn by_gadget_name(
+    files: Vec<(String, HashMap<String, ConfigEntity>)>,
+) -> HashMap<String, ConfigEntity> {
+    let mut gadgets = HashMap::new();
+    for (_, configs) in files {
+        for (name, config) in configs {
+            gadgets.entry(name).or_insert(config);
+        }
+    }
+    gadgets
 }
 
 /// Key as the client sends it: an `AbilityString` is a hash or a string, hashed on arrival.
@@ -251,10 +308,12 @@ impl AbilityState {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigModifier {
     pub name: String,
     pub state: Option<AbilityState>,
+    /// `properties.Actor_HpThresholdRatio`, the limbo line; the other properties are not read.
+    pub hp_threshold_ratio: Option<DynamicFloat>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -385,8 +444,16 @@ struct RawAbility {
 struct RawModifier {
     #[serde(default)]
     state: Option<String>,
+    #[serde(default)]
+    properties: RawProperties,
     #[serde(flatten)]
     lists: Map<String, Value>,
+}
+
+#[derive(Default, Deserialize)]
+struct RawProperties {
+    #[serde(rename = "Actor_HpThresholdRatio")]
+    hp_threshold_ratio: Option<DynamicFloat>,
 }
 
 fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
@@ -411,6 +478,7 @@ fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
             .map(|(name, modifier)| ConfigModifier {
                 name,
                 state: modifier.state.as_deref().map(AbilityState::from_name),
+                hp_threshold_ratio: modifier.properties.hp_threshold_ratio,
             })
             .collect();
         configs.push(ConfigAbility {
@@ -472,6 +540,31 @@ mod tests {
         let zeta = configs[0].modifier(1).unwrap();
         assert_eq!(zeta.state, Some(AbilityState::Invincible));
         assert_eq!(configs[0].modifier(4), None);
+    }
+
+    #[test]
+    fn a_modifier_reads_its_hp_threshold_ratio() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A", "modifiers": {
+                "Const": { "state": "Limbo", "properties": { "Actor_HpThresholdRatio": 0.3 } },
+                "Keyed": { "properties": { "Actor_HpThresholdRatio": "LimboHPRatio",
+                                           "Actor_AttackRatio": 0.2 } },
+                "None": { "properties": { "Actor_AttackRatio": 0.2 } }
+            } } }]"#,
+        );
+        let ratios: Vec<_> = configs[0]
+            .modifiers
+            .iter()
+            .map(|modifier| modifier.hp_threshold_ratio.clone())
+            .collect();
+        assert_eq!(
+            ratios,
+            [
+                Some(DynamicFloat::Const(0.3)),
+                Some(DynamicFloat::Key(key_hash("LimboHPRatio"))),
+                None
+            ]
+        );
     }
 
     #[test]

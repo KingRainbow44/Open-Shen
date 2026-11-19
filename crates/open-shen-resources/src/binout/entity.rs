@@ -5,6 +5,9 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase", default)]
 pub struct ConfigEntity {
     pub abilities: Vec<EntityAbility>,
+    pub combat: ConfigCombat,
+    #[serde(rename = "move")]
+    pub movement: ConfigMove,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -13,6 +16,30 @@ pub struct EntityAbility {
     pub ability_name: String,
     /// Empty is `"Default"`.
     pub ability_override: String,
+    /// Left off a light config monster, as official `getAllStaticConfigAbilities`.
+    pub light_weight_remove: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ConfigCombat {
+    pub property: CombatProperty,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CombatProperty {
+    #[serde(rename = "isLockHP")]
+    pub is_lock_hp: bool,
+    pub is_invincible: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ConfigMove {
+    /// `ConfigRigidbodyMove` and the like; empty without a `move` block.
+    #[serde(rename = "$type")]
+    pub kind: String,
 }
 
 #[cfg(test)]
@@ -54,6 +81,27 @@ mod tests {
         .unwrap();
         assert_eq!(names(&config), ["Thoarder_Alert"]);
         assert_eq!(config.abilities[0].ability_override, "Elite");
+    }
+
+    #[test]
+    fn a_monster_config_reads_its_hp_guards_and_light_weight_entries() {
+        let config: ConfigEntity = serde_json::from_str(
+            r#"{ "abilities": [
+                { "abilityName": "Hili_None_Alert", "lightWeightRemove": true },
+                { "abilityName": "Hili_None_SteerAttack" }
+            ], "combat": { "property": { "isLockHP": true, "weight": 75.0 } },
+               "move": { "$type": "ConfigAnimatorMove", "BJCIADIOLGA": true } }"#,
+        )
+        .unwrap();
+        let flags: Vec<bool> = config
+            .abilities
+            .iter()
+            .map(|ability| ability.light_weight_remove)
+            .collect();
+        assert_eq!(flags, [true, false]);
+        assert!(config.combat.property.is_lock_hp);
+        assert!(!config.combat.property.is_invincible);
+        assert_eq!(config.movement.kind, "ConfigAnimatorMove");
     }
 
     #[test]

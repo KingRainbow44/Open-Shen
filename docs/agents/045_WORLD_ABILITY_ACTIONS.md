@@ -1177,7 +1177,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 ## Open questions
 
-None.
+- 7.2 `KillSelf` carries `configIdArray` (gadget ids, mostly the owner's own), `hideEntity` and
+  `doOffStage`, none of them in 3.4. Is `configIdArray` a filter on the target's id, as on
+  `ByTargetConfigID`, and what do the other two do? Until answered, a `configIdArray` without
+  the target's id skips the action and the other two are not read.
 
 ## Progress
 
@@ -1276,3 +1279,36 @@ into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-c
     `a_heal_on_an_indebted_avatar_pays_the_debt_first`.
   - In-game (unticked): use a skill on a monster; particles drop, picking them fills the burst,
     and the burst can be used.
+
+[11-19-2026] (04:25:05) `KillSelf` on `feat/world-ability-m3-blockers`, design step, official
+`killSelfHandler`: `ActionKind::KillSelf` with `duration` and `killSelfType` (`None` 0, `Normal`
+1, `Disappear` 2); 7.2 obfuscates `banDrop`, so it is not read. The executor lives in world-gadget
+(registered as `ChangeGadgetState` is), since an HP-less gadget leaves through 046's member
+removal. A `duration` above 0 that is at least 1 ms waits on a wall timer owned by the target;
+then an alive target dies through `change_hp(SubKillSelf)` with the `kill_self_type`, which rides
+`HpChange` and `CreatureDied` to `ANY_MONSTER_DIE` `param2`, and an HP-less target leaves with
+`VISION_DIE` (official `leaveScene`). Tests `kill_self_kills_a_monster_through_its_hp`,
+`kill_self_with_duration_waits_for_the_timer`, `kill_self_type_reaches_any_monster_die`,
+`kill_self_removes_an_hp_less_gadget`.
+
+[11-19-2026] (04:50:56) `KillSelf` built as designed above; `banDrop` is still unread.
+
+[11-19-2026] (05:14:15) `KillSelf` review fixes, design step, official `killSelfHandler` and its
+timer: after the HP step every target still in its scene leaves with `VISION_DIE`, a dead one
+and one whose HP change was refused included. The leave is a `KillSelfLeave` event queued behind
+`CreatureDied`, so the monster death pipeline (drops, `ANY_MONSTER_DIE`, challenge counts) runs
+first and the leave finds the monster gone. A monster still there leaves as official
+`Group::delEntity` (dead until a refresh, no event), a group gadget through 046's
+`remove_member(Kill)`, anything else through `despawn_entities(DIE)`; an avatar is left to its
+own death flow. `KillSelfParams` gains `config_id_array`; a non-empty one without the target's
+gadget or monster id skips the action (open question above). Tests
+`kill_self_reads_its_config_id_array`, `kill_self_removes_a_gadget_killed_through_its_hp`,
+`kill_self_removes_a_dead_monster_without_a_second_death`,
+`kill_self_removes_a_monster_whose_hp_change_is_refused`,
+`kill_self_spares_a_target_missing_from_its_config_id_array`.
+
+[11-19-2026] (05:38:42) `KillSelf` review fixes built as designed at 05:14:15, with one change
+from a second review: only a target the HP step killed waits for `KillSelfLeave` behind
+`CreatureDied`. A dead or HP-less target, or one whose HP change was refused, leaves inside the
+action as official `leaveScene` does, so a later action or invoke entry no longer finds it in its
+scene. Test `kill_self_removes_an_hp_less_gadget_before_the_next_action`.

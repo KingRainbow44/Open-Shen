@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp,
-    Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, ResourcePack, ResourcesConfig, ScenePointKind,
-    SceneRouteType, Site, SpecialFurnitureType, TypeName, WorldAreaType,
+    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CountRange,
+    DropEntry, ItemUseOp, Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind,
+    NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode,
+    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, ResourcePack,
+    ResourcesConfig, ScenePointKind, SceneRouteType, Site, SpecialFurnitureType, TypeName,
+    WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -552,13 +553,15 @@ fn a_pack_without_scene_routes_loads_them_empty() {
 
 #[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
-    let pack = TempPack::new("no-ability", &[]);
+    let monster = "BinOutput/Monster/ConfigMonster_Fixture.json";
+    let pack = TempPack::new("no-ability", &[(monster, None)]);
 
     let resources = pack.load_areas(&[Area::Ability]).unwrap();
 
     let ability = resources.ability();
     assert!(ability.configs.is_empty());
     assert!(ability.entities.is_empty());
+    assert!(ability.gadgets.is_empty());
     assert!(ability.defaults.default_avatar_abilities.is_empty());
 }
 
@@ -572,6 +575,15 @@ const TEMP_ABILITIES: &str = r#"[
 const PLAYER_GIRL: &str = r#"{ "abilities": [
     { "abilityID": "Sword", "abilityName": "Avatar_Sword", "abilityOverride": "" }
 ], "combat": {} }"#;
+const HILI_CONFIG: &str = r#"{ "abilities": [
+    { "abilityName": "Hili_Alert", "lightWeightRemove": true }
+], "combat": { "property": { "isLockHP": true } } }"#;
+const BURST_GADGETS: &str = r#"{
+    "Burst_Gadget": { "abilities": [{ "abilityName": "Burst_Gadget_Ability" }],
+        "combat": { "property": { "isInvincible": true } }, "move": { "$type": "ConfigFollowMove" } },
+    "Burst_Shard": { "hasModel": true }
+}"#;
+const BURST_GADGET_AGAIN: &str = r#"{ "Burst_Gadget": { "abilities": [] } }"#;
 const GLOBAL_COMBAT: &str = r#"{ "defaultAbilities": {
     "defaultAvatarAbilities": ["Avatar_Default"], "defaultMPLevelAbilities": ["SceneAbility_Thunder"]
 } }"#;
@@ -597,12 +609,30 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
                 "BinOutput/Common/ConfigGlobalCombat.json",
                 Some(GLOBAL_COMBAT),
             ),
+            (
+                "BinOutput/Monster/Beyond/ConfigMonster_Hili.json",
+                Some(HILI_CONFIG),
+            ),
+            ("BinOutput/Gadget/A_Burst.json", Some(BURST_GADGETS)),
+            ("BinOutput/Gadget/B_Again.json", Some(BURST_GADGET_AGAIN)),
         ],
     );
 
     let resources = pack.load_areas(&[Area::Ability]).unwrap();
 
     let ability = resources.ability();
+    let hili = &ability.entities["BinOutput/Monster/Beyond/ConfigMonster_Hili.json"];
+    assert!(hili.abilities[0].light_weight_remove);
+    assert!(hili.combat.property.is_lock_hp);
+    let burst = &ability.gadgets["Burst_Gadget"];
+    assert_eq!(
+        burst.abilities.len(),
+        1,
+        "A_Burst sorts first, so its copy is kept"
+    );
+    assert!(burst.combat.property.is_invincible);
+    assert_eq!(burst.movement.kind, "ConfigFollowMove");
+    assert!(ability.gadgets["Burst_Shard"].abilities.is_empty());
     assert_eq!(ability.configs.len(), 2);
     let sword = ability
         .configs
@@ -957,6 +987,21 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(defaults.level_item_abilities.len(), 3);
     assert_eq!(defaults.level_sbuff_abilities.len(), 57);
     assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
+    assert_eq!(defaults.non_humanoid_move_abilities, None);
+    let hili = &ability.entities["BinOutput/Monster/ConfigMonster_Hili_None_01.json"];
+    assert_eq!(hili.abilities.len(), 37);
+    assert!(hili.abilities[0].light_weight_remove);
+    assert!(!hili.combat.property.is_lock_hp);
+    let slime = &ability.entities["BinOutput/Monster/ConfigMonster_Abyss_Ice_01_SlimeBallV2.json"];
+    assert!(slime.combat.property.is_lock_hp);
+    let mitya = &ability.gadgets["Avatar_Mitya_ElementalBurst_Gadget"];
+    assert_eq!(
+        mitya.combat.property,
+        CombatProperty {
+            is_lock_hp: true,
+            is_invincible: true
+        }
+    );
 
     let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut total = 0;
@@ -990,6 +1035,7 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("ExecuteGadgetLua", (963, 0)),
         ("GenerateElemBall", (422, 0)),
         ("HealHP", (740, 0)),
+        ("KillSelf", (5_399, 0)),
         ("LoseHP", (534, 0)),
         ("ReduceHPDebts", (1, 0)),
         ("ReviveElemEnergy", (341, 0)),
@@ -1255,6 +1301,11 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         gadget.gadgets.get(GadgetId(70210101)).unwrap().gadget_type,
         "Chest"
     );
+    assert_eq!(
+        gadget.gadgets.get(GadgetId(70210101)).unwrap().json_name,
+        "SearchPoint"
+    );
+    assert!(gadget.gadgets.get(GadgetId(40000003)).unwrap().has_move);
     let half_remote = gadget
         .gadgets
         .iter()
@@ -1310,6 +1361,8 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         monster.affixes.get(1001).unwrap().ability_name,
         ["MonsterAffix_Bash"]
     );
+    assert!(!monster.affixes.get(1001).unwrap().pre_add);
+    assert!(monster.affixes.get(1006).unwrap().pre_add);
     assert_eq!(monster.multi_players.len(), 5);
     assert_eq!(monster.env_animal_gathers.len(), 64);
     let lizard = monster

@@ -41,8 +41,8 @@ elemental energy and in-scene stamina.
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
-- `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
-  `GmInvincible` on the player entity.
+- `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
+  lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, both off), `HitVerdict`,
@@ -71,7 +71,10 @@ elemental energy and in-scene stamina.
     loading screen no monster hit lowers HP. Holds until the seam's revive calls
     `start_die_invincible`.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
-  `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
+  `fight_prop_list`, `life_state` (0 for any entity without `Life` but an avatar or monster) and
+  `PROP_LEVEL` in `prop_list` from `CreatureLevel`.
+  - [ ] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate
+    above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
@@ -97,8 +100,12 @@ elemental energy and in-scene stamina.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.
 - `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `saved_view` (that restore
-  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props`,
-  `refresh_mp_props`, `adjust_monster_level`.
+  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props` (with the config's
+  `isInvincible` and `isLockHP` in the base guard slots), `refresh_mp_props`,
+  `adjust_monster_level`.
+  - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball,
+    `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and
+    back; the HP bar shows the same value as before the hits.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
   `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,

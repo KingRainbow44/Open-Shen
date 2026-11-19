@@ -432,9 +432,10 @@ fight props map through a hand-written table (agent), the rest (`Actor_EndureDel
 | `Actor_<Element>AddHurtDelta`, `Actor_<Element>SubHurtDelta` (7 elements and physical) | `<ELEMENT>_ADD_HURT`, `<ELEMENT>_SUB_HURT` |
 | `Actor_SkillCDMinusRatio`, `Actor_ShieldCostMinusRatio` | `SKILL_CD_MINUS_RATIO`, `SHIELD_COST_MINUS_RATIO` |
 
-`Actor_HpThresholdRatio` (the official `ACTOR_HP_THRESHOLD_RATIO`) is not a fight prop: its sum
-over the applied modifiers, default 0, is written to 042's `HpGuards::hp_threshold_ratio`, which
-the limbo rule reads.
+`Actor_HpThresholdRatio` (the official `ACTOR_HP_THRESHOLD_RATIO`) is not a fight prop: it is an
+official `Top` pile (default 0 at index 0, each modifier at the lowest free index, the highest
+index wins), and its value is written to 042's `HpGuards::hp_threshold_ratio`, which the limbo
+rule reads.
 
 `PropSource::Ability` is the per-fight-prop sum over every applied modifier, clamped to the row's
 `overallMin`..`overallMax` from `AbilityPropExcelConfigData` (63 rows) when the modifier has
@@ -753,7 +754,7 @@ Unit tests:
   `a_new_player_is_allowed_to_use_skills`.
 - `modifier.rs`: `an_invincible_modifier_pushes_and_pops_the_guard`,
   `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
-  `hp_threshold_ratio_follows_the_summed_modifier_property`,
+  `the_threshold_ratio_is_the_highest_pile_index`,
   `server_buff_modifiers_use_their_own_id_space`, `an_element_modifier_attaches_an_aura`,
   `a_modifier_past_its_duration_and_grace_is_expired`,
   `a_modifier_id_above_2000_is_refused_by_default_as_official`,
@@ -966,3 +967,74 @@ None.
 - [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `kill(world, entity, HpReason,
   Option<Entity>) -> HpOutcome` takes 042's `HpReason`, so row 11 `MetaSetKilledSetate` calls
   `kill(.., HpReason::SubAbility, ..)`.
+- [11-19-2026] (04:25:05) M3 exit blockers, branch `feat/world-ability-m3-blockers`, design step,
+  all against official 3.4:
+  - Guards (E16): official `addAbilityState` and `removeAbilityState` set a slot of a
+    `PileBoolValue(OnceTrue)` when a state's count leaves or returns to 0: `Invincible` slot 1 of
+    `is_invincible`, `LockHP` slot 0 of `is_lock_hp` (the slot monster and gadget configs also
+    write), `NoHeal` slot 0 of `is_lock_heal_hp`. `Limbo` is read as a state by
+    `isSubHpLimbo`; here it sets slot 0 of 042's `limbo` pile. 042's `Pile` becomes a set of
+    slots (`PileSlot::Base` 0, `PileSlot::InvincibleState` 1) with `set(slot, on)`, replacing the
+    counting `push`/`pop`. Tests `an_invincible_modifier_pushes_and_pops_the_guard`,
+    `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
+    `removing_lock_hp_clears_the_config_lock_as_official`, `a_no_heal_state_locks_heals`.
+    Official `clearAllModifier` clears only the invincible and lock HP slots; `clear_abilities`
+    still pops each modifier, so a `NoHeal` or `Limbo` held when an avatar leaves its scene is
+    cleared too (agent pick: no stuck heal lock).
+  - Row 11 (E9): official `metaHandleSetKilledState` only stores `AbilityMetaSetKilledState.killed`
+    in `is_killed_`, which nothing in 3.4 reads; it never kills. The 02:47:38 line above is
+    obsolete. Nothing is built: the flag has no reader and its 7.2 field is not recovered.
+  - Creature abilities (E25): `init_monster_abilities` and `init_gadget_abilities` in `grant.rs`,
+    called by world-gadget before the spawn, in official `getAllCommonAbility` order. Monster:
+    pre-add affix abilities (`preAdd`), `nonHumanoidMoveAbilities` (every monster), the config
+    list without `lightWeightRemove` entries on a light config monster, the elite ability, the
+    other affixes; level entity `monsterAbilities` (E27, obfuscated) are left off the tail.
+    Gadget: `nonHumanoidMoveAbilities` when the excel row `hasMove` and the config `move` is a
+    `ConfigSimpleMove`, `ConfigRigidbodyMove`, `ConfigAnimatorMove` or `ConfigMixinDriveMove`,
+    then the config list (see the 05:14:15 entry for obfuscated move types). 7.2 obfuscates the
+    `nonHumanoidMoveAbilities` key (one of `ECKEKIALKKH` or `DGMMHCBBEJK`, unrecovered), and
+    embryo ids are positional, so an entity that needs that list gets no `Abilities` while the
+    pack does not name it; until 018 names it, monsters and moving gadgets keep today's
+    behaviour. Resources load `BinOutput/Monster` (by pack path) and `BinOutput/Gadget` (by
+    name) into `AbilityTables`, `ConfigEntity` gains `combat.property` (`isLockHP`,
+    `isInvincible`), `move` and `lightWeightRemove`, `MonsterAffixRow` gains `preAdd`,
+    `GadgetRow` gains `jsonName` and `hasMove`, 019's `MonsterScript` gains `is_light_config`.
+    Unit tests for the embryo order of each kind and for the unnamed list; the invoke dispatch
+    is an in-game check.
+- [11-19-2026] (04:50:56) M3 exit blockers built on `feat/world-ability-m3-blockers`: the E16 guard
+  slots (`state.rs`), the monster and gadget embryos (`init_monster_abilities`,
+  `init_gadget_abilities`, called from world-gadget's spawn) and 045's `KillSelf`. E9 is not
+  built, see the 04:25:05 entry. Not built: `props.rs`. Official `AbilityComp::addProperty`
+  and `AbilityClampFightPropValue` split limited and unlimited properties in a way not yet
+  traced, and modifier `properties` with `isLimitedProperties` plus
+  `AbilityPropExcelConfigData` (plain keys in 7.2) are not loaded. Still open: level entity
+  monster abilities (E27) and the 7.2 `nonHumanoidMoveAbilities` key.
+- [11-19-2026] (05:14:15) Review fixes on `feat/world-ability-m3-blockers`, design step:
+  - Gadget move classes: official `Gadget::initAbility` counts four move types as non-humanoid
+    (above). 7.2 obfuscates some move `$type`s (`OGIPABMABBA` and others) and names no
+    `ConfigSimpleMove`, so a `hasMove` gadget whose move type is not a plain `Config*` name is
+    unknown and gets no `Abilities`, named list or not. Tests
+    `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`,
+    `a_gadget_with_an_obfuscated_move_gets_no_abilities`.
+  - Limbo line: official `changeCurHp` floors limbo damage at `max(1, ratio * max_hp)`, `ratio`
+    being `AbilityComp::getProperty("Actor_HpThresholdRatio")`: a `PileValue` with default 0,
+    stack method `Top`, no clamp, and no `AbilityPropExcelConfigData` row, so never limited.
+    `ActorModifier::attach` adds each config `properties` entry, evaluated on the parent
+    ability, at the lowest free pile index (0 holds the default) and removal deletes that index;
+    `Top` reads the highest index. Resources: `ConfigModifier` gains
+    `hp_threshold_ratio: Option<DynamicFloat>` from `properties` (plain in 7.2). World-ability:
+    `AppliedModifier` gains `hp_threshold_ratio: Option<f32>`, which `modifier_change` evaluates
+    as `exec::eval` does, on the parent instance; `state.rs` keeps the pile in a
+    `HpThresholdRatios` component and writes 042's `HpGuards::hp_threshold_ratio` on each add
+    and remove. Other modifier properties stay unread (`props.rs`). Tests
+    `a_modifier_reads_its_hp_threshold_ratio`, `the_threshold_ratio_is_the_highest_pile_index`,
+    `a_threshold_modifier_change_evaluates_on_the_parent_instance`.
+- [11-19-2026] (05:25:33) Review fixes built as designed at 05:14:15: four non-humanoid gadget
+  moves and no abilities for an obfuscated one, the `Actor_HpThresholdRatio` pile behind the
+  limbo line (so E16's limbo phases now hold at their line), and 045's `KillSelf` leave and
+  `configIdArray` filter. Other modifier properties (`props.rs`) stay unread.
+- [11-19-2026] (05:38:42) Second review fixes: with no held parent instance (every 7.2 monster,
+  whose `Abilities` wait on the `nonHumanoidMoveAbilities` key), `modifier_change` evaluates the
+  threshold on the named config's `abilitySpecials`, so the keyed limbo lines of
+  `Watcher_Primo_02` and `Volkodlak` hold at 60% and 25%, not 1 HP. Test
+  `a_threshold_modifier_change_without_an_instance_reads_the_named_config_specials`.

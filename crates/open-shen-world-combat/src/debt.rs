@@ -233,6 +233,7 @@ mod tests {
     use open_shen_proto::game::{AvatarFightPropUpdateNotify, EntityFightPropUpdateNotify};
 
     use super::*;
+    use crate::guard::PileSlot;
     use crate::hp::{HpChange, HpReason, change_hp};
     use crate::props::testing::with_base;
     use crate::testing::Scene;
@@ -478,7 +479,7 @@ mod tests {
             .get_mut::<HpGuards>(locked)
             .unwrap()
             .lock_heal
-            .push();
+            .set(PileSlot::Base, true);
         assert_eq!(
             heal_paying_debts(&mut scene.world, locked, 10.0, false),
             DebtHeal::default()

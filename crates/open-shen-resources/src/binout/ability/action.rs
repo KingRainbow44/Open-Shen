@@ -30,6 +30,7 @@ pub enum ActionKind {
     ExecuteGadgetLua,
     GenerateElemBall,
     HealHp,
+    KillSelf,
     LoseHp,
     ReduceHpDebts,
     ReviveElemEnergy,
@@ -42,7 +43,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 14] = [
+    pub const SERVER: [Self; 15] = [
         Self::AddHpDebts,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
@@ -51,6 +52,7 @@ impl ActionKind {
         Self::ExecuteGadgetLua,
         Self::GenerateElemBall,
         Self::HealHp,
+        Self::KillSelf,
         Self::LoseHp,
         Self::ReduceHpDebts,
         Self::ReviveElemEnergy,
@@ -76,6 +78,7 @@ impl ActionKind {
             Self::ExecuteGadgetLua => "ExecuteGadgetLua",
             Self::GenerateElemBall => "GenerateElemBall",
             Self::HealHp => "HealHP",
+            Self::KillSelf => "KillSelf",
             Self::LoseHp => "LoseHP",
             Self::ReduceHpDebts => "ReduceHPDebts",
             Self::ReviveElemEnergy => "ReviveElemEnergy",
@@ -110,6 +113,7 @@ pub enum ActionParams {
     GadgetLua(GadgetLuaParams),
     HpDebts(HpDebtsParams),
     ElemBall(ElemBallParams),
+    KillSelf(KillSelfParams),
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -260,6 +264,31 @@ pub enum DropElemBallType {
     ForceDrop,
 }
 
+/// 7.2 obfuscates `banDrop`; its `hideEntity` and `doOffStage` are not in 3.4 and not read.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KillSelfParams {
+    pub duration: f32,
+    pub kill_self_type: KillSelfType,
+    /// 7.2 only, meaning unrecovered; read as the gadget or monster ids it may kill.
+    pub config_id_array: Vec<u32>,
+}
+
+/// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum KillSelfType {
+    #[default]
+    None,
+    Normal,
+    Disappear,
+}
+
+impl KillSelfType {
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ValueParams {
@@ -285,6 +314,7 @@ impl ActionParams {
             ActionKind::ExecuteGadgetLua => typed(object).map(Self::GadgetLua),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
             ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
+            ActionKind::KillSelf => typed(object).map(Self::KillSelf),
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
                 return Self::None;
             }
@@ -439,6 +469,41 @@ mod tests {
         );
         let spared = ActionParams::parse(ActionKind::LoseHp, &object(r#"{ "lethal": false }"#));
         assert!(matches!(spared, ActionParams::LoseHp(params) if !params.lethal));
+    }
+
+    #[test]
+    fn kill_self_reads_its_delay_and_type() {
+        let params = ActionParams::parse(
+            ActionKind::KillSelf,
+            &object(
+                r#"{ "$type": "KillSelf", "duration": 1.5, "killSelfType": "Disappear",
+                     "KKIEMHEJMHG": true }"#,
+            ),
+        );
+        let expected = KillSelfParams {
+            duration: 1.5,
+            kill_self_type: KillSelfType::Disappear,
+            ..KillSelfParams::default()
+        };
+        assert_eq!(params, ActionParams::KillSelf(expected));
+        assert_eq!(KillSelfType::Disappear.code(), 2);
+        let plain = ActionParams::parse(ActionKind::KillSelf, &object("{}"));
+        assert_eq!(plain, ActionParams::KillSelf(KillSelfParams::default()));
+    }
+
+    #[test]
+    fn kill_self_reads_its_config_id_array() {
+        let params = ActionParams::parse(
+            ActionKind::KillSelf,
+            &object(
+                r#"{ "$type": "KillSelf", "configIdArray": [80001024, 70290001],
+                     "hideEntity": true, "doOffStage": true }"#,
+            ),
+        );
+        let ActionParams::KillSelf(params) = params else {
+            panic!("{params:?}");
+        };
+        assert_eq!(params.config_id_array, [80001024, 70290001]);
     }
 
     #[test]

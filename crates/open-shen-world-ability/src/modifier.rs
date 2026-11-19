@@ -8,7 +8,7 @@ use tracing::debug;
 
 use crate::error::AbilityError;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
-use crate::state::{pop_state, push_state};
+use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
 
 /// `[game.ability]`; the bound is official `modifier_id_error_num`, `u32::MAX` lifts it.
 #[derive(Resource, Clone, Copy, Debug)]
@@ -63,6 +63,8 @@ pub struct AppliedModifier {
     pub is_durability_zero: bool,
     pub server_buff_uid: u32,
     pub properties: Vec<(AbilityKey, f32)>,
+    /// The config's `Actor_HpThresholdRatio`, evaluated on the parent ability when applied.
+    pub hp_threshold_ratio: Option<f32>,
     pub applied_at: UnixMillis,
 }
 
@@ -110,7 +112,7 @@ pub fn apply_modifier(
     if remove_modifier(world, target, key).is_some() {
         debug!("{target}: modifier {key:?} replaced");
     }
-    let state = modifier.state;
+    let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
     world
         .entity_mut(target)
         .entry::<Modifiers>()
@@ -118,6 +120,9 @@ pub fn apply_modifier(
         .into_mut()
         .0
         .insert(key, modifier);
+    if let Some(ratio) = ratio {
+        add_threshold(world, target, key, ratio);
+    }
     if let Some(state) = state {
         push_state(world, target, state);
     }
@@ -130,6 +135,9 @@ pub fn remove_modifier(
     key: ModifierKey,
 ) -> Option<AppliedModifier> {
     let removed = world.get_mut::<Modifiers>(target)?.0.remove(&key)?;
+    if removed.hp_threshold_ratio.is_some() {
+        remove_threshold(world, target, key);
+    }
     if let Some(state) = removed.state {
         pop_state(world, target, state);
     }
@@ -138,15 +146,99 @@ pub fn remove_modifier(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_combat::{HpGuards, PileSlot};
+
     use super::*;
     use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
     use crate::testing::{self, Harness};
 
     fn invincible(owner: Entity, id: u32) -> AppliedModifier {
+        holding(AbilityState::Invincible, owner, id)
+    }
+
+    fn holding(state: AbilityState, owner: Entity, id: u32) -> AppliedModifier {
         AppliedModifier {
-            state: Some(AbilityState::Invincible),
+            state: Some(state),
             ..testing::modifier(owner, InstancedAbilityId(1), id)
         }
+    }
+
+    fn key(id: u32) -> ModifierKey {
+        (ModifierScope::Ability, InstancedModifierId(id))
+    }
+
+    fn guards(harness: &Harness, entity: Entity) -> HpGuards {
+        *harness.world.get::<HpGuards>(entity).unwrap()
+    }
+
+    #[test]
+    fn an_invincible_modifier_pushes_and_pops_the_guard() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn(HpGuards::default()).id();
+
+        for id in [1, 2] {
+            apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
+        }
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(guards(&harness, entity).invincible.is_set());
+
+        remove_modifier(&mut harness.world, entity, key(2)).unwrap();
+        assert_eq!(guards(&harness, entity), HpGuards::default());
+    }
+
+    #[test]
+    fn an_invincible_state_keeps_the_config_slot_apart() {
+        let mut harness = Harness::new();
+        let mut config = HpGuards::default();
+        config.invincible.set(PileSlot::Base, true);
+        let entity = harness.world.spawn(config).id();
+
+        apply_modifier(&mut harness.world, entity, invincible(entity, 1)).unwrap();
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+
+        assert!(guards(&harness, entity).invincible.is_set());
+    }
+
+    #[test]
+    fn a_limbo_modifier_pushes_and_pops_the_limbo_pile() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        let limbo = holding(AbilityState::Limbo, entity, 1);
+        apply_modifier(&mut harness.world, entity, limbo).unwrap();
+        assert!(guards(&harness, entity).limbo.is_set());
+        assert!(!guards(&harness, entity).blocks_damage());
+
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(!guards(&harness, entity).limbo.is_set());
+    }
+
+    #[test]
+    fn removing_lock_hp_clears_the_config_lock_as_official() {
+        let mut harness = Harness::new();
+        let mut config = HpGuards::default();
+        config.lock_hp.set(PileSlot::Base, true);
+        let entity = harness.world.spawn(config).id();
+
+        let lock = holding(AbilityState::LockHP, entity, 1);
+        apply_modifier(&mut harness.world, entity, lock).unwrap();
+        assert!(guards(&harness, entity).blocks_damage());
+
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(!guards(&harness, entity).lock_hp.is_set());
+    }
+
+    #[test]
+    fn a_no_heal_state_locks_heals() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn(HpGuards::default()).id();
+
+        let no_heal = holding(AbilityState::NoHeal, entity, 1);
+        apply_modifier(&mut harness.world, entity, no_heal).unwrap();
+        assert!(guards(&harness, entity).lock_heal.is_set());
+
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(!guards(&harness, entity).lock_heal.is_set());
     }
 
     #[test]
@@ -157,7 +249,6 @@ mod tests {
         for id in [1, 2] {
             apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
         }
-        let key = |id| (ModifierScope::Ability, InstancedModifierId(id));
         remove_modifier(&mut harness.world, entity, key(1)).unwrap();
         assert!(
             harness
@@ -201,6 +292,31 @@ mod tests {
 
         let states = harness.world.get::<AbilityStates>(entity).unwrap();
         assert!(!states.has(AbilityState::Invincible));
+    }
+
+    #[test]
+    fn the_threshold_ratio_is_the_highest_pile_index() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let world = &mut harness.world;
+        let line = |id, ratio| AppliedModifier {
+            hp_threshold_ratio: Some(ratio),
+            ..testing::modifier(entity, InstancedAbilityId(1), id)
+        };
+        let ratio = |world: &World| world.get::<HpGuards>(entity).unwrap().hp_threshold_ratio;
+
+        apply_modifier(world, entity, line(1, 0.5)).unwrap();
+        assert_eq!(ratio(world), 0.5);
+        apply_modifier(world, entity, line(2, 0.3)).unwrap();
+        assert_eq!(ratio(world), 0.3);
+        remove_modifier(world, entity, key(1)).unwrap();
+        assert_eq!(ratio(world), 0.3);
+        apply_modifier(world, entity, line(3, 0.7)).unwrap();
+        assert_eq!(ratio(world), 0.3);
+        remove_modifier(world, entity, key(2)).unwrap();
+        assert_eq!(ratio(world), 0.7);
+        remove_modifier(world, entity, key(3)).unwrap();
+        assert_eq!(ratio(world), 0.0);
     }
 
     #[test]

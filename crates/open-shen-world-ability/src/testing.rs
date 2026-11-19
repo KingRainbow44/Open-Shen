@@ -9,12 +9,13 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow, AvatarTables,
-    ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, EntityAbility, ItemTables,
-    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table,
+    ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, DynamicFloat, EntityAbility,
+    GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow, MonsterTables, PathHash,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table, key_hash,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, Guid, PeerId, SceneId,
-    SceneType, SkillId, Uid, UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
+    PeerId, SceneId, SceneType, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_scene::aoi::{Visibility, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
@@ -62,7 +63,22 @@ pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
     AbilityHash::of("Level_SBuff"),
 ];
 
-const NAMES: [&str; 11] = [
+pub(crate) const MONSTER: MonsterId = MonsterId(21010101);
+const MONSTER_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Test.json";
+/// `preAdd` with ability `Affix_Pre`.
+pub(crate) const PRE_AFFIX: u32 = 1006;
+/// Ability `Affix_Post`.
+pub(crate) const POST_AFFIX: u32 = 1001;
+/// Moves by `ConfigRigidbodyMove`, config `Gadget_Rolling`.
+pub(crate) const ROLLING_GADGET: GadgetId = GadgetId(70000001);
+/// Config `Gadget_Still`, no `move`.
+pub(crate) const STILL_GADGET: GadgetId = GadgetId(70000002);
+/// Moves by `ConfigMixinDriveMove`, config `Gadget_Driven`.
+pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
+/// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
+pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
+
+const NAMES: [&str; 21] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -74,9 +90,34 @@ const NAMES: [&str; 11] = [
     "Level_Default",
     "Level_Item",
     "Level_SBuff",
+    "Monster_Test_Config",
+    "Monster_Test_Light",
+    "Affix_Pre",
+    "Affix_Post",
+    "Elite_Test",
+    "NonHumanoid_Test",
+    "Gadget_Test_Rolling",
+    "Gadget_Test_Still",
+    "Gadget_Test_Driven",
+    "Gadget_Test_Hidden",
 ];
 
-fn ability_tables() -> AbilityTables {
+fn entity(names: &[(&str, bool)]) -> ConfigEntity {
+    let abilities = names
+        .iter()
+        .map(|(name, light_weight_remove)| EntityAbility {
+            ability_name: (*name).to_owned(),
+            light_weight_remove: *light_weight_remove,
+            ..EntityAbility::default()
+        })
+        .collect();
+    ConfigEntity {
+        abilities,
+        ..ConfigEntity::default()
+    }
+}
+
+pub(crate) fn ability_tables() -> AbilityTables {
     let mut configs: Vec<ConfigAbility> = NAMES
         .iter()
         .map(|name| ConfigAbility {
@@ -96,25 +137,53 @@ fn ability_tables() -> AbilityTables {
             ConfigModifier {
                 name: "A_Plain".to_owned(),
                 state: None,
+                hp_threshold_ratio: None,
             },
             ConfigModifier {
                 name: "B_Guard".to_owned(),
                 state: Some(AbilityState::Invincible),
+                hp_threshold_ratio: None,
+            },
+            ConfigModifier {
+                name: "C_Limbo".to_owned(),
+                state: Some(AbilityState::Limbo),
+                hp_threshold_ratio: Some(DynamicFloat::Key(key_hash("LimboHPRatio"))),
             },
         ],
-        specials: BTreeMap::new(),
+        specials: BTreeMap::from([(key_hash("LimboHPRatio"), 0.25)]),
         sites: Sites::default(),
     });
     let avatar = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: "Avatar_Test_Config".to_owned(),
-            ability_override: String::new(),
+            ..EntityAbility::default()
         }],
+        ..ConfigEntity::default()
     };
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    let monster = entity(&[("Monster_Test_Light", true), ("Monster_Test_Config", false)]);
+    let mut rolling = entity(&[("Gadget_Test_Rolling", false)]);
+    rolling.movement.kind = "ConfigRigidbodyMove".to_owned();
+    let mut driven = entity(&[("Gadget_Test_Driven", false)]);
+    driven.movement.kind = "ConfigMixinDriveMove".to_owned();
+    let mut hidden = entity(&[("Gadget_Test_Hidden", false)]);
+    hidden.movement.kind = "OGIPABMABBA".to_owned();
+    let gadgets = HashMap::from([
+        ("Gadget_Rolling".to_owned(), rolling),
+        ("Gadget_Driven".to_owned(), driven),
+        ("Gadget_Hidden".to_owned(), hidden),
+        (
+            "Gadget_Still".to_owned(),
+            entity(&[("Gadget_Test_Still", false)]),
+        ),
+    ]);
     AbilityTables {
         configs: AbilityConfigs::from_configs("test", configs).unwrap(),
-        entities: HashMap::from([(AVATAR_CONFIG.to_owned(), avatar)]),
+        entities: HashMap::from([
+            (AVATAR_CONFIG.to_owned(), avatar),
+            (MONSTER_CONFIG.to_owned(), monster),
+        ]),
+        gadgets,
         defaults: DefaultAbilities {
             default_avatar_abilities: names(&["Avatar_Test_Default"]),
             default_team_abilities: names(&["TeamAbility_Test"]),
@@ -123,7 +192,8 @@ fn ability_tables() -> AbilityTables {
             level_default_abilities: names(&["Level_Default"]),
             level_item_abilities: names(&["Level_Item"]),
             level_sbuff_abilities: names(&["Level_SBuff"]),
-            monster_elite_ability_name: String::new(),
+            monster_elite_ability_name: "Elite_Test".to_owned(),
+            ..DefaultAbilities::default()
         },
     }
 }
@@ -143,7 +213,48 @@ fn skills() -> Vec<AvatarSkillRow> {
     vec![stamina, burst]
 }
 
-fn pack() -> ResourcePack {
+fn monster_tables() -> MonsterTables {
+    let row = MonsterRow {
+        id: MONSTER,
+        combat_config_hash: PathHash(2),
+        ..MonsterRow::default()
+    };
+    let affix = |id, name: &str, pre_add| MonsterAffixRow {
+        id,
+        ability_name: vec![name.to_owned()],
+        pre_add,
+    };
+    let affixes = vec![
+        affix(POST_AFFIX, "Affix_Post", false),
+        affix(PRE_AFFIX, "Affix_Pre", true),
+    ];
+    MonsterTables {
+        monsters: Table::from_rows("MonsterExcelConfigData.json", vec![row]).unwrap(),
+        affixes: Table::from_rows("MonsterAffixExcelConfigData.json", affixes).unwrap(),
+        ..MonsterTables::default()
+    }
+}
+
+fn gadget_tables() -> GadgetTables {
+    let row = |id, json_name: &str, has_move| GadgetRow {
+        id,
+        json_name: json_name.to_owned(),
+        has_move,
+        ..GadgetRow::default()
+    };
+    let rows = vec![
+        row(ROLLING_GADGET, "Gadget_Rolling", true),
+        row(STILL_GADGET, "Gadget_Still", true),
+        row(DRIVEN_GADGET, "Gadget_Driven", true),
+        row(HIDDEN_MOVE_GADGET, "Gadget_Hidden", true),
+    ];
+    GadgetTables {
+        gadgets: Table::from_rows("GadgetExcelConfigData.json", rows).unwrap(),
+        ..GadgetTables::default()
+    }
+}
+
+pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scene = SceneRow {
         id: BIG_WORLD,
@@ -165,11 +276,14 @@ fn pack() -> ResourcePack {
         skills: Table::from_rows("AvatarSkillExcelConfigData.json", skills()).unwrap(),
         ..AvatarTables::default()
     });
-    let path = PathHashRow {
-        hash: PathHash(1),
-        path: AVATAR_CONFIG.to_owned(),
+    let path = |hash, path: &str| PathHashRow {
+        hash: PathHash(hash),
+        path: path.to_owned(),
     };
-    pack.set_path_hashes(PathHashIndex::from_rows(vec![path]).unwrap());
+    let paths = vec![path(1, AVATAR_CONFIG), path(2, MONSTER_CONFIG)];
+    pack.set_path_hashes(PathHashIndex::from_rows(paths).unwrap());
+    pack.set_monster(monster_tables());
+    pack.set_gadget(gadget_tables());
     pack.set_ability(ability_tables());
     pack
 }
@@ -197,6 +311,7 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
         is_durability_zero: false,
         server_buff_uid: 0,
         properties: Vec::new(),
+        hp_threshold_ratio: None,
         applied_at: START,
     }
 }

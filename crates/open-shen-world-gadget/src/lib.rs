@@ -9,6 +9,7 @@ pub mod gadget;
 pub mod gather;
 pub mod gear;
 pub mod interact;
+mod kill_self;
 pub mod monster;
 pub mod npc;
 pub mod persist;
@@ -72,6 +73,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
+    r.on_event(kill_self::on_leave);
     r.persist(persist::GADGET_PARTS);
 }
 
@@ -128,6 +130,9 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::KillSelf, kill_self::kill_self)
         .expect("one executor per ability action kind");
 }
 

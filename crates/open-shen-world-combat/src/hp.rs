@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{self, EntityFightPropChangeReasonNotify, PropChangeReason};
+use open_shen_resources::KillSelfType;
 use open_shen_types::{EntityCategory, FightProp, LifeState, PlayerDieType};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::entity::EntityKind;
@@ -72,6 +73,8 @@ pub struct HpChange {
     pub attack_tag: Option<String>,
     /// Read only when the change kills.
     pub die_type: PlayerDieType,
+    /// A `KillSelf` death's type, which reaches `ANY_MONSTER_DIE` as `param2`.
+    pub kill_self_type: KillSelfType,
 }
 
 impl HpChange {
@@ -82,6 +85,7 @@ impl HpChange {
             source: None,
             attack_tag: None,
             die_type: PlayerDieType::None,
+            kill_self_type: KillSelfType::None,
         }
     }
 }
@@ -317,6 +321,7 @@ mod tests {
 
     use super::*;
     use crate::events::LifeStateChanged;
+    use crate::guard::PileSlot;
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
@@ -340,7 +345,7 @@ mod tests {
 
     fn limbo(scene: &mut Scene, entity: Entity, ratio: f32) {
         let mut guards = scene.world.get_mut::<HpGuards>(entity).unwrap();
-        guards.limbo.push();
+        guards.limbo.set(PileSlot::Base, true);
         guards.hp_threshold_ratio = ratio;
     }
 
@@ -488,8 +493,8 @@ mod tests {
         let mut scene = Scene::new();
         let (_, monster) = creature(&mut scene);
         let mut guards = scene.world.get_mut::<HpGuards>(monster).unwrap();
-        guards.invincible.push();
-        guards.lock_hp.push();
+        guards.invincible.set(PileSlot::Base, true);
+        guards.lock_hp.set(PileSlot::Base, true);
 
         let outcome = damage(&mut scene, monster, 10.0, HpReason::SubAvatar);
 
@@ -506,7 +511,7 @@ mod tests {
             .get_mut::<HpGuards>(avatar)
             .unwrap()
             .lock_heal
-            .push();
+            .set(PileSlot::Base, true);
 
         let outcome = heal(
             &mut scene.world,

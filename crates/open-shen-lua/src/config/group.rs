@@ -42,6 +42,8 @@ pub struct MonsterScript {
     pub persistent: bool,
     pub disable_wander: bool,
     pub is_elite: bool,
+    /// Leaves out the config abilities marked `lightWeightRemove`.
+    pub is_light_config: bool,
     pub title_id: Option<u32>,
     pub special_name_id: Option<u32>,
     /// Overrides the `MonsterRow` level when set.
@@ -319,6 +321,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         persistent: reader.flag("persistent")?,
         disable_wander: reader.flag("disable_wander")?,
         is_elite: reader.flag("is_elite")?,
+        is_light_config: reader.flag("is_light_config")?,
         title_id: reader.opt("title_id")?,
         special_name_id: reader.opt("special_name_id")?,
         vision_level: vision_level(reader)?,
@@ -611,7 +614,7 @@ mod tests {
     const FULL: &str = r#"
 local base_info = { group_id = 133001004 }
 monsters = {
-	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1 }
+	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1, is_light_config = true }
 }
 npcs = {
 	{ config_id = 4200, npc_id = 1500, pos = { x = 4, y = 5, z = 6 }, rot = { x = 0, y = 0, z = 0 }, area_id = 1 }
@@ -1269,5 +1272,12 @@ gadgets = {
         assert_eq!(monster.pose_id, Some(9003));
         assert_eq!(monster.rot, Vec3::new(0.0, 90.0, 0.0));
         assert!(!monster.persistent);
+    }
+
+    #[test]
+    fn monster_extraction_reads_is_light_config() {
+        let group = load(FULL).unwrap();
+        assert!(group.monsters[0].is_light_config);
+        assert!(!group.monsters[0].is_elite);
     }
 }

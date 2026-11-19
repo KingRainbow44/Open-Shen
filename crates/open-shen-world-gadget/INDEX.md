@@ -82,8 +82,8 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`,
-  `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
+  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (with world-ability's
+  `init_gadget_abilities`), 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
   and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
   and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
@@ -130,12 +130,26 @@ monster weapons and the monster death pipeline.
   `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check.
+- `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
+  after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
+  with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
+  step killed it, through `KillSelfLeave` queued behind the death pipeline; a target missing
+  from a non-empty 7.2 `configIdArray` is spared.
+  - [ ] **In-game:** start a kill challenge on a group whose monster ends itself with `KillSelf`
+    (a cicin bursting, or a self-destructing slime); the challenge counter counts it, its drop
+    appears, and after a relog no copy of it lingers in the scene. Needs monster `Abilities`:
+    blocked while the pack leaves `nonHumanoidMoveAbilities` unnamed, until plan 018 names its
+    7.2 key.
+  - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
+    ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
+    "ability KillSelf not implemented" line.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill counts before the
   despawn), `MonsterDied`
   (script `drop`, excel `kill_drop`, drop owners: engaged players, else the killer, else the
-  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber.
+  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber; its
+  `kill_self_type` is `ANY_MONSTER_DIE`'s `param2`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
@@ -167,7 +181,8 @@ monster weapons and the monster death pipeline.
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
-  `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
+  `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
+  `init_monster_abilities`, `affix_list`, the
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook and `force_alert`
   (`MonsterForceAlertNotify` to group viewers).

@@ -13,6 +13,9 @@ pub struct GadgetRow {
     pub gadget_type: String,
     /// `VISION_LEVEL_SUPER` and the like; empty when absent.
     pub vision_level: String,
+    /// The `BinOutput/Gadget` config name; empty when absent.
+    pub json_name: String,
+    pub has_move: bool,
 }
 
 /// Keyed by `pointType`, the key official `findGatherExcelConfig` looks up.
