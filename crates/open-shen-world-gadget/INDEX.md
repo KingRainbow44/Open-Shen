@@ -110,12 +110,19 @@ monster weapons and the monster death pipeline.
   `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check.
+- `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
+  after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
+  with its `kill_self_type`, an HP-less gadget leaves with `VISION_DIE`.
+  - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
+    ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
+    "ability KillSelf not implemented" line.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill counts before the
   despawn), `MonsterDied`
   (script `drop`, excel `kill_drop`, drop owners: engaged players, else the killer, else the
-  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber.
+  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber; its
+  `kill_self_type` is `ANY_MONSTER_DIE`'s `param2`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death

@@ -7,6 +7,7 @@ pub mod error;
 pub mod gadget;
 pub mod gather;
 pub mod interact;
+mod kill_self;
 pub mod monster;
 pub mod npc;
 pub mod persist;
@@ -114,6 +115,10 @@ fn init(world: &mut World, _: &WorldInit) {
     world
         .resource_mut::<Executors>()
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)
+        .expect("one executor per ability action kind");
+    world
+        .resource_mut::<Executors>()
+        .action(ActionKind::KillSelf, kill_self::kill_self)
         .expect("one executor per ability action kind");
 }
 
