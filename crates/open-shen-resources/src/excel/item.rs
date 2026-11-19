@@ -105,6 +105,11 @@ pub enum ItemUseOp {
     AddCurStamina,
     #[serde(rename = "ITEM_USE_ADD_CUR_HP")]
     AddCurHp,
+    #[serde(rename = "ITEM_USE_RELIVE_AVATAR")]
+    ReliveAvatar,
+    /// The buff, then its time in seconds; blank takes the buff row's `time`.
+    #[serde(rename = "ITEM_USE_ADD_SERVER_BUFF")]
+    AddServerBuff,
     #[serde(other)]
     Other,
 }
@@ -114,6 +119,58 @@ fn item_uses<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ItemUse>,
     let mut uses = Vec::<ItemUse>::deserialize(deserializer)?;
     uses.retain(|item_use| item_use.use_op != ItemUseOp::None);
     Ok(uses)
+}
+
+/// `BuffExcelConfigData`: one server buff; the client applies its ability modifier itself.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BuffRow {
+    pub server_buff_id: u32,
+    pub server_buff_type: ServerBuffType,
+    /// Seconds; below 0 the buff never runs out.
+    #[serde(rename = "time")]
+    pub time_s: f32,
+    /// 0 is no group.
+    pub group_id: u32,
+    pub is_persistent: bool,
+    pub is_del_when_leave_scene: bool,
+    pub stack_type: BuffStackType,
+}
+
+/// `serverBuffType`; the code is what `ServerBuff.server_buff_type` carries.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ServerBuffType {
+    #[default]
+    #[serde(rename = "SERVER_BUFF_NONE")]
+    None,
+    #[serde(rename = "SERVER_BUFF_AVATAR")]
+    Avatar,
+    #[serde(rename = "SERVER_BUFF_TEAM")]
+    Team,
+    #[serde(other)]
+    Other,
+}
+
+impl ServerBuffType {
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::None | Self::Other => 0,
+            Self::Avatar => 1,
+            Self::Team => 2,
+        }
+    }
+}
+
+/// `stackType`; absent is `BUFF_REFRESH`, the first value of the client's enum.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum BuffStackType {
+    #[default]
+    #[serde(rename = "BUFF_REFRESH")]
+    Refresh,
+    #[serde(rename = "BUFF_EXTEND")]
+    Extend,
+    #[serde(rename = "BUFF_STACK")]
+    Stack,
 }
 
 /// `ReliquaryExcelConfigData`: the depots a new artifact rolls its main and sub stats from.
@@ -227,6 +284,13 @@ pub struct ReliquaryPowerupRow {
     /// From the server overlay, 0 without a row; official rolls by it.
     #[serde(skip)]
     pub weight: u32,
+}
+
+impl Row for BuffRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.server_buff_id
+    }
 }
 
 impl Row for MaterialRow {
@@ -668,6 +732,54 @@ mod tests {
 
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddCurHp);
         assert_eq!(row.use_target, ItemUseTarget::CurTeam);
+    }
+
+    #[test]
+    fn dishes_read_the_relive_and_server_buff_ops() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 108005, "itemUse": [{"useOp": "ITEM_USE_RELIVE_AVATAR", "useParam": [""]},
+                {"useOp": "ITEM_USE_ADD_SERVER_BUFF", "useParam": ["200102", "", ""]},
+                {"useParam": ["", ""]}], "useTarget": "ITEM_USE_TARGET_SPECIFY_DEAD_AVATAR"}"#,
+        )
+        .unwrap();
+
+        let ops: Vec<_> = row
+            .item_use
+            .iter()
+            .map(|item_use| item_use.use_op)
+            .collect();
+        assert_eq!(ops, [ItemUseOp::ReliveAvatar, ItemUseOp::AddServerBuff]);
+        assert_eq!(row.use_target, ItemUseTarget::SpecifyDeadAvatar);
+    }
+
+    #[test]
+    fn a_buff_row_reads_its_type_time_group_and_stack_type() {
+        let row: BuffRow = serde_json::from_str(
+            r#"{"abilityName": "Def_Team", "groupId": 12, "isPersistent": true,
+                "modifierName": "SERVER_Shield_Team_Modifier_lv4_1", "serverBuffId": 150401,
+                "serverBuffType": "SERVER_BUFF_TEAM", "time": 300.0, "stackType": "BUFF_STACK"}"#,
+        )
+        .unwrap();
+        let bare: BuffRow = serde_json::from_str(
+            r#"{"serverBuffId": 1, "serverBuffType": "SERVER_BUFF_AVATAR", "time": -1.0,
+                "isDelWhenLeaveScene": true}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.key(), 150401);
+        assert_eq!(
+            (row.server_buff_type, row.server_buff_type.code()),
+            (ServerBuffType::Team, 2)
+        );
+        assert_eq!(
+            (row.time_s, row.group_id, row.is_persistent),
+            (300.0, 12, true)
+        );
+        assert_eq!(row.stack_type, BuffStackType::Stack);
+        assert_eq!(bare.server_buff_type.code(), 1);
+        assert_eq!((bare.time_s, bare.group_id), (-1.0, 0));
+        assert_eq!(bare.stack_type, BuffStackType::Refresh);
+        assert!(bare.is_del_when_leave_scene && !bare.is_persistent);
     }
 
     #[test]

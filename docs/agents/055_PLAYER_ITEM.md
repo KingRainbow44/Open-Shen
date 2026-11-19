@@ -696,9 +696,22 @@ not register it.
 ### Item use (`use_item.rs`)
 
 ```rust
+/// One of the player's avatars as the world sees it; the seam fills it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UseTarget { pub guid: Guid, pub life: LifeState, pub satiation_full: bool }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UseTargets {
+    /// Official `foreachMyAvatarInSceneTeam`: the player's field avatars in slot order.
+    pub team: Vec<UseTarget>,
+    pub current: Option<UseTarget>,
+    /// `target_guid`'s avatar, when it is one of the player's.
+    pub chosen: Option<UseTarget>,
+}
+
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
-pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32)
-    -> Result<UsePlan, Retcode>;
+pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32,
+    targets: &UseTargets) -> Result<UsePlan, Retcode>;
 /// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect>;
 
@@ -707,7 +720,11 @@ pub enum ItemEffect {
     ElemEnergy { element: u32, same: f32, other: f32 },   // times the count
     AllEnergy { value: f32 },                             // times the count
     Stamina { points: f32 },                              // not times the count, as official
-    CurHp { hp: f32 },                                    // times the count
+    CurHp { hp: f32, avatars: Vec<Guid> },                // times the count
+    Relive { avatars: Vec<Guid> },
+    TeamBuff { buff: u32, duration_ms: u32 },             // 0 ms: the row's time
+    AvatarBuff { buff: u32, duration_ms: u32, avatars: Vec<Guid> },
+    Satiation { avatars: Vec<Guid>, param_a: f32, param_b: f32, count: u32 },
 }
 
 #[derive(Resource, Default)]
@@ -716,12 +733,15 @@ pub fn claim_use_op(world: &mut World, op: ItemUseOp);
 ```
 
 The game seam handles `UseItemReq` (official `onUseItemReq`): `isCurAvatarOnScene`
-(`AVATAR_NOT_ON_SCENE`), then echoes `guid`, `target_guid` and `option_idx`, runs `check_use` and
-`consume`, and applies each effect through world-combat: `ElemEnergy` and `AllEnergy` as
-`EnergyGain::Ball` and `EnergyGain::All` with `add_energy` on the current avatar (reason
-`ENERGY_BALL`, the item id as param; world-combat picks the scene team), `Stamina` as
-`change_stamina(points * 100)`, `CurHp` as `heal` (`HpReason::AddItem`) on each avatar of the
-player's scene team, which skips the dead as official heals only `LIFE_ALIVE` members. `item_id`
+(`AVATAR_NOT_ON_SCENE`), then echoes `guid`, `target_guid` and `option_idx`, builds `UseTargets`
+from 041's field, world-combat's `Life` and `satiation_full`, runs `check_use` and `consume`, and
+applies each effect through world-combat: `ElemEnergy` and `AllEnergy` as `EnergyGain::Ball` and
+`EnergyGain::All` with `add_energy` on the current avatar (reason `ENERGY_BALL`, the item id as
+param; world-combat picks the scene team), `Stamina` as `change_stamina(points * 100)`, `CurHp`
+as `heal` (`HpReason::AddItem`) on each target, which skips the dead as official heals only
+`LIFE_ALIVE` members, `Relive` as world-combat's `revive` with
+`HpReason::AddRevive` (official `setLifeAlive` with revival type 103), `TeamBuff` and
+`AvatarBuff` as `add_team_buff` and `add_avatar_buff`, `Satiation` as `add_satiation`. `item_id`
 is set on success.
 
 `check_use` rules, in official order, each with its retcode:
@@ -734,34 +754,45 @@ is set on success.
    (`ITEM_INVALID_USE_COUNT`); `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the
    `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); the held count (`ITEM_INVALID_USE_COUNT`, official
    `checkSubItem`).
-3. Not built yet, `ITEM_NOT_USABLE` with the item kept: a row with `satiationParams` (satiation
-   is 043's), a `useTarget` other than none or `CUR_TEAM` (the single avatar targets), and any op
+3. Not built yet, `ITEM_NOT_USABLE` with the item kept: the `PLAYER_AVATAR` target and any op
    neither built nor claimed through `UseOpClaims` (agent, so an item whose feature is missing is
    never consumed for nothing).
-4. Each op's own check (official `checkItemUseConfig`): `ADD_ITEM` runs `check_grant` on the item
+4. The targets (official `getUseTarget`): none for no target, the field avatars for `CUR_TEAM`,
+   the current avatar for `CUR_AVATAR`, the chosen one for the three specify targets; a missing
+   one is `ITEM_INVALID_TARGET`, a chosen one not alive for `SPECIFY_ALIVE_AVATAR` is
+   `AVATAR_NOT_ALIVE`, not dead for `SPECIFY_DEAD_AVATAR` is `AVATAR_NOT_DEAD`.
+5. A row with `satiationParams` keeps only its living targets that are not full
+   (`filterUseTarget`); none left is `ALL_TARGET_SATIATION_FULL`.
+6. Each op's own check (official `checkItemUseConfig`): `ADD_ITEM` runs `check_grant` on the item
    times the count with reason `NONE` and the exceed notify flag cleared, `RESIN_EXCEED_LIMIT`
-   answered as `RESIN_GAIN_FAILED`; `OPEN_RANDOM_CHEST` needs its drop row (`FAIL`), refuses with
-   `FAIL` when the drop can reach an item `classify` refuses (agent: official would grant it, here
-   it would vanish), and runs `check_loose` on every reachable item, as official
-   `checkFrontLooseGrantDropItems`.
+   answered as `RESIN_GAIN_FAILED`; `RELIVE_AVATAR` refuses a team with nobody alive
+   (`AVATAR_IS_REVIVING`), a chosen avatar that is not the player's (`CAN_NOT_FIND_AVATAR`) and
+   the current avatar (`CAN_NOT_USE_REVIVE_ITEM_FOR_CUR_AVATAR`); `OPEN_RANDOM_CHEST` needs its
+   drop row (`FAIL`), refuses with `FAIL` when the drop can reach an item `classify` refuses
+   (agent: official would grant it, here it would vanish), and runs `check_loose` on every
+   reachable item, as official `checkFrontLooseGrantDropItems`.
 
 Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
 then `grant`), and the world effects `ADD_ELEM_ENERGY` (`[element, same, other]`, blank is 0),
-`ADD_ALL_ENERGY`, `ADD_CUR_STAMINA` and `ADD_CUR_HP` (the HP times the count). Then `ItemUsed { item, count }` and the cooldown
-(`ItemCooldowns`, official `item_cd_map_` in the player's game time, `cdTime` seconds; one
-`ItemCdGroupTimeNotify` with the group at once, and all live ones in the login burst).
+`ADD_ALL_ENERGY`, `ADD_CUR_STAMINA`, `ADD_CUR_HP` (the HP times the count, on the targets),
+`RELIVE_AVATAR` (the targets), `ADD_SERVER_BUFF` (`[buff, seconds]`, not times the count; a team
+buff for `CUR_TEAM`, else an avatar buff on each target; buff 0 adds nothing). A row with two or
+more `satiationParams` then fills the targets' satiation (official `afterUseItem`). Then
+`ItemUsed { item, count }` and the cooldown (`ItemCooldowns`, official `item_cd_map_` in the
+player's game time, `cdTime` seconds; one `ItemCdGroupTimeNotify` with the group at once, and all
+live ones in the login burst).
+
+Not built: official `tryAddAvatarToTeamAfterUseReviveItem`, which after a used item with
+`UseItemReq.is_enter_mp_dungeon_team` and a `target_guid` puts the revived avatar in the
+multiplayer dungeon team; the dish still revives and the flag is ignored.
 
 Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 
-- Blocked on server buffs (043): `ITEM_USE_ADD_SERVER_BUFF`, which every 7.2 healing dish carries,
-  and `ITEM_USE_RELIVE_AVATAR`, which every 7.2 revive dish pairs with a server buff; also the
-  satiation the healing and revive dishes fill.
 - Not built for scope: the `useOnGain` rows of `ADD_CUR_HP`, `GAIN_NAME_CARD` and
   `ADD_ALL_ENERGY` on particles, applied on gain, not through `UseItemReq`. The 7.2 `ADD_CUR_HP`
   rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
-  HP), which are built, and seven `MATERIAL_NOTICE_ADD_HP` items, refused for their single
-  avatar target and satiation. Also `ADD_PERSIST_STAMINA`,
+  HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF`, `ADD_PERSIST_STAMINA`,
   `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
   `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
@@ -1043,6 +1074,11 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `a_team_hp_item_heals_its_param_times_the_count`,
   `a_dead_avatar_target_is_refused_for_a_healing_item`,
   `a_revive_item_needs_a_dead_target`, `an_item_in_cooldown_is_refused`,
+  `a_healing_dish_buffs_its_chosen_avatar_and_fills_its_satiation`,
+  `a_full_avatar_refuses_a_satiation_dish`, `a_team_dish_adds_a_team_buff_with_its_own_time`,
+  `a_revive_dish_relives_then_buffs_its_dead_target`,
+  `a_revive_dish_is_refused_for_the_current_avatar_or_a_dead_team`,
+  `a_missing_target_is_an_invalid_target`,
   `an_op_nobody_claims_makes_the_item_unusable`, `a_blocked_world_op_makes_the_item_unusable`,
   `consume_returns_world_effects_in_row_order`,
   `opening_random_chests_rolls_the_drop_with_the_used_count_and_player_level`,
@@ -1171,6 +1207,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [ ] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
   - [x] M4: the rules, `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the energy and stamina effects, cooldowns,
     and the seam's `UseItemReq`; the other ops are listed under Item use.
+  - [x] Use targets, the satiation filter, `RELIVE_AVATAR` and `ADD_SERVER_BUFF` with 043's buffs
+    and satiation.
 - [ ] `persist.rs`: golden and round-trip tests, then `ITEMS`.
   - [x] M2: stacks and history in `ItemCompBin`.
 - [ ] Record the in-game items; run the full gate.
@@ -1444,3 +1482,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   official: `ADD_ITEM`'s check clears the exceed notify flag (official writes 0 to it after the
   `ActionReason` constructor), and a chest count past the drop roll's bound is unreachable (every
   non-`useOnGain` 7.2 chest allows 99 at most and `classify` stores no `useOnGain` material).
+- [11-19-2026] (06:50:49) Built on `feat/world-combat-server-buffs` as the Item use section says:
+  `UseTargets` from the seam, official `getUseTarget` and `filterUseTarget`, the `RELIVE_AVATAR`
+  checks, and the `RELIVE_AVATAR`, `ADD_SERVER_BUFF` and satiation effects applied through 043's
+  `revive`, `add_team_buff`, `add_avatar_buff` and `add_satiation`. One difference from official:
+  a revive dish revives at 1 HP, not 0, since world-combat's `revive` keeps at least 1; the dish's
+  buff heals from there. The item index's Sweet Madame check now expects the heal, and the seam
+  index carries the revive dish check.

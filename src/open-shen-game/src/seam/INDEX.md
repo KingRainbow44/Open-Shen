@@ -85,15 +85,18 @@ and info hooks, and the moderation callout.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
   `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
-  `check_use` and `consume` with each `ItemEffect` applied through world-combat's `add_energy`
-  (reason `ENERGY_BALL`, the item id), `change_stamina`, and `heal` (reason `AddItem`) on each
-  living avatar of the player's scene team.
+  `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full`, then
+  `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
+  `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,
+  `revive` (reason `AddRevive`, at least 1 HP), `add_team_buff`, `add_avatar_buff` and
+  `add_satiation`.
   - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish
     (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
   - [ ] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both
     level up, so the on-scene check lets a player on the field through.
   - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
     and the response carries retcode 0 (its heal is 0 HP).
+  - [ ] **In-game:** revive a fallen avatar with Teyvat Fried Egg.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's

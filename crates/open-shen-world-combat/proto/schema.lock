@@ -4,9 +4,17 @@ message AvatarCombatBin
   field 2 cur_hp float implicit
   field 3 cur_energy float implicit
   field 4 life_state uint32 implicit
+  field 5 satiation float implicit
+  field 6 satiation_penalty_s float implicit
+  field 7 buffs ServerBuffBin repeated
 message AvatarCombatStateCompBin
   field 1 avatars AvatarCombatBin repeated
+  field 2 team_buffs ServerBuffBin repeated
   field 3 die_type uint32 implicit
+message ServerBuffBin
+  field 1 buff_id uint32 implicit
+  field 2 left_ms uint32 implicit
+  field 3 pending_avatar_guids uint64 repeated
 message StaminaCompBin
   field 1 cur_persist uint32 implicit
   field 2 cur_temporary uint32 implicit

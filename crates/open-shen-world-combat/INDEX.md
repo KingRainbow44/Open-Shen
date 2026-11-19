@@ -2,7 +2,7 @@
 
 Creature combat state for one world task: fight props summed from `PropSources`, HP with its
 guards, life state with death and revive, client-reported hits, kills, HP debts, fall damage,
-elemental energy and in-scene stamina.
+elemental energy, in-scene stamina, server buffs and satiation.
 
 ## Notes
 
@@ -11,8 +11,16 @@ elemental energy and in-scene stamina.
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_combat` with `InternalBuild`.
-- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` and `StaminaCompBin`; pinned by
-  `proto/schema.lock`.
+- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` (with `ServerBuffBin`) and
+  `StaminaCompBin`; pinned by `proto/schema.lock`.
+- `src/buff.rs`: Server buffs, official `BuffComp` and the team buffs of `PlayerAvatarComp`:
+  `ServerBuffs` on each avatar, `TeamBuffs` and the buff uid on the player, `add_avatar_buff`,
+  `add_team_buff` (refresh, extend and stack, the group delete), expiry on the player's game clock,
+  `ServerBuffChangeNotify`, team buffs following `SceneTeamChanged`, paused on `LeftScene` and
+  resumed by the `InfoHooks::joined` entry, `server_buff_list` in the appear infos and life state
+  notifies, `record_modifier_added` and `buff_modifier_id`.
+  - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
+    once, with the second dish's duration; log out and in, the buff is still there.
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
 - `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
   `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
@@ -84,7 +92,8 @@ elemental energy and in-scene stamina.
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
-  `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy.
+  `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy
+  and resets its satiation.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
@@ -112,8 +121,10 @@ elemental energy and in-scene stamina.
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
-- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar,
-  the `LastDeath` die type) and `world-combat/stamina`.
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, satiation and
+  persistent own buffs per avatar, the persistent team buffs, each buff's pending avatars, the
+  `LastDeath` die type; encoded again while a buff or satiation time runs) and
+  `world-combat/stamina`.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
@@ -162,6 +173,15 @@ elemental energy and in-scene stamina.
     below a tenth of its max HP and another above; the living one loads in as the current avatar.
   - [ ] **In-game:** once drowning kills the whole team, swim until stamina runs out and drown;
     after the loading screen the stamina wheel is about a third full, not empty.
+- `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
+  `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
+  `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
+  `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
+  writes a satiation back once it has decayed.
+  - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
+    is refused, and after about thirty seconds plus the decay time eating works again.
+  - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
+    still refused, and eating works again once the rest of the penalty and decay has run.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.

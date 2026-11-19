@@ -1,5 +1,6 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
+pub mod buff;
 pub mod config;
 pub mod debt;
 pub mod energy;
@@ -17,6 +18,7 @@ pub mod persist;
 pub mod props;
 pub mod proto;
 pub mod revive;
+pub mod satiation;
 pub mod stamina;
 
 #[cfg(test)]
@@ -31,6 +33,10 @@ use open_shen_world_scene::invoke::CombatInvokeRoutes;
 use open_shen_world_scene::world::WorldState;
 use tracing::error;
 
+pub use buff::{
+    AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
+    add_avatar_buff, add_team_buff, buff_modifier_id, record_modifier_added, server_buff_list,
+};
 pub use config::CombatConfig;
 pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
@@ -65,6 +71,7 @@ pub use revive::{
     AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
     take_all_died_entry, team_death,
 };
+pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
 pub use stamina::{
     StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit, set_temporary_stamina,
 };
@@ -102,6 +109,8 @@ fn build(r: &mut Registrar) {
     r.on_notify(evt::on_being_hit);
     r.on_notify(evt::on_being_hits_combine);
     forward::register(r);
+    r.on_event(buff::on_team_changed);
+    r.on_event(buff::on_left_scene);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
@@ -131,10 +140,15 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack lacks a revive HP percent constant, using the 7.2 ones");
         ReviveRules::default()
     });
+    let satiation = SatiationParams::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_SATIATION_PARAM, using the 7.2 one");
+        SatiationParams::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
     world.insert_resource(revive_rules);
+    world.insert_resource(satiation);
     world.insert_resource(fall_hurt);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
@@ -144,7 +158,12 @@ fn init(world: &mut World, _: &WorldInit) {
 
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
+    hooks.entity.push(buff::fill_entity_info);
+    hooks.avatar_enter.push(buff::fill_enter_info);
+    hooks.team_avatar.push(buff::fill_team_avatar);
     hooks.joined.push(revive::revive_on_entry);
+    hooks.joined.push(buff::recover_on_entry);
+    hooks.joined.push(satiation::start_decay_on_entry);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);

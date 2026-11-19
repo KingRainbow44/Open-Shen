@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CookFoodType,
-    CountRange, DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType, MixinKind,
-    MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
-    PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
-    SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
+    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
+    CookFoodType, CountRange, DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType,
+    MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir,
+    PackError, PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType,
+    QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType,
+    ServerBuffType, Site, SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -334,6 +334,12 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         (EquipType::Bracer, 1, 90001)
     );
     assert_eq!(item.furniture.get(ItemId(80001)).unwrap().stack_limit, 999);
+    let avatar_buff = item.buffs.get(90001).unwrap();
+    assert_eq!((avatar_buff.time_s, avatar_buff.group_id), (31.0, 10));
+    assert_eq!(
+        item.buffs.get(90002).unwrap().stack_type,
+        BuffStackType::Stack
+    );
     let level_2 = item.reliquary_levels.get((1, 2)).unwrap();
     assert_eq!(level_2.add_props[0].value, 178.0);
     assert_eq!(
@@ -1764,6 +1770,26 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!((stamina_food.cd_group, stamina_food.cd_time_s), (98, 300));
     let use_level = item.materials.iter().filter(|row| row.use_level > 0);
     assert_eq!(use_level.count(), 10);
+    let revive_dish = item.materials.get(ItemId(108005)).unwrap();
+    let ops: Vec<_> = revive_dish
+        .item_use
+        .iter()
+        .map(|item_use| item_use.use_op)
+        .collect();
+    assert_eq!(ops, [ItemUseOp::ReliveAvatar, ItemUseOp::AddServerBuff]);
+    assert_eq!(item.buffs.len(), 309);
+    let team = item
+        .buffs
+        .iter()
+        .filter(|row| row.server_buff_type == ServerBuffType::Team);
+    assert_eq!(team.count(), 233);
+    let revive_buff = item.buffs.get(200102).unwrap();
+    assert_eq!((revive_buff.time_s, revive_buff.group_id), (1.0, 20));
+    let stacked = item
+        .buffs
+        .iter()
+        .filter(|row| row.stack_type == BuffStackType::Stack);
+    assert_eq!(stacked.count(), 37);
     let satiation = item.materials.iter();
     assert_eq!(
         satiation

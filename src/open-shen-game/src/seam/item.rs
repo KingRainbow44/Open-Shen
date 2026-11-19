@@ -1,9 +1,10 @@
 //! Player-core's item requests behind the world's on-scene check.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::by_guid;
 use open_shen_player_core::item::{
-    EquipLock, ItemEffect, check_use, consume, on_calc_return_items, on_reliquary_upgrade,
-    on_weapon_promote, on_weapon_upgrade, set_lock,
+    EquipLock, ItemEffect, UseTarget, UseTargets, check_use, consume, on_calc_return_items,
+    on_reliquary_upgrade, on_weapon_promote, on_weapon_upgrade, set_lock,
 };
 use open_shen_proto::game::{
     CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, PropChangeReason,
@@ -12,9 +13,11 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{ElementType, Guid, ItemId};
 use open_shen_world_combat::{
-    EnergyGain, HealAmount, HpReason, StaminaReason, add_energy, change_stamina, heal,
+    BuffId, EnergyGain, HealAmount, HpReason, Life, ReviveHp, StaminaReason, add_avatar_buff,
+    add_energy, add_satiation, add_team_buff, change_stamina, heal, revive, satiation_full,
 };
-use open_shen_world_scene::team::{CurrentAvatar, OnField};
+use open_shen_world_scene::team::{CurrentAvatar, on_field};
+use tracing::debug;
 
 use super::equip::cur_avatar_on_scene;
 
@@ -107,7 +110,7 @@ fn set_equip_lock_state(
     }
 }
 
-/// Official `onUseItemReq`; the 3.4 revive dish's team join is not built, nothing revives yet.
+/// Official `onUseItemReq`.
 fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp {
     if !cur_avatar_on_scene(world, ctx.player) {
         return UseItemRsp {
@@ -121,7 +124,8 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
         option_idx: req.option_idx,
         ..Default::default()
     };
-    let plan = match check_use(world, ctx.player, Guid(req.guid), req.count) {
+    let targets = use_targets(world, ctx.player, Guid(req.target_guid));
+    let plan = match check_use(world, ctx.player, Guid(req.guid), req.count, &targets) {
         Ok(plan) => plan,
         Err(retcode) => {
             rsp.retcode = retcode.0;
@@ -137,6 +141,27 @@ fn use_item(world: &mut World, ctx: &HandlerCtx, req: UseItemReq) -> UseItemRsp 
     rsp
 }
 
+fn use_targets(world: &World, player: Entity, chosen: Guid) -> UseTargets {
+    let target = |avatar: Entity| {
+        let guid = world.get::<ObjectGuid>(avatar)?.0;
+        let life = world.get::<Life>(avatar)?.state;
+        let satiation_full = satiation_full(world, avatar);
+        Some(UseTarget {
+            guid,
+            life,
+            satiation_full,
+        })
+    };
+    UseTargets {
+        team: on_field(world, player)
+            .into_iter()
+            .filter_map(target)
+            .collect(),
+        current: current_avatar(world, player).and_then(target),
+        chosen: by_guid(world, player, chosen).and_then(target),
+    }
+}
+
 /// World-combat's half of official `internalUseItem`.
 fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
     let gain = match effect {
@@ -145,11 +170,49 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             change_stamina(world, player, hundredths, StaminaReason::ItemUse);
             return;
         }
-        ItemEffect::CurHp { hp } => {
+        ItemEffect::CurHp { hp, avatars } => {
             // `heal` skips the dead, as official heals only `LIFE_ALIVE` members.
-            for avatar in team_avatars(world, player) {
+            for avatar in entities(world, player, &avatars) {
                 heal(world, avatar, HealAmount::Flat(hp), HpReason::AddItem);
             }
+            return;
+        }
+        ItemEffect::Relive { avatars } => {
+            // Official leaves HP at 0 for the dish's buff to heal; `revive` keeps at least 1.
+            for avatar in entities(world, player, &avatars) {
+                let revived = revive(world, avatar, ReviveHp::Flat(0.0), HpReason::AddRevive);
+                if let Err(error) = revived {
+                    debug!("item {item} revived nobody: {error}");
+                }
+            }
+            return;
+        }
+        ItemEffect::TeamBuff { buff, duration_ms } => {
+            if let Err(error) = add_team_buff(world, player, BuffId(buff), duration_ms) {
+                debug!("item {item} added no team buff: {error}");
+            }
+            return;
+        }
+        ItemEffect::AvatarBuff {
+            buff,
+            duration_ms,
+            avatars,
+        } => {
+            for avatar in entities(world, player, &avatars) {
+                if let Err(error) = add_avatar_buff(world, avatar, BuffId(buff), duration_ms) {
+                    debug!("item {item} added no avatar buff: {error}");
+                }
+            }
+            return;
+        }
+        ItemEffect::Satiation {
+            avatars,
+            param_a,
+            param_b,
+            count,
+        } => {
+            let avatars = entities(world, player, &avatars);
+            add_satiation(world, player, &avatars, param_a, param_b, count);
             return;
         }
         ItemEffect::ElemEnergy {
@@ -187,11 +250,9 @@ fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
         .find(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
 }
 
-fn team_avatars(world: &World, player: Entity) -> Vec<Entity> {
-    let Some(mut team) = world.try_query_filtered::<Entity, With<OnField>>() else {
-        return Vec::new();
-    };
-    team.iter(world)
-        .filter(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
+fn entities(world: &World, player: Entity, avatars: &[Guid]) -> Vec<Entity> {
+    avatars
+        .iter()
+        .filter_map(|guid| by_guid(world, player, *guid))
         .collect()
 }

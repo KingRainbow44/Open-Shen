@@ -85,7 +85,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   max level, food exp, sub stat levels),
   `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
   `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow`,
-  `ReliquaryAffixRow` and `ReliquaryPowerupRow` with the overlay weights.
+  `ReliquaryAffixRow` and `ReliquaryPowerupRow` with the overlay weights, `BuffRow`
+  (`BuffExcelConfigData`: `ServerBuffType`, time, group, persistent, leave scene,
+  `BuffStackType`).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and

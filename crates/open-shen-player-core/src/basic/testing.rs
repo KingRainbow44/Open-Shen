@@ -73,8 +73,12 @@ pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
 pub(crate) const STAMINA_DISH: ItemId = ItemId(108_034);
 /// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50; 5 s in group 1.
 pub(crate) const ENERGY_DISH: ItemId = ItemId(102_001);
-/// The 7.2 first buff dish: only `ITEM_USE_ADD_SERVER_BUFF`, which nothing runs yet.
+/// The 7.2 first team dish: team buff 120201 for 300 s.
 pub(crate) const BUFF_DISH: ItemId = ItemId(108_001);
+/// The 7.2 first revive dish: relive, then avatar buff 200102 for its row's time; 120 s in 99.
+pub(crate) const REVIVE_DISH: ItemId = ItemId(108_005);
+/// A 7.2 healing dish: avatar buff 100102 for 31 s on a living avatar, satiation 14 and 69000.
+pub(crate) const HEAL_DISH: ItemId = ItemId(108_020);
 /// The 7.2 Fragile Resin: `ITEM_USE_ADD_ITEM` 60 resin, up to 20 at once.
 pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107_009);
 /// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
@@ -231,6 +235,7 @@ fn test_pack() -> ResourcePack {
         reliquary_sets: Table::from_rows("sets", reliquary_set_rows()).unwrap(),
         equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
         reliquary_powerups: Vec::new(),
+        buffs: Table::default(),
     });
     pack
 }
@@ -398,10 +403,31 @@ fn material_rows() -> Vec<MaterialRow> {
             5,
         ),
         dish(
-            usable(BUFF_DISH, ItemUseOp::Other, &["10800101", "1"], 1),
+            usable(BUFF_DISH, ItemUseOp::AddServerBuff, &["120201", "300"], 1),
             0,
             0,
         ),
+        MaterialRow {
+            use_target: ItemUseTarget::SpecifyDeadAvatar,
+            item_use: vec![
+                ItemUse {
+                    use_op: ItemUseOp::ReliveAvatar,
+                    use_param: vec![String::new()],
+                },
+                ItemUse {
+                    use_op: ItemUseOp::AddServerBuff,
+                    use_param: vec!["200102".to_owned(), String::new()],
+                },
+            ],
+            cd_group: 99,
+            cd_time_s: 120,
+            ..usable(REVIVE_DISH, ItemUseOp::None, &[], 1)
+        },
+        MaterialRow {
+            use_target: ItemUseTarget::SpecifyAliveAvatar,
+            satiation_params: vec![14.0, 69000.0],
+            ..usable(HEAL_DISH, ItemUseOp::AddServerBuff, &["100102", "31"], 1)
+        },
         usable(FRAGILE_RESIN, ItemUseOp::AddItem, &["106", "60"], 20),
         usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
         usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
