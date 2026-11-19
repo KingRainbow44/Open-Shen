@@ -9,10 +9,17 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 
 ---
 
+- `cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
+  cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
+  login burst's notify that drops the ended ones.
+  - [ ] **In-game:** eat a stamina dish, log out and back in within five minutes; the dish still
+    shows its cooldown in the bag.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
-  `EquipSummary` for weapons and artifacts, and `write_summaries`, which the avatars' `Spawned`
-  hook runs.
+  `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
+  runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
+  - [ ] **In-game:** lock a weapon in the bag, then unlock it; the lock icon shows and clears, and
+    after a relog the weapon keeps the last state.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `grant_with_stack_limit`, `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and
   `grant_equipment`, whose `StoreItemChangeNotify` goes out at once. A currency grant repays its
@@ -58,11 +65,11 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
   `stack_kinds`, the material or furniture stacks a kind limit counts, and the weapon and artifact
   counts.
-- `mod.rs`: `register`, the burst rank (the store, then 054's resin change), `ItemClass`,
-  `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and artifacts the pack's
-  weights can roll), `stack_limit` (material or furniture row),
-  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits`
-  (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
+- `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
+  `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and
+  artifacts the pack's weights can roll), `stack_limit` (material or furniture row),
+  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` (the
+  pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
@@ -75,10 +82,12 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.
-- `pay.rs`: `Cost`, `CostToken`, `check_cost` and `pay` for currencies and materials (a short
-  material is `ITEM_COUNT_NOT_ENOUGH`), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
+- `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
+  materials (a short material is `ITEM_COUNT_NOT_ENOUGH`), `check_equipment_cost` for weapons and
+  artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
+  calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history and the currency debt.
+  history, the cooldowns and the currency debt.
   - [ ] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,
     log in; the bag shows the same artifact with the same stats.
   - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
@@ -87,6 +96,50 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
+- `relic_upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
+  `apply_exp` (levels, and one sub stat roll per `addPropLevels` entry crossed), `check_upgrade`
+  (food artifacts and `ITEM_USE_ADD_RELIQUARY_EXP` materials, the target, a repeat or a
+  stranger's food `FAIL`, Mora at the rank's cost ratio, the wasted food refusal),
+  `roll_power_up` (official `randomPowerUpRate`, 1 when no row is weighted), `upgrade`, the
+  `ReliquaryUpgradeReq` handler and the `RelicUpgraded` event; a worn artifact's avatar props are
+  rebuilt.
+  - [ ] **In-game:** level an artifact from +0 to +4 with Sanctifying Unction; the result screen
+    shows +4 and one sub stat added or raised, never the main stat, and the Mora shown is spent.
+  - [ ] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
+    level bar rises.
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, `set_debt` (the
   console's debt props), and `Currency` with its item ids, props, debt props, and not-enough and
   exceed-limit retcodes.
+- `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `check_use` (count, a weapon or
+  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, then each op's own
+  check), `consume` (pays, runs `ADD_ITEM` and `OPEN_RANDOM_CHEST`, returns `ItemEffect`s for the
+  energy, stamina and `ADD_CUR_HP` ops, emits `ItemUsed`, starts the cooldown), `UseOpClaims` and
+  `claim_use_op`. An item with any other op, a satiation dish or a single avatar target answers
+  `ITEM_NOT_USABLE` and is kept.
+  - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034);
+    the wheel rises by 40 and the dish shows a five minute cooldown.
+  - [ ] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
+  - [ ] **In-game:** try to eat a Sweet Madame; it is refused and stays in the bag until server
+    buffs exist.
+  - [ ] **In-game:** once 043's server buffs exist, eat a Sweet Madame with an injured avatar;
+    the avatar's HP rises.
+- `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
+  ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
+  missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
+  `FAIL`; a full bag for the returned ores is no refusal and shows no notify), `upgrade` (grants
+  the returned ores that fit their stacks), `check_promote`, `promote`, the `WeaponUpgradeReq`,
+  `CalcWeaponUpgradeReturnItemsReq` (`ITEM_EXCEED_LIMIT` with the list when the ores won't fit)
+  and `WeaponPromoteReq` handlers, the `WeaponUpgraded` and `WeaponPromoted` events; a worn
+  weapon's avatar props and scene info are rebuilt.
+  - [ ] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7
+    and 1000 Mora is spent.
+  - [ ] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade
+    screen previewed is what is spent, and the overflow returns as enhancement ores in the result
+    popup.
+  - [ ] **In-game:** feed a weapon with a spare Dull Blade; the blade leaves the bag and the
+    level bar rises.
+  - [ ] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
+    selected, or the upgrade is refused.
+  - [ ] **In-game:** ascend a weapon at its level cap with the materials; the cap shown rises, the
+    materials and Mora leave the bag, and the worn weapon's base ATK on the attributes page
+    rises.

@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CountRange,
-    DropEntry, ItemUseOp, Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind,
-    NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode,
+    DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode,
     QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, ResourcePack,
     ResourcesConfig, ScenePointKind, SceneRouteType, Site, SpecialFurnitureType, TypeName,
     WorldAreaType,
@@ -342,6 +342,12 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         .collect();
     assert_eq!(affix_weights, [(901021, 2, 0, 0), (901051, 5, 3, 4)]);
     assert_eq!(item.reliquary_affixes.get(901021).unwrap().prop_value, 10.0);
+    let powerups: Vec<_> = item
+        .reliquary_powerups
+        .iter()
+        .map(|row| (row.powerup_multiple, row.weight))
+        .collect();
+    assert_eq!(powerups, [(1, 90), (2, 9), (5, 1)]);
     let drops = &resources.drops().drops;
     assert_eq!(drops.len(), 2);
     assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
@@ -1562,6 +1568,24 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
         weapons.get(ItemId(11413)).unwrap().awaken_material,
         ItemId(200103)
     );
+    assert_eq!(weapons.get(ItemId(11413)).unwrap().enhance_rule, 1);
+    assert_eq!(dull.enhance_rule, 0);
+    assert_eq!(
+        weapons.iter().filter(|row| row.enhance_rule != 0).count(),
+        34
+    );
+
+    let levels = &resources.weapon().levels;
+    assert_eq!(levels.len(), 90);
+    assert_eq!(
+        levels.get(1).unwrap().required_exps,
+        [125, 175, 275, 400, 600]
+    );
+    let promotes = resources.weapon().promotes.get(11501);
+    let first = promotes.iter().find(|row| row.promote_level == 1).unwrap();
+    assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
+    assert_eq!(first.required_player_level, 15);
+    assert_eq!(first.cost_items.len(), 3);
 }
 
 #[test]
@@ -1603,6 +1627,20 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         let row = item.materials.get(ItemId(id)).unwrap();
         assert_eq!(row.auto_enter_bag, auto_enter_bag, "{id}");
     }
+    let stamina_food = item.materials.get(ItemId(108034)).unwrap();
+    assert_eq!(stamina_food.item_use[0].use_op, ItemUseOp::AddCurStamina);
+    assert_eq!(stamina_food.use_target, ItemUseTarget::CurTeam);
+    assert_eq!(stamina_food.max_use_count, 1);
+    assert_eq!((stamina_food.cd_group, stamina_food.cd_time_s), (98, 300));
+    let use_level = item.materials.iter().filter(|row| row.use_level > 0);
+    assert_eq!(use_level.count(), 10);
+    let satiation = item.materials.iter();
+    assert_eq!(
+        satiation
+            .filter(|row| !row.satiation_params.is_empty())
+            .count(),
+        357
+    );
     let fake = item.materials.get(ItemId(145)).unwrap();
     assert_eq!(fake.material_type, MaterialType::FakeAbsorbate);
     assert_eq!(
@@ -1620,6 +1658,8 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (ring.equip_type, ring.rank_level, ring.set_id),
         (EquipType::Ring, 1, 10001)
     );
+    assert_eq!((ring.max_level, ring.base_conv_exp), (5, 420));
+    assert_eq!(ring.add_prop_levels, [5, 9, 13, 17, 21]);
     let main_hp = item.reliquary_levels.get((5, 21)).unwrap();
     assert_eq!(main_hp.add_props[0].prop_type, FightProp::Hp);
     assert_eq!(main_hp.add_props[0].value, 4780.0);
@@ -1672,6 +1712,12 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (1000, FightProp::HpPercent)
     );
     assert_eq!(item.reliquary_affixes.len(), 350);
+    let multiples: Vec<_> = item
+        .reliquary_powerups
+        .iter()
+        .map(|row| row.powerup_multiple)
+        .collect();
+    assert_eq!(multiples, [1, 2, 5]);
     let affix = item.reliquary_affixes.get(501024).unwrap();
     assert_eq!(
         (affix.depot_id, affix.group_id, affix.prop_type),

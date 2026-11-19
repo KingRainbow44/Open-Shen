@@ -18,8 +18,9 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/basic/`: The `player-core/basic` part, indexed in `src/basic/INDEX.md`.
 - `src/equip/`: Wearing weapons and artifacts, indexed in `src/equip/INDEX.md`.
 - `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic, `ItemsObtained`, `ItemsLost`,
-  `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `EquipChanged`, `PointUnlocked` and
-  `AreaUnlocked`), `ProfileField`, `emit_player`.
+  `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `WeaponUpgraded`, `WeaponPromoted`,
+  `RelicUpgraded`, `EquipChanged`, `PointUnlocked` and `AreaUnlocked`), `ProfileField`,
+  `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.

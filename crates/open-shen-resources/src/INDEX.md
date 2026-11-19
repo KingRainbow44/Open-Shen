@@ -66,11 +66,13 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped),
-  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set),
+  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
+  count, `ItemUseTarget`, use level, cooldown group and time, satiation params),
+  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
+  max level, food exp, sub stat levels),
   `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
-  `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow` and
-  `ReliquaryAffixRow` with the overlay weights.
+  `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow`,
+  `ReliquaryAffixRow` and `ReliquaryPowerupRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
@@ -90,7 +92,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
-- `excel/weapon.rs`: Weapon (with its weapon type), weapon curve and weapon promote rows.
+- `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
+  promote (cost, cap, player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
   `reachable_items`, every item a drop can give.
@@ -146,9 +149,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   7.2 binout leaves `LOGIC_NONE`; a repeated `subId` or an unknown key fails the load.
   - [ ] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the
     prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
-- `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json` and
-  `Server/ReliquarySubStatWeight.json` overlays, written onto the main prop and affix rows; a
-  weight for an id the excel lacks, or one id weighted twice, fails the load.
+- `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,
+  `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
+  onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
+  weighted twice, fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

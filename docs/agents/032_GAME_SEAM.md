@@ -186,7 +186,8 @@ src/open-shen-game/src/seam/
   activity.rs   crossing: activity scene halves
   dungeon_entry.rs  crossing: DungeonEntryInfoReq, PlayerEnterDungeonReq, tower intents
   equip.rs      WearEquipReq, TakeoffEquipReq
-  item_use.rs   UseItemReq
+  item.rs       WeaponUpgradeReq, CalcWeaponUpgradeReturnItemsReq, WeaponPromoteReq,
+                ReliquaryUpgradeReq, SetEquipLockStateReq, UseItemReq
   dungeon.rs    dungeon settle
   interact.rs   GadgetInteractReq with a cost
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
@@ -205,7 +206,7 @@ fn build(r: &mut Registrar) {
     scene::register(r);
     avatar::register(r);
     equip::register(r);
-    item_use::register(r);
+    item::register(r);
     interact::register(r);
     drops::register(r);
     #[cfg(feature = "player-quest")]
@@ -802,7 +803,7 @@ wrapper sends the Rsp.
 
 ### Worked example: item use
 
-`UseItemReq { guid, count, target_guid, option_idx, .. }` to `UseItemRsp`, in `item_use.rs`.
+`UseItemReq { guid, count, target_guid, option_idx, .. }` to `UseItemRsp`, in `item.rs`.
 
 1. Check: world-combat `item_targets(world, player, target_guid) -> CombatTargets` with each
    target's entity and `LifeState`, which the seam turns into 055's `UseTargets` with
@@ -1047,7 +1048,7 @@ Unit tests in `src/open-shen-game/src/seam/`:
   plugins and 030's runtime harness, asserting outbox order across the deferred flush).
 - `activity.rs`: `gallery_settle_builds_a_gallery_play_settle`,
   `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`.
-- `item_use.rs`: `every_item_effect_maps_to_one_world_call`,
+- `item.rs`: `every_item_effect_maps_to_one_world_call`,
   `use_targets_mark_dead_avatars_and_the_chosen_guid`.
 - `facts.rs`: `apply_scene_entered_records_scene_and_ownership`,
   `leaving_a_region_removes_it_from_the_facts`, `spawned_players_get_seeded_facts`.
@@ -1165,6 +1166,7 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq` and the die invincible
   route; the switch and `is_point_unlocked` wait on 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
+- [ ] `equip.rs`, `item.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
   - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
     `split_drops` and the integration tests are not built.

@@ -5,6 +5,7 @@ use open_shen_protobuf::Message;
 use open_shen_types::{Guid, ItemId};
 use tracing::{error, warn};
 
+use super::cooldown::ItemCooldowns;
 use super::equipment::{EquipLock, Reliquary, Weapon};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{ItemCompBin, ReliquaryBin, StackBin, WeaponBin};
@@ -23,6 +24,7 @@ fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<ItemStacks>(cx)
         || changed_on_root::<ItemHistory>(cx)
         || changed_on_root::<CurrencyDebt>(cx)
+        || changed_on_root::<ItemCooldowns>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
@@ -53,6 +55,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<CurrencyDebt>()
             .map(debt_to_bin)
             .unwrap_or_default(),
+        item_cd_map: root
+            .get::<ItemCooldowns>()
+            .map(|cooldowns| cooldowns.0.clone())
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -66,8 +72,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let stacks = stacks_from_bin(bin.stacks, &mut seen);
     let history = ItemHistory(bin.history.into_iter().map(ItemId).collect());
     let debt = debt_from_bin(&bin.currency_debt);
+    let cooldowns = ItemCooldowns(bin.item_cd_map.into_iter().collect());
     let root = cx.root();
-    cx.world().entity_mut(root).insert((stacks, history, debt));
+    cx.world()
+        .entity_mut(root)
+        .insert((stacks, history, debt, cooldowns));
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
@@ -467,6 +476,24 @@ mod tests {
         assert_eq!(
             restored.world.get::<CurrencyDebt>(restored.player),
             Some(&owed)
+        );
+    }
+
+    #[test]
+    fn cooldowns_round_trip() {
+        let mut harness = Harness::spawned();
+        let cooldowns = ItemCooldowns([(98, 300_000), (1, 5_000)].into());
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(cooldowns.clone());
+        let envelope = harness.snapshot();
+        let saved = ItemCompBin::decode(&envelope.components[ITEMS.tag].data).unwrap();
+        assert_eq!(saved.item_cd_map, [(1, 5_000), (98, 300_000)].into());
+        let restored = Harness::restored(&envelope, NOW, false);
+        assert_eq!(
+            restored.world.get::<ItemCooldowns>(restored.player),
+            Some(&cooldowns)
         );
     }
 

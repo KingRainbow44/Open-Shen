@@ -51,9 +51,9 @@ pub use excel::avatar::{
 pub use excel::dungeon::DungeonChallengeRow;
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
 pub use excel::item::{
-    ConstValueRow, ConstValues, EquipAffixRow, FurnitureRow, ItemUse, ItemUseOp, MaterialRow,
-    MaterialType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow,
-    ReliquarySetRow, SpecialFurnitureType, SpeedLimits,
+    ConstValueRow, ConstValues, EquipAffixRow, FurnitureRow, ItemUse, ItemUseOp, ItemUseTarget,
+    MaterialRow, MaterialType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow,
+    ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::monster::{
     AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
@@ -73,7 +73,7 @@ pub use excel::scene::{
     LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, WeatherRow,
     WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
-pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
+pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use formula::{BaseProps, avatar_base_props, drop, monster_base_props, weapon_base_props};
 pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};

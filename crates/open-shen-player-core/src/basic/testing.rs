@@ -6,17 +6,18 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo,
-    EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
-    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
-    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, SpecialFurnitureType, Table, WeaponPromoteRow, WeaponProp, WeaponRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CountRange,
+    CurveInfo, DropEntry, DropRow, DropTables, EquipAffixRow, FurnitureRow, InherentProudSkillOpen,
+    ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType,
+    MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
+    PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    SpecialFurnitureType, Table, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
     WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
-    MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
+    AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
+    ItemType, MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
 };
 
 use super::cond::{self, CondKind};
@@ -45,8 +46,43 @@ pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
-/// The 7.2 Enhancement Ore, `stackLimit` 99999.
+/// A 7.2 four-star sword with `enhanceRule` 1, which can't be fed to another weapon.
+pub(crate) const UNFEEDABLE_SWORD: ItemId = ItemId(11413);
+/// The 7.2 Enhancement Ore, `stackLimit` 99999, `ITEM_USE_ADD_WEAPON_EXP` 400.
 pub(crate) const ORE: ItemId = ItemId(104_011);
+/// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
+pub(crate) const FINE_ORE: ItemId = ItemId(104_012);
+pub(crate) const MYSTIC_ORE: ItemId = ItemId(104_013);
+/// The 7.2 Sanctifying Unction: `ITEM_USE_ADD_RELIQUARY_EXP` 2500.
+pub(crate) const UNCTION: ItemId = ItemId(105_003);
+/// Made-up promote materials of the Aquila Favonia's first ascension.
+pub(crate) const PROMOTE_ORE: ItemId = ItemId(114_001);
+/// `requiredExps` of five star weapons, levels 1 to 40, in the 7.2 `WeaponLevelExcelConfigData`.
+pub(crate) const WEAPON_EXP_5_STAR_7_2: [u32; 40] = [
+    600, 950, 1350, 1800, 2325, 2925, 3525, 4200, 4950, 5700, 6525, 7400, 8300, 9225, 10200, 11250,
+    12300, 13425, 14600, 15750, 17850, 19175, 20550, 21975, 23450, 24950, 26475, 28050, 29675,
+    31350, 33050, 34800, 36575, 38400, 40250, 42150, 44100, 46100, 48125, 50150,
+];
+/// `exp` of rank 5 artifacts, levels 1 to 20, in the 7.2 `ReliquaryLevelExcelConfigData`.
+pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
+    3000, 3725, 4425, 5150, 5900, 6675, 7500, 8350, 9225, 10125, 11050, 12025, 13025, 15150, 17600,
+    20375, 23500, 27050, 31050, 35575,
+];
+/// The 7.2 stamina dish: `ITEM_USE_ADD_CUR_STAMINA` 40, one at a time, 300 s in group 98.
+pub(crate) const STAMINA_DISH: ItemId = ItemId(108_034);
+/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50; 5 s in group 1.
+pub(crate) const ENERGY_DISH: ItemId = ItemId(102_001);
+/// The 7.2 first buff dish: only `ITEM_USE_ADD_SERVER_BUFF`, which nothing runs yet.
+pub(crate) const BUFF_DISH: ItemId = ItemId(108_001);
+/// The 7.2 Fragile Resin: `ITEM_USE_ADD_ITEM` 60 resin, up to 20 at once.
+pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107_009);
+/// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
+pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
+pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
+/// A made-up book whose `ITEM_USE_ADD_EXP` only a claim lets the bag use.
+pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
+/// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
+pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 /// A made-up material with `useOnGain`, which nothing applies yet.
@@ -140,6 +176,21 @@ fn test_pack() -> ResourcePack {
     pack.set_weapon(weapon_tables());
     pack.set_scene(crate::scene_progress::tests::scene_tables());
     pack.set_gadget(crate::scene_progress::tests::gadget_tables());
+    let loot = DropRow {
+        id: LOOT_CHEST_DROP,
+        random_type: 1,
+        min_level: 0,
+        max_level: 0,
+        entries: vec![DropEntry {
+            id: ORE.0,
+            count: CountRange::Fixed(2),
+            weight: 10_000,
+        }],
+    };
+    pack.set_drops(DropTables {
+        drops: Table::from_rows("drops", vec![loot]).unwrap(),
+        ..DropTables::default()
+    });
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,
@@ -160,6 +211,7 @@ fn test_pack() -> ResourcePack {
         reliquary_levels: Table::from_rows("relic levels", reliquary_level_rows()).unwrap(),
         reliquary_sets: Table::from_rows("sets", reliquary_set_rows()).unwrap(),
         equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
+        reliquary_powerups: Vec::new(),
     });
     pack
 }
@@ -173,6 +225,9 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         equip_type,
         rank_level: 5,
         set_id: RELIC_SET,
+        max_level: 21,
+        base_conv_exp: 3780,
+        add_prop_levels: vec![5, 9, 13, 17, 21],
         ..ReliquaryRow::default()
     };
     vec![
@@ -182,10 +237,10 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
     ]
 }
 
-/// The 7.2 rank 5 level 1 values of the test main props.
+/// The 7.2 rank 5 level 1 values of the test main props, then the 7.2 exp of levels 2 to 21.
 fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
     let add = |prop_type, value| AddProp { prop_type, value };
-    vec![ReliquaryLevelRow {
+    let first = ReliquaryLevelRow {
         rank: 5,
         level: 1,
         exp: 3000,
@@ -194,7 +249,17 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             add(FightProp::HpPercent, 0.07),
             add(FightProp::AttackPercent, 0.07),
         ],
-    }]
+    };
+    let later = (2..=21).map(|level| ReliquaryLevelRow {
+        rank: 5,
+        level,
+        exp: RELIC_EXP_5_STAR_7_2
+            .get(level as usize - 1)
+            .copied()
+            .unwrap_or(0),
+        add_props: Vec::new(),
+    });
+    std::iter::once(first).chain(later).collect()
 }
 
 fn reliquary_set_rows() -> Vec<ReliquarySetRow> {
@@ -274,8 +339,62 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+    let weapon_ore = |id, exp: &str| MaterialRow {
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddWeaponExp,
+            use_param: vec![exp.to_owned()],
+        }],
+        ..material(id, 99_999, false)
+    };
+    let relic_exp = |id, exp: &str| MaterialRow {
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddReliquaryExp,
+            use_param: vec![exp.to_owned()],
+        }],
+        ..material(id, 99_999, false)
+    };
+    let usable = |id, use_op, params: &[&str], max_use_count| MaterialRow {
+        item_use: vec![ItemUse {
+            use_op,
+            use_param: params.iter().map(|param| (*param).to_owned()).collect(),
+        }],
+        max_use_count,
+        ..material(id, 2000, false)
+    };
+    let dish = |row: MaterialRow, cd_group, cd_time_s| MaterialRow {
+        use_target: ItemUseTarget::CurTeam,
+        cd_group,
+        cd_time_s,
+        ..row
+    };
     vec![
-        material(ORE, 99_999, false),
+        dish(
+            usable(STAMINA_DISH, ItemUseOp::AddCurStamina, &["40"], 1),
+            98,
+            300,
+        ),
+        dish(
+            usable(ENERGY_DISH, ItemUseOp::AddElemEnergy, &["1", "50"], 1),
+            1,
+            5,
+        ),
+        dish(
+            usable(BUFF_DISH, ItemUseOp::Other, &["10800101", "1"], 1),
+            0,
+            0,
+        ),
+        usable(FRAGILE_RESIN, ItemUseOp::AddItem, &["106", "60"], 20),
+        usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
+        usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
+        MaterialRow {
+            use_target: ItemUseTarget::CurTeam,
+            ..usable(HP_ITEM, ItemUseOp::AddCurHp, &["300"], 2)
+        },
+        weapon_ore(ORE, "400"),
+        weapon_ore(FINE_ORE, "2000"),
+        weapon_ore(MYSTIC_ORE, "10000"),
+        relic_exp(UNCTION, "2500"),
+        material(PROMOTE_ORE, 2000, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         material(GEM, 2000, false),
@@ -448,6 +567,7 @@ fn weapon_tables() -> WeaponTables {
         weapon_type: WeaponType::SwordOneHand,
         gadget_id: GadgetId(50_011_101),
         rank_level: 1,
+        weapon_base_exp: 600,
         weapon_promote_id: 11101,
         weapon_prop: vec![attack(23.245, "GROW_CURVE_ATTACK_101")],
         skill_affix: vec![0, 0],
@@ -479,11 +599,40 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11101,
         ..Default::default()
     };
-    let promote = |weapon_promote_id| WeaponPromoteRow {
-        weapon_promote_id,
+    let unfeedable = WeaponRow {
+        id: UNFEEDABLE_SWORD,
+        weapon_type: WeaponType::SwordOneHand,
+        rank_level: 4,
+        weapon_base_exp: 400,
+        weapon_promote_id: 11401,
+        enhance_rule: 1,
         ..Default::default()
     };
-    let weapons = vec![dull_blade, aquila, favonius, bow];
+    let promote = |weapon_promote_id| WeaponPromoteRow {
+        weapon_promote_id,
+        unlock_max_level: 20,
+        ..Default::default()
+    };
+    let aquila_first = WeaponPromoteRow {
+        weapon_promote_id: 11501,
+        promote_level: 1,
+        cost_items: vec![ItemCount {
+            item: PROMOTE_ORE,
+            count: 5,
+        }],
+        coin_cost: 10000,
+        unlock_max_level: 40,
+        required_player_level: 15,
+        ..Default::default()
+    };
+    let levels = (1..=40)
+        .zip(WEAPON_EXP_5_STAR_7_2)
+        .map(|(level, exp)| WeaponLevelRow {
+            level,
+            required_exps: vec![0, 0, 0, 0, exp],
+        })
+        .collect();
+    let weapons = vec![dull_blade, aquila, favonius, bow, unfeedable];
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
@@ -496,8 +645,9 @@ fn weapon_tables() -> WeaponTables {
         .unwrap(),
         promotes: MultiTable::from_rows(
             "weapon promotes",
-            vec![promote(11101), promote(11401), promote(11501)],
+            vec![promote(11101), promote(11401), promote(11501), aquila_first],
         ),
+        levels: Table::from_rows("weapon levels", levels).unwrap(),
     }
 }
 
@@ -567,7 +717,10 @@ fn open_state_rows() -> Vec<OpenStateRow> {
     vec![
         row(1, false, true, vec![]),
         row(3, true, false, vec![]),
+        row(5, true, false, vec![]),
         row(7, true, true, vec![]),
+        row(10, true, false, vec![]),
+        row(11, true, false, vec![]),
         row(
             30,
             false,
@@ -627,6 +780,20 @@ fn const_values() -> ConstValues {
         row(
             "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO",
             &["0.2", "0.2", "0.2"],
+        ),
+        row(
+            "CONST_VALUE_WEAPON_LEVELUP_COST",
+            &["0.1", "0.1", "0.1", "0.1", "0.1"],
+        ),
+        row(
+            "CONST_VALUE_RELIQUARY_LEVELUP_COST",
+            &["1", "1", "1", "1", "1"],
+        ),
+        row("CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM", &["0.8"]),
+        row("CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM", &["0.8"]),
+        row(
+            "CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID",
+            &["104013", "104012", "104011"],
         ),
     ];
     ConstValues::from_rows("consts", rows).unwrap()

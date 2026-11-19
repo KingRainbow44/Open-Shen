@@ -5,6 +5,7 @@ mod avatar;
 mod equip;
 mod intents;
 mod interact;
+mod item;
 mod monster_drop;
 mod revive;
 mod routes;
@@ -30,6 +31,7 @@ fn build(r: &mut Registrar) {
     scene::register(r);
     team::register(r);
     revive::register(r);
+    item::register(r);
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);

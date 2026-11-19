@@ -1,7 +1,8 @@
-use open_shen_types::{FightProp, GadgetId, ItemId, WeaponType};
+use open_shen_types::{FightProp, GadgetId, ItemCount, ItemId, WeaponType};
 use serde::Deserialize;
 
 use crate::excel::avatar::{AddProp, AvatarCurveRow};
+use crate::excel::item_counts;
 use crate::table::Row;
 
 #[derive(Debug, Default, Deserialize)]
@@ -21,6 +22,8 @@ pub struct WeaponRow {
     pub awaken_costs: Vec<u32>,
     pub awaken_material: ItemId,
     pub initial_lock_state: u32,
+    /// Non-zero on weapons that can't be fed to another; absent means 0.
+    pub enhance_rule: u32,
     /// Pairs with `destroy_return_material_count` by position.
     pub destroy_return_material: Vec<ItemId>,
     pub destroy_return_material_count: Vec<u32>,
@@ -45,6 +48,20 @@ pub struct WeaponPromoteRow {
     pub weapon_promote_id: u32,
     pub promote_level: u32,
     pub add_props: Vec<AddProp>,
+    /// What reaching this promote level costs, Mora apart.
+    #[serde(deserialize_with = "item_counts")]
+    pub cost_items: Vec<ItemCount>,
+    pub coin_cost: u32,
+    pub unlock_max_level: u32,
+    pub required_player_level: u32,
+}
+
+/// `WeaponLevelExcelConfigData`: the exp from `level` to the next, indexed by star rarity less one.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WeaponLevelRow {
+    pub level: u32,
+    pub required_exps: Vec<u32>,
 }
 
 impl Row for WeaponRow {
@@ -58,5 +75,60 @@ impl Row for WeaponPromoteRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.weapon_promote_id
+    }
+}
+
+impl Row for WeaponLevelRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.level
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_weapon_promote_row_reads_its_cost_cap_and_player_level() {
+        let rows: Vec<WeaponPromoteRow> = serde_json::from_str(
+            r#"[{"weaponPromoteId": 11501, "unlockMaxLevel": 20, "costItems": [{}, {}, {}]},
+                {"weaponPromoteId": 11501, "promoteLevel": 1, "coinCost": 10000,
+                 "costItems": [{"count": 5, "id": 114001}, {"count": 3, "id": 112011}, {}],
+                 "requiredPlayerLevel": 15, "unlockMaxLevel": 40}]"#,
+        )
+        .unwrap();
+        assert!(rows[0].cost_items.is_empty());
+        assert_eq!((rows[0].coin_cost, rows[0].unlock_max_level), (0, 20));
+        let cost = vec![
+            ItemCount {
+                item: ItemId(114001),
+                count: 5,
+            },
+            ItemCount {
+                item: ItemId(112011),
+                count: 3,
+            },
+        ];
+        assert_eq!(rows[1].cost_items, cost);
+        assert_eq!(rows[1].coin_cost, 10000);
+        assert_eq!(rows[1].unlock_max_level, 40);
+        assert_eq!(rows[1].required_player_level, 15);
+    }
+
+    #[test]
+    fn a_weapon_row_reads_its_enhance_rule_and_absent_means_0() {
+        let rows: Vec<WeaponRow> =
+            serde_json::from_str(r#"[{"id": 11413, "enhanceRule": 1}, {"id": 11101}]"#).unwrap();
+        assert_eq!((rows[0].enhance_rule, rows[1].enhance_rule), (1, 0));
+    }
+
+    #[test]
+    fn a_weapon_level_row_reads_the_exp_of_each_rarity() {
+        let rows: Vec<WeaponLevelRow> =
+            serde_json::from_str(r#"[{"level": 1, "requiredExps": [125, 175, 275, 400, 600]}]"#)
+                .unwrap();
+        assert_eq!(rows[0].key(), 1);
+        assert_eq!(rows[0].required_exps, [125, 175, 275, 400, 600]);
     }
 }

@@ -1,5 +1,6 @@
 //! Items: stacks, weapons, granting and paying, the store notifies and the items save part.
 
+mod cooldown;
 mod equipment;
 mod grant;
 mod limits;
@@ -7,7 +8,10 @@ mod notify;
 mod pay;
 mod persist;
 mod relic;
+mod relic_upgrade;
 mod stacks;
+mod use_item;
+mod weapon;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -17,17 +21,26 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
+pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub(crate) use equipment::write_summaries;
-pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon};
+pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon, set_lock};
 pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
     grant_or_mail, grant_with_stack_limit, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{flush_item_notifies, item_proto, notify_all};
-pub use pay::{Cost, CostToken, check_cost, pay};
+pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
+pub use relic_upgrade::{
+    RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
+};
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count, set_debt};
+pub use use_item::{ItemEffect, UseOpClaims, UsePlan, check_use, claim_use_op, consume};
+pub use weapon::{
+    FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
+    on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
+};
 
 /// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +151,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
+    registrar.login_notify(BURST_RANK, notify_all_cooldowns);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
     registrar.react(|schedule| {
         schedule.add_systems(
@@ -236,7 +250,7 @@ mod tests {
         assert_eq!(classify(&data, RELIC), Some(ItemClass::Reliquary));
         assert_eq!(classify(&data, UNWEIGHTED_RELIC), None);
         assert_eq!(classify(&data, CHAIR), Some(ItemClass::Furniture));
-        assert_eq!(class(104_013), None);
+        assert_eq!(class(104_014), None);
         assert_eq!(class(319), None);
         assert_eq!(class(42), None);
     }

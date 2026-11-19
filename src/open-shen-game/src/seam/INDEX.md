@@ -82,6 +82,18 @@ and info hooks, and the moderation callout.
     closed, and it opens once a material kind is freed.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
+- `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
+  `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers: official
+  `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
+  `check_use` and `consume` with each `ItemEffect` applied through world-combat's `add_energy`
+  (reason `ENERGY_BALL`, the item id), `change_stamina`, and `heal` (reason `AddItem`) on each
+  living avatar of the player's scene team.
+  - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish
+    (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
+  - [ ] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both
+    level up, so the on-scene check lets a player on the field through.
+  - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
+    and the response carries retcode 0 (its heal is 0 HP).
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` then the excel `kill_drop_id`, each rolled with `drop::roll` at the

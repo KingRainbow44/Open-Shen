@@ -83,8 +83,9 @@ src/item/limits.rs     BagLimits, capacity checks
 src/item/notify.rs     StoreBatch, flush_store (react system), flush_item_notifies, item_proto,
                        notify_all
 src/item/weapon.rs     weapon upgrade, promote, refine: pure math and handlers
-src/item/relic.rs      artifact upgrade and rolls: pure math and handler
-src/item/use_item.rs   UseTargets, UsePlan, check_use, consume, ItemEffect, UseOpClaims
+src/item/relic.rs      artifact stat rolls: pure math
+src/item/relic_upgrade.rs  artifact upgrade: exp walk and handler
+src/item/use_item.rs   UsePlan, check_use, consume, ItemEffect, UseOpClaims, claim_use_op
 src/item/destroy.rs    DestroyMaterialReq, destroy returns
 src/item/cooldown.rs   ItemCooldowns
 src/item/expire.rs     MaterialDeletes, DeleteReturns, expiry timer, TakeMaterialDeleteReturnReq
@@ -545,67 +546,104 @@ planned yet.
 
 ### Weapon math (`weapon.rs`)
 
-All pure, over table rows passed in:
+All pure, over table rows passed in, then the two checks and their applies:
 
 ```rust
+/// A weapon or artifact fed to another: `weaponBaseExp` or `baseConvExp`, and its levelled exp.
 pub struct FoodWeapon { pub base_exp: u32, pub total_exp: u32 }
-/// `ceil(base_exp + total_exp * discount)` per weapon plus ore exp; discount is
+/// `ceil(base_exp + total_exp * discount)`, one float epsilon off first, as official.
+pub fn food_exp(food: FoodWeapon, discount: f32) -> u32;
+/// Food exp plus ore exp times count, summed in `f32`; discount is
 /// `CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM` (0.8).
 pub fn upgrade_exp(foods: &[FoodWeapon], ores: &[(u32, u32)], discount: f32) -> u32;
 /// The exp Mora is charged on: each food weapon's `base_exp` only, plus ore exp times count.
 pub fn mora_exp(foods: &[FoodWeapon], ores: &[(u32, u32)]) -> u32;
 /// True when the gain passes the max by at least the largest single food's exp.
 pub fn wastes_a_food(total_exp: u32, max_total_exp: u32, gain: u32, largest_food: u32) -> bool;
-/// Walks the level table up to `max_level`; leftover exp is what did not fit.
+/// Official `Weapon::addExp`: walks the level table up to `max_level`, where the exp is zeroed.
 pub fn apply_exp(required: &dyn Fn(u32) -> Option<u32>, level: u32, exp: u32, max_level: u32,
     gain: u32) -> ExpApplied;
-#[derive(Debug, PartialEq, Eq)]
-pub struct ExpApplied { pub level: u32, pub exp: u32, pub leftover: u32 }
+pub struct ExpApplied { pub level: u32, pub exp: u32 }
 /// `max(1, floor(mora_exp * CONST_VALUE_WEAPON_LEVELUP_COST[rank - 1]))`, 0.1 for every rank.
 pub fn upgrade_mora(mora_exp: u32, rate: f32) -> u32;
 /// Greedy largest first over `CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID` (104013, 104012,
 /// 104011 at 10000, 2000, 400 exp); exp below the smallest ore is lost.
 pub fn return_ores(leftover: u32, ores: &[(ItemId, u32)]) -> Vec<ItemCount>;
-/// Refinement after feeding: `min(4, current + 1 + fodder_refinement)`.
-pub fn refine_level(current: u32, fodder_refinement: u32) -> u32;
 pub fn total_exp(required: &dyn Fn(u32) -> Option<u32>, level: u32, exp: u32) -> u32;
+
+/// `&mut` for the returned ores' bag check.
+pub fn check_upgrade(world: &mut World, player: Entity, target: Guid, foods: &[Guid],
+    items: &[ItemCount]) -> Result<UpgradePlan, Retcode>;
+/// Answers the old level, the new level and the returned ores that fit.
+pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount>);
+pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<PromotePlan, Retcode>;
+pub fn promote(world: &mut World, plan: PromotePlan) -> (u32, u32);
 ```
 
-Handlers (plain player-core requests):
+Handlers (player-core requests, registered by the game seam behind official
+`isCurAvatarOnScene`, `AVATAR_NOT_ON_SCENE`), official 3.4 retcodes:
 
-- `WeaponUpgradeReq`: target owned and below its max level; `max_level` is the `unlockMaxLevel`
-  of the target's promote row; check foods with `check_equipment_cost` (the target itself is
-  `ITEM_INVALID_TARGET`) and ores; refuse with `FAIL` when `wastes_a_food` (the official
-  `getWeaponUpgradeExp` rejects a feed that would still reach the max without its largest
-  item); charge `upgrade_mora(mora_exp)`, which counts the whole feed, the part past the cap
-  included, but not the food weapons' own levelled exp (official `getWeaponUpgradeExp`
-  `scoin_exp`); check the returned ores with `check_grant`; pay; apply; grant `return_ores` with
-  `UNGRADE_WEAPON_RETURN_MATERIAL`; emit `WeaponUpgraded`. The cost the client previews is checked
-  in-game against this.
-  Response `{ target_weapon_guid, old_level, cur_level, item_param_list: returned ores }`.
-- `CalcWeaponUpgradeReturnItemsReq`: the same computation with no changes.
-- `WeaponPromoteReq`: level must equal the current cap (`WEAPON_LEVEL_INVALID`), the next promote
-  row must exist (`WEAPON_PROMOTE_LEVEL_EXCEED_LIMIT`), `requiredPlayerLevel`
-  (`PLAYER_LEVEL_LESS_THAN`), pay `costItems` and `coinCost`; emit `WeaponPromoted`.
-- `WeaponAwakenReq { target_weapon_guid, item_guid }`: the fodder is a weapon of the same id or a
-  material listed in the weapon's `awakenMaterial`; refinement below 4; pay
-  `awakenCosts[refinement]` Mora and the fodder; set `refine_level`; emit `WeaponRefined`.
-  Response maps old and new `affix_id -> refinement`.
+- `WeaponUpgradeReq`: a target not in the bag is `ITEM_NOT_EXIST` (the handler's `findItem`);
+  then open state 10; a target at its max level (the `unlockMaxLevel` of its promote row) or an
+  empty feed is `FAIL`. Each food in turn: the target itself, a repeat, a weapon not the
+  player's, or one whose `enhanceRule` is not 0 (official `isCanFood`) is `FAIL`; then
+  `check_equipment_cost` (locked `EQUIP_IS_LOCKED`, worn `EQUIP_HAS_BEEN_WEARED`). Ores: a 0 count
+  or a material that is not one `ITEM_USE_ADD_WEAPON_EXP` use is `FAIL`, a short one its cost
+  retcode. A feed that wastes a food is `FAIL` (official `getWeaponUpgradeExp`); Mora is
+  `upgrade_mora(mora_exp)`, which counts the whole feed, the part past the cap included, but not
+  the food weapons' own levelled exp. The returned ores are checked as official
+  `checkGrantWeaponUpgradeReturnItems` does: reason `UNGRADE_WEAPON_RETURN_MATERIAL` with the
+  exceed notify flag cleared, and `ITEM_EXCEED_LIMIT` is no refusal. `upgrade` pays, applies,
+  then grants each returned ore cut to its stack room (official
+  `addMaterialBatchWithStackLimit`; a full stack's line is dropped) and emits `WeaponUpgraded`.
+  Response `{ target_weapon_guid, old_level, cur_level, item_param_list: the ores granted }`.
+- `CalcWeaponUpgradeReturnItemsReq`: the same check with no change; the list is every computed
+  ore, with retcode `ITEM_EXCEED_LIMIT` when they would not all fit.
+- `WeaponPromoteReq`: a target not in the bag is `ITEM_NOT_EXIST`; open state 5; a level below the
+  current cap and a missing next promote row are both `FAIL`; `requiredPlayerLevel`
+  (`PLAYER_LEVEL_LESS_THAN`); pay `costItems` and `coinCost`; emit `WeaponPromoted`. Response
+  `{ target_weapon_guid, old_promote_level, cur_promote_level }`.
+- `WeaponAwakenReq { target_weapon_guid, item_guid }` (not built): the fodder is a weapon of the
+  same id or a material listed in the weapon's `awakenMaterial`; refinement below 4; pay
+  `awakenCosts[refinement]` Mora and the fodder; `min(4, current + 1 + fodder_refinement)`; emit
+  `WeaponRefined`. Response maps old and new `affix_id -> refinement`.
 
-### Artifact math (`relic.rs`)
+### Artifact upgrade (`relic_upgrade.rs`)
+
+Stat rolls stay in `relic.rs` (below); the upgrade is its own file:
 
 ```rust
-/// Exp from food artifacts (`baseConvExp + floor(total_exp * 0.8)`) and materials
-/// (`ITEM_USE_ADD_RELIQUARY_EXP` param times count).
-pub fn upgrade_exp(foods: &[FoodRelic], materials: &[(u32, u32)], discount: f32) -> u32;
-/// Picks 1, 2 or 5 from `ReliquaryPowerupExcelConfigData` by the overlay weights.
-pub fn roll_power_up(rows: &[PowerUpRow], below: &mut dyn FnMut(u32) -> u32) -> u32;
-/// Levels, leftover, and how many `addPropLevels` entries were crossed.
+/// Official `Reliquary::addExp`: levels, and one sub stat roll per `addPropLevels` entry crossed.
 pub fn apply_exp(required: &dyn Fn(u32) -> Option<u32>, add_prop_levels: &[u32], level: u32,
     exp: u32, max_level: u32, gain: u32) -> RelicExp;
-#[derive(Debug, PartialEq, Eq)]
 pub struct RelicExp { pub level: u32, pub exp: u32, pub append_rolls: u32 }
+/// Official `randomPowerUpRate`: a weighted `powerupMultiple`, 1 when no row carries a weight.
+pub fn roll_power_up(rows: &[ReliquaryPowerupRow], below: &mut dyn FnMut(u32) -> u32) -> u32;
+pub fn check_upgrade(world: &World, player: Entity, target: Guid, foods: &[Guid],
+    items: &[ItemCount]) -> Result<UpgradePlan, Retcode>;
+pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded;
+pub struct Upgraded { pub old_level: u32, pub cur_level: u32, pub power_up_rate: u32,
+    pub old_append_props: Vec<u32>, pub cur_append_props: Vec<u32> }
+```
 
+Food artifacts reuse `FoodWeapon` with `baseConvExp`, and their exp is weapon `food_exp`:
+`ceil(baseConvExp + total_exp * CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM)`, as official
+`getReliquaryUpgradeExp`.
+
+`ReliquaryUpgradeReq`: a target not in the bag is `FAIL` (official's handler answers -1 here); open
+state 11; a target at `maxLevel` or an empty feed is `FAIL`. Each food: the target itself, an
+artifact not the player's, or a repeat is `FAIL`; then `check_equipment_cost`. Materials are one
+`ITEM_USE_ADD_RELIQUARY_EXP` use each. A feed that wastes a food is `FAIL`; Mora
+(`max(1, floor(mora_exp * CONST_VALUE_RELIQUARY_LEVELUP_COST[rank - 1]))`, 1 in 7.2) is paid. The
+gain is clamped to the exp left to the max, then multiplied by `roll_power_up` over
+`ReliquaryPowerupExcelConfigData` and the optional weight overlay, then `apply_exp` against
+`ReliquaryLevelExcelConfigData` (`rank`, `level`, `exp`) clamps it again; each roll appends one
+id; emit `RelicUpgraded`. Response `{ target_reliquary_guid, old_level, cur_level,
+power_up_rate, old_append_prop_list, cur_append_prop_list }`.
+
+### Artifact stat rolls (`relic.rs`)
+
+```rust
 /// Up to three held: a new group by `weight`, excluding the main prop's type and held groups.
 /// Past three: a held group's row by `upgradeWeight`. `None` when nothing qualifies.
 pub(super) fn roll_append(depot: &[&ReliquaryAffixRow], main_prop: FightProp, held: &[u32],
@@ -620,6 +658,9 @@ pub(super) fn roll_new(pack: &ResourcePack, row: &ReliquaryRow,
     below: &mut dyn FnMut(u32) -> u32) -> Option<(u32, Vec<u32>)>;
 /// True when `roll_new` succeeds whatever it draws; `classify` asks it.
 pub(super) fn rollable(pack: &ResourcePack, row: &ReliquaryRow) -> bool;
+/// Official `weightSelectOne`: `below(total)` walked down the rows in order.
+pub(super) fn pick<'a, T>(rows: &[&'a T], weight: impl Fn(&T) -> u32,
+    below: &mut dyn FnMut(u32) -> u32) -> Option<&'a T>;
 ```
 
 A new artifact (official `Reliquary::init`, first create) rolls its main prop with `roll_main`
@@ -648,94 +689,89 @@ Grasscutter's `GameItem.addAppendProp`, which matches the official structure
 (`ReliquaryExcelConfigMgr::generateAppendPropId`, `randomPowerUpRate`); the official weights are
 server-only.
 
-`ReliquaryUpgradeReq`: foods with `check_equipment_cost`, materials, Mora
-(`floor(gain * CONST_VALUE_RELIQUARY_LEVELUP_COST[rank - 1])`, 1 in 7.2) paid; power up multiplies
-the gain; `apply_exp` against `ReliquaryLevelExcelConfigData` (`rank`, `level`, `exp`); each roll
-appends one id; emit `RelicUpgraded`. Response `{ target_reliquary_guid, old_level, cur_level,
-power_up_rate, old_append_prop_list, cur_append_prop_list }`.
-
 `ReliquaryDecomposeReq` (strongbox) is this crate's, and blocked: the 7.2 decompose rows name no
 output pool. It answers `RELIQUARY_DECOMPOSE_PARAM_ERROR` until the overlay provides one. 068 does
 not register it.
 
 ### Item use (`use_item.rs`)
 
-Input from the seam, which converts 043's `CombatTargets` (`item_targets`) into it (032 worked
-example 2):
-
 ```rust
-#[derive(Clone, Debug, Default)]
-pub struct UseTargets { pub team: Vec<UseTarget>, pub chosen: Option<UseTarget> }
-#[derive(Clone, Copy, Debug)]
-pub struct UseTarget { pub avatar: Entity, pub guid: Guid, pub life: TargetLife }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TargetLife { Alive, Dead }
-
-pub struct UseRequest { pub guid: Guid, pub count: u32, pub option_idx: u32 }
-
-pub fn check_use(world: &World, player: Entity, request: &UseRequest, targets: &UseTargets)
+/// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
+pub fn check_use(world: &mut World, player: Entity, guid: Guid, count: u32)
     -> Result<UsePlan, Retcode>;
-/// Pays, runs every player-side op, sets the cooldown, emits `ItemUsed`, returns world effects.
+/// Official `useItem`: pays, runs the player-side ops, emits `ItemUsed`, starts the cooldown.
 pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ItemEffect {
-    Heal { avatar: Entity, amount: HealAmount },
-    Energy { avatar: Entity, element: u32, same: f32, other: f32 },
-    Revive { avatar: Entity, hp: HealAmount },
-    ServerBuff { avatar: Entity, buff_id: u32, secs: f32 },
-    Stamina { gain: StaminaGain, amount: StaminaValue },
-    SpawnGadget { gadget_id: u32 },
-    RelaxDungeonTime { seconds: u32 },
-    RegionalPlayVar { var: u32, delta: i32 },
-    GadgetChainLevel { chain: u32, delta: u32 },
+    ElemEnergy { element: u32, same: f32, other: f32 },   // times the count
+    AllEnergy { value: f32 },                             // times the count
+    Stamina { points: f32 },                              // not times the count, as official
+    CurHp { hp: f32 },                                    // times the count
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StaminaGain { Current, Temporary }
 
 #[derive(Resource, Default)]
-pub struct UseOpClaims(BTreeSet<ItemUseOp>);
+pub struct UseOpClaims(Vec<ItemUseOp>);
 pub fn claim_use_op(world: &mut World, op: ItemUseOp);
 ```
 
-`check_use` rules, in this order, each with its retcode:
+The game seam handles `UseItemReq` (official `onUseItemReq`): `isCurAvatarOnScene`
+(`AVATAR_NOT_ON_SCENE`), then echoes `guid`, `target_guid` and `option_idx`, runs `check_use` and
+`consume`, and applies each effect through world-combat: `ElemEnergy` and `AllEnergy` as
+`EnergyGain::Ball` and `EnergyGain::All` with `add_energy` on the current avatar (reason
+`ENERGY_BALL`, the item id as param; world-combat picks the scene team), `Stamina` as
+`change_stamina(points * 100)`, `CurHp` as `heal` (`HpReason::AddItem`) on each avatar of the
+player's scene team, which skips the dead as official heals only `LIFE_ALIVE` members. `item_id`
+is set on success.
 
-1. The guid is a stack in the map (`ITEM_NOT_EXIST`); count is 1 to `maxUseCount`
-   (`ITEM_INVALID_USE_COUNT`) and owned (`ITEM_COUNT_NOT_ENOUGH`).
-2. `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the `cdGroup` cooldown
-   (`ITEM_IN_COOLDOWN`).
-3. Every non-empty `itemUse` op is core, world or claimed by a leaf through `UseOpClaims`; any
-   other op makes the item unusable (`ITEM_NOT_USABLE`), so an item whose feature is not compiled
-   in is never consumed for nothing (agent). The blocked world ops below count as unclaimed.
-4. Targets by `useTarget`: `SPECIFY_ALIVE_AVATAR` needs `chosen` alive, `SPECIFY_DEAD_AVATAR` needs
-   it dead, `SPECIFY_AVATAR` any owned avatar, `CUR_TEAM` uses `team`, `PLAYER_AVATAR` the main
-   character (`ITEM_INVALID_TARGET`).
-5. `option_idx` within the list for `CHEST_SELECT_ITEM` and `GRANT_SELECT_REWARD`.
+`check_use` rules, in official order, each with its retcode:
 
-Op families (the 7.2 materials use 63 distinct ops):
+1. A count of 0 is `FAIL`; the guid must be a stack in the map whose row is an `ITEM_MATERIAL`
+   (`ITEM_NOT_USABLE`). A guid that is no stack is `ITEM_NOT_USABLE` when it names one of the
+   player's weapons or artifacts, as official `findItem` searches the whole pack, and
+   `ITEM_NOT_EXIST` otherwise.
+2. The count is at most `maxUseCount`, or `stackLimit` for a `useOnGain` row
+   (`ITEM_INVALID_USE_COUNT`); `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the
+   `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); the held count (`ITEM_INVALID_USE_COUNT`, official
+   `checkSubItem`).
+3. Not built yet, `ITEM_NOT_USABLE` with the item kept: a row with `satiationParams` (satiation
+   is 043's), a `useTarget` other than none or `CUR_TEAM` (the single avatar targets), and any op
+   neither built nor claimed through `UseOpClaims` (agent, so an item whose feature is missing is
+   never consumed for nothing).
+4. Each op's own check (official `checkItemUseConfig`): `ADD_ITEM` runs `check_grant` on the item
+   times the count with reason `NONE` and the exceed notify flag cleared, `RESIN_EXCEED_LIMIT`
+   answered as `RESIN_GAIN_FAILED`; `OPEN_RANDOM_CHEST` needs its drop row (`FAIL`), refuses with
+   `FAIL` when the drop can reach an item `classify` refuses (agent: official would grant it, here
+   it would vanish), and runs `check_loose` on every reachable item, as official
+   `checkFrontLooseGrantDropItems`.
 
-- Core, run in `consume`: `ADD_ITEM`, `OPEN_RANDOM_CHEST` (`drop::roll(pack, drop, count,
-  player_level, below)` with the used count and the player's `PlayerLevel`, as the official
-  `internalUseItem` calls `DropUtils::dropItems`), `CHEST_SELECT_ITEM`,
-  `GRANT_SELECT_REWARD` (`reward::items`), `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`,
-  `GAIN_COSTUME`, `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE` (056's `skin`),
-  `GAIN_NAME_CARD`, `UNLOCK_PROFILE_PICTURE`, `SET_OPEN_STATE`,
-  `ADD_EXP` (avatar), `ADD_PERSIST_STAMINA`, `ADD_AVATAR_EXTRA_PROPERTY`. Grants inside use
-  reason `PLAYER_USE_ITEM`.
-- World, returned as `ItemEffect`: `ADD_CUR_HP`, `ADD_ELEM_ENERGY`, `ADD_ALL_ENERGY` (one
-  `Energy` per team avatar), `RELIVE_AVATAR`, `ADD_SERVER_BUFF` (food heals are server buffs),
-  `ADD_CUR_STAMINA`, `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`.
-- World, blocked: `ADD_TEMPORARY_STAMINA` (`StaminaGain::Temporary`), `ADD_REGIONAL_PLAY_VAR`
-  (`RegionalPlayVar`) and `ADD_GADGET_CHAIN_LEVEL` (`GadgetChainLevel`) have no world-side
-  executor in any plan yet, so `check_use` refuses their items with `ITEM_NOT_USABLE` and
-  `consume` never returns those variants. They unblock when a world plan defines the executor.
-- Leaf, claimed: furniture formulas and suites, card game cards, faces, backs and fields, cook
-  recipes, codex, home BGM and modules, forge and combine unlocks, photograph poses, battle pass,
-  activity ops. They get `ItemUsed` and read the item row themselves.
+Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
+and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
+then `grant`), and the world effects `ADD_ELEM_ENERGY` (`[element, same, other]`, blank is 0),
+`ADD_ALL_ENERGY`, `ADD_CUR_STAMINA` and `ADD_CUR_HP` (the HP times the count). Then `ItemUsed { item, count }` and the cooldown
+(`ItemCooldowns`, official `item_cd_map_` in the player's game time, `cdTime` seconds; one
+`ItemCdGroupTimeNotify` with the group at once, and all live ones in the login burst).
 
-`ADD_WEAPON_EXP` and `ADD_RELIQUARY_EXP` items are not "used"; they are upgrade materials. Effects
-of each world op are documented in the variant, and their exact formulas are world-combat's.
-The order of the returned effects is the op order in the row, then target order.
+Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
+
+- Blocked on server buffs (043): `ITEM_USE_ADD_SERVER_BUFF`, which every 7.2 healing dish carries,
+  and `ITEM_USE_RELIVE_AVATAR`, which every 7.2 revive dish pairs with a server buff; also the
+  satiation the healing and revive dishes fill.
+- Not built for scope: the `useOnGain` rows of `ADD_CUR_HP`, `GAIN_NAME_CARD` and
+  `ADD_ALL_ENERGY` on particles, applied on gain, not through `UseItemReq`. The 7.2 `ADD_CUR_HP`
+  rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
+  HP), which are built, and seven `MATERIAL_NOTICE_ADD_HP` items, refused for their single
+  avatar target and satiation. Also `ADD_PERSIST_STAMINA`,
+  `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
+  `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
+  `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
+  `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, `ADD_GADGET_CHAIN_LEVEL`, and
+  the 7.2-only `SET_OPEN_STATE`, which 3.4's `internalUseItem` lacks.
+- Leaf ops, claimed by their features once they exist: furniture formulas and suites, card game
+  cards, faces, backs and fields, cook recipes, codex, home BGM and modules, forge and combine
+  unlocks, photograph poses, battle pass, activity ops.
+
+`ADD_WEAPON_EXP` and `ADD_RELIQUARY_EXP` items are not "used"; they are upgrade materials.
 
 ### Cooldowns, locks, destroy
 
@@ -744,10 +780,13 @@ The order of the returned effects is the op order in the row, then target order.
 pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
 ```
 
-- Cooldowns use wall time; expired entries are pruned on save. Setting one sends
-  `ItemCdGroupTimeNotify`.
-- `SetEquipLockStateReq { target_equip_guid, is_locked }`: toggles `EquipLock`, sends
-  `StoreItemChangeNotify` with reason `LOCK_OR_STAR`.
+- Cooldowns use the player's game time (`PausableClock`), as official `getPlayerTimeMs`; ended
+  entries are dropped by the login notify. Setting one sends `ItemCdGroupTimeNotify`.
+- `SetEquipLockStateReq { target_equip_guid, is_locked }` (the seam, behind
+  `isCurAvatarOnScene`): `set_lock(world, player, guid, EquipLock)`, official
+  `setEquipLockState`; an equip not in the bag is `ITEM_NOT_EXIST` and the response carries no
+  guid; the same state again changes and sends nothing; otherwise the store change carries the
+  new lock. The response echoes `target_equip_guid` and `is_locked`.
 - `DestroyMaterialReq { material_list }`: each item needs `destroyRule == DESTROY_RETURN_MATERIAL`
   (`ITEM_NOT_DROPABLE`); pay, then grant `destroyReturnMaterial` times count with
   `DESTROY_MATERIAL`; response lists the returned ids and counts.
@@ -838,7 +877,7 @@ message ItemCompBin {
   repeated WeaponBin weapons = 2;
   repeated ReliquaryBin reliquaries = 3;
   repeated uint32 history = 4;
-  map<uint32, fixed64> cooldown_ready_ms = 5;
+  map<uint32, uint64> item_cd_map = 5;           // cd group to player time ms, official name
   map<uint32, uint32> currency_debt = 6;          // currency item id to debt
   map<uint32, DeleteBatchesBin> deletes = 7;      // expiring material id to its batches
   map<uint32, uint32> deleted_owed = 8;           // DeleteReturns.deleted
@@ -876,7 +915,8 @@ whole reward batch (mechanism 2; executor in the game, 065). Applies the `Charge
 Handled here: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
 `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `ReliquaryDecomposeReq` (blocked reply),
 `SetEquipLockStateReq`, `DestroyMaterialReq`, `McoinExchangeHcoinReq`, `DropItemReq`,
-`TakeMaterialDeleteReturnReq`. Handled by 032 with these functions: `UseItemReq`.
+`TakeMaterialDeleteReturnReq`. The game seam registers the upgrade handlers, `SetEquipLockStateReq`
+and `UseItemReq`, each behind official `isCurAvatarOnScene`.
 
 Sent: `PlayerStoreNotify`, `StoreWeightLimitNotify`, `StoreItemChangeNotify`, `StoreItemDelNotify`,
 `ItemAddHintNotify`, `CheckAddItemExceedLimitNotify`, `ItemCdGroupTimeNotify`,
@@ -890,11 +930,13 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
 
 - `MaterialExcelConfigData` (10,679 rows): `id`, `itemType`, `materialType`, `stackLimit`,
   `maxUseCount`, `useTarget`, `itemUse[] { useOp, useParam[] }`, `useOnGain`, `useLevel`,
-  `cdTime`, `cdGroup`, `destroyRule`, `rankLevel`, `noFirstGetHint`. Enums `ItemUseOp`,
+  `cdTime` (read as `cd_time_s`), `cdGroup`, `satiationParams`, `destroyRule`, `rankLevel`,
+  `noFirstGetHint`. Enums `ItemUseOp`,
   `ItemUseTarget`, `MaterialType`, `DestroyRule` with `Unknown`.
 - `WeaponExcelConfigData`: `id`, `gadgetId`, `rankLevel` (017's `WeaponRow.rank_level`, which
   024 adds; this plan only reads it), `weaponBaseExp`, `weaponPromoteId`, `skillAffix`,
-  `awakenCosts`, `awakenMaterial`, `initialLockState`, `destroyReturnMaterial`, `weaponProp`.
+  `awakenCosts`, `awakenMaterial`, `initialLockState`, `enhanceRule` (34 weapons carry 1 in
+  7.2), `destroyReturnMaterial`, `weaponProp`.
 - `WeaponLevelExcelConfigData` (`requiredExps` by rank), `WeaponPromoteExcelConfigData`
   (`costItems`, `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
 - `ReliquaryExcelConfigData` (4,352 rows): `rankLevel`, `mainPropDepotId`, `appendPropDepotId`,
@@ -903,7 +945,8 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
 - `ReliquaryLevelExcelConfigData` (`rank`, `level`, `exp`, `addProps`),
   `ReliquaryMainPropExcelConfigData` (`id`, `propDepotId`, `propType`),
   `ReliquaryAffixExcelConfigData` (`id`, `depotId`, `propType`, `propValue`).
-- `ReliquaryPowerupExcelConfigData`: multiples only.
+- `ReliquaryPowerupExcelConfigData`: multiples only (1, 2, 5 in 7.2), in excel order, as
+  `ItemTables.reliquary_powerups`.
 - `HomeWorldFurnitureExcelConfigData`: `id`, `itemType`, `stackLimit`, `specialFurnitureType`
   (only `VirtualFurnitrue` is read).
 - `ConstValueExcelConfigData`: `CONST_VALUE_WEAPON_LEVELUP_COST`,
@@ -919,8 +962,10 @@ allowed:
 - Sub stat `weight` and `upgradeWeight` per affix row: overlay `ReliquarySubStatWeight` (key
   `affixId`); AstaPS-Resource's `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` carries both
   from an older client.
-- Power-up weights for 1, 2, 5: overlay `ReliquaryPowerupWeight` (key `multiple`), Grasscutter's
-  90, 9, 1 per hundred.
+- Power-up weights for 1, 2, 5: optional overlay `Server/ReliquaryPowerupWeight.json` (key
+  `multiple`, `[{"multiple": 2, "weight": 9}]`), to seed from Grasscutter's 90, 9, 1 per hundred;
+  a multiple the excel lacks or one weighted twice fails the load, and without the file every
+  weight is 0 and the rate is 1. The 7.2.0 pack does not carry it yet (018).
 - Main stat weights: overlay `ReliquaryMainStatWeight` (key `mainPropId`, one weight per main
   prop row, as official `ReliquaryMainPropExcelConfig.weight`; agent, replacing `depotId`),
   seeded and marked fan-made, as the human allowed. AstaPS-Resource's
@@ -994,7 +1039,9 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `with_four_stats_an_upgrade_picks_only_present_stats`,
   `weighted_picks_follow_the_scripted_draws`, `power_up_multiplies_the_gain`,
   `an_empty_qualifying_depot_rolls_nothing_and_still_levels`.
-- `use_item.rs`: `a_dead_avatar_target_is_refused_for_a_healing_item`,
+- `use_item.rs`: `a_weapon_guid_is_not_usable`,
+  `a_team_hp_item_heals_its_param_times_the_count`,
+  `a_dead_avatar_target_is_refused_for_a_healing_item`,
   `a_revive_item_needs_a_dead_target`, `an_item_in_cooldown_is_refused`,
   `an_op_nobody_claims_makes_the_item_unusable`, `a_blocked_world_op_makes_the_item_unusable`,
   `consume_returns_world_effects_in_row_order`,
@@ -1093,6 +1140,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   - [x] M2: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `Currency`.
 - [ ] `weapon.rs` and `relic.rs` pure functions: golden tests red, then green.
   - [x] M2: `roll_main`, `roll_append`, `initial_appends` for a new artifact.
+  - [x] M4: weapon upgrade math, artifact `apply_exp` and `roll_power_up`
+    (`relic_upgrade.rs`); not `refine_level`.
 - [ ] `pay.rs`: tests, then `check_cost`, `check_equipment_cost`, `pay`.
   - [x] M2: `Cost`, `CostToken`, `check_cost` and `pay` for currencies.
 - [ ] `stacks.rs` debt: tests, then `CurrencyDebt`, `charge_back`, the `ChargeBack` offline op;
@@ -1116,7 +1165,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
 - [ ] Weapon and artifact handlers; lock, destroy and exchange handlers.
+  - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
+    `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
+  - [x] M4: `SetEquipLockStateReq` (`set_lock`).
 - [ ] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
+  - [x] M4: the rules, `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the energy and stamina effects, cooldowns,
+    and the seam's `UseItemReq`; the other ops are listed under Item use.
 - [ ] `persist.rs`: golden and round-trip tests, then `ITEMS`.
   - [x] M2: stacks and history in `ItemCompBin`.
 - [ ] Record the in-game items; run the full gate.
@@ -1341,3 +1395,52 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `CurrencyDebt` and queues the debt prop's notify, for the console's `PLAYER_WAIT_SUB_*` props;
   Resin and Legendary Key carry no debt and are left alone with a `warn!`. `charge_back` is still
   unbuilt.
+- [11-19-2026] (05:10:00) M4 slice (`feat/player-item-upgrade-use`), test-first, official 3.4:
+  017 reads `WeaponLevelExcelConfigData` (`WeaponTables.levels`), `WeaponPromoteRow` `costItems`,
+  `coinCost`, `unlockMaxLevel`, `requiredPlayerLevel`, `ReliquaryRow` `maxLevel`, `baseConvExp`,
+  `addPropLevels`, and the `ITEM_USE_ADD_WEAPON_EXP` and `ITEM_USE_ADD_RELIQUARY_EXP` ops.
+  `pay.rs` gains `check_equipment_cost` (owned, unlocked, not worn, each guid once) and
+  `CostToken::and`; `pay` despawns paid equipment with `StoreItemDelNotify`. `weapon.rs` is
+  official `checkWeaponUpgradeAndReturnItems`, `getWeaponUpgradeExp` and `checkWeaponPromote`:
+  open states 10 and 5, the food weapon itself `ITEM_INVALID_TARGET`, a repeated food or empty
+  feed `FAIL`, ores read by their single `ITEM_USE_ADD_WEAPON_EXP` use (the material type check
+  is dropped, every 7.2 ore passes it), food exp `ceil(base + total * 0.8)` summed in `f32`,
+  Mora on base and ore exp only, the largest single item refusal, exp clamped to the cap with the
+  rest returned greedily as the three return ores after a `check_grant`, then the level walk of
+  `Weapon::addExp`. Promotion answers `WEAPON_PROMOTE_LEVEL_EXCEED_LIMIT`, `WEAPON_LEVEL_INVALID`,
+  `PLAYER_LEVEL_LESS_THAN`, then the cost's retcode. `relic_upgrade.rs` (a new file beside
+  `relic.rs`) is official `checkReliquaryUpgrade`, `getReliquaryUpgradeExp` and `reliquaryUpgrade`
+  with open state 11, `baseConvExp` foods, Mora at the rank's cost ratio, and one `roll_append`
+  per `addPropLevels` entry crossed. Both rewrite `EquipSummary`, queue the store change and
+  rebuild a wearer's equip props and scene info; events `WeaponUpgraded`, `WeaponPromoted`,
+  `RelicUpgraded`. The 7.2 `WeaponUpgradeReq` (5955), `CalcWeaponUpgradeReturnItemsReq` (20346)
+  and `ReliquaryUpgradeReq` (27964) were recovered from the 7.2 client and mapped. Agent picks:
+  power up is always 1, since no pack carries the `ReliquaryPowerupWeight` overlay; a target or
+  food that is not the player's answers `FAIL`, as official's failed `findItem`. Not built:
+  `WeaponAwakenReq` (the 7.2 request carries an item guid list and a material count that base
+  lacks), `DestroyMaterialReq` (`MaterialInfo` unmapped in 7.2), the 7.2 append prop lists of
+  `ReliquaryUpgradeRsp` (unmapped), item use, cooldowns, expiring materials, locking. Item use is
+  blocked on 043: every 7.2 healing and revive dish carries `ITEM_USE_ADD_SERVER_BUFF`, and no
+  server buff executor exists. In-game checks recorded unticked in `src/item/INDEX.md`.
+- [11-19-2026] (12:40:00) Review fixes (`feat/player-item-upgrade-use`), official 3.4, written
+  into the design above: weapon upgrades treat a full bag for the returned ores as official does
+  (no refusal, no notify, the preview answers `ITEM_EXCEED_LIMIT`, the upgrade grants what fits
+  each stack); the weapon handlers answer `ITEM_NOT_EXIST` for a missing target, `FAIL` for the
+  target as food, a stranger's food and both promotion refusals; `enhanceRule` foods are refused;
+  artifacts fed to themselves are `FAIL`; duplicate foods are found with a set; the upgrade,
+  lock and use handlers sit in the game seam behind `isCurAvatarOnScene`. Built: the
+  `ReliquaryPowerupExcelConfigData` table with its optional weight overlay and `roll_power_up`;
+  `SetEquipLockStateReq`; item use for `ADD_ITEM`, `OPEN_RANDOM_CHEST`, `ADD_ELEM_ENERGY`,
+  `ADD_ALL_ENERGY` and `ADD_CUR_STAMINA`, with cooldowns saved as `item_cd_map`; the 7.2
+  `ReliquaryUpgradeRsp` sub stat lists (old 6, new 5) and `WeaponPromoteRsp` promote levels (old
+  2, new 5), recovered from the 7.2 client. This replaces the earlier skip of all item use: only
+  the server buff dishes (healing, and revive with its server buff) wait on 043; the other unbuilt
+  ops are listed under Item use. Not built: `WeaponAwakenReq`, `DestroyMaterialReq`, expiring
+  materials. In-game checks recorded unticked in `src/item/INDEX.md` and the seam's index.
+- [11-19-2026] (06:10:00) Second review fixes (`feat/player-item-upgrade`): a weapon or artifact
+  guid in `UseItemReq` answers `ITEM_NOT_USABLE`, as official; `ADD_CUR_HP` is built for the
+  quest items that reach `UseItemReq`, healing the living scene team through world-combat's
+  `heal`; the item index is sorted and carries the Sweet Madame heal check for 043. Kept as
+  official: `ADD_ITEM`'s check clears the exceed notify flag (official writes 0 to it after the
+  `ActionReason` constructor), and a chest count past the drop roll's bound is unreachable (every
+  non-`useOnGain` 7.2 chest allows 99 at most and `classify` stores no `useOnGain` material).
