@@ -225,6 +225,14 @@ impl Vm {
         self.reported(path, result)
     }
 
+    /// Runs a chunk into a fresh environment that replaces the kept one, as official's per call.
+    pub fn reload_chunk(&mut self, key: ChunkKey, path: &str) -> Result<(), LuaError> {
+        let result = self
+            .run(path)
+            .and_then(|env| self.keep(key, path, env, None));
+        self.reported(path, result)
+    }
+
     pub fn unload(&mut self, key: &ChunkKey) {
         if self.chunks.remove(key).is_none() {
             return;
@@ -406,6 +414,22 @@ pub fn load_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<(), L
     if let Err(error) = &result {
         loader.cache.report(path, error);
     }
+    result
+}
+
+/// A fresh, unkept environment for `path` from a binding holding `&Lua`, in the call's budget.
+pub fn run_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<Table, LuaError> {
+    let Some(loader) = lua
+        .app_data_ref::<ChunkLoader>()
+        .map(|loader| loader.clone())
+    else {
+        return Err(LuaError::NotLoaded(key.clone()));
+    };
+    let result = run_chunk(lua, &loader, path);
+    if let Err(error) = &result {
+        loader.cache.report(path, error);
+    }
+
     result
 }
 
@@ -772,6 +796,50 @@ end";
         vm.load_group(SceneId(1), GroupId(8)).unwrap();
         assert!(vm.has_function(&ChunkKey::Group(GroupId(8)), "Sum"));
         assert_eq!(EIGHT_RUNS.load(Ordering::Relaxed), 1);
+    }
+
+    const BUMP: &str = "count = 0\nfunction Bump(context) count = count + 1 return count end";
+
+    #[test]
+    fn reload_chunk_runs_the_chunk_again_into_a_fresh_environment() {
+        let mut vm = test_vm(&[("Gadget/bump.lua", BUMP)]);
+        let key = ChunkKey::Gadget("bump".into());
+        for _ in 0..2 {
+            vm.reload_chunk(key.clone(), "Gadget/bump.lua").unwrap();
+            let bumped = vm.call_with_args(&key, "Bump", &mut (), &context(), &[]);
+            assert_eq!(bumped.unwrap(), 1);
+        }
+    }
+
+    #[test]
+    fn a_chunk_run_from_a_binding_gets_a_fresh_environment_each_time() {
+        let mut vm = test_vm(&[
+            (
+                PATH,
+                "function action_call(context, evt) return Bumps(context) end",
+            ),
+            ("Gadget/bump.lua", BUMP),
+        ]);
+        let bumps = vm
+            .lua()
+            .create_function(|lua, _: Value| {
+                let key = ChunkKey::Gadget("bump".into());
+                let mut total = 0;
+                for _ in 0..2 {
+                    let env = run_chunk_in_call(lua, &key, "Gadget/bump.lua")
+                        .map_err(mlua::Error::external)?;
+                    total += env.get::<mlua::Function>("Bump")?.call::<i64>(())?;
+                }
+                assert!(registered_env(lua, &key)?.is_none());
+                Ok(total)
+            })
+            .unwrap();
+        vm.install_global("Bumps", Value::Function(bumps)).unwrap();
+        vm.load_group(SceneId(1), GroupId(7)).unwrap();
+
+        let event = ScriptEvent::default();
+        let total = vm.action(&KEY, "action_call", &mut (), &context(), &event);
+        assert_eq!(total.unwrap(), 2);
     }
 
     static GADGET_RUNS: AtomicU32 = AtomicU32::new(0);
