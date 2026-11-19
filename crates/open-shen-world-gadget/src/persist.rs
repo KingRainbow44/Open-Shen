@@ -212,7 +212,7 @@ mod tests {
     use std::path::Path;
 
     use open_shen_types::{GroupId, Vec3};
-    use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::{
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
@@ -392,8 +392,8 @@ mod tests {
         assert_eq!(saved_left(&harness, group), 0);
     }
 
-    /// Saved in suite 2 with the gear started, then loaded again with `target` as the suite.
-    fn reloaded_with_target(target: u32) -> (Harness, Entity) {
+    /// Saved in suite 2 with the gear started, then unloaded.
+    fn saved_in_suite_two() -> (Harness, Entity) {
         let source = format!(
             "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
                pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
@@ -411,6 +411,12 @@ mod tests {
 
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
+        (harness, scene)
+    }
+
+    /// Saved in suite 2 with the gear started, then loaded again with `target` as the suite.
+    fn reloaded_with_target(target: u32) -> (Harness, Entity) {
+        let (mut harness, scene) = saved_in_suite_two();
         let (uid, group_id) = (OWNER, GroupId(7));
         register_dynamic_group(&mut harness.world, uid, BIG_WORLD, group_id, Some(target)).unwrap();
         let group = harness.load(scene, 7);
@@ -429,6 +435,21 @@ mod tests {
     fn a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts() {
         let (harness, group) = reloaded_with_target(2);
         assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+    }
+
+    fn lose_the_saved_suite(world: &mut World, group: Entity) {
+        world.get_mut::<SuiteState>(group).unwrap().main = 5;
+    }
+
+    #[test]
+    fn a_load_whose_saved_suite_the_script_lacks_drops_the_saved_parts() {
+        let (mut harness, scene) = saved_in_suite_two();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(lose_the_saved_suite);
+
+        let group = harness.load(scene, 7);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
     }
 
     #[test]
