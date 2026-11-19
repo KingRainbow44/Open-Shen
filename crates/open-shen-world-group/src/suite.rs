@@ -223,11 +223,12 @@ fn finish_refresh(world: &mut World, group: Entity, suite: u32, chest: ChestReco
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.last_refresh = now;
     }
-    let refreshed = GroupEvent::new(
-        EventType::GroupRefresh,
-        GroupTarget::Group(group),
-        ScriptEvent::default(),
-    );
+    // Official `setSuite` and `setFlowSuite` both put the new suite in `param1`.
+    let evt = ScriptEvent {
+        param1: suite.into(),
+        ..ScriptEvent::default()
+    };
+    let refreshed = GroupEvent::new(EventType::GroupRefresh, GroupTarget::Group(group), evt);
     raise(world, refreshed);
     notify_suite(world, group);
 }
@@ -1275,7 +1276,7 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
     }
 
     #[test]
-    fn a_refresh_of_a_flow_group_enters_its_disk() {
+    fn a_refresh_of_a_flow_group_enters_its_disk_and_raises_group_refresh() {
         let (mut harness, group) = flow();
         let request = RefreshRequest {
             suite: SuiteRef::Index(3),
@@ -1290,6 +1291,7 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
         );
         assert_eq!(gadget(&harness, group, 5).state, 201);
         assert_eq!(triggers(&harness, group), ["second", "refreshed"]);
+        assert!(harness.log().contains(&"7 refreshed 3".to_owned()));
     }
 
     #[test]
