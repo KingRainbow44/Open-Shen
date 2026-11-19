@@ -103,7 +103,7 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     })
 }
 
-/// Official `ChestComp::interact` order: interact off, `ChestOpened`, the group's die event, leave.
+/// Official raises the die event and `ChestOpened` before state 102; this sets it first.
 pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     write_interactable(world, gadget, Interactable::Disabled);
     if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
