@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarPropNotify,
-    AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
+    AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
     SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::{EntityId, LifeState};
 
-use super::{AvatarCore, AvatarDepots, Roster, props};
+use super::{AvatarCore, AvatarDepots, DepotState, Roster, props};
 use crate::team;
 
 /// The avatar `PropType` numbers of `AvatarInfo.prop_map`.
@@ -86,6 +86,9 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .map(|talent| talent.0)
             .collect(),
         core_proud_skill_level: depot.map_or(0, |depot| depot.talents.len() as u32),
+        skill_map: depot
+            .map(|depot| skill_map(world, depot))
+            .unwrap_or_default(),
         proud_skill_extra_level_map: depots
             .map(|depots| extra_level_map(world, depots))
             .unwrap_or_default(),
@@ -112,6 +115,23 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     }
 
     Some(info)
+}
+
+/// Official `SkillComp::toClient` lists a skill only with a charge delta (or a cooldown, world's).
+fn skill_map(world: &World, depot: &DepotState) -> BTreeMap<u32, AvatarSkillInfo> {
+    let tables = world.resource::<GameData>().0.avatar();
+    let mut map = BTreeMap::new();
+    for (skill, delta) in props::charge_deltas(tables, depot) {
+        let Some(row) = tables.skills.get(skill).filter(|_| delta != 0) else {
+            continue;
+        };
+        let info = AvatarSkillInfo {
+            max_charge_count: super::skill::max_charge_count(row.max_charge_num, delta),
+            ..Default::default()
+        };
+        map.insert(skill.0, info);
+    }
+    map
 }
 
 fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
@@ -299,11 +319,16 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use open_shen_protobuf::Message;
-    use open_shen_types::{AvatarId, FightProp, Guid, ItemId};
+    use open_shen_types::{AvatarId, FightProp, Guid, ItemCount, ItemId};
 
     use super::*;
-    use crate::avatar::{AddNotify, ObtainOutcome, by_id, count, obtain};
-    use crate::basic::testing::{DULL_BLADE, Harness, NOW, OTHER_AVATAR, TRAVELER_HP, UID};
+    use crate::avatar::{
+        AddNotify, ObtainOutcome, TalentId, by_id, check_unlock_talent, count, obtain,
+        unlock_talent,
+    };
+    use crate::basic::testing::{
+        CONSTELLATION, DULL_BLADE, Harness, NOW, OTHER_AVATAR, TALENTS, TRAVELER_HP, UID,
+    };
     use crate::item::Weapon;
     use crate::proto::AvatarCompBin;
 
@@ -320,6 +345,58 @@ mod tests {
         assert!(matches!(outcome, ObtainOutcome::Created { .. }));
         harness.sent();
         by_id(&harness.world, player, OTHER_AVATAR).unwrap()
+    }
+
+    fn unlock_every_talent(harness: &mut Harness, avatar: Entity) {
+        let player = harness.player;
+        let items = [ItemCount {
+            item: CONSTELLATION,
+            count: 3,
+        }];
+        crate::item::grant(
+            &mut harness.world,
+            player,
+            &items,
+            ActionReasonType::GM.into(),
+        );
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        for talent in TALENTS {
+            let plan = check_unlock_talent(&harness.world, player, guid, TalentId(talent));
+            unlock_talent(&mut harness.world, plan.unwrap());
+        }
+        harness.settle();
+        harness.sent();
+    }
+
+    #[test]
+    fn modify_skill_point_raises_max_charge_count() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let born = avatar_info(&harness.world, avatar).unwrap();
+        assert!(born.skill_map.is_empty());
+
+        unlock_every_talent(&mut harness, avatar);
+
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        let charges: Vec<_> = info
+            .skill_map
+            .iter()
+            .map(|(skill, info)| (*skill, info.max_charge_count))
+            .collect();
+        assert_eq!(charges, [(90032, 1)]);
+    }
+
+    #[test]
+    fn core_proud_level_counts_the_unlocked_constellations() {
+        let mut harness = Harness::spawned();
+        let avatar = obtain_other(&mut harness);
+        let born = avatar_info(&harness.world, avatar).unwrap();
+        assert_eq!(born.core_proud_skill_level, 0);
+
+        unlock_every_talent(&mut harness, avatar);
+
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        assert_eq!(info.core_proud_skill_level, 3);
     }
 
     #[test]

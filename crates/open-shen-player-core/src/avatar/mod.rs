@@ -129,6 +129,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
         props::rebuild_equip(world, avatar);
+        props::rebuild_talent(world, avatar);
         info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);
@@ -208,6 +209,33 @@ mod tests {
         let kept = by_id(world, restored.player, OTHER_AVATAR).unwrap();
         let guid = world.get::<ObjectGuid>(kept).unwrap().0;
         assert_eq!(guid, Guid::new(UID, 1));
+    }
+
+    #[test]
+    fn talent_count_counts_only_the_current_depot() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let current = depots.current;
+        let other = DepotState {
+            talents: [TalentId(1), TalentId(2)].into(),
+            ..DepotState::default()
+        };
+        depots.depots.insert(SkillDepotId(current.0 + 1), other);
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.talents.insert(TalentId(9));
+        harness.world.entity_mut(avatar).insert(depots);
+
+        assert_eq!(talent_count(&harness.world, avatar), 1);
     }
 
     #[test]

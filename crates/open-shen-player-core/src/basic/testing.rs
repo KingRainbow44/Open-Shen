@@ -68,8 +68,12 @@ pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
 pub(crate) const GEM: ItemId = ItemId(104_161);
 /// A made-up constellation material, the cost of each of `OTHER_AVATAR`'s talents.
 pub(crate) const CONSTELLATION: ItemId = ItemId(900_301);
-/// `OTHER_AVATAR`'s talents: the second adds 3 to `skills[1]`, the third 3 to the energy skill.
+/// `OTHER_AVATAR`'s talents: the first adds an ability and recharge, the second 3 levels to
+/// `skills[1]`, the third 3 levels to the energy skill and a charge to `skills[1]`.
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
+/// The ability `TALENTS[0]` adds, and the one of `OTHER_AVATAR`'s promote 0 passive.
+pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
+pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
@@ -432,7 +436,11 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         ..Default::default()
     };
     vec![
-        proud(903_101, 9031, 1),
+        ProudSkillRow {
+            open_config: PASSIVE_ABILITY.to_owned(),
+            param_list: vec![2.0],
+            ..proud(903_101, 9031, 1)
+        },
         proud(903_102, 9031, 2),
         proud(903_201, 9032, 1),
         proud(930_101, 9301, 1),
@@ -460,8 +468,16 @@ fn talent_rows() -> Vec<AvatarTalentRow> {
         open_config: open_config.to_owned(),
         ..Default::default()
     };
+    let first = AvatarTalentRow {
+        add_props: vec![AddProp {
+            prop_type: FightProp::ChargeEfficiency,
+            value: 0.16,
+        }],
+        param_list: vec![0.5],
+        ..talent(TALENTS[0], 0, TALENT_ABILITY)
+    };
     vec![
-        talent(TALENTS[0], 0, "Other_Constellation_1"),
+        first,
         talent(TALENTS[1], TALENTS[0], "Other_Constellation_2"),
         talent(TALENTS[2], TALENTS[1], "Other_Constellation_3"),
     ]
@@ -486,10 +502,22 @@ fn open_configs() -> OpenConfigTable {
             extra_level: 3,
         }]
     };
+    let add = |ability_name: &str| TalentMixin::AddAbility {
+        ability_name: ability_name.to_owned(),
+    };
+    let mut third = extra(9);
+    third.push(TalentMixin::ModifySkillPoint {
+        skill_id: SkillId(90032),
+        point_delta: 1,
+    });
     let file = [
-        ("Other_Constellation_1".to_owned(), vec![TalentMixin::Other]),
+        (
+            TALENT_ABILITY.to_owned(),
+            vec![TalentMixin::Other, add(TALENT_ABILITY)],
+        ),
         ("Other_Constellation_2".to_owned(), extra(2)),
-        ("Other_Constellation_3".to_owned(), extra(9)),
+        ("Other_Constellation_3".to_owned(), third),
+        (PASSIVE_ABILITY.to_owned(), vec![add(PASSIVE_ABILITY)]),
     ];
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }

@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActionReasonType, AvatarSkillChangeNotify, AvatarSkillUpgradeReq, AvatarSkillUpgradeRsp,
-    AvatarUnlockTalentNotify, ProudSkillExtraLevelNotify, Retcode, UnlockAvatarTalentReq,
-    UnlockAvatarTalentRsp,
+    ActionReasonType, AvatarSkillChangeNotify, AvatarSkillMaxChargeCountNotify,
+    AvatarSkillUpgradeReq, AvatarSkillUpgradeRsp, AvatarUnlockTalentNotify,
+    ProudSkillExtraLevelNotify, Retcode, UnlockAvatarTalentReq, UnlockAvatarTalentRsp,
 };
 use open_shen_resources::{AvatarSkillDepotRow, AvatarTables, TalentMixin, TalentType};
-use open_shen_types::{Guid, ItemCount, SkillDepotId, SkillId};
+use open_shen_types::{Guid, ItemCount, SkillDepotId, SkillId, Uid};
 
 use super::level::MORA;
-use super::{AvatarCore, AvatarDepots, by_guid, info};
+use super::{AvatarCore, AvatarDepots, by_guid, info, props};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{Cost, CostToken, check_cost, pay};
@@ -215,7 +215,7 @@ pub fn check_unlock_talent(
     })
 }
 
-/// Pays, unlocks, then sends `AvatarUnlockTalentNotify` and each changed extra level.
+/// Pays, unlocks, rebuilds `Talent`, then sends `AvatarUnlockTalentNotify` and the mixin notifies.
 pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     let TalentPlan {
         avatar,
@@ -231,11 +231,12 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     let state = depots.depots.entry(current).or_default();
     let before = state.talents.clone();
     state.talents.insert(talent);
-    let after = state.talents.clone();
+    let after = state.clone();
     world.entity_mut(avatar).insert(depots);
+    props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
 
-    let (Some((player, _)), Some(guid)) = (
+    let (Some((player, uid)), Some(guid)) = (
         owner_of(world, avatar),
         world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
     ) else {
@@ -250,7 +251,13 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
         ..Default::default()
     };
     send(world, Recipient::World { except: None }, notify);
-    send_changed_extra_levels(world, guid, current, &before, &after);
+    let unlocked = Unlocked {
+        guid,
+        uid,
+        depot: current,
+        talent,
+    };
+    send_mixin_notifies(world, &unlocked, &before, &after);
     emit_player(
         world,
         player,
@@ -258,33 +265,75 @@ pub fn unlock_talent(world: &mut World, plan: TalentPlan) {
     );
 }
 
-/// Official `BaseTalent::changeExtraLevel`: one notify per skill whose total moved.
-fn send_changed_extra_levels(
-    world: &mut World,
+struct Unlocked {
     guid: Guid,
+    uid: Uid,
     depot: SkillDepotId,
+    talent: TalentId,
+}
+
+/// Official `BaseTalent::enable`: the new talent's mixins in config order.
+fn send_mixin_notifies(
+    world: &mut World,
+    unlocked: &Unlocked,
     before: &BTreeSet<TalentId>,
-    after: &BTreeSet<TalentId>,
+    after: &DepotState,
 ) {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.avatar();
-    let Some(row) = tables.skill_depots.get(depot) else {
+    let (Some(depot), Some(talent)) = (
+        tables.skill_depots.get(unlocked.depot),
+        tables.talents.get(unlocked.talent.0),
+    ) else {
         return;
     };
     let old = extra_by_index(tables, before);
-    for (index, extra_level) in extra_by_index(tables, after) {
-        if old.get(&index) == Some(&extra_level) || skill_at(row, index).is_none() {
-            continue;
+    let new = extra_by_index(tables, &after.talents);
+    let charges = props::charge_deltas(tables, after);
+    for mixin in tables.open_configs.get(&talent.open_config) {
+        match mixin {
+            TalentMixin::AddTalentExtraLevel {
+                talent_type: TalentType::AvatarSkill,
+                talent_index,
+                ..
+            } => {
+                let extra_level = new.get(talent_index).copied().unwrap_or(0);
+                let moved = old.get(talent_index).copied().unwrap_or(0) != extra_level;
+                if !moved || skill_at(depot, *talent_index).is_none() {
+                    continue;
+                }
+
+                let notify = ProudSkillExtraLevelNotify {
+                    avatar_guid: unlocked.guid.0,
+                    talent_type: TALENT_TYPE_AVATAR_SKILL,
+                    talent_index: *talent_index,
+                    extra_level,
+                    ..Default::default()
+                };
+                send(world, Recipient::World { except: None }, notify);
+            }
+            TalentMixin::ModifySkillPoint { skill_id, .. } => {
+                let Some(skill) = tables.skills.get(*skill_id) else {
+                    continue;
+                };
+
+                let delta = charges.get(skill_id).copied().unwrap_or(0);
+                let notify = AvatarSkillMaxChargeCountNotify {
+                    avatar_guid: unlocked.guid.0,
+                    skill_id: skill_id.0,
+                    max_charge_count: max_charge_count(skill.max_charge_num, delta),
+                    ..Default::default()
+                };
+                send(world, Recipient::Player(unlocked.uid), notify);
+            }
+            _ => {}
         }
-        let notify = ProudSkillExtraLevelNotify {
-            avatar_guid: guid.0,
-            talent_type: TALENT_TYPE_AVATAR_SKILL,
-            talent_index: index,
-            extra_level,
-            ..Default::default()
-        };
-        send(world, Recipient::World { except: None }, notify);
     }
+}
+
+/// Official `Skill::getMaxChargeCount`: never below 0.
+pub(super) fn max_charge_count(max_charge_num: u32, delta: i32) -> u32 {
+    max_charge_num.saturating_add_signed(delta)
 }
 
 /// `AddTalentExtraLevel` totals by `talentIndex`, `AvatarSkill` entries only.
@@ -573,7 +622,7 @@ mod tests {
 
         use super::super::*;
         use crate::avatar::{AddNotify, ObtainOutcome, avatar_info, by_id, obtain};
-        use crate::basic::testing::{CONSTELLATION, GEM, Harness, OTHER_AVATAR, TALENTS};
+        use crate::basic::testing::{CONSTELLATION, GEM, Harness, OTHER_AVATAR, TALENTS, UID};
         use crate::item::{count, grant};
 
         const ATTACK: SkillId = SkillId(90031);
@@ -810,6 +859,37 @@ mod tests {
             assert_eq!(map, [(9302, 3)]);
             let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
             assert_eq!(scene.proud_skill_extra_level_map[&9302], 3);
+        }
+
+        #[test]
+        fn a_constellation_s_skill_point_sends_the_new_max_charge_count() {
+            let (mut harness, _, guid) = with_avatar();
+            fund(&mut harness, &[(CONSTELLATION, 3)]);
+            unlock(&mut harness, guid, TALENTS[0]).unwrap();
+            unlock(&mut harness, guid, TALENTS[1]).unwrap();
+            harness.world.resource_mut::<Outbox>().take();
+
+            unlock(&mut harness, guid, TALENTS[2]).unwrap();
+
+            let outbound = harness.world.resource_mut::<Outbox>().take();
+            let kinds: Vec<_> = outbound.iter().map(|out| out.packet.kind()).collect();
+            assert_eq!(
+                kinds[kinds.len() - 3..],
+                [
+                    MessageKind::AvatarUnlockTalentNotify,
+                    MessageKind::ProudSkillExtraLevelNotify,
+                    MessageKind::AvatarSkillMaxChargeCountNotify
+                ]
+            );
+            let extra = &outbound[outbound.len() - 2];
+            let extra = ProudSkillExtraLevelNotify::try_from(extra.packet.clone()).unwrap();
+            assert_eq!(extra.talent_type, 3);
+            assert_eq!((extra.talent_index, extra.extra_level), (9, 3));
+            let charge = outbound.last().unwrap();
+            assert_eq!(charge.to, Recipient::Player(UID));
+            let charge = AvatarSkillMaxChargeCountNotify::try_from(charge.packet.clone()).unwrap();
+            assert_eq!(charge.avatar_guid, guid.0);
+            assert_eq!((charge.skill_id, charge.max_charge_count), (90032, 1));
         }
 
         #[test]

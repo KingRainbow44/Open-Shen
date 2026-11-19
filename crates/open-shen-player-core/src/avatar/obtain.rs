@@ -93,6 +93,7 @@ pub fn obtain(
     wear_initial_weapon(world, avatar, weapon);
     props::rebuild_base(world, avatar);
     props::rebuild_equip(world, avatar);
+    props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
     let mut player_entity = world.entity_mut(player);
     let mut roster = player_entity.entry::<Roster>().or_default().into_mut();

@@ -337,6 +337,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     let data = world.resource::<GameData>().0.clone();
     super::open_depots(world, avatar, data.avatar());
     props::rebuild_base(world, avatar);
+    props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
 
     info::send_changed_props(world, avatar, &before);
