@@ -798,28 +798,28 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 
 ## Tasks
 
-- [ ] Add the `MP_*` and `HOME_*` retcodes named here to 003's `Retcode` list.
-- [ ] `game.proto` messages per `010_INTERNAL_MESSAGES` and their entries in 010's lock file;
+- [x] Add the `MP_*` and `HOME_*` retcodes named here to 003's `Retcode` list.
+- [x] `game.proto` messages per `010_INTERNAL_MESSAGES` and their entries in 010's lock file;
   catalogue constants for `mp.apply`, `mp.apply_result` and `home.enter` (renamed message) in
   011's table.
 - [ ] Recover the 7.2 client's co-op apply prompt timeout by runtime inspection or static analysis
   of the 7.2 client, record how it was obtained, and set `apply_ttl_ms` from it.
-- [ ] `judge.rs`: refusal tests with `todo!()` bodies, watch them fail, implement.
-- [ ] `admit.rs`: admission and slot tests on a test world, then `admit` and `host_admits`.
-- [ ] `apply.rs`: two-world tests on the in-process broker, then the guest and host halves and
+- [x] `judge.rs`: refusal tests with `todo!()` bodies, watch them fail, implement.
+- [x] `admit.rs`: admission and slot tests on a test world, then `admit` and `host_admits`.
+- [x] `apply.rs`: two-world tests on the in-process broker, then the guest and host halves and
   the expiry timer.
-- [ ] `leave.rs`: dissolve and kick tests, then the handlers and `dissolve`; wire `dissolve` into
+- [x] `leave.rs`: dissolve and kick tests, then the handlers and `dissolve`; wire `dissolve` into
   031's `leave_world`.
-- [ ] `tests/transfer.rs` with a fake gate; make both server layouts pass.
+- [x] `tests/transfer.rs` with a fake gate; make both server layouts pass.
 - [ ] `home.rs`: home tests, then `start_home`, `HomeEnterReq` serve, the stop and release path,
   home leave, the `EnterHome` executor and `HomeVisitorKicked` route (052 and 075 first).
-- [ ] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
+- [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [ ] Multi co-op directory publishes once 037 defines the fields.
-- [ ] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
+- [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -854,3 +854,42 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [11-18-2026] (12:13:57) From 041 (world-scene enter): an other-world `begin_transfer` inserts
   `enter::LeavingWorld` on the player, and every transfer is `IN_TRANSFER` until it is gone;
   remove it when the cross-world move fails, so the player can transfer again.
+- [11-19-2026] (16:15:19) Design for the M6 build on `feat/game-coop-transfer`, from the Design
+  above and what is merged. Built here because nothing else owns it yet: 031's transfer half
+  (`LeaveReason::Transfer(coop::Target)`, the session kept open with route `Transferring` until
+  the save-wait entry completes, `Offline` then `session_transfer`, `transfer_timeout_ms` closing
+  with `TransferFailed`; a transfer login accepted, admitted through `coop::admit`, entered with
+  its role and `begin_arrival`, `JoinPlayerFailNotify` on a fallback, the response's
+  `is_transfer` and target fields). `coop::Target { Player(Uid), Home(Uid) }` is the game's Copy
+  form of the tunnel's `TransferTarget`. The pending transfer sits in `LoginService` beside the
+  save-wait cache, not in `SaveWaitEntry`. `host_admits` consumes the allowance into an arriving
+  reservation (`AllowedGuests::arriving`, valid until `enter_ttl`) that counts toward the four
+  slots until the guest's `enter_world` clears it. `[game.coop]` reaches worlds as the
+  `CoopTimes` preset resource. Guest checks run in the official `onPlayerApplyEnterMpReq` order:
+  open state (`OPEN_STATE_MULTIPLAYER`, 49), self, own world and dungeon, mp mode, an apply in
+  flight, entering. Kick refusals are official `checkKickPlayer`'s: the host or an absent target
+  `FAIL`, a target mid-transfer `MP_TARGET_PLAYER_IN_TRANSFER`, one in a dungeon
+  `DUNGEON_CANNOT_KICK`. An agreed result whose slot check fails answers the host's retcode and
+  keeps the pending apply, so its expiry tells the guest, as official leaves the guest waiting.
+  Quit notifies that precede a leave go straight onto the session (`send_now`), since the leave
+  detaches it before the next flush. Agent picks: the blacklist (066) and in-match (071) checks
+  are left out until those facts exist; `apply_ttl_ms` stays 20000 (not recovered); the target of
+  a transfer cannot see why the player moved, so a return to one's own world arrives with
+  `TeamBack`. Tests: `judge.rs`, `admit.rs`, `apply.rs`, `leave.rs` and `matchjoin.rs` as listed
+  under Tests, on the in-process harness; the two-server transfer tests run in the crate's own
+  test modules (the harness is crate-private), with two game envs on one bus. In-game: the list
+  above, recorded in `src/open-shen-game/src/coop/INDEX.md`.
+- [11-19-2026] (16:47:03) Built on `feat/game-coop-transfer`: the retcodes `DUNGEON_CANNOT_KICK`
+  and `MP_TARGET_PLAYER_IN_TRANSFER` (the other `MP_*` and `HOME_*` ones were there), the
+  `game.proto` apply and home enter messages with their catalogue subjects, `judge.rs`,
+  `admit.rs`, `apply.rs`, `leave.rs`, `service.rs`, the home drop matching in `home.rs`,
+  `pre_approve` and `set_world_mp_mode` in `matchjoin.rs`, 031's transfer half, and the
+  co-op service started and stopped with the game. The `tests/transfer.rs` cases run as
+  `apply.rs` and `leave.rs` tests, since the login harness is crate-private: within one server,
+  across two games on one bus, the wait for the save acknowledgement, the `TransferFailed`
+  timeout, the `JoinPlayerFailNotify` fallback and the `TeamBack` return; the return's chest
+  check stays with the in-game item on `proto/save.proto`. Not built: the apply prompt timeout
+  recovery (`apply_ttl_ms` stays 20000), the home world path (052 and 075), the match join
+  executors (071), the blacklist and in-match checks (066, 071), the dropped home unload (open
+  questions 1 and 2) and the multi directory publish (037). The co-op tests step the paused
+  clock a second at a time: one jump past the tunnel's 15 s ping timeout drops the gate tunnel.
