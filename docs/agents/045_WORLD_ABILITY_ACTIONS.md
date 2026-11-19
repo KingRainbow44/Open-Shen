@@ -1147,10 +1147,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Resources: `action.rs` typed params for the built server kinds, `Other` with its
   `ConfigTypeName` for the rest; `site.rs` numbers every 7.2 file's sites, pinned by the real-pack
   inventory test.
-- [x] Resources: `predicate.rs` (the 16 S1 kinds); `talent.rs` is superseded by the merged talent
-  params (11:51:21 entry).
+- [x] Resources: `predicate.rs` (the 16 S1 kinds). `talent.rs` is not built: `ModifyAbility` and
+  `UnlockTalentParam` landed with the merged talent params (11:51:21 entry);
+  `UnlockControllerConditions` (S1) and `ModifySkillCD` (with S4) are left.
 - [ ] Resources: time the 7.2 load and record it here; count gadget, monster and level configs
-  for the five kinds absent from ability files.
+  for the five kinds absent from ability files. Not part of the trigger path slice; left for the
+  resources pass.
 - [x] `exec/mod.rs`: tests, then the tables, registration and `run_site`, wired to 044's
   `dispatch`.
 - [x] The server trigger path as official 3.4 runs it: `ConfigAction.target` and `predicates`
@@ -1169,7 +1171,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
 - [x] S1 mixins: `ReviveElemEnergyMixin`, the five shield mixins, `AvatarCombatMixin` writing
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
-- [ ] Talent mixins: tests, then implementations.
+- [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` are
+  built (044's `grant.rs`); `UnlockControllerConditions` (S1, still `Other`) and `ModifySkillCD`
+  (with S4) are left.
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
 - [x] HP debts: `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP`
@@ -1481,13 +1485,15 @@ the design above, official is built:
   - `ByEntityTypes`: the target's client type name (`Avatar`, `Monster`, `NPC`, a gadget's excel
     `type` or `Gadget`, `Team`, `MPLevel`) in `entityTypes`, flipped by `reject`.
   - `ByTargetGlobalValue`: the target's (or under `forceByCaster` the caster's) global value of
-    `key` (server value under `use_server_dynamic_value`) against `value` and `maxValue` by
-    `compareType`; a key the entity lacks matches only `NoneOrEqual`. 7.2's `ratio` is not read.
+    `key` (under `use_server_dynamic_value` the server value when held, else the client value)
+    against `value` and `maxValue` by `compareType`; a key the entity lacks matches only
+    `NoneOrEqual`. 7.2's `ratio` is not read.
   - `ByTargetHPRatio`: `cur / max` (0 at no max HP) against `hpRatio` (3.4 `HPRatio`) by `logic`;
     `Equal` is false, as official.
   - `ByHasAbilityState`: 044's `AbilityStates`.
-  - `ByHasElement`: an applied modifier whose config `elementType` matches and whose durability is
-    above 0 (official `hasElementTypeModifiers`), not 043's aura.
+  - `ByHasElement`: an applied modifier whose config `elementType` matches and that is not flagged
+    durability-zero (official `hasElementTypeModifiers(element, true)` reads only that flag), not
+    043's aura.
   - `ByHasFeatureTag`: `FeatureTags`, the excel tags of an avatar (inserted with its grants) or a
     monster (inserted by `init_monster_abilities`); anything else has none.
   - `ByHasShield`: a held `EliteShieldMixin`, `ElementShieldMixin` or `GlobalSubShieldMixin` by
@@ -1505,7 +1511,10 @@ the design above, official is built:
   `apply_modifier` and detach in `remove_modifier`; an ability's in every instance add and
   removal (official `addMixins`, `removeMixins`). The actor is the modifier's holder or the
   ability's holder; hooks get an `ExecCtx` with an empty payload. `MixinStates` on the actor keeps
-  each stateful mixin by `MixinSlot` (ability id or modifier key, then local id).
+  each stateful mixin by `MixinSlot` (ability id or modifier key, then local id). An invoke runs
+  on the mixin in its modifier's own list, else in its ability's (official `getMixin`); any other
+  local id fails the invoke. A kind with add or remove hooks and no invoke hook is server run, not
+  counted as unimplemented.
 - S1 mixins:
   - `ReviveElemEnergyMixin` invoke: `add_energy(Flat(baseEnergy * ratio))` on the actor.
   - `ElementShieldMixin` and `ShieldBarMixin` invoke: keep `player_num`; recover `[player_num]`.
@@ -1526,13 +1535,16 @@ the design above, official is built:
   - `LimitHpDebtsByTagMixin` (Starlight (kitkat-multiverse), 7.0): added `set_hp_debt_limit
     (maxHpDebtRatio, hpDebtTags)`, removed `clear_hp_debt_limit`; 7.2 obfuscates both keys, so
     without `maxHpDebtRatio` nothing is set.
-  - `SwitchHealToHPDebtsMixin` (Starlight): `HealHP` on an avatar first asks each held switch;
-    one whose predicates pass with the heal's tag turns the heal into `change_hp_debts(+heal *
-    ratio)` and no HP. Its invoke (hand-decoded: field 1 `heal_amount`, field 2 `heal_tag`) does
-    the same. 7.2 hides `HealHP`'s tag (`AMAHJLOKEIE`) and the tag predicate (`EKFEGIIACOL`), so
-    the tag reads empty and the unnamed predicate counts as true.
+  - `SwitchHealToHPDebtsMixin` (Starlight): `HealHP` on an avatar at full HP without debt does
+    nothing, as Starlight's guard order; otherwise it asks every held switch, and each whose
+    predicates pass with the heal's tag adds `change_hp_debts(+heal * ratio)`; if any did, no HP
+    is healed. Its invoke (hand-decoded: field 1 `heal_amount`, field 2 `heal_tag`) runs its own
+    switch. A switch whose predicates hold a kind the server cannot read is inert: 7.2 hides
+    `HealHP`'s tag (`AMAHJLOKEIE`) and both 7.2 switches wrap the unnamed tag check
+    (`EKFEGIIACOL`) in `ByNot`, so on 7.2 no heal is switched (14:32:20 entry).
 - 044 E20 is the hooks above with the debt pair; E35c fills `mixin_recover_infos` from
-  `MixinStates` in slot order (abilities, then modifiers), as official `toClient`.
+  `MixinStates` in official `foreachMixin` order (abilities, then server buff modifiers, then
+  ability modifiers), as official `toClient`.
 - Left for the next wave: 043 recompute and `LevelSuppress`, S4, `ShieldAbsorbed` and the shield
   damage side.
 - Tests: resources `predicates_parse_their_fields_and_targets`,
@@ -1553,3 +1565,27 @@ the design above, official is built:
   `an_avatar_gets_its_excel_feature_tags_with_its_grants`. The in-game checks are recorded in
   `crates/open-shen-world-ability/INDEX.md`, none run. Still left for the next wave: 043
   recompute and `LevelSuppress`, S4, `ShieldAbsorbed` and the shield damage side.
+- [11-19-2026] (14:32:20) Review fixes on `feat/world-ability-trigger-path`:
+  - `SwitchHealToHPDebtsMixin` is inert on 7.2. The 7.2 pack holds six `EKFEGIIACOL` objects:
+    five with one string-array field `IGECLMHPMKP` (the two switches under `ByNot`, plus one
+    each under `AttachModifier`, `SetGlobalValue` and `Predicated`, the last tagged
+    `Furina_GoddessStatue`) and one with no field (under `ModifyDamageCountMixin`). Not every
+    instance has the tag-list shape, so it is not read as a heal tag check until 018 names it.
+    Both switches name `ratio` (Clorinde `SwitchHealToHPDebtsRatio_Final`, Arlecchino 0); the
+    extra numeric `CNJHPKGJDFF` (2.0, 0.0) is not read, as aliasing it is not settled either.
+  - `HealHP` skips a full avatar without debt before the switches and runs every held switch.
+  - A mixin invoke resolves its slot as official `getMixin`; a hooked kind without an invoke
+    hook is no longer counted unimplemented.
+  - `ByHasElement` reads only the durability-zero flag; `ByTargetGlobalValue` falls back to the
+    client value under `use_server_dynamic_value`.
+  - `mixin_recover_infos` puts server buff modifiers before ability modifiers.
+  - The shield and debt in-game checks are reworded to what this slice delivers: shield values
+    recover full until S4 and `ShieldAbsorbed`, and the debt checks wait on 018's names.
+  - Tests `a_switch_with_an_unread_heal_tag_check_stays_inert`,
+    `a_full_avatar_without_debt_skips_the_switch`, `every_held_switch_turns_the_heal_into_debt`,
+    `a_mixin_invoke_runs_only_on_a_mixin_of_its_modifier_or_ability`,
+    `a_server_run_mixin_without_an_invoke_hook_is_not_counted_unimplemented`,
+    `by_has_element_reads_element_modifiers_not_flagged_durability_zero`,
+    `by_target_global_value_reads_a_client_only_value_under_the_server_switch`,
+    `sync_state_recovers_ability_then_server_buff_then_ability_modifier_mixins`, and resources
+    `clorindes_7_2_heal_switch_reads_its_ratio_and_an_unnamed_tag_check`. Not run in-game.
