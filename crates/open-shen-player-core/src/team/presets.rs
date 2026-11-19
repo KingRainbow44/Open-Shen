@@ -249,7 +249,7 @@ fn refresh_active(world: &mut World, player: Entity) {
     }
 }
 
-/// Official `notifyAllAvatarTeamData`, which leaves `cur_avatar_team_id` unset.
+/// Official `notifyAllAvatarTeamData`; 3.4 has no `cur_avatar_team_id`, the 7.2 client reads it.
 fn send_all_data(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
@@ -257,6 +257,7 @@ fn send_all_data(world: &mut World, player: Entity) {
     let notify = AvatarTeamAllDataNotify {
         avatar_team_map: team_map(world, player, teams),
         backup_avatar_team_order_list: teams.backup_order.iter().map(|id| id.0).collect(),
+        cur_avatar_team_id: teams.current.0,
         ..Default::default()
     };
     send_to_player(world, player, notify);
@@ -482,6 +483,7 @@ mod tests {
         let sent = harness.sent();
         let last = AvatarTeamAllDataNotify::try_from(sent.last().unwrap().clone()).unwrap();
         assert_eq!(last.backup_avatar_team_order_list, order);
+        assert_eq!(last.cur_avatar_team_id, 1);
         assert_eq!(last.avatar_team_map.len(), 10);
         assert_eq!(last.avatar_team_map[&1].avatar_guid_list, [traveler.0]);
     }
