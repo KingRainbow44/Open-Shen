@@ -73,6 +73,8 @@ pub(crate) struct Shared {
     unkeyed: AtomicU64,
     first_uid: Uid,
     block_page: u32,
+    max_blocks_per_save: usize,
+    max_blocks_per_delete: usize,
     delete_grace: Duration,
     drain_timeout: Duration,
     node_hold_timeout: Duration,
@@ -89,6 +91,8 @@ impl Shared {
             unkeyed: AtomicU64::new(0),
             first_uid: Uid(config.first_uid),
             block_page: config.block_page,
+            max_blocks_per_save: config.max_blocks_per_save,
+            max_blocks_per_delete: config.max_blocks_per_delete,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             drain_timeout: Duration::from_millis(config.drain_timeout_ms),
             node_hold_timeout: config.node_hold_timeout,
@@ -579,7 +583,7 @@ fn save_blocks(
     shared: &Shared,
     req: SaveBlocksReq,
 ) -> Result<Planned<SaveBlocksRsp>, InvalidRequest> {
-    let (uid, writes) = convert::block_writes(req)?;
+    let (uid, writes) = convert::block_writes(req, shared.max_blocks_per_save)?;
     let store = Arc::clone(&shared.store);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let versions: Vec<u32> = writes.iter().map(|write| write.data_version.0).collect();
@@ -608,7 +612,7 @@ fn delete_blocks(
     shared: &Shared,
     req: DeleteBlocksReq,
 ) -> Result<Planned<DeleteBlocksRsp>, InvalidRequest> {
-    let (uid, ids) = convert::block_deletes(req)?;
+    let (uid, ids) = convert::block_deletes(req, shared.max_blocks_per_delete)?;
     let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
     let hold_timeout = shared.node_hold_timeout;
     Ok(Planned::with_job_error(LaneKey::Player(uid), async move {

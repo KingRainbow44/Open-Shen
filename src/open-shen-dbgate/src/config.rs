@@ -7,8 +7,7 @@ use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 pub(crate) const MAX_BLOCK_PAGE: u32 = 30;
-/// The hold waits on the player's lane, so a slow node must not stall its saves for long.
-const MAX_NODE_HOLD_TIMEOUT: Duration = Duration::from_secs(1);
+const DEFAULT_MAX_NODE_HOLD_MS: u64 = 1000;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -21,10 +20,15 @@ pub struct DbgateConfig {
     pub block_page: u32,
     pub drain_timeout_ms: u64,
     pub delete_grace_secs: u64,
+    pub max_blocks_per_save: usize,
+    /// The admin import sends the ids to delete in requests of at most this many.
+    pub max_blocks_per_delete: usize,
+    /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
+    pub max_node_hold_ms: u64,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
-    /// `[broker] request_timeout_ms` up to `MAX_NODE_HOLD_TIMEOUT`, set by `load_config`.
+    /// `[broker] request_timeout_ms` up to `max_node_hold_ms`, set by `load_config`.
     #[serde(skip)]
     pub node_hold_timeout: Duration,
 }
@@ -39,8 +43,11 @@ impl Default for DbgateConfig {
             block_page: 16,
             drain_timeout_ms: 10_000,
             delete_grace_secs: 7 * 24 * 60 * 60,
+            max_blocks_per_save: 1000,
+            max_blocks_per_delete: 1000,
+            max_node_hold_ms: DEFAULT_MAX_NODE_HOLD_MS,
             heartbeat_interval: Duration::from_secs(5),
-            node_hold_timeout: MAX_NODE_HOLD_TIMEOUT,
+            node_hold_timeout: Duration::from_millis(DEFAULT_MAX_NODE_HOLD_MS),
         }
     }
 }
@@ -62,8 +69,8 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
         });
     }
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
-    config.node_hold_timeout =
-        Duration::from_millis(broker.request_timeout_ms).min(MAX_NODE_HOLD_TIMEOUT);
+    config.node_hold_timeout = Duration::from_millis(broker.request_timeout_ms)
+        .min(Duration::from_millis(config.max_node_hold_ms));
     Ok(config)
 }
 
@@ -73,6 +80,9 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
         ("lane_queue", config.lane_queue == 0),
         ("first_uid", config.first_uid == 0),
         ("delete_grace_secs", config.delete_grace_secs == 0),
+        ("max_blocks_per_save", config.max_blocks_per_save == 0),
+        ("max_blocks_per_delete", config.max_blocks_per_delete == 0),
+        ("max_node_hold_ms", config.max_node_hold_ms == 0),
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
@@ -120,6 +130,11 @@ mod tests {
         assert_eq!(config.drain_timeout_ms, 10_000);
         assert_eq!(config.delete_grace_secs, 604_800);
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+        assert_eq!(
+            (config.max_blocks_per_save, config.max_blocks_per_delete),
+            (1000, 1000)
+        );
+        assert_eq!(config.max_node_hold_ms, 1000);
     }
 
     #[test]
@@ -136,6 +151,27 @@ mod tests {
         assert_eq!(config.node_hold_timeout, Duration::from_secs(1));
         let config = load_with_broker("", "request_timeout_ms = 500").unwrap();
         assert_eq!(config.node_hold_timeout, Duration::from_millis(500));
+    }
+
+    #[test]
+    fn a_configured_node_hold_caps_the_broker_request_timeout() {
+        let config =
+            load_with_broker("max_node_hold_ms = 300", "request_timeout_ms = 500").unwrap();
+        assert_eq!(config.node_hold_timeout, Duration::from_millis(300));
+        let config =
+            load_with_broker("max_node_hold_ms = 3000", "request_timeout_ms = 2000").unwrap();
+        assert_eq!(config.node_hold_timeout, Duration::from_millis(2000));
+    }
+
+    #[test]
+    fn zero_block_limits_or_node_hold_fail_to_load() {
+        for key in [
+            "max_blocks_per_save",
+            "max_blocks_per_delete",
+            "max_node_hold_ms",
+        ] {
+            assert_eq!(rejected_key(load(&format!("{key} = 0"))), key);
+        }
     }
 
     #[test]
