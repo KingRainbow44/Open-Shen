@@ -32,12 +32,14 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   - [ ] **In-game:** cook a character's specialty recipe with that character selected; at least
     one specialty dish appears over a few perfect cooks.
 - `src/forge.rs`: `ForgeQueues`, forge points, `ForgeStartReq`, `ForgeQueueManipulateReq`,
-  `ForgeGetQueueDataReq`, the finish timer and `ForgeDataNotify`.
+  `ForgeGetQueueDataReq`, the 7.2 `TakeAllForgeOutputReq`, the finish timer and `ForgeDataNotify`.
   - [ ] **In-game:** forge a weapon at the Mondstadt blacksmith, wait past the shown time and
     collect it; the weapon arrives and the queue empties.
   - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the
     shown time, log in; the queue shows finished and claiming grants the ores.
   - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
+  - [ ] **In-game:** start two forges, wait until both have finished items and press claim all;
+    every finished item arrives in one reward popup and unfinished items keep forging.
   - [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
     `forgePoint` cost; the forge point balance drops by the cost and is full again after the
     next daily reset.

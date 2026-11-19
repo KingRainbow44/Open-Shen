@@ -42,6 +42,7 @@ fn build(r: &mut Registrar) {
     r.on_request(forge::on_forge_start);
     r.on_request(forge::on_forge_get_queue_data);
     r.on_request(forge::on_forge_queue_manipulate);
+    r.on_request(forge::on_take_all_forge_output);
     r.login_notify(RANK_COOK, notify_cook);
     r.login_notify(RANK_FORGE, forge::notify_all);
     r.login_notify(RANK_COMBINE, combine::notify_all);

@@ -14,6 +14,7 @@ use open_shen_proto::game::{
     ActionReasonType, ForgeDataNotify, ForgeGetQueueDataReq, ForgeGetQueueDataRsp, ForgeQueueData,
     ForgeQueueDataNotify, ForgeQueueManipulateReq, ForgeQueueManipulateRsp,
     ForgeQueueManipulateType, ForgeStartReq, ForgeStartRsp, ItemHint, Retcode,
+    TakeAllForgeOutputReq, TakeAllForgeOutputRsp,
 };
 use open_shen_resources::{ForgeRow, ForgeUpdateRow, ResourcePack, Table, drop};
 use open_shen_types::{AvatarId, ItemCount, ItemId, UnixMillis};
@@ -86,6 +87,13 @@ pub struct ForgeTake {
     pub output: Vec<ItemCount>,
     pub extra: Vec<ItemCount>,
     pub returned: Vec<ItemCount>,
+}
+
+/// What the 7.2 take-all claimed, and one retcode per queue it could not claim.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ForgeTakeAll {
+    pub take: ForgeTake,
+    pub failed: Vec<Retcode>,
 }
 
 /// Official `getMaxForgeQueueNum`: the highest row reached; 0 below the first.
@@ -411,6 +419,49 @@ pub fn manipulate(
     Ok(take)
 }
 
+/// The 7.2 take-all: claims each queue with finished items in id order; the rest keep running.
+pub fn take_all(world: &mut World, player: Entity) -> ForgeTakeAll {
+    sync(world, player);
+
+    let finished: Vec<u32> = world
+        .get::<ForgeQueues>(player)
+        .map(|queues| {
+            let takable = queues
+                .queues
+                .iter()
+                .filter(|(_, queue)| queue.takable() > 0);
+            takable.map(|(&id, _)| id).collect()
+        })
+        .unwrap_or_default();
+
+    let (mut output, mut extra, mut returned) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let mut failed = Vec::new();
+    for queue_id in finished {
+        match manipulate(world, player, queue_id, false) {
+            Ok(take) => {
+                merge(&mut output, &take.output);
+                merge(&mut extra, &take.extra);
+                merge(&mut returned, &take.returned);
+            }
+            Err(retcode) => failed.push(retcode),
+        }
+    }
+
+    let take = ForgeTake {
+        output: roll::lines(&output),
+        extra: roll::lines(&extra),
+        returned: roll::lines(&returned),
+    };
+
+    ForgeTakeAll { take, failed }
+}
+
+fn merge(total: &mut BTreeMap<ItemId, u32>, lines: &[ItemCount]) {
+    for line in lines {
+        roll::add(total, line.item, line.count);
+    }
+}
+
 /// Official `tryUpdateForgeQueues`: moves finish counts to now, notifies them, re-arms the timer.
 pub fn sync(world: &mut World, player: Entity) {
     let now = now_secs(world);
@@ -587,6 +638,21 @@ pub(crate) fn on_forge_queue_manipulate(
             retcode: retcode.0,
             ..ForgeQueueManipulateRsp::default()
         },
+    }
+}
+
+pub(crate) fn on_take_all_forge_output(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: TakeAllForgeOutputReq,
+) -> TakeAllForgeOutputRsp {
+    let all = take_all(world, ctx.player);
+    TakeAllForgeOutputRsp {
+        retcode_list: all.failed.iter().map(|retcode| retcode.0).collect(),
+        output_item_list: hints(&all.take.output),
+        extra_output_item_list: hints(&all.take.extra),
+        return_item_list: hints(&all.take.returned),
+        ..TakeAllForgeOutputRsp::default()
     }
 }
 
@@ -892,6 +958,79 @@ mod tests {
         let [notify] = harness.sent_of::<ForgeDataNotify>().try_into().unwrap();
         assert_eq!(notify.forge_id_list, [FORGE, HIGH_FORGE]);
         assert_eq!(notify.max_queue_num, 1);
+    }
+
+    fn running_queue(harness: &Harness, count: u32, done: u32) -> ForgeQueue {
+        let now = now_secs(&harness.world);
+        ForgeQueue {
+            forge_id: FORGE,
+            avatar_id: COOK,
+            count,
+            finished: 0,
+            taken: 0,
+            start_secs: now - done * FORGE_SECS,
+            single_secs: FORGE_SECS,
+        }
+    }
+
+    #[test]
+    fn take_all_collects_every_finished_item_and_keeps_unfinished_queues() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        let queues = ForgeQueues {
+            queues: BTreeMap::from([
+                (1, running_queue(&harness, 2, 2)),
+                (2, running_queue(&harness, 3, 1)),
+                (3, running_queue(&harness, 1, 0)),
+            ]),
+            ..ForgeQueues::default()
+        };
+        harness.world.entity_mut(harness.player).insert(queues);
+
+        let all = take_all(&mut harness.world, harness.player);
+
+        assert_eq!(all.take.output, [line(ENHANCED_ORE, 3)]);
+        assert!(all.failed.is_empty());
+        assert_eq!(harness.count(ENHANCED_ORE), 3);
+        let left = &harness
+            .world
+            .get::<ForgeQueues>(harness.player)
+            .unwrap()
+            .queues;
+        assert_eq!(left.keys().copied().collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(left[&2].takable(), 0);
+    }
+
+    #[test]
+    fn take_all_with_nothing_finished_succeeds_with_empty_lists() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        start(&mut harness.world, harness.player, &req(FORGE, 1)).unwrap();
+
+        let all = take_all(&mut harness.world, harness.player);
+
+        assert_eq!(all, ForgeTakeAll::default());
+        assert_eq!(queue(&harness, 1).count, 1);
+    }
+
+    #[test]
+    fn take_all_reports_a_queue_without_its_row_and_claims_the_rest() {
+        let mut harness = Harness::new();
+        ready(&mut harness);
+        let broken = ForgeQueue {
+            forge_id: 999,
+            ..running_queue(&harness, 1, 1)
+        };
+        let queues = ForgeQueues {
+            queues: BTreeMap::from([(1, broken), (2, running_queue(&harness, 1, 1))]),
+            ..ForgeQueues::default()
+        };
+        harness.world.entity_mut(harness.player).insert(queues);
+
+        let all = take_all(&mut harness.world, harness.player);
+
+        assert_eq!(all.failed, [Retcode::NOT_FOUND_CONFIG]);
+        assert_eq!(all.take.output, [line(ENHANCED_ORE, 1)]);
     }
 
     #[test]
