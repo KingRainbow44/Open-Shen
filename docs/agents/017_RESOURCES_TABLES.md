@@ -379,7 +379,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
 | 3 | `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
-| 3 | `RewardExcelConfigData`; `MaterialExcelConfigData`, `ReliquaryExcelConfigData` for `drop::roll`'s item check | excel | Drop, Item |
+| 3 | `RewardExcelConfigData`; `MaterialExcelConfigData`, `ReliquaryExcelConfigData`, `HomeWorldFurnitureExcelConfigData` for `drop::roll`'s item check | excel | Drop, Item |
 | 3 | `DropTable`, `DropSubTable`, monster and chest drop mappings | overlay; seed in AstaPS-Resource `Server/` (fan-made) | Drop |
 | 4 | `MaterialExcelConfigData`, `ReliquaryExcelConfigData`, `ReliquaryMainPropExcelConfigData`, `ReliquaryAffixExcelConfigData`, `ReliquaryLevelExcelConfigData`, `ReliquarySetExcelConfigData` | excel | Item |
 | 4 | `AvatarLevelExcelConfigData`, `WeaponLevelExcelConfigData`, `AvatarFettersLevelExcelConfigData` | excel | Avatar, Weapon |
@@ -427,6 +427,18 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   and `GadgetSpawns.json`) and is read only with 049's `[game.world] world_spawns` switch on
   (018, 049), so it is an area of its own, `Area::WorldSpawns`, which the game asks for only
   then (agent).
+- `MaterialRow` (055, built): `id`, `item_type` (`itemType`, an `ItemType` counted by rule 5;
+  7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
+  that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` and `FurnitureRow`
+  (`HomeWorldFurnitureExcelConfigData`, 2,541 rows) hold only `id`, so `drop::roll`'s item check
+  knows an artifact or furniture. All three live in `ItemTables` beside `ConstValues`.
+- `DropTables` (`Area::Drop`, built): `drops: Table<DropRow>` from `Server/DropTable.json` and
+  `Server/DropSubTable.json`, both optional, in one id space (a duplicate id across the two fails
+  the load). `DropRow { id, random_type, min_level, max_level, entries: Vec<DropEntry { id,
+  count: CountRange, weight }> }`; `dropLevel`, `nodeType`, `fallToGround`, `sourceType` and the
+  three limits are read, so a typo fails under rule 4 of 018, but not kept. A malformed
+  `countRange`, or one whose roll would overflow `u32` (`"0;4294967295"`, `"4294967295.5"`),
+  fails the load as `PackError::Invalid` naming file and row.
 - `MaterialRow`: `is_split_drop` (`isSplitDrop`, 287 rows in 7.2) and `auto_enter_bag`
   (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's map locates it, so it reads
   false and 048 falls back to `Server/DropMaterial`'s `autoPick`) (048).
@@ -531,7 +543,10 @@ pub fn items(pack: &ResourcePack, reward: RewardId) -> Vec<ItemCount>;
 // formula/drop.rs, re-exported as `open_shen_resources::drop`
 /// `below(n)` must return a uniform value in `0..n`; callers pass `|n| rng.below(n)`.
 pub fn roll(pack: &ResourcePack, drop: DropId, count: u32, player_level: u32,
-    below: &mut dyn FnMut(u32) -> u32) -> Vec<ItemCount>;
+    below: &mut dyn FnMut(u32) -> u32) -> Result<Vec<ItemCount>, DropError>;
+/// Every item id under `drop`, whatever the weights and levels; ids with no row are skipped.
+pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId>;
+pub enum DropError { RootCount { .. }, Unknown { .. }, NodeCount { .. }, RandomType { .. } }
 
 /// `countRange` of a drop entry, parsed when the table loads; a malformed string is a load error.
 pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up_weight: u32 } }
@@ -539,19 +554,20 @@ pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up
 
 `drop::roll` over the `DropTable` overlay (018) is the official 3.4 `DropUtils::processDropNode`:
 
-1. `count` outside 1 to 100 drops nothing (`warn!`).
+1. `count` outside 1 to 100 ends the roll with `DropError::RootCount`.
 2. A queue of `(id, count)` starts with `(drop, count)` and is worked first in, first out. An id
    with an item row (material, weapon or relic) adds its count to the result, merged per item id;
    the result comes out in item id order.
-3. Any other id is a drop row. A count outside 1 to 99, or an id with no row, ends the whole roll
-   with nothing dropped (`warn!`). A row whose `minLevel` or `maxLevel` (0 is unbounded) excludes
-   `player_level` is skipped. A count above 1 queues the row again with one less, so a drop of
-   count n is rolled n times.
+3. Any other id is a drop row. An id with no row ends the whole roll with `DropError::Unknown`,
+   and a count outside 1 to 99 with `DropError::NodeCount`; nothing rolled so far is kept, as
+   official `processDropNode` answers -1 and its callers drop nothing. A row whose `minLevel` or
+   `maxLevel` (0 is unbounded) excludes `player_level` is skipped. A count above 1 queues the row
+   again with one less, so a drop of count n is rolled n times.
 4. `randomType` 0 picks one entry by weight among the entries that pass the child check (an item
    id, or a drop row that has entries and whose level range holds `player_level`): draw
    `below(total) + 1` and walk those entries in order, subtracting weights; a total of 0 drops
    nothing from that row. `randomType` 1 keeps each entry on its own when `below(10000) + 1 <=
-   weight`, with no child check. Any other type ends the roll with nothing dropped.
+   weight`, with no child check. Any other type ends the roll with `DropError::RandomType`.
 5. A kept entry's count comes from `countRange`: `"a"` is exactly a, `"a;b"` uniform in `a..=b`,
    and a decimal such as `"1.4"` is the floor or the floor plus one, the latter with the fraction
    in ten-thousandths, truncated (`up_weight` 4000: 1 at 6000, 2 at 4000). A count of 0 queues
@@ -639,7 +655,11 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `an_independent_drop_keeps_each_entry_at_its_weight_out_of_ten_thousand`
 - `a_drop_entry_naming_another_drop_queues_it_with_the_rolled_count`
 - `a_drop_count_above_one_rolls_the_drop_that_many_times`
-- `an_unknown_drop_id_drops_nothing`
+- `an_unknown_drop_id_ends_the_roll_with_an_error`
+- `a_count_outside_one_to_one_hundred_ends_the_roll_with_an_error`
+- `a_node_count_outside_one_to_ninety_nine_ends_the_roll_with_an_error`
+- `an_unknown_random_type_ends_the_roll_with_an_error`
+- `reachable_items_walks_every_entry_whatever_the_weight_level_or_cycle`
 - `a_fractional_count_range_rounds_up_with_its_fraction_out_of_ten_thousand`
 - `a_semicolon_count_range_is_uniform_and_inclusive`
 - `a_malformed_count_range_fails_the_load_naming_file_and_row`
@@ -718,6 +738,12 @@ In-game checks:
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
 - [ ] `NameIndex::name`, tests first (024 waits on it).
+- [x] M2 (for 048 and 055): `MaterialRow`, `ReliquaryRow`, `DropTables` and `drop::roll` with
+  `CountRange`, tests first, and the 7.2 material golden.
+- [ ] Chest drop mapping by `drop_tag`: 018's `GadgetDropTag` seed (AstaPS-Resource
+  `GadgetMapping.json`) holds only `gadgetId` and `serverController`, no drop tag, so no seed is
+  named for it yet.
+- [ ] Count drop table cycles in 016's validation for `validate --strict`.
 
 ## Progress
 
@@ -870,3 +896,28 @@ In-game checks:
   the PascalCase `Id` and `PropPer`. `NpcRow` is the id alone, in `NpcTables` (`Area::Npc`).
   `WorldLevelRow` sits in `SceneTables`, the area the table above names. `monster_base_props`
   waits for 042, its first reader. The real pack test passes against the 7.2.0 directory.
+- [11-18-2026] (19:32:41) M2 drop slice (`feat/game-gadget-interact`), written into "Rows and fields
+  other plans declare": `MaterialRow` and `ReliquaryRow` in `ItemTables`, `DropTables` in the new
+  `Drop` area, and `drop::roll` as designed above, its tests scripting each draw.
+  `the_real_pack_item_rows_match_the_7_2_data` passes against the 7.2.0 directory; that pack has no
+  drop overlay yet, so `drops` loads empty and no chest drops anything until 018 seeds
+  `Server/DropTable.json`. Deviation: the two drop overlays share one table, since drop rows name
+  sub-table ids. Not built: the chest `drop_tag` mapping (no seed carries the tags, see Tasks),
+  `reward::items`, the cycle count in 016's validation, and `RefreshPolicyExcelConfigData`, which
+  gather respawn needs only once 048's save type task is settled (the flat 48 h `respawn_after`
+  stands until then).
+- [11-18-2026] (19:48:10) The `Drop` area's accessor is `ResourcePack::drops` and its setter
+  `set_drops`: a method named `drop` called through `GameData`'s `Arc` resolves to `Drop::drop` and
+  fails to compile.
+- [11-18-2026] (20:01:17) Review fixes: `drop::roll` returns `Result`, with `DropError` on the four
+  official -1 cases (root count, unknown id, node count, random type) instead of an empty roll;
+  an empty row or a level skip still rolls `Ok` and empty, as official opens such a chest empty.
+  `drop::reachable_items` lists every item under a drop for the seam's pre-roll check.
+  `CountRange::parse` refuses a range whose roll would overflow `u32`. The 7.2 `useOnGain` key is
+  read as is: its rows include phlogiston (`ITEM_USE_ADD_PHLOGISTON`), codex book pages and
+  `ITEM_USE_OPEN_RANDOM_CHEST` chests, which are used on gain; AstaPS-Resource names the same
+  column `isForceGetHint`. The 7.2 golden pins 120961 and 100178 as used on gain, 104013 not.
+- [11-18-2026] (20:17:08) `FurnitureRow` (id only, `ItemTables.furniture`) loaded from
+  `HomeWorldFurnitureExcelConfigData`, so `drop::roll` and `reachable_items` count furniture as an
+  item, as official `processDropNode` does; before, a weighted row dropped a furniture entry and an
+  independent row failed the roll on it. The fixture row is made up; the 7.2 golden is 2,541 rows.

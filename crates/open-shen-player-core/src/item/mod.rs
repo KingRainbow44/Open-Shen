@@ -13,7 +13,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
 use open_shen_resources::ResourcePack;
-use open_shen_types::ItemId;
+use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
 pub(crate) use equipment::write_summaries;
@@ -59,6 +59,7 @@ const BURST_RANK: LoginRank = LoginRank(400);
 pub enum ItemClass {
     Currency(Currency),
     Applied(AppliedVirtual),
+    Material,
     Weapon,
 }
 
@@ -93,7 +94,7 @@ impl AppliedVirtual {
     }
 }
 
-/// `None` for an id in no table this crate reads yet; materials and artifacts have no rows.
+/// `None` for artifacts, furniture and `useOnGain` materials, which nothing here handles yet.
 pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if let Some(currency) = Currency::from_item(id) {
         return Some(ItemClass::Currency(currency));
@@ -104,7 +105,20 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     {
         return Some(ItemClass::Applied(applied));
     }
-    pack.weapon().weapons.get(id).map(|_| ItemClass::Weapon)
+    if pack.weapon().weapons.contains(id) {
+        return Some(ItemClass::Weapon);
+    }
+    let material = pack.item().materials.get(id)?;
+    (material.item_type == ItemType::Material && !material.use_on_gain)
+        .then_some(ItemClass::Material)
+}
+
+/// 0 when the pack has no material row for `id`.
+pub(crate) fn stack_limit(pack: &ResourcePack, id: ItemId) -> u32 {
+    pack.item()
+        .materials
+        .get(id)
+        .map_or(0, |material| material.stack_limit)
 }
 
 pub(crate) fn register(registrar: &mut Registrar) {
@@ -137,7 +151,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::basic::testing::{DULL_BLADE, Harness};
+    use crate::basic::testing::{DULL_BLADE, Harness, ON_GAIN, ORE};
 
     #[test]
     fn the_burst_rank_matches_the_game_s_item_rank() {
@@ -147,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_knows_currencies_applied_exp_and_weapons_and_nothing_else() {
+    fn classify_knows_currencies_applied_exp_weapons_and_materials_and_nothing_else() {
         let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let class = |id| classify(&data, ItemId(id));
@@ -172,6 +186,8 @@ mod tests {
         );
         assert_eq!(class(146), Some(ItemClass::Applied(AppliedVirtual::GcgExp)));
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
+        assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
+        assert_eq!(classify(&data, ON_GAIN), None);
         assert_eq!(class(104_013), None);
         assert_eq!(class(319), None);
         assert_eq!(class(42), None);

@@ -1,0 +1,8 @@
+[
+  { "id": 9000000, "randomType": 1, "dropLevel": 0, "nodeType": 1, "fallToGround": true,
+    "sourceType": 14, "everydayLimit": 0, "historyLimit": 0, "activityLimit": 0,
+    "dropVec": [
+      { "itemId": 202, "countRange": "100", "weight": 10000 },
+      { "itemId": 9000100, "countRange": "1", "weight": 10000 }
+    ] }
+]

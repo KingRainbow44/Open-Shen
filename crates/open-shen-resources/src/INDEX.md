@@ -11,8 +11,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
-  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`) with
-  their loaders, which collect every error of the area.
+  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
+  `DropTables`) with their loaders, which collect every error of the area.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
@@ -22,8 +22,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   rows; `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType`,
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
-- `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing) and
-  `SpeedLimits`.
+- `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
+  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain), `ReliquaryRow` and
+  `FurnitureRow` (id only, for `drop::roll`'s item check).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `MonsterCurveRow`,
@@ -35,6 +36,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
   `WorldLevelRow` keyed by world level.
 - `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
+- `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
+  randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
+  `reachable_items`, every item a drop can give.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main
@@ -62,6 +66,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `pack.rs`: `PackDir` over `PackSource` (directory or zip): opens and validates the pack, `exists`,
   `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`), file reads and listings that refuse paths leaving the pack root.
+- `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
+  `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
+  one whose roll would overflow, fails the load naming file and row.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.

@@ -1,14 +1,17 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Item, ItemAddHintNotify, ItemHint,
-    PlayerStoreNotify, StoreItemChangeNotify, StoreType, StoreWeightLimitNotify,
+    Material, PlayerStoreNotify, StoreItemChangeNotify, StoreType, StoreWeightLimitNotify,
     Weapon as WeaponInfo, equip, item,
 };
-use open_shen_types::ItemType;
+use open_shen_types::{ItemId, ItemType};
 
 use super::equipment::{EquipLock, Weapon};
 use super::grant::ObtainedItem;
-use super::{ActionReason, BagLimits};
+use super::stacks::{ItemStacks, Stack};
+use super::{ActionReason, BagLimits, ItemClass, classify};
 
 /// Which bag check refused; official sets `is_drop` only for the loose one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,8 +23,31 @@ pub(super) enum BagCheck {
 /// Runtime only: what one settle round changed, flushed by `flush_store`.
 #[derive(Component, Default)]
 pub(super) struct StoreBatch {
-    changed: Vec<Entity>,
+    changed: Vec<StoreChange>,
     hints: Vec<ItemAddHintNotify>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StoreChange {
+    Equipment(Entity),
+    Stack(ItemId),
+}
+
+/// Which stores a bag check found full; official sends both sets in one notify.
+#[derive(Debug, Default)]
+pub(super) struct Exceeded {
+    pub(super) items: BTreeSet<ItemId>,
+    pub(super) stores: BTreeSet<u32>,
+}
+
+impl Exceeded {
+    pub(super) fn store(&mut self, store: ItemType) {
+        self.stores.insert(store.code());
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.stores.is_empty()
+    }
 }
 
 /// `None` for anything that is not a weapon the pack knows.
@@ -47,6 +73,28 @@ pub fn item_proto(world: &World, entity: Entity) -> Option<Item> {
         })),
         ..Default::default()
     })
+}
+
+fn material_proto(item_id: ItemId, stack: Stack) -> Item {
+    Item {
+        item_id: item_id.0,
+        guid: stack.guid.0,
+        detail: Some(item::Detail::Material(Material {
+            count: stack.count,
+            ..Default::default()
+        })),
+        ..Default::default()
+    }
+}
+
+/// `None` once the stack is gone or for a currency, which the client reads from its prop.
+fn stack_proto(world: &World, player: Entity, item_id: ItemId) -> Option<Item> {
+    let data = world.resource::<GameData>().0.clone();
+    if classify(&data, item_id) != Some(ItemClass::Material) {
+        return None;
+    }
+    let stack = world.get::<ItemStacks>(player)?.stack(item_id)?;
+    Some(material_proto(item_id, stack))
 }
 
 /// The item part of the login burst: `StoreWeightLimitNotify`, then `PlayerStoreNotify`.
@@ -86,16 +134,17 @@ pub(super) fn send_exceed_limit(
     player: Entity,
     reason: ActionReason,
     check: BagCheck,
-    full_store: ItemType,
+    exceeded: &Exceeded,
 ) {
-    if !reason.is_show_check_add_item_exceed_limit_notify {
+    if !reason.is_show_check_add_item_exceed_limit_notify || exceeded.is_empty() {
         return;
     }
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
     let notify = CheckAddItemExceedLimitNotify {
-        exceeded_item_type_list: vec![full_store.code()],
+        exceeded_item_list: exceeded.items.iter().map(|item| item.0).collect(),
+        exceeded_item_type_list: exceeded.stores.iter().copied().collect(),
         is_drop: check == BagCheck::Loose,
         msg_type: reason.item_exceed_msg_type,
         reason: reason.reason_type.0 as u32,
@@ -107,8 +156,18 @@ pub(super) fn send_exceed_limit(
 pub(super) fn queue_change(world: &mut World, player: Entity, entity: Entity) {
     let mut player = world.entity_mut(player);
     let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
-    if !batch.changed.contains(&entity) {
-        batch.changed.push(entity);
+    let change = StoreChange::Equipment(entity);
+    if !batch.changed.contains(&change) {
+        batch.changed.push(change);
+    }
+}
+
+pub(super) fn queue_stack_change(world: &mut World, player: Entity, item_id: ItemId) {
+    let mut player = world.entity_mut(player);
+    let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
+    let change = StoreChange::Stack(item_id);
+    if !batch.changed.contains(&change) {
+        batch.changed.push(change);
     }
 }
 
@@ -163,17 +222,20 @@ fn item_hint(item: &ObtainedItem) -> ItemHint {
 
 /// React system, after the prop flush: one store change per player per round, then the hints.
 pub(crate) fn flush_store(world: &mut World) {
-    let mut batches = world.query::<(&PlayerUid, &mut StoreBatch)>();
+    let mut batches = world.query::<(Entity, &PlayerUid, &mut StoreBatch)>();
     let mut drained = Vec::new();
-    for (uid, mut batch) in batches.iter_mut(world) {
+    for (player, uid, mut batch) in batches.iter_mut(world) {
         if !batch.changed.is_empty() || !batch.hints.is_empty() {
-            drained.push((uid.0, std::mem::take(&mut *batch)));
+            drained.push((player, uid.0, std::mem::take(&mut *batch)));
         }
     }
-    for (uid, StoreBatch { changed, hints }) in drained {
+    for (player, uid, StoreBatch { changed, hints }) in drained {
         let item_list: Vec<Item> = changed
             .into_iter()
-            .filter_map(|entity| item_proto(world, entity))
+            .filter_map(|change| match change {
+                StoreChange::Equipment(entity) => item_proto(world, entity),
+                StoreChange::Stack(item_id) => stack_proto(world, player, item_id),
+            })
             .collect();
         if !item_list.is_empty() {
             let change = StoreItemChangeNotify {
@@ -197,6 +259,13 @@ fn store_items(world: &World, player: Entity) -> Vec<Item> {
         .flat_map(|children| children.iter())
         .filter_map(|child| item_proto(world, *child))
         .collect();
+    let data = world.resource::<GameData>().0.clone();
+    if let Some(stacks) = world.get::<ItemStacks>(player) {
+        let materials = stacks
+            .iter()
+            .filter(|(item_id, _)| classify(&data, *item_id) == Some(ItemClass::Material));
+        items.extend(materials.map(|(item_id, stack)| material_proto(item_id, stack)));
+    }
     items.sort_unstable_by_key(|item| item.guid);
     items
 }
@@ -222,7 +291,7 @@ mod tests {
 
     use super::*;
     use crate::basic::props::{PlayerProp, set_prop};
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness};
+    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, ORE};
     use crate::item::{EquipInit, grant_equipment};
 
     const MORA: ItemId = ItemId(202);
@@ -277,6 +346,41 @@ mod tests {
         let world = &harness.world;
         let guid = |entity| world.get::<ObjectGuid>(entity).unwrap().0.0;
         assert_eq!(guids, [guid(first), guid(second)]);
+    }
+
+    #[test]
+    fn the_burst_lists_material_stacks_with_the_weapons_and_no_currency() {
+        let mut harness = Harness::spawned();
+        let weapon = grant(&mut harness, DULL_BLADE);
+        give(
+            &mut harness,
+            &[(ORE, 7), (MORA, 100)],
+            ActionReasonType::GADGET_INTERACT,
+        );
+        harness.sent();
+        let player = harness.player;
+        notify_all(&mut harness.world, player);
+
+        let sent = harness.sent();
+        let store = PlayerStoreNotify::try_from(sent[1].clone()).unwrap();
+        let world = &harness.world;
+        let ore_guid = world
+            .get::<super::super::ItemStacks>(player)
+            .unwrap()
+            .stack(ORE)
+            .unwrap()
+            .guid;
+        let listed: Vec<_> = store
+            .item_list
+            .iter()
+            .map(|item| (item.item_id, item.guid))
+            .collect();
+        let weapon_guid = world.get::<ObjectGuid>(weapon).unwrap().0.0;
+        assert_eq!(listed, [(DULL_BLADE.0, weapon_guid), (ORE.0, ore_guid.0)]);
+        let Some(item::Detail::Material(material)) = &store.item_list[1].detail else {
+            panic!("not a material: {:?}", store.item_list[1]);
+        };
+        assert_eq!(material.count, 7);
     }
 
     #[test]

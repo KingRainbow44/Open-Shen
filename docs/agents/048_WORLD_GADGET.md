@@ -401,17 +401,18 @@ client-offered interaction is normally far inside both limits.
    `Start` for hold-to-interact; the reward comes with `Finish`).
 
 `apply` writes the effect, never fails, and returns where drops land. Order per kind is given in
-the kind sections. Rolling and granting `reward` is the seam's, after `apply` (032): `Drop` goes
-through `drop::roll(pack, drop, count, player_level, below)` with the plan's `count` (the
-gadget's `drop_count`, 1 when the script gives none) and the interacting player's level,
-`Reward` through `reward::items`, then the seam splits the items (trifle section). World drops,
-chests and gathering are world pickups: the seam checks the batch with 055's `check_loose`,
-which refuses only when a store the batch needs is already full and then sends the full-bag
-notice with `is_drop`, and grants the direct part with `grant` once it passes.
+the kind sections. Rolling and checking `reward` is the seam's, before `apply`, and granting it
+after (032): `Drop` goes through `drop::roll(pack, drop, count, player_level, below)` with the
+plan's `count` (the gadget's `drop_count`, 1 when the script gives none) and the interacting
+player's level, `Reward` through `reward::items`, then the seam splits the items (trifle
+section). World drops and chests are world pickups: the seam checks the batch with 055's
+`check_loose`, which refuses only when a store the batch needs is already full and then sends
+the full-bag notice with `is_drop`, and grants the direct part with `grant` once it passes.
+Gathering takes the strict `check_grant`, as official `GatherComp::interact`. The seam checks and
+grants a chest under `OPEN_CHEST` and a gather under `GATHER` (official).
 
-032's worked example names `InteractPlan { gadget, cost: Option<Cost>, reward: RewardId,
-next_state }`; this plan's `InteractCost`, `InteractReward` and `InteractEffect` replace those
-fields (agent; 032 needs the three names updated).
+032's worked example and its `interact.rs` use this plan's `InteractPlan`, with `InteractCost`,
+`InteractReward` and `InteractEffect` (agent).
 
 ### Chests (`chest.rs`)
 
@@ -502,7 +503,7 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
 - Check: `forbid_guest` refuses guests with `Retcode::FAIL` (official `GatherComp::interactCheck`
   answers -1); a banned one-off loot record refuses the same way (not built in M2).
 - Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
-  seam grants it through `check_loose` and `grant`.
+  seam grants it through `check_grant` and `grant` (official `GatherComp` checks strictly).
 - Apply, in the official `GatherComp` order: record `gather_refresh[config] = now` in the group's
   records; the gadget dies through `death.rs` with `DieCause::Gathered` (records, `ANY_GADGET_DIE`,
   `VISION_DIE`, no drops; official `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`);
@@ -1055,3 +1056,23 @@ None.
 - [11-18-2026] (19:00:25) Second review fix: a `Kill` on an HP-less gadget despawns it with
   `VISION_DIE` and no death, so no `ANY_GADGET_DIE` and no dead or one-off record (test
   `a_kill_despawns_a_gadget_without_hp_and_raises_no_die`).
+- [11-18-2026] (19:32:41) Seam follow-up (`feat/game-gadget-interact`): 032's `interact.rs` now
+  answers `GadgetInteractReq`: `plan`, `record_distance` (also after a refused plan, so rejects are
+  logged), `check_cost`, the `Drop` reward rolled with 017's `drop::roll` at the player's level and
+  the chest's `drop_count`, `check_loose` on the batch, then `pay`, `apply` and `grant`. A full bag
+  answers before `apply`, so the chest stays closed (human answer). Gathered items take the same
+  path. Every item goes to the bag: `split_drops` and world drops are M3. 055's materials now
+  classify, so a gathered plant reaches the bag. Still blocked in-game: the 7.2.0 pack has no
+  `Server/DropTable.json`, and chests with only a `drop_tag` (most common chests in the 7.1-era
+  scripts) refuse, since 018's `GadgetDropTag` seed carries no drop tags. Nothing in this crate
+  changed.
+- [11-18-2026] (19:48:10) 032's handler refuses a chest whose drop id the pack lacks with
+  `GADGET_INTERACT_COND_NOT_MEET` (agent, this plan's unresolved `drop_tag` rule), so on the 7.2.0
+  pack, with no drop overlay, chests stay closed instead of opening empty and being recorded.
+- [11-18-2026] (20:01:17) Seam review fixes (032): a chest roll that 017's `drop::roll` fails
+  answers `FAIL` (official), which replaces the missing-drop refusal above; a chest whose drop can
+  reach an item 055 cannot grant (artifacts, furniture, `useOnGain` materials) answers
+  `GADGET_INTERACT_COND_NOT_MEET` before the roll (agent, this plan's unresolved loot rule), so it
+  refuses every time. Gathered items take `check_grant` (official `GatherComp`), not
+  `check_loose`, and rewards go out under `OPEN_CHEST` or `GATHER`. The `InteractReward` and
+  `apply` doc comments now say the seam checks the reward before `apply`.

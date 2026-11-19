@@ -1,0 +1,6 @@
+[
+  { "id": 202, "itemType": "ITEM_VIRTUAL", "materialType": "MATERIAL_ADSORBATE", "gadgetId": 70590011 },
+  { "id": 900001, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_EXCHANGE", "stackLimit": 9999,
+    "isSplitDrop": true },
+  { "id": 900002, "itemType": "ITEM_MATERIAL", "stackLimit": 1, "useOnGain": true }
+]

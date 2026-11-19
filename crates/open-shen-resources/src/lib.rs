@@ -17,7 +17,7 @@ mod server;
 mod table;
 
 pub use area::{
-    Area, AvatarTables, GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables,
+    Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables,
     WeaponTables,
 };
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
@@ -29,7 +29,9 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType,
 };
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
-pub use excel::item::{ConstValueRow, ConstValues, SpeedLimits};
+pub use excel::item::{
+    ConstValueRow, ConstValues, FurnitureRow, MaterialRow, ReliquaryRow, SpeedLimits,
+};
 pub use excel::monster::{
     HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow,
     MonsterRow, MultiPlayerProp,
@@ -44,12 +46,13 @@ pub use excel::scene::{
     WorldLevelRow,
 };
 pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
-pub use formula::{BaseProps, avatar_base_props, weapon_base_props};
+pub use formula::{BaseProps, avatar_base_props, drop, weapon_base_props};
 pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};
 pub use load::ResourcePack;
 pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::{PackDir, SceneMetaScript};
+pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};

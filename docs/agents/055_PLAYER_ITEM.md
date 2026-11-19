@@ -133,7 +133,9 @@ for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.
 `TribalReputationExcelConfigData.virtualItemId`; Natlan postdates 3.4, so the mapping is
 recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
-them as `None`, reported as unknown (step 2 of `grant`).
+them as `None`, reported as unknown (step 2 of `grant`). Until item use exists, a material with
+`useOnGain` classifies as `None` too (agent): the checks refuse it with `FAIL` and `grant`
+reports it unknown, rather than storing what official applies.
 
 ### The material map (`stacks.rs`)
 
@@ -322,11 +324,11 @@ pub struct ObtainedItem {
 
 Which check a caller uses is the caller's choice, by the official call site of the same feature:
 `check_grant` before anything the player pays for or claims (shops, crafting, exchanges, mail
-claims, upgrade returns), `grant_or_mail` for rewards that already left their source (quests,
-dungeon passes, level and promote rewards, achievements), `check_loose` for world pickups
-(monster and gadget drops, chests, gathering, statues and boss chests), `grant_with_stack_limit`
-where the official code clips (the stack limit variants of drops and rewards). Each plan names its
-check at the call site; 032's transactions run the check before the pay step.
+claims, upgrade returns, gathering as official `GatherComp`), `grant_or_mail` for rewards that
+already left their source (quests, dungeon passes, level and promote rewards, achievements),
+`check_loose` for world pickups (monster and gadget drops, chests, statues and boss chests),
+`grant_with_stack_limit` where the official code clips (the stack limit variants of drops and
+rewards). Each plan names its check at the call site; 032's transactions run the check before the pay step.
 
 `grant`, per call:
 
@@ -391,9 +393,8 @@ exceeded_item_type_list, is_drop, msg_type, reason }` at once, as official
 `reason` its type, `is_drop` true only for `check_loose`. `exceeded_item_list` holds the
 materials and furniture past their `stackLimit` in id order, never one with `useOnGain`;
 `exceeded_item_type_list` the full stores' `ItemType` codes (material 2, reliquary 3, weapon 4,
-furniture 6) in code order; nothing is sent when both are empty. Weapons are the only store built,
-so the item list stays empty until 017's material rows land, and the 7.2 client's notify has no
-recovered field for either list. A non-currency sum past the `u32` range (agent) refuses without
+furniture 6) in code order; nothing is sent when both are empty. Weapons and materials are the
+stores built, and the 7.2 client's notify has no recovered field for either list. A non-currency sum past the `u32` range (agent) refuses without
 the notify, except weapons, which official sums saturating into the weapon count.
 
 `grant_or_mail` checks with the notify off, as official `grantRewardsOrSendMail` clears the flag
@@ -1030,6 +1031,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `grant_with_stack_limit`, `room_for`; hand each calling plan its check.
   - [x] M2: `BagLimits`, `classify`, `grant`, `check_grant`, `check_loose`, `grant_or_mail` and
     `room_for` for currencies, applied exp and weapons.
+  - [x] M2: materials (no `useOnGain`) in `classify`, `grant`, both checks and `room_for`, their
+    stacks in the store change and the login store.
   - [x] Adventure exp through 054's `add_exp`, with its overflow transform granted and hinted.
   - [ ] Resin grants and payments call 054's `resin::on_changed` (not built in 054 yet).
 - [ ] `expire.rs`: tests, then batches, the timer, `TakeMaterialDeleteReturnReq` and
@@ -1157,3 +1160,23 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   tests now run with a full weapon store, so they catch an exceed notify sent before either code;
   `intent.rs` names `ActionReasonType` directly; 054 and 055 write the bare type where the code
   keeps it; 022 and 030 list `[game] region_id` and `[game.player.bag] legendary_key_limit`.
+- [11-18-2026] (19:32:41) Material slice (`feat/game-gadget-interact`), on 017's new `MaterialRow`:
+  `classify` answers `Material` for an `ITEM_MATERIAL` row without `useOnGain`. `grant` adds it
+  whole, past `stackLimit` too (official `Material::addCount`), and loses only a new kind with
+  material kinds at the hard limit. `check_loose` follows official `checkFrontLooseAddItemBatch`: a
+  new kind with kinds at the soft limit names store type 2, a held count at `stackLimit` names the
+  item; `check_grant` names an item whose held plus added count passes `stackLimit` and store type 2
+  when the new kinds pass the soft limit. Both send one `CheckAddItemExceedLimitNotify` with every
+  full stack and store. `room_for` answers the stack room, or 0 for a new kind at the soft limit.
+  `material_kinds` counts material stacks only. Store changes and `PlayerStoreNotify` carry material
+  stacks as `Item.material`. A row without `stackLimit` reads 0 and is refused by both checks, as
+  the official comparisons do (7 `ITEM_MATERIAL` rows in 7.2). Not built: `useOnGain` (classified
+  `None`, above), `grant_with_stack_limit`, `StoreItemDelNotify` (nothing removes a material yet),
+  furniture and artifacts, output limits per `ItemLimit`. In-game check recorded unticked in
+  `src/item/INDEX.md`.
+- [11-18-2026] (20:01:17) From 032's interact review: gathering takes `check_grant`, as official
+  `GatherComp::interact`, so the call site list above moves it out of `check_loose`. Until
+  artifacts and furniture classify, a chest whose drop can reach one refuses with
+  `GADGET_INTERACT_COND_NOT_MEET` before the roll (the seam checks `drop::reachable_items` against
+  `classify`). 265 of the 763 7.2 gather rows give a `useOnGain` material (phlogiston, codex pages,
+  converted items) and refuse with `FAIL` until item use exists.

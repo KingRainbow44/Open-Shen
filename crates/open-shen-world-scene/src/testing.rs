@@ -232,6 +232,7 @@ fn pack() -> ResourcePack {
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("ConstValueExcelConfigData.json", vec![speed])
             .unwrap(),
+        ..ItemTables::default()
     });
     pack
 }

@@ -250,6 +250,7 @@ fn pack() -> ResourcePack {
     });
     pack.set_item(ItemTables {
         const_values: const_values(),
+        ..ItemTables::default()
     });
     pack.set_gadget(gadget_tables());
     pack.set_monster(monster_tables());

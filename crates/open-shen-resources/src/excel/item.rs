@@ -1,8 +1,56 @@
 use std::collections::BTreeMap;
 
+use open_shen_types::{ItemId, ItemType};
 use serde::Deserialize;
 
 use crate::error::PackError;
+use crate::table::Row;
+
+/// `MaterialExcelConfigData`, which also holds the virtual items (`ITEM_VIRTUAL`).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MaterialRow {
+    pub id: ItemId,
+    pub item_type: ItemType,
+    /// 0 on the few 7.2 rows that omit it.
+    pub stack_limit: u32,
+    pub use_on_gain: bool,
+}
+
+/// `ReliquaryExcelConfigData`, read only so `drop::roll` knows an artifact id is an item.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryRow {
+    pub id: ItemId,
+}
+
+/// `HomeWorldFurnitureExcelConfigData`, read only so `drop::roll` knows a furniture id is an item.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FurnitureRow {
+    pub id: ItemId,
+}
+
+impl Row for MaterialRow {
+    type Key = ItemId;
+    fn key(&self) -> ItemId {
+        self.id
+    }
+}
+
+impl Row for ReliquaryRow {
+    type Key = ItemId;
+    fn key(&self) -> ItemId {
+        self.id
+    }
+}
+
+impl Row for FurnitureRow {
+    type Key = ItemId;
+    fn key(&self) -> ItemId {
+        self.id
+    }
+}
 
 /// One `ConstValueExcelConfigData` row: a name and six string slots, unused ones `""`.
 #[derive(Debug, Default, Deserialize)]
@@ -143,6 +191,27 @@ mod tests {
 
         assert_eq!(values(short).speed_limits(), None);
         assert_eq!(values("[]").speed_limits(), None);
+    }
+
+    #[test]
+    fn a_material_row_reads_its_type_stack_limit_and_use_on_gain() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 104013, "itemType": "ITEM_MATERIAL", "stackLimit": 99999,
+                 "materialType": "MATERIAL_WEAPON_EXP_STONE", "gadgetId": 70600033},
+                {"id": 202, "itemType": "ITEM_VIRTUAL"},
+                {"id": 1101, "itemType": "ITEM_MATERIAL", "stackLimit": 1, "useOnGain": true},
+                {"id": 7, "itemType": "ITEM_FROM_A_LATER_CLIENT"}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].key(), ItemId(104013));
+        assert_eq!(rows[0].item_type, ItemType::Material);
+        assert_eq!((rows[0].stack_limit, rows[0].use_on_gain), (99999, false));
+        assert_eq!(
+            (rows[1].item_type, rows[1].stack_limit),
+            (ItemType::Virtual, 0)
+        );
+        assert!(rows[2].use_on_gain);
+        assert_eq!(rows[3].item_type, ItemType::Unknown);
     }
 
     #[test]

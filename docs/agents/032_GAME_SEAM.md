@@ -909,11 +909,18 @@ Free chests go through the same handler with `cost: None`.
    becomes `weekly_boss_cost(world, player, &cost)` before `check_cost`. Then the reward becomes
    items: `InteractReward::Drop { drop, count, owner_items }` through `drop::roll(&data.0, drop,
    count, level, &mut |n| rng.below(n))` with the plan's `count` (the gadget's `drop_count`, 1
-   when absent) and the interacting player's `PlayerLevel`, `Reward(id)` through
-   `reward::items(&data.0, id)`, `Items` as is; the roll runs before `transact`, since it only
-   advances `WorldRng`, and 048's `split_drops` divides it. Last, player-core
-   `item::check_loose(world, player, &items, ActionReason::GADGET_INTERACT)` on the whole batch,
-   055's check for world pickups (chests and gathering). A refused `check_loose` answers the
+   when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
+   `reward::items(&data.0, id)` once 048 adds that variant (M3; 048's `InteractReward` has only
+   `None`, `Drop` and `Items`). Before the roll, a drop whose `reachable_items` include one
+   player-core's `classify` refuses (an artifact, furniture, a `useOnGain` material, a virtual item
+   it does not know such as 133) answers `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot
+   reroll past it (agent); a roll that ends in `DropError` answers `FAIL` (official
+   `processDropNode` -1). The roll runs before `transact`,
+   since it only advances `WorldRng`, and 048's `split_drops` divides it. Last, the bag check on
+   the whole batch under the reward's reason, `OPEN_CHEST` for a chest and `GATHER` for a gather
+   point (official `ChestComp` and `GatherComp`; `GADGET_INTERACT` is only the cost's): a chest
+   takes player-core `item::check_loose`, 055's check for world pickups, and a gather point the
+   strict `item::check_grant`, as official `GatherComp::interact`. A refused check answers the
    request before `apply`, so a chest with a full bag stays closed and opens again once there is
    room (human, 048).
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
@@ -925,7 +932,7 @@ Free chests go through the same handler with `cost: None`.
    boss chest").
 2. Apply: player-core `pay(world, token)` (resin and item notifies); world-gadget
    `interact::apply(world, plan)` (`GadgetStateNotify` to the scene, emits `ChestOpened`);
-   player-core `item::grant(world, player, &split.direct, ActionReason::GADGET_INTERACT)`
+   player-core `item::grant(world, player, &split.direct, reason)` under the check's reason
    (`StoreItemChangeNotify`, `ItemAddHintNotify`), then `spawn_world_drops` of `split.world` for
    the player at the chest.
 3. Settle: `ChestOpened` reaches quest and watcher. Response.
@@ -1123,6 +1130,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   hooks, after 056 and 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
+  - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
+    `split_drops` and the integration tests are not built.
 - [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
   `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
@@ -1288,3 +1297,38 @@ None.
   `grant`; a full bag refuses the interaction before `apply` and the chest stays closed. Written
   into the worked example; `interact.rs` is not built yet. The game now registers world-gadget's
   and script's plugins, so the M2 gadget in-game checks wait only on this handler.
+- [11-18-2026] (19:32:41) `interact.rs` built (`feat/game-gadget-interact`), as the worked example:
+  `plan`, then 048's `record_distance` whatever `plan` answered, `check_cost` on the plan's cost,
+  the reward to items (`Drop` through `drop::roll` with the plan's count and the player's
+  `PlayerLevel`, `Items` as planned), `check_loose` with `GADGET_INTERACT`; then `pay`,
+  `interact::apply`, `grant`. The response carries the request's `gadget_entity_id`, `gadget_id` and
+  `op_type`, the plan's interact type (`NONE` after a refused plan) and the retcode. The handler
+  registers only when world-gadget is in the registry. Deviations: no `txn.rs` (`check_loose` takes
+  `&mut World` to send its notify, so the check half cannot be a `&World` closure; the handler
+  orders the steps itself); every item is granted direct, since 048's `split_drops` and
+  `spawn_world_drops` are M3; `ItemLimit` is not applied (055 has no output limits). Not built: the
+  open-world boss chest cost (057), the statue path (050),
+  `a_rejected_chest_interaction_charges_nothing` and
+  `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`, which need a gadget in a game
+  world harness; the full-bag order is an in-game check. The `InteractPlan` field names here already
+  follow 048. In-game checks recorded unticked in `src/open-shen-game/src/seam/INDEX.md`.
+- [11-18-2026] (19:48:10) Self-review fix: a `Drop` reward whose drop id the pack lacks answers
+  `GADGET_INTERACT_COND_NOT_MEET` before any check (agent, as 048's unresolved `drop_tag` rule),
+  since opening records a one-off chest for good and the 7.2.0 pack has no drop overlay yet; test
+  `a_drop_the_pack_lacks_refuses_instead_of_opening_empty`. 017's accessor is `ResourcePack::drops`,
+  not `drop`, which through `GameData`'s `Arc` resolves to `Drop::drop`.
+- [11-18-2026] (20:01:17) Review fixes to `interact.rs`: a roll that ends in 017's new `DropError`
+  (missing root, unknown child, node count, random type) answers `FAIL`, as official, replacing
+  the missing-drop check and its `GADGET_INTERACT_COND_NOT_MEET` (test
+  `a_failed_roll_refuses_with_fail_instead_of_opening_empty`). A drop whose `reachable_items`
+  include an item `classify` refuses answers `GADGET_INTERACT_COND_NOT_MEET` before the roll, so
+  an artifact chest refuses every time instead of whenever the artifact comes up (agent; test
+  `a_drop_that_can_reach_an_item_this_server_cannot_grant_refuses_whatever_the_draw`). The reward
+  is checked and granted under `OPEN_CHEST` or `GATHER` (official), the cost stays
+  `GADGET_INTERACT`; gathered items take the strict `check_grant`, as official `GatherComp`
+  (deviation from 048's plan text, which named `check_loose`). Correction to the 19:32:41 line:
+  the worked example's `Reward(id)` is not one of 048's variants; it is now marked M3.
+- [11-18-2026] (20:17:08) Review fixes to `interact.rs`: furniture now reaches the pre-roll check
+  (017's new `FurnitureRow`), so a chest that can roll furniture refuses every time instead of
+  only on the draw. The strict or loose bag check is chosen in `check_reward`, tested with a gather
+  past a stack limit that a chest takes.

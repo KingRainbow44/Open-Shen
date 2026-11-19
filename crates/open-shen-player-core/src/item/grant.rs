@@ -3,13 +3,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
-use super::limits::{LegendaryKeyLimit, weapon_count};
-use super::notify::{BagCheck, queue_change, queue_hint, send_exceed_limit, send_store_change};
+use super::limits::{LegendaryKeyLimit, material_kinds, weapon_count};
+use super::notify::{
+    BagCheck, Exceeded, queue_change, queue_hint, queue_stack_change, send_exceed_limit,
+    send_store_change,
+};
 use super::stacks::{ItemHistory, ItemStacks, Stack, count};
-use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify};
+use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
 use crate::basic::props::queue_currency_notify;
@@ -124,6 +127,8 @@ pub fn check_grant(
     let data = world.resource::<GameData>().0.clone();
     let mut weapons = 0u32;
     let mut weapons_past_u32 = false;
+    let mut new_kinds = 0u32;
+    let mut exceeded = Exceeded::default();
     let (lines, past_u32) = merge(items);
     for ItemCount { item, count } in lines {
         let overflowed = past_u32.iter().any(|line| line.item == item);
@@ -139,14 +144,30 @@ pub fn check_grant(
                 weapons_past_u32 |= overflowed;
             }
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
+            Some(ItemClass::Material) => {
+                let held = super::count(world, player, item);
+                if held.saturating_add(count) > stack_limit(&data, item) {
+                    exceeded.items.insert(item);
+                }
+                if held == 0 {
+                    new_kinds += 1;
+                }
+            }
             Some(_) => {}
         }
     }
-    if weapons_past_u32 || weapons > weapon_room(world, player) {
-        send_exceed_limit(world, player, reason, BagCheck::Strict, ItemType::Weapon);
-        return Err(Retcode::ITEM_EXCEED_LIMIT);
+    let kinds = material_kinds(world, player, &data);
+    if kinds.saturating_add(new_kinds) > world.resource::<BagLimits>().material_kinds.soft {
+        exceeded.store(ItemType::Material);
     }
-    Ok(())
+    if weapons_past_u32 || weapons > weapon_room(world, player) {
+        exceeded.store(ItemType::Weapon);
+    }
+    if exceeded.is_empty() {
+        return Ok(());
+    }
+    send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
+    Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
 /// Loose, for world pickups: `ITEM_EXCEED_LIMIT` only when a needed store is already full.
@@ -157,19 +178,31 @@ pub fn check_loose(
     reason: ActionReason,
 ) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let mut has_weapon = false;
+    let kinds_full =
+        material_kinds(world, player, &data) >= world.resource::<BagLimits>().material_kinds.soft;
+    let mut exceeded = Exceeded::default();
     for line in merge(items).0 {
         match classify(&data, line.item) {
             None => return Err(Retcode::FAIL),
-            Some(ItemClass::Weapon) => has_weapon = true,
+            Some(ItemClass::Material) => {
+                let held = super::count(world, player, line.item);
+                if held == 0 && kinds_full {
+                    exceeded.store(ItemType::Material);
+                } else if held >= stack_limit(&data, line.item) {
+                    exceeded.items.insert(line.item);
+                }
+            }
+            Some(ItemClass::Weapon) if weapon_room(world, player) == 0 => {
+                exceeded.store(ItemType::Weapon);
+            }
             Some(_) => {}
         }
     }
-    if has_weapon && weapon_room(world, player) == 0 {
-        send_exceed_limit(world, player, reason, BagCheck::Loose, ItemType::Weapon);
-        return Err(Retcode::ITEM_EXCEED_LIMIT);
+    if exceeded.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    send_exceed_limit(world, player, reason, BagCheck::Loose, &exceeded);
+    Err(Retcode::ITEM_EXCEED_LIMIT)
 }
 
 /// The whole batch to the bag when `check_grant` passes, else to mail; never the exceed notify.
@@ -204,8 +237,19 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
         Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
         Some(ItemClass::Applied(_)) => u32::MAX,
+        Some(ItemClass::Material) => material_room(world, player, item),
         Some(ItemClass::Weapon) => weapon_room(world, player),
     }
+}
+
+fn material_room(world: &World, player: Entity, item: ItemId) -> u32 {
+    let data = world.resource::<GameData>().0.clone();
+    let held = count(world, player, item);
+    let soft = world.resource::<BagLimits>().material_kinds.soft;
+    if held == 0 && material_kinds(world, player, &data) >= soft {
+        return 0;
+    }
+    stack_limit(&data, item).saturating_sub(held)
 }
 
 /// Equal ids summed in first-appearance order, zero counts dropped; what passes `u32` is split off.
@@ -332,6 +376,7 @@ fn add_lines(
             Some(ItemClass::Applied(applied)) => {
                 apply(world, player, applied, count, reason, report);
             }
+            Some(ItemClass::Material) => add_material(world, player, item, count, report),
             Some(ItemClass::Weapon) => add_weapons(world, player, item, count, report),
             None => {
                 warn_unknown(item);
@@ -396,6 +441,40 @@ fn add_adventure_exp(
     }
 }
 
+/// Official `Material::addCount` keeps a count past `stackLimit`; only a new kind can be lost.
+fn add_material(
+    world: &mut World,
+    player: Entity,
+    item: ItemId,
+    added: u32,
+    report: &mut GrantReport,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let held = count(world, player, item);
+    let hard = world.resource::<BagLimits>().material_kinds.hard;
+    if held == 0 && material_kinds(world, player, &data) >= hard {
+        warn!("{added} of material {item} lost: material kinds are at the hard limit {hard}");
+        report.lost.push(ItemCount { item, count: added });
+        return;
+    }
+    if !add_to_stack(world, player, item, added) {
+        report.lost.push(ItemCount { item, count: added });
+        return;
+    }
+    let limit = stack_limit(&data, item);
+    if held.saturating_add(added) > limit {
+        debug!("material {item} kept past its stack limit {limit}");
+    }
+    queue_stack_change(world, player, item);
+    report.obtained.push(ObtainedItem {
+        item_id: item,
+        count: added,
+        guid: None,
+        new: false,
+        by_overflow_transform: false,
+    });
+}
+
 fn add_weapons(
     world: &mut World,
     player: Entity,
@@ -454,7 +533,8 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
     use open_shen_proto::game::{
-        CheckAddItemExceedLimitNotify, ItemAddHintNotify, StoreItemChangeNotify, StoreType,
+        CheckAddItemExceedLimitNotify, Item, ItemAddHintNotify, Material, StoreItemChangeNotify,
+        StoreType, item,
     };
     use open_shen_resources::{AvatarTables, ResourcePack};
 
@@ -462,7 +542,7 @@ mod tests {
     use crate::basic::guid::GuidSeq;
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, UID};
+    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, ON_GAIN, ORE, SINGLE, UID};
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
     use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Weapon, count};
@@ -474,7 +554,7 @@ mod tests {
     const ADVENTURE_EXP: ItemId = ItemId(102);
     const HOME_EXP: ItemId = ItemId(121);
     const LEGENDARY_KEY: ItemId = ItemId(107);
-    /// A material, which classifies as `None` until the material rows exist.
+    /// In no table of the test pack.
     const UNCLASSIFIED: ItemId = ItemId(104_013);
 
     fn items(list: &[(ItemId, u32)]) -> Vec<ItemCount> {
@@ -492,6 +572,14 @@ mod tests {
             .query::<&Weapon>()
             .iter(&harness.world)
             .count()
+    }
+
+    fn small_material_bag(harness: &mut Harness, soft: u32, hard: u32) {
+        let limits = BagLimits {
+            material_kinds: Limit { soft, hard },
+            ..BagLimits::default()
+        };
+        harness.world.insert_resource(limits);
     }
 
     fn small_weapon_bag(harness: &mut Harness, soft: u32, hard: u32) {
@@ -1061,5 +1149,163 @@ mod tests {
         assert_eq!(room_for(world, player, HOME_EXP), 0);
         assert_eq!(room_for(world, player, INVOKATION_EXP), u32::MAX);
         assert_eq!(room_for(world, player, ItemId(42)), 0);
+    }
+
+    #[test]
+    fn granting_a_material_stacks_it_and_sends_its_store_change() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let first = give(&mut harness, &[(ORE, 3)]);
+        assert_eq!(first.obtained.len(), 1);
+        assert!(first.obtained[0].new);
+        give(&mut harness, &[(ORE, 2)]);
+        assert_eq!(count(&harness.world, player, ORE), 5);
+        harness.settle();
+
+        let changes: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::StoreItemChangeNotify)
+            .map(|packet| StoreItemChangeNotify::try_from(packet).unwrap())
+            .collect();
+        assert_eq!(changes.len(), 1);
+        let guid = harness
+            .world
+            .get::<ItemStacks>(player)
+            .unwrap()
+            .stack(ORE)
+            .unwrap()
+            .guid;
+        let expected = Item {
+            item_id: ORE.0,
+            guid: guid.0,
+            detail: Some(item::Detail::Material(Material {
+                count: 5,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        assert_eq!(changes[0].item_list, [expected]);
+    }
+
+    #[test]
+    fn grant_keeps_a_material_past_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(SINGLE, 3)]);
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, harness.player, SINGLE), 3);
+    }
+
+    #[test]
+    fn grant_loses_a_new_material_kind_past_the_hard_kind_limit() {
+        let mut harness = Harness::spawned();
+        small_material_bag(&mut harness, 1, 1);
+        give(&mut harness, &[(ORE, 1), (MORA, 10)]);
+        let report = give(&mut harness, &[(SINGLE, 1), (ORE, 1)]);
+        let player = harness.player;
+        assert_eq!(report.lost, items(&[(SINGLE, 1)]));
+        assert_eq!(count(&harness.world, player, SINGLE), 0);
+        assert_eq!(count(&harness.world, player, ORE), 2);
+    }
+
+    #[test]
+    fn a_use_on_gain_material_is_not_classified_until_item_use_exists() {
+        let mut harness = Harness::spawned();
+        let batch = items(&[(ON_GAIN, 1)]);
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(give(&mut harness, &[(ON_GAIN, 1)]).unknown, [ON_GAIN]);
+    }
+
+    #[test]
+    fn check_loose_refuses_a_material_already_at_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(SINGLE, 1), (ORE, 5)]);
+        harness.sent();
+        assert_eq!(loose(&mut harness, &items(&[(ORE, 99_999)])), Ok(()));
+        assert_eq!(
+            loose(&mut harness, &items(&[(ORE, 1), (SINGLE, 1)])),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].exceeded_item_list, [SINGLE.0]);
+        assert!(notifies[0].exceeded_item_type_list.is_empty());
+        assert!(notifies[0].is_drop);
+    }
+
+    #[test]
+    fn check_loose_refuses_a_new_material_kind_with_material_kinds_at_the_soft_limit() {
+        let mut harness = Harness::spawned();
+        small_material_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(ORE, 1), (MORA, 10)]);
+        harness.sent();
+        assert_eq!(loose(&mut harness, &items(&[(ORE, 10), (MORA, 1)])), Ok(()));
+        assert_eq!(
+            loose(&mut harness, &items(&[(SINGLE, 1)])),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert!(notifies[0].exceeded_item_list.is_empty());
+        assert_eq!(notifies[0].exceeded_item_type_list, [2]);
+    }
+
+    #[test]
+    fn check_loose_names_every_full_store_in_one_notify() {
+        let mut harness = Harness::spawned();
+        small_weapon_bag(&mut harness, 1, 5);
+        give(&mut harness, &[(DULL_BLADE, 1), (SINGLE, 1)]);
+        harness.sent();
+        let batch = items(&[(DULL_BLADE, 1), (SINGLE, 1)]);
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::ITEM_EXCEED_LIMIT));
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].exceeded_item_list, [SINGLE.0]);
+        assert_eq!(notifies[0].exceeded_item_type_list, [4]);
+    }
+
+    #[test]
+    fn check_grant_refuses_a_material_past_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(ORE, 5)]);
+        harness.sent();
+        assert_eq!(strict(&mut harness, &items(&[(ORE, 99_994)])), Ok(()));
+        assert_eq!(
+            strict(&mut harness, &items(&[(ORE, 99_995)])),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].exceeded_item_list, [ORE.0]);
+        assert!(!notifies[0].is_drop);
+    }
+
+    #[test]
+    fn check_grant_refuses_new_material_kinds_past_the_soft_limit() {
+        let mut harness = Harness::spawned();
+        small_material_bag(&mut harness, 1, 5);
+        let two_kinds = items(&[(ORE, 1), (SINGLE, 1)]);
+        assert_eq!(
+            strict(&mut harness, &two_kinds),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies[0].exceeded_item_type_list, [2]);
+        assert_eq!(strict(&mut harness, &items(&[(ORE, 1)])), Ok(()));
+    }
+
+    #[test]
+    fn room_for_a_material_is_its_stack_limit_left_or_nothing_for_a_new_kind_at_the_limit() {
+        let mut harness = Harness::spawned();
+        small_material_bag(&mut harness, 2, 5);
+        give(&mut harness, &[(ORE, 5)]);
+        let player = harness.player;
+        assert_eq!(room_for(&harness.world, player, ORE), 99_994);
+        assert_eq!(room_for(&harness.world, player, SINGLE), 1);
+        give(&mut harness, &[(SINGLE, 1)]);
+        assert_eq!(room_for(&harness.world, player, SINGLE), 0);
+        small_material_bag(&mut harness, 1, 5);
+        assert_eq!(room_for(&harness.world, player, ORE), 99_994);
     }
 }
