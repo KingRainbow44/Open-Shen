@@ -613,3 +613,5 @@ None.
 - [11-19-2026] (00:05:27) Scope (human-accepted): the `WorldSpawns` overlay is out of M2 and is its
   own task, spanning 017's `WorldSpawnRow` and `Area::WorldSpawns`, 022's `[game.world]
   world_spawns` switch and 046's `GroupOrigin::Overlay`; its design and tasks above stay as written.
+- [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `CreatureDied.reason` is 042's
+  `HpReason`, so step 6's `DeathCause::Unnatural` is `HpReason::SubFall` or `HpReason::SubDrawn`.

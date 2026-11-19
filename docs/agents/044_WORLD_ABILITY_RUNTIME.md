@@ -940,3 +940,6 @@ None.
   `unseen_adds` is `Unseen`, a raw row 14 for an unseen id sweeps that id's modifiers, an
   unresolved `target_id` leaves `parent_entity` as `None`, and the `max_instanced_modifier_id`
   default edits to 022 and 030 are reverted to progress lines in those plans.
+- [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `kill(world, entity, HpReason,
+  Option<Entity>) -> HpOutcome` takes 042's `HpReason`, so row 11 `MetaSetKilledSetate` calls
+  `kill(.., HpReason::SubAbility, ..)`.

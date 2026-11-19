@@ -1188,3 +1188,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `kill(world, entity, HpReason,
+  Option<Entity>) -> HpOutcome` takes 042's `HpReason` (`SubAbility` for an ability kill,
+  `SubFall`, `SubDrawn`, and so on). The debt functions are `set_hp_debt_limit(world, avatar,
+  ratio, tags)`, `clear_hp_debt_limit(world, avatar)` and `heal_paying_debts(world, avatar, amount,
+  mute) -> DebtHeal`, with no heal tag or modifier id.
