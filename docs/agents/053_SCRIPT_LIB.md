@@ -1221,6 +1221,63 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   In-game: camera looks, the common tips, a sound, the rain effect and the interact option
   (`crates/open-shen-script/INDEX.md`).
 
+### M5 scene calls in the core (`fns/scene.rs`, `fns/points.rs`, `fns/player.rs`)
+
+As official 3.4 `script_lib.cpp` writes each. "Owner" is official `Scene::getOwnPlayer`: the
+frame's `owner_uid` while that player is in this world; a missing owner is -1 (false for
+`CheckSceneTag`). "The frame's scene id" is the `SceneRoot` id of `CallFrame::scene`.
+
+| Name | Lua arguments | Calls | Returns |
+|---|---|---|---|
+| `AddSceneTag`, `DelSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `set_scene_tag` with `Add` or `Remove` for the owner's world | 0; -1 with no owner or no scene row; a tag of another scene is skipped and still 0 (official `processSceneTag` only logs it) |
+| `CheckSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `active_scene_tags` | true, false |
+| `GetLevelTagNameById` | `(level_tag_id)` | `LevelTagRow::level_tag_name` (017) | the name, "" for no row |
+| `GetCurrentGroupWeather` | `()` | 039's `climate_at` at the frame group's block `pos`, in the Normal mesh cell `WeatherCells` gives (official `findWeatherByPosition`) | the climate code, 0 in no open area or off the mesh, -1 with no group |
+| `HideScenePoint`, `UnhideScenePoint` | `(point_id)` | 057's `set_point_hidden` (`Hidden`, `Shown`) for the owner on the frame's scene id | 0, -1 with no owner |
+| `UnlockScenePoint` | `(point_id)` | 057's `unlock_point` | 0, -1 when it refuses |
+| `LockCurScenePoint` | `(point_id)` | 057's `lock_point`, only for a trans point of type `PORTAL` (official `findScenePoint<SceneTransPoint>`, `type == 2`) | 0, -1 for any other point |
+| `UnfreezeGroupLimit` | `(point_id)` | 057's `unfreeze_group_limit` for the owner | 0, -1 with no owner or no point config |
+| `TransPlayerToPos`, `MovePlayerToPos` | `{uid_list, pos, radius, rot, is_skip_ui, scene_id}` | 041's `begin_transfer` with `TransferDest::Pos` for each listed player standing in the frame's scene | 0; -1 as below |
+| `PlayCutScene` | `(cutscene_id, wait_time)` | `CutSceneBeginNotify { cutscene_id }` to the frame's scene | 0, -1 with no group or a `wait_time` |
+| `PlayCutSceneWithParam` | `(cutscene_id, wait_time, {{double, ...}, ...})` | the same notify with one `CutSceneExtraParam` per inner list | 0, -1 as `PlayCutScene` or for an empty or malformed list |
+
+- Scene tags: official `PlayerSceneComp::addSceneTag` finds the scene in the owner's world (or
+  the owner's current dungeon of that id); 039 keeps tag ops on the owner's world only, so a tag
+  op from a dungeon task changes nothing (039 logs it). A scene id with no `SceneRow` is -1
+  (agent: official `getWorldOrPersistentDungeonScenePtr` finds no scene for it).
+- `TransPlayerToPos` (`MovePlayerToPos` calls it): `uid_list` (1 to 4 uids) and `pos` are
+  required, -1 otherwise; `radius` (0 or absent reads 1), `rot` (absent reads zero) and
+  `is_skip_ui` are optional, each read on its own. The four positions `pos` plus `radius` on x,
+  plus `radius` on z, minus on x and minus on z must each lie in the destination's
+  `SceneLayout` (official `isPosValid`; a scene without a layout is -1); the n-th uid goes to
+  the n-th position. A non-zero `scene_id` other than the frame's needs the frame's scene to be
+  a big world scene (official `SCENE_WORLD`) with the owner in this world, else -1. Each uid
+  found in the frame's scene starts a transfer with reason `Lua`, or `LuaSkipUi` (041's new
+  `TransferReason` for official `ENTER_REASON_LUA_SKIP_UI`) when `is_skip_ui`; a refused
+  transfer is logged and the call still returns 0, as official ignores `jumpToScene`'s result.
+- `PlayCutScene` with a non-zero `wait_time` (official `SceneMiscComp::playCutScene`) keeps the
+  scene waiting for every player's `CutSceneFinishNotify` or the timer, then raises
+  `EVENT_CUTSCENE_END`; no plan designs that wait, so a waiting cutscene is -1 and logged
+  (agent: 3 calls in the 7.2 pack, Open questions). Without a wait, official sends the notify
+  and keeps no state.
+- Not built here: `ChangeToTargetLevelTag`, `ChangeToTargetLevelTagWithParamTable`,
+  `GetCurrentLevelTagVec` and `IsLevelTagChangeInCD` read official's level tag series, change
+  cooldown and initial tags from `LevelTagGroupsExcelConfigData`, which 017 does not load
+  (039: blocked until 018 names the 7.2 keys); `MoveAvatarByPointArray` and
+  `MoveAvatarByPointArrayWithTemplate` wait on 041's `move_avatar_by_point_array`, designed and
+  not built. See Unbuilt names.
+- Tests: `fns/scene.rs` `scene_tags_act_on_the_owners_world_and_scene_zero_is_the_frames`,
+  `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`,
+  `the_current_group_weather_is_the_climate_at_the_group_position`,
+  `a_cutscene_goes_to_the_scene_and_a_waiting_one_is_refused`,
+  `play_cut_scene_with_param_carries_each_list_and_refuses_a_bad_one`; `fns/points.rs`
+  `point_calls_act_for_the_owner_on_the_frames_scene`,
+  `lock_cur_scene_point_locks_only_a_portal`; `fns/player.rs`
+  `trans_player_to_pos_spreads_the_players_around_the_position`,
+  `trans_player_to_pos_refuses_bad_lists_and_positions_outside_the_scene`; 057's
+  `scene_progress` tests for `set_point_hidden`, `lock_point`, `unfreeze_group_limit` and their
+  saved sets. In-game: on the file entries in `crates/open-shen-script/INDEX.md`.
+
 ### Staging
 
 Stages follow the roadmap and the counts. Each item: stage, milestone, what it adds, and the
@@ -1251,7 +1308,8 @@ coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provid
 catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
 the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
-`SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`.
+`SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`,
+`UnfreezeGroupLimit`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
 `CreateMonsterByConfigIdByPosByBornType`.
 
@@ -1294,7 +1352,8 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `GetGadgetAbilityUIntValue`, `GetTeamAbilityUIntValue` | a uint-typed dynamic value: see Open questions | M3 |
 | `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
 | `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
-| `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
+| `ChangeToTargetLevelTag`, `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` | official's level tag series, change cooldown (`series_change_map`, `record_change_count`) and initial tags, all from `LevelTagGroupsExcelConfigData`, which 017 does not load (039: blocked until 018 names the 7.2 keys); see Open questions | M5 |
+| `MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate` | 041's `move_avatar_by_point_array` (`avatar_route.rs`), designed and not built: official's lead point before each array point and `PlatformRoute::initByPointArray`'s client route | M5 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
 | `GadgetPlayUidOp`, `GetGadgetPlayUidValue`, `SetGadgetPlayUidValue` | gadget play uid values (official `GadgetPlayComp`, 051) | M8 |
@@ -1523,6 +1582,17 @@ unless a binding crate is named; they exercise 046 and 048 too):
   body is not recovered; official stores a uint only from a client entry typed `UINT`, while 044
   keeps floats only, as 7.2 drops `value_type`. Read 0, cast the float, or wait for the cast's
   body? Neither name is called by the 7.1-era scripts. Built: nothing (agent).
+- `PlayCutScene` and `PlayCutSceneWithParam` with a non-zero `wait_time` (3 calls in the 7.2
+  pack: groups 220018001, 220025001 and 199002050): official keeps the scene waiting for each
+  player's `CutSceneFinishNotify` or the timer, then raises `EVENT_CUTSCENE_END`; no plan
+  designs that wait (046 lists `CUTSCENE_END` under 039 to 041, which build none). Built: -1 and
+  a log line for a waiting cutscene (agent). Design the wait in world-scene, or send the notify
+  and answer 0 without the end event?
+- `ChangeToTargetLevelTag`: bind it now over 039's `change_level_tag` without the script call's
+  change cooldown (official passes `is_check_cd`, 563 `LEVEL_TAG_CHANGE_IN_CD`), or wait for 017
+  to load `LevelTagGroupsExcelConfigData`? Its 7.2 keys are obfuscated, though by shape
+  `GNJAIJCHFDP` is `levelTagGroupList` (AstaPS-Resource names it), `DDHPDJNLNJC` the initial
+  tag list and `ADBJBMOGBHJ` the cooldown. Built: nothing (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -1790,3 +1860,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   updates skip an authority player outside the frame's scene (test
   `creature_calls_skip_an_authority_player_standing_in_another_scene`). Official's ability string
   table refusal is recorded under Global value updates as a divergence, since 044 keeps no table.
+- [11-19-2026] (15:05:17) M5 core scene calls on `feat/script-m5-scene-calls`, official 3.4 `script_lib.cpp` for
+  each, as designed under "M5 scene calls in the core": `AddSceneTag`, `DelSceneTag`,
+  `CheckSceneTag` over 039's tags (the same `set_scene_tag` 059's `SetSceneTag` intent ends
+  in), `GetLevelTagNameById` (017's new `level_tag_name`), `GetCurrentGroupWeather` (039's
+  `climate_at`), `PlayCutScene` and `PlayCutSceneWithParam` (a waiting cutscene is -1, Open
+  questions) in `fns/scene.rs`; `HideScenePoint`, `UnhideScenePoint`, `UnlockScenePoint`,
+  `LockCurScenePoint` and `UnfreezeGroupLimit` in the new `fns/points.rs` over 057's new
+  `set_point_hidden`, `lock_point` and `unfreeze_group_limit`; `TransPlayerToPos` and
+  `MovePlayerToPos` in `fns/player.rs` over 041's `begin_transfer` with the new
+  `TransferReason::LuaSkipUi`. `bind` gains `Ret for String` (failure ""), and the core now
+  depends on `open-shen-resources` for the point config. Tests seen failing on `todo!()` stubs
+  first. Not built: the four level tag series and cooldown calls and the two point-array moves
+  (Unbuilt names, Open questions).

@@ -1077,3 +1077,6 @@ None.
 - [11-19-2026] (05:39:35) Revive review fix: the revive point filter follows official
   `getNearestUnlockedSceneTransPoint` (trans point classes, `NORMAL` or `TOWER`, config-unlocked
   points too) with no scene kind gate; 017's `ScenePoint` reads `type` and `unlocked`.
+- [11-19-2026] (15:05:17) On `feat/script-m5-scene-calls`: `TransferReason::LuaSkipUi` (official
+  `ENTER_REASON_LUA_SKIP_UI`) for 053's `TransPlayerToPos` with `is_skip_ui`. `avatar_route.rs`
+  is still not built, so 053's `MoveAvatarByPointArray` and its template variant stay unbound.

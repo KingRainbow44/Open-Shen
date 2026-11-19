@@ -830,3 +830,12 @@ None.
   official sets `cur_avatar_ptr_` without `last_change_avatar_time_`; an avatar off the active
   team is `FAIL`. The seam uses it after a death with others alive and for the entry revive's
   swap.
+- [11-19-2026] (15:05:17) On `feat/script-m5-scene-calls` for 053's scene point bindings: `set_point_hidden`
+  (`PointVisibility`, official `hidePoint` and `unhidePoint`: the point leaves the other set,
+  then `ScenePointUnlockNotify` with `hide_point_list` or `unhide_point_list` to the world),
+  `lock_point` (official `PlayerSceneComp::lockPoint`: false without a point config, else the
+  unlock record gives way to a lock and `locked_point_list` goes out, which 7.2 drops) and
+  `unfreeze_group_limit` (official `Scene::unfreezeGroupLimit`: false without a point config,
+  `UnfreezeGroupLimitNotify` to the player only the first time). `ScenePoints` gains `hidden`,
+  `unhidden` and `group_unlimit`, saved as `ScenePointsBin` fields 4 to 6 (official `SceneBin`
+  17, 18 and 11), and `GetScenePointRsp` lists all three. Tests seen failing on `todo!()`.
