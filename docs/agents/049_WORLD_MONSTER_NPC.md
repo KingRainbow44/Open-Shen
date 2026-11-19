@@ -598,3 +598,6 @@ None.
   catching gadget env animals is listed as not built; the test list matches the file.
 - [11-18-2026] (22:03:19) Plan fix: the caught env animal's dead record covers any script member,
   not only init-suite ones as official; plan 046 now names `capture` as its one recording removal.
+- [11-18-2026] (23:53:45) M2 sweep: v72 now maps `MonsterAlertChangeNotify` (plan 009), so the
+  7.2 client's alert notify decodes; `alert.rs`, its handler and the hate list stay M3 and are not
+  built. The long death animation check is on `death.rs` in the world-gadget index.

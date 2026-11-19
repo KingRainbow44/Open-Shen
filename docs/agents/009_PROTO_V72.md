@@ -764,3 +764,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [11-18-2026] (22:50:15) Review fixes to the human answers. The 11-16 absent-field list and the
   11-17 "Not mapped" line are annotated with the answers, and plan 056 now names
   `AvatarDataNotify.owned_trails_list` where it said `owned_trace_effect_list`.
+- [11-18-2026] (23:53:45) `MonsterAlertChangeNotify` (049) recovered from the 7.2 client: the
+  dump lacks it, and the client class's cmd id getter returns 1568, AstaPS's id. Its writer puts
+  the packed `monster_entity_list` at 5, `avatar_entity_id` at 2 (the obfuscated name
+  `AvatarEnterElementViewNotify.avatar_entity_id` has) and `is_alert` at 10, as AstaPS numbers
+  them; all four values are `overrides.json` entries with a golden test, seen failing first.
+  Gap summary: 1187 base fields absent, 598 commands without a cmd id.
