@@ -44,6 +44,10 @@ pub struct Gadget {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 
+/// Official `state_begin_time_` in unix seconds: the spawn, the last change or a reset.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StateBeginTime(pub u32);
+
 /// Official `gadget_talk_state_`, from the script's `talk_state` and `SetGadgetTalkByConfigId`.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TalkState(pub u32);
@@ -162,9 +166,10 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         Some(entity) => entity,
         None => world.spawn_empty().id(),
     };
+    let begin = StateBeginTime(now_s(world));
     world
         .entity_mut(entity)
-        .insert((gadget, GadgetStateComp(spawn.state), spawn.interact));
+        .insert((gadget, GadgetStateComp(spawn.state), begin, spawn.interact));
     if world.get::<TalkState>(entity).is_none() {
         let talk = spawn.script.map_or(0, |script| script.talk_state);
         world.entity_mut(entity).insert(TalkState(talk));
@@ -190,6 +195,11 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
             Err(error.into())
         }
     }
+}
+
+/// Official `TimeUtils::getNow`, unix seconds.
+pub(crate) fn now_s(world: &World) -> u32 {
+    u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
 
 /// An empty name is Normal; a name 040 lacks takes 046's `half_remote_level`.

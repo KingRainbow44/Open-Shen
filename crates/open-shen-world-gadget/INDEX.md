@@ -65,7 +65,8 @@ monster weapons and the monster death pipeline.
     console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
-- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
+- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
+  `Interactable`, `TalkState`, `GadgetSpawn`,
   `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
   and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
   and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
@@ -156,8 +157,9 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
-  a change), `revert_to_script`, `GadgetStateChanged` and the `GadgetStateNotify` send.
+- `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
+  `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
+  change), `revert_to_script`, `GadgetStateChanged` and the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,

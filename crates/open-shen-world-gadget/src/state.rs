@@ -11,7 +11,9 @@ use tracing::debug;
 
 use crate::chest::opened_start;
 use crate::error::GadgetError;
-use crate::gadget::{Gadget, GadgetStateComp, Interactable, TalkState, script_start};
+use crate::gadget::{
+    Gadget, GadgetStateComp, Interactable, StateBeginTime, TalkState, now_s, script_start,
+};
 use crate::persist::forget_parts;
 use crate::worktop::{Worktop, reset_options};
 
@@ -33,18 +35,48 @@ pub fn gadget_state(world: &World, gadget: Entity) -> Option<u32> {
 
 /// The current state is a no-op: official `tryTriggerStateChangeEvent` fires on change only.
 pub fn set_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError> {
+    change_state(world, gadget, state, SameState::KeepsClock)
+}
+
+/// Official `setState(state, is_update_start_time = true)`: the current state restarts the clock.
+pub fn reset_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError> {
+    change_state(world, gadget, state, SameState::RestartsClock)
+}
+
+pub fn state_begin_time(world: &World, gadget: Entity) -> Option<u32> {
+    world.get::<StateBeginTime>(gadget).map(|begin| begin.0)
+}
+
+/// Official `is_update_start_time`; a change restarts the clock either way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SameState {
+    KeepsClock,
+    RestartsClock,
+}
+
+fn change_state(
+    world: &mut World,
+    gadget: Entity,
+    state: u32,
+    same: SameState,
+) -> Result<(), GadgetError> {
     let (Some(gadget_id), Some(old)) = (
         world.get::<Gadget>(gadget).map(|held| held.gadget_id),
         gadget_state(world, gadget),
     ) else {
         return Err(GadgetError::NotAGadget(gadget));
     };
+    let begin = StateBeginTime(now_s(world));
     if old == state {
+        if same == SameState::RestartsClock {
+            world.entity_mut(gadget).insert(begin);
+        }
         return Ok(());
     }
     if let Some(mut held) = world.get_mut::<GadgetStateComp>(gadget) {
         held.0 = state;
     }
+    world.entity_mut(gadget).insert(begin);
     notify_state(world, gadget);
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
@@ -177,6 +209,7 @@ pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     use open_shen_types::Vec3;
 
@@ -246,6 +279,67 @@ mod tests {
             new: GadgetState::GEAR_START,
         };
         assert_eq!(harness.events::<GadgetStateChanged>(), [changed]);
+    }
+
+    fn now_s(harness: &Harness) -> u32 {
+        u32::try_from(harness.world.resource::<WallClock>().now().0 / 1000).unwrap()
+    }
+
+    #[test]
+    fn a_spawned_gadget_starts_its_state_clock_at_the_spawn() {
+        let (harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let begin = state_begin_time(&harness.world, gear);
+        assert_eq!(begin, Some(now_s(&harness)));
+    }
+
+    #[test]
+    fn a_state_change_restarts_the_state_clock() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let spawned = state_begin_time(&harness.world, gear).unwrap();
+        harness.advance(Duration::from_secs(5));
+
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
+        let begin = state_begin_time(&harness.world, gear).unwrap();
+        assert_eq!(begin, now_s(&harness));
+        assert_eq!(begin, spawned + 5);
+    }
+
+    #[test]
+    fn setting_the_current_state_keeps_the_state_clock() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let spawned = state_begin_time(&harness.world, gear);
+        harness.advance(Duration::from_secs(5));
+
+        set_state(&mut harness.world, gear, GadgetState::GEAR_STOP).unwrap();
+
+        assert_eq!(state_begin_time(&harness.world, gear), spawned);
+    }
+
+    #[test]
+    fn resetting_to_the_current_state_restarts_the_clock_and_sends_nothing() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        harness.advance(Duration::from_secs(5));
+        harness.sent::<GadgetStateNotify>();
+
+        reset_state(&mut harness.world, gear, GadgetState::GEAR_STOP).unwrap();
+        harness.settle();
+
+        assert_eq!(
+            state_begin_time(&harness.world, gear),
+            Some(now_s(&harness))
+        );
+        assert!(harness.sent::<GadgetStateNotify>().is_empty());
+        assert!(harness.log().is_empty());
+
+        reset_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        harness.settle();
+        assert_eq!(harness.sent::<GadgetStateNotify>().len(), 1);
+        assert_eq!(harness.log(), ["7 201 1 202"]);
     }
 
     #[test]
