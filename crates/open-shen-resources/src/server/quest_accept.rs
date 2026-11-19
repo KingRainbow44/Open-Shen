@@ -22,7 +22,7 @@ pub struct AcceptData {
 
 /// `{"subId": 35104, "acceptCond": [..], "beginExec": [..], "source": "FanSeed"}`.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct QuestAcceptRow {
     pub sub_id: QuestId,
     #[serde(default)]
@@ -85,6 +85,15 @@ mod tests {
         assert_eq!(data.conds[0].params, [0, 3]);
         assert!(data.begin_exec.is_empty());
         assert_eq!(data.source, OverlaySource::FanSeed);
+    }
+
+    #[test]
+    fn a_misspelt_comb_key_is_refused() {
+        let parsed = serde_json::from_str::<Vec<QuestAcceptRow>>(
+            r#"[{"subId": 35100, "finishCondcomb": "LOGIC_OR", "source": "Curated"}]"#,
+        );
+
+        assert!(parsed.is_err());
     }
 
     #[test]
