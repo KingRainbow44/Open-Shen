@@ -83,7 +83,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`), file reads and listings that refuse paths leaving the pack root.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`, `post_quests`
-  (official `findPostQuestSet`), `chapter_begun_by`, `chapter_ended_by`.
+  (official `findPostQuestSet`), `entrances_of` (official `findParentQuestEntrance`),
+  `chapter_begun_by`, `chapter_ended_by`.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, the `Server/ChestDrop.json` chest drop
   tag overlay by tag and `minLevel`, with `find` at the highest `minLevel` not above a level;
   optional, and a repeated tag and level or a tag not starting at level 1 fails the load.

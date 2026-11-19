@@ -29,6 +29,7 @@ pub struct QuestTables {
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
+    entrances: BTreeMap<MainQuestId, Vec<QuestId>>,
     chapter_begun_by: BTreeMap<MainQuestId, ChapterId>,
     chapter_ended_by: BTreeMap<QuestId, ChapterId>,
 }
@@ -49,6 +50,7 @@ impl QuestTables {
             ..Self::default()
         };
         tables.index_subs();
+        tables.index_entrances();
         tables.index_chapters();
         tables
     }
@@ -68,6 +70,11 @@ impl QuestTables {
     /// Official `findPostQuestSet`: sub quests whose accept cond reads `quest`'s state.
     pub fn post_quests(&self, quest: QuestId) -> &[QuestId] {
         self.post_quests.get(&quest).map_or(&[], Vec::as_slice)
+    }
+
+    /// Official `findParentQuestEntrance`: the steps a main with no parent record may start from.
+    pub fn entrances_of(&self, main: MainQuestId) -> &[QuestId] {
+        self.entrances.get(&main).map_or(&[], Vec::as_slice)
     }
 
     /// The chapter whose `beginQuestId` belongs to `main`.
@@ -127,6 +134,39 @@ impl QuestTables {
             .chain(self.post_quests.values_mut())
         {
             list.dedup();
+        }
+    }
+
+    /// A step whose state cond names a sibling is not an entrance; one naming another main is.
+    fn index_entrances(&mut self) {
+        for sub in self.subs.iter() {
+            let Some(accept) = &sub.accept else {
+                continue;
+            };
+            let mut driven = false;
+            let mut entrance = false;
+            for cond in &accept.conds {
+                let reads_state = matches!(
+                    cond.kind.known(),
+                    Some(QuestCondType::StateEqual | QuestCondType::StateNotEqual)
+                );
+                if !reads_state {
+                    continue;
+                }
+                driven = true;
+
+                let before = cond.params.first().copied().unwrap_or(0);
+                let before = u32::try_from(before)
+                    .ok()
+                    .and_then(|id| self.subs.get(QuestId(id)));
+                if before.is_some_and(|before| before.main != sub.main) {
+                    entrance = true;
+                }
+            }
+
+            if entrance || !driven {
+                self.entrances.entry(sub.main).or_default().push(sub.id);
+            }
         }
     }
 
@@ -321,6 +361,37 @@ mod tests {
             tables.accept_candidates(QuestCondType::PlayerLevelEqualGreater, 1),
             [QuestId(100)]
         );
+    }
+
+    #[test]
+    fn entrances_are_the_steps_no_sibling_state_cond_drives() {
+        let tables = tables(
+            vec![
+                sub(100, 1, 1, vec![]),
+                sub(101, 1, 2, vec![cond(QuestCondType::StateEqual, &[100, 3])]),
+                sub(
+                    102,
+                    1,
+                    3,
+                    vec![cond(QuestCondType::StateNotEqual, &[100, 2])],
+                ),
+                sub(200, 2, 1, vec![cond(QuestCondType::StateEqual, &[101, 3])]),
+                sub(
+                    201,
+                    2,
+                    2,
+                    vec![cond(QuestCondType::PlayerLevelEqualGreater, &[5])],
+                ),
+            ],
+            vec![],
+        );
+
+        assert_eq!(tables.entrances_of(MainQuestId(1)), [QuestId(100)]);
+        assert_eq!(
+            tables.entrances_of(MainQuestId(2)),
+            [QuestId(200), QuestId(201)]
+        );
+        assert!(tables.entrances_of(MainQuestId(9)).is_empty());
     }
 
     #[test]
