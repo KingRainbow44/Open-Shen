@@ -13,7 +13,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   ids or pack names through `Names`), `ArgError`.
 - `chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
-  login is dropped), the player's own permissions and text map, `split_reply` (500-character
+  login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
   messages, at most 10), `contact_profile`, `ChatFrontend`.
   - [ ] **In-game:** send the server contact `target <your uid>`, then `give 202 1`; the first
     reply says the target is set and the second grants to you, in that order.
@@ -21,6 +21,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     no permission and Mora is unchanged.
   - [ ] **In-game:** with `[game.console] chat = false`, send the server contact `help`; the line
     shows as sent and no reply arrives.
+  - [ ] **In-game:** send the server contact `help`, drop the connection and reconnect before the
+    hold ends, then send `help` again; the second line gets a reply too.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`) and their
   parsers into `AdminOp`.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget

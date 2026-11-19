@@ -504,8 +504,10 @@ frontend is absent and stdin and the admin CLI remain.
   worker's `TargetMemory`; `Console::execute` (parse, check, route with `reply_timeout_ms`,
   render), then the locator entry's world and `world.run` to call `contact::reply` per chunk. A
   line or answer whose login ended (no locator entry, or another epoch) is dropped, logged at
-  `debug!`, so a worker left from an earlier login never runs in a newer one. The worker ends when
-  the player entity, and with it the channel's sender, is gone.
+  `debug!`, so a worker left from an earlier login never runs in a newer one. A `Login` player
+  hook, which a rebind of the same entity runs too, removes `ContactLines`, so the next line
+  starts a worker on the new epoch. The worker ends when the channel's sender is gone (logout or
+  a new login).
 - Replies: `split_reply` joins the output lines by `\n` into messages of at most 500 characters
   (`MESSAGE_CHARS`), cutting a longer line, at most 10 per command; longer output keeps the first
   10 with the last cut to end in `\n... (truncated)` (agent). 066 turns each into a
@@ -931,3 +933,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   worker's restart. The design text no longer names `CONSOLE_UID`, a world `TargetMemory`
   resource or a `ConsoleHandle` task tracker. A move to another world task keeps the epoch, so a
   few lines queued in the old world's worker can still answer between the new worker's.
+- [11-19-2026] (01:46:17) Chat review fix: a relogin or reconnect that rebinds the same player
+  entity kept the old worker and its sender, so every later line was dropped on the epoch check;
+  a `Login` player hook from `game-seam` now removes `ContactLines`, and a test covers a rebound
+  login getting its own worker.
