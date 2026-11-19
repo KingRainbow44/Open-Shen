@@ -385,9 +385,9 @@ pub fn remove_modifier(world: &mut World, target: Entity, key: (ModifierScope,
 
 Instanced modifier ids are chosen by the client (`AbilityInvokeEntryHead.instanced_modifier_id`)
 and live in two spaces, ability and server buff (`is_serverbuff_modifier`), as the official
-`findAppliedModifier(id, is_server_modifier)`. The official server puts no bound on the id. An
-optional bound, `[game.ability] max_instanced_modifier_id: Option<u32>` (unset by default, as
-official; Grasscutter uses 2000), rejects a larger id with `debug!` when set.
+`findAppliedModifier(id, is_server_modifier)`. Official `metaHandlerModifierChange` refuses id 0
+and ids above `modifier_id_error_num` (2000 without a config): `[game.ability]
+max_instanced_modifier_id: u32`, 2000 by default, `u32::MAX` to lift it.
 
 Side effects of apply, in order, undone in reverse by remove:
 
@@ -480,18 +480,22 @@ fields, handled in order 1st to 6th), `ClientAbilityInitBeginNotify`,
 
 `on_ability_invocations` (official `AbilityHandler::onAbilityInvocationsNotify`):
 
-1. The sender must have a `ScenePresence`. At most 50 entries are handled; the rest are dropped
-   with a throttled `warn!` (the official server stops at index 49, "invokes_size too large").
-2. Forward every handled entry unchanged, whether or not the server can dispatch it (the official
-   handler forwards regardless): `invoke::recipients(sender, about, forward_type, peers)` with
-   `peers` holding `forward_peer` when non-zero, grouped with `plan_forwards` into one
+1. The sender must have a `ScenePresence`. A notify of more than 49 entries is dropped whole with
+   a throttled `warn!` (official `onAbilityInvocationsNotify`).
+2. Forward every entry unchanged to official's `getCreatureNotifyPlayerUid` set: nobody when
+   `is_ignore_auth` is unset and the sender is not the resolved entity's authority (world-scene
+   `controls`); every scene player for team, mp level and play team entities; the viewers of the
+   sender's current avatar for an avatar, a massive entity or an unknown id; else the entity's
+   viewers. `forward_rule` then applies `forward_type`; `TO_PEER` and `TO_PEERS` go to
+   `forward_peer` whatever the authority, grouped with `group_receivers` into one
    `AbilityInvocationsNotify` per receiver group, pushed before any dispatch (agent: the
    official server sends HP notifies from dispatch before its batch flush; pushing the forwards
    first keeps one rule for every effect and only reorders server-owned state notifies).
 3. Per entry, in order: resolve `entity_id` in the sender's scene, falling back to `DieRecords`.
-4. If found and `can_handle(sender, creature)`: `dispatch_entry`. `can_handle` is true for the
-   scene entity, 041's `TeamEntity` and `MpLevelEntity`, and the weather entity, else when the
-   sender owns the creature (`ChildOf` or `PlayerOwned`) or is its `Authority`.
+4. If found and `is_ignore_auth` or `can_handle(sender, creature)`: `dispatch_entry`.
+   `can_handle` is official `canHandleAbilityInvoke`: true for the scene, weather and team
+   entities, else `controls` (an avatar's owner, otherwise its `Authority` peer); the mp level
+   entity goes through `controls`, so only the host drives it.
 
 `dispatch_entry` (official `dispatchSingleAbilityInvoke`): `head.local_id == 0` goes to the meta
 handler for `argument_type`; otherwise to the server-executed path: find the ability (by
@@ -507,17 +511,17 @@ Meta arguments the server handles, everything else is forward-only:
 | Argument | Payload | Server action |
 |---|---|---|
 | 1 `MetaModifierChange` | `AbilityMetaModifierChange` | apply or remove the modifier (target from head); `server_buff_uid` links a buff |
-| 3 `MetaSpecialFloatArgument` | `AbilityMetaSpecialFloatArgument` | set the override key on the instance |
+| 3 `MetaSpecialFloatArgument` | `AbilityMetaSpecialFloatArgument` | set the instance's argument while `is_on` (relay-only on 7.2, below) |
 | 4 `MetaOverrideParam` | `AbilityScalarValueEntry` | set one override |
 | 5 `MetaClearOverrideParam` | `AbilityScalarValueEntry` | remove one override |
-| 6 `MetaReinitOverridemap` | `AbilityMetaReInitOverrideMap` | replace the map |
+| 6 `MetaReinitOverridemap` | `AbilityMetaReInitOverrideMap` | replace the map (relay-only on 7.2) |
 | 7 `MetaGlobalFloatValue` | `AbilityScalarValueEntry` | set `GlobalValues` (not `SGV_`) |
 | 8 `MetaClearGlobalFloatValue` | `AbilityScalarValueEntry` | remove it |
 | 9 `MetaAbilityElementStrength` | element strength | store on the instance (recompute input) |
 | 11 `MetaSetKilledSetate` | `AbilityMetaSetKilledState` | `killed`: 043 `kill(DieReason::Ability)`; avatars are never killed this way (Grasscutter's revive bug note) |
-| 13 `MetaAddNewAbility` | `AbilityMetaAddAbility` | `add_ability(Origin::Client)` with the given id and override map |
+| 13 `MetaAddNewAbility` | `AbilityMetaAddAbility` | `add_ability(Origin::Client)` with the given id and override map (on 7.2: marks the entity, below) |
 | 14 `MetaRemoveAbility` | ability name | `remove_ability` |
-| 15 `MetaSetModifierApplyEntity` | `AbilityMetaSetModifierApplyEntityId` | set `apply_entity` |
+| 15 `MetaSetModifierApplyEntity` | `AbilityMetaSetModifierApplyEntityId` | set `apply_entity` (relay-only on 7.2) |
 | 16 `MetaModifierDurabilityChange` | `AbilityMetaModifierDurabilityChange` | update durability; `ElementAura::set_durability` |
 | 18 `MetaSetPoseParameter` | `AbilityMetaSetPoseParameter` | store in `PoseParameters` on the entity for late joiners |
 | 19 `MetaUpdateBaseReactionDamage` | `AbilityMetaUpdateBaseReactionDamage` | store for recompute |
@@ -532,20 +536,30 @@ argument type only tells which `AbilityData` variant the entry carries.
 The payloads arrive already transcoded to base encoding by the gate and leave the same way;
 forwarded entries are sent as they arrived, and the gate re-encodes per receiver.
 
+The 7.2 definitions have no `AbilityMetaSpecialFloatArgument`, `AbilityMetaReInitOverrideMap`,
+`AbilityMetaAddAbility` or `AbilityMetaSetModifierApplyEntityId`, so rows 3, 6, 13 and 15 reach
+the server as `AbilityData::Raw` and are relayed only. A raw row 13 sets `unseen_adds` on the
+entity's `Abilities`; from then on a missing instance id on it is `AbilityError::Unseen`, logged
+at `debug!` with no `AbilityInvocationFailNotify`, since the server could not have seen it.
+
 ### Client init (`init.rs`)
 
 - `ClientAbilityInitBeginNotify { entity_id }`: `init = Begun`; drop any client-origin state left
   from a previous authority.
 - `ClientAbilityInitFinishNotify { entity_id, invokes }`: at most 50 invokes (500 for a team
   entity, 200 for a boss; Starlight (kitkat-multiverse), 7.0), each through
-  `dispatch_entry` (no forwarding per entry), `init = Finished`, then the whole notify is sent to
-  `invoke::recipients(sender, Some(entity), ToAllExceptCur, &[])` (the official handler
-  forwards it once).
+  `dispatch_entry` (no forwarding per entry), `init = Finished`, then the whole notify is sent
+  once to official's `getCreatureNotifyPlayerUid` set with the authority check, minus the sender.
 - `ClientAbilitiesInitFinishCombineNotify`: the same per contained entity, at most 50 entities
   of 50 invokes each (Starlight (kitkat-multiverse), 7.0).
 - `ClientAbilityChangeNotify { entity_id, invokes, is_init_hash }`: accepted only for avatar and
-  team entities and at most 500 invokes (Starlight (kitkat-multiverse), 7.0); dispatch each,
-  forward the notify like init finish (agent: the forward was not traced).
+  team entities; the first 500 invokes are dispatched, the rest skipped with a `warn!`, then
+  `init = Finished` and the whole notify goes to every other player of the scene (official
+  `onClientAbilityChangeNotify`, `foreachPlayer` with the sender excluded).
+- An avatar leaving its scene (world-scene `InfoHooks::avatar_left`, official
+  `delAvatarAndWeaponEntity`) runs official `clearAbilityComp`: every modifier goes through
+  `remove_modifier`, `PoseParameters` and client instances are dropped, `init = Pending`, and the
+  embryos are rebuilt from 1; `GlobalValues` and `ServerGlobalValues` stay, as official `init`.
 
 ### Sync to clients (`sync.rs`)
 
@@ -618,8 +632,8 @@ and an anti-cheat record for a skill cast while the flag is false (`onEvtDoSkill
   them); everything else is forwarded unchanged.
 - Server-originated changes: grants (`sync_granted_abilities`), ability groups, team resonance,
   server global values, server buffs (043, which the client turns into modifiers).
-- A non-authority sender's invokes are forwarded but never dispatched, except for weather, scene
-  and team entities, which any player may drive.
+- A non-authority sender's invokes are neither forwarded nor dispatched unless `is_ignore_auth`
+  is set, except that any player may drive weather, scene and team entities.
 - HP debts (M3) are server-executed: 045's debt actions and mixins call 043's `debt.rs`, and
   `LimitHpDebtsByTagMixin`'s limit follows its modifier's apply and remove here.
 - Under co-op, the authority of a monster can change; 039's `refresh_authority` sends
@@ -742,7 +756,7 @@ Unit tests:
   `minus_percent_prefix_negates_the_override`, `a_numeric_key_is_a_key_hash`,
   `ability_specials_are_the_last_fallback`.
 - `invoke.rs`: `only_fifty_entries_are_handled`,
-  `a_non_authority_invoke_is_forwarded_not_dispatched`,
+  `a_non_authority_invoke_is_neither_forwarded_nor_dispatched`,
   `team_entity_invokes_are_dispatched_for_any_sender`, `forward_peer_reaches_that_peer`,
   `a_missing_site_sends_an_invocation_fail_notify`, `forward_only_arguments_change_no_state`.
 - `meta.rs`: one test per handled row of the meta table, named for the state it changes
@@ -887,18 +901,18 @@ None.
   (hk4e-sources) disagrees with this plan, official was built:
   - `onAbilityInvocationsNotify` drops a notify of more than 49 entries whole, not the entries
     past 50.
-  - An entry is dispatched when `is_ignore_auth` is set or `canHandleAbilityInvoke` passes (team,
-    mp level and scene entities, weather, the sender's own entities, its authority); forwarding
-    runs for every entry first, either way.
-  - `AbilityInvocationFixedNotify` is dispatched, then forwarded as an `AbilityInvocationsNotify`.
-  - Modifier id 0 is refused. Official also refuses ids above `modifier_id_error_num` (2000
-    without a config); `max_instanced_modifier_id` stays unset by default, as the plan said.
+  - An entry is dispatched when `is_ignore_auth` is set or `canHandleAbilityInvoke` passes (team
+    and scene entities, weather, else `controls`); every entry is forwarded first, to the set the
+    first fix pass below describes.
+  - `AbilityInvocationFixedNotify` is forwarded as an `AbilityInvocationsNotify`, then dispatched.
+  - Modifier id 0 is refused, and ids above 2000 (official `modifier_id_error_num`) since the
+    first fix pass.
   - In `ModifierChange`, `head.target_id` names the parent ability's owner and the modifier is
     stored on the entry's entity; a missing parent instance falls back to `parent_ability_name`.
   - `SpecialFloatArgument` sets the instance's argument while `is_on`, not an override key.
   - Init finish caps at 50 invokes, 500 for the team entity, each invoke resolving its own entity;
     combine at 50 entities of 50 invokes; `ClientAbilityChangeNotify` only for avatars and the
-    team entity. Each forwards the notify once to the entity's other viewers.
+    team entity. Each forwards the notify once (recipients corrected in the first fix pass).
   - Deviations: grants carry `Origin::Granted` without their source, a client-added instance is
     never an embryo, `PoseParameters` keeps the value pairs only, and the boss cap of 200 waits
     for 049's monster kinds.
@@ -906,3 +920,12 @@ None.
     `kill`), meta rows 9, 11, 19, 20 and 21, 045's executor, 056 and 057 grants, the monster and
     gadget `init_creature_abilities` callers, pose parameter replay, ability groups, modifier
     expiry and the level entity lists.
+- [11-19-2026] (06:30:00) First review fix pass on `feat/world-ability-runtime`, all against
+  official 3.4: forwards go to `getCreatureNotifyPlayerUid`'s set with its authority check
+  (`notify_players`), `can_handle` drops the mp level and ownership shortcuts, a non-zero
+  `local_id` is forward-only again (3846ac99 reverted), `ClientAbilityChangeNotify` truncates at
+  500 and finishes init, an unresolved `target_id` takes the named config, the modifier id bound
+  defaults to 2000, an avatar leaving its scene clears its ability state, the mp level entity's
+  ability info is sent, and the 7.2 raw rows 3, 6, 13 and 15 are relayed only, a raw add
+  silencing fails for ids the server could not see. Rows 3, 6, 13 and 15 stay unbuilt for 7.2
+  until its protocol defines their payloads.

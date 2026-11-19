@@ -210,7 +210,7 @@ check_hit_sender = false
 recompute_damage = false
 abyss_kill_limbo_monster = true
 [game.ability]                # 044
-# max_instanced_modifier_id = 2000   unset: no bound
+max_instanced_modifier_id = 2000   # official modifier_id_error_num; 4294967295 lifts it
 [game.groups]                 # 046 GroupLoadConfig, 049 SpawnTableMode
 [game.audit]                  # 054, executed by 032
 # url = "https://moderation.example/audit"   unset: audit off
