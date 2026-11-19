@@ -106,6 +106,8 @@ impl Op {
             Self::Add => left + right,
             Self::Sub => left - right,
             Self::Mul => left * right,
+            // Official `evaluate` keeps the dividend below this, not infinity.
+            Self::Div if right.abs() < 0.0001 => left,
             Self::Div => left / right,
         }
     }
@@ -188,6 +190,12 @@ mod tests {
     fn operators_take_the_earlier_value_first() {
         let expr = parse(r#"[10, 4, "SUB", 2, "DIV"]"#).unwrap();
         assert_eq!(expr.eval(|_| 0.0), Some(3.0));
+    }
+
+    #[test]
+    fn dividing_by_almost_zero_keeps_the_dividend() {
+        let expr = parse(r#"[6, 0.00001, "DIV"]"#).unwrap();
+        assert_eq!(expr.eval(|_| 0.0), Some(6.0));
     }
 
     #[test]
