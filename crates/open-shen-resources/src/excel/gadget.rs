@@ -26,6 +26,8 @@ pub struct GatherRow {
     pub refresh_id: u32,
     pub is_forbid_guest: bool,
     pub init_disable_interact: bool,
+    /// `POINT_AIR` for fruit hanging off its tree; empty when absent.
+    pub point_location: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -123,7 +125,8 @@ mod tests {
             r#"[{"areaId": 998, "gadgetId": 70520001, "initDisableInteract": true,
                  "itemId": 101001, "pointType": 1001, "refreshId": 999930,
                  "saveType": "GATHER_SAVE_TYPE_LOW"},
-                {"gadgetId": 70540001, "itemId": 100055, "pointType": 2001, "isForbidGuest": true}]"#,
+                {"gadgetId": 70540001, "itemId": 100055, "pointType": 2001, "isForbidGuest": true,
+                 "pointLocation": "POINT_AIR"}]"#,
         )
         .unwrap();
         assert_eq!(rows[0].key(), 1001);
@@ -133,6 +136,8 @@ mod tests {
         assert!(rows[0].init_disable_interact && !rows[0].is_forbid_guest);
         assert!(rows[1].is_forbid_guest && !rows[1].init_disable_interact);
         assert_eq!(rows[1].refresh_id, 0);
+        assert_eq!(rows[0].point_location, "");
+        assert_eq!(rows[1].point_location, "POINT_AIR");
     }
 
     #[test]

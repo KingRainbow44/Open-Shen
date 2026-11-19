@@ -20,7 +20,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LoadError`.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote, costume, proud skill and talent
   rows; `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
-- `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType`,
+- `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain), `ReliquaryRow` and

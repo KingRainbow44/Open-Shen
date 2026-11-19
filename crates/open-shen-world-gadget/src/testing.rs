@@ -163,6 +163,7 @@ fn gadget_tables() -> GadgetTables {
                 refresh_id: 999930,
                 is_forbid_guest: *is_forbid_guest,
                 init_disable_interact: *init_disable_interact,
+                ..GatherRow::default()
             },
         )
         .collect();
