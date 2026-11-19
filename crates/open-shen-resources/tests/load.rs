@@ -483,6 +483,7 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
         GadgetId(70990001)
     );
     assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
+    assert_eq!(scene.weathers.get(11).unwrap().max_height, Some(120.0));
     assert_eq!(scene.vision.len(), 2);
     let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
     assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
@@ -1093,6 +1094,12 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     // Inside area 1's bounding box, outside its polygon.
     assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
+    let capped = scene.weathers.get(2007).unwrap();
+    assert_eq!(
+        (capped.weather_area_id, capped.max_height),
+        (2007, Some(250.0))
+    );
+    assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
     assert_eq!(scene.point_arrays.len(), 1550);
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
