@@ -381,7 +381,8 @@ changes map to keys in a `Changed<QuestFacts>` react system that diffs the previ
 Superseded in part by the slice B build (see Progress): no `QuestSuite`, `RefreshGroupSuite`
 carries a suite (0 lets the group pick); `NotifyGroupLua` carries the quest and a `QuestLuaEvent`
 of `Started`, `Finished` or `Failed`; `TagOp` is `Add` or `Del`; `ChangeLevelTag` has no scene
-(the level tag row names it); `SetGameTime` has no extra days; `SetWeatherArea` is not built.
+(the level tag row names it); `SetGameTime` has no extra days; `SetWeatherArea` carries an
+`AreaState` (official opens on any non-zero state).
 
 Each implements 020's `Intent` and carries `uid`; 032 registers every executor, world targets
 and leaf targets alike. The list below covers the official exec types; each post-3.4 exec type
@@ -406,7 +407,8 @@ pub struct NotifyGroupLua { pub uid: Uid, pub scene_id: SceneId, pub group_id: G
 pub struct SetSceneTag { pub uid: Uid, pub scene_id: SceneId, pub tag: u32, pub op: TagOp }
 pub enum TagOp { Add, Del, Reload }   // 032 maps it to 039's TagOp (Del is Remove)
 pub struct ChangeLevelTag { pub uid: Uid, pub scene_id: SceneId, pub level_tag: u32 }
-pub struct SetWeatherArea { pub uid: Uid, pub area_id: u32, pub state: u32 }
+pub struct SetWeatherArea { pub uid: Uid, pub area_id: u32, pub state: AreaState }
+pub enum AreaState { Open, Closed }   // 032 calls 039's open_weather_area or close_weather_area
 // executor blocked: climate meters need `ConfigClimate`, which no plan reads; 039 only logs it
 pub struct SetClimateArea { pub uid: Uid, pub area_id: u32, pub climate: u32 }
 pub enum QuestLock { Free, Locked }   // 032 maps it to 039's TimeLock
@@ -616,7 +618,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `LOCK_POINT` | 346 | scene id, point id | 057 `scene_progress::lock_point` | M5 | A |
 | `UNLOCK_POINT` | 322 | scene id, point id | 057 `scene_progress::record_point` | M5 | GA |
 | `SET_QUEST_VAR` | 319 | index, value | internal | M5 | GA |
-| `SET_WEATHER_GADGET` | 316 | weather area id, state | intent `SetWeatherArea`, blocked (scene-level weather area open/close missing in world-scene) | M5 | A |
+| `SET_WEATHER_GADGET` | 316 | weather area id, state | intent `SetWeatherArea` | M5 | A |
 | `INC_QUEST_GLOBAL_VAR` | 285 | key, delta | internal | M5 | GA |
 | `DEL_SCENE_TAG` | 278 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
@@ -625,7 +627,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
 | `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::set_map_area` | M5 | A |
 | `REGISTER_DYNAMIC_GROUP` | 173 | scene id, group id, suite | intent `RegisterDynamicGroup`; `QuestBook` record | M5 | GA |
-| `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` flags | intent `SetWeatherArea` per pair, blocked (scene-level weather area open/close missing in world-scene) | M5 | - |
+| `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` states | intent `SetWeatherArea` per pair | M5 | - |
 | `SET_IS_GAME_TIME_LOCKED` | 130 | 0 or 1 | 054 `set_prop(IsGameTimeLocked)`; intent `LockGameTime` (039) | M5 | GA |
 | `UPDATE_PARENT_QUEST_REWARD_INDEX` | 95 | index | internal | M5 | - |
 | `UNLOCK_AREA` | 75 | scene id, area id | 057 `scene_progress::unlock_area` | M5 | GA |
@@ -918,7 +920,9 @@ Unit tests, each in the file of the handler group:
 - `exec/world.rs`: `refresh_group_suite_pushes_one_intent_per_pair`,
   `refresh_group_suite_random_draws_only_from_the_listed_suites`,
   `notify_group_lua_carries_the_quest_state_to_each_group`,
-  `notify_group_lua_names_the_started_quest`, `set_game_time_takes_fractional_hours`.
+  `notify_group_lua_names_the_started_quest`, `set_game_time_takes_fractional_hours`,
+  `set_weather_gadget_opens_on_any_non_zero_state`,
+  `modify_weather_area_pairs_areas_with_their_states`.
 - `exec/avatar.rs` (not built, no target on main):
   `lock_avatar_team_is_released_when_the_parent_ends`.
 - `content/group.rs`: `destroy_gadget_matches_its_gadget_id`; `content/quest.rs`:
@@ -1134,3 +1138,20 @@ None.
   `UNLOCK_POINT`, `UNLOCK_AREA`, `DEL_PACK_ITEM_BATCH` or `DEL_ALL_SPECIFIC_PACK_ITEM` is refused.
   The rollback move moved from 058's task list to a follow-up in its Progress, with no in-game
   item until it is built.
+- [11-19-2026] (11:27:13) Weather exec design on `feat/world-scene-weather-areas`, each official
+  3.4 `execAction`, over 039's new scene weather areas: `SET_WEATHER_GADGET` reads a height area
+  (a weather row's `areaID`) and a state, any non-zero opening it; `MODIFY_WEATHER_AREA` reads
+  `;` lists of height areas and states without trimming, pairs stopping at the shorter list.
+  Each pushes `SetWeatherArea { uid, area_id, state: AreaState }` (`Open` or `Closed`). The
+  seam executor acts only in the player's own world (official `getPersonalScene`): no row is
+  logged and skipped, as official; a row whose scene is not `World` or `Room` is skipped
+  (official `isPlayerScene` in `createPersonalScene`); then 039's `open_weather_area` or
+  `close_weather_area`, a refusal logged. Tests: `exec/world.rs`
+  `set_weather_gadget_opens_on_any_non_zero_state`,
+  `modify_weather_area_pairs_areas_with_their_states`. In-game: the weather exec item in the
+  seam's index.
+- [11-19-2026] (11:35:16) Weather execs built as the design above: `SET_WEATHER_GADGET` and
+  `MODIFY_WEATHER_AREA` moved from `M5_EXECS_WAITING` to `EXECS` (31 built, 30 waiting), the
+  catalog rows unblocked, `SetWeatherArea` and `AreaState` in `intent.rs` and the seam executor
+  in `seam/quest_exec.rs`. Both tests seen failing on `todo!()` stubs first. Its in-game item
+  waits on 039's position weather notify.
