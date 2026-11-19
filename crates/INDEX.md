@@ -40,6 +40,8 @@ in `src/`.
   `DecodeError`, unknown fields, masks, reflection, JSON.
 - `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
   `ResourcePack`.
+- `open-shen-script-world-ability/`: The world-ability binding crate: the skill lock and the
+  server global value `ScriptLib` functions.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the

@@ -72,6 +72,7 @@ pub fn entry(name: &str) -> Option<&'static CatalogueEntry> {
 }
 
 pub(crate) const CORE: &str = "open-shen-script";
+const ABILITY: &str = "open-shen-script-world-ability";
 const GADGET: &str = "open-shen-script-world-gadget";
 const DUNGEON: &str = "open-shen-script-world-dungeon";
 const PLAY: &str = "open-shen-script-world-play";
@@ -133,7 +134,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AddScenePlayBattleProgress" Play PLAY Official M8 Zero;
     "AddSceneTag" Scene CORE Official M5 Zero;
     "AddTeamEntityGlobalFloatValue" Player CORE Official M3 Zero;
-    "AddTeamServerGlobalValue" Player CORE Official M3 Zero;
+    "AddTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "AssignPlayerShowTemplateReminder" Scene CORE Official M2 Zero;
     "AssignPlayerUidOpNotify" Player CORE Official M6 Zero;
     "AttachChildChallenge" Challenge CORE Official M2 Zero;
@@ -460,8 +461,8 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetChessMystery" Play PLAY Official M8 Zero;
     "SetCurFungusFighterTrainingParams" Activity STUB Official M8 Zero;
     "SetDarkPressureLevel" Activity STUB Official M8 Zero;
-    "SetEntityServerGlobalValueByConfigId" Entity CORE Official M3 Zero;
-    "SetEntityServerGlobalValueByEntityId" Entity CORE Official M3 Zero;
+    "SetEntityServerGlobalValueByConfigId" Entity ABILITY Official M3 Zero;
+    "SetEntityServerGlobalValueByEntityId" Entity ABILITY Official M3 Zero;
     "SetEnvironmentEffectState" Scene CORE Official M2 Zero;
     "SetFleurFairMultistagePlayBuffEnergy" Play PLAY Official M8 Zero;
     "SetFlowSuite" Group CORE Official M2 Zero;
@@ -484,7 +485,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetGroupVariableValue" Group CORE Official M2 Zero;
     "SetGroupVariableValueByGroup" Group CORE Official M2 Zero;
     "SetHandballGalleryBallPosAndRot" Play PLAY Official M8 Zero;
-    "SetIsAllowUseSkill" Player CORE Official M3 Zero;
+    "SetIsAllowUseSkill" Player ABILITY Official M3 Zero;
     "SetLanternRiteValue" Activity STUB Official M8 Zero;
     "SetLimitOptimization" Scene CORE Official M2 Zero;
     "SetMechanicusChallengeState" Play PLAY Official M8 Zero;
@@ -509,7 +510,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "SetScenePlayBattlePlayTeamEntityGadgetId" Play PLAY Official M8 Zero;
     "SetScenePlayBattleUidValue" Play PLAY Official M8 Zero;
     "SetTeamEntityGlobalFloatValue" Player CORE Official M3 Zero;
-    "SetTeamServerGlobalValue" Player CORE Official M3 Zero;
+    "SetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "SetVariableValue" Group CORE Reference M8 Zero;
     "SetWeatherAreaState" Scene CORE Official M5 Zero;
     "SetWidgetClientDetectorCoolDown" Activity WIDGET Official M8 Zero;

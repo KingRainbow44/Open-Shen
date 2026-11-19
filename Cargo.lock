@@ -2537,6 +2537,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-script-world-ability"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-ability",
+ "open-shen-world-group",
+ "open-shen-world-scene",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-script-world-gadget"
 version = "0.1.0"
 dependencies = [
