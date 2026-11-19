@@ -55,7 +55,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `open_shen_game_quest_exec_failures_total` counter.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks.
+  needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point.
 - `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
