@@ -7,13 +7,13 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
     AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, InherentProudSkillOpen,
-    ItemTables, LevelLockRow, MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow,
-    OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, ResourcePack, Table,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    ItemTables, LevelLockRow, MaterialRow, MultiTable, OpenStateCond, OpenStateCondType,
+    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, ResourcePack,
+    Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, MainQuestId,
-    SkillDepotId, SkillId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
+    MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
 use super::cond::{self, CondKind};
@@ -40,6 +40,12 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
+/// The 7.2 Enhancement Ore, `stackLimit` 99999.
+pub(crate) const ORE: ItemId = ItemId(104_011);
+/// A made-up material with `stackLimit` 1.
+pub(crate) const SINGLE: ItemId = ItemId(900_001);
+/// A made-up material with `useOnGain`, which nothing applies yet.
+pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
 
 #[derive(Resource, Default)]
 struct EventLog(Vec<PlayerEventKind>);
@@ -116,9 +122,24 @@ fn test_pack() -> ResourcePack {
     pack.set_weapon(weapon_tables());
     pack.set_item(ItemTables {
         const_values: const_values(),
+        materials: Table::from_rows("materials", material_rows()).unwrap(),
         ..Default::default()
     });
     pack
+}
+
+fn material_rows() -> Vec<MaterialRow> {
+    let material = |id, stack_limit, use_on_gain| MaterialRow {
+        id,
+        item_type: ItemType::Material,
+        stack_limit,
+        use_on_gain,
+    };
+    vec![
+        material(ORE, 99_999, false),
+        material(SINGLE, 1, false),
+        material(ON_GAIN, 1, true),
+    ]
 }
 
 fn avatar_rows() -> Vec<AvatarRow> {

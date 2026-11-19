@@ -1,7 +1,9 @@
 use open_shen_ecs::prelude::*;
-use open_shen_resources::ConstValues;
+use open_shen_resources::{ConstValues, ResourcePack};
 
 use super::equipment::Weapon;
+use super::stacks::ItemStacks;
+use super::{ItemClass, classify};
 
 /// Soft limits gate the bag checks and the bag screen; past the hard limit a grant loses items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +80,18 @@ pub(super) fn weapon_count(world: &World, player: Entity) -> u32 {
         .filter(|child| world.get::<Weapon>(**child).is_some())
         .count();
     u32::try_from(weapons).unwrap_or(u32::MAX)
+}
+
+/// Official `getTotalMaterialNum`: material stacks, never the currencies kept beside them.
+pub(super) fn material_kinds(world: &World, player: Entity, pack: &ResourcePack) -> u32 {
+    let Some(stacks) = world.get::<ItemStacks>(player) else {
+        return 0;
+    };
+    let kinds = stacks
+        .iter()
+        .filter(|(id, _)| classify(pack, *id) == Some(ItemClass::Material))
+        .count();
+    u32::try_from(kinds).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
