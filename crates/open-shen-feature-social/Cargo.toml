@@ -1,0 +1,12 @@
+[package]
+name = "open-shen-feature-social"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bevy_ecs = { workspace = true }
+open-shen-ecs = { workspace = true }
+open-shen-proto = { workspace = true }
+open-shen-types = { workspace = true }

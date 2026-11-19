@@ -18,6 +18,8 @@ in `src/`.
   row models, the sealed blob frame.
 - `open-shen-ecs/`: The `bevy_ecs` foundation: allowed subset, ids, outbox, signals, clocks,
   timers, RNG, seam components, plugin contract, persistence and player moves.
+- `open-shen-feature-social/`: Social: in M2 the server contact in every friend list, private
+  chat to it and its history.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.
