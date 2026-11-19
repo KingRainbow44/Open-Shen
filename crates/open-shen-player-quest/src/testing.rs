@@ -66,6 +66,9 @@ pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
 /// Accepted only by a GM: finishes on global var 9001 reaching 3, fails on quest var 0 reaching 2.
 pub(crate) const VAR_QUEST: QuestId = QuestId(91001);
 const VAR_MAIN: MainQuestId = MainQuestId(910);
+/// Accepted on level tag 7, finished by level tag 8; only the built conds accept it.
+pub(crate) const TAG_QUEST: QuestId = QuestId(91101);
+const TAG_MAIN: MainQuestId = MainQuestId(911);
 /// Accepted once `MATERIAL` was ever obtained; only the built conds accept it.
 pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
@@ -229,6 +232,10 @@ pub(crate) fn test_tables() -> QuestTables {
     var_step.finish_cond = vec![content(QuestContentType::QuestGlobalVarEqual, &[9001, 3])];
     var_step.fail_cond = vec![content(QuestContentType::QuestVarEqual, &[0, 2])];
     subs.push(var_step);
+    let tag = |tag: i64| vec![cond(QuestCondType::SceneLevelTagEq, &[tag])];
+    let mut tag_step = sub(TAG_QUEST, TAG_MAIN, 1, tag(7));
+    tag_step.finish_cond = vec![content(QuestContentType::SceneLevelTagEq, &[8])];
+    subs.push(tag_step);
     let history = vec![cond(
         QuestCondType::HistoryGotAnyItem,
         &[i64::from(MATERIAL.0)],
@@ -247,6 +254,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(ENTRANCE_MAIN, PlayMode::All),
         main_row(WATCH_MAIN, PlayMode::All),
         main_row(VAR_MAIN, PlayMode::All),
+        main_row(TAG_MAIN, PlayMode::All),
         main_row(HISTORY_MAIN, PlayMode::All),
     ];
     let chapters = vec![

@@ -66,12 +66,12 @@ pub enum Entered {
     Other,
 }
 
-/// Queues the trigger's content update, then the accept checks the official handler runs.
+/// Queues the trigger's content update, after the accept checks official runs first.
 pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
-    update(world, player, ContentEvent::World(trigger));
     if let QuestTrigger::LevelTag { .. } = trigger {
         accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
     }
+    update(world, player, ContentEvent::World(trigger));
 }
 
 pub(crate) fn update(world: &mut World, player: Entity, event: ContentEvent) {
@@ -177,11 +177,13 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
     use open_shen_types::ItemCount;
 
+    use super::*;
     use crate::api::state;
     use crate::cond::CONDS;
     use crate::handler::Handlers;
+    use crate::reads::WorldReads;
     use crate::state::QuestState;
-    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL};
+    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL, TAG_QUEST};
 
     fn with_built_conds() -> Harness {
         let mut harness = Harness::new();
@@ -191,6 +193,27 @@ mod tests {
         };
         harness.world.insert_resource(handlers);
         harness
+    }
+
+    #[test]
+    fn a_quest_accepted_by_a_level_tag_change_also_takes_its_update() {
+        let mut harness = with_built_conds();
+        harness.world.insert_resource(WorldReads {
+            level_tags: |_, _| vec![7],
+            ..WorldReads::default()
+        });
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::LevelTag { level_tag: 8 },
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, TAG_QUEST),
+            QuestState::Finished
+        );
     }
 
     #[test]
