@@ -97,6 +97,7 @@ fn tick_time_ok(pivot: &mut TickPivot, total_tick_time: f64, now: UnixMillis) ->
         pivot.unix_secs = delayed_secs;
         pivot.client_secs = total_tick_time;
     }
+    pivot.total_tick_secs = pivot.total_tick_secs.max(total_tick_time);
     ok
 }
 
@@ -249,9 +250,28 @@ mod tests {
         let expected = TickPivot {
             client_secs: 100.0,
             unix_secs: NOW_SECS - TICK_MAX_DELAY_SECS,
-            ..TickPivot::default()
+            total_tick_secs: 100.0,
         };
         assert_eq!(pivot, expected);
+    }
+
+    #[test]
+    fn the_highest_tick_time_seen_is_kept() {
+        let mut pivot = TickPivot::default();
+        tick_time_ok(&mut pivot, 100.0, NOW);
+        tick_time_ok(&mut pivot, 99.0, NOW);
+        assert_eq!(pivot.total_tick_secs, 100.0);
+    }
+
+    #[test]
+    fn a_client_counting_on_from_the_saved_total_passes_against_the_saved_pivot() {
+        let mut pivot = TickPivot {
+            client_secs: 3_600.0,
+            unix_secs: NOW_SECS - 600.0,
+            total_tick_secs: 3_630.0,
+        };
+        let next_day = UnixMillis(NOW.0 + 86_400_000);
+        assert!(tick_time_ok(&mut pivot, 3_635.0, next_day));
     }
 
     #[test]

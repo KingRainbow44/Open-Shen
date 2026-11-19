@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::{
     SaveEnvelope, WallClock, World, WorldRole,
 };
 use open_shen_player_core::avatar;
+use open_shen_player_core::basic::time::TickPivot;
 use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
@@ -247,7 +248,11 @@ fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, online: OnlineEntry) -> bool
     false
 }
 
-fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, rsp: PlayerLoginRsp) {
+fn respond(cx: &mut WorldCx<'_>, input: &LoginInput, player: Entity, mut rsp: PlayerLoginRsp) {
+    rsp.total_tick_time = cx
+        .world
+        .get::<TickPivot>(player)
+        .map_or(0.0, |pivot| pivot.total_tick_secs);
     let ctx = HandlerCtx {
         uid: input.uid,
         player,
@@ -521,6 +526,30 @@ mod tests {
         stand_at(&harness, further).await;
         let packets = closed_and_rebound(&mut harness, 8).await;
         assert_eq!(entered_at(&packets), further);
+        harness.shutdown().await;
+    }
+
+    async fn tick_to(harness: &Harness, total_tick_secs: f64) {
+        let tick = move |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            let mut pivot = cx.world.get_mut::<TickPivot>(player).unwrap();
+            pivot.total_tick_secs = total_tick_secs;
+        };
+        harness.world(UID).run(tick).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_login_response_carries_the_highest_total_tick_time_seen() {
+        let mut harness = born::stock_harness("").await;
+        born_and_placed(&mut harness).await;
+        tick_to(&harness, 3_630.5).await;
+        let packets = logged_out_and_loaded(&mut harness, 7).await;
+        assert_eq!(login_rsp(&packets).total_tick_time, 3_630.5);
+
+        placed(&mut harness, 8, &packets).await;
+        tick_to(&harness, 4_000.0).await;
+        let packets = closed_and_rebound(&mut harness, 8).await;
+        assert_eq!(login_rsp(&packets).total_tick_time, 4_000.0);
         harness.shutdown().await;
     }
 
