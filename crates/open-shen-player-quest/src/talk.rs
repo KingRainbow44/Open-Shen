@@ -11,9 +11,9 @@ use tracing::{debug, warn};
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::TalkFinished;
-use crate::exec::{ExecError, ExecParams};
+use crate::exec::{ExecError, ExecParams, request_game_time};
 use crate::handler::{Needs, Provenance};
-use crate::intent::{NotifyGroupLua, QuestLuaEvent, SetGameTime};
+use crate::intent::{NotifyGroupLua, QuestLuaEvent};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
@@ -224,17 +224,9 @@ impl Change {
     }
 }
 
-/// Official reads a bad number as midnight; only a missing one fails.
 fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    let hour = match ExecParams::new(&exec.params).f32(0) {
-        Err(ExecError::BadParam { .. }) => 0.0,
-        hour => hour?,
-    };
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
-
-    let minute_of_day = (60.0 * hour) as u32;
-    request(cx.world, SetGameTime { uid, minute_of_day });
-    Ok(())
+    request_game_time(cx.world, uid, ExecParams::new(&exec.params))
 }
 
 /// Unlike the quest exec, param 0 names the quest and each group's scene comes from the scripts.
@@ -359,6 +351,7 @@ mod tests {
     use crate::content::CONTENTS;
     use crate::gate::{BlockReason, Gate, HandlerKind, Startability, startability_with};
     use crate::handler::{Handlers, is_sorted_without_repeats};
+    use crate::intent::SetGameTime;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::state::QuestState;
     use crate::testing::{

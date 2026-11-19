@@ -17,6 +17,8 @@ use tracing::{debug, warn};
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::{bargain, giving};
 
+pub(crate) use world::request_game_time;
+
 pub struct ExecCx<'w> {
     pub world: &'w mut World,
     pub player: Entity,
