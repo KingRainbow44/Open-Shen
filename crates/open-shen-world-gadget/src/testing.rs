@@ -859,5 +859,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_enable_interact: true,
         talk_state: 0,
         worktop_config: None,
+        arguments: Vec::new(),
+        is_guest_can_operate: false,
     }
 }

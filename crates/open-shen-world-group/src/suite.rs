@@ -532,6 +532,7 @@ pub(crate) mod tests {
             triggers: Vec::new(),
             variables: Vec::new(),
             suites: weights.iter().copied().map(suite).collect(),
+            suite_disk: Default::default(),
             init_config: init,
             garbage_gadgets: Vec::new(),
         }
@@ -542,6 +543,7 @@ pub(crate) mod tests {
             suite,
             end_suite,
             rand_suite,
+            io_type: 0,
         }
     }
 

@@ -605,6 +605,7 @@ mod tests {
             triggers: Vec::new(),
             variables: Vec::new(),
             suites: Vec::new(),
+            suite_disk: Default::default(),
             init_config: Default::default(),
             garbage_gadgets: Vec::new(),
         }
@@ -652,6 +653,8 @@ mod tests {
             is_enable_interact: true,
             talk_state: 0,
             worktop_config: None,
+            arguments: Vec::new(),
+            is_guest_can_operate: false,
         }
     }
 
