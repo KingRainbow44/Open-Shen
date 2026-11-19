@@ -7,6 +7,7 @@ use tracing::{debug, warn};
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
+use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
@@ -137,6 +138,7 @@ const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
 pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
 const POINT_ARRAY_DIR: &str = "BinOutput/Scene/PointArray";
 const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
+const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -235,6 +237,8 @@ pub struct SceneTables {
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
     /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
     pub point_arrays: ScenePointArrays,
+    /// Empty when the pack has no `BinOutput/LevelDesign/Routes`.
+    pub routes: SceneRoutes,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -607,6 +611,7 @@ impl SceneTables {
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
+        let routes = routes(&mut load);
         load.finish(Self {
             scenes,
             points,
@@ -618,6 +623,7 @@ impl SceneTables {
             world_levels,
             world_area_shapes,
             point_arrays,
+            routes,
         })
     }
 
@@ -639,6 +645,7 @@ impl SceneTables {
             self.world_levels.len(),
             shapes,
             self.point_arrays.len(),
+            self.routes.len(),
         ]
     }
 }
@@ -685,6 +692,21 @@ fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
         }
     }
     arrays
+}
+
+fn routes(load: &mut AreaLoad) -> SceneRoutes {
+    if !load.pack.exists(ROUTE_DIR) {
+        debug!("{ROUTE_DIR}: not in the pack, no platform route simulation");
+        return SceneRoutes::default();
+    }
+    let files = read_dir::<RouteFile>(load.pack, ROUTE_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+    SceneRoutes::from_files(ROUTE_DIR, files).unwrap_or_else(|error| {
+        load.errors.push(error);
+        SceneRoutes::default()
+    })
 }
 
 #[cfg(test)]

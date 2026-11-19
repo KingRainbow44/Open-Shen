@@ -6,7 +6,7 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, AnimalEntity, Area, CountRange, DropEntry, Lang, MaterialType, NameKind,
     NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SpecialFurnitureType, WorldAreaType,
+    ResourcesConfig, ScenePointKind, SceneRouteType, SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId,
@@ -427,6 +427,15 @@ fn a_pack_without_point_arrays_loads_them_empty() {
     let resources = pack.load_areas(&[Area::Scene]).unwrap();
 
     assert!(resources.scene().point_arrays.is_empty());
+}
+
+#[test]
+fn a_pack_without_scene_routes_loads_them_empty() {
+    let pack = TempPack::new("no-routes", &[]);
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().routes.is_empty());
 }
 
 #[test]
@@ -968,6 +977,23 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(scene.point_arrays.len(), 1550);
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
+    assert_eq!(scene.routes.len(), 11636);
+    // The seelie route of group 131061695, which the region enter sets.
+    let route = scene.routes.get(SceneId(3), 310600152).unwrap();
+    assert_eq!(route.route_type, SceneRouteType::OneWay);
+    assert_eq!(route.points.len(), 11);
+    let stops: Vec<usize> = route
+        .points
+        .iter()
+        .enumerate()
+        .filter(|(_, point)| point.reach_stop)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(stops, [2, 4, 6, 10]);
+    assert!(route.points[10].has_reach_event);
+    assert_eq!(route.points[0].target_velocity, 4.5);
+    // In a block file the dump names only by hash.
+    assert!(scene.routes.get(SceneId(3), 310600153).is_some());
 }
 
 #[test]
