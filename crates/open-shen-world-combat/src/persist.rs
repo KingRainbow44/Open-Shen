@@ -39,7 +39,29 @@ fn avatars_changed(cx: &DirtyCx) -> bool {
     let last_death = changed_on_root::<LastDeath>(cx);
     let buffs = changed_on_objects::<ServerBuffs>(cx) | changed_on_root::<TeamBuffs>(cx);
     let satiation = changed_on_objects::<Satiation>(cx);
-    props | life | saved | last_death | buffs | satiation
+    props | life | saved | last_death | buffs | satiation | time_running(cx)
+}
+
+/// Saved left times and satiation are taken at encode time, so a running one is never cached.
+fn time_running(cx: &DirtyCx) -> bool {
+    let save = cx.save_cx();
+    let team = save.root().get::<TeamBuffs>().is_some_and(|team| {
+        team.iter()
+            .any(|buff| matches!(buff.time, BuffTime::Until(_)))
+    });
+    let avatars = save.objects().any(|(_, object)| {
+        let buffs = object.get::<ServerBuffs>().is_some_and(|buffs| {
+            buffs
+                .iter()
+                .any(|buff| matches!(buff.source, BuffSource::Own(BuffTime::Until(_))))
+        });
+        let satiation = object
+            .get::<Satiation>()
+            .is_some_and(|satiation| satiation.value > 0.0 || satiation.penalty_s > 0.0);
+        buffs || satiation
+    });
+
+    team || avatars
 }
 
 fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -655,6 +677,37 @@ mod tests {
             [(HEAL.0, false), (FOREVER.0, true), (SHIELD.0, false)]
         );
         assert_eq!(added(&world, second), [(SHIELD.0, true)]);
+    }
+
+    #[test]
+    fn a_running_buff_time_is_encoded_again_on_every_snapshot() {
+        use crate::buff::add_avatar_buff;
+        use crate::buff::testing::HEAL;
+
+        let registry = registry();
+        let (mut world, player, avatar) = fed_player(&registry);
+        add_avatar_buff(&mut world, avatar, HEAL, 0).unwrap();
+        let fed = Satiation {
+            value: 50.0,
+            penalty_s: 0.0,
+            last_refresh_s: Some(1000.0),
+        };
+        world.entity_mut(avatar).insert(fed);
+        registry.snapshot_player(&mut world, player).unwrap();
+        world
+            .get_mut::<PausableClock>(player)
+            .unwrap()
+            .resume(crate::testing::START.saturating_add(std::time::Duration::from_secs(10)));
+
+        let envelope = registry
+            .snapshot_player(&mut world, player)
+            .unwrap()
+            .envelope;
+
+        let blob = &envelope.components[AVATAR_COMBAT_STATE.tag];
+        let bin = AvatarCombatStateCompBin::decode(&blob.data).unwrap();
+        assert_eq!(bin.avatars[0].buffs[0].left_ms, 21_000);
+        assert!(bin.avatars[0].satiation < 50.0);
     }
 
     #[test]
