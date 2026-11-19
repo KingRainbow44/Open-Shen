@@ -336,26 +336,30 @@ pub enum InvalidRequest {
     ZeroVersion,
     #[error("offline op payload of {0} bytes is over 65536")]
     PayloadTooLarge(usize),
-    #[error("{0} blocks in one save, over {MAX_BLOCKS_PER_SAVE}")]
-    TooManyBlocks(usize),
+    #[error("{count} blocks in one save, over {max}")]
+    TooManyBlocks { count: usize, max: usize },
     #[error("block {0} listed twice")]
     DuplicateBlock(u32),
     #[error("nickname of {0} bytes is over 64")]
     NicknameTooLong(usize),
-    #[error("{0} block ids in one delete, over {MAX_BLOCKS_PER_DELETE}")]
-    TooManyDeletes(usize),
+    #[error("{count} block ids in one delete, over {max}")]
+    TooManyDeletes { count: usize, max: usize },
     #[error("park reason of {0} bytes is over 1024")]
     ReasonTooLong(usize),
     #[error("park without a replay request id")]
     ZeroReplayRequest,
 }
 
-pub(crate) const MAX_BLOCKS_PER_SAVE: usize = 1000;     // agent pick, banked for the human
-pub(crate) const MAX_BLOCKS_PER_DELETE: usize = 1000;
-
 pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidRequest>;
-pub(crate) fn block_writes(req: &SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest>;
+pub(crate) fn block_writes(req: SaveBlocksReq, max: usize)
+    -> Result<(Uid, Vec<BlockWrite>), InvalidRequest>;
+pub(crate) fn block_deletes(req: DeleteBlocksReq, max: usize)
+    -> Result<(Uid, Vec<BlockId>), InvalidRequest>;
 ```
+
+The two block limits are `[dbgate] max_blocks_per_save` and `max_blocks_per_delete`, both 1000
+(human: kept, but in the config so they are easy to change if problems arise); `Shared` passes
+them in.
 
 Validation errors are answered with `BadRequest` and logged at `warn!`; they mean a caller bug,
 since only trusted servers reach the broker (028 trust note).
@@ -677,10 +681,13 @@ pub struct DbgateConfig {
     pub block_page: u32,              // 16
     pub drain_timeout_ms: u64,        // 10000
     pub delete_grace_secs: u64,       // 604800, 7 days, as sdk's (023)
+    pub max_blocks_per_save: usize,   // 1000 (human)
+    pub max_blocks_per_delete: usize, // 1000 (human), the admin import's request size
+    pub max_node_hold_ms: u64,        // 1000 (human), the block delete's node hold cap
     #[serde(skip)]
     pub heartbeat_interval: Duration, // [broker] heartbeat_interval_ms, 0 refused, as sdk's
     #[serde(skip)]
-    pub node_hold_timeout: Duration,  // [broker] request_timeout_ms, at most 1 s
+    pub node_hold_timeout: Duration,  // [broker] request_timeout_ms, at most max_node_hold_ms
 }
 
 pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError>;
@@ -703,7 +710,8 @@ pub enum DbgateError {
 
 1. `load_config` has already validated (`lanes > 0`, `block_page` in 1..=30 (human: 30 stays;
    011 raised the broker's one payload cap, every route's, to 10 MiB), `first_uid > 0`,
-   `delete_grace_secs > 0`; `ConfigError::Invalid`).
+   `delete_grace_secs > 0`, `max_blocks_per_save`, `max_blocks_per_delete` and `max_node_hold_ms`
+   above 0; `ConfigError::Invalid`).
 2. `Store::connect` (migrates; an unknown newer migration stops the process, 014).
 3. Start `Lanes` and the purge task, then `serve` every subject above with the dbgate queue group,
    then start `Presence` (028). Serving before registering means nothing is routed here before it
@@ -980,3 +988,12 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   region's own timeout; the unfinished login test now checks the prune itself. Tests seen failing
   first: `the_node_hold_timeout_is_the_broker_request_timeout_up_to_a_second` and
   `a_login_left_unfinished_is_forgotten_once_another_starts_later` (without the prune).
+- [11-18-2026] (22:38:19) Human answers on the dbgate limits: `MAX_BLOCKS_PER_SAVE` and
+  `MAX_BLOCKS_PER_DELETE` stay 1000 and the block delete's node hold cap stays 1 s, but all
+  three move into `[dbgate]` as `max_blocks_per_save`, `max_blocks_per_delete` and
+  `max_node_hold_ms` (each refused at 0; the hold is still never longer than
+  `[broker] request_timeout_ms`), listed in the example config. `TooManyBlocks` and
+  `TooManyDeletes` carry the limit they broke. Tests seen failing first:
+  `an_empty_section_loads_the_defaults`, `zero_block_limits_or_node_hold_fail_to_load`,
+  `a_configured_node_hold_caps_the_broker_request_timeout` and the two convert limit tests, which
+  now read the config default and a lowered limit. No new in-game checks.
