@@ -152,3 +152,19 @@ message ListGachaRecordsReq {
 message ListGachaRecordsRsp {
   int32 retcode = 1; repeated GachaRecordData records = 2; bool more = 3;
 }
+
+// Multi's records; `kind` is multi's `BlobKind`, `owner` a uid or 0 for region-wide records.
+message MultiBlob {
+  uint32 kind = 1; uint32 owner = 2; uint32 key = 3; uint32 data_version = 4; bytes blob = 5;
+}
+message LoadMultiBlobsReq {
+  uint32 kind = 1; uint32 owner = 2;
+  repeated uint32 keys = 3;        // empty: every key of the owner
+}
+message LoadMultiBlobsRsp { int32 retcode = 1; repeated MultiBlob blobs = 2; }
+message SaveMultiBlobReq { MultiBlob blob = 1; }
+message SaveMultiBlobRsp {
+  int32 retcode = 1; SaveResult result = 2; uint32 stored_data_version = 3;
+}
+message DeleteMultiBlobReq { uint32 kind = 1; uint32 owner = 2; uint32 key = 3; }
+message DeleteMultiBlobRsp { int32 retcode = 1; bool deleted = 2; }

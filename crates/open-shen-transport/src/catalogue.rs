@@ -5,12 +5,14 @@ pub mod dbgate {
     use crate::proto::{
         AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
         BanUidReq, DeleteBlocksReq, DeleteBlocksRsp, DeleteDeadOfflineOpReq,
-        DeleteDeadOfflineOpRsp, FindPlayerReq, FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp,
-        ImportPlayerReq, ImportPlayerRsp, ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp,
-        ListGachaRecordsReq, ListGachaRecordsRsp, ListOfflineOpsReq, ListOfflineOpsRsp,
-        LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp,
+        DeleteDeadOfflineOpRsp, DeleteMultiBlobReq, DeleteMultiBlobRsp, FindPlayerReq,
+        FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp, ImportPlayerReq, ImportPlayerRsp,
+        ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp,
+        ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq,
+        LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
         ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
-        SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+        SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
+        TrimOfflineOpsRsp, UidReq, UidStandingRsp,
     };
     use crate::typed::Rpc;
 
@@ -52,6 +54,12 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "offline_op.dead.list");
     pub const OFFLINE_OP_DEAD_DELETE: Rpc<DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp> =
         Rpc::new(ServiceKind::Dbgate, "offline_op.dead.delete");
+    pub const MULTI_LOAD: Rpc<LoadMultiBlobsReq, LoadMultiBlobsRsp> =
+        Rpc::new(ServiceKind::Dbgate, "multi.load");
+    pub const MULTI_SAVE: Rpc<SaveMultiBlobReq, SaveMultiBlobRsp> =
+        Rpc::new(ServiceKind::Dbgate, "multi.save");
+    pub const MULTI_DELETE: Rpc<DeleteMultiBlobReq, DeleteMultiBlobRsp> =
+        Rpc::new(ServiceKind::Dbgate, "multi.delete");
     pub const GACHA_APPEND: Rpc<AppendGachaRecordsReq, AppendGachaRecordsRsp> =
         Rpc::new(ServiceKind::Dbgate, "gacha.append");
     pub const GACHA_LIST: Rpc<ListGachaRecordsReq, ListGachaRecordsRsp> =
