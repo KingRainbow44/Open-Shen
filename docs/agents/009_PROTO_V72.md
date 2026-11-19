@@ -607,8 +607,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `reg_platform` and the `unknown_*` fields; `PlayerLoginReq` 18 fields (`checksum`,
     `client_token`, `security_library_md5`, ...); `PlayerLoginRsp` `is_new_player`,
     `is_use_ability_hash`, `player_data_version` and 13 more; `StoreWeightLimitNotify` all four
-    count limits; `AvatarDataNotify.owned_trails_list`; `PlayerEnterSceneNotify`
-    `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*` fields. `PlayerEnterSceneNotify`
+    count limits; `AvatarDataNotify.owned_trails_list` (mapped since, at 14);
+    `PlayerEnterSceneNotify` `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*`
+    fields. `PlayerEnterSceneNotify`
     will also show unknown fields 957, 5 and 2008 (`create_player_uid`, `dungeon_difficulty_type`,
     `template_loading_id`), which base lacks (answered since: they enter base);
     `SceneEntityAppearNotify` and `AvatarDataNotify` carry the shared mismatches (answered since:
@@ -696,7 +697,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     ids for a separate pair are stale, so there is none to remove); `ChangeAvatarReq` cmd id 4204
     with `move_pos` 5, `skill_id` 6 and `guid` 7. Every new golden test was seen failing before
     the regeneration that turned it green.
-  - Not mapped: `ChangeAvatarReq.is_move` (open question 3); `ClientSetGameTimeRsp` field 5,
+  - Not mapped: `ChangeAvatarReq.is_move` (open question 3; answered since: mapped at 14);
+    `ClientSetGameTimeRsp` field 5,
     `game_time_locked_quest_list`, which base lacks (no M1 plan needs it); `GetPlayerTokenReq`
     strings 1 and 5 (`account_ext`, `psn_region`, order unknown).
   - Gap summary: 1124 of 1723 base commands have a 7.2 cmd id; 1952 of 3479 base messages
@@ -759,3 +761,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   same field under the base name; v72 maps it at 14, AstaPS's `_owned_trace_effect_list`, with a
   golden test. Both tests were seen failing before the regeneration; the in-game checks for both
   stay unticked. Gap summary: 1187 base fields absent.
+- [11-18-2026] (22:50:15) Review fixes to the human answers. The 11-16 absent-field list and the
+  11-17 "Not mapped" line are annotated with the answers, and plan 056 now names
+  `AvatarDataNotify.owned_trails_list` where it said `owned_trace_effect_list`.
