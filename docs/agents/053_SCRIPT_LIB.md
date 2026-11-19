@@ -1011,3 +1011,5 @@ None.
   `all-scripts` (in `full`), the game the same three with only `script-world-gadget` gating the
   optional binding dep and its `stock_registry` line; `world-group` needs `game`, not
   `world-ability`, until the combat crates exist.
+- [11-18-2026] (19:47:29) Second review fixes: the facade feature tests lose their vacuous notes,
+  and the mole hole reload check names the ability invoke path and `GadgetLuaCall` it waits on.
