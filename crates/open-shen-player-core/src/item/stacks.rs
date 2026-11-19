@@ -389,8 +389,12 @@ mod tests {
     }
 
     #[test]
-    fn a_player_in_debt_cannot_pay() {
-        let harness = in_debt(Currency::Mora, 10);
+    fn a_player_in_debt_cannot_pay_even_with_the_count_held() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, Currency::Mora, 5);
+        let owed = CurrencyDebt(BTreeMap::from([(Currency::Mora, 10)]));
+        harness.world.entity_mut(player).insert(owed);
         let cost = Cost(vec![ItemCount {
             item: ItemId(202),
             count: 1,

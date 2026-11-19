@@ -4,7 +4,7 @@ use open_shen_types::ItemCount;
 use tracing::error;
 
 use super::grant::merge;
-use super::stacks::{ItemStacks, Stack, count};
+use super::stacks::{CurrencyDebt, ItemStacks, Stack, count};
 use super::{Currency, ItemClass, classify};
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin;
@@ -41,7 +41,11 @@ pub fn check_cost(
         let Some(ItemClass::Currency(currency)) = classify(&data, line.item) else {
             return Err(Retcode::FAIL);
         };
-        if count(world, player, line.item) < line.count {
+        // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
+        let debt = world
+            .get::<CurrencyDebt>(player)
+            .map_or(0, |debt| debt.get(currency));
+        if debt > 0 || count(world, player, line.item) < line.count {
             return Err(currency.not_enough());
         }
     }
