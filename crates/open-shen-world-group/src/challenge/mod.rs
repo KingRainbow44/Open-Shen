@@ -631,23 +631,28 @@ fn on_challenge_begin(world: &mut World, group: Entity, index: ChallengeIndex) {
 
 /// Official `notifyOnGuestExit`: the leaving player's banners of this group go.
 fn notify_guest_exit(world: &mut World, group: Entity, uid: Uid) {
-    let shown: Vec<u32> = slots(world, group)
+    let shown: Vec<ChallengeIndex> = slots(world, group)
         .map(|slots| {
             slots
                 .challenges
                 .values()
                 .filter(|challenge| challenge.start_ms.is_some() && challenge.shown_to(uid))
-                .map(|challenge| challenge.index.0)
+                .map(|challenge| challenge.index)
                 .collect()
         })
         .unwrap_or_default();
     for index in shown {
         let notify = DungeonChallengeFinishNotify {
-            challenge_index: index,
+            challenge_index: index.0,
             is_success: false,
             ..DungeonChallengeFinishNotify::default()
         };
         send(world, Recipient::Player(uid), notify);
+        if let Some(mut slots) = world.get_mut::<ChallengeSlots>(group)
+            && let Some(held) = slots.challenges.get_mut(&index)
+        {
+            held.viewers.remove(&uid);
+        }
     }
 }
 
@@ -1371,6 +1376,9 @@ function action_tagged(context, evt) return 0 end
         assert!(!finished[0].1.is_success);
         assert!(world.running(1));
         assert!(world.harness.log().is_empty());
+        let slots = world.harness.world.get::<ChallengeSlots>(world.group);
+        let viewers = &slots.unwrap().get(ChallengeIndex(1)).unwrap().viewers;
+        assert!(!viewers.contains(&GUEST));
     }
 
     #[test]
