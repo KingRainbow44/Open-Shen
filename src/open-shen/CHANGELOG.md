@@ -55,6 +55,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   player's queue.
 - `[dbgate]` `max_blocks_per_save` and `max_blocks_per_delete` (1000 each) and
   `max_node_hold_ms` (1000, capped at `[broker] request_timeout_ms`), each refused at 0.
+- Game commands for the builder: `CommandSpec` (`node` is `None` only for a builtin),
+  `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `CustomExec`, `OpParser`, and
+  `CommandError::MissingNode`; the stock `help`, `target`, `give`, `tp`, `spawn` and `prop`
+  commands are in every registry, so a builder command can't reuse their names or aliases.
+- `GameServer::console`, `ConsoleHandle`, `run_stdin` and `serve_with_stdin`: the game binary and
+  the all-in-one read operator commands from stdin unless `[game.console] stdin = false`. SIGTTIN
+  is ignored, so a server that is or later goes to a shell's background stops reading instead of
+  stopping.
+- `[game.console]`: `chat`, `stdin`, `contact_name`, `contact_avatar_id`, `contact_name_card_id`,
+  `reply_timeout_ms` and `language` (a text map suffix such as `EN`; an unknown one exits 2).
+- Broker subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` and
+  `R.game.server.announce`, and `CommandServersReq.names_only` on `R.node.command.servers`.
 
 ### Removed
 

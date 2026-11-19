@@ -8,7 +8,7 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChange, AccountChangedNotify, AccountInfo, GetAccountReq, GetAccountRsp,
 };
-use open_shen_types::{AccountId, CloseReason, Retcode, UnixMillis};
+use open_shen_types::{AccountId, CloseReason, PermissionSet, Retcode, UnixMillis};
 use tracing::{debug, warn};
 
 use super::node::kick;
@@ -19,12 +19,12 @@ pub(super) const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What sdk's `account.get` answers, with no account, for an account it refuses.
 const SDK_REFUSALS: [Retcode; 2] = [Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_FREEZE];
 
-/// sdk's own retcode for refusing `account`; `None` logs in, also when sdk cannot say.
+/// sdk's own retcode for refusing `account`, else its permissions (none when sdk cannot say).
 pub(super) async fn check(
     env: &RuntimeEnv,
     account: AccountId,
     context: &Context,
-) -> Option<Retcode> {
+) -> Result<PermissionSet, Retcode> {
     let request = GetAccountReq {
         key: Some(Key::AccountId(account.0)),
         ..GetAccountReq::default()
@@ -37,20 +37,34 @@ pub(super) async fn check(
             retcode,
             account: Some(info),
             ..
-        }) if retcode == Retcode::SUCC.0 => refusal(&info, env.clock.now()),
-        Ok(rsp) if SDK_REFUSALS.contains(&Retcode(rsp.retcode)) => Some(Retcode(rsp.retcode)),
+        }) if retcode == Retcode::SUCC.0 => match refusal(&info, env.clock.now()) {
+            Some(refused) => Err(refused),
+            None => Ok(permissions(&info)),
+        },
+        Ok(rsp) if SDK_REFUSALS.contains(&Retcode(rsp.retcode)) => Err(Retcode(rsp.retcode)),
         Ok(rsp) => {
             warn!(
                 "sdk answered {} for account {account}, login goes on unchecked",
                 rsp.retcode
             );
-            None
+            Ok(PermissionSet::empty())
         }
         Err(error) => {
             warn!("account {account} not checked with sdk, login goes on: {error}");
-            None
+            Ok(PermissionSet::empty())
         }
     }
+}
+
+/// An unparsable set grants nothing; sdk validates every write, so this is a corrupt row.
+fn permissions(account: &AccountInfo) -> PermissionSet {
+    PermissionSet::parse(&account.permissions).unwrap_or_else(|error| {
+        warn!(
+            "account {} has an unreadable permission set, granting none: {error}",
+            account.account_id
+        );
+        PermissionSet::empty()
+    })
 }
 
 /// sdk's own retcodes: `ACCOUNT_FREEZE` while banned, `ACCOUNT_NOT_EXIST` once deleted.
@@ -69,10 +83,17 @@ pub(super) fn client_retcode(sdk: Retcode) -> Retcode {
     }
 }
 
-/// A ban or delete kicks every login attempt and present player of the account.
+/// A ban or delete kicks the account's logins; a permissions change replaces their set.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
     if let Some(account) = closed_account(&change) {
         kick_account(env, account);
+    }
+    if change.change == AccountChange::PERMISSIONS
+        && let Some(info) = &change.account
+    {
+        let account = AccountId(info.account_id);
+        let updated = env.login.set_permissions(account, &permissions(info));
+        debug!("account {account} permissions changed for {updated} online players");
     }
 }
 
@@ -194,6 +215,76 @@ mod tests {
 
     async fn harness() -> Harness {
         Harness::new(login_registry(), LoginSaveConfig::default()).await
+    }
+
+    fn held(harness: &Harness, uid: u32) -> PermissionSet {
+        harness.env.login.locator.get(Uid(uid)).unwrap().permissions
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_login_holds_the_permissions_sdk_answered() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_account_login(7, 10001, 500);
+        let granted = AccountInfo {
+            permissions: "command.*,-command.give.others".to_owned(),
+            ..good_standing(500)
+        };
+        sdk.answer(granted).await;
+        harness.node.commit().await;
+        harness.answer_load(None, 0).await;
+        assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
+
+        let expected = PermissionSet::parse("command.*,-command.give.others").unwrap();
+        assert_eq!(held(&harness, 10001), expected);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_permissions_notify_while_a_login_loads_reaches_its_entry() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_account_login(7, 10001, 500);
+        sdk.answer(good_standing(500)).await;
+        harness.node.commit().await;
+        let mut granted = change(500, AccountChange::PERMISSIONS);
+        granted.account.as_mut().unwrap().permissions = "command.give".to_owned();
+
+        on_account_changed(&harness.env, granted);
+        harness.answer_load(None, 0).await;
+
+        assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_permissions_notify_replaces_the_set_of_every_online_uid_of_the_account() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        log_in(&mut harness, &mut sdk, 7, 10001, 500).await;
+        log_in(&mut harness, &mut sdk, 8, 10002, 500).await;
+        log_in(&mut harness, &mut sdk, 9, 10003, 501).await;
+        let mut granted = change(500, AccountChange::PERMISSIONS);
+        granted.account.as_mut().unwrap().permissions = "command.give".to_owned();
+
+        on_account_changed(&harness.env, granted);
+
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
+        assert_eq!(held(&harness, 10002), give);
+        assert_eq!(held(&harness, 10003), PermissionSet::empty());
+        harness.shutdown().await;
+    }
+
+    #[test]
+    fn an_unreadable_permission_set_grants_nothing() {
+        let corrupt = AccountInfo {
+            permissions: "Command..Give".to_owned(),
+            ..good_standing(500)
+        };
+        assert_eq!(permissions(&corrupt), PermissionSet::empty());
     }
 
     #[tokio::test(start_paused = true)]

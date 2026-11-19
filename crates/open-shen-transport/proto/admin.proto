@@ -1,0 +1,108 @@
+syntax = "proto3";
+package open_shen.transport;
+
+import "open_shen/common.proto";
+
+// Admin operations; the console, chat commands and the admin server all send them.
+
+message CallerInfo {
+  oneof who {
+    uint32 player_uid = 1;
+    uint32 console_server_id = 2;
+    string token_name = 3;
+  }
+}
+
+message GrantItemsOp {
+  repeated open_shen.common.ItemCount items = 1;
+}
+
+// scene_id 0: the current scene
+message TeleportOp {
+  uint32 scene_id = 1;
+  float x = 2;
+  float y = 3;
+  float z = 4;
+}
+
+enum SpawnKind {
+  SPAWN_KIND_NONE = 0;
+  SPAWN_KIND_MONSTER = 1;
+  SPAWN_KIND_GADGET = 2;
+}
+
+message SpawnOp {
+  SpawnKind kind = 1;
+  uint32 id = 2;
+  uint32 count = 3;
+  uint32 level = 4;
+}
+
+message SetPropOp {
+  string prop = 1;
+  int64 value = 2;
+}
+
+message CustomOp {
+  string name = 1;
+  repeated string args = 2;
+}
+
+// 5 to 10 and 12 to 17 belong to ops not built yet; never reuse them.
+message AdminOp {
+  oneof op {
+    GrantItemsOp grant_items = 1;
+    TeleportOp teleport = 2;
+    SpawnOp spawn = 3;
+    SetPropOp set_prop = 4;
+    CustomOp custom = 11;
+  }
+}
+
+enum AdminErrorCode {
+  ADMIN_ERROR_CODE_NONE = 0;
+  ADMIN_ERROR_CODE_NOT_HERE = 1;          // the game does not hold the uid; locate again
+  ADMIN_ERROR_CODE_REJECTED = 2;          // the owning crate refused; game_retcode says why
+  ADMIN_ERROR_CODE_UNKNOWN_COMMAND = 3;
+  ADMIN_ERROR_CODE_WRONG_SERVER = 4;
+  ADMIN_ERROR_CODE_BAD_ARGUMENT = 5;
+  ADMIN_ERROR_CODE_PERMISSION_DENIED = 6;
+  ADMIN_ERROR_CODE_PLAYER_OFFLINE = 7;
+}
+
+// R.game.{id}.admin.command
+message AdminCommandReq {
+  uint32 uid = 1;
+  CallerInfo caller = 2;
+  AdminOp op = 3;
+}
+
+message AdminCommandRsp {
+  int32 retcode = 1;
+  AdminErrorCode error = 2;
+  int32 game_retcode = 3;
+  string message = 4;
+  repeated string output = 5;
+}
+
+// R.game.{id}.admin.run
+message RunCommandReq {
+  CallerInfo caller = 1;
+  string permissions = 2;   // PermissionSet::to_db_string
+  uint32 target_uid = 3;    // 0: none
+  string line = 4;
+}
+
+message RunCommandRsp {
+  int32 retcode = 1;
+  AdminErrorCode error = 2;
+  string message = 3;
+  repeated string output = 4;
+}
+
+// R.game.server.announce, a topic every game receives
+message ServerAnnounce {
+  string text = 1;
+  uint32 seconds = 2;
+  uint32 config_id = 3;
+}

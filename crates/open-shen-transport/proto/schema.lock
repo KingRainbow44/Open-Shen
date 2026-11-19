@@ -17,6 +17,22 @@ message AccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message AdminCommandReq
+  field 1 uid uint32 implicit
+  field 2 caller CallerInfo implicit
+  field 3 op AdminOp implicit
+message AdminCommandRsp
+  field 1 retcode int32 implicit
+  field 2 error AdminErrorCode implicit
+  field 3 game_retcode int32 implicit
+  field 4 message string implicit
+  field 5 output string repeated
+message AdminOp
+  field 1 grant_items GrantItemsOp implicit oneof op
+  field 2 teleport TeleportOp implicit oneof op
+  field 3 spawn SpawnOp implicit oneof op
+  field 4 set_prop SetPropOp implicit oneof op
+  field 11 custom CustomOp implicit oneof op
 message AnnouncedHomeBody
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
@@ -69,6 +85,10 @@ message BlockSaveResult
   field 1 block_id uint32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message CallerInfo
+  field 1 player_uid uint32 implicit oneof who
+  field 2 console_server_id uint32 implicit oneof who
+  field 3 token_name string implicit oneof who
 message ChargeBack
   field 1 currency uint32 implicit
   field 2 amount uint32 implicit
@@ -88,6 +108,7 @@ message CommandInfo
   field 5 target CommandTargetRule implicit
 message CommandServersReq
   field 1 name string implicit
+  field 2 names_only bool implicit
 message CommandServersRsp
   field 1 retcode int32 implicit
   field 2 server_ids uint32 repeated
@@ -100,6 +121,9 @@ message CreateAccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message CustomOp
+  field 1 name string implicit
+  field 2 args string repeated
 message DeadLetter
   field 1 seq uint64 implicit
   field 2 reason string implicit
@@ -177,6 +201,8 @@ message GetPlayerUidRsp
 message GrantItems
   field 1 items open_shen.common.ItemCount repeated
   field 2 reason uint32 implicit
+message GrantItemsOp
+  field 1 items open_shen.common.ItemCount repeated
 message HoldLoginsReq
   field 1 uid uint32 implicit
   field 2 hold_ms uint32 implicit
@@ -420,6 +446,16 @@ message ReplacePermissionsReq
 message ReplacePermissionsRsp
   field 1 retcode int32 implicit
   field 2 changed uint32 implicit
+message RunCommandReq
+  field 1 caller CallerInfo implicit
+  field 2 permissions string implicit
+  field 3 target_uid uint32 implicit
+  field 4 line string implicit
+message RunCommandRsp
+  field 1 retcode int32 implicit
+  field 2 error AdminErrorCode implicit
+  field 3 message string implicit
+  field 4 output string repeated
 message SaveBlocksReq
   field 1 uid uint32 implicit
   field 2 blocks BlockData repeated
@@ -444,6 +480,10 @@ message SavePlayerRsp
   field 1 retcode int32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message ServerAnnounce
+  field 1 text string implicit
+  field 2 seconds uint32 implicit
+  field 3 config_id uint32 implicit
 message ServerChangedNotify
   field 1 server ServerInfo implicit
   field 2 change ServerChange implicit
@@ -474,6 +514,9 @@ message SetPermissionsReq
 message SetPermissionsRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
+message SetPropOp
+  field 1 prop string implicit
+  field 2 value int64 implicit
 message Setting
   field 1 key string implicit
   field 2 value_json string implicit
@@ -481,6 +524,16 @@ message Setting
   field 4 updated_by string implicit
 message SettingChangedNotify
   field 1 setting Setting implicit
+message SpawnOp
+  field 1 kind SpawnKind implicit
+  field 2 id uint32 implicit
+  field 3 count uint32 implicit
+  field 4 level uint32 implicit
+message TeleportOp
+  field 1 scene_id uint32 implicit
+  field 2 x float implicit
+  field 3 y float implicit
+  field 4 z float implicit
 message TransferTarget
   field 1 player_uid uint32 implicit oneof target
   field 2 home_owner_uid uint32 implicit oneof target
@@ -549,6 +602,15 @@ enum AccountChange
   value 1 ACCOUNT_CHANGE_PERMISSIONS
   value 2 ACCOUNT_CHANGE_BANNED
   value 3 ACCOUNT_CHANGE_DELETED
+enum AdminErrorCode
+  value 0 ADMIN_ERROR_CODE_NONE
+  value 1 ADMIN_ERROR_CODE_NOT_HERE
+  value 2 ADMIN_ERROR_CODE_REJECTED
+  value 3 ADMIN_ERROR_CODE_UNKNOWN_COMMAND
+  value 4 ADMIN_ERROR_CODE_WRONG_SERVER
+  value 5 ADMIN_ERROR_CODE_BAD_ARGUMENT
+  value 6 ADMIN_ERROR_CODE_PERMISSION_DENIED
+  value 7 ADMIN_ERROR_CODE_PLAYER_OFFLINE
 enum AppendResult
   value 0 APPEND_RESULT_NONE
   value 1 APPEND_RESULT_APPENDED
@@ -614,6 +676,10 @@ enum ServerStatus
   value 0 SERVER_STATUS_NONE
   value 1 SERVER_STATUS_LIVE
   value 2 SERVER_STATUS_DRAINING
+enum SpawnKind
+  value 0 SPAWN_KIND_NONE
+  value 1 SPAWN_KIND_MONSTER
+  value 2 SPAWN_KIND_GADGET
 enum TunnelGoAway.Reason
   value 0 REASON_NONE
   value 1 REASON_SHUTDOWN

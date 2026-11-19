@@ -21,8 +21,12 @@ pub enum ArgError {
     TrailingArgs(String),
     #[error("unclosed quote")]
     UnclosedQuote,
+    #[error("unknown choice {0}")]
+    UnknownChoice(String),
     #[error("no {what} is called {name}")]
     UnknownName { what: &'static str, name: String },
+    #[error("{0} is not set through props")]
+    NotSettable(&'static str),
     #[error("{name} could be {}", .candidates.join(", "))]
     AmbiguousName {
         name: String,
@@ -78,6 +82,11 @@ impl<'a> ArgReader<'a> {
 
     pub fn u32(&mut self, what: &'static str) -> Result<u32, ArgError> {
         number(what, self.word(what)?)
+    }
+
+    pub fn i64(&mut self, what: &'static str) -> Result<i64, ArgError> {
+        let word = self.word(what)?;
+        word.parse().map_err(|_| not_a_number(what, word))
     }
 
     pub fn opt_u32(
@@ -150,6 +159,10 @@ impl<'a> ArgReader<'a> {
             index <= at || word.strip_prefix("--") != Some(name)
         });
         self.args.len() < before
+    }
+
+    pub fn has_more(&self) -> bool {
+        self.at < self.args.len()
     }
 
     pub fn rest(&mut self) -> &[&'a str] {

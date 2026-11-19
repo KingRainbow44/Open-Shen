@@ -116,6 +116,7 @@ message ListCommandsRsp {
 
 message CommandServersReq {
   string name = 1;
+  bool names_only = 2; // a Custom route: an alias here may be another command's name
 }
 
 message CommandServersRsp {

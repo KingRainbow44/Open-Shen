@@ -23,7 +23,7 @@ use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetP
 use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
 use open_shen_transport::{Context, HotfixConfig, TraceId, hotfix_for};
-use open_shen_types::{AccountId, Uid, UnixMillis};
+use open_shen_types::{AccountId, PermissionSet, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
@@ -81,6 +81,8 @@ pub struct OnlineEntry {
     pub session: Option<SessionRef>,
     pub epoch: LoginEpoch,
     pub account: AccountId,
+    /// From sdk at login, replaced on `AccountChangedNotify`; what chat commands check.
+    pub permissions: PermissionSet,
     pub created_at: UnixMillis,
 }
 
@@ -128,6 +130,19 @@ impl PlayerLocator {
         entries
             .extract_if(|_, entry| entry.world.id() == world)
             .collect()
+    }
+
+    /// Returns how many online players of `account` now hold `permissions`.
+    pub(crate) fn set_permissions(&self, account: AccountId, permissions: &PermissionSet) -> usize {
+        let mut updated = 0;
+        for entry in self.write().values_mut() {
+            if entry.account == account {
+                entry.permissions = permissions.clone();
+                updated += 1;
+            }
+        }
+
+        updated
     }
 
     pub(crate) fn set_session(&self, uid: Uid, session: Option<SessionRef>) {
@@ -181,6 +196,8 @@ struct Attempt {
     reason: Arc<Mutex<Option<CloseReason>>>,
     /// A kick's reason; read when the player enters, so one after the commit is still honoured.
     kick: Arc<Mutex<Option<CloseReason>>>,
+    /// The latest permissions change before the player is in the locator; `attach` applies it.
+    granted: Arc<Mutex<Option<PermissionSet>>>,
 }
 
 /// Logins in progress, the online directory, save-wait players and reconnect holds.
@@ -336,6 +353,18 @@ impl LoginService {
         uids
     }
 
+    /// Logins still entering keep it for their attach; returns how many present players took it.
+    pub(crate) fn set_permissions(&self, account: AccountId, permissions: &PermissionSet) -> usize {
+        for attempt in lock(&self.attempts)
+            .iter()
+            .filter(|attempt| attempt.account == account)
+        {
+            *lock(&attempt.granted) = Some(permissions.clone());
+        }
+
+        self.locator.set_permissions(account, permissions)
+    }
+
     /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
     pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
         let attempts = lock(&self.attempts);
@@ -402,6 +431,7 @@ pub fn on_session_open(
         closed: CancellationToken::new(),
         reason: Arc::default(),
         kick: Arc::default(),
+        granted: Arc::default(),
     };
     let span = info_span!(
         "login",
@@ -418,6 +448,7 @@ pub fn on_session_open(
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),
         kick: attempt.kick.clone(),
+        granted: attempt.granted.clone(),
         committed: attempt.committed.clone(),
     };
     let mut attempts = lock(&env.login.attempts);
@@ -526,6 +557,7 @@ mod tests {
             session: None,
             epoch: LoginEpoch::new(1).unwrap(),
             account: AccountId(1),
+            permissions: PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         env.login.locator.insert(Uid(10001), entry);

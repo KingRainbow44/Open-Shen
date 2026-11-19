@@ -13,7 +13,7 @@ use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
 use open_shen_transport::{BrokerError, Context, HotfixConfig};
-use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -93,6 +93,7 @@ pub(crate) struct Attempt {
     pub closed: CancellationToken,
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
     pub committed: Arc<AtomicBool>,
 }
 
@@ -143,6 +144,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         closed,
         reason,
         kick,
+        granted,
         committed: committed_flag,
     } = attempt;
     let uid = opened.uid;
@@ -158,16 +160,19 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         .await
         .map_err(uncommitted)?;
     let checked = Box::pin(async { Ok(account::check(&env, opened.account, &context).await) });
-    let refused = before_commit(checked, &closed, &reason, deadline)
+    let checked = before_commit(checked, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
-    if let Some(retcode) = refused {
-        return Err(Failure {
-            error: LoginError::AccountClosed(retcode),
-            commit: Commit::Before,
-            req_seq: Some(req_seq),
-        });
-    }
+    let permissions = match checked {
+        Ok(permissions) => permissions,
+        Err(retcode) => {
+            return Err(Failure {
+                error: LoginError::AccountClosed(retcode),
+                commit: Commit::Before,
+                req_seq: Some(req_seq),
+            });
+        }
+    };
     let uid_lock = env.login.uid_lock(uid);
     let locked = Box::pin(async { Ok(uid_lock.lock_owned().await) });
     let _locked = before_commit(locked, &closed, &reason, deadline)
@@ -197,6 +202,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         world,
         epoch: opened.epoch,
         account: opened.account,
+        permissions: permissions.clone(),
         created_at: UnixMillis(0),
         req_seq,
         req: req.clone(),
@@ -207,6 +213,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         emptied: Vec::new(),
         from_wait: None,
         kick: kick.clone(),
+        granted: granted.clone(),
         hotfix: hotfix.clone(),
         offline_ops: Vec::new(),
     };
@@ -804,6 +811,7 @@ mod tests {
             session: None,
             epoch: LoginEpoch::new(3).unwrap(),
             account: open_shen_types::AccountId(10001),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: open_shen_types::UnixMillis(42),
         };
         harness.env.login.locator.insert(Uid(10001), online);

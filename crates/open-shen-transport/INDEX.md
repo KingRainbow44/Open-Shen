@@ -10,6 +10,9 @@ the `Broker` handle and its hub and in-process backends.
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
+- `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
+  prop, custom so far), `AdminErrorCode`, `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`,
+  `ServerAnnounce`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, import, bans and deletes, wish history.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
@@ -17,7 +20,8 @@ the `Broker` handle and its hub and in-process backends.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
-  messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
+  messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
+  `CommandInfo`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `AuditResult`, `AuditKind`, `ChargeBack` and multi's `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
@@ -28,13 +32,17 @@ the `Broker` handle and its hub and in-process backends.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).
+- `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes
+  (`mod.rs`); `AdminRouter::run` (locate, the `NotHere` retry, the names-only check for a custom
+  op, one audit row per op) and `AdminRouter::audit` (`router.rs`).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
-  `game::HOME_DROP`, `game::PLAYER_KICK`, `game::PUSH_OFFLINE_OP` and `game::TUNNEL_OPEN`, every
-  `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
+  `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
+  `game::PLAYER_KICK`, `game::PUSH_OFFLINE_OP` and `game::TUNNEL_OPEN`, every `node::*` subject
+  and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`

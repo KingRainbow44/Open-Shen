@@ -61,9 +61,17 @@ pub mod dbgate {
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        DropHomeNotify, KickPlayerNotify, OfflineOpNotify, TunnelOpenReq, TunnelOpenRsp,
+        AdminCommandReq, AdminCommandRsp, DropHomeNotify, KickPlayerNotify, OfflineOpNotify,
+        RunCommandReq, RunCommandRsp, ServerAnnounce, TunnelOpenReq, TunnelOpenRsp,
     };
-    use crate::typed::{InstanceRpc, InstanceTopic};
+    use crate::typed::{InstanceRpc, InstanceTopic, Topic};
+
+    /// `R.game.{id}.admin.command`, an op for a player on that game, or for the game itself.
+    pub const ADMIN_COMMAND: InstanceRpc<AdminCommandReq, AdminCommandRsp> =
+        InstanceRpc::new(ServiceKind::Game, "admin.command");
+    /// `R.game.{id}.admin.run`, a raw command line parsed by the game the router picked.
+    pub const ADMIN_RUN: InstanceRpc<RunCommandReq, RunCommandRsp> =
+        InstanceRpc::new(ServiceKind::Game, "admin.run");
 
     /// `R.game.{id}.home.drop`, from node when a re-announce gave the home to another game.
     pub const HOME_DROP: InstanceTopic<DropHomeNotify> =
@@ -73,6 +81,9 @@ pub mod game {
     /// `R.game.{id}.push.offline_op`, from multi once it queued an op for a player online there.
     pub const PUSH_OFFLINE_OP: InstanceTopic<OfflineOpNotify> =
         InstanceTopic::new(ServiceKind::Game, "push.offline_op");
+    /// `R.game.server.announce`, fan-out: every game shows it to its own players.
+    pub const SERVER_ANNOUNCE: Topic<ServerAnnounce> =
+        Topic::new(ServiceKind::Game, "server.announce");
     /// `R.game.{id}.tunnel.open`, asked by a gate before it dials that game.
     pub const TUNNEL_OPEN: InstanceRpc<TunnelOpenReq, TunnelOpenRsp> =
         InstanceRpc::new(ServiceKind::Game, "tunnel.open");
@@ -212,9 +223,12 @@ mod tests {
         let mut subjects: Vec<Subject> = regional
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
             .collect();
+        subjects.push(game::ADMIN_COMMAND.to(&dev, id).unwrap().subject);
+        subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.push(game::PUSH_OFFLINE_OP.to(&dev, id).unwrap().subject);
+        subjects.push(game::SERVER_ANNOUNCE.to(&dev).unwrap().subject);
         subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
         subjects.extend(gate_subjects(&dev, id));
         subjects.extend(node_subjects(&dev));
@@ -343,6 +357,23 @@ mod tests {
             "dev.gate.3.proto.load_schema",
         ];
         assert_eq!(subjects, table);
+    }
+
+    #[test]
+    fn admin_subjects_are_addressed_to_one_game_and_announce_to_all() {
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let id = ServerId::new(3).unwrap();
+        let subjects = [
+            game::ADMIN_COMMAND.to(&dev, id).unwrap().subject,
+            game::ADMIN_RUN.to(&dev, id).unwrap().subject,
+            game::SERVER_ANNOUNCE.to(&dev).unwrap().subject,
+        ];
+        let table = [
+            "dev.game.3.admin.command",
+            "dev.game.3.admin.run",
+            "dev.game.server.announce",
+        ];
+        assert_eq!(subjects.map(|subject| subject.as_str().to_owned()), table);
     }
 
     #[test]

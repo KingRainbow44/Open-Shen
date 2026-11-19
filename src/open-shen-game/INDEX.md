@@ -17,24 +17,27 @@ The game server: world tasks, login and save, offline operations.
     chest you opened in your world before joining is still opened.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
-  register last, the stock offline op handlers are `GrantItems` and `AuditResult`.
+  register last, the stock offline op handlers are `GrantItems` and `AuditResult`, and the stock
+  commands come before the builder's own.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a
   `[game.audit]` url that is not http or https, a zero `timeout_ms`, and an empty or duplicate
-  hotfix `version`).
-- `src/console/`: Admin command specs, registry, argument parsing and the region's command
-  table, indexed in `src/console/INDEX.md`.
+  hotfix `version`), `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a
+  zero `reply_timeout_ms`).
+- `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
+  the executor, the admin subjects and the stdin console, indexed in `src/console/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   world preset, saver, tunnel listener, presence, accept loop, then the shutdown order: logins,
   worlds, save flush with the audit `POST`s in flight up to the same deadline, readers),
-  `GameError`, `GameServer::commands`.
+  `GameError`, `GameServer::commands`, `GameServer::console`; the console's admin subjects stop
+  before the logins do.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
-  `GameBuilder::stock`.
+  `GameBuilder::stock`, with the stdin console through `serve_with_stdin`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather and interact log sections,
   `[game.groups]`, `[game.audit]`, `[game.daily]`, `[game] region_id` and `[game.player.bag]
   legendary_key_limit` as world resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),

@@ -17,7 +17,9 @@ pub use online::{
     CommitRefusal, HoldRefusal, LoginGrant, LoginIntent, LoginRefusal, MAX_HOLD, PendingLogin,
     PlayerEntry, PlayerState, ReportedState, StatusUpdate,
 };
-pub use registry::{HeartbeatOutcome, RegisteredCommand, ServerRecord, ServerRegistry};
+pub use registry::{
+    CommandMatch, HeartbeatOutcome, RegisteredCommand, ServerRecord, ServerRegistry,
+};
 pub use service::{NodeError, run};
 pub use store::{
     AnnouncedHome, AnnouncedPlayer, DownReason, GameCount, Mode, NodeStore, OnlineCount,

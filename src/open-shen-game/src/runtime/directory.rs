@@ -17,6 +17,7 @@ use tracing::{Instrument, info_span};
 use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
 use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
+use crate::console::{CommandRegistry, ConsoleHandle};
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;
@@ -47,6 +48,7 @@ pub struct WorldHandle {
 #[derive(Clone)]
 pub struct RuntimeEnv {
     pub registry: Arc<Registry>,
+    pub commands: Arc<CommandRegistry>,
     pub offline_ops: Arc<OfflineOpTable>,
     pub data: Arc<ResourcePack>,
     pub config: RuntimeConfig,
@@ -59,8 +61,10 @@ pub struct RuntimeEnv {
     /// Inserted into every new world before any plugin's `init_world`.
     pub preset: Arc<WorldPreset>,
     pub http: reqwest::Client,
-    /// Audit `POST`s in flight; shutdown waits for them up to `save_drain_timeout_ms`.
+    /// Audit `POST`s and routed console ops; shutdown waits up to `save_drain_timeout_ms`.
     pub audits: TaskTracker,
+    /// How a world's chat command reaches `Console::execute`.
+    pub console: ConsoleHandle,
     pub shutdown: CancellationToken,
 }
 

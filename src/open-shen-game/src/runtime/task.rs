@@ -26,6 +26,7 @@ use super::stats::{self, throttle};
 use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldInput, WorldKey, WorldStats, WorldTaskId,
 };
+use crate::console::Commands;
 use crate::save::{self, LeaveReason};
 
 const SUMMARY_EVERY: Duration = Duration::from_secs(60);
@@ -68,9 +69,10 @@ impl WorldTask {
             data: env.data.clone(),
             now: env.clock.now(),
         };
-        let parts = env
-            .registry
-            .new_world(&init, &|world| env.preset.insert(world));
+        let parts = env.registry.new_world(&init, &|world| {
+            env.preset.insert(world);
+            world.insert_resource(Commands(env.commands.clone()));
+        });
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
         let now = Instant::now();
@@ -834,6 +836,7 @@ mod tests {
             session: None,
             epoch: crate::login::LoginEpoch::new(1).unwrap(),
             account: open_shen_types::AccountId(1),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         env.login.locator.insert(Uid(10001), online);
@@ -865,6 +868,7 @@ mod tests {
                 session: None,
                 epoch: crate::login::LoginEpoch::new(5).unwrap(),
                 account: open_shen_types::AccountId(uid),
+                permissions: open_shen_types::PermissionSet::empty(),
                 created_at: UnixMillis(0),
             };
             harness.env.login.locator.insert(Uid(uid), online);
@@ -906,6 +910,7 @@ mod tests {
             session: None,
             epoch: crate::login::LoginEpoch::new(5).unwrap(),
             account: open_shen_types::AccountId(10001),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         harness.env.login.locator.insert(Uid(10001), online);

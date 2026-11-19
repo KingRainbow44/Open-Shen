@@ -1,0 +1,244 @@
+//! Admin operations: who asked, the request, its outcome, and the router that sends it.
+
+mod router;
+
+use std::fmt;
+
+use open_shen_types::{Retcode, Uid};
+
+pub use crate::proto::{
+    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, CallerInfo, CustomOp, GrantItemsOp,
+    RunCommandReq, RunCommandRsp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
+    admin_op, caller_info,
+};
+pub use router::AdminRouter;
+
+use crate::identity::ServerId;
+
+/// Who asked; `Display` is the audit form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Caller {
+    Player(Uid),
+    Console { server: ServerId },
+    Token(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdminRequest {
+    pub caller: Caller,
+    pub target: Option<Uid>,
+    pub op: AdminOp,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct AdminOutcome {
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum AdminError {
+    #[error("no permission: {0}")]
+    PermissionDenied(String),
+    #[error("player {0} is offline")]
+    PlayerOffline(Uid),
+    #[error("{0}")]
+    BadArgument(String),
+    #[error("refused with retcode {}", .0.0)]
+    Rejected(Retcode),
+    #[error("unknown command {0}")]
+    UnknownCommand(String),
+    #[error("the game does not hold this player")]
+    NotHere,
+    #[error("op does not run there")]
+    WrongServer,
+    #[error("{0} is unavailable")]
+    Unavailable(&'static str),
+    #[error("{0} timed out")]
+    Timeout(&'static str),
+    #[error("internal: {0}")]
+    Internal(String),
+}
+
+impl fmt::Display for Caller {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Player(uid) => write!(f, "player {uid}"),
+            Self::Console { server } => write!(f, "console {}", server.get()),
+            Self::Token(name) => write!(f, "token {name}"),
+        }
+    }
+}
+
+impl From<&Caller> for CallerInfo {
+    fn from(caller: &Caller) -> Self {
+        let who = match caller {
+            Caller::Player(uid) => caller_info::Who::PlayerUid(uid.0),
+            Caller::Console { server } => caller_info::Who::ConsoleServerId(server.get()),
+            Caller::Token(name) => caller_info::Who::TokenName(name.clone()),
+        };
+        Self {
+            who: Some(who),
+            ..Self::default()
+        }
+    }
+}
+
+impl TryFrom<&CallerInfo> for Caller {
+    type Error = AdminError;
+
+    fn try_from(info: &CallerInfo) -> Result<Self, Self::Error> {
+        let unset = || AdminError::BadArgument("the caller is unset".to_owned());
+        match info.who.as_ref().ok_or_else(unset)? {
+            caller_info::Who::PlayerUid(uid) => Ok(Self::Player(Uid(*uid))),
+            caller_info::Who::ConsoleServerId(id) => {
+                let server = ServerId::new(*id).ok_or_else(unset)?;
+                Ok(Self::Console { server })
+            }
+            caller_info::Who::TokenName(name) => Ok(Self::Token(name.clone())),
+        }
+    }
+}
+
+impl AdminError {
+    pub fn code(&self) -> AdminErrorCode {
+        match self {
+            Self::PermissionDenied(_) => AdminErrorCode::PERMISSION_DENIED,
+            Self::PlayerOffline(_) => AdminErrorCode::PLAYER_OFFLINE,
+            Self::BadArgument(_) => AdminErrorCode::BAD_ARGUMENT,
+            Self::Rejected(_) => AdminErrorCode::REJECTED,
+            Self::UnknownCommand(_) => AdminErrorCode::UNKNOWN_COMMAND,
+            Self::NotHere => AdminErrorCode::NOT_HERE,
+            Self::WrongServer => AdminErrorCode::WRONG_SERVER,
+            Self::Unavailable(_) | Self::Timeout(_) | Self::Internal(_) => AdminErrorCode::NONE,
+        }
+    }
+
+    /// What a game answers on `admin.command`; `message` carries the error's own text.
+    pub fn to_command_rsp(&self) -> AdminCommandRsp {
+        let game_retcode = match self {
+            Self::Rejected(retcode) => retcode.0,
+            _ => 0,
+        };
+        AdminCommandRsp {
+            retcode: Retcode::FAIL.0,
+            error: self.code(),
+            game_retcode,
+            message: self.message(),
+            ..AdminCommandRsp::default()
+        }
+    }
+
+    pub fn to_run_rsp(&self) -> RunCommandRsp {
+        RunCommandRsp {
+            retcode: Retcode::FAIL.0,
+            error: self.code(),
+            message: self.to_string(),
+            ..RunCommandRsp::default()
+        }
+    }
+
+    /// The game's answer for `uid`; a failure without a code is `Internal`.
+    pub(crate) fn from_command_rsp(uid: Uid, rsp: AdminCommandRsp) -> Result<Vec<String>, Self> {
+        if Retcode(rsp.retcode).is_success() && rsp.error == AdminErrorCode::NONE {
+            return Ok(rsp.output);
+        }
+        let error = match rsp.error {
+            AdminErrorCode::NOT_HERE => Self::NotHere,
+            AdminErrorCode::REJECTED => Self::Rejected(Retcode(rsp.game_retcode)),
+            AdminErrorCode::UNKNOWN_COMMAND => Self::UnknownCommand(rsp.message),
+            AdminErrorCode::WRONG_SERVER => Self::WrongServer,
+            AdminErrorCode::BAD_ARGUMENT => Self::BadArgument(rsp.message),
+            AdminErrorCode::PERMISSION_DENIED => Self::PermissionDenied(rsp.message),
+            AdminErrorCode::PLAYER_OFFLINE => Self::PlayerOffline(uid),
+            _ => Self::Internal(rsp.message),
+        };
+        Err(error)
+    }
+
+    /// The variant's payload where it has one, so the receiver rebuilds the same error.
+    fn message(&self) -> String {
+        match self {
+            Self::PermissionDenied(text)
+            | Self::BadArgument(text)
+            | Self::UnknownCommand(text)
+            | Self::Internal(text) => text.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const UID: Uid = Uid(100_000_001);
+
+    #[test]
+    fn a_caller_round_trips_through_caller_info() {
+        let callers = [
+            Caller::Player(UID),
+            Caller::Console {
+                server: ServerId::new(3).unwrap(),
+            },
+            Caller::Token("ops".to_owned()),
+        ];
+        for caller in callers {
+            assert_eq!(Caller::try_from(&CallerInfo::from(&caller)), Ok(caller));
+        }
+    }
+
+    #[test]
+    fn an_unset_caller_is_a_bad_argument() {
+        let unset = CallerInfo::default();
+        let console_zero = CallerInfo {
+            who: Some(caller_info::Who::ConsoleServerId(0)),
+            ..CallerInfo::default()
+        };
+        for info in [unset, console_zero] {
+            assert!(matches!(
+                Caller::try_from(&info),
+                Err(AdminError::BadArgument(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn the_caller_displays_in_its_audit_form() {
+        let console = Caller::Console {
+            server: ServerId::new(1).unwrap(),
+        };
+        assert_eq!(Caller::Player(UID).to_string(), "player 100000001");
+        assert_eq!(console.to_string(), "console 1");
+        assert_eq!(Caller::Token("ops".to_owned()).to_string(), "token ops");
+    }
+
+    #[test]
+    fn a_game_error_round_trips_through_the_command_reply() {
+        let errors = [
+            AdminError::NotHere,
+            AdminError::Rejected(Retcode(-1)),
+            AdminError::UnknownCommand("rain is not registered on game 2".to_owned()),
+            AdminError::WrongServer,
+            AdminError::BadArgument("spawn failed".to_owned()),
+            AdminError::PermissionDenied("command.give".to_owned()),
+            AdminError::PlayerOffline(UID),
+            AdminError::Internal("world gone".to_owned()),
+        ];
+        for error in errors {
+            let rsp = error.to_command_rsp();
+            assert_eq!(AdminError::from_command_rsp(UID, rsp), Err(error));
+        }
+    }
+
+    #[test]
+    fn a_successful_reply_is_its_output() {
+        let rsp = AdminCommandRsp {
+            output: vec!["gave 1000 x 202 to 100000001".to_owned()],
+            ..AdminCommandRsp::default()
+        };
+        assert_eq!(
+            AdminError::from_command_rsp(UID, rsp),
+            Ok(vec!["gave 1000 x 202 to 100000001".to_owned()])
+        );
+    }
+}

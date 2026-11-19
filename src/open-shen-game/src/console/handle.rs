@@ -1,0 +1,298 @@
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, Weak};
+use std::time::Duration;
+
+use open_shen_resources::Lang;
+use open_shen_transport::Context;
+use open_shen_transport::admin::{AdminError, AdminOutcome, AdminRequest, AdminRouter, Caller};
+use open_shen_transport::catalogue::node;
+use open_shen_transport::proto::{AuditEntry, ListCommandsReq};
+use open_shen_types::{PermissionSet, Uid, UnixMillis};
+use tracing::warn;
+
+use super::args::Names;
+use super::frontend::{LineInput, LineResult, render, run_line};
+use super::remote::RemoteCommands;
+use crate::runtime::RuntimeEnv;
+
+/// The console for stdin and worlds; weak, because `Console` holds the env that holds this.
+#[derive(Clone, Default)]
+pub struct ConsoleHandle(Arc<OnceLock<Weak<Console>>>);
+
+/// One line from any frontend; chat passes its player's own set, language and target.
+pub struct LineCall<'a> {
+    pub caller: Caller,
+    pub permissions: &'a PermissionSet,
+    pub remembered: Option<Uid>,
+    /// `None` reads names in `[game.console] language`.
+    pub lang: Option<Lang>,
+    pub line: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TargetChange {
+    Keep,
+    Set(Uid),
+    Clear,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Executed {
+    pub lines: Vec<String>,
+    pub target: TargetChange,
+}
+
+pub(crate) struct Console {
+    pub env: RuntimeEnv,
+    router: AdminRouter,
+    remote: RwLock<Arc<RemoteCommands>>,
+    lang: Lang,
+    reply_timeout: Duration,
+}
+
+impl ConsoleHandle {
+    pub(crate) fn attach(&self, console: &Arc<Console>) {
+        if self.0.set(Arc::downgrade(console)).is_err() {
+            warn!("the console was attached twice; the first game keeps it");
+        }
+    }
+
+    /// `None` before `run` serves and once it has returned.
+    pub(crate) fn get(&self) -> Option<Arc<Console>> {
+        self.0.get().and_then(Weak::upgrade)
+    }
+
+    /// A stdin line: the operator holds every node and reads names in the config language.
+    pub async fn run_operator_line(&self, line: &str, remembered: Option<Uid>) -> Executed {
+        let Some(console) = self.get() else {
+            return Executed::lines(vec!["error: the game is not serving".to_owned()]);
+        };
+        let caller = Caller::Console {
+            server: console.env.broker.identity().id,
+        };
+        let all = PermissionSet::all();
+        let call = LineCall {
+            caller,
+            permissions: &all,
+            remembered,
+            lang: None,
+            line,
+        };
+
+        console.execute(call).await
+    }
+}
+
+impl Executed {
+    fn lines(lines: Vec<String>) -> Self {
+        Self {
+            lines,
+            target: TargetChange::Keep,
+        }
+    }
+}
+
+impl Console {
+    pub(crate) fn new(env: RuntimeEnv, lang: Lang, reply_timeout: Duration) -> Self {
+        Self {
+            router: AdminRouter::new(env.broker.clone()),
+            env,
+            remote: RwLock::default(),
+            lang,
+            reply_timeout,
+        }
+    }
+
+    /// The one path every frontend awaits: parse, check, route, render.
+    pub(crate) async fn execute(&self, call: LineCall<'_>) -> Executed {
+        let (outcome, target) = self.outcome(call).await;
+        let lines = render(outcome.map(|lines| AdminOutcome { lines }));
+
+        Executed { lines, target }
+    }
+
+    /// The structured answer `admin.run` replies with; `execute` renders it.
+    pub(crate) async fn outcome(
+        &self,
+        call: LineCall<'_>,
+    ) -> (Result<Vec<String>, AdminError>, TargetChange) {
+        let mut result = self.run_line(&call);
+        if matches!(result, LineResult::Unknown(_)) {
+            self.refresh().await;
+            result = self.run_line(&call);
+        }
+
+        match result {
+            LineResult::Route(request) => (self.route(request).await, TargetChange::Keep),
+            LineResult::Reply(lines) => (Ok(lines), TargetChange::Keep),
+            LineResult::Invalid { error, usage } => {
+                let error = match usage {
+                    Some(usage) => format!("{error}; usage: {usage}"),
+                    None => error,
+                };
+                (Err(AdminError::BadArgument(error)), TargetChange::Keep)
+            }
+            LineResult::SetTarget(Some(uid)) => (
+                Ok(vec![format!("target set to {uid}")]),
+                TargetChange::Set(uid),
+            ),
+            LineResult::SetTarget(None) => {
+                (Ok(vec!["target cleared".to_owned()]), TargetChange::Clear)
+            }
+            LineResult::Denied {
+                command,
+                target,
+                node,
+            } => {
+                let refused = AdminError::PermissionDenied(node.as_str().to_owned());
+                self.audit_refusal(&call.caller, &command, target, &refused)
+                    .await;
+                (Err(refused), TargetChange::Keep)
+            }
+            LineResult::Unknown(name) => {
+                let unknown = AdminError::UnknownCommand(format!("{name}; type help"));
+                (Err(unknown), TargetChange::Keep)
+            }
+        }
+    }
+
+    /// Replaces the region's command table; a failed fetch keeps the previous one.
+    pub(crate) async fn refresh(&self) {
+        let broker = &self.env.broker;
+        let route = broker.route(&node::COMMANDS_LIST);
+        let (request, context) = (ListCommandsReq::default(), Context::new_trace());
+        let table = match broker.request(&route, &request, &context).await {
+            Ok(listing) => RemoteCommands::from_listing(listing),
+            Err(error) => {
+                warn!("node's command table not refreshed: {error}");
+                return;
+            }
+        };
+        match table {
+            Ok(table) => {
+                *self.remote.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(table)
+            }
+            Err(retcode) => warn!("node refused the command table with {}", retcode.0),
+        }
+    }
+
+    fn run_line(&self, call: &LineCall<'_>) -> LineResult {
+        let remote = self
+            .remote
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let input = LineInput {
+            caller: call.caller.clone(),
+            permissions: call.permissions,
+            remembered: call.remembered,
+            names: Names {
+                index: self.env.data.names(),
+                lang: call.lang.unwrap_or(self.lang),
+            },
+            remote: &remote,
+            line: call.line,
+        };
+
+        run_line(&self.env.commands, input)
+    }
+
+    /// On the audit tracker, so a late op still writes its row, at shutdown too.
+    async fn route(&self, request: AdminRequest) -> Result<Vec<String>, AdminError> {
+        let (router, audits) = (self.router.clone(), &self.env.audits);
+        let run = audits.spawn(async move { router.run(request).await });
+
+        match tokio::time::timeout(self.reply_timeout, run).await {
+            Ok(Ok(outcome)) => outcome.map(|outcome| outcome.lines),
+            Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
+            Err(_) => Err(AdminError::Timeout("the command")),
+        }
+    }
+
+    /// A refusal never reaches the router, so the frontend writes its row.
+    async fn audit_refusal(
+        &self,
+        caller: &Caller,
+        command: &str,
+        target: Option<Uid>,
+        refused: &AdminError,
+    ) {
+        let entry = AuditEntry {
+            at_ms: UnixMillis::now().0,
+            caller: caller.to_string(),
+            op: command.to_owned(),
+            region: self.env.broker.scope().as_str().to_owned(),
+            target_uid: target.map_or(0, |uid| uid.0),
+            outcome: refused.to_string(),
+            ..AuditEntry::default()
+        };
+        self.router.audit(entry).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::admin::{AdminOp, GrantItemsOp, admin_op};
+    use open_shen_transport::catalogue::sdk;
+    use open_shen_transport::proto::LocatePlayersRsp;
+    use open_shen_transport::{
+        Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
+        ServiceKind,
+    };
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::RuntimeConfig;
+    use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, within};
+
+    fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
+        let identity = Identity::new(scope, kind, GAME).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        Broker::in_process(bus, identity, &config)
+    }
+
+    fn give() -> AdminRequest {
+        AdminRequest {
+            caller: Caller::Console { server: GAME },
+            target: Some(Uid(100_000_001)),
+            op: AdminOp {
+                op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
+                ..AdminOp::default()
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn a_command_past_the_reply_deadline_still_writes_its_audit_row() {
+        let (bus, game) = game_broker();
+        let node = broker(
+            &bus,
+            Scope::Region(Region::new("dev").unwrap()),
+            ServiceKind::Node,
+        );
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let group = |kind| Delivery::Queue(QueueGroup::service(kind));
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+        let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let append = sdk_broker.route(&sdk::AUDIT_APPEND);
+        let mut audits = sdk_broker
+            .serve(&append, group(ServiceKind::Sdk))
+            .await
+            .unwrap();
+        let login_save = LoginSaveConfig::default();
+        let (env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let console = Console::new(env, Lang::En, Duration::from_millis(50));
+
+        let routed = console.route(give()).await;
+
+        assert_eq!(routed, Err(AdminError::Timeout("the command")));
+        assert_eq!(console.env.audits.len(), 1, "the drain holds it");
+        let asked = within(locates.next()).await.unwrap();
+        let _ = asked.reply(&LocatePlayersRsp::default()).await;
+        let audit = within(audits.next()).await.unwrap();
+        let entry = audit.message.entry.clone().unwrap();
+        assert_eq!(
+            (entry.op.as_str(), entry.target_uid),
+            ("grant_items", 100_000_001)
+        );
+    }
+}

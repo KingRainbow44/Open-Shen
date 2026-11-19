@@ -13,7 +13,9 @@ use open_shen_proto::game::{
     DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
 use open_shen_transport::HotfixConfig;
-use open_shen_types::{AccountId, BlockId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{
+    AccountId, BlockId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis,
+};
 use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks, mark_block_dirty};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use tracing::{debug, warn};
@@ -54,6 +56,7 @@ pub(crate) struct LoginInput {
     pub world: WorldHandle,
     pub epoch: LoginEpoch,
     pub account: AccountId,
+    pub permissions: PermissionSet,
     pub created_at: UnixMillis,
     pub req_seq: ClientSeq,
     pub req: PlayerLoginReq,
@@ -67,6 +70,8 @@ pub(crate) struct LoginInput {
     /// The save-wait entry it loaded from, by version, which goes once the player is in.
     pub from_wait: Option<DataVersion>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    /// A permissions change since `account.get`, which replaces `permissions` on attach.
+    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
     /// Queued past the saved cursor, applied before the login hooks and the burst.
@@ -113,6 +118,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         session: Some(input.session.clone()),
         epoch: input.epoch,
         account: input.account,
+        permissions: input.permissions.clone(),
         created_at: input.created_at,
     };
     // Before attach: a leave from here on puts its own entry in at this same version.
@@ -158,6 +164,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         session: Some(input.session.clone()),
         epoch: input.epoch,
         account: input.account,
+        permissions: input.permissions.clone(),
         created_at: input.created_at,
     };
     if !attach(cx, &input, online) {
@@ -232,10 +239,14 @@ pub(crate) fn refuse_entry(world: &mut World, uid: Uid, retcode: Retcode) {
 }
 
 /// False when a kick came after the commit, or the session closed while the player entered.
-fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, online: OnlineEntry) -> bool {
+fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> bool {
     let kicked = {
-        // Under the kick lock: a later kick finds the player in the locator instead.
+        // Under the kick and grant locks: a later kick or grant finds the player in the locator.
         let kick = lock(&input.kick);
+        let granted = lock(&input.granted);
+        if let Some(granted) = &*granted {
+            online.permissions = granted.clone();
+        }
         cx.env().login.locator.insert(input.uid, online);
         *kick
     };

@@ -146,7 +146,7 @@ pub struct CommandSpec {
     pub aliases: &'static [&'static str],
     pub usage: &'static str,                // "give <item_id> [count]"
     pub summary: &'static str,
-    pub node: &'static str,                 // PermissionNode, checked at registration
+    pub node: Option<&'static str>,         // PermissionNode, checked; None only for a Builtin
     pub target: TargetRule,
     pub kind: SpecKind,
 }
@@ -160,7 +160,7 @@ pub enum TargetRule {
 
 pub enum SpecKind {
     /// Parsed here into a stock op that AdminRouter sends wherever its owner is.
-    Op(fn(&mut ArgReader) -> Result<AdminOp, ArgError>),
+    Op(fn(&mut ArgReader, &Names) -> Result<AdminOp, ArgError>),
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
     /// Runs on the game process that read the line, with no target: quest-report.
@@ -215,8 +215,8 @@ pub enum CommandError {
 
 | Command | Aliases | Usage | Node | Target | Op | Runs in |
 |---|---|---|---|---|---|---|
-| `help` | `?` | `help [command]` | none | None | builtin | frontend |
-| `target` | `t` | `target <uid> \| target off` | none | None | builtin | frontend |
+| `help` | `?` | `help [command]` | `None` | None | builtin | frontend |
+| `target` | `t` | `target <uid> \| target off` | `None` | None | builtin | frontend |
 | `give` | `g` | `give <item_id> [count]` | `command.give` | Player | `GrantItems` | 055, or offline op |
 | `tp` | `teleport` | `tp <x> <y> <z> [scene_id]` | `command.tp` | Online | `Teleport` | 041 |
 | `spawn` | | `spawn monster <id> [count] [level] \| spawn gadget <id> [count]` | `command.spawn` | Online | `Spawn` | 049, 048 |
@@ -235,7 +235,8 @@ pub enum CommandError {
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
 `level` 1 to 200; coordinates finite; `announce` 1 to 3600 seconds and 1 to 500 characters; at
-most 10 mail attachments.
+most 10 mail attachments. `exec` checks the spawn count and level again, since `admin.command`
+also arrives from other senders.
 
 `quest accept <id> --force` passes `Gate::Skip` to 058's `force_accept`, and without the flag
 `Gate::Honour`; the flag adds `command.quest.force` to the required nodes, so a set can grant
@@ -558,7 +559,7 @@ changes nothing:
 |---|---|---|
 | `GrantItems` | `item::grant(.., ActionReason::Gm)` | `gave 1000 x 202 to 100000001` |
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
-| `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times | `spawned 3 x 21010101` |
+| `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
 | `SetProp` | bounds check, then `set_prop` | `set PROP_PLAYER_LEVEL to 60` |
 | `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
@@ -576,7 +577,7 @@ godmode is covered with no system here.
 `set_prop` cannot fail, so the executor refuses a value outside `PlayerProp::bounds()` (054's
 table; `None` means unbounded) with `Rejected(Retcode::FAIL)` and a reply naming the bound before
 calling it. A `SpawnError` (unknown id, no free
-entity id) becomes `ExecError::Spawn`.
+entity id) becomes `ExecError::Spawn`, naming which spawn of the `count` failed.
 
 Change notifies from the call go out with the world's normal flush, so the target's client sees a
 grant exactly as it sees a chest reward.
@@ -763,19 +764,27 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `ArgError::MainQuestName` and `ArgError::UnknownChoice`, with
   `a_quest_name_accepts_the_first_sub_quest_of_its_main` and
   `finishing_by_quest_name_lists_the_sub_quests`.
-- [ ] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
+- [x] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
-- [ ] `commands.rs` and `frontend.rs`: `run_line` and parser tests against 035's `AdminOp`, then
-  the stock specs.
-- [ ] `exec.rs`: dispatch tests on a test world with the real owning plugins, then `exec` as
-  each lands (give and tp first; the rest when 042, 048, 049, 054, 058 and 064 exist).
-- [ ] `remote.rs`: table tests, then the node fetch and refresh.
-- [ ] `serve.rs`: broker tests, then the subscriptions.
+- [x] `commands.rs` and `frontend.rs`: `run_line`, `required`, `render` and parser tests against
+  035's `AdminOp`, then the stock `help`, `target`, `give`, `tp`, `spawn` and `prop` specs.
+- [ ] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
+  `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`,
+  `recharge` and `permission`, as 035's other ops, 042, 057, 058 and 064 land.
+- [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
+  gadget spawns, `Basic` and `Feature` props and custom ops.
+- [ ] `exec.rs`: the other ops as they land, and currency and stamina props (see Open questions).
+- [x] `remote.rs`: table tests, then the node fetch and refresh.
+- [x] `serve.rs`: the three subjects and the 30 s refresh, tested by calling the handlers.
+- [ ] `serve.rs`: in-process broker tests with paused time,
+  `an_announcement_reaches_every_online_player_once` and, after `quest-report`,
+  `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
 - [ ] `chat.rs`: split and profile tests, then the `ContactMessage` executor (after 066's
-  contact).
-- [ ] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
+  contact). It reaches the console through `cx.env().console.get()` and adds the chat
+  `TaskTracker` to `ConsoleHandle`, closed and awaited in `run`'s shutdown.
+- [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
-- [ ] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
+- [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -785,6 +794,20 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   - `node: Option<&'static str>`, `None` allowed only for `SpecKind::Builtin`, and skipped by
     `visible_to` and `required` (recommended: the type says it).
   - An empty `node` allowed only for `SpecKind::Builtin`, skipped the same way.
+
+  Built with the recommended option as an agent pick for the M2 slice; awaiting the human's
+  confirmation.
+- The scope says `prop` sets any player prop, but `set_prop` stores only `Basic` and `Feature`
+  props. How do the 12 `Currency` props (`PLAYER_SCOIN`, `PLAYER_HCOIN`, `PLAYER_MCOIN`,
+  `PLAYER_RESIN`, home coin, legendary key, gcg coin and their wait-sub debts) and the two
+  `Stamina` props get set? Options:
+  - Build them: a currency prop grants or pays the difference on its virtual item (a debt prop
+    through `CurrencyDebt`), a stamina prop writes the `Stamina` component (recommended: the
+    scope asks for every prop).
+  - Leave them refused and point the operator at `give` for currencies.
+
+  Until answered, the `prop` parser refuses them with `ArgError::NotSettable` before routing,
+  and `exec` refuses them for any other sender.
 
 ## Progress
 
@@ -814,3 +837,55 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [11-18-2026] (14:10:10) Review fixes: `CommandRegistry::custom` matches a canonical name only,
   never an alias, so a received `Custom` whose name is another row's alias answers
   `UnknownCommand`. Node's `command.servers` still matches aliases; reported to 035/028.
+- [11-18-2026] (23:52:07) M2 slice, with the human decision to pull a minimal 035 admin slice into
+  M2 (035's `admin.proto` subset, `Caller`, `AdminRouter::run`, the `admin.command` subject):
+  - Built: `CommandSpec.node: Option<&'static str>` (agent pick on the open question; `None` only
+    for a builtin, `CommandError::MissingNode` otherwise, always shown by `visible_to`, never in
+    `required`); `SpecKind::{Op, Custom, Builtin}`, `Op` taking `Names` too, since `give`, `tp`
+    and `spawn` resolve names; the stock `help`, `target`, `give`, `tp`, `spawn` and `prop`, in
+    every registry ahead of the builder's commands; `run_line` with `LineResult::{Route, Reply,
+    Invalid, SetTarget, Denied, Unknown}`, `required(node, caller, target)` and `render`; `exec`
+    for `GrantItems` (`check_grant` then `grant`, `ActionReasonType::GM`), `Teleport`
+    (`begin_transfer`, `TransferDest::Pos`, scene 0 the current one, `TransferReason::Gm`),
+    `Spawn` (`spawn_monster` or `spawn_gadget` at the player's `PlayerLocation` in its
+    `ScenePresence` scene, monster level default 1), `SetProp` (only `Basic` and `Feature` props,
+    bounds refused naming them) and `Custom` (the `Commands` world resource, names only);
+    `serve.rs` on `R.game.{id}.admin.command`, `R.game.{id}.admin.run` (each request its own
+    task, since a line routes back to this game's `admin.command`) and `R.game.server.announce`
+    (`ServerAnnounceNotify` per world, both text fields), plus the 30 s `commands.list` refresh
+    and one more on an unknown name; custom specs reported through `Presence::start`;
+    `ConsoleHandle` (attached when `run` starts serving, lines before that answer "the game is
+    still starting"), `run_stdin` and `serve_with_stdin` in the game binary and the all-in-one;
+    `OnlineEntry.permissions` from sdk's `account.get` at login, replaced on `AccountChangedNotify`
+    `PERMISSIONS` (the locator entry is the one cache: no `AccountPermissions` component, which
+    would need a world call per change); `[game.console]` as `ConsoleConfig`; a refusal's audit
+    row through `AdminRouter::audit`.
+  - Agent picks: stdin is read on a plain thread, since tokio's stdin read cannot be cancelled and
+    holds up runtime shutdown until the next newline; `handle.rs` holds `ConsoleHandle` and
+    `Console`, the one path (`execute`, `outcome`) the chat frontend will call with its player's
+    `LineCall`; a custom command's error and a spawn error reach the caller as `BadArgument` with
+    the text; an out-of-bounds prop is `BadArgument` naming the bound, so the reply carries it.
+  - Not built: the chat frontend (`chat.rs`, `CONSOLE_UID`, `TargetMemory`, the contact profile;
+    its own branch on 066's contact), `SpecKind::{Local, Account}`, `AccountCall`, the stock
+    `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`,
+    `recharge` and `permission` commands and their ops (035's other ops, 042, 057, 058, 064);
+    `ArgReader::quest`; player client languages for names (chat only); an offline `give` (035
+    routes it through multi's `offline_op.add`, which is not built, so it answers player offline).
+  - A grant that lands between a login's `account.get` and its attach is lost until the next
+    change or relogin.
+- [11-19-2026] (00:19:38) Review fixes: `Console::route` runs `AdminRouter::run` on its own task,
+  so an op past `reply_timeout_ms` still finishes and writes its audit row; `exec` checks a
+  spawn's count (1..=50) and monster level (1..=200) itself and names how many spawned before a
+  failure; a permissions change during a login is kept on the attempt and applied when `attach`
+  inserts the locator entry, so the grant above is no longer lost; `run_stdin` drops a pending
+  line on shutdown and is not started in a shell's background job (SIGTTIN would stop the
+  server); `prop` refuses currency and stamina props in the parser (new Open question);
+  `RuntimeEnv.console` is the `ConsoleHandle`, weak since `Console` holds the env, and lines
+  outside `run` answer "the game is not serving". The Tasks list is split into built and open
+  parts.
+- [11-19-2026] (00:33:58) Review fixes: `Console::route` spawns the router call on
+  `RuntimeEnv.audits`, so shutdown's audit drain also waits for a routed op's row; the stdin
+  reader ignores SIGTTIN instead of checking for a background job at start, so a server sent to
+  the background later (Ctrl-Z, `bg`) ends its reader on EIO rather than stopping; a `Spawn` that
+  fails partway despawns the earlier spawns (a monster's weapons too), keeping the transaction
+  rule.

@@ -1,0 +1,480 @@
+//! `exec`: one admin op on a player entity, handed to the crate that owns it.
+
+use open_shen_ecs::prelude::{Entity, PlayerUid, World};
+use open_shen_player_core::basic::props::{PlayerProp, PropOwner, set_prop};
+use open_shen_player_core::item::{ActionReason, check_grant, grant};
+use open_shen_proto::game::{ActionReasonType, GadgetBornType, MonsterBornType, VisionType};
+use open_shen_transport::admin::{
+    AdminError, AdminOp, CustomOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
+    admin_op,
+};
+use open_shen_types::{GadgetId, ItemCount, MonsterId, Retcode, SceneId, Vec3};
+use open_shen_world_gadget::{
+    GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
+};
+use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+use open_shen_world_scene::location::PlayerLocation;
+
+use super::Commands;
+use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
+
+#[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
+pub enum ExecError {
+    #[error("rejected with retcode {}", .0.0)]
+    Rejected(Retcode),
+    #[error("{0}")]
+    Custom(String),
+    #[error("{0} is not a command on this game")]
+    UnknownCommand(String),
+    #[error("{what} must be in {min}..={max}")]
+    OutOfBounds {
+        what: &'static str,
+        min: i64,
+        max: i64,
+    },
+    #[error("no prop is called {0}")]
+    UnknownProp(String),
+    #[error("{0} is not set through props")]
+    NotSettable(&'static str),
+    #[error("op does not run on a game server")]
+    WrongServer,
+    /// `spawned` came before the failure and were despawned; `error` names the cause.
+    #[error("spawn {} of {count} failed, none kept: {error}", .spawned + 1)]
+    Spawn {
+        spawned: u32,
+        count: u32,
+        error: String,
+    },
+}
+
+/// Runs one online op; the caller already resolved `player` in this world.
+pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<String>, ExecError> {
+    match &op.op {
+        Some(admin_op::Op::GrantItems(op)) => give(world, player, op),
+        Some(admin_op::Op::Teleport(op)) => teleport(world, player, op),
+        Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
+        Some(admin_op::Op::SetProp(op)) => set(world, player, op),
+        Some(admin_op::Op::Custom(op)) => custom(world, player, op),
+        None => Err(ExecError::WrongServer),
+    }
+}
+
+/// The bag check first, so a refused grant adds nothing.
+fn give(world: &mut World, player: Entity, op: &GrantItemsOp) -> Result<Vec<String>, ExecError> {
+    let items: Vec<ItemCount> = op.items.iter().cloned().map(ItemCount::from).collect();
+    let reason = ActionReason::new(ActionReasonType::GM);
+    check_grant(world, player, &items, reason)
+        .map_err(|retcode| ExecError::Rejected(Retcode(retcode.0)))?;
+    grant(world, player, &items, reason);
+
+    let uid = world
+        .get::<PlayerUid>(player)
+        .map(|uid| uid.0)
+        .unwrap_or_default();
+    let gave = items
+        .iter()
+        .map(|line| format!("gave {} x {} to {uid}", line.count, line.item));
+    Ok(gave.collect())
+}
+
+fn teleport(world: &mut World, player: Entity, op: &TeleportOp) -> Result<Vec<String>, ExecError> {
+    let presence = *world
+        .get::<ScenePresence>(player)
+        .ok_or(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))?;
+    let scene_id = match op.scene_id {
+        0 => presence.scene_id,
+        id => SceneId(id),
+    };
+    let pos = Vec3 {
+        x: op.x,
+        y: op.y,
+        z: op.z,
+    };
+    let dest = TransferDest::Pos {
+        scene_id,
+        pos,
+        rot: None,
+    };
+    begin_transfer(world, player, dest, TransferReason::Gm).map_err(ExecError::Rejected)?;
+
+    let (x, y, z) = (op.x, op.y, op.z);
+    Ok(vec![format!(
+        "teleported to scene {scene_id} ({x}, {y}, {z})"
+    )])
+}
+
+/// At the player's position, `count` times; a failure despawns the earlier ones.
+fn spawn(world: &mut World, player: Entity, op: &SpawnOp) -> Result<Vec<String>, ExecError> {
+    within("count", op.count, SPAWN_COUNT)?;
+    if op.kind == SpawnKind::MONSTER {
+        within("level", op.level, MONSTER_LEVEL)?;
+    }
+
+    let presence = *world
+        .get::<ScenePresence>(player)
+        .ok_or(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))?;
+    let at = world
+        .get::<PlayerLocation>(player)
+        .copied()
+        .unwrap_or_default();
+    let mut spawned = Vec::new();
+    for index in 0..op.count {
+        match spawn_one(world, presence.scene, at, op) {
+            Ok(entity) => spawned.push(entity),
+            Err(error) => {
+                despawn_all(world, &spawned);
+                return Err(ExecError::Spawn {
+                    spawned: index,
+                    count: op.count,
+                    error,
+                });
+            }
+        }
+    }
+
+    Ok(vec![format!("spawned {} x {}", op.count, op.id)])
+}
+
+/// The parser's bounds again: `admin.command` also arrives from other senders.
+fn within(
+    what: &'static str,
+    value: u32,
+    bounds: std::ops::RangeInclusive<u32>,
+) -> Result<(), ExecError> {
+    if bounds.contains(&value) {
+        return Ok(());
+    }
+
+    Err(ExecError::OutOfBounds {
+        what,
+        min: i64::from(*bounds.start()),
+        max: i64::from(*bounds.end()),
+    })
+}
+
+/// Monsters with their weapons.
+fn despawn_all(world: &mut World, spawned: &[Entity]) {
+    let mut leaving = Vec::with_capacity(spawned.len());
+    for &entity in spawned {
+        leaving.push(entity);
+        if let Some(monster) = world.get::<Monster>(entity) {
+            leaving.extend(&monster.weapons);
+        }
+    }
+
+    let miss = VisionContext {
+        kind: VisionType::MISS,
+        param: 0,
+    };
+    despawn_entities(world, &leaving, miss);
+}
+
+fn spawn_one(
+    world: &mut World,
+    scene: Entity,
+    at: PlayerLocation,
+    op: &SpawnOp,
+) -> Result<Entity, String> {
+    let spawned = match op.kind {
+        SpawnKind::MONSTER => {
+            let monster = MonsterSpawn {
+                entity: None,
+                scene,
+                monster_id: MonsterId(op.id),
+                pos: at.pos,
+                rot: at.rot,
+                level: op.level,
+                born: MonsterBornType::DEFAULT,
+                script: None,
+            };
+            spawn_monster(world, monster)
+        }
+        SpawnKind::GADGET => {
+            let gadget = GadgetSpawn {
+                entity: None,
+                scene,
+                gadget_id: GadgetId(op.id),
+                pos: at.pos,
+                rot: at.rot,
+                born: GadgetBornType::NONE,
+                state: 0,
+                interact: Interactable::Enabled,
+                owner: None,
+                script: None,
+            };
+            spawn_gadget(world, gadget)
+        }
+        other => return Err(format!("spawn kind {} is unknown", other.0)),
+    };
+
+    spawned.map_err(|error: SpawnError| error.to_string())
+}
+
+/// `set_prop` clamps silently, so a value past the bounds is refused here, naming them.
+fn set(world: &mut World, player: Entity, op: &SetPropOp) -> Result<Vec<String>, ExecError> {
+    let prop =
+        PlayerProp::from_name(&op.prop).ok_or_else(|| ExecError::UnknownProp(op.prop.clone()))?;
+    if !settable(prop) {
+        return Err(ExecError::NotSettable(prop.name()));
+    }
+    if let Some((min, max)) = prop.bounds()
+        && !(min..=max).contains(&op.value)
+    {
+        return Err(ExecError::OutOfBounds {
+            what: prop.name(),
+            min,
+            max,
+        });
+    }
+    set_prop(world, player, prop, op.value);
+
+    Ok(vec![format!("set PROP_{} to {}", prop.name(), op.value)])
+}
+
+/// Currency props live in the bag and stamina in its component, so `set_prop` skips them.
+pub(super) fn settable(prop: PlayerProp) -> bool {
+    matches!(prop.owner(), PropOwner::Basic | PropOwner::Feature)
+}
+
+/// By canonical name only: on this game the name may be another command's alias.
+fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
+    let registry = world
+        .get_resource::<Commands>()
+        .map(|commands| commands.0.clone());
+    let exec = registry.and_then(|registry| registry.custom(&op.name));
+    let exec = exec.ok_or_else(|| ExecError::UnknownCommand(op.name.clone()))?;
+
+    exec(world, player, &op.args).map_err(ExecError::Custom)
+}
+
+impl From<ExecError> for AdminError {
+    fn from(error: ExecError) -> Self {
+        match error {
+            ExecError::Rejected(retcode) => Self::Rejected(retcode),
+            ExecError::UnknownCommand(_) => Self::UnknownCommand(error.to_string()),
+            ExecError::WrongServer => Self::WrongServer,
+            other => Self::BadArgument(other.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
+    use open_shen_types::{ItemId, Uid};
+
+    use super::*;
+    use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
+    use crate::runtime::testing::fixture_pack;
+
+    fn rain(_: &mut World, _: Entity, args: &[String]) -> Result<Vec<String>, String> {
+        match args {
+            [seconds] => Ok(vec![format!("raining for {seconds}s")]),
+            _ => Err("usage: rain <seconds>".to_owned()),
+        }
+    }
+
+    fn world() -> (World, Entity) {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.insert_resource(GameData(Arc::new(fixture_pack())));
+        let spec = CommandSpec {
+            name: "rain",
+            aliases: &["drizzle"],
+            usage: "rain <seconds>",
+            summary: "",
+            node: Some("command.rain"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(rain),
+        };
+        let registry = CommandRegistry::new(vec![spec]).unwrap();
+        world.insert_resource(Commands(Arc::new(registry)));
+        let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
+        (world, player)
+    }
+
+    fn op(op: admin_op::Op) -> AdminOp {
+        AdminOp {
+            op: Some(op),
+            ..AdminOp::default()
+        }
+    }
+
+    fn custom(name: &str, args: &[&str]) -> AdminOp {
+        op(admin_op::Op::Custom(CustomOp {
+            name: name.to_owned(),
+            args: args.iter().map(|&arg| arg.to_owned()).collect(),
+            ..CustomOp::default()
+        }))
+    }
+
+    #[test]
+    fn a_rejected_grant_leaves_the_bag_unchanged() {
+        let (mut world, player) = world();
+        let unknown = ItemCount {
+            item: ItemId(999_999),
+            count: 5,
+        };
+        let give = op(admin_op::Op::GrantItems(GrantItemsOp {
+            items: vec![unknown.into()],
+            ..GrantItemsOp::default()
+        }));
+
+        let ran = exec(&mut world, player, &give);
+
+        assert_eq!(ran, Err(ExecError::Rejected(Retcode::FAIL)));
+        let count = open_shen_player_core::item::count(&world, player, ItemId(999_999));
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn a_prop_value_out_of_bounds_is_rejected_naming_the_bound() {
+        let (mut world, player) = world();
+        let set = |value| {
+            op(admin_op::Op::SetProp(SetPropOp {
+                prop: "PLAYER_LEVEL".to_owned(),
+                value,
+                ..SetPropOp::default()
+            }))
+        };
+
+        let ran = exec(&mut world, player, &set(61));
+
+        let bound = ExecError::OutOfBounds {
+            what: "PLAYER_LEVEL",
+            min: 1,
+            max: 60,
+        };
+        assert_eq!(ran, Err(bound.clone()));
+        assert_eq!(bound.to_string(), "PLAYER_LEVEL must be in 1..=60");
+    }
+
+    #[test]
+    fn a_spawn_count_or_monster_level_past_the_parsers_bounds_is_rejected() {
+        let (mut world, player) = world();
+        let spawn = |kind, count, level| {
+            op(admin_op::Op::Spawn(SpawnOp {
+                kind,
+                id: 21010101,
+                count,
+                level,
+                ..SpawnOp::default()
+            }))
+        };
+        let bound = |what, max| ExecError::OutOfBounds { what, min: 1, max };
+        let cases = [
+            (spawn(SpawnKind::MONSTER, 0, 1), bound("count", 50)),
+            (
+                spawn(SpawnKind::GADGET, 4_000_000_000, 0),
+                bound("count", 50),
+            ),
+            (spawn(SpawnKind::MONSTER, 1, 0), bound("level", 200)),
+            (spawn(SpawnKind::MONSTER, 1, 201), bound("level", 200)),
+            (
+                spawn(SpawnKind::GADGET, 1, 0),
+                ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL),
+            ),
+        ];
+
+        for (spawn, error) in cases {
+            assert_eq!(exec(&mut world, player, &spawn), Err(error));
+        }
+    }
+
+    #[test]
+    fn a_prop_another_crate_stores_is_not_settable() {
+        let (mut world, player) = world();
+        let mora = op(admin_op::Op::SetProp(SetPropOp {
+            prop: "PLAYER_SCOIN".to_owned(),
+            value: 10,
+            ..SetPropOp::default()
+        }));
+
+        assert_eq!(
+            exec(&mut world, player, &mora),
+            Err(ExecError::NotSettable("PLAYER_SCOIN"))
+        );
+    }
+
+    #[test]
+    fn a_custom_op_runs_its_registered_function() {
+        let (mut world, player) = world();
+
+        let ran = exec(&mut world, player, &custom("rain", &["30"]));
+
+        assert_eq!(ran, Ok(vec!["raining for 30s".to_owned()]));
+        assert_eq!(
+            exec(&mut world, player, &custom("rain", &[])),
+            Err(ExecError::Custom("usage: rain <seconds>".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_custom_op_by_alias_or_unknown_name_is_unknown_command() {
+        let (mut world, player) = world();
+        for name in ["drizzle", "snow"] {
+            assert_eq!(
+                exec(&mut world, player, &custom(name, &["30"])),
+                Err(ExecError::UnknownCommand(name.to_owned()))
+            );
+        }
+    }
+
+    #[test]
+    fn teleport_and_spawn_outside_a_scene_are_rejected() {
+        let (mut world, player) = world();
+        let teleport = op(admin_op::Op::Teleport(TeleportOp::default()));
+        let spawn = op(admin_op::Op::Spawn(SpawnOp {
+            kind: SpawnKind::MONSTER,
+            id: 21010101,
+            count: 1,
+            level: 1,
+            ..SpawnOp::default()
+        }));
+
+        for op in [teleport, spawn] {
+            assert_eq!(
+                exec(&mut world, player, &op),
+                Err(ExecError::Rejected(Retcode::CUR_SCENE_IS_NULL))
+            );
+        }
+    }
+
+    #[test]
+    fn an_op_without_a_variant_is_wrong_server() {
+        let (mut world, player) = world();
+        assert_eq!(
+            exec(&mut world, player, &AdminOp::default()),
+            Err(ExecError::WrongServer)
+        );
+    }
+
+    #[test]
+    fn exec_errors_reach_the_router_as_admin_errors() {
+        let bound = ExecError::OutOfBounds {
+            what: "PLAYER_LEVEL",
+            min: 1,
+            max: 60,
+        };
+        let cases = [
+            (
+                ExecError::Rejected(Retcode::FAIL),
+                AdminError::Rejected(Retcode::FAIL),
+            ),
+            (
+                ExecError::UnknownCommand("rain".to_owned()),
+                AdminError::UnknownCommand("rain is not a command on this game".to_owned()),
+            ),
+            (
+                bound,
+                AdminError::BadArgument("PLAYER_LEVEL must be in 1..=60".to_owned()),
+            ),
+        ];
+        for (exec, admin) in cases {
+            assert_eq!(AdminError::from(exec), admin);
+        }
+    }
+}

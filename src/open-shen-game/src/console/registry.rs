@@ -19,6 +19,8 @@ pub enum CommandError {
     BadNode(&'static str),
     #[error("custom command {0} needs a target")]
     CustomNeedsTarget(&'static str),
+    #[error("command {0} needs a permission node")]
+    MissingNode(&'static str),
 }
 
 impl CommandRegistry {
@@ -33,6 +35,10 @@ impl CommandRegistry {
             }
         }
         Ok(Self { specs, by_name })
+    }
+
+    pub fn specs(&self) -> &[CommandSpec] {
+        &self.specs
     }
 
     /// By name or alias, in any case.
@@ -50,9 +56,11 @@ impl CommandRegistry {
         }
     }
 
-    /// The specs whose node `allowed` accepts, in registration order.
+    /// The specs whose node `allowed` accepts, and every spec without one, in registration order.
     pub fn visible_to(&self, allowed: impl Fn(&str) -> bool) -> impl Iterator<Item = &CommandSpec> {
-        self.specs.iter().filter(move |spec| allowed(spec.node))
+        self.specs
+            .iter()
+            .filter(move |spec| spec.node.is_none_or(&allowed))
     }
 }
 
@@ -63,19 +71,31 @@ fn check(spec: &CommandSpec) -> Result<(), CommandError> {
     if let Some(alias) = spec.aliases.iter().find(|alias| !is_valid_alias(alias)) {
         return Err(CommandError::BadName(alias));
     }
-    // `PermissionSet::allows` refuses a wildcard requirement, so such a command could never run.
-    match PermissionNode::parse(spec.node) {
-        Ok(node) if !node.is_negated() && !node.is_wildcard() => {}
-        _ => return Err(CommandError::BadNode(spec.node)),
-    }
-    // An operator must still be able to write `-<node>.others`, which caps the node at 56 bytes.
-    if PermissionNode::parse(&format!("-{}.others", spec.node)).is_err() {
-        return Err(CommandError::BadNode(spec.node));
+    match (spec.node, &spec.kind) {
+        (Some(node), _) => check_node(node)?,
+        (None, SpecKind::Builtin(_)) => {}
+        (None, _) => return Err(CommandError::MissingNode(spec.name)),
     }
     if matches!(spec.kind, SpecKind::Custom(_)) && spec.target == TargetRule::None {
         return Err(CommandError::CustomNeedsTarget(spec.name));
     }
     Ok(())
+}
+
+fn check_node(node: &'static str) -> Result<(), CommandError> {
+    match is_command_node(node) {
+        true => Ok(()),
+        false => Err(CommandError::BadNode(node)),
+    }
+}
+
+/// Also checked on another game's reported node, which could come from an older build.
+pub(super) fn is_command_node(node: &str) -> bool {
+    // `PermissionSet::allows` refuses a wildcard requirement, so such a command could never run.
+    let runnable =
+        PermissionNode::parse(node).is_ok_and(|node| !node.is_negated() && !node.is_wildcard());
+    // An operator must still be able to write `-<node>.others`, which caps the node at 56 bytes.
+    runnable && PermissionNode::parse(&format!("-{node}.others")).is_ok()
 }
 
 fn is_valid_name(name: &str) -> bool {
@@ -98,8 +118,11 @@ mod tests {
     use open_shen_ecs::prelude::{Entity, World};
     use open_shen_types::PermissionSet;
 
+    use open_shen_transport::admin::AdminOp;
+
     use super::*;
     use crate::console::Builtin;
+    use crate::console::args::{ArgError, ArgReader, Names};
 
     fn spec(
         name: &'static str,
@@ -111,7 +134,7 @@ mod tests {
             aliases,
             usage: name,
             summary: "",
-            node,
+            node: Some(node),
             target: TargetRule::Online,
             kind: SpecKind::Builtin(Builtin::Help),
         }
@@ -236,12 +259,47 @@ mod tests {
         assert!(registry.custom("snow").is_none());
     }
 
+    fn give_op(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+        Ok(AdminOp::default())
+    }
+
+    #[test]
+    fn only_a_builtin_may_have_no_node() {
+        let help = CommandSpec {
+            node: None,
+            ..spec("help", &[], "command.help")
+        };
+        let give = CommandSpec {
+            node: None,
+            kind: SpecKind::Op(give_op),
+            ..spec("give", &[], "command.give")
+        };
+        let rain = CommandSpec {
+            node: None,
+            ..custom("rain", TargetRule::Online)
+        };
+
+        assert!(CommandRegistry::new(vec![help]).is_ok());
+        assert_eq!(
+            CommandRegistry::new(vec![give]).err(),
+            Some(CommandError::MissingNode("give"))
+        );
+        assert_eq!(
+            CommandRegistry::new(vec![rain]).err(),
+            Some(CommandError::MissingNode("rain"))
+        );
+    }
+
     #[test]
     fn help_lists_only_commands_the_caller_may_run() {
         let registry = CommandRegistry::new(vec![
             spec("give", &[], "command.give"),
             spec("heal", &[], "command.heal"),
             spec("kick", &[], "command.kick"),
+            CommandSpec {
+                node: None,
+                ..spec("help", &["?"], "command.help")
+            },
         ])
         .unwrap();
         let held = PermissionSet::parse("command.*,-command.heal").unwrap();
@@ -249,6 +307,6 @@ mod tests {
 
         let visible: Vec<_> = registry.visible_to(allowed).map(|spec| spec.name).collect();
 
-        assert_eq!(visible, ["give", "kick"]);
+        assert_eq!(visible, ["give", "kick", "help"]);
     }
 }

@@ -18,6 +18,7 @@ bytes = "1.12.1"
 heck = "0.5.0"
 hmac = "0.13.0"
 ipnet = "2.12.2"
+libc = "0.2.191"
 metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false, features = ["http-listener"] }
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }

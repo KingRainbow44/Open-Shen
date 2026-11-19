@@ -2177,6 +2177,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bytes",
+ "libc",
  "metrics",
  "open-shen-bootstrap",
  "open-shen-data",

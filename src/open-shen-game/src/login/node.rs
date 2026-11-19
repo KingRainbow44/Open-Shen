@@ -269,9 +269,10 @@ pub async fn start_presence(
         address: tunnel_endpoint,
         ..Endpoint::default()
     }];
+    let commands = crate::console::remote::reported(&env.commands);
     let (load, load_rx) = watch::channel(LoadReport::default());
     let (presence, mut events) =
-        Presence::start(broker, region, endpoints, Vec::new(), load_rx, heartbeat);
+        Presence::start(broker, region, endpoints, commands, load_rx, heartbeat);
     let stop = CancellationToken::new();
     let (env, task_stop, load_tx) = (env.clone(), stop.clone(), load.clone());
     let task = tokio::spawn(async move {
@@ -437,6 +438,7 @@ mod tests {
             session: None,
             epoch: LoginEpoch::new(3).unwrap(),
             account: AccountId(10001),
+            permissions: open_shen_types::PermissionSet::empty(),
             created_at: UnixMillis(0),
         };
         harness.env.login.locator.insert(Uid(10001), online);

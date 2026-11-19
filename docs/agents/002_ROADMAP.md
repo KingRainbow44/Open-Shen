@@ -78,6 +78,7 @@ back in at the saved position. A second client sees nothing of the first yet. Ev
 | `053_SCRIPT_LIB` | Stage 1 functions |
 | `055_PLAYER_ITEM` | Grant, pay, the bag notifies |
 | `034_GAME_COMMANDS` | Registry, stdin and chat frontends, the starter commands, the pack's name index, routing to the game servers that registered a command |
+| `035_ADMIN` | The `admin.proto` op subset (grant, teleport, spawn, set prop, custom), `Caller`, `AdminRouter::run` and its audit row, `R.game.{id}.admin.command`, `R.game.{id}.admin.run`, `R.game.server.announce` |
 
 Exit: monsters and gadgets appear and disappear with distance, a chest opens and its items reach
 the bag, gathered plants respawn, a trigger script fires.
@@ -118,10 +119,10 @@ command lists the quests it does not, and which unrecoverable type gates each on
 ## M6: other players
 
 `033_GAME_COOP_TRANSFER`, `036_MULTI_SERVICES` (partitioned by uid), `037_MULTI_MATCH_MP`,
-`065_FEATURE_MAIL`, `066_FEATURE_SOCIAL`, `071_FEATURE_MATCH`, `035_ADMIN` (TLS, the audit table,
-the maintenance command, dead-letter replay of offline operations), `012_TRANSPORT_BACKENDS`
-(NATS), `038_COMPOSE_DEPLOY` (deploy and region compose), and the co-op monster rescale on join
-in `049`.
+`065_FEATURE_MAIL`, `066_FEATURE_SOCIAL`, `071_FEATURE_MATCH`, `035_ADMIN` (beyond M2's op
+subset: TLS, the audit table, the maintenance command, dead-letter replay of offline operations),
+`012_TRANSPORT_BACKENDS` (NATS), `038_COMPOSE_DEPLOY` (deploy and region compose), and the co-op
+monster rescale on join in `049`.
 
 Exit: two clients on two game servers behind NATS join one world, see and hit the same monsters,
 chat, send mail, and the guest returns home when the host logs out.

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_lua::VmLimits;
-use open_shen_resources::ResourcesConfig;
+use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
 use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
 use serde::Deserialize;
@@ -65,7 +65,7 @@ pub struct GameSections {
     #[serde(default)]
     pub login_save: LoginSaveConfig,
     #[serde(default)]
-    pub console: UnbuiltSection,
+    pub console: ConsoleConfig,
     #[serde(default)]
     pub mail: UnbuiltSection,
 }
@@ -408,6 +408,49 @@ impl Default for CoopSection {
     }
 }
 
+/// `[game.console]`; `chat` and the contact fields wait for the chat frontend.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ConsoleConfig {
+    pub chat: bool,
+    /// The stock binaries skip the stdin reader when false, and in a shell's background job.
+    pub stdin: bool,
+    pub contact_name: String,
+    pub contact_avatar_id: u32,
+    pub contact_name_card_id: u32,
+    pub reply_timeout_ms: u64,
+    /// The text map suffix names are read in when the caller has no client language: `EN`.
+    pub language: String,
+}
+
+impl Default for ConsoleConfig {
+    fn default() -> Self {
+        Self {
+            chat: true,
+            stdin: true,
+            contact_name: "Server".to_owned(),
+            // The traveler's head icon.
+            contact_avatar_id: 10000005,
+            contact_name_card_id: 0,
+            reply_timeout_ms: 10_000,
+            language: "EN".to_owned(),
+        }
+    }
+}
+
+impl ConsoleConfig {
+    /// `None` for a name that is no 7.2 text map; the config load refuses it.
+    pub fn lang(&self) -> Option<Lang> {
+        Lang::ALL
+            .into_iter()
+            .find(|lang| lang.suffix().eq_ignore_ascii_case(&self.language))
+    }
+
+    pub fn reply_timeout(&self) -> Duration {
+        Duration::from_millis(self.reply_timeout_ms)
+    }
+}
+
 /// A section whose owner is not built yet: its empty table loads, any key is refused.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -541,6 +584,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         });
     }
     check_audit(&game.audit)?;
+    check_console(&game.console)?;
     let resources = doc.section("resources")?;
     let broker: BrokerConfig = doc.section("broker")?;
     Ok(GameConfig {
@@ -585,6 +629,22 @@ fn check_audit(section: &AuditSection) -> Result<(), ConfigError> {
         )),
         Err(error) => Err(invalid("url", format!("not a url: {error}"))),
     }
+}
+
+fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
+    let invalid = |key, detail| ConfigError::Invalid {
+        path: "game.console".into(),
+        key,
+        detail,
+    };
+    if section.lang().is_none() {
+        let detail = format!("{} is not a text map language", section.language);
+        return Err(invalid("language", detail));
+    }
+    if section.reply_timeout_ms == 0 {
+        return Err(invalid("reply_timeout_ms", "must be at least 1".into()));
+    }
+    Ok(())
 }
 
 fn invalid_runtime(key: &'static str, detail: String) -> ConfigError {
@@ -636,6 +696,27 @@ mod tests {
         assert!(game.gcg.match_punish_secs.is_empty());
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
+    }
+
+    #[test]
+    fn the_console_section_defaults_and_reads_its_language() {
+        let console = load("").unwrap().game.console;
+        assert!(console.chat && console.stdin);
+        assert_eq!(console.contact_name, "Server");
+        assert_eq!(console.contact_avatar_id, 10000005);
+        assert_eq!(console.reply_timeout(), Duration::from_secs(10));
+        assert_eq!(console.lang(), Some(Lang::En));
+        let chinese = load("[game.console]\nlanguage = \"chs\"\nstdin = false\n").unwrap();
+        assert_eq!(chinese.game.console.lang(), Some(Lang::Chs));
+        assert!(!chinese.game.console.stdin);
+    }
+
+    #[test]
+    fn an_unknown_console_language_or_a_zero_reply_timeout_is_a_config_error() {
+        for section in ["language = \"Klingon\"", "reply_timeout_ms = 0"] {
+            let loaded = load(&format!("[game.console]\n{section}\n"));
+            assert!(loaded.is_err(), "{section}");
+        }
     }
 
     #[test]
