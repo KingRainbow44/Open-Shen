@@ -230,6 +230,7 @@ mod tests {
         stage.props(monster, &[(FightProp::BaseHp, 10.0)]);
         let params = ShieldParams {
             shield_hp: DynamicFloat::Const(1.5),
+            shield_hp_ratio: DynamicFloat::Const(0.5),
             ..ShieldParams::default()
         };
         let main = mixin(
@@ -244,7 +245,7 @@ mod tests {
         crate::modifier::apply_modifier(&mut stage.harness.world, monster, modifier).unwrap();
 
         let infos = recover_infos(&stage.harness.world, monster);
-        assert_eq!(infos[0].data_list, [1500, 1500]);
+        assert_eq!(infos[0].data_list, [501_500, 501_500]);
     }
 
     #[test]
