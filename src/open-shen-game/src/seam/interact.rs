@@ -41,7 +41,7 @@ fn gadget_interact(
     }
 }
 
-/// A full bag answers before `apply`, so a chest stays closed until there is room (human, 048).
+/// A full bag answers before `apply`, so a chest stays closed until there is room.
 fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retcode> {
     let token = match &plan.cost {
         Some(cost) => Some(check_cost(
