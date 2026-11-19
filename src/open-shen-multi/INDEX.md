@@ -10,8 +10,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`.
-- `proto/store.proto`: The stored payloads built so far: `GlobalMailBin`, `CalendarBin` and
-  `BlueprintBin`, over common's `MailBody` and `CalendarEntryBin`.
+- `proto/store.proto`: The stored payloads built so far: `GlobalMailBin` and `CalendarBin`, over
+  common's `MailBody` and `CalendarEntryBin`; blueprint records store common's `BlueprintBin`.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight

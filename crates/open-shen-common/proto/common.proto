@@ -71,3 +71,12 @@ message CalendarEntryBin {
   bytes payload = 7;               // the owner's message; multi never decodes it
   uint32 origin = 8;               // 1 pack, 2 operator
 }
+
+// Stored by multi's blueprint index, answered on its lookup.
+message BlueprintBin {
+  uint32 owner_uid = 1;
+  uint32 module_id = 2;
+  uint32 scene_id = 3;
+  bytes arrangement = 4;           // HomeSceneArrangementInfo, base encoding, never decoded here
+  uint64 published_at_ms = 5;
+}

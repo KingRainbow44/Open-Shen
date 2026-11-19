@@ -18,11 +18,3 @@ message CalendarBin {
   uint64 revision = 1;
   repeated open_shen.common.CalendarEntryBin entries = 2;
 }
-
-message BlueprintBin {
-  uint32 owner_uid = 1;
-  uint32 module_id = 2;
-  uint32 scene_id = 3;
-  bytes arrangement = 4;           // HomeSceneArrangementInfo, base encoding, never decoded here
-  uint64 published_at_ms = 5;
-}

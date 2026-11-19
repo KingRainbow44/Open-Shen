@@ -91,23 +91,4 @@ mod tests {
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
-
-    #[test]
-    fn blueprint_bin_encoding_matches_the_golden_bytes() {
-        let bytes = [
-            0x08, 0x07, 0x10, 0x03, 0x18, 0xd1, 0x0f, 0x22, 0x02, 0x01, 0x02, 0x28, 0xe8, 0x07,
-        ];
-        let expected = BlueprintBin {
-            owner_uid: 7,
-            module_id: 3,
-            scene_id: 2001,
-            arrangement: vec![0x01, 0x02],
-            published_at_ms: 1000,
-            ..BlueprintBin::default()
-        };
-
-        let bin = BlueprintBin::decode(&bytes).unwrap();
-        assert_eq!(bin, expected);
-        assert_eq!(bin.encode_to_vec(), bytes);
-    }
 }

@@ -1,4 +1,10 @@
 # open_shen.common; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BlueprintBin
+  field 1 owner_uid uint32 implicit
+  field 2 module_id uint32 implicit
+  field 3 scene_id uint32 implicit
+  field 4 arrangement bytes implicit
+  field 5 published_at_ms uint64 implicit
 message CalendarEntryBin
   field 1 kind uint32 implicit
   field 2 id uint32 implicit
