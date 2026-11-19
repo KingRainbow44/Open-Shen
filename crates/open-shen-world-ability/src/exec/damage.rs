@@ -25,6 +25,24 @@ use crate::modifier::Modifiers;
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
 
+/// 7.2 damage mixins with no 3.4 hook, on the defender's `onBeingHit`.
+const DEFENDER_7_2: [&str; 7] = [
+    "DamageLoanLendMixin",
+    "DamageLoanPayMixin",
+    "DamageShareMixin",
+    "HPMapToShieldMixin",
+    "ModifyBeHitDamageCountMixin",
+    "ModifyBeHitNewElementReactionDamageCountMixin",
+    "ModifyBeHitNewElementReactionDamageMixin",
+];
+
+/// 7.2 damage mixins with no 3.4 hook, on the attacker's `onHittingOther`.
+const ATTACKER_7_2: [&str; 3] = [
+    "ModifyDamageCountAfterAmplifyReactionMixin",
+    "ModifyNewElementReactionDamageCountMixin",
+    "ModifyNewElementReactionDamageMixin",
+];
+
 /// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
 const BLOCKED_DAMAGE: f32 = 0.01;
 
@@ -163,6 +181,16 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
                 MixinHook::BeingHit,
                 _,
             ) => calc.unresolved = Some("the shield damage side is not built"),
+            (MixinKind::Other, MixinHook::HittingOther, _)
+                if ATTACKER_7_2.contains(&&*mixin.type_name.0) =>
+            {
+                calc.unresolved = Some("a 7.2 damage mixin has no 3.4 hook");
+            }
+            (MixinKind::Other, MixinHook::BeingHit, _)
+                if DEFENDER_7_2.contains(&&*mixin.type_name.0) =>
+            {
+                calc.unresolved = Some("a 7.2 damage mixin has no 3.4 hook");
+            }
             (MixinKind::MonsterDefend, MixinHook::BeingHit, _) => {
                 if calc.client_damage < BLOCKED_DAMAGE {
                     calc.damage = 0.0;
@@ -330,8 +358,8 @@ mod tests {
 
     use open_shen_proto::game::AbilityIdentifier;
     use open_shen_resources::{
-        ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConstValueRow, ConstValues,
-        DamageClampType, ItemTables, LocalId, key_hash,
+        ActionKind, AttackInfo, AttackProperty, ClampDamageParams, ConfigTypeName, ConstValueRow,
+        ConstValues, DamageClampType, ItemTables, LocalId, key_hash,
     };
     use open_shen_types::{ElementType, FightProp};
     use open_shen_world_combat::hp::HpReason;
@@ -614,6 +642,30 @@ mod tests {
 
             assert_eq!(recompute(&mut stage, ability), None, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage() {
+        let named = |name: &str| {
+            Site::Mixin(ConfigMixin {
+                kind: MixinKind::Other,
+                type_name: ConfigTypeName(name.into()),
+                predicates: Vec::new(),
+                params: MixinParams::None,
+            })
+        };
+        let mut stage = stage();
+        let lend = abilities(&mut stage, Vec::new(), vec![named("DamageLoanLendMixin")]);
+        assert_eq!(recompute(&mut stage, lend), None);
+
+        let mut stage = self::stage();
+        let reaction = named("ModifyNewElementReactionDamageMixin");
+        let attacker = abilities(&mut stage, vec![reaction], Vec::new());
+        assert_eq!(recompute(&mut stage, attacker), None);
+
+        let mut stage = self::stage();
+        let other = abilities(&mut stage, Vec::new(), vec![named("AttachToStateIDMixin")]);
+        assert_eq!(recompute(&mut stage, other), Some(100.0));
     }
 
     #[test]
