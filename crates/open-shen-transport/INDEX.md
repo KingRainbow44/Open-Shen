@@ -51,7 +51,7 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token
-  redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
+  and URL credentials redacted from Debug), `HubConfig`, `HubAddress` (`unix:` and `tcp:` forms) and their defaults;
   the 10 MiB payload cap.
 - `src/envelope.rs`: Payload codec (`u16` header length, `Envelope`, body sliced without a copy),
   `Context` and its `rpc` span, `TraceId`, `Sender`, `EnvelopeError`; golden-byte tests.
@@ -72,7 +72,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/multi.rs`: `Partition`, `PartitionMap` (`of_uid`, `of_key`, `REGION`) and the
   `partitions` endpoint a multi registers, written by `endpoint` and read by `from_servers`.
 - `src/nats.rs`: `NatsBackend` behind the `nats` feature (on by default): `async-nats` connect,
-  event log, request error mapping; S11 against a live server via `OPEN_SHEN_TEST_NATS_URL`.
+  event log, publish and request error mapping, a `close` that waits for the connection to close;
+  S11 and publish-then-close against a live server via `OPEN_SHEN_TEST_NATS_URL`.
   - [ ] **In-game:** start the Compose stack with `broker.kind = "nats"`, log in with a fresh
     account; the loading screen clears and the avatar spawns.
 - `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.

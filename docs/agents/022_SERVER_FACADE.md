@@ -1390,3 +1390,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-19-2026] (11:47:33) Keep-crate follow-up: the core `open-shen-script` no longer lists
   world-ability; its skill lock and server global value calls are bound in
   `open-shen-script-world-ability` (human).
+- [11-19-2026] (16:40:18) From 012: `init_logging` puts `async_nats=warn` ahead of `RUST_LOG` or
+  `config.level`, since async-nats logs every event at `info`, one line per dropped message; a
+  directive naming `async_nats` overrides it.
