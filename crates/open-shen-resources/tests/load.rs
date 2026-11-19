@@ -449,6 +449,8 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(talent.main_cost_item_count, 1);
     assert_eq!(talent.prev_talent, 9011);
     assert_eq!(talent.open_config, "Fixture_Constellation_2");
+    assert_eq!(talent.add_props.len(), 1);
+    assert_eq!(talent.add_props[0].prop_type, FightProp::ChargeEfficiency);
     assert_eq!(avatar.talents.get(9011).unwrap().param_list, [0.5, 0.0]);
 }
 
@@ -1436,6 +1438,11 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(talent.main_cost_item_count, 1);
     assert_eq!(talent.prev_talent, 21);
     assert_eq!(talent.open_config, "Ayaka_Constellation_2");
+    assert!(talent.add_props.is_empty());
+    let anemo = avatar.talents.get(72).unwrap();
+    assert_eq!(anemo.add_props.len(), 1);
+    assert_eq!(anemo.add_props[0].prop_type, FightProp::ChargeEfficiency);
+    assert_eq!(anemo.add_props[0].value, 0.16);
     assert_eq!(
         avatar.talents.get(21).unwrap().param_list[..3],
         [0.5, 0.3, 0.1]

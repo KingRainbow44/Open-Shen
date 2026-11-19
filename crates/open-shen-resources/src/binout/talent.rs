@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use open_shen_types::SkillId;
 use serde::Deserialize;
 use tracing::debug;
 
@@ -17,6 +18,11 @@ pub struct OpenConfigTable(BTreeMap<String, Vec<TalentMixin>>);
 #[serde(tag = "$type")]
 pub enum TalentMixin {
     #[serde(rename_all = "camelCase")]
+    AddAbility {
+        #[serde(default)]
+        ability_name: String,
+    },
+    #[serde(rename_all = "camelCase")]
     AddTalentExtraLevel {
         #[serde(default)]
         talent_type: TalentType,
@@ -24,6 +30,12 @@ pub enum TalentMixin {
         talent_index: u32,
         #[serde(default)]
         extra_level: u32,
+    },
+    ModifySkillPoint {
+        #[serde(default, rename = "skillID")]
+        skill_id: SkillId,
+        #[serde(default, rename = "pointDelta")]
+        point_delta: i32,
     },
     #[serde(other)]
     Other,
@@ -101,11 +113,29 @@ mod tests {
         "Valeriy_Constellation_1": [
             {"$type": "ModifyAbility", "abilityName": "Valeriy", "paramSpecial": "%1"},
             {"$type": "AddAbility", "abilityName": "Valeriy_Constellation_1"}
+        ],
+        "Ganyu_Constellation_2": [
+            {"$type": "ModifySkillPoint", "pointDelta": 1, "skillID": 10372}
         ]
     }"#;
 
     fn file(text: &str) -> BTreeMap<String, Vec<TalentMixin>> {
         serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn add_ability_and_modify_skill_point_read_their_fields() {
+        let table = OpenConfigTable::from_files(vec![file(VALERIY)]);
+
+        let add = TalentMixin::AddAbility {
+            ability_name: "Valeriy_Constellation_1".to_owned(),
+        };
+        assert_eq!(table.get("Valeriy_Constellation_1"), [TalentMixin::Other, add]);
+        let point = TalentMixin::ModifySkillPoint {
+            skill_id: SkillId(10372),
+            point_delta: 1,
+        };
+        assert_eq!(table.get("Ganyu_Constellation_2"), [point]);
     }
 
     #[test]
@@ -119,8 +149,6 @@ mod tests {
             extra_level: 3,
         };
         assert_eq!(third, [expected]);
-        let first = table.get("Valeriy_Constellation_1");
-        assert_eq!(first, [TalentMixin::Other, TalentMixin::Other]);
         assert!(table.get("Valeriy_Constellation_9").is_empty());
     }
 
@@ -129,7 +157,7 @@ mod tests {
         let later = r#"{"Valeriy_Constellation_3": []}"#;
         let table = OpenConfigTable::from_files(vec![file(VALERIY), file(later)]);
 
-        assert_eq!(table.len(), 2);
+        assert_eq!(table.len(), 3);
         assert_eq!(table.get("Valeriy_Constellation_3").len(), 1);
     }
 }

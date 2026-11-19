@@ -214,6 +214,8 @@ pub struct AvatarTalentRow {
     pub main_cost_item_count: u32,
     pub prev_talent: u32,
     pub open_config: String,
+    #[serde(deserialize_with = "add_props")]
+    pub add_props: Vec<AddProp>,
     pub param_list: Vec<f32>,
 }
 
