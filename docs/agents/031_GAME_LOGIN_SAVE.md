@@ -1543,3 +1543,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   own `next_resource_url` beside a next res version with a branch again, matching official
   output and dispatch. Test restored:
   `next_resource_url_is_sent_only_beside_a_next_res_version_with_a_branch`.
+- [11-18-2026] (19:02:51) From human answer 023#ban-vs-login (023, 027): after a ban kick the next
+  connection stops at the gate's `BLACK_UID` with the ban's end and reason, since sdk no longer
+  refuses the login or revokes the combo; the kick text above and the in-world ban check in
+  `login/INDEX.md` say so. No game code changed. The hotfix review item (`next_resource_url` sent as
+  is beside a next res version with a branch, its test restored) was already on main from the
+  18:42:08 line.

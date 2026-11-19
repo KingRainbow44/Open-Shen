@@ -419,12 +419,13 @@ pub enum ProtoOp {
 
 Bans and deletes (human): an account ban or delete goes to sdk, which publishes
 `G.sdk.account.changed`; the gate and the game kick its sessions from that, so the router sends no
-kick itself. A deleted account's logins are refused at sdk; a banned account still logs in, and
-the gate refuses its connection with `BLACK_UID`, the ban's end and reason (023#ban-vs-login). A uid ban or player delete goes to the region's dbgate, which
-refuses the uid at token exchange (`BLACK_UID`, or `ACCOUNT_NOT_EXIST` while deleted); after a
-`SUCC` the router also sends `R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE`
-there is not an error. Reactivation works only inside the grace; after it, sdk and dbgate have
-purged the row and answer `ACCOUNT_NOT_EXIST`, which is `NotFound`. `until_ms` 0 is permanent.
+kick itself. A deleted account's logins are refused at sdk; a banned account still logs in, and the
+gate refuses its connection with `BLACK_UID`, the ban's end and reason (023#ban-vs-login). A uid ban
+or player delete goes to the region's dbgate, which refuses the uid at token exchange (`BLACK_UID`,
+or `ACCOUNT_NOT_EXIST` while deleted); after a `SUCC` the router also sends
+`R.node.player.kick { uid, reason: ServerKick }`, and `NOT_ONLINE` there is not an error.
+Reactivation works only inside the grace; after it, sdk and dbgate have purged the row and answer
+`ACCOUNT_NOT_EXIST`, which is `NotFound`. `until_ms` 0 is permanent.
 
 ```rust
 ```
@@ -1217,3 +1218,7 @@ None.
 - [11-17-2026] (22:07:10) Post-merge cleanup, from 023's answer on a ban whose end has passed: ban's
   `FAIL` carries 023's `BanEndPassed` text in `AccountRsp.reason`, and `convert.rs` maps it to
   `BadArgument` (`InvalidArgument`) like create's `FAIL`; its test is listed above.
+- [11-18-2026] (19:02:51) From human answer 023#ban-vs-login (023, 027): an account ban no longer
+  refuses sdk login; the gate refuses the connection with `BLACK_UID`, the ban's end and reason. The
+  Scope ledger line, the bans paragraph and the `account ban` in-game check now say so. A delete is
+  unchanged. A permanent ban's end is 50 years out (027#permanent-ban-time).

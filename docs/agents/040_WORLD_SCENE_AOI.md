@@ -780,3 +780,7 @@ spawn command to have entities to see):
   an empty file, and the malformed file gap is a Tasks item, not yet built.
 - [11-18-2026] (18:31:18) Review fixes: a missing overlay logs two warnings (the pack's
   optional-table one, then the seed one), so the design text and `vision_table` no longer say one.
+- [11-18-2026] (19:02:51) Human answer 040#vision-malformed written in: a malformed
+  `Server/VisionLevel.json` fails the pack load and only a missing file falls back to the seed. The
+  Tasks item that asked for a seed on a malformed file is dropped, since the pack load already
+  refuses it. Open question 1 asks whether rows that parse but are bad should refuse the start too.

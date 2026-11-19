@@ -972,3 +972,7 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   first-op case on a literal `FOR UPDATE` CTE; both pass on the upsert. Every poll in the test
   gives up after 10 s instead of hanging. The upsert form is open question 1 again until the human
   approves it. No new in-game checks.
+- [11-18-2026] (19:02:51) From 027#permanent-ban-time (023, 027): storage is unchanged. A permanent
+  ban stays `BAN_PERMANENT` in `banned_until`; the gate turns it into an end 50 years after the
+  refusal when it answers `BLACK_UID`, for account and region bans alike. No store call stops
+  revoking: the revoke choices are sdk's `Accounts`.

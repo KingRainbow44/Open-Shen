@@ -93,7 +93,8 @@ permanent ban ends 50 years from now, sent past `i32::MAX` in the unsigned field
 - 023_SDK_ACCOUNTS: `VerifyTokenReq { account_id, combo_token }`,
   `VerifyTokenRsp { retcode, account: AccountInfo, banned_until_ms, ban_reason }` with
   `ACCOUNT_FREEZE` and the ban's end and reason for a live combo of a banned account,
-  `ACCOUNT_NOT_EXIST` for a deleted account and `TOKEN_ERROR` for any other bad token; `AccountChangedNotify { account, change }`.
+  `ACCOUNT_NOT_EXIST` for a deleted account and `TOKEN_ERROR` for any other bad token;
+  `AccountChangedNotify { account, change }`.
 - 029_DBGATE: `GetPlayerUidReq { account_id }`,
   `GetPlayerUidRsp { retcode, uid, created, banned_until_ms, ban_reason }`, with `BLACK_UID` and
   the ban's end and reason for a region-banned uid and `ACCOUNT_NOT_EXIST` for a deleted player.
@@ -992,3 +993,14 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
   `banned_account_is_refused_with_black_uid_its_end_time_and_reason` expect the new cap. The
   023 dependency summary above now says only a live combo token gets the end and reason (second
   review fix).
+- [11-18-2026] (19:02:51) Human answers 023#ban-vs-login and 027#permanent-ban-time built on
+  `feat/sdk-ban-at-connect`. sdk no longer refuses a banned account's login or revokes its combo, so
+  token step 2 is where an account ban is refused: 21 with the ban's end and reason. A permanent ban
+  (`u64::MAX` from sdk or dbgate) ends `PERMANENT_BAN` (50 years of 365.25 days) after the refusal's
+  `UnixMillis::now()`, and the `i32::MAX` cap is gone: an end fills the `uint32` up to `u32::MAX`.
+  `refuse::sdk_refusal` and `uid_refusal` take `now`. Open question 6 is answered and removed.
+  Tests: `a_ban_end_time_is_whole_seconds_and_a_permanent_ban_ends_50_years_out`, and
+  `banned_account_is_refused_with_black_uid_its_end_time_and_reason` expects an end 50 years out,
+  past `i32::MAX`; both failed on a `todo!()` first. In-game: a new unticked permanent-ban check on
+  `token.rs` (record the date the client shows); the account and region ban checks reworded,
+  unticked. None run.

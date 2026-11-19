@@ -1548,3 +1548,25 @@ In-game checks, recorded on `src/open-shen-sdk/INDEX.md` under `src/accounts/mod
   combo. New open question on keeping revoked combo rows. The door screen ban in-game check now
   expects no end date or reason, unticked. The `AccountError` listing, the failure mapping table
   and the `VerifyTokenRsp` field comments now name `BannedUnproven` (second review fix).
+- [11-18-2026] (19:02:51) Human answer 023#ban-vs-login built on `feat/sdk-ban-at-connect`. An
+  account ban no longer refuses sdk login: `login_password`, `login_session` and `issue_combo`
+  refuse only a deleted account (`check_not_deleted`), and `ban` revokes only authkeys, so the combo
+  token reaches the gate and `verify_combo` answers it `Banned` with the end and reason (21 at the
+  gate). Removed `combo_refusal` and `BannedUnproven`: they existed only because the ban revoked the
+  combo; a deleted account's revoked combo now answers `TOKEN_ERROR`, which the gate answers 12 as
+  it did `ACCOUNT_NOT_EXIST`. Kept: the delete's full revoke and login refusal (as 014 and 035
+  describe it), the authkey refusal and revoke on a ban (agent: the earlier human revoke rule,
+  narrowed to what a ban still refuses), the token insert re-check, now per token kind, and the
+  `BANNED` kick. Permanent bans stay `BAN_PERMANENT` (agent, 027#permanent-ban-time). The open
+  question on revoked combo rows is answered by it and removed. Tests:
+  `a_banned_account_logs_in_with_a_password_a_session_and_a_combo_login`,
+  `banning_keeps_the_session_and_combo_tokens`, `a_login_racing_a_delete_leaves_no_token_behind`,
+  `an_authkey_racing_a_ban_leaves_no_authkey_behind`,
+  `a_bad_combo_answers_token_error_whatever_the_accounts_standing`,
+  `a_banned_accounts_combo_learns_the_ban_end_and_reason_and_a_guess_does_not`,
+  `password_logins_for_a_banned_account_succeed`,
+  `granter_login_for_a_banned_account_returns_a_combo_token`; the online ban broker test expects the
+  end and reason. The new tests failed on the old code; the authkey race test passed on it, since
+  the authkey re-check is unchanged in effect. 024's mapping table and test names still name
+  `BannedUnproven` and the -201 login answers, which no login reaches now (024's owner). Ban in-game
+  checks reworded, unticked; not run.
