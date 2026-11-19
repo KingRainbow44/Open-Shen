@@ -7,6 +7,7 @@ use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, PlayerIndex, PlayerUid, Repeat, SaveNeed, TimerSpec,
     WallClock, World, schedule,
 };
+use open_shen_player_core::intent::RequestSave;
 use open_shen_types::{CloseReason, Uid, UnixMillis};
 use tracing::warn;
 
@@ -40,6 +41,11 @@ fn fired(world: &mut World, fired: Fired) {
     defer(world, move |cx| check(cx, uid));
 }
 
+/// The `RequestSave` executor: a save at once, whatever `save_interval` says.
+pub(crate) fn request_save(world: &mut World, intent: RequestSave) {
+    defer(world, move |cx| save_now(cx, intent.uid));
+}
+
 /// Saves a dirty player once `save_interval` has passed since the last save, then the ping check.
 pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
@@ -61,13 +67,14 @@ pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::{Registrar, Registry, SignalQueue};
     use open_shen_transport::proto::{SavePlayerRsp, SaveResult};
     use open_shen_types::Retcode;
 
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::WorldHandle;
-    use crate::runtime::testing::{Harness, Level, login_registry, until};
+    use crate::runtime::testing::{Harness, LEVEL, Level, login_registry, until};
 
     const UID: Uid = Uid(10001);
 
@@ -92,11 +99,15 @@ mod tests {
     }
 
     async fn logged_in() -> (Harness, WorldHandle) {
+        logged_in_with(login_registry()).await
+    }
+
+    async fn logged_in_with(registry: Registry) -> (Harness, WorldHandle) {
         let config = LoginSaveConfig {
             check_interval_ms: 3_600_000,
             ..LoginSaveConfig::default()
         };
-        let mut harness = Harness::new(login_registry(), config).await;
+        let mut harness = Harness::new(registry, config).await;
         harness.log_in_new(7, UID.0).await;
         let world = harness.world(UID.0);
         (harness, world)
@@ -135,6 +146,32 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(61)).await;
         checked(&world).await;
         assert!(saved(&mut harness).await);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn request_save_ignores_the_interval() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.persist(LEVEL);
+        registrar.on_intent(request_save);
+        let (mut harness, world) = logged_in_with(registrar.finish().unwrap()).await;
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        checked(&world).await;
+        assert!(saved(&mut harness).await);
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(UID).unwrap();
+                cx.world.entity_mut(player).insert(Level(9));
+                let intent = RequestSave { uid: UID };
+                cx.world.resource_mut::<SignalQueue>().intent(intent);
+            })
+            .await
+            .unwrap();
+        assert!(
+            saved(&mut harness).await,
+            "saved before the interval passed"
+        );
         harness.shutdown().await;
     }
 

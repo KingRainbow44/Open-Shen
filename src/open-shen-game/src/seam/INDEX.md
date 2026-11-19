@@ -25,7 +25,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
-  `RuntimeEnv::audits`).
+  `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `stock_registry`.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`.

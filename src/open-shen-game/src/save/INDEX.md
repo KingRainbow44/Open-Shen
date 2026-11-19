@@ -10,7 +10,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 ---
 
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
-  passed, then the ping timeout.
+  passed, then the ping timeout. `request_save`, the `RequestSave` executor.
 - `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
   `seal_player`, `open_player`, `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
