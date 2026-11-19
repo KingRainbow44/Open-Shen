@@ -1065,3 +1065,4 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   field 6 and sent as `associate_word_id` (7.2 field 12, mapped in the protocol repository);
   `quest-report --main` answers JSON with `--json` and exits 2 for a main the pack lacks; the
   random quest and quest script questions moved to Open questions.
+- [11-19-2026] (10:02:38) Final review fix: the reward row test now pins `hcoin` to item 201.
