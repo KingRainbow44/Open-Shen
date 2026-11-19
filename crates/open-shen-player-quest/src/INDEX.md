@@ -24,10 +24,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ChapterStateChanged`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, the empty `EXECS` table, `exec_handler`,
   `run_execs` (data order, a failing or unsupported exec is skipped).
-- `gate.rs`: `Gate`, `HandlerKind`, `BlockReason`, `Startability`, `startability`; a main quest is
-  blocked while any type it uses has no handler, or needs a plugin this build lacks.
-- `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them) and
-  the sorted table lookup.
+- `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
+  `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
+  needs a plugin this build lacks.
+- `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+  each kind's needs and provenance) and the sorted table lookup.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
   list), `submit` (the word's conclusion, 407 when it has none), the unlock word action,
@@ -63,6 +64,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
   dropped, progress counters are fitted to the row.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
+- `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
+  per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
+  `describe`.
+  - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
+    command answers refused and the quest log is unchanged.
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
   `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
   parent update.

@@ -61,6 +61,14 @@ impl Handlers {
             HandlerKind::Exec(kind) => self.exec(kind).map(|handler| handler.needs),
         }
     }
+
+    pub(crate) fn provenance(&self, kind: HandlerKind) -> Option<Provenance> {
+        match kind {
+            HandlerKind::Cond(kind) => self.cond(kind).map(|handler| handler.provenance),
+            HandlerKind::Content(kind) => self.content(kind).map(|handler| handler.provenance),
+            HandlerKind::Exec(kind) => self.exec(kind).map(|handler| handler.provenance),
+        }
+    }
 }
 
 /// Binary search; each table keeps a test that it is sorted with no repeated kind.

@@ -34,6 +34,30 @@ pub enum BlockReason {
     },
 }
 
+/// `BlockReason` without its payload, for counting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BlockReasonKind {
+    NoSubQuests,
+    NoAcceptData,
+    NoFinishData,
+    UnknownTypeName,
+    Unsupported,
+    NeedsPlugin,
+}
+
+impl BlockReason {
+    pub fn kind(&self) -> BlockReasonKind {
+        match self {
+            Self::NoSubQuests => BlockReasonKind::NoSubQuests,
+            Self::NoAcceptData(_) => BlockReasonKind::NoAcceptData,
+            Self::NoFinishData(_) => BlockReasonKind::NoFinishData,
+            Self::UnknownTypeName(_) => BlockReasonKind::UnknownTypeName,
+            Self::Unsupported(_) => BlockReasonKind::Unsupported,
+            Self::NeedsPlugin { .. } => BlockReasonKind::NeedsPlugin,
+        }
+    }
+}
+
 /// Whether a GM accept honours the startability gate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gate {
@@ -82,57 +106,54 @@ fn check_row(
     handlers: &Handlers,
     reasons: &mut BTreeSet<BlockReason>,
 ) {
-    let accept = row.accept.as_ref();
-    if accept.is_none() {
+    if row.accept.is_none() {
         reasons.insert(BlockReason::NoAcceptData(row.id));
     }
     if row.finish_cond.is_empty() {
         reasons.insert(BlockReason::NoFinishData(row.id));
     }
 
-    let mut check = |name: Option<&str>, kind: Option<HandlerKind>| {
-        if let Some(reason) = block(name, kind, plugins, handlers) {
+    each_type(row, |found| {
+        if let Some(reason) = block(found, plugins, handlers) {
             reasons.insert(reason);
         }
-    };
+    });
+}
+
+/// Each type the row's accept conds, contents and execs name; `Err` holds an unparsed name.
+pub(crate) fn each_type<'r>(
+    row: &'r SubQuestRow,
+    mut visit: impl FnMut(Result<HandlerKind, &'r str>),
+) {
+    let accept = row.accept.as_ref();
     for cond in accept.map_or(&[][..], |accept| &accept.conds) {
-        check(
-            unknown(&cond.kind),
-            cond.kind.known().map(HandlerKind::Cond),
-        );
+        visit(type_of(&cond.kind, HandlerKind::Cond));
     }
     for content in row.finish_cond.iter().chain(&row.fail_cond) {
-        check(
-            unknown(&content.kind),
-            content.kind.known().map(HandlerKind::Content),
-        );
+        visit(type_of(&content.kind, HandlerKind::Content));
     }
     let begin = accept.map_or(&[][..], |accept| &accept.begin_exec);
     for exec in begin.iter().chain(&row.finish_exec).chain(&row.fail_exec) {
-        check(
-            unknown(&exec.kind),
-            exec.kind.known().map(HandlerKind::Exec),
-        );
+        visit(type_of(&exec.kind, HandlerKind::Exec));
     }
 }
 
-fn unknown<T>(name: &TypeName<T>) -> Option<&str> {
+fn type_of<T: Copy>(name: &TypeName<T>, wrap: fn(T) -> HandlerKind) -> Result<HandlerKind, &str> {
     match name {
-        TypeName::Known(_) => None,
-        TypeName::Unknown(raw) => Some(raw),
+        TypeName::Known(kind) => Ok(wrap(*kind)),
+        TypeName::Unknown(raw) => Err(raw),
     }
 }
 
 fn block(
-    unknown: Option<&str>,
-    kind: Option<HandlerKind>,
+    found: Result<HandlerKind, &str>,
     plugins: &[&str],
     handlers: &Handlers,
 ) -> Option<BlockReason> {
-    if let Some(raw) = unknown {
-        return Some(BlockReason::UnknownTypeName(raw.into()));
-    }
-    let kind = kind?;
+    let kind = match found {
+        Ok(kind) => kind,
+        Err(raw) => return Some(BlockReason::UnknownTypeName(raw.into())),
+    };
     match handlers.needs(kind) {
         None => Some(BlockReason::Unsupported(kind)),
         Some(Needs::Plugin(plugin)) if !plugins.contains(&plugin) => {

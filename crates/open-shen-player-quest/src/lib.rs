@@ -15,6 +15,7 @@ pub mod notify;
 mod ops;
 mod persist;
 pub mod proto;
+pub mod report;
 mod reward;
 pub mod state;
 #[cfg(test)]
@@ -34,7 +35,7 @@ pub use api::{
     parent_state, rollback_parent, state,
 };
 pub use error::QuestError;
-pub use gate::{BlockReason, Gate, HandlerKind, Startability, startability};
+pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, startability};
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;

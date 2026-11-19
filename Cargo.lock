@@ -2333,6 +2333,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "serde_json",
  "thiserror",
  "tracing",
 ]
