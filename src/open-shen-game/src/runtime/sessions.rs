@@ -235,7 +235,11 @@ impl Reader {
 
     fn on_event(&mut self, event: TunnelEvent) {
         match event {
-            TunnelEvent::Opened { session, open } => {
+            TunnelEvent::Opened {
+                session,
+                open,
+                trace,
+            } => {
                 let key = self.key(session);
                 let session = SessionRef {
                     key,
@@ -246,7 +250,7 @@ impl Reader {
                     self.left(stale, CloseReason::ClientClose);
                 }
                 trace!("session {} opened", key.session.get());
-                login::on_session_open(&self.env, session, open);
+                login::on_session_open(&self.env, session, open, trace);
             }
             TunnelEvent::Frame {
                 session,

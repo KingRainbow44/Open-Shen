@@ -351,7 +351,12 @@ impl LoginService {
 }
 
 /// Called by the tunnel reader on `Opened`; never awaits.
-pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen) {
+pub fn on_session_open(
+    env: &RuntimeEnv,
+    session: SessionRef,
+    open: TunnelSessionOpen,
+    trace: Option<TraceId>,
+) {
     let (Some(epoch), true) = (LoginEpoch::new(open.login_epoch), open.uid != 0) else {
         warn!("session open without a uid or login epoch, closed");
         env.sessions.kick_session(&session, CloseReason::ServerKick);
@@ -362,7 +367,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         account: AccountId(open.account_id),
         epoch,
     };
-    let context = login_context(open.trace_id, opened.uid);
+    let context = login_context(trace, opened.uid);
     let refusal = match open.transfer.and_then(|transfer| transfer.target) {
         Some(transfer_target::Target::PlayerUid(_) | transfer_target::Target::HomeOwnerUid(_)) => {
             warn!(
@@ -427,8 +432,8 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
 }
 
 /// The gate session's trace, so the login reads as one trace from gate to dbgate; else a new one.
-fn login_context(trace_id: u64, uid: Uid) -> Context {
-    match TraceId::new(trace_id) {
+fn login_context(trace: Option<TraceId>, uid: Uid) -> Context {
+    match trace {
         Some(trace) => Context {
             trace: Some(trace),
             uid: Some(uid),
@@ -591,7 +596,7 @@ mod tests {
             login_epoch: 8,
             ..TunnelSessionOpen::default()
         };
-        on_session_open(&harness.env, harness.gate.reused_session(7), open);
+        on_session_open(&harness.env, harness.gate.reused_session(7), open, None);
         let committed = harness.env.login.committed_attempts();
         let committed: Vec<_> = committed
             .iter()

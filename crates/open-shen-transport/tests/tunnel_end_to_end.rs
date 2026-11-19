@@ -94,7 +94,7 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
         uid: 10001,
         ..TunnelSessionOpen::default()
     };
-    batch.session_open(session(), &open);
+    batch.session_open(session(), &open, None);
     batch.frames(session(), std::slice::from_ref(&request));
     tx.send(batch).unwrap();
 
@@ -104,6 +104,7 @@ async fn messages_flow_through(bus: &InProcessBus, mut listener: TunnelListener)
         TunnelEvent::Opened {
             session: opened,
             open,
+            ..
         } => {
             assert_eq!(opened, session());
             assert_eq!(open.uid, 10001);

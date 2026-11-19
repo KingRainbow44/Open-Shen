@@ -33,10 +33,11 @@ and carried inside TLS on `tcp:` endpoints.
     and `advertise = "tcp:localhost:22301"`, log in fresh; the avatar spawns, and the gate log
     shows one TLS tunnel to the game.
 - `frame.rs`: The 16-byte frame header, `FrameType`, `FrameFlags` (`SENT_MS` puts the client
-  head's `sent_ms` ahead of a gate `Data` body), `Frame`, `WireFrame`, `MAX_FRAME` (8 MiB), the
-  codec; golden-byte, round-trip and rejection tests.
+  head's `sent_ms` ahead of a gate `Data` body, `TRACE_ID` the gate session's trace ahead of a
+  `SessionOpen` body), `Frame`, `WireFrame`, `MAX_FRAME` (8 MiB), the codec; golden-byte,
+  round-trip and rejection tests.
 - `ids.rs`: `SessionId`, `SessionKey`, the `ClientSeq` and `CloseReason` re-exports.
-- `listener.rs`: `TunnelListener` (game side): serves `tunnel.open` (protocol version 2),
+- `listener.rs`: `TunnelListener` (game side): serves `tunnel.open` (protocol version 3),
   single-use tokens with a 10 s TTL, the game-side handshake and its `max_handshakes` cap
   (dialers past it closed at once), replacement by gate id, drain, the advertised `endpoint`;
   `TunnelListenConfig` and `DEFAULT_MAX_HANDSHAKES`.

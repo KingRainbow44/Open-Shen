@@ -37,7 +37,8 @@ message TunnelSessionOpen {
   bytes client_ip = 4;               // 4 or 16 bytes
   TransferTarget transfer = 5;       // unset for a fresh login
   string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one
-  fixed64 trace_id = 7;              // the gate session's trace; 0 = none
+  // Was the gate session's trace, now the `TRACE_ID` frame header flag.
+  reserved 7;
 }
 
 message TransferTarget {

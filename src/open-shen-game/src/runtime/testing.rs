@@ -31,7 +31,7 @@ use open_shen_transport::tunnel::{
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Context, Delivery, Identity, InProcessBus, QueueGroup, Region, Request,
-    Scope, ServerId, Service, ServiceKind, Subscription,
+    Scope, ServerId, Service, ServiceKind, Subscription, TraceId,
 };
 use open_shen_types::{ClientSeq, CloseReason, Retcode, SceneId, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
@@ -702,12 +702,12 @@ impl Gate {
             login_epoch: epoch,
             ..TunnelSessionOpen::default()
         };
-        self.open_with(session, &open);
+        self.open_with(session, &open, None);
     }
 
-    pub(crate) fn open_with(&self, session: u32, open: &TunnelSessionOpen) {
+    pub(crate) fn open_with(&self, session: u32, open: &TunnelSessionOpen, trace: Option<TraceId>) {
         let mut batch = OutboundBatch::default();
-        batch.session_open(SessionId::new(session).unwrap(), open);
+        batch.session_open(SessionId::new(session).unwrap(), open, trace);
         self.tx.send(batch).unwrap();
     }
 
