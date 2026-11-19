@@ -1,21 +1,22 @@
 //! NPC talks after official `PlayerTalkComp`: finished talks, first-met NPCs and the talk execs.
 
 use std::collections::BTreeSet;
-use std::str::FromStr;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
 use open_shen_resources::{QuestCond, QuestCondType, QuestContent, TalkExec, TalkExecType};
-use open_shen_types::{MainQuestId, Retcode, TalkId};
+use open_shen_types::{GroupId, MainQuestId, QuestId, Retcode, TalkId};
 use tracing::{debug, warn};
 
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::TalkFinished;
-use crate::exec::ExecError;
+use crate::exec::{ExecError, ExecParams};
 use crate::handler::{Needs, Provenance};
+use crate::intent::{NotifyGroupLua, QuestLuaEvent, SetGameTime};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
+use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::{accept_by_cond, update};
 use crate::vars::{
@@ -59,6 +60,8 @@ const fn official(
 
 /// Sorted by kind, the enum's declaration order; a test keeps it so.
 pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
+    official(TalkExecType::SetGameTime, set_game_time),
+    official(TalkExecType::NotifyGroupLua, notify_group_lua),
     official(TalkExecType::SetQuestVar, set_quest_var),
     official(TalkExecType::IncQuestVar, inc_quest_var),
     official(TalkExecType::DecQuestVar, dec_quest_var),
@@ -221,6 +224,56 @@ impl Change {
     }
 }
 
+/// Official reads a bad number as midnight; only a missing one fails.
+fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let hour = match ExecParams::new(&exec.params).f32(0) {
+        Err(ExecError::BadParam { .. }) => 0.0,
+        hour => hour?,
+    };
+    let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
+
+    let minute_of_day = (60.0 * hour) as u32;
+    request(cx.world, SetGameTime { uid, minute_of_day });
+    Ok(())
+}
+
+/// Unlike the quest exec, param 0 names the quest and each group's scene comes from the scripts.
+fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    let params = ExecParams::new(&exec.params);
+    let quest = QuestId(params.u32(0)?);
+    let groups = params.trimmed_list(1, &[','])?;
+    let refused = ExecError::Refused(Retcode::FAIL);
+    let uid = uid(cx.world, cx.player).ok_or(refused)?;
+
+    let book = cx.world.get::<QuestBook>(cx.player);
+    let state = book
+        .and_then(|book| book.quest(quest))
+        .map(|held| held.state);
+    let event = match state {
+        None => return Ok(()),
+        Some(QuestState::Unfinished) => QuestLuaEvent::Started,
+        Some(QuestState::Finished) => QuestLuaEvent::Finished,
+        Some(QuestState::Failed) => QuestLuaEvent::Failed,
+        Some(_) => return Err(ExecError::Refused(Retcode::FAIL)),
+    };
+
+    let group_scene = WorldReads::of(cx.world).group_scene;
+    for group in groups {
+        let group_id = GroupId(group);
+        let scene_id = group_scene(cx.world, group_id);
+        let scene_id = scene_id.ok_or(ExecError::Refused(Retcode::FAIL))?;
+        let notify = NotifyGroupLua {
+            uid,
+            scene_id,
+            group_id,
+            quest,
+            event,
+        };
+        request(cx.world, notify);
+    }
+    Ok(())
+}
+
 fn set_quest_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     quest_var(cx, exec, Change::Set)
 }
@@ -235,9 +288,9 @@ fn dec_quest_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 
 /// Index, value, parent: the parent must be live, the write's own refusal is ignored as official.
 fn quest_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), ExecError> {
-    let index: u32 = param(&exec.params, 0, "a quest var index")?;
-    let value = param(&exec.params, 1, "a value")?;
-    let main = MainQuestId(param(&exec.params, 2, "a main quest id")?);
+    let params = ExecParams::new(&exec.params);
+    let (index, value) = (params.u32(0)?, params.i32(1)?);
+    let main = MainQuestId(params.u32(2)?);
     let held = parent_var(cx.world, cx.player, main, i64::from(index));
     let held = held.ok_or(ExecError::Refused(Retcode::FAIL))?;
 
@@ -268,8 +321,8 @@ fn dec_quest_global_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecErro
 }
 
 fn global_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), ExecError> {
-    let key = param(&exec.params, 0, "a global var key")?;
-    let value = param(&exec.params, 1, "a value")?;
+    let params = ExecParams::new(&exec.params);
+    let (key, value) = (params.u32(0)?, params.i32(1)?);
 
     let held = quest_global_var(cx.world, cx.player, key);
     set_global_var(cx.world, cx.player, key, change.apply(held, value));
@@ -278,7 +331,7 @@ fn global_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), Ex
 
 /// A talk the pack lacks fails; a new id sends the whole finished list, as official.
 fn save_talk_id(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    let talk = TalkId(param(&exec.params, 0, "a talk id")?);
+    let talk = TalkId(ExecParams::new(&exec.params).u32(0)?);
     if !tables(cx.world).quest().talk.talks.contains(talk) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
@@ -295,28 +348,10 @@ fn save_talk_id(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     Ok(())
 }
 
-/// Official `strToNum`: blank reads 0, padding or junk is refused.
-pub(crate) fn param<T: FromStr + Default>(
-    params: &[Box<str>],
-    index: usize,
-    want: &'static str,
-) -> Result<T, ExecError> {
-    let bad = |raw: &str| ExecError::BadParam {
-        index,
-        raw: raw.into(),
-        want,
-    };
-    let raw = params.get(index).ok_or_else(|| bad(""))?;
-    if raw.trim().is_empty() {
-        return Ok(T::default());
-    }
-    raw.parse().map_err(|_| bad(raw))
-}
-
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{QuestContentType, TypeName};
-    use open_shen_types::{QuestId, SceneId, Vec3};
+    use open_shen_types::{GroupId, QuestId, SceneId, Vec3};
 
     use super::*;
     use crate::api::state;
@@ -328,7 +363,7 @@ mod tests {
     use crate::state::QuestState;
     use crate::testing::{
         Harness, MAIN, QUEST, TALK_ANY, TALK_BAD, TALK_BLOCKED_MAIN, TALK_FINISH, TALK_NEXT,
-        TALK_QUEST_VAR, TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED, TALKED_INTO, kinds, of,
+        TALK_QUEST_VAR, TALK_SAVE, TALK_SKIP, TALK_STEP, TALK_WAITED, TALKED_INTO, UID, kinds, of,
         test_tables,
     };
     use crate::vars::{quest_global_var, quest_var};
@@ -571,16 +606,78 @@ mod tests {
         assert_eq!(finished.finished_talk_id_list, [TALK_SAVE.0]);
     }
 
-    #[test]
-    fn a_blank_param_reads_zero_and_a_padded_missing_or_bad_one_fails() {
-        let params: Vec<Box<str>> = vec!["12".into(), "".into(), " 12".into(), "x".into()];
+    fn run(
+        harness: &mut Harness,
+        run: fn(&mut TalkCx, &TalkExec) -> Result<(), ExecError>,
+        params: &[&str],
+    ) -> Result<(), ExecError> {
+        let exec = TalkExec {
+            kind: TypeName::Known(TalkExecType::None),
+            params: params.iter().map(|param| (*param).into()).collect(),
+        };
+        let mut cx = TalkCx {
+            world: &mut harness.world,
+            player: harness.player,
+            talk: TALK_SAVE,
+        };
+        let result = run(&mut cx, &exec);
+        harness.settle();
+        result
+    }
 
-        assert_eq!(param::<u32>(&params, 0, "a talk id").unwrap(), 12);
-        assert_eq!(param::<u32>(&params, 1, "a talk id").unwrap(), 0);
-        assert!(param::<u32>(&params, 2, "a talk id").is_err());
-        assert!(param::<u32>(&params, 3, "a talk id").is_err());
-        assert!(param::<u32>(&params, 4, "a talk id").is_err());
-        assert!(param::<i32>(&["-3".into()], 0, "a value").unwrap() == -3);
+    #[test]
+    fn notify_group_lua_finds_each_group_s_scene_and_tells_it_the_quest_state() {
+        let mut harness = Harness::with_live_quest();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, _| Some(SceneId(3)),
+            ..WorldReads::default()
+        });
+        let groups = "133103908, 133103913";
+
+        run(&mut harness, notify_group_lua, &["90101", groups]).unwrap();
+
+        let notify = |group| {
+            let notify = NotifyGroupLua {
+                uid: UID,
+                scene_id: SceneId(3),
+                group_id: GroupId(group),
+                quest: QUEST,
+                event: QuestLuaEvent::Started,
+            };
+            format!("{notify:?}")
+        };
+        assert_eq!(harness.intents(), [notify(133103908), notify(133103913)]);
+    }
+
+    #[test]
+    fn notify_group_lua_skips_a_quest_not_held_and_fails_a_group_with_no_scene() {
+        let mut harness = Harness::with_live_quest();
+
+        assert!(run(&mut harness, notify_group_lua, &["4242", "9"]).is_ok());
+        assert!(run(&mut harness, notify_group_lua, &["90101", "9"]).is_err());
+        assert!(run(&mut harness, notify_group_lua, &["90101"]).is_err());
+
+        assert!(harness.intents().is_empty());
+    }
+
+    #[test]
+    fn set_game_time_reads_hours_and_a_bad_number_as_midnight() {
+        let mut harness = Harness::new();
+
+        run(&mut harness, set_game_time, &["7.5"]).unwrap();
+        run(&mut harness, set_game_time, &["x"]).unwrap();
+        assert!(run(&mut harness, set_game_time, &[]).is_err());
+
+        let set = |minute_of_day| {
+            format!(
+                "{:?}",
+                SetGameTime {
+                    uid: UID,
+                    minute_of_day
+                }
+            )
+        };
+        assert_eq!(harness.intents(), [set(450), set(0)]);
     }
 
     #[test]

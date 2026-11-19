@@ -13,6 +13,8 @@ pub struct WorldReads {
     /// The state of a loaded group gadget, in whichever scene holds the group.
     pub gadget_state: fn(&World, GroupId, ConfigId) -> Option<u32>,
     pub game_minutes: fn(&World) -> Option<u64>,
+    /// Official `getSceneIdByGroupId`: the scene whose scripts hold the group.
+    pub group_scene: fn(&World, GroupId) -> Option<SceneId>,
 }
 
 impl Default for WorldReads {
@@ -22,6 +24,7 @@ impl Default for WorldReads {
             level_tags: |_, _| Vec::new(),
             gadget_state: |_, _, _| None,
             game_minutes: |_| None,
+            group_scene: |_, _| None,
         }
     }
 }

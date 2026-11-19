@@ -138,8 +138,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`) and
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped).
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
-- `reads.rs`: `WorldReads`, the location, level tag, gadget state and game clock reads the seam
-  installs.
+- `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock and group scene
+  reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.
@@ -155,9 +155,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `Done`, `Chapter`, `Notified`.
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
-  contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`),
-  `NpcTalkReq`, the `COMPLETE_TALK` cond and contents, and the burst's `MetNpcIdListNotify` and
+  contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
+  and `NOTIFY_GROUP_LUA` and `SET_GAME_TIME` as world intents), `NpcTalkReq`, the `COMPLETE_TALK` cond and contents, and the burst's `MetNpcIdListNotify` and
   `FinishedTalkIdListNotify`.
+  - [ ] **In-game:** finish a talk whose finish execs notify a group (the 7.2 data has 38) or set
+    the game time; the group's quest gadgets change, or the sky jumps to the new hour.
   - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
     plays to its end and the objective moves to the next step.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers

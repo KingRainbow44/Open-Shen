@@ -115,7 +115,8 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
-  level tags in the player's scene, a group gadget's state, the game clock), `EnteredScene`,
+  level tags in the player's scene, a group gadget's state, the game clock, the scene whose
+  scripts hold a group), `EnteredScene`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
