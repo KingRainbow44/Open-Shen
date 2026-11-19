@@ -49,10 +49,11 @@ pub(crate) fn grant(world: &mut World, player: Entity, main: MainQuestId) {
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::item;
+    use open_shen_proto::MessageKind;
     use open_shen_types::ItemId;
 
     use crate::ops::QuestOp;
-    use crate::testing::{Harness, MAIN, NEXT, QUEST, REWARD_MORA};
+    use crate::testing::{Harness, MAIN, NEXT, QUEST, REWARD_MORA, kinds};
 
     const MORA: ItemId = ItemId(202);
 
@@ -70,6 +71,21 @@ mod tests {
 
         harness.push(QuestOp::FinishParent { main: MAIN });
         assert_eq!(mora(&harness), REWARD_MORA);
+    }
+
+    #[test]
+    fn the_finished_parent_update_goes_out_before_the_reward_items() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.sent();
+
+        harness.push(QuestOp::Finish { quest: NEXT });
+
+        let sent = kinds(&harness.sent());
+        let at = |kind| sent.iter().position(|&sent| sent == kind).unwrap();
+        let parent = at(MessageKind::FinishedParentQuestUpdateNotify);
+        assert!(parent < at(MessageKind::PlayerPropNotify), "{sent:?}");
+        assert!(parent < at(MessageKind::ItemAddHintNotify), "{sent:?}");
     }
 
     #[test]
