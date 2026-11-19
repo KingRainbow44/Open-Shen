@@ -3,41 +3,73 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant};
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
-use open_shen_resources::drop;
+use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{DropId, Uid};
-use open_shen_world_gadget::MonsterDied;
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
+use open_shen_world_gadget::MonsterDied;
 use tracing::warn;
-
-const REASON: ActionReasonType = ActionReasonType::MONSTER_DIE;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
 }
 
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    let data = world.resource::<GameData>().0.clone();
+    let script = script_drop(&data, died.drop, died.drop_tag.as_deref(), died.level);
+    let kill = died.kill_drop.map(|drop| (drop, 1));
     for owner in &died.owners {
-        for drop in [died.drop, died.kill_drop].into_iter().flatten() {
-            drop_for(world, died, *owner, drop);
+        let origin = DropOrigin {
+            scene: died.scene,
+            pos: died.pos,
+            rot: died.rot,
+            source: died.entity_id,
+            born: GadgetBornType::MONSTER_DIE,
+            owner: *owner,
+            reason: ActionReasonType::MONSTER_DIE,
+        };
+        let level = player_level(world, *owner);
+        for (drop, count) in script.into_iter().chain(kill) {
+            drop_for(world, &origin, drop, count, level);
         }
     }
 }
 
-/// Official `dropItemsForPlayers` for one player: bag lines granted, the rest on the ground.
-fn drop_for(world: &mut World, died: &MonsterDied, owner: Uid, drop: DropId) {
-    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+/// Official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the tag's level row.
+fn script_drop(
+    data: &ResourcePack,
+    drop: Option<DropId>,
+    drop_tag: Option<&str>,
+    level: u32,
+) -> Option<(DropId, u32)> {
+    if let Some(drop) = drop {
+        return Some((drop, 1));
+    }
+    let row = data.drops().monster_drop_tags.find(drop_tag?, level)?;
+    Some((row.drop_id, row.drop_count))
+}
+
+fn player_level(world: &World, uid: Uid) -> u32 {
+    world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .and_then(|player| world.get::<PlayerLevel>(player))
+        .map_or(1, |level| level.0)
+}
+
+/// Official `dropItemsForPlayers` for one owner: bag lines granted, the rest on the ground.
+fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, level: u32) {
+    let Some(player) = world.resource::<PlayerIndex>().get(origin.owner) else {
         return;
     };
     let data = world.resource::<GameData>().0.clone();
-    let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut rng = world.resource_mut::<WorldRng>();
-    let rolled = drop::roll(&data, drop, 1, level, &mut |bound| rng.below(bound));
+    let rolled = drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound));
     let items = match rolled {
         Ok(items) => items,
         Err(error) => {
-            warn!("monster {} drops nothing: {error}", died.monster_id.0);
+            warn!("entity {} drops nothing: {error}", origin.source.raw());
             return;
         }
     };
@@ -46,18 +78,62 @@ fn drop_for(world: &mut World, died: &MonsterDied, owner: Uid, drop: DropId) {
     let drops = split_drops(&data, &items, max_split_count);
     let bag = bag_items(&drops);
     if !bag.is_empty() {
-        grant(world, player, &bag, ActionReason::new(REASON));
+        grant(world, player, &bag, ActionReason::new(origin.reason));
         flush_item_notifies(world, player);
     }
 
-    let origin = DropOrigin {
-        scene: died.scene,
-        pos: died.pos,
-        rot: died.rot,
-        source: died.entity_id,
-        born: GadgetBornType::MONSTER_DIE,
-        owner,
-        reason: REASON,
-    };
-    spawn_world_drops(world, &origin, &drops);
+    spawn_world_drops(world, origin, &drops);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{ChestDropRow, ChestDrops, DropTables};
+
+    use super::*;
+
+    fn pack() -> ResourcePack {
+        let row = |min_level, drop_id, drop_count| ChestDropRow {
+            drop_tag: "丘丘人".into(),
+            min_level,
+            drop_id: DropId(drop_id),
+            drop_count,
+            ..ChestDropRow::default()
+        };
+        let rows = vec![row(1, 304000000, 1), row(5, 304000100, 3)];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_drops(DropTables {
+            monster_drop_tags: ChestDrops::from_rows("MonsterDropTag.json", rows).unwrap(),
+            ..DropTables::default()
+        });
+        pack
+    }
+
+    #[test]
+    fn a_script_drop_id_wins_over_the_tag_and_rolls_once() {
+        let drop = script_drop(&pack(), Some(DropId(9)), Some("丘丘人"), 90);
+
+        assert_eq!(drop, Some((DropId(9), 1)));
+    }
+
+    #[test]
+    fn a_tag_resolved_monster_drop_passes_the_row_drop_count() {
+        let pack = pack();
+
+        assert_eq!(
+            script_drop(&pack, None, Some("丘丘人"), 4),
+            Some((DropId(304000000), 1))
+        );
+        assert_eq!(
+            script_drop(&pack, None, Some("丘丘人"), 90),
+            Some((DropId(304000100), 3))
+        );
+    }
+
+    #[test]
+    fn an_unknown_or_missing_tag_drops_nothing_from_the_script() {
+        let pack = pack();
+
+        assert_eq!(script_drop(&pack, None, Some("史莱姆"), 10), None);
+        assert_eq!(script_drop(&pack, None, None, 10), None);
+    }
 }
