@@ -22,7 +22,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "KillGroupEntity", kill_group_entity)
 }
 
-/// `{config_id, group_id = 0, entity_type = GADGET}`; nothing to kill is official success.
+/// `{config_id, group_id = 0, entity_type = GADGET}`; only the living die, none is still success.
 fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let read = |name: &'static str| -> Result<Option<u32>, ScriptError> {
         params.get(name).map_err(|error| ScriptError::BadArgument {
@@ -42,7 +42,13 @@ fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
     let Some(kind) = u8::try_from(entity_type).ok().and_then(member_kind) else {
         return Ok(0);
     };
-    remove_by_config(cx.world, group, kind, ConfigId(config_id), RemoveMode::Kill);
+    remove_by_config(
+        cx.world,
+        group,
+        kind,
+        ConfigId(config_id),
+        RemoveMode::KillIfAlive,
+    );
     Ok(0)
 }
 
@@ -169,7 +175,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
     }
 
     #[test]
-    fn kill_entity_by_config_id_defaults_to_a_gadget_of_the_own_group() {
+    fn kill_entity_by_config_id_kills_only_a_living_member_of_the_own_group() {
         let log = run(
             "Record(context, ScriptLib.KillEntityByConfigId(context, { config_id = 1 }))\n\
              Record(context, ScriptLib.KillEntityByConfigId(context, { config_id = 3, entity_type = EntityType.MONSTER }))\n\
@@ -179,15 +185,7 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
         );
         assert_eq!(
             log,
-            [
-                "remove Kill 1",
-                "7 0",
-                "remove Kill 3",
-                "7 0",
-                "7 0",
-                "7 -1",
-                "7 -1"
-            ]
+            ["7 0", "remove KillIfAlive 3", "7 0", "7 0", "7 -1", "7 -1"]
         );
     }
 
