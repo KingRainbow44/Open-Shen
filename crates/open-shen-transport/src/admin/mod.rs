@@ -7,9 +7,9 @@ use std::fmt;
 use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
-    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, CallerInfo, CustomOp, GrantItemsOp,
-    RunCommandReq, RunCommandRsp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
-    admin_op, caller_info,
+    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, CallerInfo, CustomOp, GodmodeOp,
+    GrantItemsOp, RunCommandReq, RunCommandRsp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp,
+    TeleportOp, admin_op, caller_info,
 };
 pub use router::AdminRouter;
 

@@ -158,6 +158,7 @@ fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::Spawn(_)) => "spawn",
         Some(admin_op::Op::SetProp(_)) => "set_prop",
         Some(admin_op::Op::Custom(_)) => "custom",
+        Some(admin_op::Op::Godmode(_)) => "godmode",
         None => "none",
     }
 }

@@ -9,11 +9,11 @@ use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminOp, CustomOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp,
-    admin_op,
+    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp,
+    TeleportOp, admin_op,
 };
 use open_shen_types::{GadgetId, ItemCount, MonsterId, Retcode, SceneId, Vec3};
-use open_shen_world_combat::{StaminaReason, change_stamina, set_temporary_stamina};
+use open_shen_world_combat::{GmInvincible, StaminaReason, change_stamina, set_temporary_stamina};
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
 };
@@ -59,6 +59,7 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::Spawn(op)) => spawn(world, player, op),
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
         Some(admin_op::Op::Custom(op)) => custom(world, player, op),
+        Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         None => Err(ExecError::WrongServer),
     }
 }
@@ -299,6 +300,17 @@ fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) 
     let delta = (i64::from(value) - held).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
     let delta = i32::try_from(delta).expect("clamped to the i32 range");
     change_stamina(world, player, delta, StaminaReason::Gm);
+}
+
+fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<String>, ExecError> {
+    let mut player = world.entity_mut(player);
+    if op.on {
+        player.insert(GmInvincible);
+        return Ok(vec!["godmode on".to_owned()]);
+    }
+
+    player.remove::<GmInvincible>();
+    Ok(vec!["godmode off".to_owned()])
 }
 
 /// By canonical name only: on this game the name may be another command's alias.
@@ -549,6 +561,28 @@ mod tests {
         assert_eq!(temporary, reply("set PROP_CUR_TEMPORARY_STAMINA to 300"));
         let stamina = *world.get::<Stamina>(player).unwrap();
         assert_eq!(stamina.cur_persist, StaminaValue(10_000));
+    }
+
+    #[test]
+    fn godmode_on_and_off_insert_and_remove_the_marker_on_the_player() {
+        let (mut world, player) = world();
+        let toggle = |on| {
+            op(admin_op::Op::Godmode(GodmodeOp {
+                on,
+                ..GodmodeOp::default()
+            }))
+        };
+
+        let on = exec(&mut world, player, &toggle(true));
+        let marked = world.get::<GmInvincible>(player).is_some();
+        let off = exec(&mut world, player, &toggle(false));
+        let again = exec(&mut world, player, &toggle(false));
+
+        assert_eq!(on, reply("godmode on"));
+        assert!(marked);
+        assert_eq!(off, reply("godmode off"));
+        assert_eq!(again, reply("godmode off"));
+        assert!(world.get::<GmInvincible>(player).is_none());
     }
 
     #[test]
