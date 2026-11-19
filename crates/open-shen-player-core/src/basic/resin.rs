@@ -1,13 +1,17 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ActionReasonType, ResinChangeNotify};
+use open_shen_proto::game::{ActionReasonType, ResinChangeNotify, Retcode};
 use open_shen_resources::ConstValues;
 use open_shen_types::{ItemCount, ItemId, UnixMillis};
 use tracing::error;
 
-use super::props;
-use crate::item::{Currency, count, grant};
+use super::open_state::OpenStateId;
+use super::props::{self, is_open};
+use crate::item::{Cost, Currency, check_cost, check_grant, count, grant, pay};
+
+/// The official resin proxy's open state; the 7.2 row opens by default.
+pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
 
 /// The regen state of original resin; the count itself is item 106 in the item map.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -184,15 +188,49 @@ fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: Un
     }
 }
 
+/// Official `buyOnce`; the resin held after the purchase.
+pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
+    if !is_open(world, player, OPEN_STATE_RESIN) {
+        return Err(Retcode::RESIN_OPENSTATE_OFF);
+    }
+    let rules = world.resource::<ResinRules>().clone();
+    let bought = world
+        .get::<ResinRecord>(player)
+        .map_or(0, |record| record.bought_today);
+    let Some(&price) = usize::try_from(bought)
+        .ok()
+        .and_then(|bought| rules.buy_costs.get(bought))
+    else {
+        return Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED);
+    };
+    let reason = ActionReasonType::BUY_RESIN;
+    let cost = Cost(vec![ItemCount {
+        item: Currency::Primogem.item_id(),
+        count: price,
+    }]);
+    let token = check_cost(world, player, &cost, reason)?;
+    let bought_resin = [ItemCount {
+        item: RESIN,
+        count: rules.buy_amount,
+    }];
+    check_grant(world, player, &bought_resin, reason.into())?;
+    pay(world, token);
+    if let Some(mut record) = world.get_mut::<ResinRecord>(player) {
+        record.bought_today += 1;
+    }
+    grant(world, player, &bought_resin, reason.into());
+    Ok(count(world, player, RESIN))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::basic::open_state;
     use crate::basic::testing::{Harness, NOW};
     use crate::event::PlayerEventKind;
-    use crate::item::{Cost, check_cost, pay};
 
     const MINUTE: u64 = 60_000;
     const START: UnixMillis = UnixMillis(1_000_000);
@@ -231,6 +269,8 @@ mod tests {
         let rules = ResinRules::default();
         assert_eq!(regen(180, None, at(0), &rules), (180, Some(at(8))));
     }
+
+    const PRIMOGEM: ItemId = Currency::Primogem.item_id();
 
     fn give(harness: &mut Harness, item: ItemId, count: u32) {
         let player = harness.player;
@@ -358,6 +398,77 @@ mod tests {
             resin_changes(&mut harness),
             [change(160, Some(after(11)), 0)]
         );
+    }
+
+    fn funded(primogems: u32) -> Harness {
+        let mut harness = with_resin(0);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
+        give(&mut harness, PRIMOGEM, primogems);
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn buying_charges_the_next_price_in_the_list() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        assert_eq!(buy(&mut harness.world, player), Ok(60));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 950);
+        assert_eq!(buy(&mut harness.world, player), Ok(120));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 850);
+        assert_eq!(record(&harness).bought_today, 2);
+        let changes = resin_changes(&mut harness);
+        assert_eq!(changes.last(), Some(&change(120, Some(after(8)), 2)));
+    }
+
+    #[test]
+    fn buying_past_the_daily_limit_is_refused() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        for _ in 0..6 {
+            buy(&mut harness.world, player).unwrap();
+        }
+        let refused = buy(&mut harness.world, player);
+        assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 200);
+        assert_eq!(resin(&harness), 360);
+    }
+
+    #[test]
+    fn buying_needs_the_resin_open_state() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
+        assert_eq!(
+            buy(&mut harness.world, player),
+            Err(Retcode::RESIN_OPENSTATE_OFF)
+        );
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 1_000);
+    }
+
+    #[test]
+    fn buying_past_the_hard_max_is_refused_and_charges_nothing() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        give(&mut harness, RESIN, 1_950);
+        let refused = buy(&mut harness.world, player);
+        assert_eq!(refused, Err(Retcode::RESIN_EXCEED_LIMIT));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 1_000);
+        assert_eq!(record(&harness).bought_today, 0);
+    }
+
+    #[test]
+    fn a_short_purchase_is_refused_with_hcoin_not_enough() {
+        let mut harness = funded(49);
+        let player = harness.player;
+        assert_eq!(
+            buy(&mut harness.world, player),
+            Err(Retcode::HCOIN_NOT_ENOUGH)
+        );
+        assert_eq!(resin(&harness), 0);
+        assert_eq!(record(&harness).bought_today, 0);
     }
 
     #[test]

@@ -345,7 +345,7 @@ fn level_lock_rows() -> Vec<LevelLockRow> {
     .collect()
 }
 
-/// 7.2 rows 1, 3, 7, 30, 31, 1002 and 1404, and a made-up 9001 the client may open past level 2.
+/// 7.2 rows 1, 3, 7, 30, 31, 45 (shut here), 1002, 1404; made-up 9001, client-opened past level 2.
 fn open_state_rows() -> Vec<OpenStateRow> {
     let cond = |cond_type, param| OpenStateCond {
         cond_type,
@@ -388,6 +388,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
                 cond(OpenStateCondType::Quest, 31101),
             ],
         ),
+        row(45, false, false, vec![]),
         row(1404, false, false, vec![reputation]),
         row(
             9001,
