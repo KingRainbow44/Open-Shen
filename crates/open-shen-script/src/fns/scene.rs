@@ -1,14 +1,18 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_types::{SceneId, Uid};
-use open_shen_world_scene::ids::WeatherAreaId;
+use open_shen_proto::game::{CutSceneBeginNotify, CutSceneExtraParam};
+use open_shen_types::{SceneId, Uid, Vec2};
+use open_shen_world_group::group::Group;
+use open_shen_world_scene::ids::{SceneTagId, WeatherAreaId};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
+use open_shen_world_scene::tags::{SceneTagOp, TagOp, active_scene_tags, set_scene_tag};
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
-use open_shen_world_scene::weather::{self, close_weather_area, open_weather_area};
-use tracing::trace;
+use open_shen_world_scene::weather::{self, WeatherCells, close_weather_area, open_weather_area};
+use tracing::{debug, trace};
 
+use super::owner_player;
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
@@ -26,6 +30,18 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetTimeOffsetSec", get_time_offset_sec)?;
     bind(lua, lib, "SetWeatherAreaState", set_weather_area_state)?;
     bind(lua, lib, "EnterWeatherArea", enter_weather_area)?;
+    bind(lua, lib, "AddSceneTag", add_scene_tag)?;
+    bind(lua, lib, "DelSceneTag", del_scene_tag)?;
+    bind(lua, lib, "CheckSceneTag", check_scene_tag)?;
+    bind(lua, lib, "GetLevelTagNameById", get_level_tag_name_by_id)?;
+    bind(
+        lua,
+        lib,
+        "GetCurrentGroupWeather",
+        get_current_group_weather,
+    )?;
+    bind(lua, lib, "PlayCutScene", play_cut_scene)?;
+    bind(lua, lib, "PlayCutSceneWithParam", play_cut_scene_with_param)?;
     bind(lua, lib, "SwitchSceneEnvAnimal", switch_scene_env_animal)
 }
 
@@ -68,7 +84,143 @@ fn enter_weather_area(cx: &mut ScriptCx, height_area_id: u32) -> Result<i64, Scr
     Ok(0)
 }
 
-fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
+fn add_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<i64, ScriptError> {
+    scene_tag(cx, scene_id, tag, TagOp::Add)
+}
+
+fn del_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<i64, ScriptError> {
+    scene_tag(cx, scene_id, tag, TagOp::Remove)
+}
+
+/// Official `processSceneTag` skips a tag of another scene and still answers 0.
+fn scene_tag(cx: &mut ScriptCx, scene_id: u32, tag: u32, op: TagOp) -> Result<i64, ScriptError> {
+    let scene = tag_scene(cx, scene_id)?;
+    let op = SceneTagOp {
+        tag: SceneTagId(tag),
+        op,
+    };
+    if let Err(error) = set_scene_tag(cx.world, scene, op) {
+        debug!("group {} skipped a scene tag: {error}", cx.frame.group_id);
+    }
+
+    Ok(0)
+}
+
+fn check_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<bool, ScriptError> {
+    let scene = tag_scene(cx, scene_id)?;
+    Ok(active_scene_tags(cx.world, scene).contains(&SceneTagId(tag)))
+}
+
+/// Scene 0 is the frame's; official finds no scene for an id with no row, nor without the owner.
+fn tag_scene(cx: &ScriptCx, scene_id: u32) -> Result<SceneId, ScriptError> {
+    owner_player(cx)?;
+    let scene = match scene_id {
+        0 => frame_scene_id(cx)?,
+        id => SceneId(id),
+    };
+    let data = &cx.world.resource::<GameData>().0;
+    if !data.scene().scenes.contains(scene) {
+        return Err(ScriptError::BadArgument {
+            name: "scene_id",
+            message: format!("{scene} has no scene row"),
+        });
+    }
+
+    Ok(scene)
+}
+
+fn get_level_tag_name_by_id(cx: &mut ScriptCx, level_tag_id: u32) -> Result<String, ScriptError> {
+    let data = &cx.world.resource::<GameData>().0;
+    let row = data.scene().level_tags.get(level_tag_id);
+    row.map(|row| row.level_tag_name.clone())
+        .ok_or_else(|| ScriptError::BadArgument {
+            name: "level_tag_id",
+            message: format!("{level_tag_id} has no level tag row"),
+        })
+}
+
+/// Official `findWeatherByPosition` at the group's block position; off the mesh is no climate.
+fn get_current_group_weather(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let held = cx
+        .world
+        .get::<Group>(group)
+        .ok_or(ScriptError::NoGroup(cx.frame.group_id))?;
+    let (scene, pos) = (held.scene_id, held.entry.pos);
+    let cell_of = cx
+        .world
+        .get_resource::<WeatherCells>()
+        .and_then(|cells| cells.0);
+    let Some(cell) = cell_of.and_then(|cell_of| cell_of(cx.world, scene, Vec2::new(pos.x, pos.z)))
+    else {
+        return Ok(0);
+    };
+
+    let tables = cx.world.resource::<GameData>().0.scene();
+    let areas = weather::scene_weather_areas(cx.world, scene);
+    let climate = weather::climate_at(tables, scene, pos, cell, &areas);
+
+    Ok(climate.0.into())
+}
+
+fn play_cut_scene(
+    cx: &mut ScriptCx,
+    (cutscene_id, wait_time): (u32, u32),
+) -> Result<i64, ScriptError> {
+    cut_scene(cx, cutscene_id, wait_time, Vec::new())
+}
+
+/// Official refuses an empty list and any inner list that is not all numbers.
+fn play_cut_scene_with_param(
+    cx: &mut ScriptCx,
+    (cutscene_id, wait_time, params): (u32, u32, Vec<Vec<f64>>),
+) -> Result<i64, ScriptError> {
+    if params.is_empty() {
+        return Err(ScriptError::BadArgument {
+            name: "param_list",
+            message: "empty".to_owned(),
+        });
+    }
+    cut_scene(cx, cutscene_id, wait_time, params)
+}
+
+/// Official `SceneMiscComp::playCutScene`; waiting on the players' finish is not built.
+fn cut_scene(
+    cx: &mut ScriptCx,
+    cutscene_id: u32,
+    wait_time: u32,
+    params: Vec<Vec<f64>>,
+) -> Result<i64, ScriptError> {
+    cx.group()?;
+    if wait_time != 0 {
+        return Err(ScriptError::BadArgument {
+            name: "wait_time",
+            message: format!("cutscene {cutscene_id} would wait {wait_time} s, not built"),
+        });
+    }
+
+    let extra_param_list = params
+        .into_iter()
+        .map(|detail_param_list| CutSceneExtraParam {
+            detail_param_list,
+            ..CutSceneExtraParam::default()
+        })
+        .collect();
+    let notify = CutSceneBeginNotify {
+        cutscene_id,
+        extra_param_list,
+        ..CutSceneBeginNotify::default()
+    };
+    let to = Recipient::Scene {
+        scene: cx.frame.scene,
+        except: None,
+    };
+    send(cx.world, to, notify);
+
+    Ok(0)
+}
+
+pub(super) fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
     cx.world
         .get::<SceneRoot>(cx.frame.scene)
         .map(|root| root.id)
@@ -226,6 +378,14 @@ mod tests {
     use open_shen_world_scene::time::force_set_game_time;
     use open_shen_world_scene::weather::PlayerWeather;
 
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::{CutSceneBeginNotify, CutSceneExtraParam};
+    use open_shen_resources::{
+        AreaPolygon, LevelTagRow, Row, SceneRow, SceneTables, SceneTagRow, Table as ResourceTable,
+        WeatherAreaShape, WeatherAreaShapes, WeatherRow,
+    };
+    use open_shen_types::{SceneId, SceneType, Vec3};
+
     use crate::testing::{Harness, OWNER, group_script};
 
     /// Runs `call` once after `setup`, offset `utc_offset_minutes`; the log.
@@ -289,6 +449,201 @@ mod tests {
 
         let log = harness.log();
         assert_eq!(log, ["7 -1", "7 0", "7 0", "7 -1", "7 -1", "7 -1"]);
+    }
+
+    const SCENE_3: SceneId = SceneId(3);
+
+    fn scene_row(id: u32) -> SceneRow {
+        SceneRow {
+            id: SceneId(id),
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        }
+    }
+
+    fn rows<R: Row>(name: &str, rows: Vec<R>) -> ResourceTable<R> {
+        ResourceTable::from_rows(name, rows).unwrap()
+    }
+
+    /// Runs `call` once over `tables`; the log and what went out.
+    fn run_over(
+        tables: SceneTables,
+        call: &str,
+    ) -> (Harness, Vec<String>, Vec<(Recipient, Packet)>) {
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!("function action_call(context, evt)\n{call}\nend"),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.set_scene_tables(tables);
+        harness.world.resource_mut::<Outbox>().take();
+
+        harness.notify(group);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let sent = sent.into_iter().map(|out| (out.to, out.packet)).collect();
+        let log = harness.log();
+        (harness, log, sent)
+    }
+
+    #[test]
+    fn scene_tags_act_on_the_owners_world_and_scene_zero_is_the_frames() {
+        let tag = |id, scene_id, is_default_valid| SceneTagRow {
+            id,
+            scene_id: SceneId(scene_id),
+            is_default_valid,
+            ..SceneTagRow::default()
+        };
+        let tables = SceneTables {
+            scenes: rows(
+                "SceneExcelConfigData.json",
+                vec![scene_row(3), scene_row(5)],
+            ),
+            scene_tags: rows(
+                "SceneTagConfigData.json",
+                vec![tag(1, 3, true), tag(2, 3, false), tag(3, 5, false)],
+            ),
+            ..SceneTables::default()
+        };
+        let call = |name: &str, scene: u32, tag: u32| {
+            format!("Record(context, ScriptLib.{name}(context, {scene}, {tag}))")
+        };
+        let calls = [
+            call("CheckSceneTag", 0, 1),
+            call("CheckSceneTag", 3, 2),
+            call("AddSceneTag", 0, 2),
+            call("CheckSceneTag", 3, 2),
+            call("DelSceneTag", 3, 1),
+            call("CheckSceneTag", 0, 1),
+            call("AddSceneTag", 3, 3),
+            call("CheckSceneTag", 5, 3),
+            call("AddSceneTag", 99, 2),
+            call("CheckSceneTag", 99, 2),
+        ];
+
+        let (_, log, _) = run_over(tables, &calls.join("\n"));
+
+        let expected = [
+            "7 true", "7 false", "7 0", "7 true", "7 0", "7 false", "7 0", "7 false", "7 -1",
+            "7 false",
+        ];
+        assert_eq!(log, expected);
+    }
+
+    #[test]
+    fn get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one() {
+        let level_tag = LevelTagRow {
+            id: 7,
+            scene_id: SCENE_3,
+            level_tag_name: "2_4_Day".to_owned(),
+            ..LevelTagRow::default()
+        };
+        let tables = SceneTables {
+            scenes: rows("SceneExcelConfigData.json", vec![scene_row(3)]),
+            level_tags: rows("LevelTagExcelConfigData.json", vec![level_tag]),
+            ..SceneTables::default()
+        };
+
+        let (_, log, _) = run_over(
+            tables,
+            "Record(context, ScriptLib.GetLevelTagNameById(context, 7))\n\
+             Record(context, '[' .. ScriptLib.GetLevelTagNameById(context, 8) .. ']')",
+        );
+
+        assert_eq!(log, ["7 2_4_Day", "7 []"]);
+    }
+
+    #[test]
+    fn the_current_group_weather_is_the_climate_at_the_group_position() {
+        let rain = WeatherRow {
+            area_id: 1,
+            weather_area_id: 101,
+            scene_id: SCENE_3,
+            default_climate: "CLIMATE_RAIN".to_owned(),
+            is_default_valid: true,
+            ..WeatherRow::default()
+        };
+        let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
+        let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
+        let shape = WeatherAreaShape {
+            polygon: AreaPolygon { road_points },
+            ..WeatherAreaShape::default()
+        };
+        let areas = [(101, shape)].into();
+        let tables = SceneTables {
+            scenes: rows("SceneExcelConfigData.json", vec![scene_row(3)]),
+            weathers: rows("WeatherExcelConfigData.json", vec![rain]),
+            weather_areas: [(SCENE_3, WeatherAreaShapes { areas })].into(),
+            ..SceneTables::default()
+        };
+
+        let (_, log, _) = run_over(
+            tables,
+            "Record(context, ScriptLib.GetCurrentGroupWeather(context))\n\
+             ScriptLib.SetWeatherAreaState(context, 1, 0)\n\
+             Record(context, ScriptLib.GetCurrentGroupWeather(context))",
+        );
+
+        assert_eq!(log, ["7 3", "7 0"]);
+    }
+
+    fn scene_tables() -> SceneTables {
+        SceneTables {
+            scenes: rows("SceneExcelConfigData.json", vec![scene_row(3)]),
+            ..SceneTables::default()
+        }
+    }
+
+    fn cutscene(cutscene_id: u32, params: Vec<Vec<f64>>) -> Packet {
+        let extra_param_list = params
+            .into_iter()
+            .map(|detail_param_list| CutSceneExtraParam {
+                detail_param_list,
+                ..CutSceneExtraParam::default()
+            })
+            .collect();
+        let notify = CutSceneBeginNotify {
+            cutscene_id,
+            extra_param_list,
+            ..CutSceneBeginNotify::default()
+        };
+        notify.into()
+    }
+
+    #[test]
+    fn a_cutscene_goes_to_the_scene_and_a_waiting_one_is_refused() {
+        let (harness, log, sent) = run_over(
+            scene_tables(),
+            "Record(context, ScriptLib.PlayCutScene(context, 9, 0))\n\
+             Record(context, ScriptLib.PlayCutScene(context, 200201, 60))",
+        );
+
+        assert_eq!(log, ["7 0", "7 -1"]);
+        let scene = Recipient::Scene {
+            scene: harness.scene,
+            except: None,
+        };
+        assert_eq!(sent, [(scene, cutscene(9, Vec::new()))]);
+    }
+
+    #[test]
+    fn play_cut_scene_with_param_carries_each_list_and_refuses_a_bad_one() {
+        let (harness, log, sent) = run_over(
+            scene_tables(),
+            "Record(context, ScriptLib.PlayCutSceneWithParam(context, 9, 0, { { 1, 2.5 }, {} }))\n\
+             Record(context, ScriptLib.PlayCutSceneWithParam(context, 9, 0, {}))\n\
+             Record(context, ScriptLib.PlayCutSceneWithParam(context, 9, 0, { { 'x' } }))",
+        );
+
+        assert_eq!(log, ["7 0", "7 -1", "7 -1"]);
+        let scene = Recipient::Scene {
+            scene: harness.scene,
+            except: None,
+        };
+        let params = vec![vec![1.0, 2.5], Vec::new()];
+        assert_eq!(sent, [(scene, cutscene(9, params))]);
     }
 
     fn at(world: &mut World, unix_ms: u64) {

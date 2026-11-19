@@ -377,6 +377,13 @@ impl Harness {
         }
     }
 
+    /// Swaps the pack's scene tables, the harness pack's other tables kept.
+    pub fn set_scene_tables(&mut self, tables: SceneTables) {
+        let mut pack = pack();
+        pack.set_scene(tables);
+        self.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
     pub fn load(&mut self, group: u32) -> Entity {
         let loaded = load_group(
             &mut self.world,

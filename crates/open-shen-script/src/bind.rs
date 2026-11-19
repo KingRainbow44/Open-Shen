@@ -33,6 +33,12 @@ impl Ret for bool {
     }
 }
 
+impl Ret for String {
+    fn failure() -> Self {
+        String::new()
+    }
+}
+
 impl<T> Ret for Vec<T> {
     fn failure() -> Self {
         Vec::new()
