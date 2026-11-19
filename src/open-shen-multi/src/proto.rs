@@ -5,8 +5,9 @@ mod tests {
     use std::path::Path;
 
     use open_shen_common::proto::{
-        CalendarEntryBin, EntryConditionBin, ItemCount, MailAttachment, MailBin, MailBody,
-        MailImportance, MailTemplate, mail_body,
+        CalendarEntryBin, ChatMessageBin, EntryConditionBin, FriendAskBin, FriendBin, ItemCount,
+        MailAttachment, MailBin, MailBody, MailImportance, MailTemplate, PlayerBrief,
+        chat_message_bin, mail_body,
     };
     use open_shen_protobuf::Message;
 
@@ -112,6 +113,79 @@ mod tests {
         };
 
         let bin = CalendarBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn social_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x0a, 0x08, 0x08, 0x09, 0x10, 0xe8, 0x07, 0x1a, 0x01, 0x72, 0x12, 0x05, 0x08, 0x09,
+            0x10, 0xe8, 0x07, 0x1a, 0x02, 0x0b, 0x0c, 0x22, 0x01, 0x09,
+        ];
+        let friend = FriendBin {
+            uid: 9,
+            since_ms: 1000,
+            remark: "r".into(),
+            ..FriendBin::default()
+        };
+        let ask = FriendAskBin {
+            uid: 9,
+            at_ms: 1000,
+            ..FriendAskBin::default()
+        };
+        let expected = SocialBin {
+            friends: vec![friend],
+            asks_in: vec![ask],
+            blacklist: vec![11, 12],
+            chat_peers: vec![9],
+            ..SocialBin::default()
+        };
+
+        let bin = SocialBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn brief_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [0x0a, 0x02, 0x08, 0x07];
+        let brief = PlayerBrief {
+            uid: 7,
+            ..PlayerBrief::default()
+        };
+        let expected = BriefBin {
+            brief: Some(brief),
+            ..BriefBin::default()
+        };
+
+        let bin = BriefBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn chat_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x08, 0x04, 0x12, 0x0b, 0x08, 0x03, 0x10, 0x07, 0x18, 0xe8, 0x07, 0x22, 0x02, 0x68,
+            0x69, 0x18, 0x02, 0x20, 0x03,
+        ];
+        let message = ChatMessageBin {
+            seq: 3,
+            from: 7,
+            at_ms: 1000,
+            body: Some(chat_message_bin::Body::Text("hi".into())),
+            ..ChatMessageBin::default()
+        };
+        let expected = ChatBin {
+            last_seq: 4,
+            messages: vec![message],
+            read_low: 2,
+            read_high: 3,
+            ..ChatBin::default()
+        };
+
+        let bin = ChatBin::decode(&bytes).unwrap();
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }

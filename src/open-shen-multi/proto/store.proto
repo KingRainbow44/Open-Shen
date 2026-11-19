@@ -27,3 +27,20 @@ message CalendarBin {
   uint64 revision = 1;
   repeated open_shen.common.CalendarEntryBin entries = 2;
 }
+
+message SocialBin {
+  repeated open_shen.common.FriendBin friends = 1;
+  repeated open_shen.common.FriendAskBin asks_in = 2;   // who asked this player
+  repeated uint32 blacklist = 3;
+  repeated uint32 chat_peers = 4;  // uids this player has a conversation with
+}
+
+message BriefBin { open_shen.common.PlayerBrief brief = 1; }
+
+// Owned by the pair's lower uid; `messages` holds the newest `social.chat_history`, oldest first.
+message ChatBin {
+  uint32 last_seq = 1;             // 0 until the first message, which takes seq 1
+  repeated open_shen.common.ChatMessageBin messages = 2;
+  uint32 read_low = 3;             // the last seq the lower uid has read
+  uint32 read_high = 4;
+}

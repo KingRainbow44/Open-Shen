@@ -9,6 +9,7 @@ pub mod proto;
 mod push;
 mod service;
 mod slots;
+mod social;
 
 use std::num::NonZeroU16;
 
