@@ -1,5 +1,6 @@
 //! Items: stacks, weapons, granting and paying, the store notifies and the items save part.
 
+mod cooldown;
 mod equipment;
 mod grant;
 mod limits;
@@ -9,6 +10,7 @@ mod persist;
 mod relic;
 mod relic_upgrade;
 mod stacks;
+mod use_item;
 mod weapon;
 
 use open_shen_ecs::prelude::*;
@@ -19,6 +21,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
+pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub(crate) use equipment::write_summaries;
 pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon, set_lock};
 pub use grant::{
@@ -33,6 +36,7 @@ pub use relic_upgrade::{
     RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
 };
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
+pub use use_item::{ItemEffect, UseOpClaims, UsePlan, check_use, claim_use_op, consume};
 pub use weapon::{
     FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
     on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
@@ -147,6 +151,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
+    registrar.login_notify(BURST_RANK, notify_all_cooldowns);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
     registrar.react(|schedule| {
         schedule.add_systems(

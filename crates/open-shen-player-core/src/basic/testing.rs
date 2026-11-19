@@ -6,17 +6,18 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo,
-    EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
-    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
-    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, SpecialFurnitureType, Table, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
-    WeaponRow, WeaponTables,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CountRange,
+    CurveInfo, DropEntry, DropRow, DropTables, EquipAffixRow, FurnitureRow, InherentProudSkillOpen,
+    ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType,
+    MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
+    PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    SpecialFurnitureType, Table, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
-    MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
+    AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
+    ItemType, MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
 };
 
 use super::cond::{self, CondKind};
@@ -67,6 +68,19 @@ pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
     3000, 3725, 4425, 5150, 5900, 6675, 7500, 8350, 9225, 10125, 11050, 12025, 13025, 15150, 17600,
     20375, 23500, 27050, 31050, 35575,
 ];
+/// The 7.2 stamina dish: `ITEM_USE_ADD_CUR_STAMINA` 40, one at a time, 300 s in group 98.
+pub(crate) const STAMINA_DISH: ItemId = ItemId(108_034);
+/// The 7.2 Pyro energy dish: `ITEM_USE_ADD_ELEM_ENERGY` 1, 50; 5 s in group 1.
+pub(crate) const ENERGY_DISH: ItemId = ItemId(102_001);
+/// The 7.2 first buff dish: only `ITEM_USE_ADD_SERVER_BUFF`, which nothing runs yet.
+pub(crate) const BUFF_DISH: ItemId = ItemId(108_001);
+/// The 7.2 Fragile Resin: `ITEM_USE_ADD_ITEM` 60 resin, up to 20 at once.
+pub(crate) const FRAGILE_RESIN: ItemId = ItemId(107_009);
+/// A 7.2 chest material: `ITEM_USE_OPEN_RANDOM_CHEST` on drop 7000600, here two ores.
+pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
+pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
+/// A made-up book whose `ITEM_USE_ADD_EXP` only a claim lets the bag use.
+pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 /// A made-up material with `useOnGain`, which nothing applies yet.
@@ -158,6 +172,21 @@ fn test_pack() -> ResourcePack {
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
+    let loot = DropRow {
+        id: LOOT_CHEST_DROP,
+        random_type: 1,
+        min_level: 0,
+        max_level: 0,
+        entries: vec![DropEntry {
+            id: ORE.0,
+            count: CountRange::Fixed(2),
+            weight: 10_000,
+        }],
+    };
+    pack.set_drops(DropTables {
+        drops: Table::from_rows("drops", vec![loot]).unwrap(),
+        ..DropTables::default()
+    });
     let chair = FurnitureRow {
         id: CHAIR,
         stack_limit: 2,
@@ -320,7 +349,39 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+    let usable = |id, use_op, params: &[&str], max_use_count| MaterialRow {
+        item_use: vec![ItemUse {
+            use_op,
+            use_param: params.iter().map(|param| (*param).to_owned()).collect(),
+        }],
+        max_use_count,
+        ..material(id, 2000, false)
+    };
+    let dish = |row: MaterialRow, cd_group, cd_time_s| MaterialRow {
+        use_target: ItemUseTarget::CurTeam,
+        cd_group,
+        cd_time_s,
+        ..row
+    };
     vec![
+        dish(
+            usable(STAMINA_DISH, ItemUseOp::AddCurStamina, &["40"], 1),
+            98,
+            300,
+        ),
+        dish(
+            usable(ENERGY_DISH, ItemUseOp::AddElemEnergy, &["1", "50"], 1),
+            1,
+            5,
+        ),
+        dish(
+            usable(BUFF_DISH, ItemUseOp::Other, &["10800101", "1"], 1),
+            0,
+            0,
+        ),
+        usable(FRAGILE_RESIN, ItemUseOp::AddItem, &["106", "60"], 20),
+        usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
+        usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
         weapon_ore(ORE, "400"),
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),

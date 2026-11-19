@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{AvatarId, Guid, ItemCount, Uid};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, Uid};
 use tracing::error;
 
 use crate::basic::open_state::OpenStateId;
@@ -54,6 +54,11 @@ pub enum PlayerEventKind {
     ItemsObtained {
         items: Vec<ObtainedItem>,
         reason: ActionReasonType,
+    },
+    /// Once per `UseItemReq` that used something, after its ops ran.
+    ItemUsed {
+        item: ItemId,
+        count: u32,
     },
     /// Once per payment.
     ItemsLost {
