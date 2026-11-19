@@ -880,3 +880,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   and Tasks above now say M2, seeded and `mainPropId`. The rebuilt 7.2.0 pack and zip carry both
   files, and `report.json` gains only their row counts; 017's ignored real pack tests pass, and
   055's new Mondstadt common chest test passes on both the directory and the zip.
+- [11-18-2026] (22:41:49) Review fix: 055's Mondstadt common chest test now walks every `解谜低级蒙德`
+  row up to the tag's top `minLevel` (26, drop 52010500, the only band with 3-star artifacts and
+  Primogem) instead of stopping at 25. Seen failing on a pack copy with the 3-star sub stat depot
+  (301) weighed 0, which the old loop passed; it passes on the 7.2.0 directory and zip.
