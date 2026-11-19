@@ -164,8 +164,8 @@ impl WorldDirectory {
         if let Some(handle) = hand_out(&mut worlds, key) {
             return handle;
         }
-        let id = WorldTaskId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let (tx, rx) = mpsc::channel(env.config.inbox_capacity);
+        let id = WorldTaskId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let stopping = Arc::new(AtomicBool::new(false));
         let handle = WorldHandle {
             key,
