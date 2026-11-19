@@ -62,6 +62,7 @@ pub(crate) const DAY: LevelTagId = LevelTagId(2);
 /// Scene 3's level 1 area and its level 2 child.
 pub(crate) const AREA: u32 = 1;
 pub(crate) const SUB_AREA: u32 = 5;
+/// Scene 5's, shaped like `AREA`, so only the scene refuses it.
 pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
 /// Scene 3's level 1 area with no polygon; `AREA`'s is a 20 m square around the born point.
 pub(crate) const UNSHAPED_AREA: u32 = 7;
@@ -196,8 +197,10 @@ fn pack() -> ResourcePack {
     ];
     let square = [(-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0)];
     let road_points = square.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
-    let shapes = WorldAreaShapes {
-        level1: [(AREA, AreaPolygon { road_points })].into(),
+    let shape = |area| {
+        let road_points = road_points.clone();
+        let level1 = [(area, AreaPolygon { road_points })].into();
+        WorldAreaShapes { level1 }
     };
     let level_tag = |id: LevelTagId, add: &[SceneTagId], remove: &[SceneTagId]| LevelTagRow {
         id: id.0,
@@ -229,7 +232,11 @@ fn pack() -> ResourcePack {
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
-        world_area_shapes: [(SceneId(3), shapes)].into(),
+        world_area_shapes: [
+            (SceneId(3), shape(AREA)),
+            (LOCKED_WORLD, shape(LOCKED_WORLD_AREA)),
+        ]
+        .into(),
         ..SceneTables::default()
     });
     let speed = ConstValueRow {
