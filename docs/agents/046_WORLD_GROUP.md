@@ -765,8 +765,9 @@ stays in `GroupMembers`; a region never lives. `Kill` (053's `KillGroupEntity` g
 a member `alive` accepts; any other leaves with the builder's vision and no death, so no die
 event and no dead or one-off record, as official lambda 6 gives a `LIFE_NONE` gadget only
 `VISION_DIE`. Official `Group::delEntity` also adds an init-suite monster or gadget to
-`deleted_entity_record_map_` on any removal; here only 049's `env_animal::capture` records its
-member, in `GroupRecords::dead`, and every other removal keeps no record yet.
+`deleted_entity_record_map_` on any removal; here 048's `gadget::record_left` records the
+member in `GroupRecords::dead`, called by 049's `env_animal::capture` and by 048's `env_animal.rs`
+catch, far-away death and escape, and every other removal keeps no record yet.
 
 ### Deaths and records (`records.rs`)
 
@@ -1444,3 +1445,5 @@ None.
   a refused spawn logs a warning and the work runs on fewer threads instead of panicking.
 - [11-18-2026] (22:03:19) 049's `env_animal::capture` writes `GroupRecords::dead` for a caught
   env animal, the one removal that stands in for official `Group::delEntity`'s record.
+- [11-19-2026] (00:17:33) 048's `gadget::record_left` now writes that record, for 049's monster
+  capture and for a gadget env animal's catch, far-away death and escape.
