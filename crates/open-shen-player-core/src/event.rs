@@ -64,6 +64,15 @@ pub enum PlayerEventKind {
         avatar_id: AvatarId,
         reason: ActionReasonType,
     },
+    AvatarLevelUp {
+        guid: Guid,
+        old_level: u32,
+        new_level: u32,
+    },
+    AvatarPromoted {
+        guid: Guid,
+        promote_level: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

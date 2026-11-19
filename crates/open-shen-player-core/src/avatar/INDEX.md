@@ -13,11 +13,24 @@ the avatar save part and the avatar login notifies.
   equip guids), `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
   `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its weapon
   (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair` (the
-  `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`).
+  `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props` (`AvatarPropNotify` with
+  the level, exp and promote level that changed).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
     traveler's level 1 base HP, ATK and DEF.
+- `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap), `check_upgrade` and
+  `upgrade` for exp books (official `checkAvatarUpgrade`: Mora from the quality's cost ratio, a
+  feed that reaches the cap without one book refused), `check_promote`, `promote` and the
+  `AvatarPromoteReq` handler (official `checkUpgradePromoteLevel` retcodes), `max_level`, the
+  `AvatarLevelUp` and `AvatarPromoted` events, `ProudSkillChangeNotify` when a promotion opens an
+  inherent proud skill.
+  - [ ] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp
+    bar rise to what the preview showed, Mora drops by a fifth of the exp, and the books leave the
+    bag.
+  - [ ] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the
+    gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
+    ATK and DEF.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`,
   `by_guid`, `count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
   summaries, roster, depots, scene info and prop sources, which hides avatars the pack lacks and

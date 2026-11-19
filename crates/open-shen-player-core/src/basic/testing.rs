@@ -5,12 +5,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, FurnitureRow,
-    InherentProudSkillOpen, ItemTables, LevelLockRow, MaterialRow, MultiTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve,
-    ProudSkillRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack,
-    SpecialFurnitureType, Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo,
+    FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, LevelLockRow,
+    MaterialRow, MaterialType, MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow,
+    OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
+    ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack, SpecialFurnitureType,
+    Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
@@ -51,6 +52,16 @@ pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
 pub(crate) const RELIC: ItemId = ItemId(900_101);
 /// A made-up artifact whose main props have no weight, so it cannot be rolled.
 pub(crate) const UNWEIGHTED_RELIC: ItemId = ItemId(900_102);
+/// The 7.2 Wanderer's Advice and Hero's Wit: `ITEM_USE_ADD_EXP` 1000 and 20000.
+pub(crate) const WANDERERS_ADVICE: ItemId = ItemId(104_001);
+pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
+/// The 7.2 Vayuda Turquoise Sliver, the first ascension's gem in the test promote row.
+pub(crate) const GEM: ItemId = ItemId(104_161);
+/// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
+pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
+    1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
+    10750, 11725, 12725, 13775, 14875,
+];
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
@@ -110,18 +121,9 @@ fn test_pack() -> ResourcePack {
         skills: Table::from_rows("skills", skill_rows()).unwrap(),
         proud_skills: Table::from_rows("proud", proud_rows()).unwrap(),
         hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
-        curves: Table::from_rows(
-            "curves",
-            vec![curve_row(&["GROW_CURVE_HP_S4", "GROW_CURVE_ATTACK_S4"])],
-        )
-        .unwrap(),
-        promotes: MultiTable::from_rows(
-            "promotes",
-            vec![AvatarPromoteRow {
-                avatar_promote_id: 12,
-                ..Default::default()
-            }],
-        ),
+        curves: Table::from_rows("curves", avatar_curve_rows()).unwrap(),
+        promotes: MultiTable::from_rows("promotes", promote_rows()),
+        levels: Table::from_rows("levels", avatar_level_rows()).unwrap(),
         player_levels: Table::from_rows("levels", player_level_rows()).unwrap(),
         level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
         open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
@@ -201,11 +203,68 @@ fn material_rows() -> Vec<MaterialRow> {
         use_on_gain,
         ..MaterialRow::default()
     };
+    let exp_book = |id, exp: &str| MaterialRow {
+        material_type: MaterialType::ExpFruit,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddExp,
+            use_param: vec![exp.to_owned()],
+        }],
+        ..material(id, 99_999, false)
+    };
     vec![
         material(ORE, 99_999, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
+        material(GEM, 2000, false),
+        exp_book(WANDERERS_ADVICE, "1000"),
+        exp_book(HEROS_WIT, "20000"),
     ]
+}
+
+fn avatar_level_rows() -> Vec<AvatarLevelRow> {
+    (1..=20)
+        .zip(AVATAR_EXP_7_2)
+        .map(|(level, exp)| AvatarLevelRow { level, exp })
+        .collect()
+}
+
+/// Promote 0 caps at 20; promote 1, the top row, costs a gem and 20000 Mora at rank 15.
+fn promote_rows() -> Vec<AvatarPromoteRow> {
+    let first = AvatarPromoteRow {
+        avatar_promote_id: 12,
+        unlock_max_level: 20,
+        ..Default::default()
+    };
+    let second = AvatarPromoteRow {
+        avatar_promote_id: 12,
+        promote_level: 1,
+        cost_items: vec![ItemCount {
+            item: GEM,
+            count: 1,
+        }],
+        scoin_cost: 20000,
+        unlock_max_level: 40,
+        required_player_level: 15,
+        ..Default::default()
+    };
+    vec![first, second]
+}
+
+/// Made up: every curve is worth its level, so a level up shows in the base props.
+fn avatar_curve_rows() -> Vec<AvatarCurveRow> {
+    let curve = |level: u32, grow_curve: &str| CurveInfo {
+        grow_curve: grow_curve.to_owned(),
+        value: level as f32,
+    };
+    (1..=40)
+        .map(|level| AvatarCurveRow {
+            level,
+            curve_infos: vec![
+                curve(level, "GROW_CURVE_HP_S4"),
+                curve(level, "GROW_CURVE_ATTACK_S4"),
+            ],
+        })
+        .collect()
 }
 
 fn avatar_rows() -> Vec<AvatarRow> {
@@ -222,6 +281,7 @@ fn avatar_rows() -> Vec<AvatarRow> {
         defense_base: 57.225,
         critical: 0.05,
         critical_hurt: 0.5,
+        quality_type: QualityType::Orange,
         prop_grow_curves: vec![
             grow(FightProp::BaseHp, "GROW_CURVE_HP_S4"),
             grow(FightProp::BaseAttack, "GROW_CURVE_ATTACK_S4"),
@@ -477,7 +537,7 @@ fn exp_overflow_row() -> OverflowTransformRow {
     }
 }
 
-/// The 7.2 store limits.
+/// The 7.2 store limits and avatar upgrade Mora ratios.
 fn const_values() -> ConstValues {
     let row = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
@@ -489,6 +549,10 @@ fn const_values() -> ConstValues {
         row("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
         row("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
         row("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+        row(
+            "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO",
+            &["0.2", "0.2", "0.2"],
+        ),
     ];
     ConstValues::from_rows("consts", rows).unwrap()
 }

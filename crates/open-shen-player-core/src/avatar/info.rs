@@ -1,7 +1,10 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarType,
-    EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneWeaponInfo, prop_value,
+    AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarPropNotify,
+    AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneWeaponInfo,
+    prop_value,
 };
 use open_shen_types::LifeState;
 
@@ -157,6 +160,40 @@ fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
         renderer_changed_info: Some(EntityRendererChangedInfo::default()),
         ..Default::default()
     })
+}
+
+/// `AvatarPropNotify` with the level, exp and promote level that differ from `before`.
+pub(super) fn send_changed_props(world: &mut World, avatar: Entity, before: &AvatarCore) {
+    let (Some((_, uid)), Some(guid), Some(core)) = (
+        owner_of(world, avatar),
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+        world.get::<AvatarCore>(avatar).copied(),
+    ) else {
+        return;
+    };
+    let pairs = [
+        (AvatarProp::Exp, before.exp, core.exp),
+        (
+            AvatarProp::BreakLevel,
+            before.promote_level,
+            core.promote_level,
+        ),
+        (AvatarProp::Level, before.level, core.level),
+    ];
+    let prop_map: BTreeMap<u32, i64> = pairs
+        .into_iter()
+        .filter(|(_, old, new)| old != new)
+        .map(|(prop, _, new)| (prop as u32, i64::from(new)))
+        .collect();
+    if prop_map.is_empty() {
+        return;
+    }
+    let notify = AvatarPropNotify {
+        prop_map,
+        avatar_guid: guid.0,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
 }
 
 /// The one pair official `Creature::toClient` puts in `SceneEntityInfo.prop_list`.
