@@ -13,8 +13,9 @@ use crate::giving::{GivingRecord, Givings};
 use crate::personal_line::{PersonalLines, Unlockable};
 use crate::proto::{
     DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin, GivingRecordBin,
-    PersonalLineCompBin, TalkCompBin,
+    PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
 };
+use crate::rand_task::RandTasks;
 use crate::tables;
 use crate::talk::TalkBook;
 
@@ -58,6 +59,16 @@ pub const PERSONAL_LINES: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<PersonalLines>(cx),
     save: save_personal_lines,
     load: load_personal_lines,
+};
+
+pub const RAND_TASKS: PersistEntry = PersistEntry {
+    tag: "player-quest/rand-tasks",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<RandTasks>(cx),
+    save: save_rand_tasks,
+    load: load_rand_tasks,
 };
 
 fn save_talks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -199,6 +210,34 @@ pub(crate) fn personal_lines_from_bin(bin: PersonalLineCompBin) -> PersonalLines
     PersonalLines {
         unlocked: bin.unlocked.into_iter().collect(),
         finished_daily_tasks: bin.finished_daily_tasks,
+    }
+}
+
+fn save_rand_tasks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let tasks = cx.root().get::<RandTasks>().copied().unwrap_or_default();
+    rand_tasks_to_bin(tasks).encode(out);
+    Ok(())
+}
+
+fn load_rand_tasks(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let tasks = rand_tasks_from_bin(RandTaskCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(tasks);
+    Ok(())
+}
+
+pub(crate) fn rand_tasks_to_bin(tasks: RandTasks) -> RandTaskCompBin {
+    RandTaskCompBin {
+        reward_num: tasks.reward_num,
+        last_reward_ms: tasks.last_reward.0,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn rand_tasks_from_bin(bin: RandTaskCompBin) -> RandTasks {
+    RandTasks {
+        reward_num: bin.reward_num,
+        last_reward: UnixMillis(bin.last_reward_ms),
     }
 }
 
@@ -354,5 +393,19 @@ mod tests {
         let bin = PersonalLineCompBin::decode(&bytes[..]).unwrap();
 
         assert_eq!(personal_lines_from_bin(bin), lines);
+    }
+
+    #[test]
+    fn rand_tasks_round_trip() {
+        let tasks = RandTasks {
+            reward_num: 4,
+            last_reward: UnixMillis(1_795_003_200_000),
+        };
+        let mut bytes = Vec::new();
+        rand_tasks_to_bin(tasks).encode(&mut bytes);
+
+        let bin = RandTaskCompBin::decode(&bytes[..]).unwrap();
+
+        assert_eq!(rand_tasks_from_bin(bin), tasks);
     }
 }

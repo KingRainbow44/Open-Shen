@@ -24,6 +24,7 @@ mod persist;
 mod persist_tasks;
 pub mod personal_line;
 pub mod proto;
+pub mod rand_task;
 pub mod reads;
 pub mod report;
 mod reward;
@@ -52,7 +53,7 @@ pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, st
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
-pub use persist_tasks::{DAILY_TASKS, GIVINGS, PERSONAL_LINES, TALKS};
+pub use persist_tasks::{DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
 pub use reads::WorldReads;
 pub use trigger::{Entered, QuestTrigger, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
@@ -79,6 +80,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(GIVINGS);
     registrar.persist(DAILY_TASKS);
     registrar.persist(PERSONAL_LINES);
+    registrar.persist(RAND_TASKS);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
     registrar.on_player(PlayerPhase::Login, personal_line::on_login);
