@@ -161,8 +161,8 @@ monster weapons and the monster death pipeline.
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
   an empty set raises `MONSTER_BATTLE` to the group; `AlertMonsters`, the player's alert set
-  (official `alert_monster_set_`, cleared on leaving the scene and as a monster despawns), read
-  by `player_in_alert` for world-combat's `StaminaHooks`.
+  (official `alert_monster_set_`, cleared on leaving or re-entering the scene and as a monster
+  despawns), read by `player_in_alert` for world-combat's `StaminaHooks`.
   - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE` (the server log
     shows the trigger); it fires once as the hilichurls notice the avatar.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;

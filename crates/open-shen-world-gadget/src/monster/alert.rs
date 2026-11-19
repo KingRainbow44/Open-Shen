@@ -7,13 +7,13 @@ use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::MonsterAlertChangeNotify;
-use open_shen_types::{EntityCategory, EntityId};
+use open_shen_types::{EntityCategory, EntityId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::events::{LeftScene, SceneInitFinished};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::peer::Peer;
 use tracing::debug;
@@ -83,7 +83,16 @@ pub(crate) fn player_in_alert(world: &World, player: Entity) -> bool {
 
 /// Official `PlayerAvatarComp::onLeaveScene` clears the player's alert set.
 pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
-    let Some(player) = world.resource::<PlayerIndex>().get(left.uid) else {
+    clear_player_alert(world, left.uid);
+}
+
+/// Official `disappearInCurScene` clears it on a same-scene entry, which emits no `LeftScene`.
+pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFinished) {
+    clear_player_alert(world, finished.uid);
+}
+
+fn clear_player_alert(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
     world.entity_mut(player).remove::<AlertMonsters>();
@@ -154,7 +163,7 @@ fn raise_battle(world: &mut World, monster: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::VisionType;
-    use open_shen_types::{Guid, Uid, Vec3};
+    use open_shen_types::{Guid, Vec3};
     use open_shen_world_scene::aoi::Visibility;
     use open_shen_world_scene::authority::AuthorityRule;
     use open_shen_world_scene::entity::{
@@ -296,6 +305,25 @@ mod tests {
         emit(
             &mut harness.world,
             LeftScene {
+                uid: OWNER,
+                scene_id,
+            },
+        );
+        harness.settle();
+
+        assert!(!player_in_alert(&harness.world, owner));
+    }
+
+    #[test]
+    fn entering_the_same_scene_again_ends_the_players_alert() {
+        let (mut harness, avatar, monster) = camp();
+        let owner = harness.player(OWNER);
+        let scene_id = harness.world.get::<ScenePresence>(owner).unwrap().scene_id;
+        alert(&mut harness, OWNER, avatar, monster, true);
+
+        emit(
+            &mut harness.world,
+            SceneInitFinished {
                 uid: OWNER,
                 scene_id,
             },

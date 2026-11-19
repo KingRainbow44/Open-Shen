@@ -81,6 +81,7 @@ fn build(r: &mut Registrar) {
     r.on_notify(monster::alert::on_alert_change);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::alert::on_left_scene);
+    r.on_event(monster::alert::on_scene_init_finished);
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
