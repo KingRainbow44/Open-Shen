@@ -919,7 +919,9 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
   unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
   parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
   `route_type` outside `RouteType` is -1 (agent). A `speed_level` or `arrive_range` of the wrong
-  type keeps its default and the call goes on, as official ignores `getTableValue`'s result.
+  type keeps its default and the call goes on, as official ignores `getTableValue`'s result;
+  each field falls back on its own (agent: official reads them in one call and what follows a
+  failed read is not recoverable).
   `speed_level` (0) and `arrive_range` (0) reach the client only on a monster;
   `record_mode` only steers official's simulation and is not read.
 - `SetPlatformPointArray` finds the own group's member by config id as official
