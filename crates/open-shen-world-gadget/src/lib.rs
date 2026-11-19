@@ -6,6 +6,8 @@ pub mod error;
 pub mod gadget;
 pub mod gather;
 pub mod interact;
+pub mod monster;
+pub mod npc;
 pub mod persist;
 pub mod proto;
 pub mod state;
@@ -16,12 +18,17 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_world_group::VmInstallers;
-use open_shen_world_group::spawn::MemberBuilders;
-use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_group::spawn::{
+    MemberBuilders, RemoveMode, SpawnError as GroupSpawnError, SpawnSource, SpawnSpec,
+};
+use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use error::{GadgetError, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, spawn_gadget};
+pub use monster::death::{MonsterDied, kill_monster};
+pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, spawn_monster};
+pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use state::{GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state};
 pub use worktop::{del_option, set_options};
 
@@ -44,23 +51,48 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(MemberBuilders {
-        spawn: gadget::build_member,
+        spawn: build_member,
         revert: state::revert_to_script,
-        remove: gadget::remove_member,
-        alive: gadget::is_alive,
+        remove: remove_member,
+        alive: is_alive,
     });
     world
         .resource_mut::<VmInstallers>()
         .0
         .push(consts::install_tables);
-    world
-        .resource_mut::<InfoHooks>()
-        .entity
-        .push(gadget::scene_gadget_info);
+    world.resource_mut::<InfoHooks>().entity.extend([
+        gadget::scene_gadget_info as EntityInfoFn,
+        monster::scene_monster_info,
+        npc::scene_npc_info,
+    ]);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<gather::GatherConfig>();
     gather::schedule_respawns(world);
+}
+
+fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpawnError> {
+    match spec.source {
+        SpawnSource::Gadget(script) => gadget::build_member(world, spec, script),
+        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
+            monster::build_member(world, spec, script)
+        }
+        SpawnSource::Npc(script) => npc::build_member(world, spec, script),
+        SpawnSource::Region(_) => Err(GroupSpawnError::NoBuilders),
+    }
+}
+
+fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
+    if world.get::<Monster>(entity).is_some() {
+        monster::remove_member(world, entity, mode);
+    } else {
+        gadget::remove_member(world, entity, mode);
+    }
+}
+
+/// `MemberBuilders::alive`: a monster lives until killed; gadgets have no HP before 042, NPCs none.
+pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
+    world.get::<Monster>(entity).is_some()
 }
