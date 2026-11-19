@@ -7,7 +7,7 @@ use open_shen_types::{DropId, Guid, ItemCount, ItemId, ItemType};
 use tracing::warn;
 
 use super::cooldown::{in_cooldown, start};
-use super::pay::{Cost, CostToken, check_cost, pay};
+use super::pay::{Cost, CostToken, check_cost, owned_equipment, pay};
 use super::{ActionReason, ItemStacks, check_grant, check_loose, classify, grant, stack_limit};
 use crate::event::{PlayerEventKind, emit_player};
 
@@ -68,10 +68,15 @@ pub fn check_use(
     if count == 0 {
         return Err(Retcode::FAIL);
     }
-    let item = world
+    let Some(item) = world
         .get::<ItemStacks>(player)
         .and_then(|stacks| stacks.item_by_guid(guid))
-        .ok_or(Retcode::ITEM_NOT_EXIST)?;
+    else {
+        return Err(match owned_equipment(world, player, guid) {
+            Some(_) => Retcode::ITEM_NOT_USABLE,
+            None => Retcode::ITEM_NOT_EXIST,
+        });
+    };
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -246,9 +251,10 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        BUFF_DISH, CLAIMABLE, ENERGY_DISH, FRAGILE_RESIN, Harness, LOOT_CHEST, ORE, STAMINA_DISH,
+        BUFF_DISH, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, Harness, LOOT_CHEST, ORE,
+        STAMINA_DISH,
     };
-    use crate::item::{count, grant};
+    use crate::item::{EquipInit, count, grant, grant_equipment};
 
     fn holding(items: &[(ItemId, u32)]) -> Harness {
         let mut harness = Harness::spawned();
@@ -338,6 +344,22 @@ mod tests {
         let player = harness.player;
         let nothing = check_use(&mut harness.world, player, Guid(42), 1);
         assert_eq!(nothing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+    }
+
+    #[test]
+    fn a_weapon_guid_is_not_usable() {
+        let mut harness = holding(&[]);
+        let player = harness.player;
+        let blade = grant_equipment(
+            &mut harness.world,
+            player,
+            DULL_BLADE,
+            EquipInit::NEW_WEAPON,
+        );
+        let guid = blade.obtained[0].guid.unwrap();
+
+        let refused = check_use(&mut harness.world, player, guid, 1);
+        assert_eq!(refused.unwrap_err(), Retcode::ITEM_NOT_USABLE);
     }
 
     #[test]
