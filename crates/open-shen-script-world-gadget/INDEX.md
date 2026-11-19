@@ -13,8 +13,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
   `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,
   `CreateGadgetByConfigIdByPos`, `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
-  `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId`,
-  `ChangeGroupGadget`'s gear maxima and last times,
+  `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId` (restarts the state
+  begin time), `ChangeGroupGadget`'s gear maxima and last times,
   `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`).
   - [ ] **In-game:** with quest 7330510 finished, load group 133307259 (scene 3, near x -1497,
     y 45, z 5614); `GROUP_LOAD_259005` calls `SetGadgetTalkByConfigId` with talk state 1 on 259001

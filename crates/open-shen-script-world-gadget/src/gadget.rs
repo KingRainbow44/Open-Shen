@@ -6,8 +6,8 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
 use open_shen_world_gadget::{
-    Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, set_interactable,
-    set_options, set_state, set_talk_state,
+    Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, reset_state,
+    set_interactable, set_options, set_state, set_talk_state,
 };
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
@@ -81,12 +81,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetGadgetIdByEntityId",
         get_gadget_id_by_entity_id,
     )?;
-    // No state begin time is kept, so the reset is the plain own-group set.
     bind(
         lua,
         lib,
         "ResetGadgetStateByConfigId",
-        set_gadget_state_by_config_id,
+        reset_gadget_state_by_config_id,
     )
 }
 
@@ -95,6 +94,16 @@ fn set_gadget_state_by_config_id(
     (config_id, state): (u32, u32),
 ) -> Result<i64, ScriptError> {
     set_group_gadget_state_by_config_id(cx, (0, config_id, state))
+}
+
+/// Official `setState(state, is_update_start_time = true)`, own group only.
+fn reset_gadget_state_by_config_id(
+    cx: &mut ScriptCx,
+    (config_id, state): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let gadget = find_gadget(cx, 0, config_id)?;
+    reset_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
+    Ok(0)
 }
 
 fn set_group_gadget_state_by_config_id(
@@ -421,12 +430,13 @@ pub(crate) fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
     use open_shen_types::{ConfigId, EntityId, Vec3};
     use open_shen_world_gadget::worktop::Worktop;
-    use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state};
+    use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state, state_begin_time};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
@@ -533,6 +543,21 @@ mod tests {
             ..Gear::default()
         };
         assert_eq!(harness.world.get::<Gear>(gear), Some(&expected));
+    }
+
+    #[test]
+    fn reset_gadget_state_restarts_the_state_clock_on_the_same_state() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.ResetGadgetStateByConfigId(context, 1, 0))\n\
+             Record(context, ScriptLib.ResetGadgetStateByConfigId(context, 3, 0))",
+        );
+        let own = harness.load(7);
+        let gadget = harness.gadget(own, 1).unwrap();
+        let spawned = state_begin_time(&harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-1"]);
+        assert_eq!(state_begin_time(&harness.world, gadget), Some(spawned + 5));
     }
 
     #[test]
