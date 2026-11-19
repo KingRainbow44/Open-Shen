@@ -742,7 +742,7 @@ impl SaveQueue {
     pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>>;
 }
 
-/// What dbgate did with an acked save; only `Written` stored this job's bytes.
+/// What dbgate did with an acked save; only `Written` is a write it reported for this send.
 pub enum AckOutcome { Written, Superseded, Stale }
 
 pub enum SaveEvent {
@@ -762,8 +762,8 @@ Idle       --submit(j)--> InFlight(j)
 InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job;
                                                         block maps merge, newer version per block)
 InFlight   --WRITTEN | SUPERSEDED--> Acked(Written | Superseded); queued ? InFlight(queued) : Idle
-InFlight   --STALE stored <= highest_sent--> Acked(Stale), then as WRITTEN (a newer send of
-                                              ours landed first)
+InFlight   --STALE stored <= highest_sent--> Acked(Stale), then as WRITTEN (unreachable while
+                                              one send is in flight; a non-trimming ack)
 InFlight   --STALE stored > highest_sent--> Foreign; queued dropped; Idle
 InFlight   --REJECTED | TooLargeSealed--> Failed; queued ? InFlight(queued) : Idle
 InFlight   --Timeout | NoResponders | Remote(Internal | Unavailable)--> Backoff(until)
@@ -1667,3 +1667,10 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_superseded_save_does_not_trim_and_the_next_written_one_does` and
   `a_stale_save_of_our_own_version_does_not_trim`, the last two seen failing first; the state
   tests now assert each outcome.
+- [11-18-2026] (22:47:33) Ack outcome review: the `AckOutcome` docs here and in `queue.rs` said a
+  stale ack meant a newer send of ours landed first. One send is in flight per aggregate, so the
+  settled send is always the highest sent, and dbgate's upsert answers an equal version `WRITTEN`;
+  a stale reply at or below it never arrives, and a resent leave save whose reply was lost is
+  answered `WRITTEN` and trims. The state line now says so, `Superseded` names a newer save of the
+  row queued at dbgate, and `a_stale_save_of_our_own_version_does_not_trim` is noted as feeding a
+  reply dbgate does not send.
