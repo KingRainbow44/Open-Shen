@@ -90,7 +90,13 @@ impl ActivityService {
             .save(BlobKind::Calendar, 0, 0, &mut changed)
             .await;
         if let Err(error) = saved {
-            return Err(save_failure(&mut held, error));
+            let maybe_stored = matches!(error, StoreError::Broker(_));
+            let fail = save_failure(&mut held, error);
+            if maybe_stored {
+                self.announce(changed.value.revision).await;
+            }
+
+            return Err(fail);
         }
 
         let revision = changed.value.revision;
@@ -128,10 +134,10 @@ fn loaded(held: &Held) -> &Versioned<CalendarBin> {
         .expect("the calendar is loaded under its lock")
 }
 
-/// A stale save means a second writer, so the cached copy goes; an oversized one is the caller's.
+/// A stale save means a second writer and a lost reply may have stored it, so either evicts.
 fn save_failure(held: &mut Held, error: StoreError) -> Fail {
     match error {
-        StoreError::Stale { .. } => {
+        StoreError::Stale { .. } | StoreError::Broker(_) => {
             error!("evicting the calendar: {error}");
             *held = None;
             error.into()
@@ -227,6 +233,28 @@ mod tests {
         assert_eq!(held.revision, 1);
         assert_eq!(held.entries.len(), 1);
         assert_eq!(stored_calendar(&fixture).revision, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_save_whose_reply_is_lost_is_reloaded_and_announced() {
+        let fixture = Fixture::new().await;
+        let game = broker(&fixture.bus, ServiceKind::Game, 4);
+        let route = game.topic(&game::ACTIVITY_CHANGED);
+        let mut changed = game.subscribe(&route, Delivery::Fanout).await.unwrap();
+        let activity = service(&fixture);
+        activity.set(set_request(1, 10)).await.unwrap();
+        changed.next().await.unwrap();
+
+        fixture.db().drop_saves = 1;
+        let lost = activity.set(set_request(1, 11)).await.unwrap_err();
+        assert_eq!(lost.status, FailStatus::Unavailable);
+        let announced = tokio::time::timeout(Duration::from_secs(1), changed.next()).await;
+        assert_eq!(announced.unwrap().unwrap().message.revision, 2);
+        assert_eq!(activity.get().await.unwrap().revision, 2);
+
+        assert_eq!(activity.set(set_request(1, 12)).await.unwrap().revision, 3);
+        let stored = stored_calendar(&fixture);
+        assert_eq!((stored.revision, stored.entries.len()), (3, 3));
     }
 
     #[tokio::test(start_paused = true)]
