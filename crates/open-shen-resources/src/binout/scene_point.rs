@@ -43,13 +43,6 @@ impl ScenePoints {
     }
 }
 
-/// The scene of `scene<N>_point.json`; `N` must be canonical, or two files could name one scene.
-pub(crate) fn scene_of_file(name: &str) -> Option<SceneId> {
-    let digits = name.strip_prefix("scene")?.strip_suffix("_point.json")?;
-    let scene: u32 = digits.parse().ok()?;
-    (scene.to_string() == digits).then_some(SceneId(scene))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,16 +89,5 @@ mod tests {
         let points: ScenePoints = serde_json::from_str("[]").unwrap();
 
         assert!(points.points.is_empty());
-    }
-
-    #[test]
-    fn the_scene_comes_from_the_file_name() {
-        assert_eq!(scene_of_file("scene3_point.json"), Some(SceneId(3)));
-        assert_eq!(scene_of_file("scene20136_point.json"), Some(SceneId(20136)));
-        assert_eq!(scene_of_file("scene-1_point.json"), None);
-        assert_eq!(scene_of_file("scene03_point.json"), None);
-        assert_eq!(scene_of_file("scene+3_point.json"), None);
-        assert_eq!(scene_of_file("scene_point.json"), None);
-        assert_eq!(scene_of_file("10193557120176951771.json"), None);
     }
 }
