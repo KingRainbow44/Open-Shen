@@ -2,7 +2,8 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{
-    ActionReason, Cost, check_cost, check_grant, check_loose, classify, grant, pay,
+    ActionReason, Cost, check_cost, check_grant, check_loose, classify, flush_item_notifies, grant,
+    pay,
 };
 use open_shen_proto::game::{
     ActionReasonType, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
@@ -67,6 +68,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if !items.is_empty() {
         grant(world, player, &items, reason);
     }
+    flush_item_notifies(world, player);
     interact::apply(world, plan);
     Ok(())
 }
@@ -128,13 +130,19 @@ fn reward_items(
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_ecs::prelude::{Outbox, SignalQueue, spawn_player};
     use open_shen_player_core::item::BagLimits;
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::GadgetBornType;
     use open_shen_resources::{
         CountRange, DropEntry, DropRow, DropTables, FurnitureRow, ItemTables, MaterialRow,
         ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table, WeaponTables,
     };
-    use open_shen_types::{DropId, FightProp, ItemId, ItemType};
-    use open_shen_world_gadget::interact::ItemLimit;
+    use open_shen_types::{DropId, FightProp, GadgetId, ItemId, ItemType, Uid};
+    use open_shen_world_gadget::gather::Gather;
+    use open_shen_world_gadget::interact::{InteractEffect, ItemLimit};
+    use open_shen_world_gadget::{Gadget, GadgetType};
+    use open_shen_world_scene::entity::Transform;
 
     use super::*;
 
@@ -389,6 +397,61 @@ mod tests {
             reward_reason(InteractKind::GadgetEnvAnimal),
             ActionReasonType::GADGET_ENV_ANIMAL
         );
+    }
+
+    #[test]
+    fn a_gathers_item_notifies_go_out_before_the_points_drop_hint() {
+        let (mut world, _) = world_at(1);
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let uid = Uid(100_000_001);
+        let player = spawn_player(&mut world, uid).unwrap();
+        let gather = Gather {
+            point_type: 1,
+            item: ORE,
+            forbid_guest: false,
+            born: GadgetBornType::NONE,
+        };
+        let gadget = Gadget {
+            gadget_id: GadgetId(70_590_004),
+            kind: GadgetType::GatherObject,
+            born: GadgetBornType::NONE,
+            owner: None,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        let point = world.spawn((gather, gadget, Transform::default())).id();
+        let plan = InteractPlan {
+            uid,
+            gadget: point,
+            gadget_id: GadgetId(70_590_004),
+            kind: InteractKind::Gather,
+            op: InteractOp::Finish,
+            cost: None,
+            reward: InteractReward::Items {
+                items: vec![ItemCount {
+                    item: ORE,
+                    count: 1,
+                }],
+                limit: ItemLimit::Gather,
+            },
+            effect: InteractEffect::Gather,
+        };
+
+        assert_eq!(act(&mut world, player, plan), Ok(()));
+
+        let sent: Vec<_> = world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet.kind())
+            .collect();
+        let expected = [
+            MessageKind::StoreItemChangeNotify,
+            MessageKind::ItemAddHintNotify,
+            MessageKind::DropHintNotify,
+        ];
+        assert_eq!(sent, expected);
     }
 
     #[test]

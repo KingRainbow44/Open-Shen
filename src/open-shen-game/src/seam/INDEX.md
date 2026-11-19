@@ -34,8 +34,9 @@ and info hooks, and the moderation callout.
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
   `check_loose` for a chest or `check_grant` for a gather point or a caught env animal (monster
   or gadget), under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL` or `GADGET_ENV_ANIMAL`;
-  only then `pay`, `grant` and world-gadget's `apply`, items first as official. A failed roll answers `FAIL` and a drop
-  that can reach an item `classify` refuses (an artifact the pack's weights cannot roll, a
+  only then `pay`, `grant`, player-core's `flush_item_notifies` and world-gadget's `apply`, so
+  the item notifies go out before the gadget's packets, as official. A failed roll answers
+  `FAIL` and a drop that can reach an item `classify` refuses (an artifact the pack's weights cannot roll, a
   `useOnGain` material) answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every
   item goes to the bag until world drops exist.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
