@@ -68,7 +68,7 @@ fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let saving = CombatSave::new(cx);
     let team_buffs = cx.root().get::<TeamBuffs>().map_or_else(Vec::new, |team| {
         team.iter()
-            .filter_map(|buff| saving.bin(buff.id, buff.time, team_pending(cx, team, buff.uid)))
+            .filter_map(|buff| saving.bin(buff.id, buff.time, sorted_guids(&buff.pending)))
             .collect()
     });
     AvatarCombatStateCompBin {
@@ -126,26 +126,11 @@ impl<'w> CombatSave<'w> {
     }
 }
 
-/// The avatars holding a pending copy of the team buff, plus the loaded ones not given it yet.
-fn team_pending(cx: &SaveCx, team: &TeamBuffs, uid: ServerBuffUid) -> Vec<u64> {
-    let holding = cx.objects().filter_map(|(guid, object)| {
-        let pending = object
-            .get::<ServerBuffs>()?
-            .iter()
-            .any(|buff| buff.uid == uid && buff.source == BuffSource::Team && !buff.modifier_added);
-        pending.then_some(guid)
-    });
-    let loaded = team
-        .loaded_pending
-        .iter()
-        .filter(|(pending_uid, _)| *pending_uid == uid)
-        .map(|(_, guid)| *guid);
-
-    let mut guids: Vec<u64> = holding.chain(loaded).map(|guid| guid.0).collect();
-    guids.sort_unstable();
-    guids.dedup();
-
-    guids
+/// Ascending, as official `toBin` walks its `std::set`.
+fn sorted_guids(guids: &[Guid]) -> Vec<u64> {
+    let mut sorted: Vec<u64> = guids.iter().map(|guid| guid.0).collect();
+    sorted.sort_unstable();
+    sorted
 }
 
 /// A state loaded but not yet applied is saved as loaded, so an early save loses nothing.
@@ -255,27 +240,23 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         cx.world().entity_mut(root).insert(last);
     }
-    let mut buffs = Vec::new();
-    let mut loaded_pending = Vec::new();
-    for buff in &bin.team_buffs {
-        let uid = next_uid();
-        let pending = buff
-            .pending_avatar_guids
-            .iter()
-            .map(|guid| (uid, Guid(*guid)));
-        loaded_pending.extend(pending);
-        buffs.push(TeamBuff {
-            uid,
+    let buffs = bin
+        .team_buffs
+        .iter()
+        .map(|buff| TeamBuff {
+            uid: next_uid(),
             id: BuffId(buff.buff_id),
             time: loaded_time(buff),
-        });
-    }
+            pending: buff
+                .pending_avatar_guids
+                .iter()
+                .copied()
+                .map(Guid)
+                .collect(),
+        })
+        .collect();
     let root = cx.root();
-    let team = TeamBuffs {
-        last_uid,
-        buffs,
-        loaded_pending,
-    };
+    let team = TeamBuffs { last_uid, buffs };
     cx.world().entity_mut(root).insert(team);
     Ok(())
 }
@@ -651,6 +632,9 @@ mod tests {
         add_team_buff(&mut world, player, SHIELD, 0).unwrap();
         record_modifier_added(&mut world, first, ServerBuffUid(2));
         record_modifier_added(&mut world, second, ServerBuffUid(3));
+        world.entity_mut(first).remove::<OnField>();
+        let changed = open_shen_world_scene::events::SceneTeamChanged { uid: UID };
+        crate::buff::on_team_changed(&mut world, &changed);
 
         let mut world = restored(&registry, &mut world, player);
 

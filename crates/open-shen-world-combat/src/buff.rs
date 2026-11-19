@@ -89,11 +89,13 @@ impl ServerBuffs {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TeamBuff {
     pub uid: ServerBuffUid,
     pub id: BuffId,
     pub time: BuffTime,
+    /// Official `onadded_avatars_set_`: only a report takes a guid out, not leaving the field.
+    pub pending: Vec<Guid>,
 }
 
 /// On the player: the team buffs and the buff uid counter (official `last_server_buff_uid_`).
@@ -101,8 +103,6 @@ pub struct TeamBuff {
 pub struct TeamBuffs {
     pub(crate) last_uid: u32,
     pub(crate) buffs: Vec<TeamBuff>,
-    /// Loaded pending avatars of a team buff, until each gets its copy back.
-    pub(crate) loaded_pending: Vec<(ServerBuffUid, Guid)>,
 }
 
 impl TeamBuffs {
@@ -229,10 +229,16 @@ pub fn add_team_buff(
         group != 0 && id != buff && group_of(world, id) == group
     });
     let uid = next_uid(world, player);
+    let field = on_field(world, player);
+    let pending = field
+        .iter()
+        .filter_map(|avatar| world.get::<ObjectGuid>(*avatar).map(|guid| guid.0))
+        .collect();
     let team = TeamBuff {
         uid,
         id: buff,
         time,
+        pending,
     };
     world
         .entity_mut(player)
@@ -241,7 +247,7 @@ pub fn add_team_buff(
         .into_mut()
         .buffs
         .push(team);
-    for avatar in on_field(world, player) {
+    for avatar in field {
         attach(world, avatar, uid, buff, BuffSource::Team, Pending::Yes);
     }
     schedule_expiry(world, player, player, time, now);
@@ -517,8 +523,25 @@ pub fn record_modifier_added(world: &mut World, avatar: Entity, uid: ServerBuffU
     let Some(mut buffs) = world.get_mut::<ServerBuffs>(avatar) else {
         return;
     };
-    if let Some(buff) = buffs.0.iter_mut().find(|buff| buff.uid == uid) {
-        buff.modifier_added = true;
+    let Some(buff) = buffs.0.iter_mut().find(|buff| buff.uid == uid) else {
+        return;
+    };
+    buff.modifier_added = true;
+    if buff.source != BuffSource::Team {
+        return;
+    }
+
+    let (Some(guid), Some((player, _))) =
+        (world.get::<ObjectGuid>(avatar), owner_of(world, avatar))
+    else {
+        return;
+    };
+    let guid = guid.0;
+    let Some(mut team) = world.get_mut::<TeamBuffs>(player) else {
+        return;
+    };
+    if let Some(held) = team.buffs.iter_mut().find(|held| held.uid == uid) {
+        held.pending.retain(|pending| *pending != guid);
     }
 }
 
@@ -544,7 +567,7 @@ pub(crate) fn on_team_changed(world: &mut World, changed: &SceneTeamChanged) {
     give_team_buffs(world, player, &field);
 }
 
-/// Official `addAllTeamBuffToAvatar`: every live team buff an avatar lacks, pending if loaded so.
+/// Official `addAllTeamBuffToAvatar`: every live team buff an avatar lacks, pending if listed.
 fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
     let (Ok(now), Some(team)) = (now_ms(world, player), world.get::<TeamBuffs>(player)) else {
         return;
@@ -553,43 +576,23 @@ fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
         .buffs
         .iter()
         .filter(|buff| !buff.time.is_expired(now))
-        .copied()
+        .cloned()
         .collect();
     for &avatar in avatars {
         for buff in &live {
             let held = world
                 .get::<ServerBuffs>(avatar)
                 .is_some_and(|buffs| buffs.iter().any(|held| held.uid == buff.uid));
-            if !held {
-                let pending = take_loaded_pending(world, player, buff.uid, avatar);
-                attach(world, avatar, buff.uid, buff.id, BuffSource::Team, pending);
+            if held {
+                continue;
             }
+            let listed = world
+                .get::<ObjectGuid>(avatar)
+                .is_some_and(|guid| buff.pending.contains(&guid.0));
+            let pending = if listed { Pending::Yes } else { Pending::No };
+            attach(world, avatar, buff.uid, buff.id, BuffSource::Team, pending);
         }
     }
-}
-
-fn take_loaded_pending(
-    world: &mut World,
-    player: Entity,
-    uid: ServerBuffUid,
-    avatar: Entity,
-) -> Pending {
-    let Some(guid) = world.get::<ObjectGuid>(avatar).map(|guid| guid.0) else {
-        return Pending::No;
-    };
-    let Some(mut team) = world.get_mut::<TeamBuffs>(player) else {
-        return Pending::No;
-    };
-    let Some(at) = team
-        .loaded_pending
-        .iter()
-        .position(|entry| *entry == (uid, guid))
-    else {
-        return Pending::No;
-    };
-    team.loaded_pending.swap_remove(at);
-
-    Pending::Yes
 }
 
 /// Official `PlayerAvatarComp::onLeaveScene`: leave scene team buffs go, the rest pause.
@@ -783,7 +786,7 @@ mod tests {
         scene
             .world
             .get::<TeamBuffs>(player)
-            .map(|buffs| buffs.iter().copied().collect())
+            .map(|buffs| buffs.iter().cloned().collect())
             .unwrap_or_default()
     }
 
@@ -918,6 +921,7 @@ mod tests {
             uid: ServerBuffUid(2),
             id: SHIELD,
             time: BuffTime::Until(1_300_000),
+            pending: vec![GUID, SECOND],
         };
         assert_eq!(team(&scene), [shield]);
         assert_eq!(held(&scene, first), [(SHIELD, BuffSource::Team)]);
@@ -1022,6 +1026,36 @@ mod tests {
         );
         assert_eq!(held(&scene, first), [(SHIELD, BuffSource::Team)]);
         assert!(held(&scene, second).is_empty());
+    }
+
+    #[test]
+    fn a_team_copy_stays_pending_across_a_trip_off_the_field() {
+        let (mut scene, first, second) = stage();
+        let player = scene.player;
+        add_team_buff(&mut scene.world, player, SHIELD, 0).unwrap();
+        record_modifier_added(&mut scene.world, first, ServerBuffUid(1));
+        let changed = SceneTeamChanged { uid: OWNER };
+
+        scene
+            .world
+            .entity_mut(second)
+            .remove::<open_shen_world_scene::team::OnField>();
+        on_team_changed(&mut scene.world, &changed);
+        assert_eq!(team(&scene)[0].pending, [SECOND]);
+
+        scene.field(second, 1);
+        on_team_changed(&mut scene.world, &changed);
+        let added = |scene: &Scene, avatar| -> Vec<bool> {
+            server_buff_list(&scene.world, avatar)
+                .iter()
+                .map(|buff| buff.is_modifier_added)
+                .collect()
+        };
+        assert_eq!(added(&scene, first), [true]);
+        assert_eq!(added(&scene, second), [false]);
+
+        record_modifier_added(&mut scene.world, second, ServerBuffUid(1));
+        assert!(team(&scene)[0].pending.is_empty());
     }
 
     #[test]
