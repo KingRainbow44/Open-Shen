@@ -159,8 +159,7 @@ mod tests {
     use super::*;
     use crate::cond::CONDS;
     use crate::ops::push_with;
-    use crate::state::ParentQuest;
-    use crate::state::{QuestState, SubQuest};
+    use crate::state::{ParentQuest, QuestState, SubQuest};
     use crate::talk::on_talk;
     use crate::testing::{Harness, TALK_UNOFFERED, TALK_WAITED, TALKED_INTO, of};
     use open_shen_types::MainQuestId;
