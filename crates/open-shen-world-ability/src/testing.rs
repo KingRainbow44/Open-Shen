@@ -1,6 +1,6 @@
 //! A world from the real scene and ability plugins with a small ability pack.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
@@ -10,7 +10,7 @@ use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarTables, ConfigAbility,
     ConfigEntity, ConfigModifier, DefaultAbilities, EntityAbility, ItemTables, PathHash,
-    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Table,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, EntityCategory, Guid, PeerId, SceneId, SceneType, Uid,
@@ -82,6 +82,8 @@ fn ability_tables() -> AbilityTables {
             hash: AbilityHash::of(name),
             is_dynamic: false,
             modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: Sites::default(),
         })
         .collect();
     configs.push(ConfigAbility {
@@ -98,6 +100,8 @@ fn ability_tables() -> AbilityTables {
                 state: Some(AbilityState::Invincible),
             },
         ],
+        specials: BTreeMap::new(),
+        sites: Sites::default(),
     });
     let avatar = ConfigEntity {
         abilities: vec![EntityAbility {

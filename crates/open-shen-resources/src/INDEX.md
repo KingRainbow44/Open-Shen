@@ -17,10 +17,15 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   path, the global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
-  `ConfigModifier`s, `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official
-  `AbilityCommonLocalID` packing).
+  `ConfigModifier`s, `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
+  `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing).
+- `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
+  for the rest), `TypeName`, `ConfigAction`, `ConfigMixin` and their typed params.
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`.
+- `binout/ability/site.rs`: `Site`, `Sites` and the numbering of every action and mixin by local
+  id: official 3.4 list orders and nested field orders, 7.2's `onBeingHealed`, key order for
+  types 3.4 lacks.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain

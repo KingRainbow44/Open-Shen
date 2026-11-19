@@ -1,12 +1,14 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, AnimalEntity, Area, CountRange, DropEntry, Lang, MaterialType, NameKind,
-    NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SpecialFurnitureType, WorldAreaType,
+    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CountRange, DropEntry, Lang,
+    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType, PackDir,
+    PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind, Site,
+    SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId,
@@ -823,6 +825,47 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(defaults.level_item_abilities.len(), 3);
     assert_eq!(defaults.level_sbuff_abilities.len(), 57);
     assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
+
+    let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut total = 0;
+    for config in ability.configs.iter() {
+        for (_, site) in config.sites.iter() {
+            total += 1;
+            let (name, invalid) = match site {
+                Site::Action(action) if action.kind != ActionKind::Other => (
+                    action.kind.type_name(),
+                    action.params == ActionParams::Invalid,
+                ),
+                Site::Mixin(mixin) if mixin.kind != MixinKind::Other => {
+                    ("CostStaminaMixin", mixin.params == MixinParams::Invalid)
+                }
+                _ => continue,
+            };
+            let entry = kinds.entry(name.to_owned()).or_default();
+            entry.0 += 1;
+            entry.1 += usize::from(invalid);
+        }
+    }
+    println!("{total} sites, server kinds (sites, invalid): {kinds:?}");
+    assert_eq!(total, 383_442);
+    let expected = [
+        ("AvatarSkillStart", (843, 0)),
+        ("ChangeGadgetState", (2_114, 0)),
+        ("CostStaminaMixin", (46, 0)),
+        ("DebugLog", (5_576, 0)),
+        ("DeductStamina", (11, 0)),
+        ("HealHP", (740, 0)),
+        ("LoseHP", (534, 0)),
+        ("ReviveElemEnergy", (336, 0)),
+        ("ReviveStamina", (73, 0)),
+        ("ServerMonsterLog", (743, 0)),
+        ("SetOverrideMapValue", (2_329, 0)),
+    ];
+    let expected: BTreeMap<String, (usize, usize)> = expected
+        .into_iter()
+        .map(|(name, counts)| (name.to_owned(), counts))
+        .collect();
+    assert_eq!(kinds, expected);
 }
 
 #[test]
