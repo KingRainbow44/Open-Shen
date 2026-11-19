@@ -350,9 +350,9 @@ A handler that receives a message with a trace id enters `info_span!("rpc", trac
 login reads as one trace across gate, node, dbgate and game. `Context::span` builds that span,
 leaving an unset field empty, and each server's handler loop instruments its handling with it
 (agent). Gate's `session` span carries the session's trace too, and node's liveness probe and the
-`DOWN` it may cause go out on the unreachable report's context (agent). The game's side is not
-built: its login and a kick's leave still send on per-player contexts, pending the two open
-questions below.
+`DOWN` it may cause go out on the unreachable report's trace, without its uid (agent). The game's
+side is not built: its login and a kick's leave still send on per-player contexts, pending the two
+open questions below.
 
 ### Typed subjects
 
@@ -1181,3 +1181,6 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   game's side of the trace is an open task under open questions 1 and 2. Not built: sdk's
   `G.sdk.setting.changed` still goes out on an empty context, since sdk's handlers get the message,
   not its `Context`.
+- [11-18-2026] (20:09:13) Review fix. Node's probe and its `DOWN` change keep the unreachable
+  report's trace but drop its uid, since a failed login's report carries that player's uid; the
+  probe trace test now publishes with a uid and was seen failing on `Some(Uid(7))`.
