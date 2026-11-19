@@ -141,7 +141,10 @@ impl GroupLoadMesh {
         let normal = load_range(table, VisionLevel::Normal, width) + 1;
         let members_filled = (|| {
             for monster in &script.monsters {
-                let level = resolve(*levels.monsters.get(&monster.monster_id)?, config);
+                let level = match monster.vision_level.and_then(VisionLevel::from_code) {
+                    Some(level) => level,
+                    None => resolve(*levels.monsters.get(&monster.monster_id)?, config),
+                };
                 let radius = load_range(table, level, width) + 1;
                 self.square(MESH, plane(monster.pos), radius, &mut cells);
             }
@@ -592,6 +595,25 @@ mod tests {
         );
         let mut expected = square(1, 1, 1);
         expected.extend(square(10, 10, 3));
+        assert_eq!(cells_of(&mesh, 1), expected);
+    }
+
+    #[test]
+    fn a_script_vision_level_on_a_monster_wins_over_its_row() {
+        let script = parse_group(
+            "monsters = { { config_id = 1, monster_id = 7, level = 1,
+                pos = { x = 1050, y = 0, z = 1050 }, vision_level = 1 } }",
+        );
+        let mut levels = MemberLevels::default();
+        levels
+            .monsters
+            .insert(MonsterId(7), RowLevel::Level(VisionLevel::Normal));
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
+            &levels,
+        );
+        let mut expected = square(1, 1, 1);
+        expected.extend(square(10, 10, 6));
         assert_eq!(cells_of(&mesh, 1), expected);
     }
 
