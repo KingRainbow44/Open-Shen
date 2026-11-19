@@ -549,6 +549,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
 
     assert!(resources.drops().drops.is_empty());
     assert!(resources.drops().chest_drops.is_empty());
+    assert!(resources.drops().chest_drop_fixes.is_empty());
 }
 
 #[test]
@@ -1359,6 +1360,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
     assert!(drops.drops.get(puzzle.drop_id).is_some());
+    assert!(drops.chest_drop_fixes.is_empty());
 }
 
 #[test]

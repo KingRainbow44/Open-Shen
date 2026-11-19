@@ -35,6 +35,7 @@ use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::chest_drop::ChestDrops;
+use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
@@ -143,6 +144,7 @@ const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
+const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
@@ -195,6 +197,8 @@ pub struct DropTables {
     pub drops: Table<DropRow>,
     /// Chest drop tags; empty when the pack has none.
     pub chest_drops: ChestDrops,
+    /// Community drops for chests their script left without one; empty when the pack has none.
+    pub chest_drop_fixes: ChestDropFixes,
 }
 
 #[derive(Debug, Default)]
@@ -500,11 +504,25 @@ impl DropTables {
                 load.errors.push(error);
                 ChestDrops::default()
             });
-        load.finish(Self { drops, chest_drops })
+        let chest_drop_fixes = read_rows(pack, CHEST_DROP_FIX_OVERLAY, Presence::Optional)
+            .and_then(|rows| ChestDropFixes::from_rows(CHEST_DROP_FIX_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ChestDropFixes::default()
+            });
+        load.finish(Self {
+            drops,
+            chest_drops,
+            chest_drop_fixes,
+        })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.drops.len(), self.chest_drops.len()]
+        vec![
+            self.drops.len(),
+            self.chest_drops.len(),
+            self.chest_drop_fixes.len(),
+        ]
     }
 }
 

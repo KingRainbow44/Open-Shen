@@ -64,6 +64,7 @@ pub use manifest::{PACK_FORMAT, PackManifest};
 pub use names::{Lang, NameEntry, NameIndex, NameKind, NameMatch, NameRow};
 pub use pack::{PackDir, SceneMetaScript};
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
+pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};
