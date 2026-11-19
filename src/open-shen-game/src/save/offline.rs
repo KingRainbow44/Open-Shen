@@ -507,6 +507,13 @@ pub async fn deliver_offline_ops(env: RuntimeEnv, uid: Uid, seq: OfflineOpSeq) {
     }
 }
 
+/// Lists past the cursor once attached: a push before the attach found no player and was dropped.
+pub(crate) fn catch_up(cx: &WorldCx<'_>, uid: Uid) {
+    // No push carries seq MAX, so this always reports a gap and lists.
+    let delivery = deliver_offline_ops(cx.env().clone(), uid, OfflineOpSeq(u64::MAX));
+    cx.env().login.spawn(delivery);
+}
+
 pub(crate) fn on_push(env: &RuntimeEnv, notify: OfflineOpNotify) {
     let delivery = deliver_offline_ops(env.clone(), Uid(notify.uid), OfflineOpSeq(notify.seq));
     env.login.spawn(delivery);
@@ -611,7 +618,9 @@ mod tests {
     use crate::config::LoginSaveConfig;
     use crate::login::born::tests::saved_offline;
     use crate::runtime::WorldHandle;
-    use crate::runtime::testing::{Harness, fixture_pack, login_registry, test_pack, within};
+    use crate::runtime::testing::{
+        Harness, fixture_pack, login_registry, test_pack, until, within,
+    };
     use crate::save::{LeaveReason, leave_world};
 
     const UID: u32 = 10001;
@@ -872,6 +881,8 @@ mod tests {
             Harness::with_offline_ops(login_registry(), login_save, grant_table()).await;
         harness.dbgate.queue_offline_ops(ops);
         harness.log_in_new(7, UID).await;
+        // The login's own list, then the catch-up once attached.
+        until(|| harness.dbgate.lists() == 2).await;
         harness
     }
 
@@ -1106,6 +1117,24 @@ mod tests {
         answer_park(&mut harness, Retcode::SUCC).await;
         within(async {
             while state_in(&world).await != (3, OfflineOpSeq(2)) {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_op_queued_after_the_login_listed_applies_without_a_push() {
+        let login_save = LoginSaveConfig::default();
+        let mut harness =
+            Harness::with_offline_ops(login_registry(), login_save, grant_table()).await;
+        harness.dbgate.queue_offline_ops(&[row(1, &grant_op(3, 0))]);
+        let late = [row(2, &grant_op(4, 0))];
+        harness.dbgate.queue_offline_ops_after_the_next_list(&late);
+        harness.log_in_new(7, UID).await;
+        within(async {
+            while state(&harness).await != (7, OfflineOpSeq(2)) {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
         })

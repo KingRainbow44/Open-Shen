@@ -213,6 +213,8 @@ pub(crate) struct Dbgate {
     trims: Service<TrimOfflineOpsReq, TrimOfflineOpsRsp>,
     /// Answered at once from here, so every login lists an empty queue unless a test adds ops.
     offline_ops: Arc<Mutex<Vec<OfflineOpData>>>,
+    /// Joins `offline_ops` once the next list is answered.
+    late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     lists: Arc<AtomicUsize>,
     lister: JoinHandle<()>,
 }
@@ -228,14 +230,17 @@ impl Dbgate {
         let lists = dbgate.route(&dbgate::OFFLINE_OP_LIST);
         let lists = dbgate.serve(&lists, group()).await.unwrap();
         let offline_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
+        let late_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
         let listed = Arc::<AtomicUsize>::default();
-        let lister = tokio::spawn(answer_lists(lists, offline_ops.clone(), listed.clone()));
+        let lister = answer_lists(lists, offline_ops.clone(), late_ops.clone(), listed.clone());
+        let lister = tokio::spawn(lister);
         Self {
             saves: dbgate.serve(&saves, group()).await.unwrap(),
             loads: dbgate.serve(&loads, group()).await.unwrap(),
             parks: dbgate.serve(&parks, group()).await.unwrap(),
             trims: dbgate.serve(&trims, group()).await.unwrap(),
             offline_ops,
+            late_ops,
             lists: listed,
             lister,
         }
@@ -265,17 +270,12 @@ impl Dbgate {
 
     /// Adds `rows` to the queue later lists answer with.
     pub(crate) fn queue_offline_ops(&self, rows: &[OfflineOpRow]) {
-        let mut queued = self
-            .offline_ops
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        queued.extend(rows.iter().map(|row| OfflineOpData {
-            seq: row.seq.0,
-            kind: row.kind,
-            payload: row.payload.clone(),
-            created_at_ms: row.created_at.0,
-            ..OfflineOpData::default()
-        }));
+        lock(&self.offline_ops).extend(rows.iter().map(op_data));
+    }
+
+    /// Adds `rows` once the next list is answered, like an append racing a login's list.
+    pub(crate) fn queue_offline_ops_after_the_next_list(&self, rows: &[OfflineOpRow]) {
+        lock(&self.late_ops).extend(rows.iter().map(op_data));
     }
 
     /// `offline_op.list` requests answered so far.
@@ -290,9 +290,24 @@ impl Drop for Dbgate {
     }
 }
 
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn op_data(row: &OfflineOpRow) -> OfflineOpData {
+    OfflineOpData {
+        seq: row.seq.0,
+        kind: row.kind,
+        payload: row.payload.clone(),
+        created_at_ms: row.created_at.0,
+        ..OfflineOpData::default()
+    }
+}
+
 async fn answer_lists(
     mut lists: Service<ListOfflineOpsReq, ListOfflineOpsRsp>,
     offline_ops: Arc<Mutex<Vec<OfflineOpData>>>,
+    late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     listed: Arc<AtomicUsize>,
 ) {
     while let Some(request) = lists.next().await {
@@ -300,8 +315,10 @@ async fn answer_lists(
         let after = request.message.after_seq;
         let limit = usize::try_from(request.message.limit).unwrap_or(usize::MAX);
         let mut ops: Vec<OfflineOpData> = {
-            let queued = offline_ops.lock().unwrap_or_else(PoisonError::into_inner);
-            queued.iter().filter(|op| op.seq > after).cloned().collect()
+            let mut queued = lock(&offline_ops);
+            let ops = queued.iter().filter(|op| op.seq > after).cloned().collect();
+            queued.append(&mut lock(&late_ops));
+            ops
         };
         let more = ops.len() > limit;
         ops.truncate(limit);

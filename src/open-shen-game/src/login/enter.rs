@@ -110,6 +110,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     if !attach(cx, &input, online) {
         return Ok(());
     }
+    offline::catch_up(cx, input.uid);
     let retcode = enter_or_await_born(cx, input.uid, player, LoginEnterKind::Fresh);
     let rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
     respond(cx, &input, player, rsp);
