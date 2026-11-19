@@ -837,10 +837,10 @@ pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherN
 `SetClimateArea` (059) needs climate meters from `ConfigClimate`, which no plan has yet. It is
 blocked: its executor logs and does nothing.
 
-The weather area by position is blocked on data: no local source has the weather area shapes.
-Until then a player's weather is what scripts and quests set (official `SetWeatherAreaState`,
-quest weather exec), one area per player. Official takes an open flag, not a climate (059's
-`SetWeatherArea` state, 0 or 1). Opening sets the area with its row's `defaultClimate` (7.2's
+The weather area by position is `climate_at` (below), used only by 046's `weathers` gate. A
+player's `PlayerWeather` is still what scripts and quests set (official `SetWeatherAreaState`,
+quest weather exec), one area per player; deriving it from position is an open question.
+Official takes an open flag, not a climate (059's `SetWeatherArea` state, 0 or 1). Opening sets the area with its row's `defaultClimate` (7.2's
 `CLIMATE_VOLCANO_OUTSIDE` has no recovered code and stays `CLIMATE_NONE`); an area with no
 `WeatherExcelConfigData` row is ignored. Closing clears the player's weather only when the closed
 area is the current one. Area 0 clears it either way. 045's `ChangeEnviroWeather` cannot use
