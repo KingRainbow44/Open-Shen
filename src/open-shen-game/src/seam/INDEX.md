@@ -32,8 +32,8 @@ and info hooks, and the moderation callout.
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
-  `check_loose` for a chest or `check_grant` for a gather point or a caught env animal, under
-  `OPEN_CHEST`, `GATHER` or `MONSTER_ENV_ANIMAL`;
+  `check_loose` for a chest or `check_grant` for a gather point or a caught env animal (monster
+  or gadget), under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL` or `GADGET_ENV_ANIMAL`;
   only then `pay`, `grant` and world-gadget's `apply`, items first as official. A failed roll answers `FAIL` and a drop
   that can reach an item `classify` refuses (an artifact the pack's weights cannot roll, a
   `useOnGain` material) answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every
