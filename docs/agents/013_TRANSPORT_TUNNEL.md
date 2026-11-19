@@ -847,9 +847,11 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
    but not what happens past it; waiting in the listen backlog was tried first and blocked real
    gates behind idle dialers past their 5 s `hello_timeout`. Keep fail-fast, or queue with a bound?
 2. The human answered that "the tunnel frame header carries the gate session's trace id". It is
-   carried in the `TunnelSessionOpen` body as `trace_id = 7` instead (agent): the trace belongs
-   to the session, not each frame, and the 16-byte header has no spare field. Keep it in the
-   body, or add it to the header? Recommended: keep it in the body.
+   carried in the `TunnelSessionOpen` body as `trace_id = 7` instead (agent). Header option: a
+   `TRACE_ID` flag bit (0x04) on `SessionOpen` putting 8 bytes ahead of the body, built the way
+   `SENT_MS` is, with a tunnel protocol version bump. Body option (built): the proto field, no
+   codec or version change, and the trace is only ever needed on `SessionOpen`. Keep it in the
+   body, or move it to a header flag? Recommended: keep it in the body.
 
 ## Progress
 
@@ -895,3 +897,7 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 - [11-18-2026] (23:29:26) Review fixes: `a_session_open_golden_bytes_carry_the_trace_id_in_the_body`
   pins a traced `SessionOpen` frame (tag 0x39, then 8 little-endian bytes); it passed from the
   start, as the codec was already built. The body placement is open question 2.
+- [11-18-2026] (23:37:03) Review fixes, docs only: open question 2 states the header option
+  as a `TRACE_ID` flag bit built like `SENT_MS`, not a header redesign, and 011 says "header
+  flag". In 031 and 054: the highest `total_tick_time` is tracked only while `ping_checks` is
+  on (031's open question 4), and with checks on a pinging player is saved every `save_interval`.

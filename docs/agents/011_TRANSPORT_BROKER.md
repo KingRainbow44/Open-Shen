@@ -352,7 +352,7 @@ leaving an unset field empty, and each server's handler loop instruments its han
 (agent). Gate's `session` span carries the session's trace too, and node's liveness probe and the
 `DOWN` it may cause go out on the unreachable report's trace, without its uid (agent). The game
 joins the gate's trace (human: "the tunnel frame header carries the gate session's trace id"),
-carried in the `TunnelSessionOpen.trace_id` body field rather than the frame header (013, agent):
+carried in the `TunnelSessionOpen.trace_id` body field rather than a header flag (013, agent):
 its `login` span, sdk account check, node commit, dbgate load and a failed login's abort carry
 the gate session's trace with the player's uid, and a session open without one starts one trace
 for the whole login. A kick's leave, status publish and save keep per-player contexts (human:
