@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use async_nats::{
-    Client, ConnectOptions, Event, Request, RequestError, RequestErrorKind, Subscriber,
+    Client, ConnectOptions, Event, PublishError, PublishErrorKind, Request, RequestError,
+    RequestErrorKind, Subscriber,
 };
 use bytes::Bytes;
 use futures_util::StreamExt;
@@ -95,8 +96,9 @@ impl NatsBackend {
         subject: &Subject,
         payload: Bytes,
     ) -> Result<(), BackendError> {
-        self.client.publish(subject.to_string(), payload).await?;
-        Ok(())
+        let size = payload.len();
+        let published = self.client.publish(subject.to_string(), payload).await;
+        published.map_err(|error| publish_error(error, size, self.max_payload()))
     }
 
     pub(crate) async fn request(
@@ -130,8 +132,9 @@ impl NatsBackend {
     }
 
     pub(crate) async fn reply(&self, to: &ReplyTo, payload: Bytes) -> Result<(), BackendError> {
-        self.client.publish(to.as_str().to_owned(), payload).await?;
-        Ok(())
+        let size = payload.len();
+        let published = self.client.publish(to.as_str().to_owned(), payload).await;
+        published.map_err(|error| publish_error(error, size, self.max_payload()))
     }
 
     pub(crate) fn max_payload(&self) -> usize {
@@ -206,6 +209,16 @@ pub(crate) async fn next_message(subscriber: &mut Subscriber) -> Option<RawMessa
     }
 }
 
+/// The library checks its own `max_payload`, which a reconnect can lower after ours passed.
+fn publish_error(error: PublishError, size: usize, limit: usize) -> BackendError {
+    match error.kind() {
+        PublishErrorKind::MaxPayloadExceeded => BackendError::PayloadTooLarge { size, limit },
+        PublishErrorKind::InvalidSubject | PublishErrorKind::Send => {
+            BackendError::NatsPublish(error)
+        }
+    }
+}
+
 /// `size` and `limit` only show up in `PayloadTooLarge`.
 fn request_error(error: RequestError, size: usize, limit: usize) -> BackendError {
     match error.kind() {
@@ -249,6 +262,22 @@ mod tests {
         ));
         for kind in [RequestErrorKind::InvalidSubject, RequestErrorKind::Other] {
             assert!(matches!(error(kind), BackendError::NatsRequest(_)));
+        }
+    }
+
+    #[test]
+    fn an_oversized_publish_is_payload_too_large_and_the_rest_nats_publish() {
+        let error = |kind| publish_error(PublishError::new(kind), 20, 10);
+
+        assert!(matches!(
+            error(PublishErrorKind::MaxPayloadExceeded),
+            BackendError::PayloadTooLarge {
+                size: 20,
+                limit: 10
+            }
+        ));
+        for kind in [PublishErrorKind::InvalidSubject, PublishErrorKind::Send] {
+            assert!(matches!(error(kind), BackendError::NatsPublish(_)));
         }
     }
 
