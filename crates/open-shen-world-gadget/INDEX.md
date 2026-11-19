@@ -48,6 +48,10 @@ pipeline.
     and vanish once out of range.
   - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
     once. If it lingers, suspect the spawn `life_state` of 1 for an HP-less gadget.
+  - [ ] **In-game:** walk up to a chest wrapped in brambles in Mondstadt (gadget 70211103,
+    `GadgetState.ChestBramble`); the client offers no interact prompt.
+  - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until 045
+    runs `ExecuteGadgetLua`, which sets the chest to `Default` through its gadget script.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick, and the respawn timer.
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
