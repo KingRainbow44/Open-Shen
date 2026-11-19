@@ -119,8 +119,9 @@ authorities read.
   `apply_modifier`, `remove_modifier` and `tick_modifiers`, which under `expire_modifiers` removes
   a modifier one second past its `duration`.
 - `src/props.rs`: `ModifierProperty`, `PropPiles` (official `PileValue` sums, limited entries in
-  their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props, and the
-  max HP refill of a non-avatar.
+  their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props, the
+  max HP refill of a non-avatar, and `Actor_FallingDamageRatio` into world-combat's
+  `FallingDamageRatio`.
   - [ ] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the
     attack bonus while inside and drops it after leaving.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,

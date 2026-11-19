@@ -80,7 +80,7 @@ pub struct AppliedModifier {
     pub properties: Vec<(AbilityKey, f32)>,
     /// The config's `Actor_HpThresholdRatio`, evaluated on the parent ability when applied.
     pub hp_threshold_ratio: Option<f32>,
-    /// The config properties that move fight props, evaluated like the threshold.
+    /// The config properties that move fight props or fall damage, evaluated like the threshold.
     pub ability_properties: Vec<ModifierProperty>,
     /// The config `duration` when above 0, evaluated when applied.
     pub duration: Option<Duration>,

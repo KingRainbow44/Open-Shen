@@ -1,4 +1,4 @@
-//! Modifier properties as fight props: official `AbilityComp::addProperty` and its piles.
+//! Modifier properties: official `AbilityComp::addProperty`, its piles and their fight props.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::{Avatar, PropMap, PropSource, PropSources};
 use open_shen_resources::{AbilityProps, ConfigModifier, DynamicFloat};
 use open_shen_types::FightProp;
-use open_shen_world_combat::set_hp_ratio;
+use open_shen_world_combat::{FallingDamageRatio, set_hp_ratio};
 
 use crate::modifier::ModifierKey;
 
@@ -225,6 +225,9 @@ const CLAMPED: &[(FightProp, &str)] = &[
     ),
 ];
 
+/// A `Sum` pile with default 0 that official reads for fall damage, not a fight prop.
+const FALLING_DAMAGE_RATIO: &str = "Actor_FallingDamageRatio";
+
 /// Official `addProperties` refills a non-avatar whose max HP one of these moves.
 const MAX_HP_PROPS: [&str; 2] = ["Actor_MaxHPRatio", "Actor_MaxHPDelta"];
 
@@ -288,7 +291,7 @@ impl PropPiles {
     }
 }
 
-/// The properties of `config` official's table maps to fight props, each read through `eval`.
+/// The properties of `config` that move fight props or fall damage, each read through `eval`.
 pub(crate) fn evaluate(
     config: &ConfigModifier,
     mut eval: impl FnMut(&str, &DynamicFloat) -> f32,
@@ -297,7 +300,11 @@ pub(crate) fn evaluate(
         .properties
         .iter()
         .filter_map(|(name, value)| {
-            let (prop, _) = FIGHT_PROPS.iter().find(|(prop, _)| prop == name)?;
+            let prop = FIGHT_PROPS
+                .iter()
+                .map(|(prop, _)| *prop)
+                .chain([FALLING_DAMAGE_RATIO])
+                .find(|prop| prop == name)?;
 
             Some(ModifierProperty {
                 prop,
@@ -342,7 +349,11 @@ pub(crate) fn remove_properties(world: &mut World, entity: Entity, key: Modifier
 
 fn write_source(world: &mut World, entity: Entity, piles: PropPiles, rows: &AbilityProps) {
     let map = ability_source(&piles, rows);
+    let falling = piles.0.get(FALLING_DAMAGE_RATIO).map(Pile::value);
     let mut held = world.entity_mut(entity);
+    if let Some(ratio) = falling {
+        held.insert(FallingDamageRatio(ratio));
+    }
     held.insert(piles);
     if let Some(mut sources) = held.get_mut::<PropSources>() {
         PropSources::set(&mut sources, PropSource::Ability, map);
@@ -379,7 +390,7 @@ fn ability_source(piles: &PropPiles, rows: &AbilityProps) -> PropMap {
 #[cfg(test)]
 mod tests {
     use open_shen_resources::AbilityPropRow;
-    use open_shen_world_combat::{FightProps, Layer};
+    use open_shen_world_combat::{FallingDamageRatio, FightProps, Layer};
 
     use super::*;
     use crate::exec::testing::Stage;
@@ -523,6 +534,38 @@ mod tests {
         });
 
         assert_eq!(evaluated, [property("Actor_AttackRatio", 0.2, true)]);
+    }
+
+    #[test]
+    fn a_falling_damage_ratio_property_lands_on_its_entity() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 1000.0)]);
+        let avatar = stage.avatar;
+        let world = &mut stage.harness.world;
+        let config = ConfigModifier {
+            name: "Immune".to_owned(),
+            state: None,
+            hp_threshold_ratio: None,
+            duration: None,
+            properties: vec![(
+                "Actor_FallingDamageRatio".to_owned(),
+                DynamicFloat::Const(-0.5),
+            )],
+            is_limited_properties: false,
+        };
+        let evaluated = evaluate(&config, |_, _| -0.5);
+        assert_eq!(
+            evaluated,
+            [property("Actor_FallingDamageRatio", -0.5, false)]
+        );
+
+        apply_modifier(world, avatar, buff(avatar, 1, evaluated.clone())).unwrap();
+        apply_modifier(world, avatar, buff(avatar, 2, evaluated)).unwrap();
+        let ratio = |world: &World| world.get::<FallingDamageRatio>(avatar).copied();
+        assert_eq!(ratio(world), Some(FallingDamageRatio(-1.0)));
+        assert_eq!(source(world, avatar), []);
+
+        remove_modifier(world, avatar, key(1)).unwrap();
+        assert_eq!(ratio(world), Some(FallingDamageRatio(-0.5)));
     }
 
     #[test]

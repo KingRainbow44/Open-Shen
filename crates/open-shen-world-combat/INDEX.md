@@ -43,12 +43,14 @@ elemental energy, in-scene stamina, server buffs and satiation.
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
   taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
   is forwarded with its damage cleared.
-- `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`) and the `ENTITY_MOVE` fall damage handler,
-  which hurts on every `LAND_SPEED` entry with no repeat check, as official.
+- `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`), `FallingDamageRatio` and the `ENTITY_MOVE`
+  fall damage handler, which hurts on every `LAND_SPEED` entry with no repeat check, as official.
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
+  - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
+    before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,
   focus, rush move, animator, forced air move, renderers, attack target, die end,
   `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite vector, else sent to

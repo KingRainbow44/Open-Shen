@@ -55,6 +55,10 @@ impl FallHurt {
     }
 }
 
+/// The ability property `Actor_FallingDamageRatio`, a sum world-ability keeps; 0 when absent.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct FallingDamageRatio(pub f32);
+
 /// `ENTITY_MOVE` handler; official has no repeat check here, so every `LAND_SPEED` entry hurts.
 pub(crate) fn on_entity_move(
     world: &mut World,
@@ -88,13 +92,12 @@ pub(crate) fn on_entity_move(
     let max_hp = world
         .get::<FightProps>(avatar)
         .map_or(0.0, FightProps::max_hp);
-    // Official scales by `1 + Actor_FallingDamageRatio`, an ability property not read here yet.
+    let ratio = world
+        .get::<FallingDamageRatio>(avatar)
+        .map_or(0.0, |ratio| ratio.0);
     if let Some(rate) = rate {
-        change_hp(
-            world,
-            avatar,
-            HpChange::new(-rate * max_hp, HpReason::SubFall),
-        );
+        let hurt = (1.0 + ratio).max(0.0) * (rate * max_hp);
+        change_hp(world, avatar, HpChange::new(-hurt, HpReason::SubFall));
     }
 
     keep
@@ -220,6 +223,34 @@ mod tests {
             .set(PileSlot::Base, true);
 
         land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
+
+        assert_eq!(hp(&scene, avatar), 1000.0);
+    }
+
+    #[test]
+    fn a_falling_damage_ratio_scales_the_hurt() {
+        let (mut scene, avatar) = setup();
+        scene
+            .world
+            .entity_mut(avatar)
+            .insert(FallingDamageRatio(-0.5));
+
+        land(&mut scene, avatar, MotionState::LAND_SPEED, -26.0);
+
+        assert!((hp(&scene, avatar) - 799.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp() {
+        let (mut scene, avatar) = setup();
+
+        for ratio in [-1.0, -3.0] {
+            scene
+                .world
+                .entity_mut(avatar)
+                .insert(FallingDamageRatio(ratio));
+            land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
+        }
 
         assert_eq!(hp(&scene, avatar), 1000.0);
     }
