@@ -15,4 +15,5 @@ The `player-core/scene-progress` part: the teleport points and areas a player ha
   `belong_uid`) and `GetSceneAreaRsp` fills, `map_areas` (the `MapAreaConfigData` rows, open when `MistOpen`).
   - [ ] **In-game:** walk up to a locked waypoint near Mondstadt and activate it; the unlock
     animation plays and the map shows it unlocked, also after a relog.
-- `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry.
+- `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry; a transient dungeon's
+  points are never saved.

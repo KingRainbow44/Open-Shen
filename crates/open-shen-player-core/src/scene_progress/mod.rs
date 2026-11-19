@@ -411,14 +411,16 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneTables, WorldAreaRow,
+        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneRow, SceneTables, WorldAreaRow,
     };
-    use open_shen_types::{GadgetId, Vec3};
+    use open_shen_types::{GadgetId, SceneType, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
 
     pub(crate) const TEYVAT: SceneId = SceneId(3);
+    /// A dungeon without the persistent subtype, as in the 7.2 pack.
+    pub(crate) const DUNGEON: SceneId = SceneId(20116);
     pub(crate) const WAYPOINT: PointId = PointId(10);
     pub(crate) const STATUE: PointId = PointId(11);
     pub(crate) const OPEN_FROM_START: PointId = PointId(12);
@@ -484,7 +486,17 @@ pub(crate) mod tests {
             area(101, WorldAreaType::Level2, 1, 1),
             area(102, WorldAreaType::Level2, 1, 2),
         ];
+        let scene = |id, scene_type| SceneRow {
+            id,
+            scene_type,
+            ..SceneRow::default()
+        };
+        let scenes = vec![
+            scene(TEYVAT, SceneType::World),
+            scene(DUNGEON, SceneType::Dungeon),
+        ];
         SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
             points: HashMap::from([(TEYVAT, PointFile { points })]),
             world_areas: Table::from_rows("areas", areas).unwrap(),
             ..SceneTables::default()

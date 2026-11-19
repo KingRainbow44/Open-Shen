@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
+use open_shen_resources::SceneRow;
 use open_shen_types::{PointId, SceneId};
 
 use super::{ScenePoints, SceneProgress};
@@ -21,14 +22,23 @@ fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<SceneProgress>(cx)
 }
 
+/// A transient dungeon's points stay out: official keeps them on the instance.
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(progress) = cx.root().get::<SceneProgress>() else {
         return Ok(());
     };
+    let scenes = &cx.world().resource::<GameData>().0.scene().scenes;
+    let kept = |scene: &SceneId| {
+        !scenes
+            .get(*scene)
+            .is_some_and(SceneRow::is_transient_dungeon)
+    };
+
     SceneProgressCompBin {
         scenes: progress
             .0
             .iter()
+            .filter(|(scene, _)| kept(scene))
             .map(|(scene, points)| (scene.0, points_to_bin(points)))
             .collect(),
         ..Default::default()
@@ -85,7 +95,7 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{Harness, NOW};
-    use crate::scene_progress::tests::{TEYVAT, WAYPOINT};
+    use crate::scene_progress::tests::{DUNGEON, TEYVAT, WAYPOINT};
     use crate::scene_progress::{is_point_unlocked, unlock_area, unlock_point};
 
     #[test]
@@ -127,6 +137,26 @@ mod tests {
         assert_eq!(world.get::<SceneProgress>(player), Some(&saved));
         assert!(is_point_unlocked(world, player, TEYVAT, WAYPOINT));
         assert!(!is_point_unlocked(world, player, SceneId(5), WAYPOINT));
+    }
+
+    #[test]
+    fn a_transient_dungeons_points_are_not_saved() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        let mut progress = harness.world.get_mut::<SceneProgress>(player).unwrap();
+        let dungeon = progress.0.entry(DUNGEON).or_default();
+        dungeon.points.insert(PointId(1));
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let progress = restored
+            .world
+            .get::<SceneProgress>(restored.player)
+            .unwrap();
+        assert!(!progress.0.contains_key(&DUNGEON));
+        assert!(progress.0.contains_key(&TEYVAT));
     }
 
     #[test]
