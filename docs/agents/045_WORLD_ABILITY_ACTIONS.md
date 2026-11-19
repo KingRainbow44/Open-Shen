@@ -1598,3 +1598,60 @@ the design above, official is built:
   caster's mixin, so its state never lands on another holder (test
   `an_ability_mixin_reached_through_a_modifier_runs_on_the_caster`). `UnlockControllerConditions`
   is no longer listed as open S1 work. Not run in-game.
+- [11-19-2026] (15:20:00) S4 design on `feat/world-combat-recompute`, official 3.4, with 043's
+  `recompute.rs` (043's 15:08:08 entry):
+  - Resources: `ActionKind` gains `DamageByAttackValue` and `TriggerAttackEvent` with
+    `ActionParams::Attack(AttackInfo)` (`attackInfo`, under `attackEvent` for the second):
+    `attackProperty` (`damagePercentage`, `damagePercentageRatio`, `damageExtra`,
+    `bonusCritical`, `bonusCriticalHurt`, `trueDamage`, `ignoreAttackerProperty`,
+    `ignoreLevelDiff`, `ignoreModifyDamage`, `attackType`, default `Default`), `attackTag`,
+    `attenuationGroup`, `canHitHead`, `canBeModifiedBy`. Every 3.4 `ConfigAttackProperty` field
+    is named in 7.2, so its unnamed keys are 7.2 additions and not read. They get no executor:
+    official runs neither on an invoke. `MixinKind` gains `ModifyDamage`, `ModifyBeHitDamage`
+    (`ModifyDamageParams`: `animEventNames`, `attackTags`, `attackType` default `None`,
+    `ignoreEventInfo`, the optional `damagePercentage`, `damagePercentageRatio`, `damageExtra`,
+    `bonusCritical`, `bonusCriticalHurt`, `defenseIgnoreRatio`, `defenseIgnoreDelta`,
+    `trueDamage`) and `ClampDamageReceived` (`clampType` default `HPMaxPercent`, `minValue`,
+    `maxValue`). 7.2 never names `ModifyDamageMixin`'s 3.4 `attackType`, `elementTypeModifier`,
+    `trueDamage` or `defenseIgnoreDelta`, so a damage mixin carrying any unnamed key may hold a
+    renamed one: its params mark it `unread` and it stays inert, as the trigger slice's rule.
+    `PredicateKind` gains `AttackTags`, `AttackType`, `HitElement` and `ElementReactionType`.
+  - `exec/damage.rs`: installs world-combat's `DamageHooks.attack` (044's site resolution by the
+    hit's `ability_identifier`: the caster's instance, its site at `local_id`, the property's
+    floats through `eval`; `None` for a missing caster, instance or site, another site kind, or a
+    level element ability) and `DamageHooks.mixins`, which walks the actor's mixins in official
+    `foreachMixin` order and runs the S4 hooks. Both return at once with `recompute_damage` off.
+    `onHittingOther` (owner, then attacker): `ModifyDamageMixin` checks official
+    `checkConditionAndPredicates` (not under `ignoreModifyDamage`; `ignoreEventInfo`, the anim
+    event, the attack tag or the attack type matches; then its predicates on the defender) and
+    merges its modification as official `applyModifiedAttackPropertyByMixin`: `damagePercentage`
+    replaces, the other floats add to the current value, `trueDamage` only sets.
+    `onBeHittingOther` (defender): `ModifyBeHitDamageMixin` the same check with its predicates
+    on the attacker, each set float added to the attack at once. `onBeingHit` (defender):
+    `ClampDamageReceivedMixin` sets the clamp 043 applies.
+  - Hit predicates on the hit in `PredicateCtx`: `ByAttackTags` (tag in the list), `ByAttackType`,
+    `ByHitElement` (the hit's element name), `ByElementReactionType` (the reaction
+    `attacktagToElementreactionDictionary` gives the tag); all false without a hit. A damage
+    mixin whose predicates hold an unnamed kind, `ByHitBoxType` (7.2 does not map
+    `hit_pos_type`) or `ByTargetForwardAndSelfPosition` (nor `attackee_hit_entity_angle`) stays
+    inert. Other named kinds without a check pass, as official.
+  - Not built, with reasons: `ModifyDamageCountMixin` (all 48 7.2 uses carry the unnamed
+    `AHGOAJCMNDJ`), `DamageStatisticsMixin` (all 7 carry `EJNNJBCJOEC`), `MonsterDefendMixin` and
+    `EntityDefenceMixin` (all carry `HLGPLGFCHND`), `DoActionBySelfModifierElementDurabilityRatioMixin`
+    (all carry `GBNAMIOHFII`), `ElementHittingOtherPredicatedMixin` (no 3.4 server hook);
+    the shield damage side and `ShieldAbsorbed` (official `onBeingHit` of the shield mixins
+    compares `attackee_hit_force_angle`, which 7.2 does not map, and the global shield's max
+    needs the unmapped `AbilityMixinGlobalShield.max_shield`), so `SHEILD_ABSORB_DAMAGE_COUNT`
+    stays refused; `ModifyAvatarSkillCD`, `ModifySkillCDByModifierCountMixin` and skill cooldown
+    tracking (official keeps cooldowns in the player avatar's `SkillComp`, saved in `AvatarBin`
+    and sent in `AvatarSkillInfoNotify`; no plan holds that state and nothing here reads it);
+    `AttachAbilityStateResistance` and `AttachElementTypeResistance` (their only reader is the
+    duration of a server-added modifier in `addModifierOnIndex`, which this crate does not run).
+  - Tests: resources `the_attack_actions_read_their_attack_info`,
+    `damage_mixins_read_their_fields_and_mark_unnamed_keys`, `the_hit_predicates_read_their_fields`;
+    world-ability `exec/damage.rs` `s4_kinds_return_at_once_with_recompute_off`,
+    `modify_damage_mixin_changes_the_recomputed_damage`,
+    `a_modify_damage_mixin_skips_an_attack_tag_it_does_not_list`,
+    `a_damage_mixin_with_an_unnamed_key_stays_inert`,
+    `modify_be_hit_damage_adds_to_the_attack`, `clamp_damage_received_caps_at_a_max_hp_ratio`,
+    `the_attack_resolves_from_the_hit_ability_site`; `exec/predicates.rs` one per hit predicate.
