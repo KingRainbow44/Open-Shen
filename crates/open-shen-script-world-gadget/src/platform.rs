@@ -310,6 +310,7 @@ mod tests {
         );
         assert_eq!(harness.log(), ["-1 0.0", "-1"]);
     }
+
     #[test]
     fn get_platform_point_array_names_a_point_array_platforms_array_and_point() {
         let (mut harness, _) = run(&format!(

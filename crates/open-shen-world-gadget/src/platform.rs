@@ -1639,6 +1639,7 @@ mod tests {
         on_exited_view(&mut harness.world, OWNER, &[gadget]);
         assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
     }
+
     #[test]
     fn a_platform_leaving_the_scene_is_not_updated_on_its_way_out() {
         let (mut harness, gadget) = seelie();
