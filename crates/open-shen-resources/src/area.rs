@@ -19,8 +19,8 @@ use crate::excel::avatar::{
 use crate::excel::dungeon::DungeonChallengeRow;
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::{
-    ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
+    BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
 };
 use crate::excel::monster::{
     EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
@@ -123,6 +123,7 @@ const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
+const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
@@ -219,6 +220,7 @@ pub struct ItemTables {
     pub equip_affixes: Table<EquipAffixRow>,
     /// In excel order, which official's weighted pick walks.
     pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
+    pub buffs: Table<BuffRow>,
 }
 
 #[derive(Debug, Default)]
@@ -547,6 +549,7 @@ impl ItemTables {
             reliquary_sets: load.read_table(RELIQUARY_SET_EXCEL),
             equip_affixes: load.table(EQUIP_AFFIX_EXCEL, equip_affixes),
             reliquary_powerups,
+            buffs: load.read_table(BUFF_EXCEL),
         };
         load.finish(tables)
     }
@@ -563,6 +566,7 @@ impl ItemTables {
             self.reliquary_sets.len(),
             self.equip_affixes.len(),
             self.reliquary_powerups.len(),
+            self.buffs.len(),
         ]
     }
 }

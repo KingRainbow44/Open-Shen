@@ -212,6 +212,7 @@ fn test_pack() -> ResourcePack {
         reliquary_sets: Table::from_rows("sets", reliquary_set_rows()).unwrap(),
         equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
         reliquary_powerups: Vec::new(),
+        buffs: Table::default(),
     });
     pack
 }

@@ -1,0 +1,16 @@
+[
+  {
+    "serverBuffId": 90001,
+    "serverBuffType": "SERVER_BUFF_AVATAR",
+    "time": 31.0,
+    "groupId": 10,
+    "isPersistent": true
+  },
+  {
+    "serverBuffId": 90002,
+    "serverBuffType": "SERVER_BUFF_TEAM",
+    "time": -1.0,
+    "isDelWhenLeaveScene": true,
+    "stackType": "BUFF_STACK"
+  }
+]
