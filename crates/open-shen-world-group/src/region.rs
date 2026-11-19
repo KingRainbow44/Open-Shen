@@ -6,6 +6,7 @@ use open_shen_lua::{RegionScript, ScriptEvent};
 use open_shen_types::{EntityCategory, Uid, Vec2, Vec3};
 use open_shen_world_scene::entity::{EntityKind, Transform};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::team::CurrentAvatar;
 
 use crate::consts::{EventType, RegionShape};
 use crate::event::{GroupEvent, GroupTarget, PlayerEnteredRegion, RegionMove, raise};
@@ -80,6 +81,7 @@ type MovedQuery = (
     &'static InScene,
     &'static Transform,
     &'static EntityKind,
+    Has<CurrentAvatar>,
     Option<&'static PlayerControlled>,
 );
 
@@ -92,7 +94,7 @@ struct Candidate {
     controller: Option<Uid>,
 }
 
-/// Tick system, `Phase::World`: avatars and player-controlled entities cross regions.
+/// Tick system, `Phase::World`: current avatars and player-controlled entities cross regions.
 pub fn update_regions(
     world: &mut World,
     moved: &mut QueryState<MovedQuery, Changed<Transform>>,
@@ -119,15 +121,16 @@ pub fn update_regions(
 
 /// Official `canEnterRegion` is true for avatars only; 7.2 players can also drive other entities.
 fn candidate(
-    (entity, in_scene, transform, kind, controlled): (
+    (entity, in_scene, transform, kind, current, controlled): (
         Entity,
         &InScene,
         &Transform,
         &EntityKind,
+        bool,
         Option<&PlayerControlled>,
     ),
 ) -> Option<Candidate> {
-    let enters = kind.0 == EntityCategory::Avatar || controlled.is_some();
+    let enters = current || controlled.is_some();
     enters.then_some(Candidate {
         entity,
         scene: in_scene.scene,
@@ -171,8 +174,10 @@ fn drop_departed(world: &mut World) {
         })
         .collect();
     for (region, member) in stale {
+        let heir = switched_to(world, member, region);
         if let Some(mut members) = world.get_mut::<RegionMembers>(region) {
             members.0.remove(&member);
+            members.0.extend(heir);
         }
     }
 }
@@ -181,10 +186,30 @@ fn stays(world: &World, member: Entity, scene: Entity) -> bool {
     let in_scene = world
         .get::<InScene>(member)
         .is_some_and(|in_scene| in_scene.scene == scene);
+    let current = world.get::<CurrentAvatar>(member).is_some();
+    in_scene && (current || world.get::<PlayerControlled>(member).is_some())
+}
+
+/// Official `VISION_REPLACE` hands the region to the new avatar with no LEAVE or ENTER.
+fn switched_to(world: &mut World, old: Entity, region: Entity) -> Option<Entity> {
+    let scene = world.get::<InScene>(region)?.scene;
     let avatar = world
-        .get::<EntityKind>(member)
+        .get::<EntityKind>(old)
         .is_some_and(|kind| kind.0 == EntityCategory::Avatar);
-    in_scene && (avatar || world.get::<PlayerControlled>(member).is_some())
+    let in_scene = world
+        .get::<InScene>(old)
+        .is_some_and(|in_scene| in_scene.scene == scene);
+    if !avatar || !in_scene {
+        return None;
+    }
+
+    let player = owner_of(world, old)?.0;
+    let mut current = world.query_filtered::<(Entity, &InScene), With<CurrentAvatar>>();
+    current
+        .iter(world)
+        .filter(|(_, in_scene)| in_scene.scene == scene)
+        .map(|(avatar, _)| avatar)
+        .find(|avatar| owner_of(world, *avatar).map(|(owner, _)| owner) == Some(player))
 }
 
 fn apply_move(world: &mut World, region: Entity, candidate: &Candidate, movement: RegionMove) {
@@ -458,6 +483,57 @@ function action_any(context, evt) Record(context, "any " .. evt.param1 .. " " ..
 
         assert!(harness.log().is_empty());
         assert!(inside_of(&harness, group, 1).is_empty());
+    }
+
+    #[test]
+    fn switching_avatars_inside_a_region_moves_membership_without_an_event() {
+        use open_shen_types::Guid;
+        use open_shen_world_scene::aoi::Visibility;
+        use open_shen_world_scene::authority::AuthorityRule;
+        use open_shen_world_scene::entity::{SpawnId, SpawnSpec, spawn_entities};
+        use open_shen_world_scene::team::CurrentAvatar;
+
+        use crate::spawn::MEET;
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let inside = Transform {
+            pos: Vec3::new(505.0, 0.0, 500.0),
+            rot: Vec3::ZERO,
+        };
+        harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let first = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let player = harness.player(OWNER);
+        let second = spawn_object(&mut harness.world, player, Guid::new(OWNER, 2)).unwrap();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: inside,
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut harness.world, vec![(Some(second), spec)], MEET).unwrap();
+        let group = harness.load(scene, 7);
+        harness.tick();
+        assert!(inside_of(&harness, group, 1).is_empty());
+
+        harness.walk(first, inside.pos);
+        harness.log();
+        harness.world.entity_mut(first).remove::<CurrentAvatar>();
+        harness
+            .world
+            .entity_mut(second)
+            .insert((CurrentAvatar, inside));
+        harness.tick();
+
+        assert!(harness.log().iter().all(|line| !line.starts_with('7')));
+        assert_eq!(inside_of(&harness, group, 1), [second]);
+        assert_eq!(harness.events::<PlayerEnteredRegion>().len(), 1);
     }
 
     #[test]

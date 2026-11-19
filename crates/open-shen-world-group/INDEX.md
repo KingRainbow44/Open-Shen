@@ -52,11 +52,13 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords`, `DeathKind`, `on_member_died`, `group_cleared`.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
-  `update_regions` for avatars and player-controlled entities, reload regions.
+  `update_regions` for current avatars and player-controlled entities, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
   - [ ] **In-game:** in scene 3 near x 2384, z -1749, lure a monster into region 279 of group
     133003345 (source `"2"` triggers); its action does not run: the server log shows no
     `SetMonsterBattleByGroup` call from group 133003345.
+  - [ ] **In-game:** stand in a region whose group logs its ENTER trigger and switch avatars; the
+    server log shows the ENTER trigger once, from the first avatar, and none for the switch.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,
