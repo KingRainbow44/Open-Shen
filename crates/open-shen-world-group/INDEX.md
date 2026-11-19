@@ -38,7 +38,11 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     and the server log shows the half-remote fallback warning once.
   - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
     gadgets react to the player as on the first try.
-- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`).
+- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
+  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
+  dropped until monsters follow routes).
+  - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
+    the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the

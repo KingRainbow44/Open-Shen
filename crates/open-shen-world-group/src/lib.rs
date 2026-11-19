@@ -25,7 +25,7 @@ mod packet;
 mod testing;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::ExecuteGroupTriggerReq;
+use open_shen_proto::game::{ClientScriptEventNotify, ExecuteGroupTriggerReq};
 use open_shen_world_scene::aoi::{ViewHooks, update_sight};
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
@@ -71,6 +71,7 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);
     r.on_notify::<ExecuteGroupTriggerReq>(packet::on_execute_group_trigger);
+    r.on_notify::<ClientScriptEventNotify>(packet::on_client_script_event);
     r.persist(persist::GROUP_STATE);
     r.persist(persist::SCENE_GROUPS);
 }
