@@ -476,7 +476,7 @@ Initial tables:
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
 | `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
 | `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
-| `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` (fan-made accept conds) | seed available | 058, 059, M5 |
+| `QuestAccept` | `subId` | AstaPS-Resource `BinOutput/Quest/`, then `ExcelBinOutput/QuestExcelConfigData.json` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`; quest 0 placeholders left out) | seeded | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
 | `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
@@ -931,3 +931,13 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   rebuilt 7.2.0 pack and zip carry 3,921 `Server/DropMaterial` rows; 017's real pack item test now
   pins the 1,929 and `305`/`110001` (seen failing on a pack copy without the file) and passes on
   both.
+- [11-19-2026] (02:45:27) `QuestAccept` seeded (058, human: "Seed from older sources"): the overlay merge
+  keys it by `subId`, and `open-shen-pack seed-quest-accept --pack <built pack> --seed-root
+  <AstaPS-Resource> --out overlay/common/QuestAccept.json` writes one row per sub quest of the
+  pack that the seed holds under the same main quest, one row per line. Each of `acceptCond`,
+  `beginExec`, `acceptCondComb`, `finishCondComb` and `failCondComb` comes from the seed's
+  `BinOutput/Quest/` when present and not empty, else from its `QuestExcelConfigData`; an accept
+  list made only of state conds on quest 0 (the seed's stand-in for a lost cond) gives no row.
+  28,288 rows; 4,926 placeholders and 1,035 sub quests the seed lacks left out. Checked rows go in
+  `overlay/7.2.0/QuestAccept.json` as `Curated`, which a rerun leaves alone. Provenance and the
+  MIT notice in `overlay/README.md`; the rebuilt 7.2.0 pack and zip pass 017's real pack tests.
