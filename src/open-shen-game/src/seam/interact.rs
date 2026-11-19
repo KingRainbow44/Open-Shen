@@ -9,10 +9,12 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::drop;
 use open_shen_types::{EntityId, ItemCount};
-use open_shen_world_gadget::interact::{self, InteractOp, InteractPlan, InteractReward};
+use open_shen_world_gadget::interact::{
+    self, InteractKind, InteractOp, InteractPlan, InteractReward,
+};
 use tracing::warn;
 
-const REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
+const COST_REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(gadget_interact);
@@ -51,20 +53,30 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
             world,
             player,
             &Cost(cost.items.clone()),
-            REASON,
+            COST_REASON,
         )?),
         None => None,
     };
     let items = reward_items(world, player, &plan.reward)?;
-    check_loose(world, player, &items, ActionReason::new(REASON))?;
+    let reason = ActionReason::new(reward_reason(plan.kind));
+    check_loose(world, player, &items, reason)?;
     if let Some(token) = token {
         pay(world, token);
     }
     interact::apply(world, plan);
     if !items.is_empty() {
-        grant(world, player, &items, ActionReason::new(REASON));
+        grant(world, player, &items, reason);
     }
     Ok(())
+}
+
+/// Official `ChestComp` and `GatherComp` grant under these, not the cost's `GADGET_INTERACT`.
+const fn reward_reason(kind: InteractKind) -> ActionReasonType {
+    match kind {
+        InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
+        InteractKind::Gather => ActionReasonType::GATHER,
+        InteractKind::None => ActionReasonType::GADGET_INTERACT,
+    }
 }
 
 /// Rolled at the player's level; ungrantable loot refuses first, so a retry can't dodge it.
@@ -216,6 +228,22 @@ mod tests {
                 "seed {seed}"
             );
         }
+    }
+
+    #[test]
+    fn chests_and_gathering_grant_under_the_official_reasons() {
+        assert_eq!(
+            reward_reason(InteractKind::OpenChest),
+            ActionReasonType::OPEN_CHEST
+        );
+        assert_eq!(
+            reward_reason(InteractKind::Gather),
+            ActionReasonType::GATHER
+        );
+        assert_eq!(
+            reward_reason(InteractKind::None),
+            ActionReasonType::GADGET_INTERACT
+        );
     }
 
     #[test]
