@@ -271,6 +271,44 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     Ok(())
 }
 
+/// Official `setRouteIndexToNext`: a stopped platform's next start heads for the following point.
+pub fn set_route_index_to_next(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
+    let route = route(world, gadget)?;
+    let mut platform = world
+        .get_mut::<Platform>(gadget)
+        .ok_or(GadgetError::NotAPlatform(gadget))?;
+    if platform.run == PlatformRun::Running {
+        return Err(GadgetError::Started(gadget));
+    }
+
+    platform.start_index = route.next(platform.start_index);
+    Ok(())
+}
+
+/// Official `GetPlatformPointArray`: a `PointArray` platform's array and point after an update.
+pub fn platform_point_array(
+    world: &mut World,
+    gadget: Entity,
+) -> Result<Option<(u32, u32)>, GadgetError> {
+    let platform = world
+        .get::<Platform>(gadget)
+        .ok_or(GadgetError::NotAPlatform(gadget))?;
+    if platform.kind != PlatformKind::PointArray {
+        return Ok(None);
+    }
+
+    if let Ok(route) = route(world, gadget) {
+        update_and_check(world, gadget, &route);
+    }
+    let platform = world.get::<Platform>(gadget).unwrap();
+    let array_id = platform
+        .point_array
+        .as_ref()
+        .map_or(0, |array| array.point_array_id);
+
+    Ok(Some((array_id, platform.point_id)))
+}
+
 /// The route a platform simulates: its scene route, or its point array once set.
 fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
     let platform = world
@@ -1416,8 +1454,8 @@ mod tests {
         let set = setup(&[1, 2, 3], RouteType::OneWay);
         set_point_array(&mut harness.world, gadget, set).unwrap();
         harness.advance(Duration::from_secs(6));
-        on_entered_view(&mut harness.world, OWNER, &[gadget]);
-        assert_eq!(platform(&harness, gadget).point_id, 2);
+        let at = platform_point_array(&mut harness.world, gadget).unwrap();
+        assert_eq!(at, Some((POINT_ARRAY, 2)));
         assert_eq!(pos(&harness, gadget), Vec3::new(162.0, 0.0, 150.0));
         assert!(harness.log().is_empty());
 
@@ -1442,8 +1480,48 @@ mod tests {
         assert_eq!(info.start_scene_time, now(&harness, gadget) + 5000);
 
         harness.advance(Duration::from_millis(2500));
-        on_entered_view(&mut harness.world, OWNER, &[gadget]);
-        assert_eq!(platform(&harness, gadget).point_id, 0);
+        assert_eq!(
+            platform_point_array(&mut harness.world, gadget).unwrap(),
+            Some((POINT_ARRAY, 0))
+        );
         assert_eq!(pos(&harness, gadget), Vec3::new(155.0, 0.0, 150.0));
+    }
+
+    #[test]
+    fn only_a_point_array_platform_reports_its_point_array() {
+        let (mut harness, gadget) = watched(&point_array_platform());
+        assert_eq!(
+            platform_point_array(&mut harness.world, gadget).unwrap(),
+            Some((0, 0))
+        );
+        let (mut harness, gadget) = watched(&config_platform(false));
+        assert_eq!(
+            platform_point_array(&mut harness.world, gadget).unwrap(),
+            None
+        );
+        let (mut harness, gadget) = watched(&format!("gadget_id = {PLAIN}"));
+        let plain = platform_point_array(&mut harness.world, gadget);
+        assert!(matches!(plain, Err(GadgetError::NotAPlatform(_))));
+    }
+
+    #[test]
+    fn the_next_route_index_moves_a_stopped_platform_on_and_wraps() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        set_route_index_to_next(&mut harness.world, gadget).unwrap();
+        assert_eq!(platform(&harness, gadget).start_index, 1);
+        set_route_index_to_next(&mut harness.world, gadget).unwrap();
+        assert_eq!(
+            platform(&harness, gadget).start_index,
+            0,
+            "a one way end wraps too"
+        );
+
+        start(&mut harness.world, gadget).unwrap();
+        let running = set_route_index_to_next(&mut harness.world, gadget);
+        assert!(matches!(running, Err(GadgetError::Started(_))));
+
+        let (mut harness, gadget) = watched(&point_array_platform());
+        let unset = set_route_index_to_next(&mut harness.world, gadget);
+        assert!(matches!(unset, Err(GadgetError::UnknownRoute(_))));
     }
 }

@@ -41,6 +41,8 @@ pub enum GadgetError {
     UnknownRoute(u32),
     #[error("{0:?} follows a point array, its route id is fixed")]
     FixedRoute(Entity),
+    #[error("{0:?} is already moving")]
+    Started(Entity),
 }
 
 /// Official `checkEnvAnimalConfig` refuses the start on this too.
