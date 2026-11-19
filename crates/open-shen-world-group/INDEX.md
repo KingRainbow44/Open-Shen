@@ -32,7 +32,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   changes the saved suite or finds it gone), `unload_group`, the unload pass, dropping a
   despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
   seeds or block store choice, the deferred chunk of a group loaded while Lua runs, and the
-  `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+  `GroupSuiteNotify` and `GroupUnloadNotify` sends; the `weathers` gate asks 039's
+  `climate_at` with the group's Normal mesh cell.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
@@ -46,6 +47,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away
     and back; the server log shows it never loading while the world is in co-op.
+  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, `weathers = { 0 }`, no
+    weather area there); the server log shows it loading and its 5 by 5 gadget grid appears.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
   dropped until monsters follow routes).
@@ -68,7 +71,7 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
+  load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,
   `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,

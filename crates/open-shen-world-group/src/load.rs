@@ -7,13 +7,14 @@ use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
-use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
+use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::game_minutes;
+use open_shen_world_scene::weather::{self, ClimateType};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
@@ -246,15 +247,26 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
             return false;
         }
     }
-    // No weather source yet; loading would show the wrong weather's content.
     if !entry.weathers.is_empty() {
-        return false;
+        let climate = climate_at(world, groups, entry.pos);
+        if !entry.weathers.contains(&climate.0) {
+            return false;
+        }
     }
     // No player holds a group vision type until vision type sets exist.
     if entry.is_load_by_vision_type && entry.vision_type.is_some_and(|vision| vision != 0) {
         return false;
     }
     entry.activity_id.is_none()
+}
+
+/// Official `findWeatherByPosition` in the group's Normal cell; off the mesh is no climate.
+fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
+    let Some(cell) = groups.load_mesh.normal_cell(Vec2::new(pos.x, pos.z)) else {
+        return ClimateType::NONE;
+    };
+    let tables = world.resource::<GameData>().0.scene();
+    weather::climate_at(tables, groups.scene.scene, pos, cell)
 }
 
 /// Official `isGroupLoadStrategyValid`: single groups stay out of co-op, multi groups out of solo.
@@ -1188,6 +1200,28 @@ function action_ping(context, evt) Record(context, "ping") end
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert_eq!(loaded(&harness, scene), [1]);
+    }
+
+    #[test]
+    fn a_weathers_group_loads_only_where_the_climate_is_listed() {
+        let outside = Vec3::new(450.0, 0.0, 150.0);
+        let groups = [
+            (1, NEAR, PLAIN),
+            (4, NEAR, EMPTY),
+            (5, NEAR, EMPTY),
+            (6, outside, EMPTY),
+        ];
+        let keys = [
+            (4, "weathers = { 0 }"),
+            (5, "weathers = { 0, 3 }"),
+            (6, "weathers = { 0 }"),
+        ];
+        let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1, 5]);
+        harness.move_anchor(OWNER, outside);
+        assert_eq!(loaded(&harness, scene), [1, 5, 6]);
     }
 
     #[test]
