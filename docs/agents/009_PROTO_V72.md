@@ -780,3 +780,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   id. The client sends `ExecuteGroupTriggerReq` (28215) fire and forget and dispatches responses
   by cmd id, so no code ties a class to the Rsp; 314 unmapped commands carry only `retcode`.
   AstaPS lists it as unknown and the dump lacks it. It stays unmapped.
+- [11-19-2026] (02:48:54) From 056: three avatar requests recovered from the 7.2 client, each an
+  `overrides.json` entry with a golden test seen failing first. `AvatarUpgradeReq` 25279: its
+  writer puts `avatar_guid` at 2 and a repeated `ItemParam` at 8, which base now has as
+  `item_param_list` (human answer: base keeps the 3.4 pair beside it). `AvatarPromoteReq` 6528:
+  `guid` at 3; the class that sends it also handles `AvatarPromoteRsp`, and AstaPS's 12 is wrong.
+  `AvatarSkillUpgradeReq` 5959: `old_level` 6, `avatar_skill_id` 9, `avatar_guid` 12, as AstaPS
+  numbers them. Gap summary: 1184 base fields absent, 594 commands without a cmd id. Regenerating
+  also reorders `ChallengeRecord`'s `challenge_index` and `challenge_id` in `cmd_dungeon.proto`
+  against the committed file; that file was left as committed.

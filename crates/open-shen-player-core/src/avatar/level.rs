@@ -249,6 +249,24 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome {
     add_exp(world, plan.avatar, plan.exp)
 }
 
+/// `check_upgrade` then `upgrade` per item; the first refusal stops the rest, earlier ones stay.
+pub fn upgrade_in_order(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+    items: &[(ItemId, u32)],
+) -> (Option<u32>, Retcode) {
+    let mut new_level = None;
+    for &(item, count) in items {
+        match check_upgrade(world, player, guid, item, count) {
+            Ok(plan) => new_level = Some(upgrade(world, plan).new_level),
+            Err(retcode) => return (new_level, retcode),
+        }
+    }
+
+    (new_level, Retcode::SUCC)
+}
+
 /// Official `checkAvatarPromote` and `checkUpgradePromoteLevel`.
 pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode> {
     if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_PROMOTE) {
@@ -571,6 +589,51 @@ mod tests {
         assert!(check_upgrade(world, player, guid, HEROS_WIT, 7).is_ok());
         let wasted = check_upgrade(world, player, guid, HEROS_WIT, 8);
         assert_eq!(wasted.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_refused_item_stops_the_rest_and_keeps_what_was_applied() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let funds = [
+            (HEROS_WIT, 8),
+            (WANDERERS_ADVICE, 1),
+            (ItemId(202), 100_000),
+        ];
+        fund(&mut harness, &funds);
+        let player = harness.player;
+        let items = [(HEROS_WIT, 1), (HEROS_WIT, 7), (WANDERERS_ADVICE, 1)];
+        let fed = upgrade_in_order(&mut harness.world, player, guid, &items);
+
+        assert_eq!(fed, (Some(8), Retcode::FAIL));
+        assert_eq!(core(&harness, avatar), (8, 20000 - 15675, 0));
+        assert_eq!(count(&harness.world, player, HEROS_WIT), 7);
+        assert_eq!(count(&harness.world, player, WANDERERS_ADVICE), 1);
+        assert_eq!(count(&harness.world, player, ItemId(202)), 100_000 - 4000);
+    }
+
+    #[test]
+    fn a_refused_first_item_applies_nothing_and_reports_no_level() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(WANDERERS_ADVICE, 1), (ItemId(202), 1000)]);
+        let player = harness.player;
+        let items = [(HEROS_WIT, 0), (WANDERERS_ADVICE, 1)];
+        let fed = upgrade_in_order(&mut harness.world, player, guid, &items);
+
+        assert_eq!(fed, (None, Retcode::ITEM_COUNT_IS_ZERO));
+        assert_eq!(core(&harness, avatar), (1, 0, 0));
+        assert_eq!(count(&harness.world, player, WANDERERS_ADVICE), 1);
+    }
+
+    #[test]
+    fn every_item_applied_answers_succ_with_the_last_level() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(WANDERERS_ADVICE, 3), (ItemId(202), 1000)]);
+        let player = harness.player;
+        let items = [(WANDERERS_ADVICE, 1), (WANDERERS_ADVICE, 2)];
+        let fed = upgrade_in_order(&mut harness.world, player, guid, &items);
+
+        assert_eq!(fed, (Some(3), Retcode::SUCC));
+        assert_eq!(core(&harness, avatar), (3, 3000 - 2325, 0));
     }
 
     #[test]

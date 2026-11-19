@@ -24,6 +24,7 @@ the avatar save part and the avatar login notifies.
 - `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap, held at the last
   level row), `check_upgrade` and `upgrade` for exp books (official `checkAvatarUpgrade`: Mora
   from the quality's cost ratio, a feed that reaches the cap without one book refused),
+  `upgrade_in_order` (both per item, the first refusal stopping the rest),
   `check_promote`, `promote` and the `AvatarPromoteReq` handler (official
   `checkUpgradePromoteLevel` retcodes), `max_level`, the `AvatarLevelUp` and `AvatarPromoted`
   events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a promotion opens an
