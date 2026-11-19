@@ -479,9 +479,9 @@ Initial tables:
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` (fan-made accept conds) | seed available | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
 | `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
-| `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client) | seed available | 055, M4 |
+| `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seed available | 055, M4 |
-| `ReliquaryMainStatWeight` | `depotId` | community-documented rates (fan-made) | blocked: authored | 055, M4 |
+| `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
 | `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json`, `GadgetSpawns.json` (fan-made) | seed available; read only behind 049's switch, off by default | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
@@ -679,8 +679,9 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [ ] Seed `names/excel/` for the M1 and M2 tables from evidence.
 - [ ] Name the obfuscated `RandomQuestEntranceExcelConfigData.filterList` keys in
   `names/excel/` (058 skips filtered entrances until then).
-- [ ] Seed `TeamCounterAvatars` (057) and the three reliquary weight tables (055); author
-  `ReliquaryMainStatWeight` from community-documented rates, with provenance.
+- [x] Seed `ReliquaryMainStatWeight` and `ReliquarySubStatWeight` (055, M2) from AstaPS-Resource,
+  keyed by `mainPropId` and `affixId` in the build; tests first. Rebuild `packs/7.2.0` and its zip.
+- [ ] Seed `TeamCounterAvatars` (057) and `ReliquaryPowerupWeight` (055).
 - [ ] `MaterialDelete` (055) and `GachaProbRule`'s `radiance` (063): take the recovered rows from
   their plans, marked `Recovered`.
 - [ ] M3: the 7.2 binout rename table for `LevelEntity`, `ConfigGlobalCombat`
@@ -868,3 +869,18 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   that can drop an artifact stay closed without them. AstaPS-Resource at `6cfecfb5` carries a main
   stat `weight` on every row, so `ReliquaryMainStatWeight` can be seeded instead of authored. The
   table above and Tasks still say `depotId`, M4 and authored, for this plan's owner to update.
+- [11-18-2026] (22:28:21) Reliquary weights in `Open-Shen-Resources` (branch
+  `feat/pack-reliquary-weights` on `feat/pack-drop-overlays`, not merged): the build keys
+  `ReliquaryMainStatWeight` by `mainPropId` and `ReliquarySubStatWeight` by `affixId` (SPEC.md
+  rule 3; 1 new tool test seen failing first, 65 in all, tool gate passes). `overlay/common/`
+  seeds both from AstaPS-Resource at `6cfecfb5`: the `weight` of all 66 rows of
+  `ReliquaryMainPropExcelConfigData.json` (16 weigh 0) and the `weight` and `upgradeWeight` of
+  all 350 rows of `ReliquaryAffixExcelConfigData.json`, provenance in `overlay/README.md`. Every
+  id is in the 7.2.0 excel tables with the same depot and prop type, so none is dropped. The table
+  and Tasks above now say M2, seeded and `mainPropId`. The rebuilt 7.2.0 pack and zip carry both
+  files, and `report.json` gains only their row counts; 017's ignored real pack tests pass, and
+  055's new Mondstadt common chest test passes on both the directory and the zip.
+- [11-18-2026] (22:41:49) Review fix: 055's Mondstadt common chest test now walks every `解谜低级蒙德`
+  row up to the tag's top `minLevel` (26, drop 52010500, the only band with 3-star artifacts and
+  Primogem) instead of stopping at 25. Seen failing on a pack copy with the 3-star sub stat depot
+  (301) weighed 0, which the old loop passed; it passes on the 7.2.0 directory and zip.
