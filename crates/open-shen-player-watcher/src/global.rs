@@ -192,6 +192,18 @@ mod tests {
     }
 
     #[test]
+    fn a_dormant_global_watcher_at_its_target_retires_on_login() {
+        let mut harness = Harness::new();
+        harness.set_dormant(global(LOOSE_GLOBAL), 2);
+
+        harness.login();
+
+        assert!(harness.progress(global(LOOSE_GLOBAL)).is_none());
+        let tips = harness.world.get::<PushTips>(harness.player).unwrap();
+        assert_eq!(tips.state(TIP), PushTipsState::Start);
+    }
+
+    #[test]
     fn a_finished_global_watcher_is_never_added_again() {
         let mut harness = Harness::new();
         harness.login();

@@ -11,7 +11,7 @@ use crate::event::WatcherProgressed;
 use crate::global;
 use crate::state::{
     Announced, WatcherConfig, WatcherId, WatcherIndex, WatcherKind, WatcherProgress, WatcherState,
-    Watchers,
+    WatcherStatus, Watchers,
 };
 use crate::table::{Cx, TriggerMode, handler};
 
@@ -40,7 +40,7 @@ pub fn add(world: &mut World, player: Entity, id: WatcherId, config: &WatcherCon
     }
 }
 
-/// Official `addWatcher` without its notify; true when the watcher is new.
+/// Official `addWatcher` minus the notify; true when new, and a finished one fires at once.
 pub(crate) fn insert(
     world: &mut World,
     player: Entity,
@@ -60,13 +60,18 @@ pub(crate) fn insert(
         config: Arc::new(config.clone()),
         cur,
     };
+    let finished = state.is_finished();
     watchers.active.insert(id, state);
     if let Some(kind) = config.trigger.known() {
         let mut index = entity.entry::<WatcherIndex>().or_default().into_mut();
         index.0.entry(kind).or_default().insert(id);
     }
 
-    refresh(world, player, id);
+    if finished {
+        progressed(world, player, id);
+    } else {
+        refresh(world, player, id);
+    }
     true
 }
 
@@ -210,22 +215,27 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
         return;
     }
     state.cur = cur;
-    let progress = state.progress();
+    progressed(world, player, id);
+}
 
+/// Official `fireWatcherProgressUpdateEvent` and its handler, which retires a finished global.
+fn progressed(world: &mut World, player: Entity, id: WatcherId) {
+    let Some(progress) = live(world, player, id).map(|state| state.progress()) else {
+        return;
+    };
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    emit(
-        world,
-        WatcherProgressed {
-            uid,
-            watcher_id: id,
-            cur: progress.cur,
-            total: progress.total,
-            status: progress.status,
-        },
-    );
-    if id.kind == WatcherKind::Global && cur >= progress.total {
+
+    let event = WatcherProgressed {
+        uid,
+        watcher_id: id,
+        cur: progress.cur,
+        total: progress.total,
+        status: progress.status,
+    };
+    emit(world, event);
+    if id.kind == WatcherKind::Global && progress.status == WatcherStatus::Finished {
         global::finish(world, player, id.id);
     }
 }
@@ -336,6 +346,18 @@ mod tests {
         harness.add(ACHIEVEMENT, &obtain(10));
 
         assert_eq!(harness.progress(ACHIEVEMENT).unwrap().cur, 4);
+    }
+
+    #[test]
+    fn re_adding_a_watcher_already_at_its_target_reports_it_finished() {
+        let mut harness = Harness::new();
+        harness.set_dormant(ACHIEVEMENT, 10);
+
+        harness.add(ACHIEVEMENT, &obtain(10));
+
+        let progressed = harness.take_progressed();
+        assert_eq!(progressed.len(), 1);
+        assert_eq!(progressed[0].status, crate::WatcherStatus::Finished);
     }
 
     #[test]

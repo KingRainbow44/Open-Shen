@@ -9,9 +9,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
 
 ---
 
-- `api.rs`: `add` (official `addWatcher` with its change notify, the refresh on add), `remove`,
-  `progress`, `report` and `report_with` (`Leaf` kinds only), `finish`, `finish_raw`, `Step`,
-  and `apply`, which emits `WatcherProgressed` and retires a finished global watcher.
+- `api.rs`: `add` (official `addWatcher` with its change notify; a watcher already at its target
+  fires `WatcherProgressed` at once, others refresh), `remove`, `progress`, `report` and
+  `report_with` (`Leaf` kinds only), `finish`, `finish_raw`, `Step`, and `apply`, which emits
+  `WatcherProgressed` and retires a finished global watcher.
   - [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062
     exists); the progress is unchanged.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
