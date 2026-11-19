@@ -98,11 +98,15 @@ pub struct WatcherProgress {
     pub status: WatcherStatus,
 }
 
+/// Official `var_map_`, saved with the progress; the AND boss watcher keeps its kills here.
+pub type Vars = BTreeMap<u32, i32>;
+
 /// Official `isFinished` has no stored flag: a watcher is done while `cur` reaches its target.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct WatcherState {
     pub config: Arc<WatcherConfig>,
     pub cur: u32,
+    pub vars: Vars,
 }
 
 impl WatcherState {
@@ -128,9 +132,16 @@ impl WatcherState {
 pub struct Watchers {
     pub(crate) active: BTreeMap<WatcherId, WatcherState>,
     /// Saved progress no owner has re-added yet; saved again as it is.
-    pub(crate) dormant: BTreeMap<WatcherId, u32>,
+    pub(crate) dormant: BTreeMap<WatcherId, Saved>,
     pub(crate) finished_global: BTreeSet<u32>,
     pub(crate) announced: Announced,
+}
+
+/// A watcher's progress while it is not live.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Saved {
+    pub cur: u32,
+    pub vars: Vars,
 }
 
 /// Runtime only: until the login burst lists every watcher, change notifies stay unsent.

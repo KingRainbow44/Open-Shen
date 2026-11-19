@@ -1054,3 +1054,7 @@ None.
   list as official `onadded_avatars_set_`, so an avatar swapped off the field and back gets its
   copy back pending and the save lists it; a decayed satiation is written back by a game clock
   timer, so the combat state stops being encoded again once it reaches zero.
+- [11-19-2026] (11:28:41) 044's `META_MODIFIER_CHANGE` call to `record_modifier_added` is built
+  (`fix/m3-followups`): world-ability's `meta.rs` calls it with the change's `server_buff_uid`
+  once the modifier applied, so a buff's copy stops being pending. The rest of the "Still not
+  built" list above stands.

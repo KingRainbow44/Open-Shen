@@ -1231,3 +1231,9 @@ None.
   `a_scene_value_names_the_scene_entity`.
 - [11-19-2026] (10:40:11) E24 built as designed at 10:23:16. `set_server_global_value` still has
   no ScriptLib caller.
+- [11-19-2026] (10:56:40) Modifier step 5 built: an applied `META_MODIFIER_CHANGE` with a nonzero
+  head `server_buff_uid` calls world-combat's `record_modifier_added` on the modifier's holder, as
+  official `metaHandlerModifierChange` calls `BuffComp::tryRecordModifierAdded` after
+  `addModifierOnIndex` (a holder with no `ServerBuffs`, not an avatar, is left alone). Tests
+  `an_added_server_buff_modifier_records_the_buff_as_added`,
+  `a_server_buff_modifier_that_fails_to_apply_leaves_the_buff_pending`.

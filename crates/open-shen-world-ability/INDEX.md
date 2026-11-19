@@ -107,9 +107,12 @@ authorities read.
   - [ ] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
     page shows the new value at once, without a relog.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
-  properties and `duration` evaluated on the parent instance), lose HP, special float argument,
-  override params, global values, add and remove ability, modifier apply entity and durability, pose
-  parameter.
+  properties and `duration` evaluated on the parent instance; an applied one with a
+  `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
+  HP, special float argument, override params, global values, add and remove ability, modifier
+  apply entity and durability, pose parameter.
+  - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
+    attributes page shows the dish's ATK bonus once and the buff icon is still there.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),

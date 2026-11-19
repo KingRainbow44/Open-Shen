@@ -7,3 +7,4 @@ message WatcherProgressBin
   field 1 kind uint32 implicit
   field 2 id uint32 implicit
   field 3 cur uint32 implicit
+  field 4 vars map<uint32,int32> repeated

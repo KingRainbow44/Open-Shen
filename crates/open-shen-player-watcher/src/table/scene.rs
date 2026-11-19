@@ -48,6 +48,43 @@ pub(super) fn killed_by_monster(
         .then_some(Step::Add(1))
 }
 
+/// Official `BattleForMonsterDieOrWatcher`: p0 lists monster ids; each hated kill of one counts.
+pub(super) fn battle_for_monster_die_or(
+    _: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::BossKilledByHate { monster_id } = *event else {
+        return None;
+    };
+    id_set(config, 0)
+        .contains(&monster_id.0)
+        .then_some(Step::Add(1))
+}
+
+/// Official `BattleForMonsterDieAndWatcher`: done once every monster p0 lists fell to a hate kill.
+pub(super) fn battle_for_monster_die_and(
+    cx: &Cx,
+    config: &WatcherConfig,
+    event: &WatcherEvent,
+) -> Option<Step> {
+    let WatcherEvent::BossKilledByHate { monster_id } = *event else {
+        return None;
+    };
+    let listed = id_set(config, 0);
+    let key = monster_id.0;
+    let all_fell = listed
+        .iter()
+        .all(|id| *id == key || cx.vars.contains_key(id));
+    let then = all_fell.then_some(1);
+
+    if listed.contains(&key) {
+        Some(Step::Mark { key, then })
+    } else {
+        then.map(Step::Set)
+    }
+}
+
 /// Official `UnlockSpecificTransPointWatcher`: p0 the scene, p1 the point.
 pub(super) fn unlock_specific_trans_point(
     _: &Cx,
@@ -92,7 +129,7 @@ pub(super) fn enter_scene_not_dungeon_refresh(cx: &Cx, _: &WatcherConfig) -> Opt
 #[cfg(test)]
 mod tests {
     use open_shen_resources::WatcherTriggerType;
-    use open_shen_types::{ConfigId, GroupId};
+    use open_shen_types::{ConfigId, GroupId, MonsterId};
 
     use crate::input::{SceneClass, WatcherEvent};
     use crate::state::{WatcherId, WatcherKind};
@@ -137,6 +174,74 @@ mod tests {
         kill(&mut harness, 133_002_418, 418_002);
         assert_eq!(harness.progress(ID).unwrap().cur, 0);
         kill(&mut harness, 133_002_418, 418_001);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    const FIRST_BOSS: u32 = 21_020_101;
+    const SECOND_BOSS: u32 = 22_010_101;
+
+    fn hate_kill(harness: &mut Harness, monster_id: u32) {
+        harness.feed(WatcherEvent::BossKilledByHate {
+            monster_id: MonsterId(monster_id),
+        });
+    }
+
+    #[test]
+    fn battle_for_monster_die_or_counts_every_listed_kill() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::BattleForMonsterDieOr,
+            ["21020101,22010101", "", "", "", ""],
+            3,
+        );
+        harness.add(ID, &watcher);
+
+        hate_kill(&mut harness, FIRST_BOSS);
+        hate_kill(&mut harness, 21_010_101);
+        hate_kill(&mut harness, FIRST_BOSS);
+        hate_kill(&mut harness, SECOND_BOSS);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 3);
+    }
+
+    #[test]
+    fn battle_for_monster_die_and_waits_for_every_listed_monster() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::BattleForMonsterDieAnd,
+            ["21020101,22010101", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+
+        hate_kill(&mut harness, FIRST_BOSS);
+        hate_kill(&mut harness, FIRST_BOSS);
+        hate_kill(&mut harness, 21_010_101);
+        assert_eq!(harness.progress(ID).unwrap().cur, 0);
+        hate_kill(&mut harness, SECOND_BOSS);
+
+        assert_eq!(harness.progress(ID).unwrap().cur, 1);
+    }
+
+    #[test]
+    fn battle_for_monster_die_and_keeps_its_kills_while_dormant() {
+        let mut harness = Harness::new();
+        let watcher = config(
+            WatcherTriggerType::BattleForMonsterDieAnd,
+            ["21020101,22010101", "", "", "", ""],
+            1,
+        );
+        harness.add(ID, &watcher);
+        hate_kill(&mut harness, FIRST_BOSS);
+
+        harness.run(|world, player| {
+            let saved = crate::api::take(world, player, ID).unwrap();
+            let mut watchers = world.get_mut::<crate::Watchers>(player).unwrap();
+            watchers.dormant.insert(ID, saved);
+        });
+        harness.add(ID, &watcher);
+        hate_kill(&mut harness, SECOND_BOSS);
 
         assert_eq!(harness.progress(ID).unwrap().cur, 1);
     }

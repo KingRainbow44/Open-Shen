@@ -9,7 +9,7 @@ use tracing::warn;
 
 use crate::proto::{WatcherCompBin, WatcherProgressBin};
 use crate::push_tips::{PushTips, PushTipsState};
-use crate::state::{WatcherId, WatcherKind, Watchers};
+use crate::state::{Saved, WatcherId, WatcherKind, Watchers};
 
 pub const WATCHERS: PersistEntry = PersistEntry {
     tag: "player-watcher/watchers",
@@ -40,15 +40,22 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 }
 
 pub(crate) fn to_bin(watchers: &Watchers, tips: &PushTips) -> WatcherCompBin {
-    let live = watchers.active.iter().map(|(id, state)| (*id, state.cur));
-    let dormant = watchers.dormant.iter().map(|(id, cur)| (*id, *cur));
+    let live = watchers
+        .active
+        .iter()
+        .map(|(id, state)| (*id, state.cur, &state.vars));
+    let dormant = watchers
+        .dormant
+        .iter()
+        .map(|(id, saved)| (*id, saved.cur, &saved.vars));
     WatcherCompBin {
         progress: live
             .chain(dormant)
-            .map(|(id, cur)| WatcherProgressBin {
+            .map(|(id, cur, vars)| WatcherProgressBin {
                 kind: id.kind.code(),
                 id: id.id,
                 cur,
+                vars: vars.iter().map(|(&key, &value)| (key, value)).collect(),
                 ..Default::default()
             })
             .collect(),
@@ -70,9 +77,13 @@ pub(crate) fn from_bin(
     let mut watchers = Watchers::default();
     for saved in bin.progress {
         let kind = WatcherKind::from_code(saved.kind).ok_or(PartError::Invalid("watcher kind"))?;
+        let progress = Saved {
+            cur: saved.cur,
+            vars: saved.vars.into_iter().collect(),
+        };
         watchers
             .dormant
-            .insert(WatcherId::new(kind, saved.id), saved.cur);
+            .insert(WatcherId::new(kind, saved.id), progress);
     }
     watchers.finished_global = bin.finished_global.into_iter().collect();
 
@@ -95,7 +106,7 @@ mod tests {
     use open_shen_resources::WatcherTriggerType;
 
     use super::*;
-    use crate::state::WatcherState;
+    use crate::state::{Vars, WatcherState};
     use crate::testing::{TIP, config, test_pack};
 
     fn sample() -> (Watchers, PushTips) {
@@ -107,13 +118,18 @@ mod tests {
                 10,
             )),
             cur: 3,
+            vars: Vars::from([(21_010_101, 0)]),
         };
         watchers
             .active
             .insert(WatcherId::new(WatcherKind::Achievement, 81001), live);
+        let saved = Saved {
+            cur: 7,
+            vars: Vars::from([(2, -4)]),
+        };
         watchers
             .dormant
-            .insert(WatcherId::new(WatcherKind::Activity, 81001), 7);
+            .insert(WatcherId::new(WatcherKind::Activity, 81001), saved);
         watchers.finished_global.insert(1001);
         let tips = PushTips(BTreeMap::from([(TIP, PushTipsState::Read)]));
         (watchers, tips)
@@ -144,7 +160,19 @@ mod tests {
 
         assert!(loaded.active.is_empty());
         let id = WatcherId::new(WatcherKind::Achievement, 81001);
-        assert_eq!(loaded.dormant.get(&id), Some(&3));
+        assert_eq!(loaded.dormant[&id].cur, 3);
+    }
+
+    #[test]
+    fn a_watcher_s_vars_are_saved_with_its_progress() {
+        let (watchers, tips) = sample();
+
+        let (loaded, _) = round_trip(to_bin(&watchers, &tips)).unwrap();
+
+        let live = WatcherId::new(WatcherKind::Achievement, 81001);
+        let dormant = WatcherId::new(WatcherKind::Activity, 81001);
+        assert_eq!(loaded.dormant[&live].vars, Vars::from([(21_010_101, 0)]));
+        assert_eq!(loaded.dormant[&dormant].vars, Vars::from([(2, -4)]));
     }
 
     #[test]
@@ -155,7 +183,7 @@ mod tests {
         let (again, _) = round_trip(to_bin(&loaded, &loaded_tips)).unwrap();
 
         let id = WatcherId::new(WatcherKind::Activity, 81001);
-        assert_eq!(again.dormant.get(&id), Some(&7));
+        assert_eq!(again.dormant[&id].cur, 7);
     }
 
     #[test]

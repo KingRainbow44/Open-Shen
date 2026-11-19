@@ -1849,3 +1849,16 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `MOVING_PLATFORM_USE_CONFIG`; replacement reads `is_replaceable` as above, with tests seen
   failing first. Official's Kahn ordering of replaceable groups (`ReplaceInfoMgr`) is not ported;
   the startup chain order stays.
+- [11-19-2026] (11:11:54) `ScriptLib.AutoMonsterTide` is bound in script-world-gadget over
+  `start_tide`, as official `ScriptLib::AutoMonsterTide` (`Scene::findGroup` on the group id, -1
+  for an empty list or a `max_monster_count` above its length). `start_tide` now refuses an index
+  that is running or paused (official `addMonsterTide` returns -1 for one it holds; it deletes a
+  finished tide once its last monster is gone, so only such an index starts afresh). Tests
+  `a_tide_index_still_running_or_paused_cannot_start_again`, `a_finished_tide_index_starts_afresh`,
+  `auto_monster_tide_starts_a_tide_in_the_named_group`.
+- [11-19-2026] (11:28:41) Review fixes on `fix/m3-followups`: a tide with `total_monster_count`
+  0 is official's infinite tide (`is_infinite`): it refills with no cap and never finishes on
+  kills. `start_tide` also refuses a finished index that still has a member alive (official
+  calls `delMonsterTide` only once `cur_monster_config_id_map` is empty). Tests
+  `tide_spawn_plan_has_no_cap_when_the_total_is_zero`, `a_tide_with_a_zero_total_refills_forever`,
+  `a_finished_tide_index_with_monsters_alive_cannot_start_again`, each seen failing first.

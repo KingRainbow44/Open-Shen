@@ -54,7 +54,7 @@ finish and record notifies, the success, fail and pause events, father and child
   - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of
     group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the
     first wave monster appears. Losing one avatar keeps it running, losing the whole team fails
-    it. Blocked until `ScriptLib.AutoMonsterTide` is bound.
+    it.
   - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near
     x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father index 506
     (challenge 110151); its `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254) allows one
