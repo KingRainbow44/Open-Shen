@@ -960,3 +960,6 @@ None.
     `a_modifier_parented_by_the_scene_syncs_the_scene_entity_id`, seen failing first. The 6.5 to
     7.0 layouts (shift 21) cannot decode that id, so those clients' notifies naming it still fail
     at the gate.
+- [11-19-2026] (02:50:27) Review fixes on `fix/world-ability-official-defaults`: the Tests list
+  names the 2000 default and scene entity tests, and `dispatch` traces each invoke on the scene
+  root, so the scene entity's in-game check looks for that line rather than a missing one.
