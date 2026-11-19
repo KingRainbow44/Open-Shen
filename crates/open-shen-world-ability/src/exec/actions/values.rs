@@ -332,13 +332,20 @@ pub(super) fn set_global_value_v2(
     let ActionParams::GlobalValueV2(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    if params.key.is_empty() {
+    // The client's roll never reaches us.
+    if params.key.is_empty() || params.random_in_range {
         return Ok(());
     }
 
     let target = ctx.target;
     let key = key_hash(&params.key);
-    let value = eval(world, ctx, &action.type_name, &params.value);
+    let kind = &action.type_name;
+    let mut value = eval(world, ctx, kind, &params.value);
+    if params.use_limit_range {
+        let min = eval(world, ctx, kind, &params.min_value);
+        let max = eval(world, ctx, kind, &params.max_value);
+        value = value.max(min).min(max);
+    }
     set_dynamic_value(world, target, key, value);
 
     let Some((scene, entity_id)) = scene_and_id(world, target) else {
@@ -893,5 +900,51 @@ mod tests {
         assert_eq!(global(&stage, monster, "_MaxHp"), None);
         assert_eq!(server_override(&stage, id, "_MaxHp"), None);
         assert!(stage.harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+    }
+
+    fn global_value_v2(use_limit_range: bool, random_in_range: bool) -> Site {
+        let params = GlobalValueV2Params {
+            key: "_Phase".to_owned(),
+            value: DynamicFloat::Const(5.0),
+            use_limit_range,
+            min_value: DynamicFloat::Const(1.0),
+            max_value: DynamicFloat::Key(key_hash("Max")),
+            random_in_range,
+        };
+        action(
+            ActionKind::SetGlobalValueV2,
+            ActionParams::GlobalValueV2(params),
+        )
+    }
+
+    #[test]
+    fn set_global_value_v2_clamps_a_limited_value_and_leaves_a_random_one_to_the_client() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let sites = vec![
+            (on_added(1), global_value_v2(false, true)),
+            (on_added(2), global_value_v2(true, true)),
+            (on_added(3), global_value_v2(true, false)),
+        ];
+        let id = stage.ability(avatar, sites, &[("Max", 3.0)]);
+        stage.harness.clear_sent();
+
+        for site in [on_added(1), on_added(2)] {
+            stage.invoke(avatar, id, site, Some(monster), AbilityData::default());
+        }
+        assert_eq!(global(&stage, monster, "_Phase"), None);
+        assert!(stage.harness.sent::<ServerUpdateGlobalValueNotify>().is_empty());
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(3),
+            Some(monster),
+            AbilityData::default(),
+        );
+        assert_eq!(global(&stage, monster, "_Phase"), Some(3.0));
+        let sent = stage.harness.sent::<ServerUpdateGlobalValueNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.value, 3.0);
     }
 }
