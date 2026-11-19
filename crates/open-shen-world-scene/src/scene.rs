@@ -10,7 +10,7 @@ use crate::authority::Authority;
 use crate::enter::ScenePresence;
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, InScene};
-use crate::info::{ServerEntity, run_spawned_hooks};
+use crate::info::{InfoHooks, ServerEntity, run_spawned_hooks};
 use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneRoom};
 use crate::peer::Peer;
 use crate::time;
@@ -130,6 +130,11 @@ pub fn get_or_spawn_scene_of_kind(
 
 /// Despawns the scene's entities, but avatars only lose `InScene`: they belong to a player.
 pub fn despawn_scene(world: &mut World, scene: Entity) {
+    let hooks = world.resource::<InfoHooks>().despawning.clone();
+    for hook in hooks {
+        hook(world, scene);
+    }
+
     let mut members = world.query::<(Entity, &InScene, Has<Avatar>)>();
     let members: Vec<(Entity, bool)> = members
         .iter(world)

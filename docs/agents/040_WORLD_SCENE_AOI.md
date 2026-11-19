@@ -790,3 +790,7 @@ spawn command to have entities to see):
   world task adds each field's growth since its last-seen copy to `aoi_recomputes_total`,
   `aoi_relocations_total`, `aoi_appears_total`, `aoi_disappears_total` and
   `aoi_slow_ticks_total`, with no world or uid label. Nothing further is needed in this plan.
+- [11-19-2026] (00:58:24) From 046's sweep: the 7.2 client's vision level enum has
+  `VISION_LEVEL_HALF_REMOTE = 6` (`VISION_LEVEL_NUM = 7`). Its per level distance table holds five
+  entries and returns a default past them, and the client carries no server grid width or range,
+  so `VisionLevel` gains no variant yet and 046's `half_remote_level` stays.

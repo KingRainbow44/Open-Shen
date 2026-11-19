@@ -14,6 +14,7 @@ use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::game_minutes;
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
 use crate::consts::EventType;
@@ -33,6 +34,10 @@ use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
 use crate::variable::{TempValues, Variables};
 use crate::vm::{ScriptInputs, ScriptVm, lua_running, with_vm};
+
+/// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
+const GROUP_LOAD_SINGLE: u32 = 1;
+const GROUP_LOAD_MULTI: u32 = 2;
 
 const HOURS_PER_DAY: u64 = 24;
 const MINUTES_PER_HOUR: u64 = 60;
@@ -214,6 +219,9 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
     if is_dead(world, scene_id, id) {
         return false;
     }
+    if !load_strategy_allows(world, entry.load_strategy) {
+        return false;
+    }
     if entry.dynamic_load {
         return world.resource::<DynamicGroups>().holds(scene_id, id);
     }
@@ -236,6 +244,14 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
         return false;
     }
     entry.activity_id.is_none()
+}
+
+/// Official `isGroupLoadStrategyValid`: single groups stay out of co-op, multi groups out of solo.
+pub(crate) fn load_strategy_allows(world: &World, strategy: Option<u32>) -> bool {
+    match world.resource::<WorldState>().mode {
+        WorldMode::Single => strategy != Some(GROUP_LOAD_MULTI),
+        WorldMode::Multi => strategy != Some(GROUP_LOAD_SINGLE),
+    }
 }
 
 pub(crate) fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: GroupId) -> bool {
@@ -558,17 +574,19 @@ fn drop_unused_chunk(world: &mut World, group: GroupId) {
 }
 
 /// Groups of a despawned scene go without Lua or notify; only a block scene's are saved.
-fn drop_orphans(world: &mut World) {
-    let orphans: Vec<(Entity, GroupId, BlockId)> = {
+fn drop_groups(world: &mut World, gone: impl Fn(&World, Entity) -> bool) {
+    let dropped: Vec<(Entity, GroupId, BlockId, SceneKind)> = {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
-            .filter(|(_, group)| world.get::<SceneRoot>(group.key.scene).is_none())
-            .map(|(entity, group)| (entity, group.key.group, group.block))
+            .filter(|(_, group)| gone(world, group.key.scene))
+            .map(|(entity, group)| (entity, group.key.group, group.block, group.scene_kind))
             .collect()
     };
-    for (group, group_id, block) in orphans {
-        if let Err(error) = store_group(world, group, block) {
+    for (group, group_id, block, kind) in dropped {
+        if !keeps_seeds(kind)
+            && let Err(error) = store_group(world, group, block)
+        {
             error!("group {group_id}: save with its despawned scene failed: {error}");
         }
         cancel_group_timers(world, group);
@@ -576,10 +594,21 @@ fn drop_orphans(world: &mut World) {
         drop_unused_chunk(world, group_id);
         debug!("group {group_id} dropped with its despawned scene");
     }
+
     world.resource_scope(|world, mut reloads: Mut<GroupReload>| {
-        reloads
-            .0
-            .retain(|scene, _| world.get::<SceneRoot>(*scene).is_some());
+        reloads.0.retain(|scene, _| !gone(world, *scene));
+    });
+}
+
+/// 039's despawning hook: members still exist, so a room group saves its gadget parts.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    drop_groups(world, |_, held| held == scene);
+}
+
+/// Backstop for a scene root despawned without `despawn_scene`.
+fn drop_orphans(world: &mut World) {
+    drop_groups(world, |world, scene| {
+        world.get::<SceneRoot>(scene).is_none()
     });
 }
 
@@ -1044,6 +1073,48 @@ function action_ping(context, evt) Record(context, "ping") end
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
         assert_eq!(harness.log(), ["7 ping"]);
         assert!(!harness.world.resource::<GroupReload>().0.contains_key(&old));
+    }
+
+    #[test]
+    fn a_despawned_scene_drops_its_groups_at_once() {
+        let (mut harness, _) = harness(&[(7, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        despawn_scene(&mut harness.world, dungeon);
+        assert!(harness.world.get_entity(group).is_err());
+    }
+
+    #[test]
+    fn the_unload_pass_drops_groups_of_a_scene_root_despawned_directly() {
+        let (mut harness, _) = harness(&[(7, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        harness.world.despawn(dungeon);
+        harness.advance(secs(2));
+        assert!(harness.world.get_entity(group).is_err());
+        let reloads = &harness.world.resource::<GroupReload>().0;
+        assert!(!reloads.contains_key(&dungeon));
+    }
+
+    fn loaded_in(mode: WorldMode, strategy: &str) -> Vec<u32> {
+        let groups = [(1, NEAR, PLAIN), (4, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(&groups, &[(4, strategy)], GroupLoadConfig::default());
+        harness.world.resource_mut::<WorldState>().mode = mode;
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        loaded(&harness, scene)
+    }
+
+    #[test]
+    fn a_single_load_group_loads_only_out_of_coop() {
+        assert_eq!(loaded_in(WorldMode::Single, "load_strategy = 1"), [1, 4]);
+        assert_eq!(loaded_in(WorldMode::Multi, "load_strategy = 1"), [1]);
+    }
+
+    #[test]
+    fn a_multi_load_group_loads_only_in_coop() {
+        assert_eq!(loaded_in(WorldMode::Single, "load_strategy = 2"), [1]);
+        assert_eq!(loaded_in(WorldMode::Multi, "load_strategy = 2"), [1, 4]);
     }
 
     #[test]
