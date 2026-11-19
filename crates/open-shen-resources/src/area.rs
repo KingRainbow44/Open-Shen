@@ -42,6 +42,7 @@ use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
+use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
@@ -158,6 +159,7 @@ const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
+const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 
@@ -225,6 +227,8 @@ pub struct GadgetTables {
     pub gadgets: Table<GadgetRow>,
     pub gathers: Table<GatherRow>,
     pub interacts: Table<GadgetInteractRow>,
+    /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
+    pub controllers: Table<GadgetControllerRow>,
 }
 
 #[derive(Debug, Default)]
@@ -588,12 +592,23 @@ impl GadgetTables {
             gadgets: load.read_table(GADGET_EXCEL),
             gathers: load.read_table(GATHER_EXCEL),
             interacts: load.read_table(GADGET_INTERACT_EXCEL),
+            controllers: read_rows(pack, GADGET_CONTROLLER_OVERLAY, Presence::Optional)
+                .and_then(|rows| Table::from_rows(GADGET_CONTROLLER_OVERLAY, rows))
+                .unwrap_or_else(|error| {
+                    load.errors.push(error);
+                    Table::default()
+                }),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.gadgets.len(), self.gathers.len(), self.interacts.len()]
+        vec![
+            self.gadgets.len(),
+            self.gathers.len(),
+            self.interacts.len(),
+            self.controllers.len(),
+        ]
     }
 }
 

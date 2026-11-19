@@ -24,8 +24,8 @@ pub use area::{
 };
 pub use binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
-    GadgetStateParams, HealHpParams, HpDebtsParams, LoseHpParams, MixinKind, MixinParams,
-    SetOverrideMapValueParams, SkillStartParams,
+    GadgetLuaParams, GadgetStateParams, HealHpParams, HpDebtsParams, LoseHpParams, MixinKind,
+    MixinParams, SetOverrideMapValueParams, SkillStartParams,
 };
 pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
 pub use binout::ability::site::{Site, Sites};
@@ -84,6 +84,7 @@ pub use quest::QuestTables;
 pub use server::chest_drop::{ChestDropRow, ChestDrops};
 pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::drop::{CountRange, DropEntry, DropRow};
+pub use server::gadget_controller::GadgetControllerRow;
 pub use server::quest_accept::{AcceptData, OverlaySource};
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};
