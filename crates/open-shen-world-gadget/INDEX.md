@@ -47,14 +47,17 @@ pipeline.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` once 034's
-    `spawn` lands (no 7.2 group places one) and catch it; it vanishes and item 100072 is in the
-    bag. Every butterfly and firefly check here spawns it that way.
-  - [ ] **In-game:** spawn a butterfly, walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** spawn a butterfly and stay between 5 m and 40 m from it for 61 s; it flies
-    off (gather escape) without a death.
-  - [ ] **In-game:** spawn a butterfly and step within 4 m of it; it flies off and is gone
-    within 3 s.
+  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
+    places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
+    spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
+    after the spawn.
+  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
+    console), walk more than 40 m away and wait 7 s; it disappears.
+  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
+    console) and stay between 5 m and 40 m from it for 61 s; it flies off (gather escape)
+    without a death.
+  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
+    console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,

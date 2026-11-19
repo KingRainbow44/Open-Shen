@@ -336,8 +336,9 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   inside a `ZONE_ANIMAL` zone of `Scripts/Scene/<N>/scene<N>_environment.json`, and the pack's
   7.1-era files hold those zones for scenes 3, 4 and 9 only, in scene 3 only for level-1 areas up
   to 24. `docs/wiki/missing-resources/scene-env-animals.md` lists what is missing and what a fix
-  looks like. Until it lands, butterflies and fireflies reach the world only through a script or
-  034's console `spawn gadget <id>`, which the gadget env animal in-game checks use.
+  looks like. Until the spawner is built, butterflies and fireflies reach the world only through
+  a script or 034's console `spawn gadget <id>`, which spawns on the avatar and so only serves
+  048's catch check (see 048's gadget env animals).
 
 ### World spawns overlay (`world_spawns.rs`)
 
@@ -616,4 +617,5 @@ None.
   `docs/wiki/missing-resources/scene-env-animals.md`. Finding: the pack is not empty here, its
   7.1-era `scene<N>_environment.json` files carry `ZONE_ANIMAL` zones for scenes 3, 4 and 9
   (scene 3 areas up to 24), every `envType` with a 7.2 weight row; the later 7.2 areas have none.
-  The butterfly and firefly in-game checks run through 034's console `spawn` once it lands.
+  048's butterfly catch check runs through 034's console `spawn gadget <id>`; its other checks
+  need a script spawn away from the avatar.

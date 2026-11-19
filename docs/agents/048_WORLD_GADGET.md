@@ -578,9 +578,12 @@ Official 3.4 `GadgetEnvAnimalComp`, attached to every gadget of excel type `EnvA
 70590038, 70590039 and fireflies 70590008, 70590040, each with a `Gadget` row in
 `EnvAnimalGatherExcelConfigData`. No 7.2 group script places one; official spawns them through
 `SceneEnvAnimalComp` (049, M8, blocked on data), so until then only a script or 034's console
-`spawn gadget <id>` reaches this, and the in-game checks below spawn them that way. Crystalflies
-are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather rows by
-`point_type`) and stay on the gather path.
+`spawn gadget <id>` reaches this. The console spawns on the avatar, inside the butterfly's 4 m
+escape radius, so the escape clock starts at the first pass and never resets: a console
+butterfly flies off 2 to 3 s later. Only the catch check below runs through the console; the
+far-away, alive-time and escape checks need a script spawn more than 4 m from the avatar.
+Crystalflies are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather rows
+by `point_type`) and stay on the gather path.
 
 ```rust
 /// Unix seconds, 0 for unset, as official compares them.
@@ -1050,14 +1053,17 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
     `point_type` 4001001); it vanishes and item 107001 is in the bag.
 - `env_animal.rs`:
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` once 034's
-    `spawn` lands (no 7.2 group places one) and catch it; it vanishes and item 100072 is in the
-    bag. Every butterfly and firefly check here spawns it that way.
-  - [ ] **In-game:** spawn a butterfly, walk more than 40 m away and wait 7 s; it disappears.
-  - [ ] **In-game:** spawn a butterfly and stay between 5 m and 40 m from it for 61 s; it flies
-    off (gather escape) without a death.
-  - [ ] **In-game:** spawn a butterfly and step within 4 m of it; it flies off and is gone
-    within 3 s.
+  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
+    places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
+    spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
+    after the spawn.
+  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
+    console), walk more than 40 m away and wait 7 s; it disappears.
+  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
+    console) and stay between 5 m and 40 m from it for 61 s; it flies off (gather escape)
+    without a death.
+  - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
+    console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `interact/`:
   - [ ] **In-game:** walk toward a chest and press interact at the first moment the client offers
     it, from several angles; the server never answers `DISTANCE_LONG` and logs no beyond-distance
@@ -1379,3 +1385,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `QuestGadgetComp`. Two tests, seen failing first. The butterfly and firefly in-game checks now
   name 034's console `spawn` as the way in, not run. Not built: official's other
   `checkEnvAnimalConfig` refusals (`CONST_VALUE_FIREWORM_ESCAPE_PARMA` missing, slot ranges).
+- [11-19-2026] (00:44:54) Review fixes on the env animal checks: 034's console `spawn gadget`
+  has landed and spawns on the avatar, inside the butterfly's 4 m escape radius, so a console
+  butterfly flies off 2 to 3 s later. Only the catch check (within 2 s) runs through the console;
+  the far-away, alive-time and escape checks now ask for a script spawn more than 4 m away. Not
+  run.
