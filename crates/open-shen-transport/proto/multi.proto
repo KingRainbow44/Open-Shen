@@ -101,3 +101,103 @@ message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message LookupBlueprintRsp { int32 retcode = 1; open_shen.common.BlueprintBin blueprint = 2; }
 message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message DeleteBlueprintRsp { int32 retcode = 1; }
+
+// Social: a pair operation goes to the lower uid's partition, a one-record edit to its owner's.
+// A refused social operation is an OK reply carrying its retcode.
+message GetFriendsReq { uint32 uid = 1; }
+message GetFriendsRsp {
+  int32 retcode = 1;
+  repeated open_shen.common.FriendBin friends = 2;
+  repeated open_shen.common.FriendAskBin asks = 3;   // who asked this player
+  repeated uint32 blacklist = 4;
+}
+// Blocked by the target answers SUCC and stores nothing.
+message AskFriendReq { uint32 from = 1; uint32 to = 2; }
+message AskFriendRsp { int32 retcode = 1; }
+message DealFriendReq { uint32 uid = 1; uint32 asker = 2; bool accept = 3; }
+message DealFriendRsp { int32 retcode = 1; }
+message DeleteFriendReq { uint32 uid = 1; uint32 other = 2; }
+message DeleteFriendRsp { int32 retcode = 1; }
+message SetFriendRemarkReq { uint32 uid = 1; uint32 other = 2; string remark = 3; }
+message SetFriendRemarkRsp { int32 retcode = 1; }
+message AddBlacklistReq { uint32 uid = 1; uint32 other = 2; }
+message AddBlacklistRsp { int32 retcode = 1; }
+message RemoveBlacklistReq { uint32 uid = 1; uint32 other = 2; }
+message RemoveBlacklistRsp { int32 retcode = 1; }
+
+// One record's half of a pair operation, sent by the lower uid's partition to the higher's.
+enum PeerEditKind {
+  PEER_EDIT_KIND_NONE = 0;
+  PEER_EDIT_KIND_ASK = 1;          // checks only
+  PEER_EDIT_KIND_ASKED = 2;
+  PEER_EDIT_KIND_ACCEPT = 3;
+  PEER_EDIT_KIND_ACCEPTED = 4;
+  PEER_EDIT_KIND_REJECT = 5;
+  PEER_EDIT_KIND_DELETE = 6;
+  PEER_EDIT_KIND_DELETED = 7;
+  PEER_EDIT_KIND_BLOCK = 8;
+  PEER_EDIT_KIND_BLOCKED = 9;
+  PEER_EDIT_KIND_CHAT_PEER = 10;
+}
+message PeerEditReq {
+  uint32 uid = 1;
+  uint32 other = 2;
+  PeerEditKind kind = 3;
+  uint64 at_ms = 4;
+}
+message PeerEditRsp { int32 retcode = 1; bool changed = 2; bool unfriended = 3; }
+
+message GetPlayerBriefsReq { uint32 viewer = 1; repeated uint32 uids = 2; }  // at most 100
+message PlayerBriefEntry {
+  open_shen.common.PlayerBrief brief = 1;
+  bool online = 2;
+  bool friend = 3;                 // the viewer's relation to this player
+  bool blocked = 4;
+  string remark = 5;
+}
+message GetPlayerBriefsRsp { int32 retcode = 1; repeated PlayerBriefEntry entries = 2; }
+message PeekBriefsReq { repeated uint32 uids = 1; }
+message PeekBriefsRsp { int32 retcode = 1; repeated open_shen.common.PlayerBrief briefs = 2; }
+message UpdatePlayerBriefNotify { uint32 uid = 1; open_shen.common.PlayerBrief brief = 2; }
+
+message SendPrivateChatReq {
+  uint32 from = 1;
+  uint32 to = 2;
+  oneof body {
+    string text = 3;
+    uint32 icon = 4;
+  }
+}
+message SendPrivateChatRsp { int32 retcode = 1; uint32 seq = 2; uint64 at_ms = 3; }
+// Oldest first; `before_seq` 0 pages back from the newest.
+message PullPrivateChatReq {
+  uint32 uid = 1;
+  uint32 peer = 2;
+  uint32 before_seq = 3;
+  uint32 count = 4;
+}
+message PullPrivateChatRsp {
+  int32 retcode = 1;
+  repeated open_shen.common.ChatMessageBin messages = 2;
+}
+message RecentChat { uint32 peer = 1; open_shen.common.ChatMessageBin last = 2; uint32 unread = 3; }
+message PullRecentChatReq { uint32 uid = 1; }
+message PullRecentChatRsp { int32 retcode = 1; repeated RecentChat chats = 2; }
+message PeekChatsReq { uint32 viewer = 1; repeated uint32 peers = 2; }
+message PeekChatsRsp { int32 retcode = 1; repeated RecentChat chats = 2; }
+message ReadPrivateChatNotify { uint32 uid = 1; uint32 peer = 2; }
+
+// Multi to the game the player is online on.
+message FriendAsked { uint32 from = 1; open_shen.common.PlayerBrief brief = 2; uint64 at_ms = 3; }
+message FriendAdded { uint32 uid = 1; open_shen.common.PlayerBrief brief = 2; }
+message FriendRemoved { uint32 uid = 1; }
+message ChatReceived { open_shen.common.ChatMessageBin message = 1; }
+message SocialPushNotify {
+  uint32 uid = 1;
+  oneof push {
+    FriendAsked asked = 2;
+    FriendAdded added = 3;
+    FriendRemoved removed = 4;
+    ChatReceived chat = 5;
+  }
+}
