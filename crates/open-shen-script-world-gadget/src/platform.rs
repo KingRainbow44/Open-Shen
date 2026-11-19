@@ -86,9 +86,14 @@ fn point_array_setup(
         point_ids,
         route_type,
         turn_mode: param(params, "turn_mode")?.unwrap_or(false),
-        speed_level: param(params, "speed_level")?.unwrap_or(0),
-        arrive_range: param(params, "arrive_range")?.unwrap_or(0.0),
+        speed_level: lenient_param(params, "speed_level").unwrap_or(0),
+        arrive_range: lenient_param(params, "arrive_range").unwrap_or(0.0),
     })
+}
+
+/// Official ignores `getTableValue`'s result, so a wrong type keeps the default.
+fn lenient_param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Option<T> {
+    params?.get::<Option<T>>(name).ok().flatten()
 }
 
 fn param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Result<Option<T>, ScriptError> {
@@ -258,13 +263,9 @@ mod tests {
         let (mut harness, own) = run(&format!(
             "Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 3 }}, \
                {{ route_type = RouteType.Loop, speed_level = 2, arrive_range = 1.5 }}))\n\
-             Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 9 }}))\n\
-             Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1 }}, \
-               {{ speed_level = 'x' }}))\n\
-             Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1 }}, \
-               {{ arrive_range = {{}} }}))"
+             Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 9 }}))"
         ));
-        assert_eq!(harness.log(), ["0", "-1", "-1", "-1"]);
+        assert_eq!(harness.log(), ["0", "-1"]);
         let monster = harness.monster(own, 4).unwrap();
         let held = harness.world.get::<MonsterRoute>(monster).unwrap();
         assert_eq!(held.point_array_id, POINT_ARRAY);
@@ -279,6 +280,19 @@ mod tests {
             .map(|point| point.position.as_ref().unwrap().x)
             .collect();
         assert_eq!(xs, [150.0, 170.0]);
+    }
+
+    #[test]
+    fn a_wrong_typed_speed_level_or_arrive_range_routes_the_monster_with_the_default() {
+        let (mut harness, own) = run(&format!(
+            "Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 3 }}, \
+               {{ speed_level = 'x', arrive_range = {{}} }}))"
+        ));
+        assert_eq!(harness.log(), ["0"]);
+        let monster = harness.monster(own, 4).unwrap();
+        let route = &harness.world.get::<MonsterRoute>(monster).unwrap().route;
+        assert_eq!((route.speed_level, route.arrive_range), (0, 0.0));
+        assert_eq!(route.route_points.len(), 2);
     }
 
     #[test]
