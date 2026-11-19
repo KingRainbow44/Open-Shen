@@ -69,6 +69,7 @@ fn points_from_bin(bin: ScenePointsBin) -> ScenePoints {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::sync::Arc;
 
     use super::*;
     use crate::basic::testing::{Harness, NOW};
@@ -115,8 +116,15 @@ mod tests {
 
     #[test]
     fn an_empty_blob_loads_no_progress() {
-        let harness = Harness::spawned();
-        let progress = harness.world.get::<SceneProgress>(harness.player);
-        assert!(progress.is_none_or(|progress| progress.0.is_empty()));
+        let mut envelope = Harness::spawned().snapshot();
+        let empty = StoredBlob {
+            schema: SCENE_PROGRESS.schema,
+            data: Arc::from([]),
+        };
+        envelope.components.insert(SCENE_PROGRESS.tag.to_owned(), empty);
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let progress = restored.world.get::<SceneProgress>(restored.player);
+        assert_eq!(progress, Some(&SceneProgress::default()));
     }
 }
