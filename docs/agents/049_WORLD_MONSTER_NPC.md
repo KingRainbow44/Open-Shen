@@ -348,11 +348,14 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   removes it. An add to an empty set raises `MONSTER_BATTLE { param1: config_id, param4: monster
   type code, source_eid }` to the group (official `onMonsterAlertChange`), again after the set
   emptied. Official 3.4 passes the avatar entity id into a set it otherwise keys by player uid;
-  the set here holds avatars and `engaged_players` reads their owners.
+  the set here holds avatars and `engaged_players` reads their owners. Official also ignores the
+  notify for a monster `isLogIgnored` holds for (no AI config, or `friendliness > 0`); not built,
+  it waits for the AI config data.
 - `CreatureDamaged` adds the attacker uid's damage to the hate list.
 - `engaged_players`: hate list uids plus owners of alerted avatars, those still in the scene.
-  Used for drop owners and `BossKilledByHate` (official `getEngagedPlayerOnScene`, which also
-  counts a player whose avatar this monster killed; not built).
+  Used for drop owners and `BossKilledByHate`. Official `getEngagedPlayerOnScene` reads only the
+  alert set (by uid), a player whose avatar this monster killed (not built) and the killer; it
+  never reads the hurt map. The hate list stands in for the unbuilt `EntityAiSyncNotify` uids.
 - `EntityAiSyncNotify` and `EvtAiSyncSkillCdNotify` are forwarded by 043's combat forwarding.
   Official also fills the alert set from `EntityAiSyncNotify.local_avatar_alerted_monster_list`
   (by the sender's uid, removing the monsters missing since the last notify); that handler is
@@ -407,13 +410,19 @@ drop fields), 7, 8, 9 and 10. Both events carry `param4`, the monster type code,
 043's kill-self. Steps 1, 2, 4,
 5 and 6 wait for 042, the alert set, 019's controller keys, summons and 047. M3 (built): step 2,
 `BossKilledByHate`, step 5, and `param3` on both events, the `HpReason` code of `CreatureDied`;
-`kill_monster` passes `SubScript`, as official `killSuiteEntity`. Still open: step 4 and step 6's
-cause. A monster already
+`kill_monster` is official `killSuiteEntity`: a monster with HP goes to zero through world-combat's
+`kill` with `SubScript` (official `subCurHpToZero`), so `SPECIFIC_MONSTER_HP_CHANGE` and the HP
+drops see it and the pipeline runs from `CreatureDied`; one without HP runs the pipeline at once.
+Still open: step 4 and step 6's cause. A monster already
 gone is left alone, so a second kill does nothing. `Silent` removes the monster and its weapons
-with `VISION_MISS` and no events.
+with `VISION_MISS` and no events. Every leave also takes the living summons alive by the monster,
+with the same vision type (official `onBeforeLeaveScene`).
 
-A kill-self of type `Disappear` skips only `BossKilledByHate` in step 3 (official's
-`kill_self_type != Disappear` branch holds the hate list events and nothing else); `MonsterDied`,
+A kill-self of type `Disappear` skips only `BossKilledByHate` in step 3. Official's
+`kill_self_type != Disappear` branch holds the per-engaged-player events
+(`MonsterBeKilledByHateListEvent`, `WeeklyBossKillEvent`, the MP kill and no-vehicle watchers, all
+consumers of `BossKilledByHate`) and `RoundMonsterDieEvent` to the drop-surround players, which is
+not built; `MonsterDied`,
 the drops (`dropDie` runs before the branch) and the summons in step 5 still run. Official bans a
 kill-self's drops through the action's own `banDrop` flag, which `CreatureDied` does not carry yet.
 
@@ -424,7 +433,8 @@ drop, owners }` for the same seam route (official `Monster::dropChangeHp`). Then
 config_id, param1: config_id, param2: old percent, param3: new percent, param4: monster type
 code, source_eid }` when `percent / 10` changes, each percent whole and truncated. The old
 percent is kept on the monster (`LastHpPercent`, absent is 100) since `HpRatioChanged` carries
-only the new ratio; the new one is `cur_hp * 100 / max_hp`.
+only the new ratio; the new one is that change's own ratio times 100, truncated as official
+`cur_hp * 100 / max_hp` (a hit batch settles after every hit, so `FightProps` holds the last one).
 
 ### Environment animals and capture (`env_animal.rs`)
 
@@ -599,6 +609,7 @@ Unit tests:
   `a_spawned_group_monster_raises_any_monster_live`,
   `a_script_spawn_raises_any_monster_live_from_script`, `a_script_vision_level_wins_over_the_row`,
   `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
+  `summons_living_by_their_owner_leave_the_scene_with_it`,
   `affixes_merge_into_a_sorted_set_without_padding`.
 - `route.rs` (built): `a_monster_route_is_held_and_sent_with_its_speed_level_and_arrive_range`,
   `a_one_way_route_reaches_at_its_end_and_at_reach_event_points`,
@@ -625,12 +636,15 @@ Unit tests:
   `summons_living_by_their_owner_die_with_it`,
   `every_non_disappear_death_emits_boss_killed_by_hate_with_the_engaged_players`,
   `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`,
-  `both_death_events_carry_the_die_reason`; open `a_fall_death_is_not_natural`.
+  `both_death_events_carry_the_die_reason`, `a_script_kill_takes_a_monster_with_hp_to_zero_first`;
+  open `a_fall_death_is_not_natural`.
 - `level.rs`: `a_player_count_change_rescales_monsters_in_the_scene` (M6).
 - `world_spawns.rs`: `a_block_without_a_script_loads_its_overlay_spawns_when_enabled`,
   `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
 - `hp_drop.rs` (built): `each_hp_threshold_drops_once`,
-  `specific_monster_hp_change_fires_on_each_ten_percent_band`; `persist.rs` (built):
+  `specific_monster_hp_change_fires_on_each_ten_percent_band`,
+  `hits_batched_in_one_notify_each_raise_their_own_hp_change`,
+  `the_percent_matches_official_cur_times_100_over_max`; `persist.rs` (built):
   `the_hp_drop_watermark_survives_a_reload`.
 - `env_animal.rs`: `catching_an_env_animal_plans_its_gather_items`,
   `catching_an_env_animal_removes_it_with_a_pickup_and_records_no_kill`,
@@ -713,6 +727,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
 - [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
+  Official also ignores alerts for a monster whose AI config is missing or friendly
+  (`isLogIgnored`); waits for the AI config data.
 - [x] `death.rs` M2: order tests, then the pipeline without drops.
 - [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
   what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 6's
@@ -911,3 +927,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   which pins fallbacks the M2 build already had. In-game checks on `alert.rs`, `hp_drop.rs` in the
   world-gadget index, unticked and not run. Not built, outside this crate: `CreatureDied` lacks the
   `KillSelf` action's `banDrop`, so a kill-self that bans its drops still drops.
+- [11-19-2026] (10:28:52) Review fixes on `feat/world-gadget-monster-alert-death`: the
+  `SPECIFIC_MONSTER_HP_CHANGE` percent comes from each change's own ratio, so a hit batch raises
+  one event per change; `kill_monster` goes through world-combat's `kill` (`SubScript`) for a
+  monster with HP, as official `killSuiteEntity`; living summons alive by a monster leave the scene
+  with it (official `onBeforeLeaveScene`). The `isLogIgnored` alert gate and `RoundMonsterDieEvent`
+  are recorded as not built. New tests seen failing first; in-game checks unticked, not run.

@@ -164,7 +164,8 @@ monster weapons and the monster death pipeline.
     shows the trigger); it fires once as the hilichurls notice the avatar.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;
     the host kills the hilichurl and the guest gets its drops too.
-- `src/monster/death.rs`: `kill_monster` (a script kill, `SubScript`), the official
+- `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
+  zero through world-combat's `kill` with `SubScript`, one without runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
   `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players, else the
   killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
@@ -176,6 +177,9 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires,
     the server log shows the trigger).
+  - [ ] **In-game:** have a group script kill a monster whose group watches
+    `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the server log shows that trigger with the new percent 0
+    before the `ANY_MONSTER_DIE` one.
   - [ ] **In-game:** kill every monster of a camp, leave until the camp unloads, return; the camp
     stays empty until its refresh time.
   - [ ] **In-game:** kill a monster whose death animation is long (a ruin guard, a whopperflower);
@@ -191,8 +195,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
-  `engaged_players`, the hate list and the owners of the alerted avatars, less players outside the
-  monster's scene.
+  `engaged_players`, the hate list (a stand-in for official's uid alerts) and the owners of the
+  alerted avatars, less players outside the monster's scene.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
@@ -200,8 +204,6 @@ monster weapons and the monster death pipeline.
   tens digit changes, the old one kept as `LastHpPercent`.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
-  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
-    unloads, return and hit it below 60 percent again; no second particle drops.
   - [ ] **In-game:** fight a monster whose group script watches
     `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the server log shows the trigger each time its HP crosses
     a tenth.
@@ -219,7 +221,8 @@ monster weapons and the monster death pipeline.
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id`) and `force_alert`
   (`MonsterForceAlertNotify` to group viewers), `Summoned` (nothing writes it until plan 045's
-  summon action), and the saved `DroppedHpPercent` restored at the group's load.
+  summon action), `leaving_with` (the weapons and the living summons alive by it leave with a
+  monster), and the saved `DroppedHpPercent` restored at the group's load.
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
@@ -244,6 +247,8 @@ monster weapons and the monster death pipeline.
   A running `Config` platform marks the parts changed at every save, its index moving with time.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates.
+  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
+    unloads, return and hit it below 60 percent again; no second particle drops.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
