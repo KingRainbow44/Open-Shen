@@ -336,8 +336,8 @@ Actions:
 | `AvatarShareCDSkillStart` | 20 | S1 | ability | `try_start_share_cd` |
 | `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, runtime) |
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
-| `SetCrashDamage` | 1 | S1 | ability | damage from the payload's `damage`, bounded as a hit (043 limits) |
-| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload when present, else `WorldRng`; `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (Starlight (kitkat-multiverse), 7.0) |
+| `SetCrashDamage` | 1 | S1 | ability | the payload's `damage` into the server override map under `key`, its `hit_pos` into the target's global values `key_0` to `key_2`; no damage (official `setCrashDamageHandler`) |
+| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload (none reads 0, as official); `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (official, and Starlight (kitkat-multiverse), 7.0) |
 | `GetFightProperty` | 179 | S1 | ability | the target's `fightProp` into `GlobalValues`, the override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
@@ -1321,3 +1321,87 @@ field avatar of the target's player with `ADD_REVIVE`. Not built: `skillID` with
 recovered), `EvtBeingHealedNotify` (no 7.2 mapping). Not run in-game.
 
 [11-19-2026] (05:43:42) Revive review fix: both actions are in the built S1 list above.
+
+[11-19-2026] (10:23:16) S1 value, energy and affix actions on `feat/world-ability-s1-actions`,
+design step, official 3.4 handlers. Official `ActionParam::source_ptr` is the invoke's entity
+(`ExecCtx::entity`) and `target_ptr` is `ExecCtx::target`; every key below goes to the server
+override map (official `setServerFloatParam`, read first only under `use_server_override_map`)
+unless it names `GlobalValues` (official `createOrSetDynamicValue`).
+
+- Resources: `ActionKind` gains `AttackByEnergy`, `EquipAffixStart`, `GetFightProperty`,
+  `GetTeamTotalMaxEnergyToOverridemap`, `ResetAbilitySpecial`, `SetCrashDamage`,
+  `SetGlobalValueByTargetDistance`, `SetGlobalValueToOverrideMap`, `SetGlobalValueV2`,
+  `SetRandomOverrideMapValue` and `SetTeamFightPropertyToOverrideMapKey`, each with typed params
+  under its 3.4 field names (`EquipAffixStart` reads 7.2's `cd`, 3.4's `CD` as an alias). The
+  real-pack test pins each kind's 7.2 site count.
+- `SetGlobalValueToOverrideMap`: the target, or under `isFromOwner` its top owner (official
+  `findTopOwner`, up to 10 gadget owner hops through 043's `KillHooks::gadget_owner`, none
+  writes nothing); its global value under `globalValueKey` (`GlobalValues`, then
+  `ServerGlobalValues`; absent writes nothing); `abilityFormula` `DummyThrowSpeed` maps `v` to
+  `sqrt(30 v / (100 sin(0.94247776))) - 1`; into `overrideMapKey`.
+- `SetRandomOverrideMapValue`: the payload's `random_value`, written only inside
+  `valueRangeMin..=valueRangeMax`; no payload reads 0, as official's parse of an empty payload.
+  No `WorldRng` fallback and `roundType` is not read: official uses neither.
+- `SetGlobalValueByTargetDistance`: distance from the source to the target (ground plane under
+  `isXZ`) into the source's `GlobalValues` under `key`.
+- `GetTeamTotalMaxEnergyToOverridemap`: sum of max energy over `teamType` `CurTeam` (the player's
+  field avatars) or `BigTeam` (every field avatar in the player's scene). `ExecCtx` has no
+  sender, so the player is the owner of the invoke's entity (agent pick; official uses the
+  sender, who owns the avatar these weapon abilities run on).
+- `SetTeamFightPropertyToOverrideMapKey`: the largest (`type` `Max`, the default) or smallest
+  (`Min`) `fightProperty` with the ability layer over the field avatars of every player viewing
+  the source; no avatar writes nothing; clamped into `minValue..maxValue` under `useLimitRange`.
+- `ResetAbilitySpecial`: the config's `abilitySpecials` `valueName` (0 when absent) into
+  `keyName`.
+- `SetCrashDamage`: the payload's `damage` into `key`, its `hit_pos` x, y and z into the target's
+  `GlobalValues` under `key_0`, `key_1` and `key_2`. Official deals no damage here; the row above
+  said otherwise and is corrected.
+- `GetFightProperty` (Starlight (kitkat-multiverse), 7.0): the target's `fightProp` with the
+  ability layer into its `GlobalValues`, the server override map and its `ServerGlobalValues`
+  under `globalValueKey`, then `ServerGlobalValueChangeNotify` to every player in the target's
+  scene. A name `FightProp` does not know (7.2's `FIGHT_PROP_CUR_SPECIAL_ENERGY`) is skipped with
+  a throttled `warn!`; 7.2's `fightPropSourceTarget` is not read.
+- `SetGlobalValueV2` (Starlight (kitkat-multiverse), 7.0): the evaluated `value` into the
+  target's `GlobalValues` under `key`, then `ServerUpdateGlobalValueNotify` `UPDATE_TYPE_SET` to
+  every player in the target's scene. `useLimitRange`, `minValue`, `maxValue` and
+  `randomInRange` are not read, as Starlight.
+- `AttackByEnergy` (`attackByEnergyHandler`, on the target): `cost = max(energy, 0)`, 0 does
+  nothing; energy that covers the cost is spent; otherwise all of it is spent and the target
+  loses `overDamageRatio * rest + overDamageMaxHPRatio * rest / cost * max HP` (capped at
+  9,999,999) with `HpReason::AttackByEnergy`, `rest` being the uncovered cost, unless
+  `HpGuards::blocks_damage`.
+- `EquipAffixStart` (`equipAffixStartHandler`, `EquipComp::onAffixStart`): the source must be an
+  avatar; `cd` in ms starts that affix's cooldown in `AffixCooldowns` (runtime, per avatar, in the
+  owner's player time); a start inside a running cooldown logs a `warn!` (official anti-cheat log)
+  and restarts it; `AvatarEquipAffixStartNotify { avatar_guid, equip_affix_info { equip_affix_id,
+  left_cd_time } }` goes to the owner.
+- Not built: `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap` and
+  `SetOvergrowDamgeToGlobalValue` need `ElementCoeffExcelConfigData` (not loaded), creature,
+  area and dungeon revise levels, the elemental mastery formulas and, for the last, a server
+  dynamic value map; their keys are read only under `use_server_override_map`, so they stay
+  relayed. `CopyGlobalValue` is open (below).
+- Tests: resources `the_value_actions_read_their_keys_and_ranges`,
+  `attack_by_energy_reads_its_energy_and_over_damage_ratios`,
+  `equip_affix_start_reads_its_affix_and_cd`; `actions/values.rs`
+  `set_global_value_to_override_map_reads_the_target_global_value`,
+  `from_owner_reads_the_top_owner_and_a_missing_value_writes_nothing`,
+  `dummy_throw_speed_converts_the_global_value`,
+  `a_random_override_value_outside_the_range_is_refused`,
+  `set_global_value_by_target_distance_writes_the_distance_on_the_source`,
+  `team_total_max_energy_sums_the_players_field_avatars`,
+  `team_fight_property_takes_the_largest_field_avatar_value`,
+  `reset_ability_special_copies_the_config_special`,
+  `set_crash_damage_writes_damage_and_hit_position`,
+  `get_fight_property_writes_global_override_and_sgv`,
+  `set_global_value_v2_sets_and_notifies_the_scene`; `actions/hp.rs`
+  `attack_by_energy_spends_energy_before_hp`, `attack_by_energy_skips_an_invincible_target`;
+  `actions/affix.rs` `equip_affix_start_notifies_the_owner_with_the_cd`,
+  `a_start_inside_the_cooldown_restarts_it`.
+- In-game (unticked): an `EquipAffixStart` weapon passive (for example Favonius) procs and the
+  weapon's cooldown icon counts down from its CD.
+
+Open question: official `CopyGlobalValueImpl::doAction` copies only when
+`security_config.is_use_server_dynamic_value` is on, only into the target's server dynamic value
+map (which 044 does not model), and only for a `dstKey` ending in the reaction damage suffix from
+an `Applier` source; the plan's `copy_global_value_copies_between_entities` copies global values
+instead. Model the server dynamic value map behind an off switch, or keep it relayed?
