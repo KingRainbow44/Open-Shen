@@ -50,6 +50,7 @@ const ADMIN: &[ServiceKind] = &[ServiceKind::Admin];
 const SDK: &[ServiceKind] = &[ServiceKind::Sdk];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
+const ADMIN_OR_MULTI: &[ServiceKind] = &[ServiceKind::Admin, ServiceKind::Multi];
 
 /// Why a job failed; each answers its caller with its own `FailStatus`.
 enum JobError {
@@ -187,7 +188,12 @@ pub(crate) async fn subscribe(
         .add("player.save", GAME, &dbgate::PLAYER_SAVE, save_player)
         .await?;
     listeners
-        .add("player.find", ADMIN, &dbgate::PLAYER_FIND, find_player)
+        .add(
+            "player.find",
+            ADMIN_OR_MULTI,
+            &dbgate::PLAYER_FIND,
+            find_player,
+        )
         .await?;
     listeners
         .add(
