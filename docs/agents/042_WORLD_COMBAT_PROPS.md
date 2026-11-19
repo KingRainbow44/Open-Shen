@@ -873,9 +873,14 @@ None.
 - [11-19-2026] (04:21:35) Design for particle pickup energy (branch
   `feat/world-combat-energy-particles`), official 3.4 `internalUseItem`: `item_energy(&ItemUse,
   count) -> Option<EnergyGain>` (`ADD_ELEM_ENERGY` params element, same, other; `ADD_ALL_ENERGY`
-  param 0; times `count`; None for any other op or a param that does not parse) and
+  param 0; times `count`; an empty param reads as 0 as official `strVecToNum`; None for any
+  other op or a param that is missing or does not parse) and
   `use_energy_item(world, player, &MaterialRow, count) -> bool`, which runs `add_energy` from the
   player's current avatar with `PROP_CHANGE_REASON_ENERGY_BALL` and the item id as param. The
   seam's trifle pickup calls it for every picked `useOnGain` line. Tests:
   `an_elem_energy_item_reads_element_same_and_other_times_count`,
   `an_all_energy_item_reads_param_zero`, `a_picked_particle_fills_the_pickers_team`.
+- [11-19-2026] (05:04:00) Review fixes on `feat/world-combat-energy-particles`: `item_energy`
+  reads an empty param as 0 (the 7.2 energy foods now give 50 same-element energy),
+  `GenerateElemBall` defaults `base_energy` to 10, and HP drops are always born `MONSTER_HIT`,
+  the killing hit included.
