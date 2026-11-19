@@ -87,7 +87,9 @@ side, which this plan only calls (the world, player and feature plans named per 
 - 048 world-gadget: `interact::plan(&World, Entity, EntityId, InteractOp) -> Result<InteractPlan,
   Retcode>` (`InteractCost`, `InteractReward` with `Drop { drop, count, owner_items: ItemLimit }`,
   `InteractEffect`), `interact::apply`, `Chest { kind: ChestKind, .. }`,
-  `split_drops(pack, items) -> DropSplit { direct, world }`, `spawn_world_drops`, `spawn_at_avatar`, `set_state`, `respawn_weapon_gadget` (react system),
+  `trifle::{split_drops(pack, items, max_split_count) -> Vec<Landed>, bag_items, landing,
+  drop_origin, spawn_world_drops, DropConfig, Trifle}`, `spawn_at_avatar`, `set_state`,
+  `respawn_weapon_gadget` (react system),
   events `ChestOpened`, `Gathered`, `GadgetStateChanged`, `GadgetDied`, `WorktopSelected`,
   `GadgetInteracted`; `GadgetDied` carries the gadget's `drop_count` (asked of 048).
 - 049 world-gadget monsters: events `MonsterDied`, `MonsterHpDropped`, `MonsterCaptured`,
@@ -361,8 +363,8 @@ The drop route (`drops.rs`) rolls with 017 and spawns with 048. As the official
 pub(crate) enum DropLevel { EachOwner, SceneOwner }
 
 /// Per owner: `drop::roll(&data.0, drop, count, level, &mut |n| rng.below(n))`, then 048's
-/// `split_drops`, 055's `check_loose` for that owner, `grant` of the direct part and
-/// `spawn_world_drops` of the world part at `pos`.
+/// `split_drops`, 055's `check_loose` for that owner, `grant` of `bag_items` and
+/// `spawn_world_drops` of the rest from a `DropOrigin` at `pos`.
 fn roll_and_spawn(world: &mut World, scene: Entity, pos: Vec3, drop: DropId, count: u32,
     level: DropLevel, owners: &[Uid]);
 ```
@@ -912,19 +914,24 @@ Free chests go through the same handler with `cost: None`.
    when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
    `reward::items(&data.0, id)` once 048 adds that variant (M3; 048's `InteractReward` has only
    `None`, `Drop` and `Items`). Before the roll, a drop whose `reachable_items` include one
-   player-core's `classify` refuses (an artifact, furniture, a `useOnGain` material, a virtual item
-   it does not know such as 133) answers `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot
-   reroll past it (agent); a roll that ends in `DropError` answers `FAIL` (official
-   `processDropNode` -1). The roll runs before `transact`,
-   since it only advances `WorldRng`, and 048's `split_drops` divides it. Last, the bag check on
-   the whole batch under the reward's reason, `OPEN_CHEST` for a chest and `GATHER` for a gather
-   point (official `ChestComp` and `GatherComp`; `GADGET_INTERACT` is only the cost's): a chest
-   takes player-core `item::check_loose`, 055's check for world pickups, and a gather point the
-   strict `item::check_grant`, as official `GatherComp::interact`. A caught env animal (049's
-   `InteractKind::EnvAnimal`) takes `check_grant` under `MONSTER_ENV_ANIMAL`, as official
-   `MonsterEnvAnimalComp::interact`. A refused check answers the
-   request before `apply`, so a chest with a full bag stays closed and opens again once there is
-   room (human, 048).
+   player-core's `classify` refuses and 048's `landing` puts in the bag answers
+   `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot reroll past it (agent); one that lands on
+   the ground (an artifact the weights cannot roll, a `useOnGain` energy particle, an activity
+   coin such as 131) opens the chest and waits there, where its pickup refuses or, for a
+   `useOnGain` material, dies granting nothing until 042. A roll that ends in `DropError`
+   answers `FAIL` (official `processDropNode` -1). The roll runs before `transact`, since it only
+   advances `WorldRng`, and 048's `split_drops` divides and lands it (official
+   `dropAndSplitItems`, `checkIsDirectAddDropItem`). Last, the bag check under the reward's
+   reason, `OPEN_CHEST` for a chest and `GATHER` for a gather point (official `ChestComp` and
+   `GatherComp`; `GADGET_INTERACT` is only the cost's): a chest takes player-core
+   `item::check_loose`, 055's check for world pickups, on every landed line except a ground or
+   shown one `classify` refuses, and a gather point the strict `item::check_grant`, as official
+   `GatherComp::interact`. A caught env animal (049's `InteractKind::EnvAnimal`) takes
+   `check_grant` under `MONSTER_ENV_ANIMAL`, as official `MonsterEnvAnimalComp::interact`, and a
+   picked trifle (`InteractKind::PickItem`) takes `check_grant` under the trifle's own reason, as
+   official `TrifleComp::interactCheck`. A refused check answers the request before `apply`, so
+   a chest with a full bag stays closed and opens again once there is room (human, 048), and a
+   refused trifle stays on the ground.
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
    or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`; the seam sets
    `plan.kind = WeeklyBoss` when 057 `is_weekly_boss_chest(rules, Some(plan.dungeon_id),
@@ -932,15 +939,18 @@ Free chests go through the same handler with `cost: None`.
    before `check_cost`; the plan's `drop` is rolled (doubled for `Condensed`) and `check_loose`
    runs on the result before `pay`; apply is `pay`, `statue::apply`, `grant` (050 "Statue and
    boss chest").
-2. Apply: player-core `pay(world, token)` (resin and item notifies); world-gadget
-   `interact::apply(world, plan)` (`GadgetStateNotify` to the scene, emits `ChestOpened`);
-   player-core `item::grant(world, player, &split.direct, reason)` under the check's reason
-   (`StoreItemChangeNotify`, `ItemAddHintNotify`), then `spawn_world_drops` of `split.world` for
-   the player at the chest.
+2. Apply, items first as official: player-core `pay(world, token)` (resin and item notifies);
+   player-core `item::grant(world, player, &bag_items(&drops), reason)` under the check's reason
+   (`StoreItemChangeNotify`, `ItemAddHintNotify`), one `DropHintNotify { position, item_id_list }`
+   per bag line at the chest or the picked trifle (official `notifyDropHint`; not for gathering);
+   for a chest, `spawn_world_drops` of the other lines for the player from the chest's
+   `drop_origin`, read before `apply`; then world-gadget `interact::apply(world, plan)`
+   (`GadgetStateNotify`, emits `ChestOpened`, the dead chest's `VISION_DIE`, or the picked
+   trifle's).
 3. Settle: `ChestOpened` reaches quest and watcher. Response.
 
-Order: cost notifies, `GadgetStateNotify`, grant notifies, quest and watcher updates,
-`GadgetInteractRsp`. The roll comes before paying, as the official blossom chest rolls with
+Order: cost notifies, grant notifies and drop hints, the trifles' appear, `GadgetStateNotify`,
+quest and watcher updates, `GadgetInteractRsp`. The roll comes before paying, as the official blossom chest rolls with
 `DropUtils::dropItems` before `subItem`, so the bag check sees the real items; a rejected request
 changes nothing but the RNG position.
 
@@ -1361,3 +1371,13 @@ None.
   script's `drop_count` is the death drop's) or the tag row's, and a chest with neither id nor
   resolvable tag answers `FAIL` from 048's `plan`. Wiring only, no seam test; the chest in-game
   check in `seam/INDEX.md` now reflects the seeded pack.
+- [11-19-2026] (00:09:40) World drops (`feat/world-gadget-drop-items`), written into the
+  interaction steps above: a chest roll goes through 048's `split_drops`; `check_loose` skips
+  ground and shown lines `classify` refuses; `grant` takes only `bag_items`, each with a
+  `DropHintNotify`; the other lines spawn as trifles from the chest's `drop_origin` before
+  `apply`. A picked trifle takes `check_grant` and `grant` under its own reason (`TRIFLE` as the
+  fallback), less a `useOnGain` material. The pre-roll refusal now covers only unclassified bag
+  landings. `[game.world.drop] max_split_count` reaches the world as 048's `DropConfig` through
+  the preset. 6 seam tests added or reworded, seen failing on `todo!()` stubs; no integration
+  test of `act`. `drops.rs`, the death and monster drop route, is still not built.
+

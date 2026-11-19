@@ -1116,7 +1116,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
 - [ ] `platform.rs`: start, stop, route change; reach points once route data is named.
-- [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
+- [x] M3: `trifle.rs` with its tests; the seam lands chest drops through it.
+- [ ] M3: `death.rs` (with its drops, see Open questions) and `client.rs` with their tests.
+- [ ] Seed `Server/DropMaterial.json` in the resource pack repository from AstaPS-Resource
+  (`id` written as `itemId`, only `autoPick`, rows the 7.2 material excel lacks left out), so
+  sigils and the other `autoPick` items skip the ground.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -1155,6 +1159,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
   third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
   official (agent), or have the pack fill in their drop fields?
+- Death drops on a script kill: official drops a gadget's `drop_id` only from `Gadget::onDie`,
+  which a gadget with HP reaches when it dies; `KillGroupEntity` on an HP-less gadget only sends
+  `VISION_DIE`. Before 042 no gadget has HP, so `MemberBuilders::alive` answers false and a
+  script kill (`KillEntityByConfigId`) of a gadget with a `drop_id` drops nothing. Build the
+  `death.rs` drop through `spawn_world_drops` for script kills now, regardless of HP (not
+  official for an HP-less gadget), or wait for 042's HP (agent: wait)?
 
 ## Progress
 
@@ -1319,3 +1329,22 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   state and guest checks, so a locked boss or blossom chest answers `CHEST_IS_LOCKED` and a guest
   `NOT_IN_SELF_SCENE` again, as before the Start op fix. The boss and blossom test now also pins
   the `Start` refusal and the locked retcode, seen failing first.
+- [11-19-2026] (00:09:40) World drops (`feat/world-gadget-drop-items`), human in-game report that
+  chest loot went straight to the bag, test-first: `trifle.rs` builds the World drops design
+  above from official `ChestComp::interact`, `dropAndSplitItems`, `Scene::dropItem`,
+  `checkIsDirectAddDropItem`, `randDropItemPoint`, `createTrifle` and `TrifleComp`. 17 trifle
+  tests, plus the distance log skip, seen failing on `todo!()` stubs; 017 reads `gadgetId`,
+  `isSplitDrop` and `materialType` on materials, `gadgetId` on artifacts and the optional
+  `Server/DropMaterial.json` (`autoPick` into `auto_enter_bag`); 032's seam splits and lands a
+  chest roll, grants the bag lines with a drop hint each, spawns the rest, and grants a pickup
+  under the trifle's reason. Recovered: the 7.2 protocol has no `trifle_item`, so the item rides
+  `trifle_gadget.item` (v72 and AstaPS's 7.2 proto agree; no protocol change). Not recovered:
+  `MAX_SPLIT_COUNT` (10 stands in) and `autoEnterBag` (the 3 obfuscated material bools are true
+  on 3 exchange rows only; the overlay stands in, and the 7.2.0 pack does not carry it yet, so
+  there only items 101, 102 and 105 skip the ground). Official 3.4 reads no fall-to-ground flag
+  on drop rows; the seed's `fallToGround` stays unread. Energy particles (2024) and activity coins
+  (131, 145) now lie on the ground, so the 428 scene 3 chests no longer refuse because of them
+  (human, 055; not rescanned against the pack); a picked particle dies granting nothing until 042, a picked coin refuses as
+  `classify` does. Not built: dungeon owners (`getDropSurroundPlayers`, 050), `TrifleEvent`, the
+  created item's guid and stats on the wire, `addItemBatchWithStackLimit`, death drops (open
+  question). In-game checks recorded, not run.
