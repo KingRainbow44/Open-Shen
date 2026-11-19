@@ -40,9 +40,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   - [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
-- `queue.rs`: `SaveQueue`, `SaveJob`, `AfterAck`, `SaveEvent`, `AggregateKey`, the saver task
-  sealing and sending `player.save`, `report_lost` for state dropped unsaved until a later save
-  lands, `open_shen_game_save_sealed_bytes`.
+- `queue.rs`: `SaveQueue`, `SaveJob`, `AfterAck`, `SaveEvent`, `AckOutcome` (only `Written`
+  trims), `AggregateKey`, the saver task sealing and sending `player.save`, `report_lost` for
+  state dropped unsaved until a later save lands, `open_shen_game_save_sealed_bytes`.
 - `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left, refused or lost.

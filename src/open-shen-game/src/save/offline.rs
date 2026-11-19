@@ -1219,4 +1219,46 @@ pub(crate) mod tests {
         assert_eq!(request.message.upto_seq, 1);
         harness.shutdown().await;
     }
+
+    /// Saves now and answers with `result`, as if dbgate stored our own version.
+    async fn save_answered(harness: &mut Harness, result: SaveResult) {
+        let save = |cx: &mut WorldCx<'_>| save_now(cx, Uid(UID));
+        harness.world(UID).run(save).await.unwrap();
+
+        let request = harness.dbgate.next_save().await;
+        let reply = SavePlayerRsp {
+            retcode: Retcode::SUCC.0,
+            result,
+            stored_data_version: request.message.data_version,
+            ..SavePlayerRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_written_save_trims_up_to_the_cursor() {
+        let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;
+        save_answered(&mut harness, SaveResult::WRITTEN).await;
+        assert_eq!(harness.dbgate.next_trim().await.message.upto_seq, 1);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_superseded_save_does_not_trim_and_the_next_written_one_does() {
+        let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;
+        save_answered(&mut harness, SaveResult::SUPERSEDED).await;
+        harness.dbgate.no_trim().await;
+
+        save_answered(&mut harness, SaveResult::WRITTEN).await;
+        assert_eq!(harness.dbgate.next_trim().await.message.upto_seq, 1);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stale_save_of_our_own_version_does_not_trim() {
+        let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;
+        save_answered(&mut harness, SaveResult::STALE).await;
+        harness.dbgate.no_trim().await;
+        harness.shutdown().await;
+    }
 }

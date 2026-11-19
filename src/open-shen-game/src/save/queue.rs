@@ -56,11 +56,22 @@ pub enum AfterAck {
     TrimOfflineOps { upto: OfflineOpSeq },
 }
 
+/// What dbgate did with an acknowledged save; only `Written` stored this job's bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AckOutcome {
+    Written,
+    /// Skipped for a newer save of ours that dbgate had queued behind it.
+    Superseded,
+    /// A newer send of ours landed first, so its bytes are stored instead.
+    Stale,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveEvent {
     Acked {
         key: AggregateKey,
         version: DataVersion,
+        outcome: AckOutcome,
         after_ack: AfterAck,
     },
     /// dbgate holds a newer save than any this server sent.
@@ -262,7 +273,7 @@ impl Saver {
                 Settled::Failed(_) => {
                     failed.insert(key);
                 }
-                Settled::Acked(version) => {
+                Settled::Acked(version, _) => {
                     failed.remove(&key);
                     let mut lost = lock(&self.shared.lost);
                     if lost.get(&key).is_some_and(|&saved| version > saved) {
@@ -283,10 +294,11 @@ impl Saver {
             settled
         };
         let (event, result) = match settled {
-            Settled::Acked(version) => {
+            Settled::Acked(version, outcome) => {
                 let acked = SaveEvent::Acked {
                     key,
                     version,
+                    outcome,
                     after_ack,
                 };
                 (Some(acked), "written")
@@ -456,6 +468,7 @@ mod tests {
         let acked = SaveEvent::Acked {
             key: AggregateKey::Player(UID),
             version: DataVersion(3),
+            outcome: AckOutcome::Written,
             after_ack: AfterAck::Nothing,
         };
         assert_eq!(events.recv().await, Some(acked));
