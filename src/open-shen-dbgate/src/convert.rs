@@ -25,7 +25,7 @@ const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
 const MAX_BLOCKS_PER_SAVE: usize = 1000;
-/// 035's import sends the ids to delete in requests of at most this many.
+/// The admin import sends the ids to delete in requests of at most this many.
 const MAX_BLOCKS_PER_DELETE: usize = 1000;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

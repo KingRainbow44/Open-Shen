@@ -35,7 +35,7 @@ use crate::ops::{self, AppendOutcome, SaveResult};
 use crate::paging::LoginPages;
 
 const SUCC: i32 = Retcode::SUCC.0;
-/// Under 028's 60000 cap; a retried delete only extends the hold.
+/// Under node's 60 s hold cap; a retried delete only extends the hold.
 const BLOCK_DELETE_HOLD_MS: u32 = 30_000;
 /// The hold waits on the player's lane, so a slow node must not stall its saves for long.
 const BLOCK_DELETE_HOLD_TIMEOUT: Duration = Duration::from_secs(1);

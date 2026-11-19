@@ -19,7 +19,7 @@ pub(crate) fn page(blocks: Vec<BlockRecord>, page_size: u32) -> BlockPage {
     BlockPage { blocks, next }
 }
 
-/// Far past 031's login timeout; an older entry is a login whose last page went elsewhere.
+/// Far past the game's 30 s login timeout; older entries are logins that ended elsewhere.
 const FORGET_AFTER: Duration = Duration::from_secs(60);
 
 /// Pages per login seen whole on this instance; one with a page served elsewhere is dropped.
