@@ -1,6 +1,7 @@
 //! Death and revive: the die animation end, the revive button, the entry invincibility.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
     AvatarDieAnimationEndReq, AvatarDieAnimationEndRsp, PlayerDieType, WorldPlayerDieNotify,
     WorldPlayerReviveReq, WorldPlayerReviveRsp, world_player_die_notify,
@@ -57,6 +58,7 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
         debug!("{player}: the whole team died in a dungeon, which has no revive yet");
         return Retcode::SUCC;
     }
+    super::quest::raise(world, player, QuestTrigger::TeamDead);
     if team_death(world, player).revivable_after_all_dead {
         return match reborn_team(world, player) {
             Ok(()) => Retcode::SUCC,

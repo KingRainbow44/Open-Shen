@@ -105,9 +105,19 @@ and info hooks, and the moderation callout.
     particles fills the burst bars.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
+- `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
+  level tags in the player's scene, a group gadget's state, the game clock), `EnteredScene`,
+  `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player), `MonsterDied` (`KillMonster`
+  to the killer, `MonsterDie` to the owner), `GadgetStateChanged`, `GroupMonstersCleared`,
+  `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s, the
+  scene range intents to world-scene, and `raise` for the other seam files.
+  - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective
+    ticks and the next step starts.
+  - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint;
+    the step finishes.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
-  for a dead team outside a dungeon the team revive or `WorldPlayerDieNotify` with the murderer's
-  monster or gadget id), the `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's
+  for a dead team outside a dungeon `TEAM_DEAD` to the quests, then the team revive or
+  `WorldPlayerDieNotify` with the murderer's monster or gadget id), the `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's
   `revive_destination` with no point unlocked yet, then a `Revival` transfer), and the
   `TransferFinished` route starting the die invincibility after an all-dead entry. Switching to a
   living avatar waits on 057's `switch_current`.
@@ -132,7 +142,7 @@ and info hooks, and the moderation callout.
   player-core's `check_client_unlock`, world-scene's reach answered as `DISTANCE_LONG`, then
   `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
-  `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
+  `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
   player-core's `map_areas`.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
