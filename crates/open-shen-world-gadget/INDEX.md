@@ -156,6 +156,13 @@ monster weapons and the monster death pipeline.
     "ability KillSelf not implemented" line.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
+  `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
+  an empty set raises `MONSTER_BATTLE` to the group.
+  - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE` (the server log
+    shows the trigger); it fires once as the hilichurls notice the avatar.
+  - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;
+    the host kills the hilichurl and the guest gets its drops too.
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill
   counts before the despawn), `MonsterDied` (script `drop` and `drop_tag`, monster level, excel
   `kill_drop`, drop owners: engaged players, else the killer, else the world owner) and
@@ -181,7 +188,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
-  `engaged_players`, the hate list less players outside the monster's scene.
+  `engaged_players`, the hate list and the owners of the alerted avatars, less players outside the
+  monster's scene.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer. Not saved.

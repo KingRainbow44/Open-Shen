@@ -1,5 +1,6 @@
 //! The monster entity: `spawn_monster`, its weapons, the group builder and `SceneMonsterInfo`.
 
+pub mod alert;
 pub mod death;
 pub(crate) mod env_animal;
 pub mod hate;
