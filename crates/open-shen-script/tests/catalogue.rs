@@ -117,6 +117,10 @@ fn every_function_the_pack_calls_is_in_the_catalogue() {
             );
         }
     }
+    assert!(
+        !calls.is_empty(),
+        "the pack has no Scene/, Common/, Gadget/ or Quest/ scripts"
+    );
     let total: usize = calls.values().sum();
     println!("{} functions, {total} calls", calls.len());
     let mut missing = Vec::new();
