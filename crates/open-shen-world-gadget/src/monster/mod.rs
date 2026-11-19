@@ -14,6 +14,7 @@ use open_shen_proto::game::{
     SceneWeaponInfo, scene_entity_info,
 };
 use open_shen_types::{DropId, EntityCategory, GadgetId, MonsterId, Uid, Vec3};
+use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
 use open_shen_world_combat::{MpScale, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -174,6 +175,13 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, MpScale { players }) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
     }
+    let embryos = MonsterEmbryos {
+        monster_id: spawn.monster_id,
+        affixes: &affix_list(&row.affix, script_affix),
+        is_elite: script.is_some_and(|script| script.is_elite),
+        is_light_config: script.is_some_and(|script| script.is_light_config),
+    };
+    init_monster_abilities(world, monster, &embryos);
     let transform = Transform {
         pos: spawn.pos,
         rot: spawn.rot,
@@ -205,7 +213,9 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
             if spawn.entity.is_none() {
                 world.despawn(monster);
             } else {
-                world.entity_mut(monster).remove::<(Monster, BornPos)>();
+                world
+                    .entity_mut(monster)
+                    .remove::<(Monster, BornPos, Abilities)>();
             }
             Err(error.into())
         }

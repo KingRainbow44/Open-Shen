@@ -69,7 +69,7 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
-  `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
+  `spawn_gadget` (with world-ability's `init_gadget_abilities`), 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
   and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
   and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
@@ -149,7 +149,8 @@ monster weapons and the monster death pipeline.
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
-  `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
+  `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
+  `init_monster_abilities`, `affix_list`, the
   group builder raising `ANY_MONSTER_LIVE` (at the adjusted level), the `SceneMonsterInfo` hook
   and `force_alert` (`MonsterForceAlertNotify` to group viewers).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their

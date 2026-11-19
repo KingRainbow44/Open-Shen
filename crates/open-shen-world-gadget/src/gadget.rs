@@ -8,6 +8,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
+use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -179,6 +180,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         spawn.gadget_id,
         spawn.script,
     );
+    init_gadget_abilities(world, entity, spawn.gadget_id);
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,
