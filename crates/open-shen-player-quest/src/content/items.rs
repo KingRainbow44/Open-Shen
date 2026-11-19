@@ -47,6 +47,7 @@ pub(super) fn item_less_than_now(cx: &ContentCx, content: &QuestContent) -> Opti
     Some(u32::from(below > i64::from(held(cx, content)?)))
 }
 
+/// Official `rewriteQuestContent` swaps `param` for the `param_str` list: `"120223,120224"`.
 pub(super) fn obtain_various_item(
     _: &ContentCx,
     content: &QuestContent,
@@ -55,7 +56,8 @@ pub(super) fn obtain_various_item(
     let ContentEvent::Item { item, change, .. } = *event else {
         return None;
     };
-    if !content.params.contains(&i64::from(item.0)) {
+    let mut listed = content.param_str.split(',').map(|id| id.trim().parse());
+    if !listed.any(|id| id == Ok(item.0)) {
         return None;
     }
     Some(match change {
@@ -178,7 +180,11 @@ mod tests {
     #[test]
     fn obtain_various_item_adds_and_takes_back_any_listed_item() {
         let harness = Harness::new();
-        let either = content(
+        let either = QuestContent {
+            param_str: format!("7,{}", MATERIAL.0).into(),
+            ..content(QuestContentType::ObtainVariousItem, &[0, 0])
+        };
+        let in_params = content(
             QuestContentType::ObtainVariousItem,
             &[7, i64::from(MATERIAL.0)],
         );
@@ -194,5 +200,6 @@ mod tests {
             Some(Step::Sub(2))
         );
         assert_eq!(Step::Sub(5).apply(3), 0);
+        assert_eq!(obtain_various_item(&cx(&harness), &in_params, &got), None);
     }
 }
