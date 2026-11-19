@@ -124,8 +124,7 @@ impl PackDir {
         }
     }
 
-    /// A file by its `/`-separated path under the pack root.
-    pub fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
+    pub(crate) fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
         self.source.read(&confine(relative)?)
     }
 
