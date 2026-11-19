@@ -18,7 +18,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`) and `[multi.social]` (`SocialConfig`: friend, ask and
-  blacklist caps, chat history and text limit), `load_config` and its checks; `[broker]
+  blacklist caps, chat history and text limit, `friend_caps_at_ask`), `load_config` and its checks; `[broker]
   heartbeat_interval_ms` as `heartbeat_interval`.
   - [ ] **In-game:** open the friend list of an account with a few friends; note the cap the
     7.2 client shows next to the count, and which `CONST_VALUE_SOCIAL_CONFIG` param
@@ -79,11 +79,12 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/social/mod.rs`: `start`: serves the social subjects and topics of each served partition
   and runs the slot sweep.
 - `src/social/record.rs`: `SocialRecord`, `SocialLimits`, the per-record `Half` of each pair
-  operation and its checks, `Applied`, `SocialError` and its 066 retcodes.
+  operation and its checks (official 3.4's ask and block order), `apply_resent` for a resent
+  half, `Applied`, `SocialError` and its 066 retcodes.
 - `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (lower uid
-  first, the higher half locally or through `peer.apply`, revert on refusal), remark, unblock,
-  briefs with `brief.peek`, chat send, pull, read and recent with `chat.peek`, write-through
-  saves and `SocialPushNotify` pushes.
+  first, the higher half locally or through `peer.apply` resent on a timeout, revert on
+  refusal), remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
+  and recent with `chat.peek`, write-through saves and `SocialPushNotify` pushes.
   - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
     request at once, accepts, and both friend lists show each other online.
   - [ ] **In-game:** with A and B friends on different game servers, A sends B a private
@@ -92,7 +93,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** with B offline, open B's profile from A's friend list; nickname,
     signature, name card and showcased characters match what B last had.
   - [ ] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B
-    reports sent but never reaches B.
+    shows the client's in-target-blacklist message and never reaches B.
+  - [ ] **In-game:** A asks B twice; the second ask shows the client's already-sent message and
+    B sees one request.
   - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
     partitions become friends and chat; both lists and both histories match, and after
     restarting one multi both still do.
