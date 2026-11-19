@@ -28,7 +28,9 @@ pub use excel::avatar::{
     ProudSkillRow, QualityType,
 };
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
-pub use excel::item::{ConstValueRow, ConstValues, MaterialRow, ReliquaryRow, SpeedLimits};
+pub use excel::item::{
+    ConstValueRow, ConstValues, FurnitureRow, MaterialRow, ReliquaryRow, SpeedLimits,
+};
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,

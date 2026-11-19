@@ -126,6 +126,7 @@ fn is_item(pack: &ResourcePack, id: u32) -> bool {
     let item = pack.item();
     item.materials.contains(ItemId(id))
         || item.reliquaries.contains(ItemId(id))
+        || item.furniture.contains(ItemId(id))
         || pack.weapon().weapons.contains(ItemId(id))
 }
 
@@ -192,7 +193,7 @@ mod tests {
 
     use super::*;
     use crate::area::{DropTables, ItemTables, WeaponTables};
-    use crate::excel::item::{MaterialRow, ReliquaryRow};
+    use crate::excel::item::{FurnitureRow, MaterialRow, ReliquaryRow};
     use crate::excel::weapon::WeaponRow;
     use crate::table::Table;
 
@@ -201,6 +202,7 @@ mod tests {
     const FINE_ORE: u32 = 104012;
     const BLADE: u32 = 11101;
     const RELIC: u32 = 71514;
+    const CHAIR: u32 = 371101;
 
     fn entry(id: u32, count: CountRange, weight: u32) -> DropEntry {
         DropEntry { id, count, weight }
@@ -240,6 +242,11 @@ mod tests {
             reliquaries: Table::from_rows(
                 "ReliquaryExcelConfigData.json",
                 vec![ReliquaryRow { id: ItemId(RELIC) }],
+            )
+            .unwrap(),
+            furniture: Table::from_rows(
+                "HomeWorldFurnitureExcelConfigData.json",
+                vec![FurnitureRow { id: ItemId(CHAIR) }],
             )
             .unwrap(),
             ..ItemTables::default()
@@ -315,6 +322,23 @@ mod tests {
         assert_eq!(first.asked, [100]);
         let mut second = Script::new(&[30]);
         assert_eq!(second.roll(&pack, 1, 1, 1), items(&[(ORE, 2)]));
+    }
+
+    #[test]
+    fn a_furniture_entry_is_an_item_in_the_roll() {
+        let pack = pack(vec![
+            row(
+                1,
+                RANDOM_BY_WEIGHT,
+                vec![fixed(MORA, 1, 1), fixed(CHAIR, 1, 1)],
+            ),
+            row(2, RANDOM_EACH, vec![fixed(CHAIR, 1, EACH_WEIGHT_TOTAL)]),
+        ]);
+
+        let mut weighted = Script::new(&[1]);
+        assert_eq!(weighted.roll(&pack, 1, 1, 1), items(&[(CHAIR, 1)]));
+        assert_eq!(weighted.asked, [2]);
+        assert_eq!(Script::new(&[0]).roll(&pack, 2, 1, 1), items(&[(CHAIR, 1)]));
     }
 
     #[test]
@@ -533,13 +557,17 @@ mod tests {
         };
         let pack = pack(vec![
             row(1, RANDOM_EACH, vec![fixed(MORA, 1, 0), fixed(2, 1, 10_000)]),
-            row(2, RANDOM_BY_WEIGHT, vec![fixed(ORE, 1, 1), fixed(3, 1, 1)]),
+            row(
+                2,
+                RANDOM_BY_WEIGHT,
+                vec![fixed(ORE, 1, 1), fixed(3, 1, 1), fixed(CHAIR, 1, 1)],
+            ),
             capped,
         ]);
         let reachable = reachable_items(&pack, DropId(1));
         assert_eq!(
             reachable.into_iter().collect::<Vec<_>>(),
-            [ItemId(MORA), ItemId(RELIC), ItemId(ORE)]
+            [ItemId(MORA), ItemId(RELIC), ItemId(ORE), ItemId(CHAIR)]
         );
         assert!(reachable_items(&pack, DropId(404)).is_empty());
     }

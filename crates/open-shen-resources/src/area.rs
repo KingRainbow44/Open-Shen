@@ -11,7 +11,7 @@ use crate::excel::avatar::{
     AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
-use crate::excel::item::{ConstValues, MaterialRow, ReliquaryRow};
+use crate::excel::item::{ConstValues, FurnitureRow, MaterialRow, ReliquaryRow};
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
@@ -102,6 +102,7 @@ const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigDat
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
 const MATERIAL_EXCEL: &str = "ExcelBinOutput/MaterialExcelConfigData.json";
 const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
+const FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldFurnitureExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
@@ -149,6 +150,7 @@ pub struct ItemTables {
     pub const_values: ConstValues,
     pub materials: Table<MaterialRow>,
     pub reliquaries: Table<ReliquaryRow>,
+    pub furniture: Table<FurnitureRow>,
 }
 
 #[derive(Debug, Default)]
@@ -366,6 +368,7 @@ impl ItemTables {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
             reliquaries: load.read_table(RELIQUARY_EXCEL),
+            furniture: load.read_table(FURNITURE_EXCEL),
         };
         load.finish(tables)
     }
@@ -375,6 +378,7 @@ impl ItemTables {
             self.const_values.len(),
             self.materials.len(),
             self.reliquaries.len(),
+            self.furniture.len(),
         ]
     }
 }

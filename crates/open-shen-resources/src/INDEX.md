@@ -23,8 +23,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType`,
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
-  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain) and `ReliquaryRow` (id only,
-  for `drop::roll`'s item check).
+  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain), `ReliquaryRow` and
+  `FurnitureRow` (id only, for `drop::roll`'s item check).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

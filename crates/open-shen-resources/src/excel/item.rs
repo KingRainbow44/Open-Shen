@@ -24,6 +24,13 @@ pub struct ReliquaryRow {
     pub id: ItemId,
 }
 
+/// `HomeWorldFurnitureExcelConfigData`, read only so `drop::roll` knows a furniture id is an item.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FurnitureRow {
+    pub id: ItemId,
+}
+
 impl Row for MaterialRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
@@ -32,6 +39,13 @@ impl Row for MaterialRow {
 }
 
 impl Row for ReliquaryRow {
+    type Key = ItemId;
+    fn key(&self) -> ItemId {
+        self.id
+    }
+}
+
+impl Row for FurnitureRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
         self.id

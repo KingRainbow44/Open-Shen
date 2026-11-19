@@ -30,9 +30,9 @@ and info hooks, and the moderation callout.
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
   `check_loose` for a chest or `check_grant` for a gather point, under `OPEN_CHEST` or `GATHER`;
   only then `pay`, world-gadget's `apply` and `grant`. A failed roll answers `FAIL` and a drop
-  that can reach an item `classify` refuses (an artifact, until 055 grants them) answers
-  `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every item goes to the bag until
-  world drops exist.
+  that can reach an item `classify` refuses (an artifact or furniture, until 055 grants them)
+  answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every item goes to the bag
+  until world drops exist.
   - [ ] **In-game:** with a pack whose `Server/DropTable.json` is seeded, open a common chest
     whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource seed); it
     opens and the Mora reaches the bag. On the 7.2.0 pack, which has no drop overlay yet, the
