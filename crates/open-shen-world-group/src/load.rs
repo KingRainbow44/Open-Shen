@@ -834,6 +834,10 @@ pub(crate) fn store_group(
     group: Entity,
     block: BlockId,
 ) -> Result<(), GroupError> {
+    // Official `saveGroupToBin` skips it too, or a save before its unload brings the bin back.
+    if world.get::<UnregisterCleared>(group).is_some() {
+        return Ok(());
+    }
     let registry = world.resource::<RegistryRef>().0.clone();
     if needs_save(world, registry.persist(), group) == SaveNeed::Clean {
         return Ok(());
@@ -1299,6 +1303,30 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert_eq!(records.revise_level, 9);
         assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn a_save_before_an_unregistered_group_unloads_leaves_it_out() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, MONSTER)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        let daily = [GroupId(3)];
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 4).unwrap();
+        let group = harness.load(scene, 3);
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+
+        unregister_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily);
+        crate::persist::collect_dirty_blocks(&mut harness.world).unwrap();
+
+        let store = harness.world.resource::<BlockStore>();
+        assert!(
+            store
+                .blocks()
+                .all(|(_, groups)| !groups.contains_key(&GroupId(3)))
+        );
     }
 
     #[test]

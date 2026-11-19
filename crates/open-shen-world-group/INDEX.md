@@ -38,9 +38,9 @@ and the save parts.
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone), `unload_group`, `clear_group_bin` (official
-  `clearGroupBin`, also what an `UnregisterCleared` group's unload does), the unload pass,
-  dropping a despawning scene's groups from 039's `despawning` hook (the pass sweeps any left
-  over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
+  `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
+  group), the unload pass, dropping a despawning scene's groups from 039's `despawning` hook
+  (the pass sweeps any left over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
   that call), the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the
   `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
