@@ -92,6 +92,17 @@ pub enum AckOutcome {
     Stale,
 }
 
+impl AckOutcome {
+    /// The `result` label of `open_shen_game_saves_total`.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Superseded => "superseded",
+            Self::Stale => "stale",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveEvent {
     Acked {
@@ -332,7 +343,7 @@ impl Saver {
                     outcome,
                     after_ack,
                 };
-                (Some(acked), "written")
+                (Some(acked), outcome.label())
             }
             Settled::Foreign { sent, stored } => {
                 (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
@@ -534,6 +545,17 @@ mod tests {
         base: Duration::from_secs(1),
         cap: Duration::from_secs(60),
     };
+
+    #[test]
+    fn each_ack_outcome_has_its_own_saves_total_label() {
+        let outcomes = [
+            AckOutcome::Written,
+            AckOutcome::Superseded,
+            AckOutcome::Stale,
+        ];
+        let labels = outcomes.map(AckOutcome::label);
+        assert_eq!(labels, ["written", "superseded", "stale"]);
+    }
 
     fn job(version: u32) -> SaveJob {
         SaveJob {

@@ -1120,3 +1120,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-18-2026] (21:08:21) `load_pack` with the 7.2.0 pack fits the all-in-one's world ready wait
   again (`WORLD_READY_TIMEOUT` unchanged): 046's mesh fill and parallel group loads plus 019's
   parallel compile; `group_scripts` is unchanged. In-game check on `src/lib.rs` in the index.
+- [11-19-2026] (00:09:10) 013's answered open question 2 moved the trace out of the body:
+  `TunnelEvent::Opened` now carries `trace: Option<TraceId>`, and the reader passes it on as
+  `login::on_session_open(env, session, open, trace)`. The `Opened` bullet above predates it.

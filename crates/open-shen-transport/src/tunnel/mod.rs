@@ -21,6 +21,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::envelope::TraceId;
 use crate::error::BrokerError;
 use crate::identity::Identity;
 use crate::proto::{
@@ -295,8 +296,13 @@ impl OutboundBatch {
         }
     }
 
-    pub fn session_open(&mut self, session: SessionId, open: &TunnelSessionOpen) {
-        self.push(WireFrame::session_open(session, open));
+    pub fn session_open(
+        &mut self,
+        session: SessionId,
+        open: &TunnelSessionOpen,
+        trace: Option<TraceId>,
+    ) {
+        self.push(WireFrame::session_open(session, open, trace));
     }
 
     pub fn session_close(&mut self, session: SessionId, reason: CloseReason) {
@@ -322,6 +328,8 @@ pub enum TunnelEvent {
     Opened {
         session: SessionId,
         open: TunnelSessionOpen,
+        /// The gate session's trace, from the `TRACE_ID` header flag.
+        trace: Option<TraceId>,
     },
     Frame {
         session: SessionId,
@@ -532,7 +540,7 @@ mod tests {
     async fn received_frames_expose_batch_end() {
         let (mut gate, mut game) = pair(1 << 20);
         let mut open = OutboundBatch::default();
-        open.session_open(session(1), &TunnelSessionOpen::default());
+        open.session_open(session(1), &TunnelSessionOpen::default(), None);
         gate.tx.send(open).unwrap();
         assert!(matches!(
             game.rx.recv().await,
@@ -556,7 +564,7 @@ mod tests {
         let (gate, mut game) = pair(1 << 20);
 
         let mut batch = OutboundBatch::default();
-        batch.session_open(session(1), &TunnelSessionOpen::default());
+        batch.session_open(session(1), &TunnelSessionOpen::default(), None);
         let stamped = OutFrame {
             sent_ms: Some(UnixMillis(1_795_046_400_123)),
             ..out(1)
@@ -582,6 +590,26 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn received_session_opens_carry_the_gates_trace() {
+        let (gate, mut game) = pair(1 << 20);
+
+        let mut batch = OutboundBatch::default();
+        let open = TunnelSessionOpen::default();
+        batch.session_open(session(1), &open, TraceId::new(0x0A0B_0C0D));
+        batch.session_open(session(2), &open, None);
+        gate.tx.send(batch).unwrap();
+
+        let mut seen = Vec::new();
+        for _ in 0..2 {
+            match game.rx.recv().await {
+                Some(TunnelEvent::Opened { trace, .. }) => seen.push(trace),
+                _ => panic!("expected an Opened event"),
+            }
+        }
+        assert_eq!(seen, [TraceId::new(0x0A0B_0C0D), None]);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn gate_role_cannot_send_session_transfer() {
         let (gate, _game) = pair(1 << 20);
         let mut batch = OutboundBatch::default();
@@ -597,7 +625,7 @@ mod tests {
     async fn game_role_cannot_send_session_open() {
         let (_gate, game) = pair(1 << 20);
         let mut batch = OutboundBatch::default();
-        batch.session_open(session(1), &TunnelSessionOpen::default());
+        batch.session_open(session(1), &TunnelSessionOpen::default(), None);
         let sent = game.tx.send(batch);
         assert!(matches!(
             sent,

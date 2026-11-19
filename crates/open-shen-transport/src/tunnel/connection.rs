@@ -327,11 +327,19 @@ impl TxInner {
                     body,
                 })
             }
-            Frame::SessionOpen { session, open } => {
+            Frame::SessionOpen {
+                session,
+                open,
+                trace,
+            } => {
                 if !self.sessions().insert(session) {
                     return Err(ProtocolError::DuplicateOpen(session));
                 }
-                Some(TunnelEvent::Opened { session, open })
+                Some(TunnelEvent::Opened {
+                    session,
+                    open,
+                    trace,
+                })
             }
             Frame::SessionClose { session, close } => {
                 let reason = CloseReason::from_code(close.reason)
@@ -437,7 +445,7 @@ mod tests {
     fn open(tunnel: &Tunnel, sessions: &[u32]) {
         let mut batch = OutboundBatch::default();
         for id in sessions {
-            batch.session_open(session(*id), &TunnelSessionOpen::default());
+            batch.session_open(session(*id), &TunnelSessionOpen::default(), None);
         }
         tunnel.tx.send(batch).unwrap();
     }
@@ -446,6 +454,7 @@ mod tests {
         Frame::SessionOpen {
             session: session(id),
             open: TunnelSessionOpen::default(),
+            trace: None,
         }
     }
 

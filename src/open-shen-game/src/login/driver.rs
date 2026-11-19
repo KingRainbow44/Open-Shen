@@ -944,10 +944,9 @@ mod tests {
             uid: 10001,
             account_id: 10001,
             login_epoch: 7,
-            trace_id: 0x0A0B_0C0D,
             ..TunnelSessionOpen::default()
         };
-        harness.gate.open_with(7, &open);
+        harness.gate.open_with(7, &open, TraceId::new(0x0A0B_0C0D));
         harness
             .gate
             .send_packet(7, PlayerLoginReq::default().into(), 1);

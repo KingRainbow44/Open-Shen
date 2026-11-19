@@ -4,6 +4,7 @@ use bytes::{BufMut, Bytes, BytesMut};
 use open_shen_protobuf::Message;
 use open_shen_types::UnixMillis;
 
+use crate::envelope::TraceId;
 use crate::proto::{
     TunnelGoAway, TunnelHello, TunnelHelloOk, TunnelSessionClose, TunnelSessionOpen,
     TunnelSessionTransfer,
@@ -13,7 +14,8 @@ use crate::tunnel::{ProtocolError, Role};
 
 const LEN_PREFIX: usize = 4;
 pub(crate) const HEADER_LEN: usize = 16;
-const SENT_MS_LEN: usize = 8;
+/// `SENT_MS` and `TRACE_ID` each put one big-endian `u64` ahead of the body.
+const STAMP_LEN: usize = 8;
 /// `frame_len` counts the bytes after itself, so a bare header is 12.
 const MIN_FRAME_LEN: u32 = (HEADER_LEN - LEN_PREFIX) as u32;
 /// The largest `frame_len` either end accepts; the peer loses the tunnel on a longer one.
@@ -71,7 +73,9 @@ impl FrameFlags {
     pub const BATCH_END: Self = Self(0x01);
     /// Gate to game `Data` only: the body opens with the client head's `sent_ms`, a `u64`.
     pub(crate) const SENT_MS: Self = Self(0x02);
-    pub const KNOWN: u8 = 0x03;
+    /// Gate to game `SessionOpen` only: the body opens with the gate session's trace, a `u64`.
+    pub(crate) const TRACE_ID: Self = Self(0x04);
+    pub const KNOWN: u8 = 0x07;
 
     pub const fn is_batch_end(self) -> bool {
         self.0 & Self::BATCH_END.0 != 0
@@ -102,6 +106,7 @@ pub(crate) enum Frame {
     SessionOpen {
         session: SessionId,
         open: TunnelSessionOpen,
+        trace: Option<TraceId>,
     },
     SessionClose {
         session: SessionId,
@@ -140,6 +145,7 @@ pub(crate) struct WireFrame {
     pub(crate) target: Target,
     client_seq: ClientSeq,
     sent_ms: Option<UnixMillis>,
+    trace: Option<TraceId>,
     body: Bytes,
 }
 
@@ -152,6 +158,7 @@ impl WireFrame {
             target,
             client_seq: ClientSeq::NONE,
             sent_ms: None,
+            trace: None,
             body,
         }
     }
@@ -186,8 +193,15 @@ impl WireFrame {
         }
     }
 
-    pub(crate) fn session_open(session: SessionId, open: &TunnelSessionOpen) -> Self {
-        Self::control(FrameType::SessionOpen, session, open)
+    pub(crate) fn session_open(
+        session: SessionId,
+        open: &TunnelSessionOpen,
+        trace: Option<TraceId>,
+    ) -> Self {
+        Self {
+            trace,
+            ..Self::control(FrameType::SessionOpen, session, open)
+        }
     }
 
     pub(crate) fn session_close(session: SessionId, close: &TunnelSessionClose) -> Self {
@@ -214,13 +228,18 @@ impl WireFrame {
         }
     }
 
-    fn sent_ms_len(&self) -> usize {
-        self.sent_ms.map_or(0, |_| SENT_MS_LEN)
+    fn stamp(&self) -> Option<(FrameFlags, u64)> {
+        match (self.sent_ms, self.trace) {
+            (Some(sent_ms), _) => Some((FrameFlags::SENT_MS, sent_ms.0)),
+            (None, Some(trace)) => Some((FrameFlags::TRACE_ID, trace.get())),
+            (None, None) => None,
+        }
     }
 
     /// Bytes on the wire, length prefix included.
     pub(crate) fn len(&self) -> usize {
-        HEADER_LEN + self.fanout_list_len() + self.sent_ms_len() + self.body.len()
+        let stamp_len = self.stamp().map_or(0, |_| STAMP_LEN);
+        HEADER_LEN + self.fanout_list_len() + stamp_len + self.body.len()
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
@@ -229,8 +248,9 @@ impl WireFrame {
             Target::None | Target::Fanout(_) => 0,
         };
         let frame_len = u32::try_from(self.len() - LEN_PREFIX).unwrap_or(u32::MAX);
-        let flags = match self.sent_ms {
-            Some(_) => self.flags.0 | FrameFlags::SENT_MS.0,
+        let stamp = self.stamp();
+        let flags = match stamp {
+            Some((stamp_flag, _)) => self.flags.0 | stamp_flag.0,
             None => self.flags.0,
         };
         out.reserve(self.len());
@@ -240,8 +260,8 @@ impl WireFrame {
         out.put_u16(self.kind);
         out.put_u32(session);
         out.put_u32(self.client_seq.0);
-        if let Some(sent_ms) = self.sent_ms {
-            out.put_u64(sent_ms.0);
+        if let Some((_, value)) = stamp {
+            out.put_u64(value);
         }
         if let Target::Fanout(sessions) = &self.target {
             let count = u16::try_from(sessions.len()).expect("OutboundBatch splits fan-outs");
@@ -261,7 +281,7 @@ fn fanout_list_len(count: usize) -> usize {
 /// `frame_len` of the `Data` frame, or for several targets the fullest fan-out, carrying `body`.
 pub(crate) fn data_frame_len(body: usize, targets: usize, sent_ms: bool) -> usize {
     let extra = match targets {
-        0 | 1 if sent_ms => SENT_MS_LEN,
+        0 | 1 if sent_ms => STAMP_LEN,
         0 | 1 => 0,
         targets => fanout_list_len(targets.min(MAX_FANOUT)),
     };
@@ -315,7 +335,11 @@ impl Frame {
                 flags: *flags,
                 ..WireFrame::fanout(sessions.clone(), *kind, body.clone())
             },
-            Self::SessionOpen { session, open } => WireFrame::session_open(*session, open),
+            Self::SessionOpen {
+                session,
+                open,
+                trace,
+            } => WireFrame::session_open(*session, open, *trace),
             Self::SessionClose { session, close } => WireFrame::session_close(*session, close),
             Self::SessionTransfer { session, transfer } => {
                 WireFrame::session_transfer(*session, transfer)
@@ -353,10 +377,14 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
 
     let frame_type = FrameType::from_u8(type_byte).ok_or(ProtocolError::UnknownType(type_byte))?;
     let stamped = flags & FrameFlags::SENT_MS.0 != 0;
-    if flags & !FrameFlags::KNOWN != 0 || (stamped && frame_type != FrameType::Data) {
+    let traced = flags & FrameFlags::TRACE_ID.0 != 0;
+    if flags & !FrameFlags::KNOWN != 0
+        || (stamped && frame_type != FrameType::Data)
+        || (traced && frame_type != FrameType::SessionOpen)
+    {
         return Err(ProtocolError::UnknownFlags(flags));
     }
-    let flags = FrameFlags(flags & !FrameFlags::SENT_MS.0);
+    let flags = FrameFlags(flags & FrameFlags::BATCH_END.0);
     let session = || SessionId::new(session).ok_or(ProtocolError::ZeroSession);
     let nonce = || {
         let bytes = body
@@ -370,21 +398,25 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
         FrameType::Ping => Frame::Ping(nonce()?),
         FrameType::Pong => Frame::Pong(nonce()?),
         FrameType::Data => {
-            let (sent_ms, body) = split_sent_ms(frame_len, stamped, body)?;
+            let (sent_ms, body) = split_stamp(frame_len, stamped, body)?;
             Frame::Data {
                 session: session()?,
                 kind,
                 client_seq,
                 flags,
                 body,
-                sent_ms,
+                sent_ms: sent_ms.map(UnixMillis),
             }
         }
         FrameType::DataFanout => parse_fanout(frame_len, kind, flags, body)?,
-        FrameType::SessionOpen => Frame::SessionOpen {
-            session: session()?,
-            open: TunnelSessionOpen::decode(&body)?,
-        },
+        FrameType::SessionOpen => {
+            let (trace, body) = split_stamp(frame_len, traced, body)?;
+            Frame::SessionOpen {
+                session: session()?,
+                open: TunnelSessionOpen::decode(&body)?,
+                trace: trace.and_then(TraceId::new),
+            }
+        }
         FrameType::SessionClose => Frame::SessionClose {
             session: session()?,
             close: TunnelSessionClose::decode(&body)?,
@@ -397,21 +429,21 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
     })
 }
 
-fn split_sent_ms(
+fn split_stamp(
     frame_len: u32,
     stamped: bool,
     body: Bytes,
-) -> Result<(Option<UnixMillis>, Bytes), ProtocolError> {
+) -> Result<(Option<u64>, Bytes), ProtocolError> {
     if !stamped {
         return Ok((None, body));
     }
 
-    let sent_ms = body
-        .first_chunk::<SENT_MS_LEN>()
+    let stamp = body
+        .first_chunk::<STAMP_LEN>()
         .ok_or(ProtocolError::Length(frame_len))?;
-    let sent_ms = UnixMillis(u64::from_be_bytes(*sent_ms));
+    let stamp = u64::from_be_bytes(*stamp);
 
-    Ok((Some(sent_ms), body.slice(SENT_MS_LEN..)))
+    Ok((Some(stamp), body.slice(STAMP_LEN..)))
 }
 
 fn parse_fanout(
@@ -522,9 +554,14 @@ mod tests {
                     login_epoch: 99,
                     client_ip: vec![127, 0, 0, 1],
                     transfer: Some(target.clone()),
-                    trace_id: 0x0102_0304_0506_0708,
                     ..TunnelSessionOpen::default()
                 },
+                trace: TraceId::new(0x0102_0304_0506_0708),
+            },
+            Frame::SessionOpen {
+                session: session(9),
+                open: TunnelSessionOpen::default(),
+                trace: None,
             },
             Frame::SessionClose {
                 session: session(8),
@@ -613,23 +650,76 @@ mod tests {
     }
 
     #[test]
-    fn a_session_open_golden_bytes_carry_the_trace_id_in_the_body() {
+    fn a_traced_session_open_golden_bytes_put_the_trace_ahead_of_the_body() {
         let frame = Frame::SessionOpen {
             session: session(0x0A0B_0C0D),
             open: TunnelSessionOpen {
-                trace_id: 0x0102_0304_0506_0708,
+                uid: 1,
                 ..TunnelSessionOpen::default()
             },
+            trace: TraceId::new(0x0102_0304_0506_0708),
         };
         let golden = [
-            0x00, 0x00, 0x00, 0x15, // frame_len: 12 header bytes, 9 body bytes
+            0x00, 0x00, 0x00, 0x16, // frame_len: 12 header bytes, 8 trace bytes, 2 body bytes
+            0x07, 0x04, 0x00, 0x00, // SessionOpen, TRACE_ID, no message_kind
+            0x0A, 0x0B, 0x0C, 0x0D, // session_id
+            0x00, 0x00, 0x00, 0x00, // client_seq
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, // trace id
+            0x08, 0x01, // uid = 1
+        ];
+
+        assert_eq!(&encoded(&frame)[..], &golden);
+        assert_eq!(frame.to_wire().len(), golden.len());
+        assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn an_untraced_session_open_golden_bytes_carry_no_flag_and_no_trace() {
+        let frame = Frame::SessionOpen {
+            session: session(0x0A0B_0C0D),
+            open: TunnelSessionOpen {
+                uid: 1,
+                ..TunnelSessionOpen::default()
+            },
+            trace: None,
+        };
+        let golden = [
+            0x00, 0x00, 0x00, 0x0E, // frame_len: 12 header bytes, 2 body bytes
             0x07, 0x00, 0x00, 0x00, // SessionOpen, no flags, no message_kind
             0x0A, 0x0B, 0x0C, 0x0D, // session_id
             0x00, 0x00, 0x00, 0x00, // client_seq
-            0x39, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, // trace_id, field 7 fixed64
+            0x08, 0x01, // uid = 1
         ];
+
         assert_eq!(&encoded(&frame)[..], &golden);
         assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn decode_rejects_a_trace_id_on_a_frame_other_than_session_open() {
+        let mut bytes = header(20, FrameType::Data as u8, FrameFlags::TRACE_ID.0, 1);
+        bytes.extend_from_slice(&[0; 8]);
+        assert!(matches!(
+            decode_all(&bytes),
+            Err(ProtocolError::UnknownFlags(0x04))
+        ));
+    }
+
+    #[test]
+    fn decode_rejects_sent_ms_on_a_session_open() {
+        let mut bytes = header(20, FrameType::SessionOpen as u8, FrameFlags::SENT_MS.0, 1);
+        bytes.extend_from_slice(&[0; 8]);
+        assert!(matches!(
+            decode_all(&bytes),
+            Err(ProtocolError::UnknownFlags(0x02))
+        ));
+    }
+
+    #[test]
+    fn decode_rejects_a_traced_session_open_too_short_for_its_trace() {
+        let mut bytes = header(19, FrameType::SessionOpen as u8, FrameFlags::TRACE_ID.0, 1);
+        bytes.extend_from_slice(&[0; 7]);
+        assert!(matches!(decode_all(&bytes), Err(ProtocolError::Length(19))));
     }
 
     #[test]
@@ -668,10 +758,10 @@ mod tests {
 
     #[test]
     fn decode_rejects_unknown_flag_bits() {
-        let bytes = header(12, FrameType::Data as u8, 0x04, 1);
+        let bytes = header(12, FrameType::Data as u8, 0x08, 1);
         assert!(matches!(
             decode_all(&bytes),
-            Err(ProtocolError::UnknownFlags(0x04))
+            Err(ProtocolError::UnknownFlags(0x08))
         ));
     }
 

@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(harness.step().await, None);
         assert_eq!(harness.step().await, None);
         let mut target = second.accept().await.unwrap();
-        let TunnelEvent::Opened { session, open } = next_event(&mut target).await else {
+        let TunnelEvent::Opened { session, open, .. } = next_event(&mut target).await else {
             panic!("expected Opened on the target game");
         };
         assert_eq!(session, harness.handle().id);

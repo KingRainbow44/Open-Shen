@@ -157,7 +157,8 @@ The names 030 assumes, with the parameters they turned out to need:
 ```rust
 // login/mod.rs
 /// Called by the tunnel reader on `Opened`; never awaits.
-pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen);
+pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessionOpen,
+    trace: Option<TraceId>);
 /// Called for frames of a session whose route is `Login`; never awaits.
 pub fn on_frame(env: &RuntimeEnv, key: SessionKey, client_seq: ClientSeq, packet: Packet);
 /// Called on `Closed` (and `Lost`) for a session whose route is `Login`.
@@ -436,8 +437,8 @@ Human: "Build it: shared config home." 025's `HotfixConfig`, `ResVersionConfigTo
   `is_audit`, `register_cps`, `is_enable_client_hash_debug`.
 - `total_tick_time` is set by `enter.rs`'s `respond` on every login and rebind, from the
   player's `TickPivot.total_tick_secs`, as official `fillLoginRsp` sends `getClientTotalTickTime`.
-  The value is tracked only while `[game.login_save] ping_checks` is on, so with the default
-  config login sends 0 (agent; official `onPingReq` always tracks it, open question 4).
+  The value is tracked on every ping whatever `[game.login_save] ping_checks` says, as official
+  `onPingReq` does (human, open question 4).
 - Tests (`login/hotfix.rs`): `a_hotfix_entry_fills_every_version_field_of_a_successful_login`,
   `the_response_fields_win_over_the_hotfix_fields`,
   `a_refused_login_or_a_version_without_an_entry_gets_no_version_fields`,
@@ -591,8 +592,9 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
 - `PingReq { seq, client_time, ue_time, total_tick_time, sc_data, .. }`, registered with
   `on_request`: `PingRsp { retcode: 0, seq, client_time }`, sent with the request's `ClientSeq`
   (030 places it), and `LastPing(UnixMillis)` (runtime only) on the player is set to now.
-- The official anti-cheat checks run only with `[game.login_save] ping_checks = true` (default
-  false, 001 principle 3). Each only logs at `warn!` and counts
+- The official anti-cheat checks report only with `[game.login_save] ping_checks = true` (default
+  false, 001 principle 3); the total tick time is tracked on every ping either way (below). Each
+  only logs at `warn!` and counts
   `open_shen_game_ping_check_failures_total{check}`, as the official checks only write an
   anti-cheat log; none closes the session:
   - `ue_time`, the official `Player::anticheatCheckOnPingReq`: with the previous ping's send time
@@ -602,13 +604,16 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
     a failure is `delta < 0`, `timescale < 0`, `timescale >= ping_timescale_limit` (default 2.0,
     the official `unity_engine_timescale_limit`) or a NaN `ue_time`. `sent_ms` is the packet
     head's `sent_ms`, forwarded by the gate in the tunnel `Data` frame (013) into
-    `HandlerCtx.sent_ms` (020); a ping without one (a head `sent_ms` of 0) is not checked. The new
-    values are kept either way.
+    `HandlerCtx.sent_ms` (020); a ping without one (a head `sent_ms` of 0) is checked as sent at
+    0, as official is (human). The new values are kept either way.
   - Security channel, the official `security_config.is_sec_channel_open` branch: a non-empty
     `sc_data` is checked by the official `SecurityUtils::verifySecurityChannelReportOnPingReq`
     rule, ported in `ping.rs`, and each report it yields is logged.
   - Total tick time, the official `PlayerBasicComp::checkAndUpdateClientTotalTickTime`: a
     non-zero `total_tick_time` is compared with the wall clock as that function does. The pivot
+    and the highest total move on every ping, as official `onPingReq` calls it unconditionally;
+    only the failure count and log wait on `ping_checks` (human), and the pivot is written back
+    only when it moved. The pivot
     is player-core's `TickPivot`, saved in the basic part as `PlayerBasicCompBin` saves it (054).
     It also keeps the highest `total_tick_time` seen, saved beside the pivot and sent back in
     `PlayerLoginRsp.total_tick_time` so the client counts on from it instead of from 0.
@@ -1031,7 +1036,7 @@ Recorded through the `metrics` macros into 022's process recorder, next to 030's
 |---|---|---|
 | `open_shen_game_players` | gauge, label `state` (`online`, `held`, `save_wait`) | locator and save-wait cache |
 | `open_shen_game_logins_total` | counter, label `result` (`ok`, `rebind`, `superseded`, `db_fail`, `init_fail`, `timeout`, `closed`, `account_closed`) | the driver |
-| `open_shen_game_saves_total` | counter, labels `aggregate` (`player`, `blocks`, `home`) and `result` (`written`, `foreign`, `failed`, `retry`) | `SaveEvent`s and backoffs |
+| `open_shen_game_saves_total` | counter, labels `aggregate` (`player`, `blocks`, `home`) and `result` (`written`, `superseded`, `stale`, `foreign`, `failed`, `retry`) | `SaveEvent`s and backoffs |
 | `open_shen_game_saves_pending` | gauge | aggregates queued or in flight |
 | `open_shen_game_ping_check_failures_total` | counter, label `check` (`ue_time`, `sec_channel`, `tick_time`) | `ping.rs`, only with `ping_checks` on |
 
@@ -1101,7 +1106,7 @@ Unit tests:
   `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`,
   `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
-  `ping_checks_off_never_runs_the_tick_time_check`,
+  `ping_checks_off_still_track_the_highest_tick_time`, `a_zero_tick_time_leaves_no_pivot_to_save`,
   `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
   `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
   `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
@@ -1111,7 +1116,7 @@ Unit tests:
   `a_ping_check_failure_still_answers_the_ping`,
   `a_player_silent_past_the_ping_timeout_is_timed_out`,
   `a_player_that_never_pinged_is_not_timed_out`, `ping_checks_off_never_runs_the_timescale_check`,
-  `a_ping_without_a_sent_ms_is_not_timescale_checked`,
+  `a_ping_without_a_sent_ms_is_timescale_checked_as_sent_at_zero`,
   `the_first_ping_passes_against_the_zero_start`,
   `a_client_at_normal_speed_passes_and_keeps_the_new_values`,
   `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_sent_ms_going_back_is_a_ue_time_failure`,
@@ -1337,10 +1342,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
    and `report_lost`, as a stopping world's retry does. Alternative: unbounded, one leave per
    grace while the snapshot keeps failing, each rerunning the `Leaving` hooks and pinning the
    world.
-4. Should the highest `total_tick_time` be tracked on every ping, as official `onPingReq` does,
-   instead of only while `ping_checks` is on? Tracking it always sends the real value at login,
-   at the cost of a basic-part save every `save_interval` for every pinging player, since
-   `TickPivot` moves on every ping. Recommended: keep it gated (built, agent).
+4. Answered (human): track the highest `total_tick_time` on every ping, as official `onPingReq`
+   does, not gated by `ping_checks`; save it with the pivot and send it in
+   `PlayerLoginRsp.total_tick_time`.
 
 ## Progress
 
@@ -1790,3 +1794,16 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_leave_from_the_owners_home_holds_no_block_snapshot`. In-game check added unticked under
   `driver.rs` in `login/INDEX.md`: pick an apple, log out from the menu and back in within 30
   seconds; the apple stays gone and the nearby gadgets appear once. Not run.
+- [11-18-2026] (23:56:46) Built three human answers. Open question 4: `on_ping` runs the tick time
+  update on every ping (`track_tick_time`), writing `TickPivot` back only when it moved, and
+  only the failure count and `warn!` wait on `ping_checks`; login already sends the saved highest
+  total in `PlayerLoginRsp.total_tick_time`, mapped in v72. The timescale check: with
+  `ping_checks` on, a ping whose head had no `sent_ms` is checked as sent at 0, as official
+  `anticheatCheckOnPingReq` reads `getSentMs`. The saves counter: `AckOutcome::label` gives
+  `written`, `superseded` and `stale`, so `open_shen_game_saves_total{result}` tells them apart.
+  Tests seen failing first: `ping_checks_off_still_track_the_highest_tick_time`,
+  `a_ping_without_a_sent_ms_is_timescale_checked_as_sent_at_zero` and
+  `save/queue.rs`'s `each_ack_outcome_has_its_own_saves_total_label` (on a `todo!()` label).
+  `a_zero_tick_time_leaves_no_pivot_to_save` passed from the start; it pins the moved-only write.
+  In-game check recorded unticked in `login/INDEX.md`: the pivot tracked with checks off passes
+  once they are turned on. Not run.

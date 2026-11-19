@@ -71,9 +71,10 @@ node bookkeeping, kicks, ping and the client language.
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
 - `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource, the
-  total tick time check (on player-core's saved `TickPivot`, which keeps the highest total the
-  login sends back) and the timescale check on the gate's `sent_ms` (`PingClock`,
-  `TIMESCALE_LIMIT`), both counted in `open_shen_game_ping_check_failures_total`.
+  total tick time tracked on every ping (player-core's saved `TickPivot`, which keeps the highest
+  total the login sends back) and checked only with `ping_checks` on, and the timescale check on
+  the gate's `sent_ms` (`PingClock`, `TIMESCALE_LIMIT`), both counted in
+  `open_shen_game_ping_check_failures_total`.
   - [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
     display keeps updating.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
@@ -86,3 +87,6 @@ node bookkeeping, kicks, ping and the client language.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client,
     restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time`
     failure after the second login.
+  - [ ] **In-game:** with `ping_checks` left off, play a minute and log out; set
+    `[game.login_save] ping_checks = true`, restart the game server, log in and play a minute; the
+    log shows no `total_tick_time` failure.
