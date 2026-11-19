@@ -33,10 +33,12 @@ pub enum CountRange {
 }
 
 impl CountRange {
+    /// `None` also for a range whose roll would overflow: `"0;4294967295"`, `"4294967295.5"`.
     pub fn parse(text: &str) -> Option<Self> {
         if let Some((low, high)) = text.split_once(';') {
-            let (low, high) = (low.parse().ok()?, high.parse().ok()?);
-            return (low <= high).then_some(Self::Uniform(low, high));
+            let (low, high): (u32, u32) = (low.parse().ok()?, high.parse().ok()?);
+            high.checked_sub(low)?.checked_add(1)?;
+            return Some(Self::Uniform(low, high));
         }
         let Some((floor, fraction)) = text.split_once('.') else {
             return text.parse().ok().map(Self::Fixed);
@@ -49,10 +51,9 @@ impl CountRange {
         }
         let digits: u32 = fraction.parse().ok()?;
         let up_weight = digits * 10u32.pow(4 - fraction.len() as u32);
-        Some(Self::Fractional {
-            floor: floor.parse().ok()?,
-            up_weight,
-        })
+        let floor: u32 = floor.parse().ok()?;
+        floor.checked_add(1)?;
+        Some(Self::Fractional { floor, up_weight })
     }
 }
 
@@ -184,7 +185,19 @@ mod tests {
         assert_eq!(CountRange::parse("1.4"), fractional(1, 4000));
         assert_eq!(CountRange::parse("1.02"), fractional(1, 200));
         assert_eq!(CountRange::parse("2.5556"), fractional(2, 5556));
-        for malformed in ["", "a", "1.", "1.23456", "5;2", "1;", "-1", "1.x"] {
+        let malformed_forms = [
+            "",
+            "a",
+            "1.",
+            "1.23456",
+            "5;2",
+            "1;",
+            "-1",
+            "1.x",
+            "0;4294967295",
+            "4294967295.5",
+        ];
+        for malformed in malformed_forms {
             assert_eq!(CountRange::parse(malformed), None, "{malformed:?}");
         }
     }
