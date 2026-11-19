@@ -6,6 +6,7 @@ mod equip;
 mod intents;
 mod interact;
 mod monster_drop;
+mod revive;
 mod routes;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
@@ -24,6 +25,7 @@ fn build(r: &mut Registrar) {
     intents::register(r);
     avatar::register(r);
     equip::register(r);
+    revive::register(r);
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
