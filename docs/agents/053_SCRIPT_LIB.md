@@ -1013,3 +1013,6 @@ None.
   `world-ability`, until the combat crates exist.
 - [11-18-2026] (19:47:29) Second review fixes: the facade feature tests lose their vacuous notes,
   and the mole hole reload check names the ability invoke path and `GadgetLuaCall` it waits on.
+- [11-19-2026] (00:41:05) Review fix: `tests/catalogue.rs` reads the pack's scripts through 016's
+  `PackDir::read_scripts`, so it runs on a zip pack too; 328 functions and 246,783 calls from both
+  the 7.2.0 directory and zip, the same as the old directory walk.

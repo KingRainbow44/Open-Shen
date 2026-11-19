@@ -568,3 +568,8 @@ A pack of another format major is server startup behaviour, covered by
   pack tests here and in 019, 048, 053 and 055 are gated on `OPEN_SHEN_TEST_PACK` alone, with a skip
   line and no `#[ignore]`; all pass against the 7.2.0 directory. `open-shen-lua` takes this crate as
   a dev-dependency so its pack test reads through `read_scripts`.
+- [11-19-2026] (00:41:05) Review fixes: `PackDir::read` is public (world-gadget's `missing_chest_drops` example
+  reads `Server/DropSubTable.json` with it), and 053's catalogue pack test reads through
+  `read_scripts` instead of walking a directory. `cargo test --workspace` with
+  `OPEN_SHEN_TEST_PACK` set to the 7.2.0 zip: 3,195 passed, 0 failed; the catalogue test counts
+  328 functions and 246,783 calls from the directory and the zip alike.
