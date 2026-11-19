@@ -19,7 +19,7 @@ use crate::trifle::{DropOrigin, spawn_trifle};
 /// Official refuses an action that would make more balls than this.
 const MAX_BALLS: u32 = 20;
 
-/// `LevelControl` waits on 018's level entity names, so it skips nothing yet.
+/// `LevelControl` skips nothing until the level entity configs are named.
 pub(crate) fn generate_elem_ball(
     world: &mut World,
     ctx: &ExecCtx,
