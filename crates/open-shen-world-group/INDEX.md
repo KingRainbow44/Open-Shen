@@ -76,8 +76,8 @@ and the save parts.
     chest stays opened. Log out and in; it is still opened.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
-  (official `isGroupReplaceable`'s save and entry rule), `DeathKind`, `on_member_died`,
-  `group_cleared`.
+  (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
+  as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `group_cleared`.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.

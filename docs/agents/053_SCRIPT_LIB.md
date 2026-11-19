@@ -1102,8 +1102,8 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
-| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record | M2 |
-| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`); the 7.2 `ReminderExcelConfigData` has no lua key column | M2 |
+| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
+| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`); the 7.2 `ReminderExcelConfigData` has no lua key column; see Open questions | M2 |
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
@@ -1324,6 +1324,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   truncate (agent).
 - `GetConfigIdByEntityId` for a missing entity: 0, as official's other config id getters, or the
   catalogue's -1 fallback? Built: 0 (agent).
+- `LockForce` and `UnlockForce`: build the per-scene unlocked force set now in world-scene
+  (official `SceneBin` `unlocked_force_list`, in `OwnedSceneBin`'s fields 4 to 6 reserved for
+  player-core scene progress), or wait for 057's force record (M4)? Built: nothing (agent).
+- `SendServerMessageByLuaKey`: bind it with an empty key map, so every call is official's -1 for
+  an unknown key, or leave it unbound until a lua key source exists (the 7.2
+  `ReminderExcelConfigData` has no lua key column)? Built: nothing (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 

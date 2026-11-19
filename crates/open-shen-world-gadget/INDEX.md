@@ -177,17 +177,19 @@ monster weapons and the monster death pipeline.
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config`
-  platform's route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on
-  the scene clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
-  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A
-  one way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
-  ignored), or ending on a point without one, it stays started at its last point, as official.
-  Each view entry and exit
-  runs an update, which arms a restored running platform's timer. `PointArray` platforms follow
-  their `ArrayRoutePoint` legs, turning as they go, and reach with the array id and point id;
-  `set_route_index_to_next` and `platform_point_array` back the two script calls. A restored
-  platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its route index.
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
+  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on the scene
+  clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A one
+  way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
+  ignored), or ending on a point without one, it stays started at its last point, as official. Each
+  view entry, and each exit while still in the scene's sight (not a despawn), runs an update, which
+  arms a restored running platform's timer. `PointArray` platforms follow their `ArrayRoutePoint`
+  legs, turning as they go, and reach with the array id and point id; `set_route_index_to_next` and
+  `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
+  save, only past point 0 and off its temp route, and a point array platform's point id (official
+  `toBin`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
+  route index.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
@@ -198,13 +200,15 @@ monster weapons and the monster death pipeline.
     start to end, it does not move on and other players entering view see it there.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
-  - [ ] **In-game:** at scene 3 group 133210358, follow the electro thelf as its script sets each
-    point array; it flies along the points, facing its way, and its group moves it on at each
-    reach as official.
+  - [ ] **In-game:** at scene 3 group 133210358, follow the suspicious bubbles (config 358002) as
+    the group's `MovePlatform` sets each point; they move to each point in turn, facing as the
+    point array says, and the group moves them on at each reach.
   - [ ] **In-game:** start a long platform route, walk out of its view mid-route and come back; it
     is where its route has it by then, not where it was left.
   - [ ] **In-game:** let a seelie stop at a waiting point, leave until its group unloads and
     return; it waits at that point, not at its script position.
+  - [ ] **In-game:** start a seelie and leave before it reaches its second point, until its group
+    unloads; on return it waits at its script position, stopped, as official.
   - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.

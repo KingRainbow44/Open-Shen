@@ -886,7 +886,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   stop notify goes out before the triggers' effects (agent; official runs the triggers first).
   Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
   platform arms its reach timer on first view; a view exit runs it too (official
-  `onExitPlayerView`), while the platform is still in the scene.
+  `onExitPlayerView`), only while the platform is still placed in its scene's sight: a despawn
+  takes it out first, as official `isOnScene` is false by then, so a vanishing platform raises
+  nothing and sends no stop.
 - `start`, official `startMove`: no route (see above, or a `PointArray` platform with no point
   array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
   else `Running`, `stop_scene_ms` 0, then `PlatformStartRouteNotify { entity_id, platform,
@@ -1177,15 +1179,20 @@ message GadgetPartBin {
   PlatformPartBin platform = 102;
 }
 message WorktopPartBin { repeated uint32 options = 1; }
-message PlatformPartBin { uint32 route_id = 1; int32 point_index = 2; bool running = 3; }
+message PlatformPartBin {
+  uint32 route_id = 1; int32 point_index = 2; bool running = 3; uint32 point_id = 4;
+}
 ```
 
-`PlatformPartBin` holds a `Config` platform's `route_id`, `start_index` and run state (official
-`GadgetPlatformBin` 1 to 3, `point_index` an `int32` as there); a `PointArray` platform saves
-none, since official saves only its simulated `point_id`. The part's `platform` is 102, not
-official 101, which `worktop` already holds. Applied as official `fromBin`: a nonzero route id,
-the index and the run state, with `start_scene_ms` 0, and a saved running platform does not
-start again on first sight.
+`PlatformPartBin` is official `GadgetPlatformBin` 1 to 4 (`point_index` an `int32` as there), as
+official `toBin`: a `Config` platform is simulated to the save and keeps its `route_id`, the
+simulated index and its run state only when that index is not 0 and it is off its temp route,
+else nothing; a `PointArray` platform with a point array set keeps its `point_id` (official
+`getPointIdToSave`; `SetPlatformPointArray`'s `record_mode` is not read, so the current point,
+agent). The part's `platform` is 102, not official 101, which `worktop` already holds. Applied as
+official `fromBin`: the point id always; a nonzero route id, the index and the run state, with
+`start_scene_ms` 0, and a saved running platform does not start again on first sight. A flow
+disk platform whose save kept no route still starts at its disk's index.
 
 At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each member's first
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
@@ -1559,9 +1566,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
   `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
-- [ ] Platform route simulation (reach points, `PLATFORM_REACH_POINT`, the stop position,
-  `GetPlatformPointArray`, `SetPlatformRouteIndexToNext`), once the pack carries scene 3's routes.
-  Until then a seelie's court does not light and its chest does not appear.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -2021,5 +2025,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: point array platforms are simulated
   (`route.rs`, `rotation.rs`), with `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` bound
   in script-world-gadget; a view exit updates a platform; a restored or flow disk platform spawns
-  at its route index. A view exit may update a platform on its way out of the scene (agent). Scene
-  route rotation is not built. In-game checks are on the index, not run.
+  at its route index. Scene route rotation is not built. In-game checks are on the index, not run.
+- [11-19-2026] (05:57:25) Review fixes on `fix/m2-resweep2-gaps`, each new test seen failing
+  first: platform saves follow official `toBin` and `fromBin` (simulated index, none at point 0 or
+  on the temp route, a point array's `point_id`), a stop keeps the simulated `point_id`, a despawn
+  skips the view exit update; 046 stores the entry's replaceable version + 1 and 053's
+  `SetGroupReplaceable` returns official's `bool`. In-game checks are on the index, not run.
