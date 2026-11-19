@@ -5,7 +5,7 @@ use open_shen_transport::proto::{CommandInfo, CommandTargetRule, ListCommandsRsp
 use open_shen_types::Retcode;
 use tracing::warn;
 
-use super::{CommandSpec, TargetRule};
+use super::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("command target rule {0:?} is unset or unknown")]
@@ -41,10 +41,19 @@ pub fn command_info(spec: &CommandSpec) -> CommandInfo {
         name: spec.name.to_owned(),
         aliases: spec.aliases.iter().map(|&alias| alias.to_owned()).collect(),
         usage: spec.usage.to_owned(),
-        node: spec.node.to_owned(),
+        node: spec.node.unwrap_or_default().to_owned(),
         target: spec.target.into(),
         ..Default::default()
     }
+}
+
+/// Every custom spec of `registry`; stock commands are on every game and never reported.
+pub fn reported(registry: &CommandRegistry) -> Vec<CommandInfo> {
+    let custom = registry
+        .specs()
+        .iter()
+        .filter(|spec| matches!(spec.kind, SpecKind::Custom(_)));
+    custom.map(command_info).collect()
 }
 
 /// The region's custom commands, from node's merged `commands.list` table.
@@ -120,6 +129,10 @@ impl RemoteCommands {
         Some((&row.info, row.target, &row.servers))
     }
 
+    pub fn rows(&self) -> impl Iterator<Item = &CommandInfo> {
+        self.rows.iter().map(|row| &row.info)
+    }
+
     pub fn registered_on(&self, name: &str, server: ServerId) -> bool {
         self.get(name)
             .is_some_and(|(_, _, servers)| servers.contains(&server))
@@ -131,7 +144,7 @@ mod tests {
     use open_shen_transport::proto::RegisteredCommand;
 
     use super::*;
-    use crate::console::{Builtin, SpecKind};
+    use crate::console::Builtin;
 
     fn sid(id: u32) -> ServerId {
         ServerId::new(id).unwrap()
@@ -267,7 +280,7 @@ mod tests {
             aliases: &["r"],
             usage: "rain <seconds>",
             summary: "start rain",
-            node: "command.rain",
+            node: Some("command.rain"),
             target: TargetRule::Online,
             kind: SpecKind::Custom(rain),
         };

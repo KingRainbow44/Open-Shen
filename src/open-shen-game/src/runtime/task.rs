@@ -26,6 +26,7 @@ use super::stats::{self, throttle};
 use super::{
     InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldInput, WorldKey, WorldStats, WorldTaskId,
 };
+use crate::console::Commands;
 use crate::save::{self, LeaveReason};
 
 const SUMMARY_EVERY: Duration = Duration::from_secs(60);
@@ -68,9 +69,10 @@ impl WorldTask {
             data: env.data.clone(),
             now: env.clock.now(),
         };
-        let parts = env
-            .registry
-            .new_world(&init, &|world| env.preset.insert(world));
+        let parts = env.registry.new_world(&init, &|world| {
+            env.preset.insert(world);
+            world.insert_resource(Commands(env.commands.clone()));
+        });
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
         let now = Instant::now();

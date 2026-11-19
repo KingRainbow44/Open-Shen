@@ -16,6 +16,7 @@ use open_shen_bootstrap::{
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
+use open_shen_game::console::serve_with_stdin;
 use open_shen_game::{GameBuilder, GameConfig};
 use open_shen_gate::GateConfig;
 use open_shen_node::NodeConfig;
@@ -520,7 +521,7 @@ async fn run(
         ServerConfig::Dbgate(config) => open_shen_dbgate::run(config, broker, token).await?,
         ServerConfig::Game(config) => {
             let game = GameBuilder::stock().build()?;
-            game.run(*config, broker, token).await?;
+            serve_with_stdin(game, *config, broker, token).await?;
         }
         ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,
         ServerConfig::Sdk(config) => open_shen_sdk::run(*config, broker, token).await?,

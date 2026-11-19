@@ -28,7 +28,8 @@ use tracing::{Instrument, error, info, info_span, warn};
 pub use builder::{BuildError, GameBuilder, stock_plugins};
 pub use config::{GameConfig, GameSections, load_config};
 
-use console::CommandRegistry;
+use console::handle::Console;
+use console::{CommandRegistry, ConsoleHandle};
 use login::LoginService;
 use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
@@ -39,6 +40,7 @@ pub struct GameServer {
     registry: Arc<Registry>,
     commands: Arc<CommandRegistry>,
     offline_ops: Arc<OfflineOpTable>,
+    console: ConsoleHandle,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -73,11 +75,17 @@ impl GameServer {
             registry,
             commands,
             offline_ops,
+            console: ConsoleHandle::default(),
         }
     }
 
     pub fn commands(&self) -> &CommandRegistry {
         &self.commands
+    }
+
+    /// The stdin console of this server; it answers once `run` is serving.
+    pub fn console(&self) -> ConsoleHandle {
+        self.console.clone()
     }
 
     /// Serves until `shutdown`, then stops every world and waits for each to finish.
@@ -113,8 +121,10 @@ impl GameServer {
         let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision, scripts));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
+        let console_config = config.game.console.clone();
         let env = RuntimeEnv {
             registry: self.registry,
+            commands: self.commands,
             offline_ops: self.offline_ops,
             data,
             config: config.game.runtime,
@@ -130,6 +140,18 @@ impl GameServer {
             shutdown: worlds.clone(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
+        let lang = console_config
+            .lang()
+            .expect("console language validated at config load");
+        let console = Arc::new(Console::new(
+            env.clone(),
+            lang,
+            console_config.reply_timeout(),
+        ));
+        let console_stop = CancellationToken::new();
+        let _console_guard = console_stop.clone().drop_guard();
+        let console_serve = console::serve::start(console.clone(), console_stop.clone()).await?;
+        self.console.attach(console);
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
@@ -161,6 +183,10 @@ impl GameServer {
         }
         listener.drain();
         presence.drain();
+        console_stop.cancel();
+        if let Err(error) = console_serve.await {
+            error!("console task failed: {error}");
+        }
         env.login.stop().await;
         worlds.cancel();
         env.directory.wait().await;

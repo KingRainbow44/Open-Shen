@@ -1,0 +1,605 @@
+//! `run_line`: the path from a typed line to an admin request, shared by every frontend.
+
+use open_shen_transport::admin::{
+    AdminError, AdminOp, AdminOutcome, AdminRequest, Caller, CustomOp, admin_op,
+};
+use open_shen_transport::proto::CommandInfo;
+use open_shen_types::{PermissionNode, PermissionSet, Uid};
+
+use super::args::{ArgError, ArgReader, Names, tokenize};
+use super::remote::RemoteCommands;
+use super::{Builtin, CommandRegistry, CommandSpec, OpParser, SpecKind, TargetRule, registry};
+
+pub struct LineInput<'a> {
+    pub caller: Caller,
+    /// The stdin operator passes `PermissionSet::all()`.
+    pub permissions: &'a PermissionSet,
+    pub remembered: Option<Uid>,
+    pub names: Names<'a>,
+    /// Custom commands other game servers registered.
+    pub remote: &'a RemoteCommands,
+    pub line: &'a str,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum LineResult {
+    /// Needs the router; the frontend awaits it.
+    Route(AdminRequest),
+    /// Answered here: help text.
+    Reply(Vec<String>),
+    /// A line that does not parse, with the command's usage when the command is known.
+    Invalid {
+        error: String,
+        usage: Option<&'static str>,
+    },
+    SetTarget(Option<Uid>),
+    /// Refused before anything was sent; the frontend writes the audit row and replies.
+    Denied {
+        command: String,
+        target: Option<Uid>,
+        node: PermissionNode,
+    },
+    /// Neither this game nor the region's table knows the name.
+    Unknown(String),
+}
+
+/// Pure: tokenize, find the spec (here, then remote), resolve the target, check, parse.
+pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult {
+    let words = match tokenize(input.line) {
+        Ok(words) => words,
+        Err(error) => return invalid(error, None),
+    };
+    let Some(line) = split(words) else {
+        return LineResult::Reply(vec!["type help for the commands".to_owned()]);
+    };
+
+    let found = match registry.get(&line.name) {
+        Some(spec) => Found::Local(spec),
+        None => match input.remote.get(&line.name) {
+            Some((info, target, _)) => Found::Remote(info, target),
+            None => return LineResult::Unknown(line.name),
+        },
+    };
+    if let Found::Local(spec) = found
+        && let SpecKind::Builtin(builtin) = spec.kind
+    {
+        return match builtin {
+            Builtin::Help => help(registry, &input, &line.args),
+            Builtin::Target => target(spec, &line.args),
+        };
+    }
+
+    let usage = found.usage();
+    let Some(target) = resolve_target(found.rule(), &line, &input) else {
+        return invalid(ArgError::Missing("@uid"), usage);
+    };
+    let (command, node) = found.guard();
+    let Some(node) = command_node(node) else {
+        let error = format!("command {command} has the bad permission node {node}");
+        return LineResult::Invalid { error, usage };
+    };
+    let refused = required(&node, &input.caller, target)
+        .into_iter()
+        .find(|node| !input.permissions.allows(node));
+    if let Some(node) = refused {
+        return LineResult::Denied {
+            command: command.to_owned(),
+            target,
+            node,
+        };
+    }
+
+    let op = match found {
+        Found::Local(CommandSpec {
+            kind: SpecKind::Op(parser),
+            ..
+        }) => match parse(*parser, &line.args, &input.names) {
+            Ok(op) => op,
+            Err(error) => return invalid(error, usage),
+        },
+        _ => custom(command, line.args),
+    };
+
+    LineResult::Route(AdminRequest {
+        caller: input.caller,
+        target,
+        op,
+    })
+}
+
+/// What the caller must hold for a command guarded by `node` aimed at `target`.
+pub fn required(
+    node: &PermissionNode,
+    caller: &Caller,
+    target: Option<Uid>,
+) -> Vec<PermissionNode> {
+    let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
+    if target.is_none() || own {
+        return vec![node.clone()];
+    }
+
+    let others = format!("{}.others", node.as_str());
+    let others = PermissionNode::parse(&others).expect("command nodes leave room for .others");
+
+    vec![node.clone(), others]
+}
+
+/// Lines a finished request prints; an error is one line, "error: ...".
+pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String> {
+    match result {
+        Ok(outcome) if outcome.lines.is_empty() => vec!["ok".to_owned()],
+        Ok(outcome) => outcome.lines,
+        Err(error) => vec![format!("error: {error}")],
+    }
+}
+
+/// A line split into its command, its arguments and the `@uid` taken out of them.
+struct Line {
+    name: String,
+    args: Vec<String>,
+    at: Option<Uid>,
+}
+
+#[derive(Clone, Copy)]
+enum Found<'a> {
+    Local(&'a CommandSpec),
+    Remote(&'a CommandInfo, TargetRule),
+}
+
+impl<'a> Found<'a> {
+    fn rule(self) -> TargetRule {
+        match self {
+            Self::Local(spec) => spec.target,
+            Self::Remote(_, rule) => rule,
+        }
+    }
+
+    /// Another game's usage is shown by `help`, not under a parse error.
+    fn usage(self) -> Option<&'static str> {
+        match self {
+            Self::Local(spec) => Some(spec.usage),
+            Self::Remote(..) => None,
+        }
+    }
+
+    /// The canonical name and its node; only a builtin has none, and builtins never get here.
+    fn guard(self) -> (&'a str, &'a str) {
+        match self {
+            Self::Local(spec) => (spec.name, spec.node.unwrap_or_default()),
+            Self::Remote(info, _) => (info.name.as_str(), info.node.as_str()),
+        }
+    }
+}
+
+/// `None` when a player command has no target: no `@uid`, none remembered, no own uid.
+fn resolve_target(rule: TargetRule, line: &Line, input: &LineInput<'_>) -> Option<Option<Uid>> {
+    if rule == TargetRule::None {
+        return Some(None);
+    }
+
+    let own = match &input.caller {
+        Caller::Player(uid) => Some(*uid),
+        _ => None,
+    };
+
+    line.at.or(input.remembered).or(own).map(Some)
+}
+
+/// Another game's node is checked as the registry checks ours: it may come from an older build.
+fn command_node(node: &str) -> Option<PermissionNode> {
+    let parsed = PermissionNode::parse(node).ok()?;
+    registry::is_command_node(node).then_some(parsed)
+}
+
+/// `None` for a line with no command once a leading `/` or `!` is dropped.
+fn split(mut words: Vec<String>) -> Option<Line> {
+    let first = words.first()?;
+    let name = first.strip_prefix(['/', '!']).unwrap_or(first).to_owned();
+    words.remove(0);
+    let name = match name.is_empty() {
+        true if words.is_empty() => return None,
+        true => words.remove(0),
+        false => name,
+    };
+
+    let at = words.iter().position(|word| at_uid(word).is_some());
+    let at = at.and_then(|index| at_uid(&words.remove(index)));
+
+    Some(Line {
+        name,
+        args: words,
+        at,
+    })
+}
+
+fn at_uid(word: &str) -> Option<Uid> {
+    let digits = word.strip_prefix('@')?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().map(Uid)
+}
+
+fn parse(parser: OpParser, args: &[String], names: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let mut reader = ArgReader::new(args);
+    let op = parser(&mut reader, names)?;
+    reader.finish()?;
+    Ok(op)
+}
+
+/// The canonical name, never the typed token: node and the target game match names only.
+fn custom(name: &str, args: Vec<String>) -> AdminOp {
+    let op = CustomOp {
+        name: name.to_owned(),
+        args,
+        ..CustomOp::default()
+    };
+    AdminOp {
+        op: Some(admin_op::Op::Custom(op)),
+        ..AdminOp::default()
+    }
+}
+
+fn invalid(error: ArgError, usage: Option<&'static str>) -> LineResult {
+    LineResult::Invalid {
+        error: error.to_string(),
+        usage,
+    }
+}
+
+fn target(spec: &CommandSpec, args: &[String]) -> LineResult {
+    let usage = Some(spec.usage);
+    let chosen = match args {
+        [word] if word.eq_ignore_ascii_case("off") => None,
+        [word] => match word.parse() {
+            Ok(uid) => Some(Uid(uid)),
+            Err(_) => return invalid(not_a_uid(word), usage),
+        },
+        [] => return invalid(ArgError::Missing("uid"), usage),
+        [_, extra, ..] => return invalid(ArgError::TrailingArgs(extra.clone()), usage),
+    };
+
+    LineResult::SetTarget(chosen)
+}
+
+fn not_a_uid(word: &str) -> ArgError {
+    ArgError::NotANumber {
+        what: "uid",
+        got: word.to_owned(),
+    }
+}
+
+/// `help`: every command the caller may run, or one command's usage.
+fn help(registry: &CommandRegistry, input: &LineInput<'_>, args: &[String]) -> LineResult {
+    let allowed =
+        |node: &str| PermissionNode::parse(node).is_ok_and(|node| input.permissions.allows(&node));
+    if let [name] = args {
+        let lines = match (registry.get(name), input.remote.get(name)) {
+            (Some(spec), _) => vec![spec.usage.to_owned(), spec.summary.to_owned()],
+            (None, Some((info, _, _))) => vec![info.usage.clone()],
+            (None, None) => return LineResult::Unknown(name.clone()),
+        };
+        return LineResult::Reply(lines);
+    }
+
+    let mut lines: Vec<String> = registry
+        .visible_to(allowed)
+        .map(|spec| format!("{}  {}", spec.usage, spec.summary))
+        .collect();
+    for info in input.remote.rows() {
+        if registry.get(&info.name).is_none() && allowed(&info.node) {
+            lines.push(info.usage.clone());
+        }
+    }
+
+    LineResult::Reply(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use open_shen_ecs::prelude::{Entity, World};
+    use open_shen_resources::{Lang, NameIndex, NameKind, NameRow};
+    use open_shen_transport::ServerId;
+    use open_shen_transport::proto::{
+        CommandInfo, CommandTargetRule, ListCommandsRsp, RegisteredCommand,
+    };
+
+    use super::*;
+    use crate::console::commands;
+
+    const ME: Uid = Uid(100_000_001);
+    const OTHER: Uid = Uid(100_000_002);
+
+    fn rain(_: &mut World, _: Entity, _: &[String]) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    fn registry() -> CommandRegistry {
+        let mut specs = commands::stock();
+        specs.push(CommandSpec {
+            name: "rain",
+            aliases: &["drizzle"],
+            usage: "rain <seconds>",
+            summary: "start rain",
+            node: Some("command.rain"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(rain),
+        });
+        CommandRegistry::new(specs).unwrap()
+    }
+
+    fn index() -> NameIndex {
+        let rows = vec![NameRow {
+            kind: NameKind::Item,
+            id: 104013,
+            name: "Mystic Enhancement Ore".to_owned(),
+        }];
+        NameIndex::from_rows(BTreeMap::from([(Lang::En, rows)]))
+    }
+
+    fn remote() -> RemoteCommands {
+        let info = CommandInfo {
+            name: "snow".to_owned(),
+            aliases: vec!["flurry".to_owned()],
+            usage: "snow <seconds>".to_owned(),
+            node: "command.snow".to_owned(),
+            target: CommandTargetRule::PLAYER,
+            ..CommandInfo::default()
+        };
+        let listing = ListCommandsRsp {
+            commands: vec![RegisteredCommand {
+                info: Some(info),
+                server_ids: vec![2],
+                ..RegisteredCommand::default()
+            }],
+            ..ListCommandsRsp::default()
+        };
+        RemoteCommands::from_listing(listing).unwrap()
+    }
+
+    fn console() -> Caller {
+        Caller::Console {
+            server: ServerId::new(1).unwrap(),
+        }
+    }
+
+    /// Runs `line` for `caller` holding `held`, with `remembered` as the remembered target.
+    fn run(caller: Caller, held: &str, remembered: Option<Uid>, line: &str) -> LineResult {
+        let (index, remote) = (index(), remote());
+        let permissions = PermissionSet::parse(held).unwrap();
+        let input = LineInput {
+            caller,
+            permissions: &permissions,
+            remembered,
+            names: Names {
+                index: &index,
+                lang: Lang::En,
+            },
+            remote: &remote,
+            line,
+        };
+        run_line(&registry(), input)
+    }
+
+    fn as_console(line: &str) -> LineResult {
+        run(console(), "*", None, line)
+    }
+
+    fn as_me(held: &str, line: &str) -> LineResult {
+        run(Caller::Player(ME), held, None, line)
+    }
+
+    fn routed(result: LineResult) -> AdminRequest {
+        match result {
+            LineResult::Route(request) => request,
+            other => panic!("expected a route, got {other:?}"),
+        }
+    }
+
+    fn op_of(result: LineResult) -> admin_op::Op {
+        routed(result).op.op.unwrap()
+    }
+
+    fn is_denied(result: &LineResult, node: &str) -> bool {
+        let LineResult::Denied { node: refused, .. } = result else {
+            return false;
+        };
+        refused.as_str() == node
+    }
+
+    #[test]
+    fn a_leading_slash_or_bang_is_ignored() {
+        for line in [
+            "give 202 @100000002",
+            "/give 202 @100000002",
+            "!give 202 @100000002",
+        ] {
+            let request = routed(as_console(line));
+            assert_eq!(request.target, Some(OTHER), "{line}");
+        }
+    }
+
+    #[test]
+    fn an_at_uid_anywhere_sets_the_target() {
+        for line in [
+            "give @100000002 202 5",
+            "give 202 5 @100000002",
+            "give 202 @100000002 5",
+        ] {
+            let request = routed(as_console(line));
+            assert_eq!(request.target, Some(OTHER), "{line}");
+            let admin_op::Op::GrantItems(grant) = request.op.op.unwrap() else {
+                panic!("not a grant");
+            };
+            assert_eq!(grant.items[0].count, 5, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_player_without_a_target_targets_themselves() {
+        let request = routed(as_me("command.give", "give 202"));
+        assert_eq!(request.target, Some(ME));
+        assert_eq!(request.caller, Caller::Player(ME));
+    }
+
+    #[test]
+    fn a_remembered_target_is_used_until_target_off() {
+        assert_eq!(
+            as_console("target 100000002"),
+            LineResult::SetTarget(Some(OTHER))
+        );
+        assert_eq!(as_console("t off"), LineResult::SetTarget(None));
+        let remembered = routed(run(console(), "*", Some(OTHER), "give 202"));
+        assert_eq!(remembered.target, Some(OTHER));
+        let overridden = routed(run(console(), "*", Some(OTHER), "give 202 @100000001"));
+        assert_eq!(overridden.target, Some(ME));
+        let bad = as_console("target someone");
+        assert!(matches!(bad, LineResult::Invalid { .. }), "{bad:?}");
+    }
+
+    #[test]
+    fn a_stdin_line_without_a_target_for_a_player_command_is_refused() {
+        assert_eq!(
+            as_console("give 202"),
+            LineResult::Invalid {
+                error: "missing @uid".to_owned(),
+                usage: Some("give <item_id> [count]"),
+            }
+        );
+    }
+
+    #[test]
+    fn targeting_another_player_needs_the_others_node() {
+        assert!(is_denied(
+            &as_me("command.give", "give 202 @100000002"),
+            "command.give.others"
+        ));
+        let own = routed(as_me("command.give", "give 202 @100000001"));
+        assert_eq!(own.target, Some(ME));
+        let others = as_me("command.give,command.give.others", "give 202 @100000002");
+        assert_eq!(routed(others).target, Some(OTHER));
+    }
+
+    #[test]
+    fn a_negated_node_refuses_what_a_wildcard_grants() {
+        let held = "command.*,-command.give.others";
+        assert!(is_denied(
+            &as_me(held, "give 202 @100000002"),
+            "command.give.others"
+        ));
+        assert_eq!(routed(as_me(held, "give 202")).target, Some(ME));
+        assert!(is_denied(&as_me("-command.tp,*", "tp 1 2 3"), "command.tp"));
+    }
+
+    #[test]
+    fn a_player_without_any_permission_is_refused_the_command_node() {
+        let refused = as_me("", "give 202 1000");
+        assert_eq!(
+            refused,
+            LineResult::Denied {
+                command: "give".to_owned(),
+                target: Some(ME),
+                node: PermissionNode::parse("command.give").unwrap(),
+            }
+        );
+    }
+
+    #[test]
+    fn the_console_needs_no_permission_nodes_beyond_its_star() {
+        let request = routed(as_console("spawn monster 21010101 @100000002"));
+        assert_eq!(request.caller, console());
+    }
+
+    #[test]
+    fn a_local_custom_command_travels_by_its_canonical_name() {
+        let op = op_of(as_console("DRIZZLE 30 @100000002"));
+        let admin_op::Op::Custom(CustomOp { name, args, .. }) = op else {
+            panic!("not a custom op");
+        };
+        assert_eq!((name.as_str(), args), ("rain", vec!["30".to_owned()]));
+    }
+
+    #[test]
+    fn a_remote_custom_command_parses_with_its_reported_node() {
+        let op = op_of(as_console("flurry 30 @100000002"));
+        let admin_op::Op::Custom(CustomOp { name, .. }) = op else {
+            panic!("not a custom op");
+        };
+        assert_eq!(name, "snow");
+        assert!(is_denied(&as_me("command.give", "snow 30"), "command.snow"));
+        let own = routed(as_me("command.snow", "snow 30"));
+        assert_eq!(own.target, Some(ME));
+    }
+
+    #[test]
+    fn an_unknown_name_everywhere_is_unknown() {
+        assert_eq!(
+            as_console("hail 30"),
+            LineResult::Unknown("hail".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_parse_error_replies_with_the_usage() {
+        assert_eq!(
+            as_console("give 202 ten @100000002"),
+            LineResult::Invalid {
+                error: "count must be a number, got ten".to_owned(),
+                usage: Some("give <item_id> [count]"),
+            }
+        );
+        assert_eq!(
+            as_console(r#"give "202"#),
+            LineResult::Invalid {
+                error: "unclosed quote".to_owned(),
+                usage: None,
+            }
+        );
+    }
+
+    #[test]
+    fn help_lists_only_the_commands_the_caller_may_run() {
+        let LineResult::Reply(lines) = as_me("command.give", "help") else {
+            panic!("help replies");
+        };
+        let names: Vec<&str> = lines
+            .iter()
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+        assert_eq!(names, ["help", "target", "give"]);
+        let LineResult::Reply(lines) = as_console("? spawn") else {
+            panic!("help replies");
+        };
+        assert_eq!(
+            lines[0],
+            "spawn monster <id> [count] [level] | spawn gadget <id> [count]"
+        );
+        let LineResult::Reply(lines) = as_console("help") else {
+            panic!("help replies");
+        };
+        assert!(lines.iter().any(|line| line.starts_with("snow <seconds>")));
+    }
+
+    #[test]
+    fn an_empty_line_says_how_to_get_help() {
+        assert_eq!(
+            as_console("  /  "),
+            LineResult::Reply(vec!["type help for the commands".to_owned()])
+        );
+    }
+
+    #[test]
+    fn render_prints_the_lines_or_one_error() {
+        let outcome = AdminOutcome {
+            lines: vec!["gave 5 x 202 to 100000001".to_owned()],
+        };
+        assert_eq!(render(Ok(outcome)), ["gave 5 x 202 to 100000001"]);
+        assert_eq!(render(Ok(AdminOutcome::default())), ["ok"]);
+        assert_eq!(
+            render(Err(AdminError::PlayerOffline(ME))),
+            ["error: player 100000001 is offline"]
+        );
+    }
+}

@@ -117,7 +117,9 @@ impl GameBuilder {
             return Err(BuildError::OmittedButRequired(pulled.name));
         }
 
-        let commands = CommandRegistry::new(self.commands)?;
+        let mut commands = crate::console::commands::stock();
+        commands.extend(self.commands);
+        let commands = CommandRegistry::new(commands)?;
         let mut offline_ops = OfflineOpTable::new();
         for (kind, handler) in self.offline_ops {
             if offline_ops.insert(kind, handler).is_some() {
@@ -170,7 +172,7 @@ mod tests {
             aliases: &[],
             usage: name,
             summary: "",
-            node: "command.test",
+            node: Some("command.test"),
             target,
             kind,
         }

@@ -13,7 +13,7 @@ use open_shen_ecs::prelude::{
 use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    Area, AvatarTables, ItemTables, PackDir, ResourcePack, ResourcesConfig, SceneTables,
+    Area, AvatarTables, ItemTables, NameIndex, PackDir, ResourcePack, ResourcesConfig, SceneTables,
 };
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::proto::get_account_req::Key;
@@ -47,6 +47,7 @@ use super::{
     WorldHandle, WorldKey, run_tunnel_reader,
 };
 use crate::config::{GameSections, LoginSaveConfig};
+use crate::console::CommandRegistry;
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;
@@ -79,6 +80,7 @@ pub(crate) fn env_on(
     );
     let env = RuntimeEnv {
         registry: Arc::new(registry),
+        commands: Arc::new(CommandRegistry::new(crate::console::commands::stock()).unwrap()),
         offline_ops: Arc::default(),
         data: Arc::new(test_pack()),
         config,
@@ -96,12 +98,13 @@ pub(crate) fn env_on(
     (env, events)
 }
 
-/// Empty item and scene tables, enough for the logic plugins' `init_world`.
+/// Empty item, scene and name tables, enough for `init_world` and the console.
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
     pack.set_item(ItemTables::default());
     pack.set_scene(SceneTables::default());
+    pack.set_names(NameIndex::default());
     pack
 }
 

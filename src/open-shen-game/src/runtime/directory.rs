@@ -17,6 +17,7 @@ use tracing::{Instrument, info_span};
 use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
 use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
+use crate::console::CommandRegistry;
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;
@@ -47,6 +48,7 @@ pub struct WorldHandle {
 #[derive(Clone)]
 pub struct RuntimeEnv {
     pub registry: Arc<Registry>,
+    pub commands: Arc<CommandRegistry>,
     pub offline_ops: Arc<OfflineOpTable>,
     pub data: Arc<ResourcePack>,
     pub config: RuntimeConfig,
