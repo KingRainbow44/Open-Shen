@@ -20,7 +20,9 @@ elemental energy and in-scene stamina.
     the debt bar fills, then drains, and HP does not rise until the debt is paid.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
-  or the scene team), `clear_energy`, `zero_energy` (on an avatar's death).
+  or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
+  `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar), `clear_energy`,
+  `zero_energy` (on an avatar's death).
   - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
     same element and an off-field one; the on-field burst bar fills about three times as much per
     particle as the off-field bar of an avatar of another element.
