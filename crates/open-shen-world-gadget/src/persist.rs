@@ -349,7 +349,7 @@ mod tests {
                {{ config_id = 1, gadget_id = {FLOWER}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, point_type = 1001 }},\n\
                {{ config_id = 2, gadget_id = {SEARCH_POINT}, pos = {{ x = 151, y = 0, z = 150 }}, \
-                  level = 1 }},\n\
+                  level = 1, chest_drop_id = 1000100 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
