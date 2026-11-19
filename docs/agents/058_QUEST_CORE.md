@@ -880,6 +880,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   appear in the bag.
 - [ ] **In-game:** log out in the middle of a quest step marked as rewind, log back in; the quest is
   back at its checkpoint and the player stands at the rewind position.
+- [ ] **In-game:** fail a quest step that rolls back to a checkpoint (`ROLLBACK_QUEST`) while
+  alive; the player is moved to the checkpoint's position at once.
 - [ ] **In-game:** open the quest log after relogging; finished quests are under the completed tab
   and the chapter card shows its state.
 - [ ] **In-game:** start a quest that the report lists as blocked (with a GM command); the command
@@ -940,6 +942,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `quest.report` admin op (035).
 - [x] `force_accept` with `Gate`.
 - [ ] Ask 034 for `--force` and the `command.quest.force` node.
+- [ ] Rollback move: `RollbackParent` moves the player to the rewind position at once while the
+  current avatar is alive, else keeps it as a pending move (official `movePosAfterRollbackQuest`
+  with `is_move_instant`); needs the rewind position from the quest scripts question below.
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
 - [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
   subscriber.
