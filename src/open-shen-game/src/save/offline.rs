@@ -214,7 +214,7 @@ pub(crate) struct OfflineOpDriver {
     rows: Vec<OfflineOpRow>,
     parking: bool,
     retry: Option<TimerId>,
-    /// The cursor the last save asked dbgate to trim up to.
+    /// The highest cursor dbgate confirmed a trim up to.
     trimmed: OfflineOpSeq,
 }
 
@@ -519,8 +519,8 @@ pub(crate) fn on_push(env: &RuntimeEnv, notify: OfflineOpNotify) {
     env.login.spawn(delivery);
 }
 
-/// What a save of `player` trims once written: the queue up to a cursor not trimmed yet.
-pub(crate) fn after_ack(world: &mut World, player: Entity) -> AfterAck {
+/// What a save of `player` trims once written: every save asks until dbgate confirms a trim.
+pub(crate) fn after_ack(world: &World, player: Entity) -> AfterAck {
     let cursor = cursor_of(world, player);
     let trimmed = world
         .get::<OfflineOpDriver>(player)
@@ -528,25 +528,37 @@ pub(crate) fn after_ack(world: &mut World, player: Entity) -> AfterAck {
     if cursor <= trimmed {
         return AfterAck::Nothing;
     }
-    driver_mut(world, player).trimmed = cursor;
     AfterAck::TrimOfflineOps { upto: cursor }
 }
 
 /// Every op at or below `upto` was applied or parked, so dbgate drops the rows.
 pub(crate) fn trim(env: &RuntimeEnv, uid: Uid, upto: OfflineOpSeq) {
-    let broker = env.broker.clone();
+    let task_env = env.clone();
     env.login.spawn(async move {
+        let env = task_env;
         let request = TrimOfflineOpsReq {
             uid: uid.0,
             upto_seq: upto.0,
             ..TrimOfflineOpsReq::default()
         };
-        let route = broker.route(&dbgate::OFFLINE_OP_TRIM);
+        let route = env.broker.route(&dbgate::OFFLINE_OP_TRIM);
         let context = Context::for_player(uid);
-        match broker.request(&route, &request, &context).await {
+        match env.broker.request(&route, &request, &context).await {
             Ok(rsp) if rsp.retcode == Retcode::SUCC.0 => {}
-            Ok(rsp) => debug!("trim of {uid} answered retcode {}", rsp.retcode),
-            Err(error) => debug!("trim of {uid} failed, the cursor skips those rows: {error}"),
+            Ok(rsp) => return debug!("trim of {uid} answered retcode {}", rsp.retcode),
+            Err(error) => return debug!("trim of {uid} failed, a later save asks again: {error}"),
+        }
+        let Some(world) = env.login.locator.world_of(uid) else {
+            return;
+        };
+        let trimmed = move |cx: &mut WorldCx<'_>| {
+            if let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) {
+                let mut driver = driver_mut(cx.world, player);
+                driver.trimmed = driver.trimmed.max(upto);
+            }
+        };
+        if let Err(error) = world.run(trimmed).await {
+            debug!("trim of {uid} confirmed after its world stopped: {error}");
         }
     });
 }
@@ -611,7 +623,9 @@ mod tests {
 
     use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
     use open_shen_resources::ResourcePack;
-    use open_shen_transport::proto::{GrantItems, ParkOfflineOpRsp};
+    use open_shen_transport::proto::{
+        GrantItems, ParkOfflineOpRsp, SavePlayerRsp, SaveResult, TrimOfflineOpsRsp,
+    };
     use open_shen_types::{CloseReason, ItemId};
 
     use super::*;
@@ -621,7 +635,7 @@ mod tests {
     use crate::runtime::testing::{
         Harness, fixture_pack, login_registry, test_pack, until, within,
     };
-    use crate::save::{LeaveReason, leave_world};
+    use crate::save::{LeaveReason, leave_world, save_now};
 
     const UID: u32 = 10001;
     /// The test grant handler refuses a grant logged under this reason.
@@ -1142,23 +1156,62 @@ mod tests {
         harness.shutdown().await;
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_save_after_the_cursor_moved_trims_up_to_it_once() {
-        let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;
-        let after_ack = |cx: &mut WorldCx<'_>| {
+    async fn trim_asked(world: &WorldHandle) -> AfterAck {
+        let asked = |cx: &mut WorldCx<'_>| {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
-            (after_ack(cx.world, player), after_ack(cx.world, player))
+            after_ack(cx.world, player)
         };
-        let (first, second) = harness.world(UID).run(after_ack).await.unwrap();
+        world.run(asked).await.unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_save_asks_for_the_trim_until_dbgate_confirms_it() {
+        let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;
+        let world = harness.world(UID);
         let upto = OfflineOpSeq(1);
-        assert_eq!(
-            (first, second),
-            (AfterAck::TrimOfflineOps { upto }, AfterAck::Nothing)
-        );
+        let trim_upto = AfterAck::TrimOfflineOps { upto };
+        assert_eq!(trim_asked(&world).await, trim_upto);
+        assert_eq!(trim_asked(&world).await, trim_upto);
         trim(&harness.env, Uid(UID), upto);
         let request = harness.dbgate.next_trim().await;
         assert_eq!((request.message.uid, request.message.upto_seq), (UID, 1));
         assert!(request.message.dead.is_empty());
+        let reply = TrimOfflineOpsRsp {
+            retcode: Retcode::SUCC.0,
+            ..TrimOfflineOpsRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        within(async {
+            while trim_asked(&world).await != AfterAck::Nothing {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_save_retried_behind_a_newer_one_still_trims() {
+        let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;
+        let save = |cx: &mut WorldCx<'_>| save_now(cx, Uid(UID));
+        harness.world(UID).run(save).await.unwrap();
+        let first = harness.dbgate.next_save().await;
+        harness.world(UID).run(save).await.unwrap();
+        let failed = SavePlayerRsp {
+            retcode: Retcode::FAIL.0,
+            ..SavePlayerRsp::default()
+        };
+        first.reply(&failed).await.unwrap();
+        let second = harness.dbgate.next_save().await;
+        let written = SavePlayerRsp {
+            retcode: Retcode::SUCC.0,
+            result: SaveResult::WRITTEN,
+            stored_data_version: second.message.data_version,
+            ..SavePlayerRsp::default()
+        };
+        second.reply(&written).await.unwrap();
+        let request = harness.dbgate.next_trim().await;
+        assert_eq!(request.message.upto_seq, 1);
         harness.shutdown().await;
     }
 }
