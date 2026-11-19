@@ -207,12 +207,7 @@ pub(crate) fn note_unimplemented(world: &mut World, kind: &ConfigTypeName) {
 }
 
 /// Official `evaluateFloatSpecial`; a malformed expression is 0.
-pub(crate) fn eval(
-    world: &World,
-    ctx: &ExecCtx,
-    kind: &ConfigTypeName,
-    value: &DynamicFloat,
-) -> f32 {
+pub fn eval(world: &World, ctx: &ExecCtx, kind: &ConfigTypeName, value: &DynamicFloat) -> f32 {
     static MALFORMED: AtomicU32 = AtomicU32::new(0);
 
     let instance = world
