@@ -396,8 +396,8 @@ Predicates, all registered by world-ability:
 | `ByAttackTags`, `ByAttackType`, `ByHitBoxType`, `ByHitElement`, `ByElementReactionType` | 1,589, 64, 34, 477, 11 | S4 | only meaningful with a hit context |
 
 Talent mixins: `AddAbility`, `ModifyAbility` (`paramSpecial` gets `paramDelta` added or
-`paramRatio` multiplied), `UnlockTalentParam`, `ModifySkillCD`, `UnlockControllerConditions` in S1
-by world-ability; `ModifySkillCost` (not in 7.2 talent files) in S4; `AddTalentExtraLevel` and
+`paramRatio` multiplied), `UnlockTalentParam`, `ModifySkillCD` in S1 by world-ability;
+`UnlockControllerConditions` stays `Other` (no official server effect, 044); `ModifySkillCost` (not in 7.2 talent files) in S4; `AddTalentExtraLevel` and
 `ModifySkillPoint` are read by player-core (056), not executed here.
 
 ## Persistence
@@ -1148,8 +1148,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ConfigTypeName` for the rest; `site.rs` numbers every 7.2 file's sites, pinned by the real-pack
   inventory test.
 - [x] Resources: `predicate.rs` (the 16 S1 kinds). `talent.rs` is not built: `ModifyAbility` and
-  `UnlockTalentParam` landed with the merged talent params (11:51:21 entry);
-  `UnlockControllerConditions` (S1) and `ModifySkillCD` (with S4) are left.
+  `UnlockTalentParam` landed with the talent params (11:51:21 entry); `UnlockControllerConditions`
+  stays `Other` (no official server effect, 044); `ModifySkillCD` waits on S4.
 - [ ] Resources: time the 7.2 load and record it here; count gadget, monster and level configs
   for the five kinds absent from ability files. Not part of the trigger path slice; left for the
   resources pass.
@@ -1171,9 +1171,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
 - [x] S1 mixins: `ReviveElemEnergyMixin`, the five shield mixins, `AvatarCombatMixin` writing
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
-- [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` are
-  built (044's `grant.rs`); `UnlockControllerConditions` (S1, still `Other`) and `ModifySkillCD`
-  (with S4) are left.
+- [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
+  with the talent params (044's `grant.rs`); `UnlockControllerConditions` stays `Other` (no
+  official server effect, 044); `ModifySkillCD` waits on S4.
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
 - [x] HP debts: `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP`
@@ -1589,3 +1589,8 @@ the design above, official is built:
     `by_target_global_value_reads_a_client_only_value_under_the_server_switch`,
     `sync_state_recovers_ability_then_server_buff_then_ability_modifier_mixins`, and resources
     `clorindes_7_2_heal_switch_reads_its_ratio_and_an_unnamed_tag_check`. Not run in-game.
+- [11-19-2026] (14:51:26) Second review fixes: an ability mixin reached through a modifier invoke
+  runs on the ability's caster with no modifier, as official `getMixin` falls back to the
+  caster's mixin, so its state never lands on another holder (test
+  `an_ability_mixin_reached_through_a_modifier_runs_on_the_caster`). `UnlockControllerConditions`
+  is no longer listed as open S1 work. Not run in-game.
