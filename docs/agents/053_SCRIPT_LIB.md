@@ -783,10 +783,13 @@ Per class, how a binding reaches the state and why (001 section 5):
   a Lua list; anything else is -1, as official `getTableValueAsVector`. `ByConfigId` takes each
   monster or gadget of the frame's own group, `ByEntityId` each creature of the frame's scene (the
   `SetEntityServerGlobalValueByEntityId` filter), and sends to the player whose peer holds the
-  entity's 039 `Authority`; one without an authority player is skipped. The team calls take each
-  uid's team entity, its player standing in the frame's scene, and send to that player. A uid or
-  entity that misses is skipped. The return is 0, or -1 when `key` hashes to 0 (the empty key) in
-  all but `ByConfigId`, which official does not check.
+  entity's 039 `Authority` while standing in the entity's scene (official `Scene::findPeerPlayer`);
+  one without such a player is skipped. The team calls take each uid's team entity, its player
+  standing in the frame's scene, and send to that player. A uid or entity that misses is skipped.
+  Official hashes `key` through the ability config string table (`getAbilityHashFromString`), so a
+  key no ability config names is hash 0: -1 in all but `ByConfigId`, which sends hash 0. The port
+  keeps no such table (044 loads configs typed, keys already hashed), so it refuses only the
+  empty key and sends any other key's hash, a divergence for keys no config names.
 - **Authority** (M3, official `ForceRefreshAuthorityByConfigId(context, config_id, uid)` and
   `TryReallocateEntityAuthority(context, uid, config_id, region_config_id)`), in the core's
   `fns/authority.rs` over 039's `force_authority`. The creature is a monster or gadget of the
@@ -795,7 +798,8 @@ Per class, how a binding reaches the state and why (001 section 5):
   its scene, a gadget that is not a client gadget, dying or a vehicle; avatars, team and scene
   entities never). `ForceRefreshAuthorityByConfigId` is -1 for a missing creature, one that cannot
   change, or a `uid` not standing in the frame's scene, else it moves the creature to that
-  player's peer and is 0. Official also moves the creature's sub-creatures (gadgets its abilities
+  player's peer and is 0; that player keeps it while in the scene, seen or not (039's
+  `ForcedAuthority`). Official also moves the creature's sub-creatures (gadgets its abilities
   created), which no crate creates yet. `TryReallocateEntityAuthority` is -1 for a missing player
   or creature; 0 without a change when the creature's authority is not `uid`'s peer; -1 when it
   cannot change or region `region_config_id` of the own group is missing; then it gives the

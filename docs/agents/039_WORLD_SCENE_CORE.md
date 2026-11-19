@@ -535,8 +535,10 @@ pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool;
   `Authority` is removed and announced as peer 0 (official `refreshAuthority` with no candidate),
   so a later holder of the departed player's peer does not inherit it.
 - `force_authority` is official `batchRefreshAuthority` to one player, for script calls: a
-  `Viewer` entity in a scene takes `peer`, announced like a refresh when it changes; the `Viewer`
-  rule then keeps it while that player sees it.
+  `Viewer` entity in a scene takes `peer`, announced like a refresh when it changes. Official
+  re-picks only on view events, so the forced player keeps it while standing in the entity's
+  scene even unseen (a hide-and-seek hunter far from the prison): a `ForcedAuthority` marker
+  holds it until that player first sees the entity, from then the `Viewer` rule applies.
 - The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
   for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
   `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
