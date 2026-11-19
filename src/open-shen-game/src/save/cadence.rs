@@ -11,7 +11,7 @@ use open_shen_player_core::intent::RequestSave;
 use open_shen_types::{CloseReason, Uid, UnixMillis};
 use tracing::warn;
 
-use super::{LeaveReason, leave_world, save_now};
+use super::{LeaveReason, leave_world, save_blocks, save_now};
 use crate::login::ping::{LastPing, ping_timed_out};
 use crate::runtime::{WorldCx, defer};
 
@@ -46,7 +46,7 @@ pub(crate) fn request_save(world: &mut World, intent: RequestSave) {
     defer(world, move |cx| save_now(cx, intent.uid));
 }
 
-/// Saves a dirty player once `save_interval` has passed since the last save, then the ping check.
+/// Saves a dirty player or its dirty blocks once `save_interval` has passed, then the ping check.
 pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
@@ -55,8 +55,11 @@ pub(crate) fn check(cx: &mut WorldCx<'_>, uid: Uid) {
     let now = cx.world.resource::<WallClock>().now();
     let last_save = cx.world.get::<LastSave>(player).map(|last| last.0);
     let due = last_save.is_none_or(|at| now.saturating_since(at) >= config.save_interval());
-    if due && needs_save(cx.world, cx.registry.persist(), player) == SaveNeed::Dirty {
-        save_now(cx, uid);
+    if due {
+        match needs_save(cx.world, cx.registry.persist(), player) {
+            SaveNeed::Dirty => save_now(cx, uid),
+            SaveNeed::Clean => save_blocks(cx, uid),
+        }
     }
     let last_ping = cx.world.get::<LastPing>(player).copied();
     if cx.is_attached(uid) && ping_timed_out(last_ping, now, config.ping_timeout()) {

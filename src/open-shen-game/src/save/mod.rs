@@ -278,10 +278,10 @@ fn owner_blocks(
     Some(held)
 }
 
-/// The owner's dirty blocks at their versions plus one; a world without groups has none.
-fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersions) {
+/// The owner's dirty blocks at their versions plus one; false when none went out.
+fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersions) -> bool {
     if cx.key().owner != uid || !cx.world.contains_resource::<BlockStore>() {
-        return;
+        return false;
     }
 
     let dirty = match collect_dirty_blocks(cx.world) {
@@ -291,9 +291,10 @@ fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersio
                 "blocks of {} not saved, kept for the next save: {error}",
                 uid.0
             );
-            return;
+            return false;
         }
     };
+    let submitted = !dirty.is_empty();
 
     for DirtyBlock { block, groups } in dirty {
         let version = versions.blocks.entry(block).or_default();
@@ -305,6 +306,27 @@ fn submit_dirty_blocks(cx: &mut WorldCx<'_>, uid: Uid, versions: &mut SaveVersio
             after_ack: AfterAck::Nothing,
         });
     }
+    submitted
+}
+
+/// The owner's dirty blocks alone, for a cadence check that finds the player clean.
+pub(crate) fn save_blocks(cx: &mut WorldCx<'_>, uid: Uid) {
+    let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let mut versions = cx
+        .world
+        .get::<SaveVersions>(player)
+        .cloned()
+        .unwrap_or_default();
+    if !submit_dirty_blocks(cx, uid, &mut versions) {
+        return;
+    }
+
+    let now = cx.world.resource::<WallClock>().now();
+    cx.world
+        .entity_mut(player)
+        .insert((versions, LastSave(now)));
 }
 
 /// Saves now, whatever the cadence says; nothing is sent for a player without a restore.
@@ -1030,12 +1052,41 @@ mod tests {
             dirty(&world).await;
             log_out(&world).await;
             born::saved_offline(&mut harness).await;
+            assert_eq!(saved_versions(&harness), [(BLOCK.0, 4)]);
+        }
+
+        fn saved_versions(harness: &Harness) -> Vec<(u32, u32)> {
             let rows = harness.dbgate.block_rows();
-            let saved: Vec<(u32, u32)> = rows
-                .iter()
+            rows.iter()
                 .map(|row| (row.block_id, row.data_version))
-                .collect();
-            assert_eq!(saved, [(BLOCK.0, 4)]);
+                .collect()
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn the_cadence_saves_a_dirty_block_of_a_clean_player() {
+            let built = crate::GameBuilder::stock().assemble().unwrap();
+            let config = LoginSaveConfig {
+                save_interval_ms: 10_000,
+                ..LoginSaveConfig::default()
+            };
+            let preset = scene_three_preset("");
+            let mut harness = Harness::start(
+                built.registry,
+                config,
+                fixture_pack(),
+                preset,
+                built.offline_ops,
+            )
+            .await;
+            harness.log_in_new(7, UID).await;
+            let world = harness.world(UID);
+            world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
+            written(harness.dbgate.next_save().await).await;
+            dirty(&world).await;
+            tokio::time::sleep(Duration::from_secs(11)).await;
+            until(|| saved_versions(&harness) == [(BLOCK.0, 1)]).await;
+            let save = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_save());
+            assert!(save.await.is_err(), "the player was clean");
         }
 
         #[tokio::test(start_paused = true)]
@@ -1046,12 +1097,7 @@ mod tests {
             within(harness.env.directory.wait()).await;
             born::saved_offline(&mut harness).await;
             within(shutdown::flush(&harness.env)).await.unwrap();
-            let rows = harness.dbgate.block_rows();
-            let saved: Vec<(u32, u32)> = rows
-                .iter()
-                .map(|row| (row.block_id, row.data_version))
-                .collect();
-            assert_eq!(saved, [(BLOCK.0, 1)]);
+            assert_eq!(saved_versions(&harness), [(BLOCK.0, 1)]);
         }
 
         #[tokio::test(start_paused = true)]
