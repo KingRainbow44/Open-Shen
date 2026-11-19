@@ -581,7 +581,11 @@ mod tests {
         let tuned = key_hash("Tuned");
         let mut abilities = harness.world.get_mut::<Abilities>(avatar).unwrap();
         let id = abilities.find_by_hash(GUARDED).unwrap();
-        abilities.get_mut(id).unwrap().server_overrides.set(tuned, 7.0);
+        abilities
+            .get_mut(id)
+            .unwrap()
+            .server_overrides
+            .set(tuned, 7.0);
 
         set_talents(&mut harness, avatar, vec![talent("Talent_B", &[0.5])]);
 
