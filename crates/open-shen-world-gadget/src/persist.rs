@@ -111,6 +111,7 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
         && !records.oneoff_dead.contains_key(&key)
 }
 
+/// Official `cleanBin` for the parts; also `GroupLoadHooks::cleaned`, a load onto another suite.
 pub(crate) fn forget_parts(world: &mut World, group: Entity) {
     if let Some(mut saved) = world.get_mut::<SavedGadgets>(group)
         && !saved.0.is_empty()
@@ -210,13 +211,13 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
 mod tests {
     use std::path::Path;
 
-    use open_shen_types::Vec3;
+    use open_shen_types::{GroupId, Vec3};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::spawn::RemoveMode;
     use open_shen_world_group::suite::{
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
     };
-    use open_shen_world_group::{remove_by_config, spawn_by_config};
+    use open_shen_world_group::{register_dynamic_group, remove_by_config, spawn_by_config};
 
     use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use open_shen_world_group::records::GroupRecords;
@@ -226,7 +227,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT, WORKTOP,
+        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT,
+        WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -388,6 +390,45 @@ mod tests {
         let group = reload(&mut harness, scene, group);
         assert!(harness.gadget(group, 1).is_none());
         assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    /// Saved in suite 2 with the gear started, then loaded again with `target` as the suite.
+    fn reloaded_with_target(target: u32) -> (Harness, Entity) {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }}, \
+               {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        harness.settle();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let (uid, group_id) = (OWNER, GroupId(7));
+        register_dynamic_group(&mut harness.world, uid, BIG_WORLD, group_id, Some(target)).unwrap();
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, target);
+        (harness, group)
+    }
+
+    #[test]
+    fn a_load_that_picks_another_suite_drops_the_saved_parts() {
+        let (harness, group) = reloaded_with_target(1);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    #[test]
+    fn a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts() {
+        let (harness, group) = reloaded_with_target(2);
+        assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
     }
 
     #[test]
