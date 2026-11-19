@@ -112,10 +112,18 @@ pub fn update_regions(
     }
 }
 
+/// Weapons ride on their monster and team entities sit at the origin, so only these four count.
 fn candidate(
     (entity, in_scene, transform, kind): (Entity, &InScene, &Transform, &EntityKind),
 ) -> Option<Candidate> {
-    (kind.0 != EntityCategory::Region).then_some(Candidate {
+    let stands = matches!(
+        kind.0,
+        EntityCategory::Avatar
+            | EntityCategory::Monster
+            | EntityCategory::Npc
+            | EntityCategory::Gadget
+    );
+    stands.then_some(Candidate {
         entity,
         scene: in_scene.scene,
         pos: transform.pos,
@@ -366,6 +374,56 @@ function action_enter(context, evt) Record(context, "enter " .. evt.param1 .. " 
         assert_eq!(inside, [monster]);
         harness.walk(monster, Vec3::new(700.0, 0.0, 703.0));
         assert_eq!(harness.log(), ["7 enter 2 2"]);
+    }
+
+    #[test]
+    fn a_region_tracking_every_kind_skips_weapons_and_team_entities() {
+        use open_shen_world_scene::aoi::Visibility;
+        use open_shen_world_scene::authority::AuthorityRule;
+        use open_shen_world_scene::entity::{SpawnId, SpawnSpec, spawn_entities};
+
+        use crate::group::MemberKind;
+        use crate::spawn::MEET;
+        use crate::testing::{Harness, Setup};
+
+        let script = SOURCES.replace("source = \"2\"", "source = \"0\"");
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), &script)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.tick();
+        harness.log();
+
+        let inside = Vec3::new(503.0, 0.0, 500.0);
+        let helper = |category| {
+            let spec = SpawnSpec {
+                scene,
+                category,
+                transform: Transform {
+                    pos: inside,
+                    rot: Vec3::ZERO,
+                },
+                visibility: Visibility::Hidden,
+                authority: AuthorityRule::Host,
+                id: SpawnId::Allocate,
+            };
+            (None, spec)
+        };
+        let helpers = [
+            EntityCategory::Weapon,
+            EntityCategory::Team,
+            EntityCategory::MpLevel,
+        ];
+        let specs = helpers.into_iter().map(helper).collect();
+        spawn_entities(&mut harness.world, specs, MEET).unwrap();
+        harness.tick();
+        let monster = harness.member(group, MemberKind::Monster, 5).unwrap();
+        harness.walk(monster, inside);
+
+        assert_eq!(harness.log(), ["7 enter 1 2"]);
     }
 
     #[test]
