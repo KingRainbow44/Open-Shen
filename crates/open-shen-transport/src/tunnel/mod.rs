@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bytes::Bytes;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_protobuf::DecodeError;
+use open_shen_types::UnixMillis;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -238,6 +239,8 @@ pub struct OutFrame {
     pub kind: MessageKind,
     pub client_seq: ClientSeq,
     pub body: Bytes,
+    /// The client head's `sent_ms`; gate to game only, and a fan-out never carries it.
+    pub sent_ms: Option<UnixMillis>,
 }
 
 impl OutFrame {
@@ -248,12 +251,14 @@ impl OutFrame {
             kind: packet.kind(),
             client_seq,
             body: body.into(),
+            sent_ms: None,
         }
     }
 
     /// Whether `frames` (one receiver) or `fanout` (two or more) stays within `MAX_FRAME`.
     pub fn fits(&self, receivers: usize) -> bool {
-        frame::data_frame_len(self.body.len(), receivers) <= MAX_FRAME as usize
+        let sent_ms = self.sent_ms.is_some();
+        frame::data_frame_len(self.body.len(), receivers, sent_ms) <= MAX_FRAME as usize
     }
 }
 
@@ -276,6 +281,7 @@ impl OutboundBatch {
                 session,
                 kind,
                 frame.client_seq,
+                frame.sent_ms,
                 frame.body.clone(),
             ));
         }
@@ -323,6 +329,8 @@ pub enum TunnelEvent {
         client_seq: ClientSeq,
         flags: FrameFlags,
         body: Bytes,
+        /// Game side: the client head's `sent_ms`, when the gate had one.
+        sent_ms: Option<UnixMillis>,
     },
     /// Gate side.
     Fanout {
@@ -445,6 +453,7 @@ mod tests {
             kind: MessageKind::ALL[0],
             client_seq: ClientSeq(seq),
             body: Bytes::from(vec![0; 64]),
+            sent_ms: None,
         }
     }
 
@@ -470,6 +479,7 @@ mod tests {
             kind: MessageKind::ALL[0],
             client_seq: ClientSeq::NONE,
             body: Bytes::from(vec![0; len]),
+            sent_ms: None,
         }
     }
 
@@ -483,6 +493,21 @@ mod tests {
         let largest = sized(MAX_FRAME as usize - 12);
         assert!(largest.fits(1));
         assert!(!sized(MAX_FRAME as usize - 11).fits(1));
+        let mut batch = OutboundBatch::default();
+        batch.frames(session(1), std::slice::from_ref(&largest));
+        assert_eq!(frame_lens(&batch), [MAX_FRAME as usize]);
+    }
+
+    #[test]
+    fn a_body_with_sent_ms_fits_less_its_eight_bytes() {
+        let with_sent_ms = |len| OutFrame {
+            sent_ms: Some(UnixMillis(1)),
+            ..sized(len)
+        };
+        let largest = with_sent_ms(MAX_FRAME as usize - 12 - 8);
+        assert!(largest.fits(1));
+        assert!(!with_sent_ms(largest.body.len() + 1).fits(1));
+
         let mut batch = OutboundBatch::default();
         batch.frames(session(1), std::slice::from_ref(&largest));
         assert_eq!(frame_lens(&batch), [MAX_FRAME as usize]);
@@ -524,6 +549,36 @@ mod tests {
             }
         }
         assert_eq!(seen, [false, true]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn received_frames_carry_the_gates_sent_ms() {
+        let (gate, mut game) = pair(1 << 20);
+
+        let mut batch = OutboundBatch::default();
+        batch.session_open(session(1), &TunnelSessionOpen::default());
+        let stamped = OutFrame {
+            sent_ms: Some(UnixMillis(1_795_046_400_123)),
+            ..out(1)
+        };
+        batch.frames(session(1), &[stamped, out(2)]);
+        gate.tx.send(batch).unwrap();
+        assert!(matches!(
+            game.rx.recv().await,
+            Some(TunnelEvent::Opened { .. })
+        ));
+
+        let mut seen = Vec::new();
+        for _ in 0..2 {
+            match game.rx.recv().await {
+                Some(TunnelEvent::Frame { sent_ms, flags, .. }) => {
+                    assert_eq!(flags, FrameFlags::default());
+                    seen.push(sent_ms);
+                }
+                _ => panic!("expected a Frame event"),
+            }
+        }
+        assert_eq!(seen, [Some(UnixMillis(1_795_046_400_123)), None]);
     }
 
     #[tokio::test(start_paused = true)]

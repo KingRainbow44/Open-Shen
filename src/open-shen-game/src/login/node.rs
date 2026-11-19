@@ -62,8 +62,9 @@ pub(crate) fn publish_status(env: &RuntimeEnv, status: PlayerStatus) {
     });
 }
 
-pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
+pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, context: &Context) {
     let broker = env.broker.clone();
+    let context = context.clone();
     env.login.spawn(async move {
         let route = broker.topic(&node::LOGIN_ABORT);
         let notify = LoginAbortNotify {
@@ -71,10 +72,7 @@ pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
             login_epoch: epoch.get(),
             ..LoginAbortNotify::default()
         };
-        if let Err(error) = broker
-            .publish(&route, &notify, &Context::for_player(uid))
-            .await
-        {
+        if let Err(error) = broker.publish(&route, &notify, &context).await {
             warn!("login abort for {} not published: {error}", uid.0);
         }
     });

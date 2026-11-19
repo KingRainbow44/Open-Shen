@@ -11,17 +11,19 @@ use open_shen_transport::proto::{
     TunnelSessionOpen, login_begin_req,
 };
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch, SessionId, TunnelError, TunnelTx};
-use open_shen_transport::{BrokerError, Context, ServerId};
+use open_shen_transport::{BrokerError, Context, ServerId, TraceId};
 use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::metrics::{LOGINS, TRANSFERS};
 use crate::routing::token::broker_failed;
 use crate::routing::{
-    CachedLogin, Grant, Phase, Routing, RoutingDeps, Step, logged_in_uid, refuse, router, transfer,
+    CachedLogin, Grant, Phase, Routing, RoutingDeps, Step, forward, logged_in_uid, refuse, router,
+    transfer,
 };
 use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
+use crate::session::inbound::ClientHead;
 use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
 use crate::throttle::Throttle;
@@ -140,12 +142,13 @@ impl Routing {
             )),
             Some(target) => frames.push(transfer::replayed_login(&login.request, target)),
         }
-        for (packet, client_seq) in self.parked.drain(..) {
-            frames.push(OutFrame::encode(&packet, client_seq));
+        for (packet, head) in self.parked.drain(..) {
+            frames.push(forward::out_frame(&packet, head));
         }
         let handle = out.handle();
         let mut batch = OutboundBatch::default();
-        batch.session_open(handle.id, &session_open(handle, grant, transfer.clone()));
+        let open = session_open(handle, grant, transfer.clone(), &self.context);
+        batch.session_open(handle.id, &open);
         batch.frames(handle.id, &frames);
         if let Err(error) = tunnel.send(batch) {
             warn!(
@@ -166,12 +169,12 @@ impl Routing {
         None
     }
 
-    pub(super) fn park(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
+    pub(super) fn park(&mut self, packet: Packet, head: ClientHead) -> Option<CloseReason> {
         if self.parked.len() >= MAX_PARKED {
             warn!("over {MAX_PARKED} packets before the login went out, closing");
             return Some(CloseReason::LoginUnfinished);
         }
-        self.parked.push((packet, client_seq));
+        self.parked.push((packet, head));
         None
     }
 
@@ -329,6 +332,7 @@ pub(super) fn session_open(
     handle: &SessionHandle,
     grant: Grant,
     transfer: Option<TransferTarget>,
+    context: &Context,
 ) -> TunnelSessionOpen {
     TunnelSessionOpen {
         uid: logged_in_uid(handle).0,
@@ -337,6 +341,7 @@ pub(super) fn session_open(
         client_ip: client_ip(handle.peer().ip()),
         transfer,
         client_version: handle.client_version.get().cloned().unwrap_or_default(),
+        trace_id: context.trace.map_or(0, TraceId::get),
         ..TunnelSessionOpen::default()
     }
 }
@@ -361,7 +366,7 @@ mod tests {
     use open_shen_transport::{
         Delivery, InProcessBus, Incoming, QueueGroup, ServiceKind, Subscription,
     };
-    use open_shen_types::Retcode;
+    use open_shen_types::{Retcode, UnixMillis};
     use tokio::task::JoinHandle;
 
     use super::*;
@@ -577,6 +582,58 @@ mod tests {
             seqs.push(client_seq.0);
         }
         assert_eq!(seqs, [3, 4, 5]);
+    }
+
+    #[tokio::test]
+    async fn the_session_open_carries_the_sessions_trace() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+
+        let mut game = routed(&mut harness, &mut listener).await;
+        let TunnelEvent::Opened { open, .. } = next_event(&mut game).await else {
+            panic!("expected the session open");
+        };
+        let trace = harness.routing.context().trace.map(TraceId::get);
+        assert!(trace.is_some());
+        assert_eq!(Some(open.trace_id), trace);
+    }
+
+    #[tokio::test]
+    async fn parked_and_routed_packets_carry_their_sent_ms() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let (_requests, _node) = node(&bus, LoginOutcome::GRANTED).await;
+        let mut listener = game_listener(&bus, GAME).await;
+        let mut harness = Harness::new(&deps);
+        after_token(&mut harness);
+        let head = |seq, sent_ms| ClientHead {
+            seq: ClientSeq(seq),
+            sent_ms: Some(UnixMillis(sent_ms)),
+        };
+
+        assert_eq!(harness.client(login("combo"), ClientSeq(3)), None);
+        assert_eq!(harness.client_with(ping(), head(4, 1_000)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
+        let mut game = listener.accept().await.unwrap();
+        assert_eq!(harness.client_with(ping(), head(5, 2_000)), None);
+
+        assert!(matches!(
+            next_event(&mut game).await,
+            TunnelEvent::Opened { .. }
+        ));
+        let mut stamps = Vec::new();
+        for _ in 0..3 {
+            let TunnelEvent::Frame { sent_ms, .. } = next_event(&mut game).await else {
+                panic!("expected a frame");
+            };
+            stamps.push(sent_ms.map(|sent_ms| sent_ms.0));
+        }
+        assert_eq!(stamps, [None, Some(1_000), Some(2_000)]);
     }
 
     #[tokio::test(start_paused = true)]

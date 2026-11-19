@@ -430,6 +430,7 @@ impl Harness {
             uid,
             player: self.player(uid),
             client_seq: ClientSeq(1),
+            sent_ms: None,
         }
     }
 
@@ -564,6 +565,7 @@ impl Harness {
             uid,
             player: self.player(uid),
             client_seq: ClientSeq(1),
+            sent_ms: None,
         };
         crate::invoke::on_combat_invocations(&mut self.world, &ctx, msg);
     }

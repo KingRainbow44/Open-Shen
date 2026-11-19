@@ -46,6 +46,7 @@ fn out(client_seq: ClientSeq) -> OutFrame {
         kind: MessageKind::ALL[0],
         client_seq,
         body: body(),
+        sent_ms: None,
     }
 }
 

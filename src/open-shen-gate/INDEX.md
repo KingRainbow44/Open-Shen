@@ -39,8 +39,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema`
     with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and
     a fresh login still spawns the avatar.
-- `src/routing/forward.rs`: Client packets to the game's tunnel (`Raw` invoke entries counted per
-  argument), game frames and fan-out bodies back to the client in its own version.
+- `src/routing/forward.rs`: Client packets to the game's tunnel with their head's `sent_ms` (`Raw`
+  invoke entries counted per argument), game frames and fan-out bodies back to the client in its
+  own version.
 - `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after
   flush), `close_game_sessions` and `watch_node_downs` for node's `server.changed` DOWN notices,
   `watch_account_changes` and `Routing::on_account_kick` for sdk's `BANNED` and `DELETED`
@@ -56,7 +57,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
   overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
   `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch, current peer
-  address and the ticket's client version, the login, then parked packets), `LoginAbortNotify`
+  address, the ticket's client version and the session's trace, the login, then parked packets),
+  `LoginAbortNotify`
   and the unreachable report on a failed tunnel.
   - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
     `FAIL` and the client shows a prompt (record which), and logging in again after starting the
@@ -130,8 +132,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
     `Ticket` (by `CmdId` while the client sends no ticket).
 - `src/session/frame.rs`: The client frame codec (`0x4567`, cmd id, head and body lengths,
   `0x89AB`), `FrameError`, golden bytes.
-- `src/session/inbound.rs`: `process_inbound`: size, rate, keys, `PacketHead`, compressed and
-  chunked drops, detection, decode, `UnionCmdNotify` split.
+- `src/session/inbound.rs`: `process_inbound`: size, rate, keys, `PacketHead` (kept as
+  `ClientHead`: the seq and `sent_ms`), compressed and chunked drops, detection, decode,
+  `UnionCmdNotify` split.
   - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded
     message appears both ways with its direction, union entries marked, in the order the client
     saw them.

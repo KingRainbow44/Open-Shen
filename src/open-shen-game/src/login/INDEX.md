@@ -38,8 +38,9 @@ node bookkeeping, kicks, ping and the client language.
     the saved position, and the inventory and party match the last session.
 - `enter.rs`: `enter_world` (restore, silent stage with the listed offline ops, attach and an
   offline op catch-up list, then the born notify for a player without an avatar, else the burst
-  and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`, both on the world task;
-  `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`, `LoginKind`, `ClientToken`.
+  and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
+  `rebind`, both on the world task; `burst_and_enter`, `refuse_entry`; `LoginInput`,
+  `LoginInfo`, `LoginKind`, `ClientToken`.
   - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
@@ -62,9 +63,19 @@ node bookkeeping, kicks, ping and the client language.
   (a `Written` ack carrying `TrimOfflineOps` trims the queue).
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
-- `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource and the
-  total tick time check (`TickPivot`, `open_shen_game_ping_check_failures_total`).
+- `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource, the
+  total tick time check (on player-core's saved `TickPivot`, which keeps the highest total the
+  login sends back) and the timescale check on the gate's `sent_ms` (`PingClock`,
+  `TIMESCALE_LIMIT`), both counted in `open_shen_game_ping_check_failures_total`.
   - [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
     display keeps updating.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
     minutes; the session stays open and the log shows no `total_tick_time` failure.
+  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for
+    five minutes; the log shows no `failed the timescale check` line.
+  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, log out, wait for
+    the save, close and restart the client, log in and play a minute; the log shows no
+    `total_tick_time` or timescale failure after the second login.
+  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, kill the client,
+    restart it and log in before the hold ends, play a minute; the log shows no `total_tick_time`
+    failure after the second login.

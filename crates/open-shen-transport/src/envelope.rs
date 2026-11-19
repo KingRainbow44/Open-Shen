@@ -26,6 +26,11 @@ impl TraceId {
         Self(NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN))
     }
 
+    /// `None` for 0, which the wire uses for no trace.
+    pub fn new(value: u64) -> Option<Self> {
+        NonZeroU64::new(value).map(Self)
+    }
+
     pub const fn get(self) -> u64 {
         self.0.get()
     }

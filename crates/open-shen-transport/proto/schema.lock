@@ -518,6 +518,7 @@ message TunnelSessionOpen
   field 4 client_ip bytes implicit
   field 5 transfer TransferTarget implicit
   field 6 client_version string implicit
+  field 7 trace_id fixed64 implicit
 message TunnelSessionTransfer
   field 1 target TransferTarget implicit
 message UidReq

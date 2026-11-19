@@ -10,6 +10,7 @@ use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
+use crate::login::ping::TIMESCALE_LIMIT;
 use crate::runtime::RuntimeConfig;
 use crate::save::Backoff;
 
@@ -430,6 +431,8 @@ pub struct LoginSaveConfig {
     pub save_drain_timeout_ms: u64,
     /// The official ping anti-cheat checks; they only log and count.
     pub ping_checks: bool,
+    /// The official `unity_engine_timescale_limit`.
+    pub ping_timescale_limit: f32,
 }
 
 impl Default for LoginSaveConfig {
@@ -445,6 +448,7 @@ impl Default for LoginSaveConfig {
             retry_cap_ms: 60_000,
             save_drain_timeout_ms: 60_000,
             ping_checks: false,
+            ping_timescale_limit: TIMESCALE_LIMIT,
         }
     }
 }
@@ -526,6 +530,14 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             path: "game.login_save".into(),
             key,
             detail: "must be at least 1".into(),
+        });
+    }
+    let limit = login_save.ping_timescale_limit;
+    if !(limit.is_finite() && limit > 0.0) {
+        return Err(ConfigError::Invalid {
+            path: "game.login_save".into(),
+            key: "ping_timescale_limit",
+            detail: format!("{limit} is not a positive number"),
         });
     }
     check_audit(&game.audit)?;
@@ -869,7 +881,23 @@ check_every_ms = 5000
         assert_eq!(login_save.check_interval(), Duration::from_secs(1));
         assert_eq!(login_save.save_interval(), Duration::from_secs(60));
         assert_eq!(login_save.save_drain_timeout(), Duration::from_secs(60));
+        assert_eq!(login_save.ping_timescale_limit, 2.0);
         assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_timescale_limit_that_is_not_a_positive_number_is_refused() {
+        for limit in ["0.0", "-1.0", "nan", "inf"] {
+            let text = format!("[game.login_save]\nping_timescale_limit = {limit}\n");
+            let error = load(&text).unwrap_err();
+            assert!(
+                error.to_string().contains("ping_timescale_limit"),
+                "{error}"
+            );
+        }
+
+        let config = load("[game.login_save]\nping_timescale_limit = 3.5\n").unwrap();
+        assert_eq!(config.game.login_save.ping_timescale_limit, 3.5);
     }
 
     #[test]

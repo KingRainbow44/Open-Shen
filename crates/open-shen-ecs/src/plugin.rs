@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bevy_ecs::schedule::SingleThreadedExecutor;
 use open_shen_proto::{Command, MessageKind, Packet};
-use open_shen_types::{ClientSeq, Uid};
+use open_shen_types::{ClientSeq, Uid, UnixMillis};
 
 use crate::clock::WallClock;
 use crate::ids::{GuidIndex, PlayerIndex};
@@ -58,6 +58,8 @@ pub struct HandlerCtx {
     pub uid: Uid,
     pub player: Entity,
     pub client_seq: ClientSeq,
+    /// The client head's `sent_ms` as the gate forwarded it; `None` when it had none.
+    pub sent_ms: Option<UnixMillis>,
 }
 
 /// Position of a plugin's full-state notifies in the login burst; the game owns the rank table.
@@ -487,6 +489,7 @@ mod tests {
             uid: Uid(10001),
             player: world.spawn_empty().id(),
             client_seq: ClientSeq(3),
+            sent_ms: None,
         }
     }
 

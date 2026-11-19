@@ -26,7 +26,7 @@ the `Broker` handle and its hub and in-process backends.
 - `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
   delete and reactivate, `AccountChangedNotify`, authkeys, runtime settings and the admin audit.
 - `proto/tunnel.proto`: Tunnel negotiation (`TunnelOpenReq`, `TunnelOpenRsp`, `TunnelHello`,
-  `TunnelHelloOk`) and session control bodies.
+  `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen` carries the gate's trace id).
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.

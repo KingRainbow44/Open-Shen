@@ -15,7 +15,7 @@ use open_shen_kcp::{CloseCause, Conv};
 use open_shen_proto::Packet;
 use open_shen_transport::Region;
 use open_shen_transport::tunnel::FrameFlags;
-use open_shen_types::{ClientSeq, CloseReason};
+use open_shen_types::CloseReason;
 use tokio::sync::mpsc;
 use tokio::time::{self as time, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;
@@ -25,7 +25,7 @@ use crate::config::LimitsConfig;
 use crate::metrics::Peaks;
 use crate::routing::{Routing, TunnelInput, refuse};
 use crate::session::cipher::Cipher;
-use crate::session::inbound::{InboundAction, process_inbound};
+use crate::session::inbound::{ClientHead, InboundAction, process_inbound};
 use crate::session::limits::RateWindow;
 use crate::session::outbound::Outbound;
 use crate::table::SessionLease;
@@ -265,8 +265,8 @@ impl SessionTask {
     fn on_client(&mut self, message: Vec<u8>, undetected: bool) -> Option<CloseReason> {
         for action in process_inbound(&mut self.core, message, Instant::now()) {
             match action {
-                InboundAction::Forward(packet, client_seq) => {
-                    if let Some(reason) = self.hand_off(packet, client_seq) {
+                InboundAction::Forward(packet, head) => {
+                    if let Some(reason) = self.hand_off(packet, head) {
                         return Some(reason);
                     }
                 }
@@ -280,9 +280,9 @@ impl SessionTask {
         None
     }
 
-    fn hand_off(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
+    fn hand_off(&mut self, packet: Packet, head: ClientHead) -> Option<CloseReason> {
         let mut out = Outbound::new(&mut self.core);
-        self.routing.on_client_packet(packet, client_seq, &mut out)
+        self.routing.on_client_packet(packet, head, &mut out)
     }
 }
 
@@ -298,7 +298,7 @@ enum Ending {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::{CmdId, Version};
-    use open_shen_types::CloseReason;
+    use open_shen_types::{ClientSeq, CloseReason};
 
     use super::*;
     use crate::routing::testing::idle_routing;

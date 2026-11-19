@@ -28,6 +28,7 @@ use tokio::time::Instant;
 use tracing::debug;
 
 use crate::routing::refuse::Refusal;
+use crate::session::inbound::ClientHead;
 use crate::session::outbound::Outbound;
 use crate::table::SessionHandle;
 use crate::throttle::Throttle;
@@ -221,7 +222,7 @@ pub(crate) struct Routing {
     deadline: Option<Instant>,
     issued: Option<Issued>,
     login: Option<CachedLogin>,
-    parked: Vec<(Packet, ClientSeq)>,
+    parked: Vec<(Packet, ClientHead)>,
     /// One trace for every broker message this session's login sends; the uid joins once found.
     context: Context,
 }
@@ -247,13 +248,13 @@ impl Routing {
     pub fn on_client_packet(
         &mut self,
         packet: Packet,
-        client_seq: ClientSeq,
+        head: ClientHead,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         match packet {
-            Packet::GetPlayerTokenReq(request) => self.on_token_request(request, client_seq, out),
-            Packet::PlayerLoginReq(request) => self.on_login_request(request, client_seq, out),
-            packet => self.on_other_packet(packet, client_seq, out),
+            Packet::GetPlayerTokenReq(request) => self.on_token_request(request, head.seq, out),
+            Packet::PlayerLoginReq(request) => self.on_login_request(request, head.seq, out),
+            packet => self.on_other_packet(packet, head, out),
         }
     }
 
@@ -339,17 +340,15 @@ impl Routing {
     fn on_other_packet(
         &mut self,
         packet: Packet,
-        client_seq: ClientSeq,
+        head: ClientHead,
         out: &mut Outbound<'_>,
     ) -> Option<CloseReason> {
         match &self.phase {
             Phase::Routed { tunnel } => {
-                forward::to_game(tunnel, out.handle().id, &packet, client_seq);
+                forward::to_game(tunnel, out.handle().id, &packet, head);
                 None
             }
-            Phase::LoggingIn | Phase::Opening { transfer: None, .. } => {
-                self.park(packet, client_seq)
-            }
+            Phase::LoggingIn | Phase::Opening { transfer: None, .. } => self.park(packet, head),
             _ => {
                 static DROPPED: Throttle = Throttle::new();
                 if let Some(count) = DROPPED.hit() {
@@ -596,8 +595,16 @@ pub(crate) mod testing {
         }
 
         pub fn client(&mut self, packet: Packet, client_seq: ClientSeq) -> Option<CloseReason> {
+            let head = ClientHead {
+                seq: client_seq,
+                sent_ms: None,
+            };
+            self.client_with(packet, head)
+        }
+
+        pub fn client_with(&mut self, packet: Packet, head: ClientHead) -> Option<CloseReason> {
             let mut out = Outbound::new(&mut self.core);
-            self.routing.on_client_packet(packet, client_seq, &mut out)
+            self.routing.on_client_packet(packet, head, &mut out)
         }
 
         pub fn tunnel(&mut self, input: TunnelInput) -> Option<CloseReason> {

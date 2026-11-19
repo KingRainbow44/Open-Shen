@@ -24,7 +24,8 @@ use crate::tunnel::endpoint::{Accepted, Bound, TunnelEndpoint};
 use crate::tunnel::frame::{Frame, MAX_FRAME};
 use crate::tunnel::{LostReason, Role, Tunnel, TunnelError, TunnelIdentity, TunnelTx};
 
-pub(crate) const PROTOCOL_VERSION: u32 = 1;
+/// 2 since `Data` frames carry `SENT_MS`, which a version 1 peer loses the tunnel on.
+pub(crate) const PROTOCOL_VERSION: u32 = 2;
 const TOKEN_TTL: Duration = Duration::from_secs(10);
 /// How long a dialer has to finish TLS and send `Hello`, matching the gate's own limit.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -619,6 +620,16 @@ mod tests {
         assert_eq!(reply.retcode, Retcode::FAIL.0);
         assert_eq!(reply.refusal, TunnelOpenRefusal::PROTOCOL_MISMATCH);
         assert!(reply.token.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_gate_built_before_sent_ms_is_refused() {
+        let bus = InProcessBus::new();
+        let _listener = listener(&bus).await;
+        let gate = broker(&bus, ServiceKind::Gate, 2);
+
+        let reply = open(&gate, 1).await;
+        assert_eq!(reply.refusal, TunnelOpenRefusal::PROTOCOL_MISMATCH);
     }
 
     #[tokio::test(start_paused = true)]

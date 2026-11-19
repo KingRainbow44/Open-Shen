@@ -12,24 +12,27 @@ use tracing::{debug, warn};
 use crate::metrics::RAW_INVOKE_ENTRIES;
 use crate::session::Flush;
 use crate::session::cipher::OutboundKey;
+use crate::session::inbound::ClientHead;
 use crate::session::outbound::{Outbound, UNKNOWN};
 use crate::throttle::Throttle;
 
 /// A send error means the tunnel is gone as a whole; the router's `Lost` closes the session.
-pub(crate) fn to_game(
-    tunnel: &TunnelTx,
-    session: SessionId,
-    packet: &Packet,
-    client_seq: ClientSeq,
-) {
+pub(crate) fn to_game(tunnel: &TunnelTx, session: SessionId, packet: &Packet, head: ClientHead) {
     count_raw_invokes(packet);
     let mut batch = OutboundBatch::default();
-    batch.frames(session, &[OutFrame::encode(packet, client_seq)]);
+    batch.frames(session, &[out_frame(packet, head)]);
     if let Err(error) = tunnel.send(batch) {
         static UNSENT: Throttle = Throttle::new();
         if let Some(count) = UNSENT.hit() {
             debug!("client packet not forwarded ({count} so far): {error}");
         }
+    }
+}
+
+pub(crate) fn out_frame(packet: &Packet, head: ClientHead) -> OutFrame {
+    OutFrame {
+        sent_ms: head.sent_ms,
+        ..OutFrame::encode(packet, head.seq)
     }
 }
 

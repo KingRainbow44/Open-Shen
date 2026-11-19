@@ -610,6 +610,7 @@ impl Harness {
             uid: UID,
             player: self.player,
             client_seq: ClientSeq(1),
+            sent_ms: None,
         }
     }
 

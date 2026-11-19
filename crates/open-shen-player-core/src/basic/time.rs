@@ -12,6 +12,15 @@ pub struct Registration {
     pub at: UnixMillis,
 }
 
+/// Official `pivot_client_time_`, `pivot_unix_time_`, `client_total_tick_time_`; all saved.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct TickPivot {
+    pub client_secs: f64,
+    pub unix_secs: f64,
+    /// Sent back in `PlayerLoginRsp.total_tick_time`, so the client counts on from it.
+    pub total_tick_secs: f64,
+}
+
 /// Runtime only: the client's last `PlayerSetPauseReq`, held until co-op allows it.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 struct PauseRequest(ClockState);

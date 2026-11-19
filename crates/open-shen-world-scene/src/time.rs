@@ -477,6 +477,7 @@ mod tests {
             uid,
             player: harness.player(uid),
             client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
         };
         on_change_game_time(&mut harness.world, &ctx, req)
     }

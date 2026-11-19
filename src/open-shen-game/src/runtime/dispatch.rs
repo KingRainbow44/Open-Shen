@@ -42,6 +42,7 @@ impl WorldTask {
             uid: input.uid,
             player,
             client_seq: input.client_seq,
+            sent_ms: input.sent_ms,
         };
         let response = match handler {
             Handler::Notify(notify) => {
@@ -128,6 +129,7 @@ mod tests {
         InboundPacket {
             uid: Uid(uid),
             client_seq: ClientSeq(1),
+            sent_ms: None,
             kind,
             body: Bytes::from(body),
             received: Instant::now(),

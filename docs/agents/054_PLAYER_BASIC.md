@@ -773,6 +773,10 @@ pub fn set_paused(world: &mut World, player: Entity, state: ClockState);
 pub struct Registration { pub at: UnixMillis }
 /// When the player first logged in; 062 reads it for new-player schedules.
 pub fn register_time(world: &World, player: Entity) -> UnixMillis;
+
+/// Official `pivot_client_time_`, `pivot_unix_time_`, `client_total_tick_time_`; 031 moves it.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct TickPivot { pub client_secs: f64, pub unix_secs: f64, pub total_tick_secs: f64 }
 ```
 
 - Player time is the 020 `PausableClock` on the player. `PlayerSetPauseReq` answers success
@@ -1044,8 +1048,9 @@ lists `LevelRewardsTaken`.
 
 Tag `player-core/basic`, scope `Player`, schema 1, `changed` true when
 any saved component above changed on the root (`changed_on_root` per component), except the
-`PausableClock`, which moves every tick; its `player_time_ms` rides along with the next save
-(agent).
+`PausableClock`, which moves every tick (agent). `TickPivot` counts: a pivot moved alone would
+otherwise keep the cached blob and never reach the save. With 031's ping checks on, `TickPivot`
+moves on every ping, so a pinging player is saved every `save_interval`.
 
 ```proto
 // crates/open-shen-player-core/proto/save.proto, package open_shen.player_core
@@ -1063,6 +1068,9 @@ message BasicCompBin {
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
   uint32 audit_month = 14;
+  double tick_pivot_client_secs = 15;    // official pivot_client_time
+  double tick_pivot_unix_secs = 16;      // official pivot_unix_time
+  double client_total_tick_secs = 17;    // official client_total_tick_time, the highest seen
 }
 message ContentAuditBin {
   string content = 1;  fixed64 submit_time_ms = 2;  uint32 submit_count = 3;  uint32 state = 4;
@@ -1238,7 +1246,8 @@ Unit tests, in the file they cover:
 - `guid.rs`: `guids_carry_the_uid_in_the_high_word_and_increase`,
   `the_last_seq_is_handed_out_once_and_then_none`.
 - `persist.rs`: `basic_comp_bin_encodes_to_the_golden_bytes`,
-  `an_empty_blob_loads_first_login_defaults`, `a_basic_save_round_trips_every_field`.
+  `an_empty_blob_loads_first_login_defaults`, `a_basic_save_round_trips_every_field`,
+  `a_tick_pivot_moved_alone_reaches_the_next_save`.
 - `mod.rs`: `a_first_login_starts_with_full_stamina`,
   `a_save_without_current_stamina_logs_in_full_at_its_raised_limit`,
   `spawning_keeps_a_current_stamina_already_loaded`.
@@ -1527,3 +1536,17 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-18-2026] (21:09:09) Review fixes. The Stamina, Plugin and Events sections now name
   player-core's `Spawned` fill as a temporary second writer of `Stamina` until 042 lands, and Tests
   lists the three `mod.rs` tests. Plans 020 and 042 record the second writer and its removal.
+- [11-18-2026] (23:14:10) From 031's ping checks (human: persist the tick pivot as official
+  `PlayerBasicCompBin` does): `TickPivot` moved from the game's `login/ping.rs` to `basic::time`,
+  saved as `BasicCompBin.tick_pivot_client_secs = 15` and `tick_pivot_unix_secs = 16` (doubles,
+  as official), restored at every load (zero on a first login) and left out of `changed`, like the
+  clock. Schema lock blessed; schema version stays 1, since the fields only add. Tests:
+  `a_basic_save_round_trips_every_field` and `an_empty_blob_loads_first_login_defaults` carry the
+  pivot, seen failing before `load` read it; the golden bytes add field 15. Field 10 was dropped
+  by an earlier change without a `reserved 10`; left as is, reported. In-game check recorded on
+  031's `ping.rs`; not run.
+- [11-18-2026] (23:29:26) Review fixes on the tick pivot. `TickPivot.total_tick_secs` is official
+  `client_total_tick_time`, saved as `BasicCompBin.client_total_tick_secs = 17` (schema lock
+  blessed), since official saves it beside the pivot and sends it back at login (031). `TickPivot`
+  now counts in `changed`. Tests seen failing first: `a_basic_save_round_trips_every_field` (the
+  new field) and `a_tick_pivot_moved_alone_reaches_the_next_save`; the golden bytes add field 17.
