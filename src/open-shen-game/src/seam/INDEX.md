@@ -85,7 +85,8 @@ and info hooks, and the moderation callout.
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with `drop::roll` at
   the owner's level, split, refused whole by a failed `check_loose`, bag lines granted under
   `MONSTER_DIE` with `flush_item_notifies`, the rest landed by `spawn_world_drops` around the
-  monster.
+  monster. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script `drop_id` once at
+  the scene owner's level under `GADGET_DIE`, the same way.
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall

@@ -1,4 +1,4 @@
-//! Official `Monster::dropDie`: the script drop, then the excel kill drop, per drop owner.
+//! Official `Monster::dropDie` and `Gadget::dropDie`: each death's drops, per drop owner.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
@@ -8,13 +8,14 @@ use open_shen_types::{DropId, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
-use open_shen_world_gadget::MonsterDied;
+use open_shen_world_gadget::{GadgetDied, MonsterDied};
 use tracing::warn;
 
 use super::interact::bag_checked;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
+    r.on_event(on_gadget_died);
 }
 
 fn on_monster_died(world: &mut World, died: &MonsterDied) {
@@ -50,6 +51,26 @@ fn script_drop(
     }
     let row = data.drops().monster_drop_tags.find(drop_tag?, level)?;
     Some((row.drop_id, row.drop_count))
+}
+
+/// Rolled once at the scene owner's level, as official `Gadget::dropDie`.
+fn on_gadget_died(world: &mut World, died: &GadgetDied) {
+    let Some(drop) = died.drop else {
+        return;
+    };
+    let level = player_level(world, world.resource::<WorldOwner>().uid);
+    for owner in &died.owners {
+        let origin = DropOrigin {
+            scene: died.scene,
+            pos: died.pos,
+            rot: died.rot,
+            source: died.entity_id,
+            born: GadgetBornType::GADGET,
+            owner: *owner,
+            reason: ActionReasonType::GADGET_DIE,
+        };
+        drop_for(world, &origin, drop, 1, level);
+    }
 }
 
 fn player_level(world: &World, uid: Uid) -> u32 {
