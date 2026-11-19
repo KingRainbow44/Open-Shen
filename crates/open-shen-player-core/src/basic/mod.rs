@@ -112,6 +112,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         crate::event::PlayerEventKind::StaminaLimitChanged { limit },
     );
     daily::on_spawned(world, player);
+    resin::on_spawned(world, player);
 }
 
 fn on_login(world: &mut World, player: Entity) {

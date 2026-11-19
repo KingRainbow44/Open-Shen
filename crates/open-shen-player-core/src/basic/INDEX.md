@@ -55,7 +55,11 @@ daily reset, registration time, guids, born data, the login burst and the save e
   the batched `PlayerPropNotify` react system and its per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
-- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
+- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` with
+  `ResinChangeNotify`, the wall regen timer and the `Spawned` catch-up.
+  - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
+    the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
+    more are added.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
   skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level

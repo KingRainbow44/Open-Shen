@@ -16,7 +16,7 @@ use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classi
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
 use crate::basic::props::queue_currency_notify;
-use crate::basic::resin::ResinRules;
+use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
 
@@ -328,6 +328,9 @@ fn add_currency(
         return;
     }
     queue_currency_notify(world, player, currency.prop(), i64::from(old));
+    if currency == Currency::Resin {
+        resin::on_changed(world, player);
+    }
     report.obtained.push(ObtainedItem {
         item_id: item,
         count: added,

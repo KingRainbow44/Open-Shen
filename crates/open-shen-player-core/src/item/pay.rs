@@ -5,8 +5,9 @@ use tracing::error;
 
 use super::grant::merge;
 use super::stacks::{ItemStacks, Stack, count};
-use super::{ItemClass, classify};
+use super::{Currency, ItemClass, classify};
 use crate::basic::props::queue_currency_notify;
+use crate::basic::resin;
 use crate::event::{PlayerEventKind, emit_player};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -87,6 +88,9 @@ pub fn pay(world: &mut World, token: CostToken) {
         stacks.set(line.item, left);
         if let Some(ItemClass::Currency(currency)) = classify(&data, line.item) {
             queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
+            if currency == Currency::Resin {
+                resin::on_changed(world, player);
+            }
         }
         taken.push(ItemCount {
             item: line.item,
