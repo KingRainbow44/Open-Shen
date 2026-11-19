@@ -10,6 +10,9 @@ pub enum AbilityError {
     UnknownAbility(AbilityHash),
     #[error("{0:?} has no ability instance {1:?}")]
     NoInstance(Entity, InstancedAbilityId),
+    /// The 7.2 client adds abilities in a payload its protocol lacks, so no fail is sent.
+    #[error("{0:?} has no ability instance {1:?}, maybe one the client added unseen")]
+    Unseen(Entity, InstancedAbilityId),
     #[error("{0:?} has no modifier {1:?}")]
     NoModifier(Entity, InstancedModifierId),
     #[error("ability {0:?} has no modifier local id {1}")]

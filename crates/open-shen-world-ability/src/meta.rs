@@ -80,13 +80,24 @@ pub(crate) fn handle(
         }
         AbilityData::AbilityMetaAddNewAbility(added) => add_new_ability(world, entity, added),
         AbilityData::Raw { argument, .. }
+            if *argument == AbilityInvokeArgument::ABILITY_META_ADD_NEW_ABILITY =>
+        {
+            let mut holder = world.entity_mut(entity);
+            holder
+                .entry::<Abilities>()
+                .or_default()
+                .into_mut()
+                .unseen_adds = true;
+            Ok(())
+        }
+        AbilityData::Raw { argument, .. }
             if *argument == AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY =>
         {
             let id = InstancedAbilityId(head.instanced_ability_id);
             if remove_ability(world, entity, id) {
                 Ok(())
             } else {
-                Err(AbilityError::NoInstance(entity, id))
+                Err(missing_instance(world, entity, id))
             }
         }
         AbilityData::AbilityMetaSetModifierApplyEntity(apply) => {
@@ -149,8 +160,22 @@ fn instance_mut(
             change(instance);
             Ok(())
         }
-        None => Err(AbilityError::NoInstance(entity, id)),
+        None => Err(missing_instance(world, entity, id)),
     }
+}
+
+fn missing_instance(world: &World, entity: Entity, id: InstancedAbilityId) -> AbilityError {
+    if has_unseen_adds(world, Some(entity)) {
+        AbilityError::Unseen(entity, id)
+    } else {
+        AbilityError::NoInstance(entity, id)
+    }
+}
+
+fn has_unseen_adds(world: &World, entity: Option<Entity>) -> bool {
+    entity
+        .and_then(|entity| world.get::<Abilities>(entity))
+        .is_some_and(|abilities| abilities.unseen_adds)
 }
 
 fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
@@ -208,12 +233,12 @@ fn modifier_change(
                 Err(_) => AbilityHash(0),
             };
             let data = world.resource::<GameData>().0.clone();
-            let config = data
-                .ability()
-                .configs
-                .by_hash(name)
-                .ok_or(AbilityError::UnknownAbility(name))?
-                .clone();
+            let Some(config) = data.ability().configs.by_hash(name).cloned() else {
+                if has_unseen_adds(world, parent) {
+                    return Err(AbilityError::Unseen(parent_entity, parent_ability));
+                }
+                return Err(AbilityError::UnknownAbility(name));
+            };
             let parent_override = key_of(change.parent_ability_override.as_ref())
                 .map_or(DEFAULT_OVERRIDE, |(key, _)| key);
             (config, parent_override)
@@ -549,6 +574,35 @@ mod tests {
         assert_eq!(modifier.parent_name, GUARDED);
         assert_eq!(modifier.parent_entity, meta.avatar);
         assert_eq!(modifier.state, Some(AbilityState::Invincible));
+    }
+
+    #[test]
+    fn after_a_raw_added_ability_a_missing_parent_is_unseen_not_unknown() {
+        let mut meta = Meta::new();
+        let add = AbilityData::Raw {
+            argument: AbilityInvokeArgument::ABILITY_META_ADD_NEW_ABILITY,
+            origin: 72,
+            bytes: Vec::new(),
+        };
+        let change = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
+            modifier_local_id: 1,
+            ..AbilityMetaModifierChange::default()
+        });
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: 40,
+            instanced_modifier_id: 4,
+            ..AbilityInvokeEntryHead::default()
+        };
+
+        let before = meta.run(head.clone(), change.clone()).unwrap_err();
+        meta.run(on(0), add).unwrap();
+        let after = meta.run(head, change).unwrap_err();
+
+        assert!(matches!(before, AbilityError::UnknownAbility(_)));
+        assert!(matches!(
+            after,
+            AbilityError::Unseen(_, InstancedAbilityId(40))
+        ));
     }
 
     #[test]

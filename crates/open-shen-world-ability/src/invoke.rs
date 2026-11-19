@@ -17,6 +17,7 @@ use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::team::current_avatar;
 use tracing::{debug, trace, warn};
 
+use crate::error::AbilityError;
 use crate::meta;
 
 /// Official `onAbilityInvocationsNotify` refuses a notify of more entries, whole.
@@ -189,8 +190,17 @@ pub(crate) fn dispatch(
     if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
         return;
     }
-    let Err(error) = meta::handle(world, sender, entity, entry) else {
-        return;
+    let error = match meta::handle(world, sender, entity, entry) {
+        Ok(()) => return,
+        Err(unseen @ AbilityError::Unseen(..)) => {
+            debug!(
+                "{:?} from {}: {unseen}",
+                entry.ability_data.argument(),
+                sender.uid
+            );
+            return;
+        }
+        Err(error) => error,
     };
 
     debug!(
@@ -213,6 +223,7 @@ mod tests {
         AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString,
         ForwardType, ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
     };
+    use open_shen_proto::{Command, Version};
     use open_shen_resources::key_hash;
     use open_shen_types::Vec3;
 
@@ -496,6 +507,56 @@ mod tests {
             "{}",
             failed[0].1.reason
         );
+    }
+
+    fn varint(mut value: u32, out: &mut Vec<u8>) {
+        while value >= 0x80 {
+            out.push((value as u8) | 0x80);
+            value >>= 7;
+        }
+        out.push(value as u8);
+    }
+
+    /// 7.2 `AbilityInvocationsNotify`: one `ABILITY_META_ADD_NEW_ABILITY` entry, to all but the sender.
+    fn v72_add_new_ability(entity_id: u32) -> Vec<u8> {
+        let mut entry = vec![0x08, 13, 0x12, 0x02, 0x08, 0x2a, 0x58, 0x02, 0x38];
+        varint(entity_id, &mut entry);
+        let mut body = vec![0x72];
+        varint(entry.len() as u32, &mut body);
+        body.extend(entry);
+        body
+    }
+
+    #[test]
+    fn a_7_2_added_ability_is_relayed_and_its_id_fails_nothing() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let id = harness.entity_id(avatar);
+        let cmd_id = Version::V72.cmd_id(AbilityInvocationsNotify::KIND).unwrap();
+        let packet = Version::V72
+            .decode(cmd_id, &v72_add_new_ability(id))
+            .unwrap();
+        let added = AbilityInvocationsNotify::try_from(packet).unwrap();
+        assert!(matches!(
+            added.invokes[0].ability_data,
+            AbilityData::Raw { argument, origin, .. }
+                if argument == AbilityInvokeArgument::ABILITY_META_ADD_NEW_ABILITY
+                    && origin == Version::V72.origin()
+        ));
+
+        harness.ability_invoke(OWNER, added);
+        let mut remove = raw(id, AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY);
+        remove.head = Some(AbilityInvokeEntryHead {
+            instanced_ability_id: 99,
+            ..AbilityInvokeEntryHead::default()
+        });
+        harness.ability_invoke(OWNER, notify(vec![remove]));
+
+        assert_eq!(harness.sent::<AbilityInvocationsNotify>().len(), 2);
+        assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
     }
 
     #[test]

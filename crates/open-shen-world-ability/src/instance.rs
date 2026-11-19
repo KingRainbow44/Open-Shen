@@ -56,6 +56,8 @@ pub struct Abilities {
     instances: BTreeMap<InstancedAbilityId, AbilityInstance>,
     next_id: u32,
     pub init: InitState,
+    /// The 7.2 client added an ability in a payload its protocol lacks.
+    pub(crate) unseen_adds: bool,
 }
 
 impl Abilities {
