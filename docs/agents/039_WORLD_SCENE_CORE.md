@@ -1428,3 +1428,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   table for the areas file and official `findWeatherAreaByPosition` (weather grid, height
   areas); 046's `weathers` gate waits only on that. The later `randWeather` refresh over
   `WeatherTemplateExcelConfigData` is a refinement, not a blocker.
+- [11-19-2026] (02:29:11) From 044's follow-up (human answer "Give it an id, as official"):
+  `ids.rs` adds `SCENE_ENTITY_ID` (`0x13800001`, official `EntityMgr::createSceneEntity`), and
+  `entity_by_id` answers it with the scene root as official `Scene::findEntity` does; test
+  `the_scene_entity_id_finds_the_scene_itself`, plus `no_allocated_id_can_be_the_scene_entity_id`
+  pinning `ENTITY_MAX_INDEX` below its index.

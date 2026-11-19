@@ -76,6 +76,10 @@ fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvok
     forward(world, &sender, &invokes, &targets);
     for (entry, target) in invokes.iter().zip(targets) {
         let Some(entity) = target else {
+            trace!(
+                "ability invoke for unknown entity {:#x} from {}, not dispatched",
+                entry.entity_id, sender.uid
+            );
             continue;
         };
         if entry.is_ignore_auth || can_handle(world, &sender, entity) {
@@ -148,9 +152,7 @@ pub(crate) fn notify_players(
         return Vec::new();
     }
 
-    let category = target
-        .and_then(|entity| world.get::<InScene>(entity))
-        .and_then(|in_scene| in_scene.id.category());
+    let category = target.and_then(|entity| category_of(world, entity));
     let about = match category {
         Some(EntityCategory::Team | EntityCategory::MpLevel | EntityCategory::PlayTeamEntity) => {
             return players_in_scene(world, sender.scene);
@@ -165,18 +167,23 @@ pub(crate) fn notify_players(
 
 /// Official `canHandleAbilityInvoke`: weather, scene and team entities for anyone, else authority.
 pub(crate) fn can_handle(world: &World, sender: &InvokeCtx, entity: Entity) -> bool {
-    let category = world
-        .get::<InScene>(entity)
-        .and_then(|in_scene| in_scene.id.category());
-    if world.get::<SceneRoot>(entity).is_some()
-        || matches!(
-            category,
-            Some(EntityCategory::Weather | EntityCategory::Scene | EntityCategory::Team)
-        )
-    {
+    if matches!(
+        category_of(world, entity),
+        Some(EntityCategory::Weather | EntityCategory::Scene | EntityCategory::Team)
+    ) {
         return true;
     }
     controls(world, sender, entity)
+}
+
+/// The scene root is official's `SceneEntity`, never in sight, so nobody views it.
+fn category_of(world: &World, entity: Entity) -> Option<EntityCategory> {
+    if world.get::<SceneRoot>(entity).is_some() {
+        return Some(EntityCategory::Scene);
+    }
+    world
+        .get::<InScene>(entity)
+        .and_then(|in_scene| in_scene.id.category())
 }
 
 /// Official `dispatchSingleAbilityInvoke`; a failure answers `AbilityInvocationFailNotify`.
@@ -186,6 +193,14 @@ pub(crate) fn dispatch(
     entity: Entity,
     entry: &AbilityInvokeEntry,
 ) {
+    if world.get::<SceneRoot>(entity).is_some() {
+        trace!(
+            "scene ability invoke {:?} from {} dispatched",
+            entry.ability_data.argument(),
+            sender.uid
+        );
+    }
+
     // Official `serverCommonInvokeHandler` takes a non-zero `local_id`; forward-only until 045.
     if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
         return;
@@ -228,6 +243,7 @@ mod tests {
     use open_shen_proto::{Command, Version};
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
+    use open_shen_world_scene::ids::SCENE_ENTITY_ID;
 
     use super::*;
     use crate::modifier::Modifiers;
@@ -418,6 +434,25 @@ mod tests {
             harness.sent::<AbilityInvocationsNotify>(),
             [(Recipient::Players(vec![OWNER, GUEST]), notify(vec![entry]))]
         );
+    }
+
+    #[test]
+    fn a_scene_entity_invoke_is_dispatched_and_forwarded_to_nobody() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let id = SCENE_ENTITY_ID.raw();
+        let mut ignored = global(id, "Ignored", ForwardType::TO_ALL);
+        ignored.is_ignore_auth = true;
+
+        let entries = vec![global(id, "Guest", ForwardType::TO_ALL), ignored];
+        harness.ability_invoke(GUEST, notify(entries));
+
+        assert!(has_global(&harness, scene, "Guest"));
+        assert!(has_global(&harness, scene, "Ignored"));
+        assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
     }
 
     #[test]
