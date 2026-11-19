@@ -3,6 +3,7 @@
 mod skill;
 #[cfg(test)]
 mod testing;
+mod update;
 mod values;
 
 use open_shen_ecs::prelude::*;
@@ -31,6 +32,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
             skill::install(lua, &lib)?;
+            update::install(lua, &lib)?;
             values::install(lua, &lib)
         })
         .map_err(|error| LuaError::Runtime {
