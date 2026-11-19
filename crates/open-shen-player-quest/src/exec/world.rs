@@ -15,7 +15,7 @@ use crate::state::{QuestBook, QuestState};
 pub(super) fn refresh_group_suite(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
-    let list = params.list(1, &[',', ';'])?;
+    let list = params.trimmed_list(1, &[',', ';'])?;
     let (pairs, _) = list.as_chunks::<2>();
     if pairs.is_empty() {
         return Err(params.bad(1, "group,suite pairs"));
@@ -40,7 +40,7 @@ pub(super) fn refresh_group_suite_random(
 ) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
-    let list = params.list(1, &[','])?;
+    let list = params.trimmed_list(1, &[','])?;
     let [group, suites @ ..] = list.as_slice() else {
         return Err(params.bad(1, "a group and its suites"));
     };
@@ -66,7 +66,7 @@ pub(super) fn refresh_group_suite_random(
 pub(super) fn notify_group_lua(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
-    let groups = params.list(1, &[','])?;
+    let groups = params.trimmed_list(1, &[','])?;
 
     let state = cx
         .world

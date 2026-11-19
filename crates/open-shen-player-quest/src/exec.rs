@@ -72,17 +72,27 @@ impl<'a> ExecParams<'a> {
         }
     }
 
-    /// Splits on `separators` and trims each piece; an empty one reads 0, as `splitToList`.
+    /// Official `splitToList` without `auto_trim`: a blank piece reads 0, a padded one is refused.
     pub fn list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
-        self.raw(index)?
-            .split(separators)
-            .map(|piece| number(piece.trim()).ok_or_else(|| self.bad(index, "a list of numbers")))
-            .collect()
+        self.split(index, separators, false)
+    }
+
+    /// Official `splitToList` with `auto_trim`, which only the group execs pass.
+    pub fn trimmed_list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
+        self.split(index, separators, true)
     }
 
     pub fn bad(&self, index: usize, want: &'static str) -> ExecError {
         let raw = self.0.get(index).cloned().unwrap_or_default();
         ExecError::BadParam { index, raw, want }
+    }
+
+    fn split(&self, index: usize, separators: &[char], trim: bool) -> Result<Vec<u32>, ExecError> {
+        self.raw(index)?
+            .split(separators)
+            .map(|piece| if trim { piece.trim() } else { piece })
+            .map(|piece| number(piece).ok_or_else(|| self.bad(index, "a list of numbers")))
+            .collect()
     }
 
     fn raw(&self, index: usize) -> Result<&'a str, ExecError> {
@@ -374,7 +384,6 @@ mod tests {
             "100515:1,100520:2",
             "4,,9",
             "1,x",
-            " 4 , 9 ",
         ]);
         let read = ExecParams::of(&exec);
 
@@ -384,10 +393,21 @@ mod tests {
         );
         assert_eq!(read.list(1, &[',', ':']).unwrap(), [100515, 1, 100520, 2]);
         assert_eq!(read.list(2, &[',']).unwrap(), [4, 0, 9]);
-        assert_eq!(read.list(4, &[',']).unwrap(), [4, 9]);
         assert!(matches!(
             read.list(3, &[',']),
             Err(ExecError::BadParam { index: 3, .. })
+        ));
+    }
+
+    #[test]
+    fn only_a_trimmed_list_accepts_padded_pieces() {
+        let exec = params(&[" 4 , 9 "]);
+        let read = ExecParams::of(&exec);
+
+        assert_eq!(read.trimmed_list(0, &[',']).unwrap(), [4, 9]);
+        assert!(matches!(
+            read.list(0, &[',']),
+            Err(ExecError::BadParam { index: 0, .. })
         ));
     }
 
