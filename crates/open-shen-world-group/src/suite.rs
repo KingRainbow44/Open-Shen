@@ -274,7 +274,12 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
             .find(|gadget| gadget.config_id == config);
         match (kind, gadget, builders) {
             (MemberKind::Gadget, Some(gadget), Some(builders)) if kept.contains(&config) => {
-                (builders.revert)(world, entity, gadget);
+                // Official `revertInitState(gadget, false)` for flow: the state stays put.
+                let mut gadget = gadget.clone();
+                if script.init_config.is_flow() {
+                    gadget.state = (builders.state)(world, entity).map(i64::from);
+                }
+                (builders.revert)(world, entity, &gadget);
             }
             _ => remove_member(world, entity, RemoveMode::Silent),
         }
@@ -1328,6 +1333,27 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
         assert_eq!(gadget(&harness, group, 5).state, 201);
         assert_eq!(triggers(&harness, group), ["second", "refreshed"]);
         assert!(harness.log().contains(&"7 refreshed 3".to_owned()));
+    }
+
+    #[test]
+    fn a_flow_refresh_leaves_a_kept_gadget_already_in_its_disk_state_alone() {
+        let (mut harness, group) = flow();
+        go_to_flow_suite(&mut harness.world, group, 2).unwrap();
+        harness.settle();
+        harness.log();
+        let request = RefreshRequest {
+            suite: SuiteRef::Index(2),
+            exclude_current: false,
+            chest_records: ChestRecords::Keep,
+        };
+        refresh(&mut harness.world, group, request).unwrap();
+        harness.settle();
+        assert_eq!(gadget(&harness, group, 3).state, 202);
+        let log = harness.log();
+        assert!(
+            !log.iter().any(|line| line.starts_with("state 3")),
+            "{log:?}"
+        );
     }
 
     #[test]

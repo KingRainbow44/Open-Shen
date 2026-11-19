@@ -100,6 +100,8 @@ const TEST_PLUGIN: Plugin = Plugin {
                 revert: |world, entity, gadget| {
                     let line = format!("revert {} {entity}", gadget.config_id);
                     world.resource_mut::<Log>().0.push(line);
+                    let state = gadget.state.and_then(|state| u32::try_from(state).ok());
+                    test_set_state(world, entity, state.unwrap_or_default());
                 },
                 remove: test_remove,
                 alive: test_alive,
