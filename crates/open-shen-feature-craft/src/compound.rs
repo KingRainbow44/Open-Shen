@@ -12,7 +12,7 @@ use open_shen_proto::game::{
     TakeCompoundOutputReq, TakeCompoundOutputRsp,
 };
 use open_shen_resources::{CompoundRow, CompoundType, ResourcePack, drop};
-use open_shen_types::{ItemCount, ItemId};
+use open_shen_types::{DropId, ItemCount, ItemId};
 use tracing::{debug, warn};
 
 use crate::cook::item_params;
@@ -84,7 +84,9 @@ pub fn enqueue(
     let input = scaled(&row.input_vec, req.count).ok_or(Retcode::FAIL)?;
     let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COMPOUND)
         .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
-    if row.compound_type != CompoundType::RandomCook {
+    if row.compound_type == CompoundType::RandomCook {
+        check_drop_room(world, player, &data, row.drop_id)?;
+    } else {
         let output = scaled(&row.output_vec, req.count).ok_or(Retcode::FAIL)?;
         if output.is_empty() {
             warn!("compound {} has no output", row.id);
@@ -185,6 +187,7 @@ pub fn take(
 
     let granted = match drop_roll {
         Some((drop_id, count)) => {
+            check_drop_room(world, player, &data, drop_id)?;
             let level = basic::level(world, player);
             let mut rng = world.resource_mut::<WorldRng>();
             drop::roll(&data, drop_id, count, level, &mut |bound| rng.below(bound)).map_err(
@@ -328,6 +331,23 @@ fn shorten(queues: &mut CompoundQueues, waiting: &[u32], total: u32, now: u32, f
         past = next_past;
         point = fixed_now.saturating_add(next_past);
     }
+}
+
+/// Official `checkFrontLooseGrantDropItems`: every item the drop could give, before the roll.
+fn check_drop_room(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    drop_id: DropId,
+) -> Result<(), Retcode> {
+    if !data.drops().drops.contains(drop_id) {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    }
+    let reachable: Vec<ItemCount> = drop::reachable_items(data, drop_id)
+        .into_iter()
+        .map(|item| ItemCount { item, count: 1 })
+        .collect();
+    item::check_loose(world, player, &reachable, reason())
 }
 
 fn group_ids(data: &ResourcePack, group_id: u32) -> impl Iterator<Item = u32> + '_ {
@@ -526,6 +546,50 @@ mod tests {
         );
 
         assert_eq!(result, Err(Retcode::RECIPE_LOCKED));
+    }
+
+    fn unlock_random(harness: &mut Harness) {
+        let mut entity = harness.world.entity_mut(harness.player);
+        let mut queues = entity.entry::<CompoundQueues>().or_default().into_mut();
+        queues.unlocked.insert(RANDOM_COMPOUND);
+    }
+
+    #[test]
+    fn a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit() {
+        let mut harness = Harness::new();
+        unlock_random(&mut harness);
+        harness.give(RICE, 10);
+        harness.give(DROPPED_DISH, 9999);
+
+        let result = enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        );
+
+        assert_eq!(result, Err(Retcode::ITEM_EXCEED_LIMIT));
+        assert_eq!(harness.count(RICE), 10);
+    }
+
+    #[test]
+    fn taking_a_random_compound_into_a_full_bag_keeps_the_queue() {
+        let mut harness = Harness::new();
+        unlock_random(&mut harness);
+        harness.give(RICE, 10);
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.give(DROPPED_DISH, 9999);
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let result = take(&mut harness.world, harness.player, 0, RANDOM_COMPOUND);
+
+        assert_eq!(result, Err(Retcode::ITEM_EXCEED_LIMIT));
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert_eq!(queues.queues[&RANDOM_COMPOUND].len(), 1);
     }
 
     #[test]

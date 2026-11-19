@@ -12,10 +12,11 @@ use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarRow, AvatarTables, CombineRow, CompoundBoostRow, CompoundRow, ConstValueRow, ConstValues,
-    CookBonusRow, CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, CountRange,
-    CraftTables, DropEntry, DropRow, DropTables, ForgeRow, ForgeUpdateRow, ItemTables, MaterialRow,
-    OpenStateRow, ProudSkillRow, RecipeType, ResourcePack, Table, WeaponRow, WeaponTables,
+    AvatarRow, AvatarTables, CombineRow, CompoundBoostRow, CompoundRow, CompoundType,
+    ConstValueRow, ConstValues, CookBonusRow, CookBonusType, CookFoodType, CookMethodType,
+    CookRecipeRow, CountRange, CraftTables, DropEntry, DropRow, DropTables, ForgeRow,
+    ForgeUpdateRow, ItemTables, MaterialRow, OpenStateRow, ProudSkillRow, RecipeType, ResourcePack,
+    Table, WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
@@ -55,6 +56,8 @@ pub(crate) const SPECIALTY_RECIPE: u32 = 903;
 pub(crate) const COMPOUND: u32 = 901;
 pub(crate) const OTHER_COMPOUND: u32 = 902;
 pub(crate) const LOCKED_COMPOUND: u32 = 903;
+/// `COMPOUND_RANDOM_COOK` over `DISH_DROP`, locked so the login notify test keeps its list.
+pub(crate) const RANDOM_COMPOUND: u32 = 904;
 pub(crate) const COMPOUND_GROUP: u32 = 1;
 pub(crate) const COMPOUND_SECS: u32 = 60;
 pub(crate) const COMPOUND_QUEUE: u32 = 3;
@@ -274,6 +277,13 @@ fn craft_tables() -> CraftTables {
         CompoundRow {
             group_id: 2,
             ..compound(LOCKED_COMPOUND, false)
+        },
+        CompoundRow {
+            compound_type: CompoundType::RandomCook,
+            group_id: 3,
+            output_vec: Vec::new(),
+            drop_id: DISH_DROP,
+            ..compound(RANDOM_COMPOUND, false)
         },
     ];
     let forges = vec![
