@@ -494,8 +494,9 @@ Conventions, matching the official functions' observed returns (agent where unob
   goes through 046's `find_or_load_group` (`ScriptCx::load_group_or_own`), which loads a
   registered group first. `CheckIsInGroup` and `ExecuteActiveGroupLua` use `getActiveGroup` and
   never load. The gadget crate's `SetGroupGadgetStateByConfigId` and `DelWorktopOptionByGroupId`
-  are official `Scene::findGroup` calls too but still look up loaded groups only. A group loaded by the call gets its chunk only after the call, so
-  `ExecuteGroupLua` on it returns -1 that once, where official runs it.
+  are official `Scene::findGroup` calls too but still look up loaded groups only. A group loaded
+  by the call gets its chunk only after the call, so `ExecuteGroupLua` on it returns -1 that
+  once, where official runs it.
 - `InitTimeAxis`: each point becomes `(int)(float)(1000 * t)` milliseconds, equal points are
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
 - Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for

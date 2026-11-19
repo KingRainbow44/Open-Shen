@@ -922,16 +922,17 @@ impl ScriptRegion { pub fn contains(&self, pos: Vec3) -> bool; }   // pure, test
 pub fn update_regions(world: &mut World);   // tick system, Phase::World
 ```
 
-`update_regions` tests every avatar whose `Transform` changed against the regions of its scene,
-plus monsters, NPCs and gadgets only for regions whose triggers name a non-avatar source
-(agent; weapons, team and level entities never count, as they stand on their owner or the
-origin): a
+`update_regions` tests every avatar whose `Transform` changed against the regions of its scene.
+Official 3.4 stops there: `Entity::canEnterRegion` is false except in `Avatar`, so only avatars
+enter. Monsters, NPCs and gadgets are a post-3.4 agent extension for the 7.2 scripts' non-avatar
+sources, pending open question 1, tracked only for regions whose triggers name such a source
+(weapons, team and level entities never count, as they stand on their owner or the origin): a
 region's group holding an `ENTER_REGION` or `LEAVE_REGION` trigger with source `"0"` tracks every
 kind, a numeric source that entity type (the same rule as `matches_source`); the empty source
-tracks avatars only. Enter
-raises `ENTER_REGION { param1: region config id, param2: entity type, source_eid: region entity,
-target_eid: entity, uid }`, leave raises `LEAVE_REGION` the same way, and for avatars it also
-emits this crate's `PlayerEnteredRegion` (quest facts). A despawned entity leaves silently.
+tracks avatars only. Enter raises `ENTER_REGION { param1: region config id, param2: entity
+type, source_eid: region entity, target_eid: entity, uid }`, leave raises `LEAVE_REGION` the same
+way, and for avatars it also emits this crate's `PlayerEnteredRegion` (quest facts). A despawned
+entity leaves silently.
 
 A region whose script has a `vision_type_list` (019) adds it to the vision type set of the player
 whose avatar enters, through 040's `add_region_group_vision_types(world, player, region,
@@ -1116,10 +1117,9 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
   `recover_dead_group` is false for a group that is not dead and only drops it from the set, as
   official; the next reload loads it if valid. Official `is_scene_group_all_dead_` is not
   modelled.
-- A default trigger is held by suite 0, which no suite change names, and is removed by name as
-  official `Group::delTrigger` does: dropping a suite that lists the name removes it, and going
-  to the current main suite (official `clearTriggers(keep = trigger_set)`) removes it unless that
-  suite lists it.
+- A default trigger is held by suite 0, which no suite change names. Dropping an extra suite that
+  lists its name removes it, as official `removeExtraGroupSuite` and `killExtraGroupSuite` call
+  `Group::delTrigger` by name.
 
 Flow groups (`init_config.io_type = 1`, 377 groups in the 7.1-era scripts) are not built: 019
 extracts neither `io_type` nor `suite_disk`. Official design for when they are (`group.cpp`):
@@ -1504,7 +1504,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
 ## Open questions
 
-None.
+1. Official 3.4 lets only avatars enter regions (`Entity::canEnterRegion`), but 7.2 scripts such
+   as group 133003345 name source `"2"`. Monsters, NPCs and gadgets enter here for such triggers
+   (agent). Keep them on by default, or put them behind a switch that is off by default?
 
 ## Progress
 
@@ -1573,3 +1575,6 @@ None.
   gadgets, so a source `"0"` region skips weapons and team entities; a default trigger goes by
   name with a dropped suite that lists it, and with a go to the main suite that does not; the
   sight-cell reload test moves the avatar's eye; the call signatures take `TriggerCall`.
+- [11-19-2026] (00:26:02) Review fixes: a go to the current main suite keeps default triggers, as
+  official `goToGroupSuite` changes nothing there; non-avatar region entry is marked as a
+  post-3.4 extension under open question 1; the sight-cell reload test keeps every sight cell.
