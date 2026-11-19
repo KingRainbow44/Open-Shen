@@ -1048,3 +1048,5 @@ None.
   store and notify sit in a crate-private step it calls directly. Tests
   `a_server_global_value_reaches_every_scene_player`, `a_key_without_the_sgv_prefix_is_refused`,
   `a_scene_value_names_the_scene_entity`.
+- [11-19-2026] (10:40:11) E24 built as designed at 10:23:16. `set_server_global_value` still has
+  no ScriptLib caller.

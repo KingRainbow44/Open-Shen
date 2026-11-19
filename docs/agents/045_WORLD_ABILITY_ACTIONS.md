@@ -1156,10 +1156,11 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
   `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`,
   `ReviveAvatar`, `ReviveDeadAvatar`, and `ChangeGadgetState` from world-gadget.
-- [ ] S1 actions left: `KillSelf`, the buff actions,
-  `GenerateElemBall` (with 048's `SpawnTrifles` stubbed as an intent with no executor),
-  `AvatarShareCDSkillStart`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, the other
-  override and global value actions, `GetFightProperty`, `SetGlobalValueV2`.
+- [ ] S1 actions left: the buff actions, `AvatarShareCDSkillStart`,
+  `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
+  `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue` (see the 10:23:16 Progress entry).
+  `KillSelf`, `GenerateElemBall`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`,
+  `GetFightProperty`, `SetGlobalValueV2` and the other value actions are built.
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
 - [ ] S1 mixins left and talent mixins: tests, then implementations.
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
@@ -1405,3 +1406,8 @@ Open question: official `CopyGlobalValueImpl::doAction` copies only when
 map (which 044 does not model), and only for a `dstKey` ending in the reaction damage suffix from
 an `Applier` source; the plan's `copy_global_value_copies_between_entities` copies global values
 instead. Model the server dynamic value map behind an off switch, or keep it relayed?
+
+[11-19-2026] (10:40:11) Built on `feat/world-ability-s1-actions` as designed at 10:23:16: the
+eleven kinds in resources with their 7.2 site counts pinned, their executors in `actions/hp.rs`,
+`actions/values.rs` and `actions/affix.rs`, and 044's E24 notify. Not built: the four value
+actions and the open question above. Not run in-game.
