@@ -628,11 +628,22 @@ fn a_dangling_reference_does_not_fail_the_load() {
     assert!(!resources.weapon().weapons.contains(avatar.initial_weapon));
 }
 
+/// `OPEN_SHEN_TEST_PACK` as a config; unset, the calling test passes without running.
+fn real_pack() -> Option<ResourcesConfig> {
+    let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        let test = std::thread::current();
+        let name = test.name().unwrap_or("?");
+        eprintln!("{name}: skipped, OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+    Some(ResourcesConfig { path: path.into() })
+}
+
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_loads_without_errors() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
     let started = Instant::now();
 
     let pack = PackDir::open(&config).unwrap();
@@ -682,10 +693,10 @@ fn the_real_pack_loads_without_errors() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_player_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
 
@@ -764,10 +775,10 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_scene_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
 
@@ -827,10 +838,10 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_gadget_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Gadget]).unwrap();
 
@@ -857,10 +868,10 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_monster_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Monster, Area::Npc, Area::Scene]).unwrap();
 
@@ -912,10 +923,10 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_avatar_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
 
@@ -1043,10 +1054,10 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_weapon_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Weapon]).unwrap();
 
@@ -1072,10 +1083,10 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_item_rows_match_the_7_2_data() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Item, Area::Drop]).unwrap();
 
@@ -1162,10 +1173,10 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_drop_overlays_match_the_seed() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
 
@@ -1192,10 +1203,10 @@ fn the_real_pack_drop_overlays_match_the_seed() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn the_real_pack_vision_rows_match_the_seed() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let config = ResourcesConfig { path: pack.into() };
+    let Some(config) = real_pack() else {
+        return;
+    };
 
     let resources = ResourcePack::load(&config, &[Area::Scene]).unwrap();
 

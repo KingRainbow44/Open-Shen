@@ -9,7 +9,7 @@ use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimit
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
-use open_shen_player_core::item::LegendaryKeyLimit;
+use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_gadget::gather::GatherConfig;
@@ -24,7 +24,8 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tracing::warn;
 
 use crate::config::{
-    AuditSection, DailySection, GameSections, GroupsSection, VisionLevelName, WorldSection,
+    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, VisionLevelName,
+    WorldSection,
 };
 use crate::login::ping::PingChecks;
 use crate::seam::audit::AuditCallout;
@@ -46,6 +47,7 @@ pub struct WorldPreset {
     /// `None` only in tests; a server compiles the pack's scripts before its first world.
     scripts: Option<GroupScripts>,
     region: RegionId,
+    bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
     ping_checks: PingChecks,
 }
@@ -95,6 +97,7 @@ impl WorldPreset {
             },
             scripts: None,
             region: RegionId(game.region_id),
+            bag: bag_overrides(&game.player.bag),
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
             ping_checks: PingChecks {
                 enabled: game.login_save.ping_checks,
@@ -122,6 +125,7 @@ impl WorldPreset {
             world.insert_resource(scripts.scenes.clone());
         }
         world.insert_resource(self.region);
+        world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.ping_checks);
     }
@@ -202,6 +206,21 @@ fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
             enforce: section.speed_check.enforce,
             kick: section.speed_check.kick,
         },
+    }
+}
+
+fn bag_overrides(section: &BagSection) -> BagOverrides {
+    let limit = |set: Option<BagLimit>| {
+        set.map(|set| Limit {
+            soft: set.soft,
+            hard: set.hard,
+        })
+    };
+    BagOverrides {
+        weapons: limit(section.weapons),
+        relics: limit(section.relics),
+        material_kinds: limit(section.material_kinds),
+        furniture_kinds: limit(section.furniture_kinds),
     }
 }
 
@@ -639,6 +658,19 @@ mod tests {
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<RegionId>(&unset), RegionId(0));
         assert_eq!(resource::<LegendaryKeyLimit>(&unset), LegendaryKeyLimit(3));
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_bag_store_overrides() {
+        let game = sections("[player.bag]\nrelics = { soft = 10, hard = 20 }\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        let expected = BagOverrides {
+            relics: Some(Limit { soft: 10, hard: 20 }),
+            ..BagOverrides::default()
+        };
+        assert_eq!(resource::<BagOverrides>(&preset), expected);
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<BagOverrides>(&unset), BagOverrides::default());
     }
 
     #[test]

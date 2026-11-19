@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
 
+use open_shen_resources::{PackDir, ResourcesConfig};
 use open_shen_script::catalogue::{Origin, entry};
 
 /// The script trees the 7.1-era call counts cover.
-const TREES: [&str; 4] = ["Scene", "Common", "Gadget", "Quest"];
+const TREES: [&str; 4] = ["Scene/", "Common/", "Gadget/", "Quest/"];
 
 /// The source with comments blanked; strings are kept, so a `--` inside one stays.
 fn strip_comments(source: &str) -> String {
@@ -93,18 +92,6 @@ fn count_calls(source: &str, calls: &mut BTreeMap<String, usize>) {
     }
 }
 
-fn walk(dir: &Path, calls: &mut BTreeMap<String, usize>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            walk(&path, calls);
-        } else if path.extension().is_some_and(|extension| extension == "lua") {
-            let source = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
-            count_calls(&strip_comments(&source), calls);
-        }
-    }
-}
-
 #[test]
 fn comments_are_skipped_and_strings_are_kept() {
     let source = "a = '--' ScriptLib.One(x) -- ScriptLib.Two\n\
@@ -115,14 +102,25 @@ fn comments_are_skipped_and_strings_are_kept() {
 }
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn every_function_the_pack_calls_is_in_the_catalogue() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
-    let scripts = Path::new(&pack).join("Scripts");
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let mut calls = BTreeMap::new();
-    for tree in TREES {
-        walk(&scripts.join(tree), &mut calls);
+    for (name, source) in pack.read_scripts().unwrap() {
+        if TREES.iter().any(|tree| name.starts_with(tree)) {
+            count_calls(
+                &strip_comments(&String::from_utf8_lossy(&source)),
+                &mut calls,
+            );
+        }
     }
+    assert!(
+        !calls.is_empty(),
+        "the pack has no Scene/, Common/, Gadget/ or Quest/ scripts"
+    );
     let total: usize = calls.values().sum();
     println!("{} functions, {total} calls", calls.len());
     let mut missing = Vec::new();

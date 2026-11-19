@@ -7,9 +7,11 @@ use open_shen_types::ItemId;
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Drop]).unwrap();
 

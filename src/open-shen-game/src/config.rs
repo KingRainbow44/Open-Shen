@@ -583,6 +583,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             detail: format!("{limit} is not a positive number"),
         });
     }
+    check_lua(&game.lua)?;
     check_audit(&game.audit)?;
     check_console(&game.console)?;
     let resources = doc.section("resources")?;
@@ -606,6 +607,22 @@ fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
         detail,
     })?;
     Ok(hotfix)
+}
+
+/// mlua reads a zero memory limit as none, and zero instructions fails every call.
+fn check_lua(limits: &VmLimits) -> Result<(), ConfigError> {
+    let at_least_one = [
+        ("memory_bytes", limits.memory_bytes as u64),
+        ("instructions_per_call", limits.instructions_per_call),
+    ];
+    match at_least_one.into_iter().find(|&(_, value)| value == 0) {
+        Some((key, _)) => Err(ConfigError::Invalid {
+            path: "game.lua".into(),
+            key,
+            detail: "must be at least 1".into(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
@@ -851,6 +868,19 @@ mod tests {
         let lua = load("").unwrap().game.lua;
         assert_eq!(lua.memory_bytes, 64 << 20);
         assert_eq!(lua.instructions_per_call, 5_000_000);
+    }
+
+    #[test]
+    fn a_zero_lua_memory_or_instruction_limit_is_a_config_error() {
+        for key in ["memory_bytes", "instructions_per_call"] {
+            let error = load(&format!("[game.lua]\n{key} = 0\n")).unwrap_err();
+            assert!(
+                matches!(&error, ConfigError::Invalid { path, key: found, .. }
+                    if path == "game.lua" && *found == key),
+                "{error}"
+            );
+        }
+        assert!(load("[game.lua]\nmemory_bytes = 1\ninstructions_per_call = 1\n").is_ok());
     }
 
     #[test]

@@ -10,8 +10,8 @@ reader read, and a `Vm` only loads bytecode from memory.
 ---
 
 - `cache.rs`: `ScriptCache` (`preload` on one compiler state per thread, BOM strip, `require`
-  inlining, cached compile failures, extracted `GroupScript` sharing and `evict_idle`) and
-  `CompiledScript`.
+  inlining, cached compile failures, extracted `GroupScript` sharing, `evict_idle`, failures
+  logged once per path and memory failures throttled apart) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
   triggers, variables, suites, `InitConfig`, garbage gadgets); suite and duplicate id cleanup.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`

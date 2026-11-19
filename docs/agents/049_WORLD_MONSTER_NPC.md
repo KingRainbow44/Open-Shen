@@ -610,3 +610,6 @@ None.
 - [11-18-2026] (23:39:04) `force_alert` in `monster/mod.rs` for 053's `SetMonsterBattleByGroup`:
   sends `MonsterForceAlertNotify { monster_entity_id }` to the group's viewers, as official
   `Group::notifyAllPlayer`.
+- [11-19-2026] (00:05:27) Scope (human-accepted): the `WorldSpawns` overlay is out of M2 and is its
+  own task, spanning 017's `WorldSpawnRow` and `Area::WorldSpawns`, 022's `[game.world]
+  world_spawns` switch and 046's `GroupOrigin::Overlay`; its design and tasks above stay as written.

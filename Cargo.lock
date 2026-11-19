@@ -2245,6 +2245,7 @@ name = "open-shen-lua"
 version = "0.1.0"
 dependencies = [
  "mlua",
+ "open-shen-resources",
  "open-shen-types",
  "serde",
  "thiserror",
@@ -2564,6 +2565,7 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-group",
  "open-shen-world-scene",
+ "serde_json",
  "thiserror",
  "tracing",
 ]

@@ -28,9 +28,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     it opens, Mora, the materials and a 1 to 3 star artifact reach the bag, and the artifact's
     detail shows a main stat and its sub stats. On a pack without both overlays, the same chest
     refuses and stays closed.
-  - [ ] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit; `[game.player.bag]` does
-    not reach `BagLimits` yet), open a chest that can drop an artifact; the full-bag notice shows
-    and nothing is picked up.
+  - [ ] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit, or a lower
+    `[game.player.bag] relics` soft limit), open a chest that can drop an artifact; the full-bag
+    notice shows and nothing is picked up.
   - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
     by 1000 and the pickup popup lists it as converted.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
@@ -49,14 +49,15 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     limit and open a chest that drops a weapon; the client shows its full bag notice and nothing
     from the chest is picked up.
 - `limits.rs`: `BagLimits` and `Limit`, the soft and hard limits from the four item limit
-  constants and the pack weight, with the 7.2 values as defaults; `LegendaryKeyLimit`, default 3;
+  constants and the pack weight, with the 7.2 values as defaults; `BagOverrides` and
+  `BagLimits::overridden`, the configured store limits over them; `LegendaryKeyLimit`, default 3;
   `stack_kinds`, the material or furniture stacks a kind limit counts, and the weapon and artifact
   counts.
 - `mod.rs`: `register`, the burst rank (the store, then 054's resin change), `ItemClass`,
   `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and artifacts the pack's
   weights can roll), `stack_limit` (material or furniture row),
-  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` and
-  `LegendaryKeyLimit` world defaults.
+  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits`
+  (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture

@@ -265,7 +265,9 @@ Rules:
    give each thread its own reader, at the cost of an `unsafe` block; it waits for a measured zip
    start past the 5 s budget.
 7. **Scripts.** `read_scripts` lists `Scripts/` with `Depth::All` and `.lua`, then reads each
-   file; a pack without `Scripts/` is `Io` with `NotFound` naming `Scripts`, as 019's preload was.
+   file; a pack without `Scripts/` is valid and reads as no scripts, with a `warn!` (human).
+   `read_scene_meta_scripts` reads a missing `Scripts/Scene/` the same way (agent), so the game
+   server's start then fails on its own clear error: no scene 3 layout.
    `ScriptCache::preload` takes the result (019), so open-shen-lua does no file I/O and needs no
    dependency on this crate. A non-UTF-8 file name in a directory pack is `Io` with
    `InvalidFilename` naming the listed directory. `ResourcePack::scripts_root()` is removed: a
@@ -384,7 +386,8 @@ Unit tests in `manifest.rs`, `json.rs`, `load.rs`; integration tests in `tests/l
 - `read_dir_returns_files_in_name_order`
 - `the_minimal_fixture_pack_loads_every_area`
 - `the_real_pack_loads_without_errors` (runs only when `OPEN_SHEN_TEST_PACK` names a pack, a
-  directory or a zip; reported as not run otherwise; prints the elapsed time and the script count)
+  directory or a zip; unset, it prints a skip line and passes, never `#[ignore]`, the convention of
+  every real pack test (human); prints the elapsed time and the script count)
 
 Zip packs, against zips the tests build from `pack-minimal` or from temporary files, never a
 committed binary:
@@ -402,7 +405,8 @@ committed binary:
 - `a_corrupt_zip_is_an_error_naming_the_configured_path`
 - `read_dir_and_exists_see_the_same_files_in_a_zip`
 - `read_scripts_keys_each_lua_file_by_its_path_under_scripts` (directory and zip)
-- `read_scripts_without_a_scripts_folder_is_an_error_naming_it`
+- `a_pack_without_a_scripts_folder_reads_as_no_scripts` (directory and zip)
+- `a_pack_without_a_scene_folder_reads_as_no_scene_meta_scripts` (directory and zip)
 - `read_scripts_reports_a_file_name_that_is_not_utf8` (moved from 019's preload test)
 
 In-game checks (recorded on the `load.rs` entry of `crates/open-shen-resources/src/INDEX.md`):
@@ -458,8 +462,6 @@ A pack of another format major is server startup behaviour, covered by
 - 001's human data principle says "The server reads a pack directory named in its config"; the
   human's later "Ensure that packs can be loaded from a ZIP file." extends it. Should 001's line
   be reworded to name the zip form too?
-- 019's pack test cannot read a zip pack without `open-shen-resources` as a dev-dependency of
-  `open-shen-lua`, which 001's crate table does not list (019's open question). Allow it?
 
 ## Progress
 
@@ -559,3 +561,19 @@ A pack of another format major is server startup behaviour, covered by
   `_unknown/` config and `BinOutput/Quest/7022.json`, fails on the previous pack and passes on the
   rebuilt directory (0.92 s) and zip (0.49 s). 019's pack test still fails with 1,174 group
   extraction errors on both packs. Gate passes.
+- [11-19-2026] (00:04:16) Human answers applied (`chore/m2-sweep-small-gaps`): `read_scripts` reads
+  a pack without `Scripts/` as no scripts with a `warn!`, and so does `read_scene_meta_scripts` for
+  a missing `Scripts/Scene/` (agent pick: the game's start then refuses on the missing scene 3
+  layout, which names the problem); both tests were seen failing on the old error first. The real
+  pack tests here and in 019, 048, 053 and 055 are gated on `OPEN_SHEN_TEST_PACK` alone, with a skip
+  line and no `#[ignore]`; all pass against the 7.2.0 directory. `open-shen-lua` takes this crate as
+  a dev-dependency so its pack test reads through `read_scripts`.
+- [11-19-2026] (00:41:05) Review fixes: 053's catalogue pack test reads through `read_scripts`
+  instead of walking a directory. `cargo test --workspace` with `OPEN_SHEN_TEST_PACK` set to the
+  7.2.0 zip: 3,195 passed, 0 failed; the catalogue test counts 328 functions and 246,783 calls
+  from the directory and the zip alike.
+- [11-19-2026] (00:37:06) Second review fixes: `PackDir::read` stays `pub(crate)`, world-gadget's
+  `missing_chest_drops` example reads `Server/DropSubTable.json` through `read_rows` with
+  `Presence::Optional`, and 053's catalogue pack test fails when it reads no `Scene/`, `Common/`,
+  `Gadget/` or `Quest/` script, since `read_scripts` now returns an empty list for a pack without
+  `Scripts/`. The regenerated chest lists are byte-identical from the 7.2.0 directory and zip.

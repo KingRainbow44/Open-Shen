@@ -12,9 +12,11 @@ const STARFELL: (f32, f32) = (2747.6, -1719.0);
 const STARFELL_RADIUS_M: f32 = 600.0;
 
 #[test]
-#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
 fn every_big_world_gather_point_spawns_as_a_modelled_gadget() {
-    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap();
     let data = ResourcePack::load_from(&pack, &[Area::Gadget]).unwrap();
     let sandbox = SandboxSpec {

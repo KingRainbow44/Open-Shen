@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::Registry;
+use open_shen_lua::ScriptCache;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
@@ -23,7 +24,7 @@ use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, error, info, info_span, warn};
+use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub use builder::{BuildError, GameBuilder, stock_plugins};
 pub use config::{GameConfig, GameSections, load_config};
@@ -118,6 +119,8 @@ impl GameServer {
         let _worlds_guard = worlds.clone().drop_guard();
         let _saver_guard = saver_stop.clone().drop_guard();
         let login_save = config.game.login_save;
+        let cache = scripts.inputs.cache.clone();
+        let evictor = tokio::spawn(evict_idle_groups(cache, stop.clone()));
         let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision, scripts));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
@@ -203,6 +206,9 @@ impl GameServer {
         if let Err(error) = save_events.await {
             error!("save events task failed: {error}");
         }
+        if let Err(error) = evictor.await {
+            error!("group script eviction task failed: {error}");
+        }
         env.login.settle().await;
         presence.stop().await;
         readers_stop.cancel();
@@ -221,6 +227,28 @@ async fn drain_audits(audits: &TaskTracker, within: Duration) {
             "{} audit POSTs still in flight at shutdown, dropped",
             audits.len()
         );
+    }
+}
+
+/// Official `lua_script_cache_map_clear_time`.
+const GROUP_IDLE: Duration = Duration::from_secs(300);
+/// Official `lua_gc_interval`.
+const GROUP_EVICT_EVERY: Duration = Duration::from_secs(120);
+
+/// Drops the group structs no world fetched for `GROUP_IDLE`, every `GROUP_EVICT_EVERY`.
+async fn evict_idle_groups(cache: Arc<ScriptCache>, stop: CancellationToken) {
+    let mut every = tokio::time::interval(GROUP_EVICT_EVERY);
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => return,
+            _ = every.tick() => {
+                let now = tokio::time::Instant::now().into_std();
+                let evicted = cache.evict_idle(GROUP_IDLE, now);
+                if evicted > 0 {
+                    debug!("evicted {evicted} idle group scripts");
+                }
+            }
+        }
     }
 }
 
@@ -258,6 +286,9 @@ async fn load_pack(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_lua::{ChunkKey, SandboxSpec, Vm, VmLimits};
+    use open_shen_types::GroupId;
+
     use super::*;
 
     #[tokio::test(start_paused = true)]
@@ -267,5 +298,24 @@ mod tests {
         let started = tokio::time::Instant::now();
         drain_audits(&audits, Duration::from_secs(60)).await;
         assert_eq!(started.elapsed(), Duration::from_secs(60));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_evict_timer_drops_a_group_no_world_fetched_for_five_minutes() {
+        let path = "Scene/3/scene3_group7.lua";
+        let source = "gadgets = {}\ninit_config = { suite = 1 }\n";
+        let cache = ScriptCache::preload([(path.to_owned(), source.as_bytes().to_vec())]);
+        let mut vm = Vm::new(cache.clone(), &SandboxSpec::default(), VmLimits::default()).unwrap();
+        vm.load_group(SceneId(3), GroupId(7)).unwrap();
+        vm.unload(&ChunkKey::Group(GroupId(7)));
+
+        let stop = CancellationToken::new();
+        let timer = tokio::spawn(evict_idle_groups(cache.clone(), stop.clone()));
+
+        tokio::time::sleep(GROUP_IDLE + 2 * GROUP_EVICT_EVERY).await;
+        stop.cancel();
+        timer.await.unwrap();
+
+        assert!(cache.group(path).is_none());
     }
 }

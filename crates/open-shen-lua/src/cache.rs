@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
 use std::panic;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -43,6 +43,7 @@ pub struct ScriptCache {
     scripts: HashMap<String, Result<Arc<CompiledScript>, CompileFailure>>,
     groups: Mutex<HashMap<String, GroupEntry>>,
     reported: Mutex<HashSet<String>>,
+    memory_failures: AtomicU32,
 }
 
 impl ScriptCache {
@@ -74,6 +75,7 @@ impl ScriptCache {
             scripts,
             groups: Mutex::new(HashMap::new()),
             reported: Mutex::new(reported),
+            memory_failures: AtomicU32::new(0),
         }
     }
 
@@ -120,15 +122,19 @@ impl ScriptCache {
         before - groups.len()
     }
 
-    /// Logs a script's failure at `error!` the first time that path fails in this process.
+    /// Logs a script's failure once per path; memory failures depend on the `Vm`, so throttled.
     pub(crate) fn report(&self, path: &str, failure: &LuaError) {
-        let mut reported = self.reported.lock().unwrap_or_else(PoisonError::into_inner);
-        if !reported.insert(path.to_owned()) {
+        if let LuaError::Memory { .. } = failure {
+            let count = self.memory_failures.fetch_add(1, Ordering::Relaxed) + 1;
+            if count == 1 || count.is_power_of_two() {
+                error!("{path}: {failure} ({count} memory failures so far)");
+            }
             return;
         }
-        match failure {
-            LuaError::Memory { .. } => error!("{path}: {failure}"),
-            _ => error!("{failure}"),
+
+        let mut reported = self.reported.lock().unwrap_or_else(PoisonError::into_inner);
+        if reported.insert(path.to_owned()) {
+            error!("{failure}");
         }
     }
 }
@@ -323,6 +329,17 @@ mod tests {
         assert!(matches!(loaded, Err(LuaError::Syntax { .. })));
         let reported = cache.reported.lock().unwrap();
         assert!(reported.contains("Gadget/broken.lua"));
+    }
+
+    #[test]
+    fn a_memory_failure_never_uses_up_its_path_s_one_report() {
+        let cache = cache(&[]);
+        let memory = LuaError::Memory { limit: 1 };
+        for _ in 0..3 {
+            cache.report("Gadget/full.lua", &memory);
+        }
+        assert!(!cache.reported.lock().unwrap().contains("Gadget/full.lua"));
+        assert_eq!(cache.memory_failures.load(Ordering::Relaxed), 3);
     }
 
     #[test]

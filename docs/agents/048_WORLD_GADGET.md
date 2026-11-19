@@ -1212,7 +1212,7 @@ Unit tests:
   `a_suite_refresh_revert_leaves_a_running_platform_running`.
 - `consts.rs`: `route_type_values_match_the_official_table`.
 
-Ignored pack test, run with `OPEN_SHEN_TEST_PACK` set to the 7.2 pack:
+Pack test, run when `OPEN_SHEN_TEST_PACK` names the 7.2 pack and skipped with a line when unset:
 
 - `tests/pack.rs`: `every_big_world_gather_point_spawns_as_a_modelled_gadget`.
 
@@ -1396,6 +1396,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   seelie stays at its first waiting point. Keep official `startMove` (agent, until simulation), or
   treat a client `AVATAR_NEAR_PLATFORM` as the source platform stopped at point `param3`, so the
   next script start sends its start notify from there?
+- Where does a community-collected drop for a bare chest go? 018's build has no script overlay
+  (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
+  but no file that survives a pack rebuild.
 
 ## Progress
 
@@ -1638,3 +1641,25 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `toClient`; `set_route` answers the same route id before `FixedRoute`; `PlatformInfo` always
   carries the zero offsets. A platform that the client stops stays `Running` here, which leaves
   seelies stuck; that is an open question.
+- [11-19-2026] (00:05:27) Human answer on the bare chests ("Refuse for now. Mark explicitly what
+  needs to be done. Make this location clear. It will be community collected later."): they keep
+  refusing with `FAIL`, and the log line is unchanged. The `missing_chest_drops` example writes
+  `docs/wiki/missing-resources/` from a pack: `chest-drops.md` lists the 3,674 common chests (gadget
+  type `Chest`, neither boss nor blossom, in block-listed groups; 3,585 in scene 3) with no
+  `chest_drop_id` and no `drop_tag`, by scene, block, group, config id, gadget id, EN name and
+  position; `chest-empty-drop-rows.md` the 273 on an empty drop row, all `1000100` (205 in scene 3:
+  15 of 018's 220 sit in groups `133401xxx` that no block lists, so they never load); and
+  `empty-drop-rows.md` the 1,409 empty drop rows, the drop fill run's list, with how many common
+  chests name each. Each file says what is missing, what a fix looks like and how to regenerate; the
+  output is identical from the 7.2.0 directory and zip. Linked from `docs/INDEX.md` and the
+  `chest.rs` entry of the crate index. `tests/pack.rs` now skips with a line when
+  `OPEN_SHEN_TEST_PACK` is unset instead of being `#[ignore]` (016 and 019 human answer).
+- [11-19-2026] (00:28:32) Review fixes on the missing resource lists: the generator prints and
+  counts each scene, block or group script that fails to load (1,469 on the 7.2.0 pack, all listed
+  by a scene or block script but absent: 1,467 block scripts and 2 group scripts) and stops on a Lua
+  memory failure, and every header states the count. `empty-drop-rows.md` gains a table column (841
+  `DropTable`, 568 `DropSubTable`, read from `Server/DropSubTable.json`). The drop row headers
+  point at the resource pack repository's `overlay/common/<Table>.json` and 018's layout;
+  `chest-drops.md` says where a script fix goes is still open (new open question). Chest counts
+  are unchanged; output identical from the 7.2.0 directory and zip. The design text no longer
+  calls `tests/pack.rs` ignored.

@@ -1199,3 +1199,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `GetPlatformArrayInfoByPointId`, own group only as official. `GetPlatformPointArray` and
   `SetPlatformRouteIndexToNext` stay stubs until 048 simulates routes; `SetPlatformPointArray` on a
   monster waits for 049's monster routes.
+- [11-19-2026] (00:41:05) Review fix: `tests/catalogue.rs` reads the pack's scripts through 016's
+  `PackDir::read_scripts`, so it runs on a zip pack too; 328 functions and 246,783 calls from both
+  the 7.2.0 directory and zip, the same as the old directory walk.

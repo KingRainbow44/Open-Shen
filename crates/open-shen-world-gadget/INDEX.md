@@ -12,12 +12,16 @@ monster weapons and the monster death pipeline.
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
+- `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
+  chests with no drop, chests on an empty drop row, and the empty drop rows by table. Prints and
+  counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
-  opened chest record that outranks script and saved state.
+  opened chest record that outranks script and saved state. The chests the 7.2.0 pack leaves
+  without a drop are listed in `docs/wiki/missing-resources/` at the repository root.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
@@ -156,5 +160,5 @@ monster weapons and the monster death pipeline.
   and `WorktopSelected`. Options start empty until 019 parses the script's `worktop_config`.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
-- `tests/pack.rs`: Ignored, against `OPEN_SHEN_TEST_PACK`: every scene 3 gather point spawns as
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.

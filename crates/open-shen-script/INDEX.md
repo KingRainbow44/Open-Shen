@@ -66,5 +66,5 @@ unbound name.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
   - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
     unimplemented `ScriptLib` function appears at most once in the log.
-- `tests/catalogue.rs`: Ignored test that counts the `ScriptLib` calls under
-  `$OPEN_SHEN_TEST_PACK/Scripts` and fails on a called name missing from `CATALOGUE`.
+- `tests/catalogue.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: counts the `ScriptLib`
+  calls under its `Scripts/` and fails on a called name missing from `CATALOGUE`.

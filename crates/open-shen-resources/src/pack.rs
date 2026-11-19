@@ -3,6 +3,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use open_shen_types::SceneId;
+use tracing::warn;
 
 use crate::archive::ZipPack;
 use crate::config::ResourcesConfig;
@@ -80,9 +81,9 @@ impl PackDir {
         confine(relative).is_ok_and(|relative| self.source.exists(&relative))
     }
 
-    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`.
+    /// Every `Scripts/**/*.lua`, keyed by its `/`-separated path under `Scripts/`; none without it.
     pub fn read_scripts(&self) -> Result<Vec<(String, Vec<u8>)>, PackError> {
-        let names = self.list(SCRIPTS_DIR, ".lua", Depth::All)?;
+        let names = self.list_scripts(SCRIPTS_DIR)?;
         let mut scripts = Vec::with_capacity(names.len());
         for name in names {
             let source = self.read(&join(SCRIPTS_DIR, &name))?;
@@ -93,7 +94,7 @@ impl PackDir {
 
     /// Only each scene folder's own meta script, never its block or group scripts.
     pub fn read_scene_meta_scripts(&self) -> Result<Vec<SceneMetaScript>, PackError> {
-        let names = self.list(SCENE_SCRIPTS_DIR, ".lua", Depth::All)?;
+        let names = self.list_scripts(SCENE_SCRIPTS_DIR)?;
         let mut scripts = Vec::new();
         for name in names {
             let Some(scene) = scene_meta_id(&name) else {
@@ -108,6 +109,19 @@ impl PackDir {
             });
         }
         Ok(scripts)
+    }
+
+    /// A missing `directory` is no scripts: a pack may ship tables alone.
+    fn list_scripts(&self, directory: &str) -> Result<Vec<String>, PackError> {
+        match self.list(directory, ".lua", Depth::All) {
+            Err(PackError::Io { path, source })
+                if path == directory && source.kind() == ErrorKind::NotFound =>
+            {
+                warn!("the pack has no {directory}/; reading it as no scripts");
+                Ok(Vec::new())
+            }
+            listed => listed,
+        }
     }
 
     pub(crate) fn read(&self, relative: &str) -> Result<Vec<u8>, PackError> {
@@ -368,36 +382,24 @@ mod tests {
     }
 
     #[test]
-    fn scene_meta_scripts_without_a_scene_folder_is_an_error_naming_it() {
+    fn a_pack_without_a_scene_folder_reads_as_no_scene_meta_scripts() {
         let dir = TempPath::new("no-scene-dir");
-        let pack = dir_pack(&dir, &[("Scripts/Common/Base.lua", b"base = 1")]);
+        let zip = TempPath::new("no-scene.zip");
+        let files: &[(&str, &[u8])] = &[("Scripts/Common/Base.lua", b"base = 1")];
 
-        let error = pack.read_scene_meta_scripts().unwrap_err();
-
-        let PackError::Io { path, source } = &error else {
-            panic!("{error:?}");
-        };
-        assert_eq!(
-            (path.as_str(), source.kind()),
-            ("Scripts/Scene", ErrorKind::NotFound)
-        );
+        for pack in [dir_pack(&dir, files), zip_pack(&zip, files)] {
+            assert_eq!(pack.read_scene_meta_scripts().unwrap(), []);
+        }
     }
 
     #[test]
-    fn read_scripts_without_a_scripts_folder_is_an_error_naming_it() {
+    fn a_pack_without_a_scripts_folder_reads_as_no_scripts() {
         let dir = TempPath::new("no-scripts-dir");
         let zip = TempPath::new("no-scripts.zip");
 
         for pack in [dir_pack(&dir, &[]), zip_pack(&zip, &[])] {
-            let error = pack.read_scripts().unwrap_err();
-
-            let PackError::Io { path, source } = &error else {
-                panic!("{error:?}");
-            };
-            assert_eq!(
-                (path.as_str(), source.kind()),
-                ("Scripts", ErrorKind::NotFound)
-            );
+            assert_eq!(pack.read_scripts().unwrap(), []);
+            assert_eq!(pack.read_scene_meta_scripts().unwrap(), []);
         }
     }
 

@@ -74,7 +74,7 @@ back in at the saved position. A second client sees nothing of the first yet. Ev
 | `019_LUA` | All of it |
 | `046_WORLD_GROUP` | Blocks, groups, suites, triggers, variables, persistence |
 | `048_WORLD_GADGET` | Chests, gather points, worktops, drop gadgets |
-| `049_WORLD_MONSTER_NPC` | Spawning, NPCs, death pipeline without combat maths, the `WorldSpawns` overlay behind its switch (off) |
+| `049_WORLD_MONSTER_NPC` | Spawning, NPCs, death pipeline without combat maths; the `WorldSpawns` overlay behind its switch (off) is descoped from M2 into its own task |
 | `053_SCRIPT_LIB` | Stage 1 functions |
 | `055_PLAYER_ITEM` | Grant, pay, the bag notifies |
 | `034_GAME_COMMANDS` | Registry, stdin and chat frontends, the starter commands, the pack's name index, routing to the game servers that registered a command |
