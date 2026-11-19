@@ -304,6 +304,9 @@ mod tests {
             dbgate::OFFLINE_OP_DEAD_DELETE.to(&dev).unwrap().subject,
             dbgate::GACHA_APPEND.to(&dev).unwrap().subject,
             dbgate::GACHA_LIST.to(&dev).unwrap().subject,
+            dbgate::MULTI_LOAD.to(&dev).unwrap().subject,
+            dbgate::MULTI_SAVE.to(&dev).unwrap().subject,
+            dbgate::MULTI_DELETE.to(&dev).unwrap().subject,
         ]
     }
 
