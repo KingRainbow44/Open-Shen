@@ -1,0 +1,208 @@
+use open_shen_common::proto::CalendarEntryBin;
+use open_shen_transport::proto::CalendarKeyBin;
+
+use crate::proto::CalendarBin;
+
+/// `CalendarEntryBin.origin`: 1 pack, 2 operator.
+const OPERATOR_ORIGIN: u32 = 2;
+
+/// The entry kinds multi knows; each owner crate gives its kind's fields their meaning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub(crate) enum CalendarKind {
+    Activity = 1,
+    GachaBanner = 2,
+    BattlePassSeason = 3,
+}
+
+impl CalendarKind {
+    const ALL: [Self; 3] = [Self::Activity, Self::GachaBanner, Self::BattlePassSeason];
+
+    pub(crate) fn from_code(code: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|&kind| kind as u32 == code)
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub(crate) enum EntryError {
+    #[error("entry {kind}/{id} has an unknown kind")]
+    UnknownKind { kind: u32, id: u32 },
+    #[error("entry {kind}/{id} ends at {end_ms}, not after its begin {begin_ms}")]
+    EmptyWindow {
+        kind: u32,
+        id: u32,
+        begin_ms: u64,
+        end_ms: u64,
+    },
+}
+
+/// Replaces the entries with the same kind and id; refuses the whole set if one entry is bad.
+pub(crate) fn set(
+    calendar: &mut CalendarBin,
+    entries: Vec<CalendarEntryBin>,
+) -> Result<(), EntryError> {
+    for entry in &entries {
+        check(entry)?;
+    }
+
+    let before = calendar.entries.clone();
+    for entry in entries {
+        let entry = CalendarEntryBin {
+            origin: OPERATOR_ORIGIN,
+            ..entry
+        };
+        let key = (entry.kind, entry.id);
+        let held = calendar
+            .entries
+            .iter()
+            .position(|held| (held.kind, held.id) == key);
+        match held {
+            Some(index) => calendar.entries[index] = entry,
+            None => calendar.entries.push(entry),
+        }
+    }
+    if calendar.entries != before {
+        calendar.revision += 1;
+    }
+
+    Ok(())
+}
+
+pub(crate) fn remove(calendar: &mut CalendarBin, keys: &[CalendarKeyBin]) {
+    let before = calendar.entries.len();
+    calendar.entries.retain(|entry| {
+        !keys
+            .iter()
+            .any(|key| (key.kind, key.id) == (entry.kind, entry.id))
+    });
+    if calendar.entries.len() != before {
+        calendar.revision += 1;
+    }
+}
+
+fn check(entry: &CalendarEntryBin) -> Result<(), EntryError> {
+    let (kind, id) = (entry.kind, entry.id);
+    if CalendarKind::from_code(kind).is_none() {
+        return Err(EntryError::UnknownKind { kind, id });
+    }
+    if entry.begin_ms >= entry.end_ms {
+        return Err(EntryError::EmptyWindow {
+            kind,
+            id,
+            begin_ms: entry.begin_ms,
+            end_ms: entry.end_ms,
+        });
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_common::proto::EntryConditionBin;
+
+    use super::*;
+
+    fn entry(kind: u32, id: u32, begin_ms: u64, end_ms: u64) -> CalendarEntryBin {
+        CalendarEntryBin {
+            kind,
+            id,
+            ref_id: 5072,
+            begin_ms,
+            end_ms,
+            ..CalendarEntryBin::default()
+        }
+    }
+
+    fn key(kind: u32, id: u32) -> CalendarKeyBin {
+        CalendarKeyBin {
+            kind,
+            id,
+            ..CalendarKeyBin::default()
+        }
+    }
+
+    #[test]
+    fn a_set_entry_with_end_before_begin_or_an_unknown_kind_is_refused() {
+        let mut calendar = CalendarBin::default();
+        set(&mut calendar, vec![entry(1, 10, 100, 200)]).unwrap();
+        let before = calendar.clone();
+
+        let backwards = set(
+            &mut calendar,
+            vec![entry(1, 11, 100, 200), entry(2, 20, 300, 200)],
+        );
+        assert_eq!(
+            backwards,
+            Err(EntryError::EmptyWindow {
+                kind: 2,
+                id: 20,
+                begin_ms: 300,
+                end_ms: 200
+            })
+        );
+        let empty = set(&mut calendar, vec![entry(3, 30, 200, 200)]);
+        assert!(matches!(empty, Err(EntryError::EmptyWindow { .. })));
+        let unknown = set(&mut calendar, vec![entry(4, 40, 100, 200)]);
+        assert_eq!(unknown, Err(EntryError::UnknownKind { kind: 4, id: 40 }));
+        let none = set(&mut calendar, vec![entry(0, 1, 100, 200)]);
+        assert!(matches!(none, Err(EntryError::UnknownKind { .. })));
+        assert_eq!(calendar, before);
+    }
+
+    #[test]
+    fn conditions_and_payload_round_trip_unread() {
+        let condition = EntryConditionBin {
+            kind: 3,
+            params: vec![40, 0, 7],
+            ..EntryConditionBin::default()
+        };
+        let sent = CalendarEntryBin {
+            conditions: vec![condition],
+            payload: vec![0xff, 0x00, 0x08],
+            origin: 1,
+            ..entry(2, 20, 100, 200)
+        };
+        let mut calendar = CalendarBin::default();
+
+        set(&mut calendar, vec![sent.clone()]).unwrap();
+        let stored = CalendarEntryBin {
+            origin: OPERATOR_ORIGIN,
+            ..sent
+        };
+        assert_eq!(calendar.entries, [stored]);
+    }
+
+    #[test]
+    fn a_set_replaces_the_entry_with_the_same_kind_and_id() {
+        let mut calendar = CalendarBin::default();
+        let first = vec![entry(1, 10, 100, 200), entry(2, 10, 100, 200)];
+        set(&mut calendar, first).unwrap();
+
+        let extended = entry(1, 10, 100, 900);
+        let again = vec![entry(1, 10, 100, 500), extended.clone()];
+        set(&mut calendar, again).unwrap();
+        let kinds: Vec<(u32, u32, u64)> = calendar
+            .entries
+            .iter()
+            .map(|entry| (entry.kind, entry.id, entry.end_ms))
+            .collect();
+        assert_eq!(kinds, [(1, 10, 900), (2, 10, 200)]);
+    }
+
+    #[test]
+    fn a_change_bumps_the_revision_and_a_no_op_keeps_it() {
+        let mut calendar = CalendarBin::default();
+        set(&mut calendar, vec![entry(1, 10, 100, 200)]).unwrap();
+        assert_eq!(calendar.revision, 1);
+
+        set(&mut calendar, vec![entry(1, 10, 100, 200)]).unwrap();
+        set(&mut calendar, Vec::new()).unwrap();
+        remove(&mut calendar, &[key(1, 11), key(2, 10)]);
+        assert_eq!(calendar.revision, 1);
+
+        remove(&mut calendar, &[key(1, 10)]);
+        assert_eq!(calendar.revision, 2);
+        assert!(calendar.entries.is_empty());
+    }
+}

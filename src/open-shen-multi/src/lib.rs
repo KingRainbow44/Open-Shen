@@ -1,5 +1,6 @@
 //! Multi: the region's mail, social, offline, calendar and match services, partitioned by uid.
 
+mod activity;
 mod blobs;
 mod config;
 mod mail;
@@ -109,6 +110,11 @@ async fn serve(
         .map(|&(_, partition)| partition)
         .collect();
     social::start(broker, config, &social, &mut tasks).await?;
+    let offline = served_by(assignments, MultiService::Offline);
+    offline::start(broker, config, &offline, &mut tasks).await?;
+    if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
+        activity::start(broker, config, &mut tasks).await?;
+    }
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -150,6 +156,14 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
         address: labels.join(","),
         ..Endpoint::default()
     }
+}
+
+fn served_by(assignments: &[(MultiService, Partition)], service: MultiService) -> Vec<Partition> {
+    assignments
+        .iter()
+        .filter(|&&(running, _)| running == service)
+        .map(|&(_, partition)| partition)
+        .collect()
 }
 
 fn warn_skipped(services: &[MultiService], assignments: &[(MultiService, Partition)]) {

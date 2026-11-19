@@ -69,13 +69,16 @@ pub mod dbgate {
 pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify, HomeEnterReq,
-        HomeEnterRsp, KickPlayerNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp, NewMailNotify,
-        OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce, SocialPushNotify,
-        TunnelOpenReq, TunnelOpenRsp,
+        ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify,
+        HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
+        NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
+        SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
+    /// `R.game.activity.changed`, fan-out: every game refetches the calendar once.
+    pub const ACTIVITY_CHANGED: Topic<ActivityChangedNotify> =
+        Topic::new(ServiceKind::Game, "activity.changed");
     /// `R.game.{id}.admin.command`, an op for a player on that game, or for the game itself.
     pub const ADMIN_COMMAND: InstanceRpc<AdminCommandReq, AdminCommandRsp> =
         InstanceRpc::new(ServiceKind::Game, "admin.command");
@@ -135,15 +138,17 @@ pub mod gate {
 pub mod multi {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        AddBlacklistReq, AddBlacklistRsp, AskFriendReq, AskFriendRsp, ClaimMailsReq, ClaimMailsRsp,
-        DealFriendReq, DealFriendRsp, DeleteFriendReq, DeleteFriendRsp, GetFriendsReq,
-        GetFriendsRsp, GetMailsReq, GetMailsRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp,
-        GlobalMailChangedNotify, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp,
-        PeerEditReq, PeerEditRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq,
-        PullRecentChatRsp, ReadPrivateChatNotify, RemoveBlacklistReq, RemoveBlacklistRsp,
-        RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp,
-        SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp, SetFriendRemarkReq,
-        SetFriendRemarkRsp, UpdateMailsReq, UpdateMailsRsp, UpdatePlayerBriefNotify,
+        AddBlacklistReq, AddBlacklistRsp, AddOfflineOpReq, AddOfflineOpRsp, AskFriendReq,
+        AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, DealFriendReq, DealFriendRsp, DeleteFriendReq,
+        DeleteFriendRsp, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp,
+        GetMailsReq, GetMailsRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify,
+        PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp,
+        PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
+        ReadPrivateChatNotify, RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq,
+        RemoveCalendarEntriesRsp, RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq,
+        SendGlobalMailRsp, SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp,
+        SetCalendarEntriesReq, SetCalendarEntriesRsp, SetFriendRemarkReq, SetFriendRemarkRsp,
+        UpdateMailsReq, UpdateMailsRsp, UpdatePlayerBriefNotify,
     };
     use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
@@ -208,6 +213,20 @@ pub mod multi {
         PartitionRpc::new(MULTI, "social.chat.peek");
     pub const SOCIAL_CHAT_READ: PartitionTopic<ReadPrivateChatNotify> =
         PartitionTopic::new(MULTI, "social.chat.read");
+    /// Player-keyed, by the uid the op is queued for.
+    pub const OFFLINE_OP_ADD: PartitionRpc<AddOfflineOpReq, AddOfflineOpRsp> =
+        PartitionRpc::new(MULTI, "offline_op.add");
+    /// Partition 0 only.
+    pub const ACTIVITY_GLOBAL_GET: PartitionRpc<GetGlobalActivityReq, GetGlobalActivityRsp> =
+        PartitionRpc::new(MULTI, "activity.global.get");
+    /// Partition 0 only; multi sets each entry's origin to operator.
+    pub const ACTIVITY_CALENDAR_SET: PartitionRpc<SetCalendarEntriesReq, SetCalendarEntriesRsp> =
+        PartitionRpc::new(MULTI, "activity.calendar.set");
+    /// Partition 0 only.
+    pub const ACTIVITY_CALENDAR_REMOVE: PartitionRpc<
+        RemoveCalendarEntriesReq,
+        RemoveCalendarEntriesRsp,
+    > = PartitionRpc::new(MULTI, "activity.calendar.remove");
 }
 
 pub mod node {
@@ -328,6 +347,7 @@ mod tests {
         let mut subjects: Vec<Subject> = regional
             .map(|kind| server::PING.to(&dev, kind, id).unwrap().subject)
             .collect();
+        subjects.push(game::ACTIVITY_CHANGED.to(&dev).unwrap().subject);
         subjects.push(game::ADMIN_COMMAND.to(&dev, id).unwrap().subject);
         subjects.push(game::ADMIN_RUN.to(&dev, id).unwrap().subject);
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
@@ -382,6 +402,10 @@ mod tests {
             SOCIAL_CHAT_RECENT.to(dev, 1).unwrap().subject,
             SOCIAL_CHAT_PEEK.to(dev, 1).unwrap().subject,
             SOCIAL_CHAT_READ.to(dev, 1).unwrap().subject,
+            OFFLINE_OP_ADD.to(dev, 1).unwrap().subject,
+            ACTIVITY_GLOBAL_GET.to(dev, 0).unwrap().subject,
+            ACTIVITY_CALENDAR_SET.to(dev, 0).unwrap().subject,
+            ACTIVITY_CALENDAR_REMOVE.to(dev, 0).unwrap().subject,
         ]
     }
 
@@ -551,6 +575,10 @@ mod tests {
             "dev.multi.p1.social.chat.recent",
             "dev.multi.p1.social.chat.peek",
             "dev.multi.p1.social.chat.read",
+            "dev.multi.p1.offline_op.add",
+            "dev.multi.p0.activity.global.get",
+            "dev.multi.p0.activity.calendar.set",
+            "dev.multi.p0.activity.calendar.remove",
         ];
         assert_eq!(subjects, table);
     }

@@ -17,6 +17,8 @@ message AccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message ActivityChangedNotify
+  field 1 revision uint64 implicit
 message AddBlacklistReq
   field 1 uid uint32 implicit
   field 2 other uint32 implicit
