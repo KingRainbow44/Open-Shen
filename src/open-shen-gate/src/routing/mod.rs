@@ -22,7 +22,7 @@ use open_shen_transport::proto::{LoginBeginRsp, TransferTarget, TunnelSessionTra
 use open_shen_transport::tunnel::{
     FrameFlags, OutboundBatch, TunnelConnector, TunnelError, TunnelTx,
 };
-use open_shen_transport::{Broker, BrokerError, ServerId};
+use open_shen_transport::{Broker, BrokerError, Context, ServerId};
 use open_shen_types::{AccountId, ClientSeq, CloseReason, Uid};
 use tokio::time::Instant;
 use tracing::debug;
@@ -222,6 +222,8 @@ pub(crate) struct Routing {
     issued: Option<Issued>,
     login: Option<CachedLogin>,
     parked: Vec<(Packet, ClientSeq)>,
+    /// One trace for every broker message this session's login sends; the uid joins once found.
+    context: Context,
 }
 
 impl Routing {
@@ -234,6 +236,7 @@ impl Routing {
             issued: None,
             login: None,
             parked: Vec::new(),
+            context: Context::new_trace(),
         }
     }
 
@@ -322,7 +325,8 @@ impl Routing {
                 }
             }
             Phase::Opening { grant, .. } => {
-                login::abort_login(&self.deps, logged_in_uid(handle), grant.epoch).await;
+                let uid = logged_in_uid(handle);
+                login::abort_login(&self.deps, &self.context, uid, grant.epoch).await;
             }
             _ => {}
         }

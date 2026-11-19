@@ -61,12 +61,12 @@ impl Routing {
         if self.deps.zero_fresh_transfer_fields {
             zero_transfer_fields(&mut request);
         }
-        let deps = self.deps.clone();
+        let (deps, context) = (self.deps.clone(), self.context.clone());
         let uid = logged_in_uid(out.handle());
         let session = out.handle().id;
         self.pending = Some(Box::pin(async move {
             let intent = login_begin_req::Intent::Fresh(true);
-            Step::LoginAnswered(begin_login(&deps, uid, session, intent).await)
+            Step::LoginAnswered(begin_login(&deps, &context, uid, session, intent).await)
         }));
         self.login = Some(CachedLogin {
             request,
@@ -183,7 +183,7 @@ impl Routing {
         handle: &SessionHandle,
     ) {
         handle.set_game(Some(grant.game));
-        let deps = self.deps.clone();
+        let (deps, context) = (self.deps.clone(), self.context.clone());
         let uid = logged_in_uid(handle);
         let fresh = transfer.is_none();
         self.pending = Some(Box::pin(async move {
@@ -191,7 +191,7 @@ impl Routing {
             if let Err(error) = &ready {
                 report_unreachable(&deps, grant.game, error).await;
                 if fresh {
-                    abort_login(&deps, uid, grant.epoch).await;
+                    abort_login(&deps, &context, uid, grant.epoch).await;
                 }
             }
             Step::TunnelReady(ready)
@@ -268,6 +268,7 @@ fn count_login(outcome: &'static str) {
 /// Node's answer; a `GRANTED` that `grant` cannot use is aborted at node before it returns.
 pub(super) async fn begin_login(
     deps: &RoutingDeps,
+    context: &Context,
     uid: Uid,
     session: SessionId,
     intent: login_begin_req::Intent,
@@ -282,7 +283,7 @@ pub(super) async fn begin_login(
     let route = deps.broker.route(&node::LOGIN_BEGIN);
     let answer = deps
         .broker
-        .request(&route, &request, &Context::for_player(uid))
+        .request(&route, &request, context)
         .await
         .inspect_err(|error| broker_failed(&FAILED, error))?;
     if answer.outcome == LoginOutcome::GRANTED && grant(&answer).is_none() {
@@ -290,12 +291,12 @@ pub(super) async fn begin_login(
             "node granted {uid} game {} with retcode {}, aborted",
             answer.game_server_id, answer.retcode
         );
-        abort_login(deps, uid, answer.login_epoch).await;
+        abort_login(deps, context, uid, answer.login_epoch).await;
     }
     Ok(answer)
 }
 
-pub(super) async fn abort_login(deps: &RoutingDeps, uid: Uid, epoch: u64) {
+pub(super) async fn abort_login(deps: &RoutingDeps, context: &Context, uid: Uid, epoch: u64) {
     static FAILED: Throttle = Throttle::new();
     let abort = LoginAbortNotify {
         uid: uid.0,
@@ -303,11 +304,7 @@ pub(super) async fn abort_login(deps: &RoutingDeps, uid: Uid, epoch: u64) {
         ..LoginAbortNotify::default()
     };
     let route = deps.broker.topic(&node::LOGIN_ABORT);
-    if let Err(error) = deps
-        .broker
-        .publish(&route, &abort, &Context::for_player(uid))
-        .await
-    {
+    if let Err(error) = deps.broker.publish(&route, &abort, context).await {
         broker_failed(&FAILED, &error);
     }
 }

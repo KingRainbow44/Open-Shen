@@ -60,10 +60,10 @@ impl Routing {
         };
         // Set before sdk is asked, so a ban committed during the check still finds the session.
         let _ = out.handle().account.set(account);
-        let deps = self.deps.clone();
+        let (deps, context) = (self.deps.clone(), self.context.clone());
         let token = request.account_token.clone();
         self.pending = Some(Box::pin(async move {
-            Step::Verified(verify_token(&deps, account, &token).await)
+            Step::Verified(verify_token(&deps, &context, account, &token).await)
         }));
         self.phase = Phase::Verifying {
             request,
@@ -84,9 +84,9 @@ impl Routing {
             Ok(account) => account,
             Err(refusal) => return self.refuse_token(refusal, client_seq, out),
         };
-        let deps = self.deps.clone();
+        let (deps, context) = (self.deps.clone(), self.context.clone());
         self.pending = Some(Box::pin(async move {
-            Step::UidFound(find_uid(&deps, account).await)
+            Step::UidFound(find_uid(&deps, &context, account).await)
         }));
         None
     }
@@ -119,6 +119,7 @@ impl Routing {
         out.switch_to_session(session_pad(seed));
         let _ = out.handle().uid.set(uid);
         Span::current().record("uid", uid.0);
+        self.context = self.context.with_uid(uid);
         self.issued = Some(Issued { token, response });
         self.phase = Phase::AwaitLogin;
         self.deadline = Some(Instant::now() + self.deps.login_deadline);
@@ -232,6 +233,7 @@ pub(crate) fn sdk_retry_window(token_deadline: Duration, idle_timeout: Duration)
 /// sdk's combo token check, asked again while sdk is unreached, `FAIL` when the window ends.
 async fn verify_token(
     deps: &RoutingDeps,
+    context: &Context,
     account: AccountId,
     token: &str,
 ) -> Result<AccountId, Refusal> {
@@ -243,10 +245,9 @@ async fn verify_token(
         ..VerifyTokenReq::default()
     };
     let route = deps.broker.route(&sdk::TOKEN_VERIFY);
-    let context = Context::new_trace();
     let until_reached = async {
         loop {
-            match deps.broker.request(&route, &request, &context).await {
+            match deps.broker.request(&route, &request, context).await {
                 Ok(response) => return verified_account(response, account),
                 Err(error) => {
                     broker_failed(&FAILED, &error);
@@ -289,15 +290,18 @@ fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Acco
     }
 }
 
-async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Refusal> {
+async fn find_uid(
+    deps: &RoutingDeps,
+    context: &Context,
+    account: AccountId,
+) -> Result<Uid, Refusal> {
     static FAILED: Throttle = Throttle::new();
     let request = GetPlayerUidReq {
         account_id: account.0,
         ..GetPlayerUidReq::default()
     };
     let route = deps.broker.route(&dbgate::PLAYER_UID);
-    let context = Context::new_trace();
-    let response = match deps.broker.request(&route, &request, &context).await {
+    let response = match deps.broker.request(&route, &request, context).await {
         Ok(response) => response,
         Err(error) => {
             broker_failed(&FAILED, &error);
@@ -326,18 +330,24 @@ pub(super) fn broker_failed(failed: &Throttle, error: &BrokerError) {
 mod tests {
     use std::time::Instant as StdInstant;
 
-    use open_shen_proto::Packet;
     use open_shen_proto::game::GetPlayerTokenRsp;
-    use open_shen_transport::catalogue::{dbgate, sdk};
+    use open_shen_proto::{Message, Packet};
+    use open_shen_transport::catalogue::{dbgate, node, sdk};
     use open_shen_transport::proto::{
-        AccountInfo, GetPlayerUidReq, GetPlayerUidRsp, VerifyTokenReq, VerifyTokenRsp,
+        AccountInfo, GetPlayerUidReq, GetPlayerUidRsp, LoginBeginRsp, LoginOutcome, VerifyTokenReq,
+        VerifyTokenRsp,
     };
-    use open_shen_transport::{Delivery, FailStatus, InProcessBus, QueueGroup, ServiceKind};
+    use open_shen_transport::{
+        Broker, Delivery, FailStatus, InProcessBus, QueueGroup, Route, ServerId, ServiceKind,
+    };
+    use tokio::sync::oneshot;
     use tokio::task::JoinHandle;
 
     use super::*;
     use crate::routing::Step;
-    use crate::routing::testing::{GATE, Harness, Pad, Sent, answer, broker, deps, sdk_broker};
+    use crate::routing::testing::{
+        GATE, Harness, Pad, Sent, answer, broker, deps, login, sdk_broker,
+    };
     use crate::session::Flush;
     use crate::session::cipher::OutboundKey;
 
@@ -805,5 +815,58 @@ mod tests {
         );
         assert_eq!(harness.client(request("combo"), ClientSeq(2)), None);
         assert!(harness.sent().await.is_empty());
+    }
+
+    /// Answers the first request on `route` with `reply` and hands back the context it carried.
+    async fn answer_once<Q, R>(
+        broker: &Broker,
+        route: Route<Q, R>,
+        reply: R,
+    ) -> oneshot::Receiver<Context>
+    where
+        Q: Message + Send + 'static,
+        R: Message + Send + Sync + 'static,
+    {
+        let mut service = broker.serve(&route, Delivery::Fanout).await.unwrap();
+        let (seen, context) = oneshot::channel();
+        tokio::spawn(async move {
+            let request = service.next().await.unwrap();
+            let _ = seen.send(request.context.clone());
+            let _ = request.reply(&reply).await;
+        });
+        context
+    }
+
+    #[tokio::test]
+    async fn the_token_check_and_the_login_go_out_on_one_trace() {
+        let bus = InProcessBus::new();
+        let (deps, _events) = deps(&bus);
+        let sdk = sdk_broker(&bus);
+        let verified = VerifyTokenRsp {
+            account: Some(AccountInfo {
+                account_id: 7,
+                ..AccountInfo::default()
+            }),
+            ..VerifyTokenRsp::default()
+        };
+        let checked = answer_once(&sdk, sdk.route(&sdk::TOKEN_VERIFY), verified).await;
+        let _dbgate = dbgate(&bus, Retcode::SUCC).await;
+        let node = broker(&bus, ServiceKind::Node, ServerId::new(9).unwrap());
+        let refused = LoginBeginRsp {
+            outcome: LoginOutcome::NO_GAME_SERVER,
+            ..LoginBeginRsp::default()
+        };
+        let begun = answer_once(&node, node.route(&node::LOGIN_BEGIN), refused).await;
+        let mut harness = Harness::new(&deps);
+
+        assert_eq!(harness.client(request("combo"), ClientSeq(4)), None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.step().await, None);
+        assert_eq!(harness.client(login("combo"), ClientSeq(5)), None);
+        assert_eq!(harness.step().await, None);
+
+        let (checked, begun) = (checked.await.unwrap(), begun.await.unwrap());
+        assert!(checked.trace.is_some());
+        assert_eq!((begun.trace, begun.uid), (checked.trace, Some(Uid(UID))));
     }
 }

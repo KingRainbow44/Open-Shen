@@ -5,6 +5,7 @@ use std::time::Duration;
 use metrics::counter;
 use open_shen_proto::Packet;
 use open_shen_proto::game::PlayerLoginReq;
+use open_shen_transport::Context;
 use open_shen_transport::proto::{
     LoginOutcome, TransferTarget, TunnelSessionTransfer, login_begin_req, transfer_target,
 };
@@ -37,11 +38,11 @@ impl Routing {
         };
         let handle = out.handle();
         handle.set_game(None);
-        let deps = self.deps.clone();
+        let (deps, context) = (self.deps.clone(), self.context.clone());
         let (uid, session) = (logged_in_uid(handle), handle.id);
         let intent = transfer_intent(uid, &target);
         self.pending = Some(Box::pin(async move {
-            Step::TransferAnswered(begin_transfer(&deps, uid, session, intent).await)
+            Step::TransferAnswered(begin_transfer(&deps, &context, uid, session, intent).await)
         }));
         self.phase = Phase::Transferring { target };
         self.deadline = Some(Instant::now() + TRANSFER_DEADLINE);
@@ -107,13 +108,14 @@ pub(super) fn replayed_login(login: &PlayerLoginReq, target: &TransferTarget) ->
 /// Asks node until it grants or refuses for good; the old game's `Offline` may still be in flight.
 async fn begin_transfer(
     deps: &RoutingDeps,
+    context: &Context,
     uid: Uid,
     session: SessionId,
     intent: login_begin_req::Intent,
 ) -> Option<Grant> {
     let mut retry = FIRST_RETRY;
     loop {
-        let Ok(answer) = begin_login(deps, uid, session, intent.clone()).await else {
+        let Ok(answer) = begin_login(deps, context, uid, session, intent.clone()).await else {
             return None;
         };
         match answer.outcome {

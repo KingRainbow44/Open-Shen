@@ -108,6 +108,7 @@ pub(crate) async fn watch_account_changes(
             warn!("sdk's account change feed ended; banned accounts keep their unrouted sessions");
             return;
         };
+        let _span = change.context.span().entered();
         let Some(account) = closed_account(&change.message) else {
             continue;
         };
@@ -160,6 +161,8 @@ pub(crate) async fn watch_node_downs(
             warn!("node's server change feed ended; games node declares down stay routed");
             return;
         };
+        // Dropped before the next await, so no other task logs inside it.
+        let _span = change.context.span().entered();
         let Some((game, incarnation)) = downed_game(&change.message) else {
             continue;
         };
