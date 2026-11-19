@@ -98,7 +98,21 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
-    let level = vision_level(world, &row.vision_level);
+    // Official `GadgetScriptConfig::getVisionLevel`: the script's gadget, not the gather swap.
+    let level = match spawn.script {
+        Some(script) => script
+            .vision_level
+            .and_then(VisionLevel::from_code)
+            .unwrap_or_else(|| {
+                data.gadget()
+                    .gadgets
+                    .get(script.gadget_id)
+                    .map_or(VisionLevel::Normal, |row| {
+                        vision_level(world, &row.vision_level)
+                    })
+            }),
+        None => vision_level(world, &row.vision_level),
+    };
     let gadget = Gadget {
         gadget_id: spawn.gadget_id,
         kind,
@@ -331,8 +345,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, OWNER, PLAIN,
-        SEARCH_POINT,
+        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, NEARBY_PLANT,
+        NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -427,6 +441,24 @@ mod tests {
         let held = harness.world.get::<Gadget>(gadget).unwrap();
         assert_eq!(held.gadget_id, GATHER_POINT);
         assert!(harness.world.get::<Gather>(gadget).is_none());
+    }
+
+    #[test]
+    fn a_gather_point_takes_its_scripts_vision_level_not_its_rows() {
+        let spawned = |extra: &str| {
+            let source = group(&format!(
+                "{{ config_id = 1, gadget_id = {GATHER_POINT}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+                   point_type = {NEARBY_POINT}{extra} }}"
+            ));
+            let (harness, _, gadget) = loaded(&source);
+            let held = harness.world.get::<Gadget>(gadget).unwrap().gadget_id;
+            (held, harness.world.get::<Visibility>(gadget).copied())
+        };
+        let normal = Some(Visibility::Range(VisionLevel::Normal));
+        assert_eq!(spawned(""), (NEARBY_PLANT, normal));
+        let remote = Some(Visibility::Range(VisionLevel::Remote));
+        assert_eq!(spawned(", vision_level = 2"), (NEARBY_PLANT, remote));
     }
 
     #[test]
