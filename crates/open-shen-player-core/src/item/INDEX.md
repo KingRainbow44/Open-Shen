@@ -11,8 +11,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
-  `EquipSummary` for weapons and artifacts, and `write_summaries`, which the avatars' `Spawned`
-  hook runs.
+  `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
+  runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
+  - [ ] **In-game:** lock a weapon in the bag, then unlock it; the lock icon shows and clears, and
+    after a relog the weapon keeps the last state.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
   `StoreItemChangeNotify` goes out at once. A currency grant repays its `CurrencyDebt` first; a

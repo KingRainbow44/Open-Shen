@@ -20,7 +20,7 @@ use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
 pub(crate) use equipment::write_summaries;
-pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon};
+pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon, set_lock};
 pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
     grant_or_mail, room_for,

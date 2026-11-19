@@ -79,9 +79,9 @@ and info hooks, and the moderation callout.
     closed, and it opens once a material kind is freed.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
-- `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq` and
-  `ReliquaryUpgradeReq` handlers: official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then
-  player-core's handler.
+- `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
+  `ReliquaryUpgradeReq` and `SetEquipLockStateReq` handlers: official `isCurAvatarOnScene`
+  (`AVATAR_NOT_ON_SCENE`), then player-core's handler or `set_lock`.
   - [ ] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both
     level up, so the on-scene check lets a player on the field through.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
