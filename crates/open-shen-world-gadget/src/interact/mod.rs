@@ -319,8 +319,6 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
         InteractKind::OpenChest
     } else if world.get::<Gather>(gadget).is_some() {
         InteractKind::Gather
-    } else if world.get::<Trifle>(gadget).is_some() {
-        InteractKind::PickItem
     } else {
         InteractKind::None
     }
