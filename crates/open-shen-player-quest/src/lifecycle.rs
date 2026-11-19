@@ -23,6 +23,7 @@ use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
 use crate::reads::WorldReads;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::trigger::{quest_var_changed, update};
+use crate::{inference, reward};
 use crate::{plugins, tables};
 
 /// What official `Quest::checkAndUpdateState` does once the counters moved.
@@ -163,6 +164,7 @@ enum Parent {
 
 /// A repeatable parent begins again with its counters kept; dropped child states are told.
 fn begin_parent(world: &mut World, player: Entity, main: MainQuestId, now: u32) -> Parent {
+    let data = tables(world);
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
         return Parent::Open;
     };
@@ -171,10 +173,11 @@ fn begin_parent(world: &mut World, player: Entity, main: MainQuestId, now: u32) 
         return Parent::Open;
     }
 
-    let parent = book
-        .parents
-        .entry(main)
-        .or_insert_with(|| ParentQuest::new(main));
+    let parent = book.parents.entry(main).or_insert_with(|| {
+        let mut parent = ParentQuest::new(main);
+        inference::init(&data.quest().inference, &mut parent);
+        parent
+    });
     let told = !parent.children.is_empty();
     parent.state = ParentQuestState::None;
     parent.children.clear();
@@ -425,8 +428,10 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     parent.today_finish_count = parent.today_finish_count.saturating_add(1);
     parent.last_finish_time_secs = now;
     parent.quest_vars = ParentQuest::new(main).quest_vars;
+    inference::clear(parent);
 
     notify::send_parent_update(world, player, main);
+    reward::grant(world, player, main);
     emit_parent_state(world, player, main, ParentQuestState::Finished);
     open_state::recheck(world, player, CondKind::MainQuestFinished);
     let removes = children.into_iter().map(|(quest, _)| QuestOp::Remove {

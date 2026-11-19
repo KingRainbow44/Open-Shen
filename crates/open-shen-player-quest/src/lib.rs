@@ -10,6 +10,7 @@ pub mod exec;
 pub mod gate;
 mod handler;
 mod handlers;
+pub mod inference;
 pub mod intent;
 mod lifecycle;
 pub mod notify;
@@ -17,6 +18,8 @@ mod ops;
 mod persist;
 pub mod proto;
 pub mod reads;
+pub mod report;
+mod reward;
 pub mod state;
 #[cfg(test)]
 mod testing;
@@ -37,7 +40,7 @@ pub use api::{
 };
 pub use error::QuestError;
 pub use exec::QuestExecFailures;
-pub use gate::{BlockReason, Gate, HandlerKind, Startability, startability};
+pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, startability};
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;

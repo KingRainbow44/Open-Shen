@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ChapterId, MainQuestId, QuestId};
@@ -110,6 +110,39 @@ pub struct ParentQuest {
     pub today_finish_count: u32,
     pub last_finish_time_secs: u32,
     pub accept_time_secs: u32,
+    /// Official `unlock_inference_word_map_`: the deduction words unlocked so far, by word id.
+    pub inference_words: BTreeMap<u32, WordState>,
+    pub inference_conclusions: BTreeSet<u32>,
+}
+
+/// One unlocked deduction word; `unlocked_by` is `None` for a `defaultUnlock` word.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WordState {
+    pub unlocked_by: Option<u32>,
+    pub interpreted: Done,
+    pub associated: Done,
+    /// The partner the client linked; 7.2 lets a word list several.
+    pub associated_with: Option<u32>,
+    pub submitted: Done,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Done {
+    #[default]
+    No,
+    Yes,
+}
+
+impl Done {
+    pub fn is_yes(self) -> bool {
+        self == Self::Yes
+    }
+}
+
+impl From<bool> for Done {
+    fn from(done: bool) -> Self {
+        if done { Self::Yes } else { Self::No }
+    }
 }
 
 impl ParentQuest {
@@ -125,6 +158,8 @@ impl ParentQuest {
             today_finish_count: 0,
             last_finish_time_secs: 0,
             accept_time_secs: 0,
+            inference_words: BTreeMap::new(),
+            inference_conclusions: BTreeSet::new(),
         }
     }
 }

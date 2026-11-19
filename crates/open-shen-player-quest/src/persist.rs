@@ -9,10 +9,10 @@ use open_shen_types::{ChapterId, MainQuestId, QuestId};
 use tracing::warn;
 
 use crate::ops::QuestOps;
-use crate::proto::{ChapterBin, ParentQuestBin, QuestCompBin, SubQuestBin};
+use crate::proto::{ChapterBin, InferenceWordBin, ParentQuestBin, QuestCompBin, SubQuestBin};
 use crate::state::{
     Chapter, ChapterState, Notified, ParentQuest, ParentQuestState, QUEST_VAR_COUNT, QuestBook,
-    QuestState, SubQuest,
+    QuestState, SubQuest, WordState,
 };
 use crate::tables;
 
@@ -94,6 +94,20 @@ fn parent_to_bin(parent: &ParentQuest) -> ParentQuestBin {
         today_finish_count: parent.today_finish_count,
         last_finish_time_secs: parent.last_finish_time_secs,
         accept_time_secs: parent.accept_time_secs,
+        inference_words: parent
+            .inference_words
+            .iter()
+            .map(|(&word_id, word)| InferenceWordBin {
+                word_id,
+                unlocked_by: word.unlocked_by.unwrap_or(0),
+                interpreted: word.interpreted.is_yes(),
+                associated: word.associated.is_yes(),
+                submitted: word.submitted.is_yes(),
+                associated_with: word.associated_with.unwrap_or(0),
+                ..Default::default()
+            })
+            .collect(),
+        inference_conclusions: parent.inference_conclusions.iter().copied().collect(),
         ..Default::default()
     }
 }
@@ -158,6 +172,20 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
     for (slot, value) in quest_vars.iter_mut().zip(saved.quest_vars) {
         *slot = value;
     }
+    let inference_words = saved
+        .inference_words
+        .into_iter()
+        .map(|word| {
+            let state = WordState {
+                unlocked_by: (word.unlocked_by != 0).then_some(word.unlocked_by),
+                interpreted: word.interpreted.into(),
+                associated: word.associated.into(),
+                associated_with: (word.associated_with != 0).then_some(word.associated_with),
+                submitted: word.submitted.into(),
+            };
+            (word.word_id, state)
+        })
+        .collect();
 
     Ok(ParentQuest {
         id: MainQuestId(saved.main_id),
@@ -170,6 +198,8 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
         today_finish_count: saved.today_finish_count,
         last_finish_time_secs: saved.last_finish_time_secs,
         accept_time_secs: saved.accept_time_secs,
+        inference_words,
+        inference_conclusions: saved.inference_conclusions.into_iter().collect(),
     })
 }
 
@@ -188,6 +218,7 @@ fn fit(quest: QuestId, mut progress: Vec<u32>, len: usize) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::Done;
     use crate::testing::{CHAPTER, MAIN, NEXT, QUEST, test_tables};
 
     fn sample() -> QuestBook {
@@ -209,6 +240,22 @@ mod tests {
         parent.children = BTreeMap::from([(QUEST, QuestState::Finished)]);
         parent.quest_vars = [1, -2, 0, 0, 3];
         parent.quest_var_seq = 4;
+        let words = [
+            (7, None, [Done::Yes, Done::No, Done::No], None),
+            (8, Some(7), [Done::No, Done::Yes, Done::No], Some(7)),
+            (10, Some(8), [Done::No, Done::No, Done::Yes], None),
+        ];
+        for (word, unlocked_by, [interpreted, associated, submitted], associated_with) in words {
+            let state = WordState {
+                unlocked_by,
+                interpreted,
+                associated,
+                associated_with,
+                submitted,
+            };
+            parent.inference_words.insert(word, state);
+        }
+        parent.inference_conclusions.insert(9);
         parent.total_finish_count = 2;
         parent.today_finish_count = 1;
         parent.last_finish_time_secs = 1_795_000_000;

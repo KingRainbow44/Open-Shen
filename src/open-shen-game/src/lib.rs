@@ -6,6 +6,7 @@ pub mod console;
 pub mod login;
 pub mod preset;
 pub mod proto;
+pub mod quest_report;
 pub mod runtime;
 pub mod save;
 pub mod seam;
@@ -117,6 +118,13 @@ impl GameServer {
         stop: CancellationToken,
     ) -> Result<(), GameError> {
         let (data, layouts, vision, scripts) = load_pack(config.resources, &config.game).await?;
+        let quests = open_shen_player_quest::report::report(&data, self.registry.plugins());
+        info!(
+            mains = quests.mains,
+            startable = quests.startable,
+            recovered = quests.recovered.len(),
+            "quest gate"
+        );
         // Not children of `stop`: the listener drains first, then logins, worlds, saves, readers.
         let (worlds, readers_stop) = (CancellationToken::new(), CancellationToken::new());
         let saver_stop = CancellationToken::new();

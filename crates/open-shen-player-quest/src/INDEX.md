@@ -53,11 +53,23 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, the empty `EXECS` table, `exec_handler`,
   `run_execs` (data order, a failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
-- `gate.rs`: `Gate`, `HandlerKind`, `BlockReason`, `Startability`, `startability`; a main quest is
-  blocked while any type it uses has no handler, or needs a plugin this build lacks.
-- `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them) and
-  the sorted table lookup.
+- `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
+  `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
+  needs a plugin this build lacks.
+- `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
+  each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
+- `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
+  `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
+  list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
+  407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
+  `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
+  for `handlers.rs` to register.
+  - [ ] **In-game:** on a Sumeru deduction page, interpret a clue, link it to its partner and
+    submit the unlocked clue; each clue shows interpreted, linked or submitted at once, the
+    linked clue reveals the new one, and after a relog the page still shows them.
+  - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to
+    the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
   `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
@@ -89,8 +101,19 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state and game clock reads the seam
   installs.
+- `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
+  per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
+  `render_main_json` (one main's startability), `describe`.
+  - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
+    command answers refused and the quest log is unchanged.
+- `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
+  `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
+  parent update.
+  - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
+    appear in the bag.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
-  `ParentQuest` (five quest vars), `Chapter`, `Notified`.
+  `ParentQuest` (five quest vars, the unlocked deduction words and conclusions), `WordState`,
+  `Done`, `Chapter`, `Notified`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table.
 - `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `accept_by_cond` (official

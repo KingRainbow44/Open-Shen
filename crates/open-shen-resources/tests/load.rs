@@ -246,6 +246,12 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
     let quest = resources.quest();
     let main = quest.mains.get(MainQuestId(901)).unwrap();
     assert_eq!(main.active_mode, PlayMode::Single);
+    assert_eq!(quest.inference.pages_of(MainQuestId(901)), [9011]);
+    assert_eq!(quest.inference.words_of(9011), [901101, 901102, 901103]);
+    assert_eq!(quest.inference.conclusion_of(901103), Some(901101));
+    let word = quest.inference.words.get(901101).unwrap();
+    assert_eq!(word.associate_words, [901102]);
+    assert_eq!(word.associate_action.len(), 1);
     assert_eq!(main.reward_id_list, [RewardId(900901)]);
     assert_eq!(
         quest.subs_of(MainQuestId(901)),
@@ -316,6 +322,14 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
 }
 
 fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
+    let reward = resources.drops().rewards.get(RewardId(100351)).unwrap();
+    assert_eq!(
+        reward.reward_item_list,
+        [ItemCount {
+            item: ItemId(202),
+            count: 500
+        }]
+    );
     let item = resources.item();
     assert_eq!(item.materials.len(), 3);
     let mora = item.materials.get(ItemId(202)).unwrap();
@@ -1137,6 +1151,9 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     assert_eq!(quest.subs.len(), 34249);
     assert_eq!(quest.chapters.len(), 436);
     assert_eq!(quest.global_vars.len(), 1510);
+    assert_eq!(quest.inference.pages.len(), 55);
+    assert_eq!(quest.inference.words.len(), 296);
+    assert_eq!(quest.inference.conclusions.len(), 55);
     assert_eq!(
         quest.mains.get(MainQuestId(351)).unwrap().active_mode,
         PlayMode::Single
@@ -1931,6 +1948,27 @@ fn the_real_pack_drop_overlays_match_the_seed() {
         (DropId(304000000), 1)
     );
     assert!(drops.drops.get(hilichurl.drop_id).is_some());
+
+    assert_eq!(drops.rewards.len(), 15645);
+    let archon = open_shen_resources::reward::items(&resources, RewardId(100351)).unwrap();
+    let line = |item, count| ItemCount {
+        item: ItemId(item),
+        count,
+    };
+    assert_eq!(archon, [line(101, 500), line(102, 225), line(202, 975)]);
+    // `playerExp` and `scoin` are columns of the row, not entries of its list.
+    let main_467 = open_shen_resources::reward::items(&resources, RewardId(100467)).unwrap();
+    assert_eq!(
+        main_467,
+        [
+            line(102, 125),
+            line(202, 2500),
+            line(100011, 5),
+            line(100017, 5),
+            line(100062, 5),
+            line(100064, 10)
+        ]
+    );
 }
 
 #[test]

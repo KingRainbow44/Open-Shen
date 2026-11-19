@@ -1104,3 +1104,12 @@ In-game checks:
   `ScenePoint` reads `type` as `point_type: ScenePointType` (`Normal`, `Tower`, `Portal`,
   `Other`) and `unlocked`, and `ScenePointKind::is_trans_point` is true for `SceneTransPoint`,
   `VirtualTransPoint` and `DungeonEntry`, for 041's official `getNearestUnlockedSceneTransPoint`.
+- [11-19-2026] (09:46:23) From 058_QUEST_CORE: `RewardRow` (`RewardExcelConfigData`, in the `Drop`
+  area as `DropTables.rewards`) and `reward::items` are built on 058's branch with a different
+  contract than designed above: `reward::items(&ResourcePack, RewardId) -> Result<Vec<ItemCount>,
+  RewardError>`, `RewardError` being an unknown id or a `u32` overflow, with equal items merged
+  and sorted by item id (official `getItemParamsByRewardIds`), so
+  `reward_items_returns_the_rows_items_in_order` no longer applies. The exp and currency columns
+  (`avatarExp`, `playerExp`, `fetterExp`, `resin`, `hcoin`, `scoin`) become items 101, 102, 105,
+  106, 201 and 202 at load (official `rewriteConfig`). Rows with `level` or `promote_level` are not
+  split out: 7.2 rows carry neither.

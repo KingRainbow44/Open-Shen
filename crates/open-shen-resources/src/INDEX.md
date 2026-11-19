@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables`, `DropTables`, `CraftTables`,
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables`, `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
@@ -78,6 +78,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
   `GadgetCurveRow` by level with `GadgetCurveInfo`.
+- `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
+  the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
+  word, conclusion and parent lookups.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
@@ -104,6 +107,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
+- `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
+  the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `TriggerRow`, `WeatherRow` keyed by `areaID` (with
@@ -123,6 +128,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
     character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
   - [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
     the character screen match the values the client shows for that level and ascension.
+- `formula/reward.rs`: `reward::items`, official `getItemParamsByRewardIds` for one reward (equal
+  items merged, item id order), and `RewardError` for an unknown id or a count overflow.
 - `index.rs`: `PathHash`, `PathHashRow` and `PathHashIndex`, the hash to pack path lookup of
   `Index/PathHash.json`, with a public `from_rows`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
@@ -148,7 +155,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   paths leaving the pack root.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
-  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`.
+  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, and the inference tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

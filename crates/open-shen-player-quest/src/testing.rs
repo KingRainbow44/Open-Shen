@@ -9,13 +9,16 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, ConstValueRow, ConstValues, ItemTables, LogicType,
-    MainQuestRow, MaterialRow, OverlaySource, PlayMode, QuestCond, QuestCondType, QuestContent,
-    QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack,
-    SubQuestRow, Table, TypeName, WeaponTables,
+    AcceptData, AvatarTables, ChapterRow, ConstValueRow, ConstValues, DropTables, InferenceAction,
+    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
+    InferenceWordRow, ItemTables, LogicType, MainQuestRow, MaterialRow, OverlaySource, PlayMode,
+    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
+    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
-    ChapterId, ClientSeq, ItemId, ItemType, MainQuestId, QuestId, SceneId, Uid, UnixMillis,
+    ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
+    Uid, UnixMillis,
 };
 
 use crate::cond::{CondCx, CondHandler};
@@ -36,6 +39,15 @@ pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished; finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
+/// `MAIN`'s reward: this much Mora.
+pub(crate) const REWARD: RewardId = RewardId(90001);
+pub(crate) const REWARD_MORA: u32 = 10;
+pub(crate) const WORD_BASE: u32 = 901101;
+pub(crate) const WORD_LINK: u32 = 901102;
+/// Unlocked by associating `WORD_BASE` with `WORD_LINK`; submitting it gives `WORD_CONCLUSION`.
+pub(crate) const WORD_HIDDEN: u32 = 901103;
+pub(crate) const WORD_CONCLUSION: u32 = 901101;
+const PAGE: u32 = 9011;
 pub(crate) const SINGLE: MainQuestId = MainQuestId(903);
 pub(crate) const SINGLE_QUEST: QuestId = QuestId(90301);
 /// Its finish content is a type this build cannot parse.
@@ -124,10 +136,12 @@ fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
         HIGH_MAIN => Some(HIGH_CHAPTER),
         _ => None,
     };
+    let reward_id_list = if id == MAIN { vec![REWARD] } else { Vec::new() };
     MainQuestRow {
         id,
         active_mode,
         chapter_id,
+        reward_id_list,
         ..MainQuestRow::default()
     }
 }
@@ -281,11 +295,49 @@ pub(crate) fn test_tables() -> QuestTables {
             default_value: 1,
         },
     ];
-    QuestTables::new(
+    let mut tables = QuestTables::new(
         Table::from_rows("mains", mains).unwrap(),
         Table::from_rows("subs", subs).unwrap(),
         Table::from_rows("chapters", chapters).unwrap(),
         Table::from_rows("global vars", global_vars).unwrap(),
+    );
+    tables.inference = test_inference();
+    tables
+}
+
+fn test_inference() -> InferenceTables {
+    let page = InferencePageRow {
+        page_id: PAGE,
+        parent_quest_id: MAIN,
+    };
+    let word = |word_id, default_unlock| InferenceWordRow {
+        word_id,
+        page_id: PAGE,
+        default_unlock,
+        is_can_interpret: true,
+        ..InferenceWordRow::default()
+    };
+    let base = InferenceWordRow {
+        is_can_associate: true,
+        associate_words: vec![WORD_LINK],
+        associate_action: vec![InferenceAction {
+            kind: InferenceActionType::UnlockWord,
+            param: WORD_HIDDEN.to_string().into(),
+        }],
+        ..word(WORD_BASE, true)
+    };
+    let conclusion = InferenceConclusionRow {
+        conclusion_id: WORD_CONCLUSION,
+        word_list: vec![WORD_HIDDEN],
+    };
+    InferenceTables::new(
+        Table::from_rows("pages", vec![page]).unwrap(),
+        Table::from_rows(
+            "words",
+            vec![base, word(WORD_LINK, true), word(WORD_HIDDEN, false)],
+        )
+        .unwrap(),
+        Table::from_rows("conclusions", vec![conclusion]).unwrap(),
     )
 }
 
@@ -314,6 +366,17 @@ fn test_pack() -> ResourcePack {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
         materials: Table::from_rows("materials", vec![material]).unwrap(),
         ..ItemTables::default()
+    });
+    let reward = RewardRow {
+        reward_id: REWARD,
+        reward_item_list: vec![ItemCount {
+            item: ItemId(202),
+            count: REWARD_MORA,
+        }],
+    };
+    pack.set_drops(DropTables {
+        rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+        ..DropTables::default()
     });
     pack.set_quest(test_tables());
     pack
