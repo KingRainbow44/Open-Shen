@@ -255,9 +255,19 @@ massive entity defender, which keeps the client number. `recompute.rs` ports tha
 behind `recompute_damage`:
 
 ```rust
-/// None when the invoke site or the attack config cannot be resolved; row 10 then keeps the
-/// client number and logs `debug!` once per ability.
-pub fn server_damage(world: &World, ctx: &InvokeCtx, attack: &AttackResult) -> Option<f32>;
+/// None keeps the client number (row 10), with a `debug!` naming the ability and the reason.
+pub fn server_damage(
+    world: &mut World,
+    attack: &AttackResult,
+    hit: &AcceptedHit,
+) -> Option<Recomputed>; // Recomputed { damage, critical }
+
+/// Filled by world-ability: the hit's attack site, its damage mixins per hook, avatar levels.
+pub struct DamageHooks {
+    pub attack: Option<fn(&mut World, &AttackResult, Entity) -> Option<AttackConfig>>,
+    pub mixins: Option<fn(&mut World, Entity, MixinHook, &mut HitCalc)>,
+    pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
+}
 ```
 
 It needs 044's site resolution and 045's damage mixins (`ModifyDamageMixin` and the rest of S4),
@@ -741,7 +751,7 @@ Unit tests:
   `defense_factor_matches_hand_values`, `level_suppression_follows_the_table`,
   `the_critical_roll_matches_the_official_hash`, `a_normal_hit_follows_the_official_formula`,
   `a_true_damage_hit_is_its_damage_extra`, `an_elemental_hit_keeps_the_client_damage`,
-  `a_clamp_received_caps_at_its_hp_ratio`.
+  `a_clamp_received_caps_at_its_hp_ratio`, `the_origin_owner_walk_gives_up_past_ten_owners`.
 - `kill.rs`: `kill_ignores_invincible_and_lock_hp`, `kill_spares_a_godmode_avatar`,
   `a_killing_hit_emits_creature_died_naming_the_killers_player`,
   `the_killer_uid_follows_an_owned_gadget_to_its_player`,
@@ -1168,3 +1178,11 @@ None.
   before their code was stubbed (they guard paths written with the stubs). Not built:
   `server_damage_matches_captured_hits` (no captured 7.2 session), the anti-cheat damage log.
   In-game check on `hit.rs` not run (this task may not start the client).
+- [11-19-2026] (18:30:00) Review fixes on `feat/world-combat-recompute`: `server_damage` reads the
+  element from `attack.element_type` and keeps the client number for an unknown code, as official
+  `calcElementRatio` has no props for it; every `None` from it or `DamageHooks.attack` logs a
+  `debug!` naming the ability and the reason (per hit, not once per ability). `HitCalc` gains
+  `client_damage`, `damage` (official `server_damage` as the defender's `onBeingHit` mixins see
+  it, which `MonsterDefendMixin` zeroes) and `unresolved` (045's 18:30:00 entry). The
+  `OriginOwner` walk stops after 10 owners as official `findTopOwner` (test
+  `the_origin_owner_walk_gives_up_past_ten_owners`, seen failing with the cap raised).
