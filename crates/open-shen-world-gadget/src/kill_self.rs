@@ -135,10 +135,11 @@ mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_resources::{ActionKind, ConfigTypeName, KillSelfParams};
-    use open_shen_types::Vec3;
+    use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::Life;
-    use open_shen_world_group::group::FromGroup;
+    use open_shen_world_group::group::{FromGroup, MemberKind};
+    use open_shen_world_group::records::GroupRecords;
 
     use super::*;
     use crate::monster::death::MonsterDied;
@@ -262,6 +263,22 @@ mod tests {
     }
 
     #[test]
+    fn kill_self_removes_a_monster_whose_hp_change_is_refused() {
+        let (mut harness, group, monster, _) = loaded();
+        harness.world.entity_mut(monster).remove::<FightProps>();
+
+        run(&mut harness, monster, KillSelfParams::default());
+
+        assert_eq!(harness.monster(group, 1), None);
+        assert!(harness.events::<MonsterDied>().is_empty());
+        assert!(harness.log().is_empty());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+    }
+
+    #[test]
     fn kill_self_spares_a_target_missing_from_its_config_id_array() {
         let (mut harness, group, monster, _) = loaded();
 
@@ -271,6 +288,7 @@ mod tests {
         };
         run(&mut harness, monster, params);
         assert_eq!(harness.world.get::<Life>(monster), Some(&Life::ALIVE));
+        assert_eq!(harness.monster(group, 1), Some(monster));
 
         let params = KillSelfParams {
             config_id_array: vec![PLAIN.0, HILI.0],
