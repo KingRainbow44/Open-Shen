@@ -79,7 +79,7 @@ crates/open-shen-world-combat/src/
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
   kill.rs             kill, on_killed, DieRecords, DieInvincible, start_die_invincible,
                       LastDeath, team_death, CreatureDied, AvatarDied
-  fall.rs             FallHurt, 042's fall damage on every LAND_SPEED entry
+  fall.rs             FallHurt, FallingDamageRatio, 042's fall damage on every LAND_SPEED entry
   element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
   buff.rs             BuffId, ServerBuffUid, ServerBuffs, TeamBuffs, add_avatar_buff, add_team_buff
   satiation.rs        Satiation, SatiationParams, add_satiation, satiation_full, reset_satiation
@@ -749,7 +749,9 @@ Unit tests:
   `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`,
   `die_records_are_forgotten_a_second_after_the_death`,
   `die_invincible_lasts_the_const_window_in_player_time`,
-  `the_die_invincible_window_reads_the_const_table`; with `LastDeath`:
+  `the_die_invincible_window_reads_the_const_table`,
+  `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`;
+  with `LastDeath`:
   `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`,
   `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`,
   `a_fall_drown_abyss_or_gm_death_names_no_murderer`,
@@ -793,7 +795,10 @@ Unit tests:
   `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`,
   `landing_hard_takes_the_rate_of_max_hp`, `every_land_speed_entry_hurts_with_no_repeat_check`,
   `fall_on_ground_or_another_state_takes_nothing`,
-  `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`.
+  `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`,
+  `a_falling_damage_ratio_scales_the_hurt`,
+  `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp` (from below max HP, so a missing
+  clamp shows as a heal).
 
 In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 
@@ -829,6 +834,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
+  - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
+    before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `buff.rs`:
   - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
     once, with the second dish's duration; log out and in, the buff is still there.
@@ -1078,3 +1085,7 @@ None.
   seen failing first. A `Lightning` gadget's hits and late hits now count as `SubEnvir`, and a
   gadget owned by a monster as `SubMonster`. The `fall.rs` in-game check uses Shikanoin Heizou's
   burst, one of the 7.2 modifiers that set the prop to -1. Not run in-game.
+- [11-19-2026] (12:40:00) Review fixes on `fix/world-combat-small-gaps`:
+  `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp` starts at half HP, so it fails with
+  the `max(0)` clamp removed (seen); the module map, Tests lists and In-game checks now carry
+  `FallingDamageRatio`, the `SubEnvir` and fall ratio tests and the Heizou burst check.

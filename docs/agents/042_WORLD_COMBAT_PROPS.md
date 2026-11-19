@@ -82,8 +82,9 @@ crates/open-shen-world-combat/src/
   guard.rs          Pile, HpGuards
   life.rs           Life, DieInfo, set_life_state, revive, ReviveHp, events
   energy.rs         EnergyGain, add_energy, clear_energy, ball_energy, energy_element
-  stamina.rs        StaminaRecovery, StaminaMotion, StaminaCosts, change_stamina, set_limit,
-                    stamina_tick (200 ms timer), the ENTITY_MOVE and stamina step handlers
+  stamina.rs        StaminaRecovery, StaminaMotion, StaminaCosts, StaminaHooks, change_stamina,
+                    set_limit, stamina_tick (200 ms timer), the ENTITY_MOVE and stamina step
+                    handlers
   persist.rs        AVATAR_COMBAT_STATE, AvatarCombatStateCompBin, STAMINA, StaminaCompBin
                     (proto/save.proto)
   ...               043 adds invoke/, hit.rs, kill.rs, element.rs, buff.rs, satiation.rs,
@@ -451,6 +452,10 @@ pub struct StaminaCosts {            // from ConstValueExcelConfigData, built on
     pub crouch_roll: f32, pub walk_to_swim: f32, pub recover_wait: Duration,
 }
 
+/// Filled by world-gadget (049); unset, no player is in alert.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct StaminaHooks { pub in_monster_alert: Option<fn(&World, Entity) -> bool> }
+
 /// Why stamina changed; logged at `trace!`, the client gets no reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StaminaReason { Motion, Recover, Ability, ItemUse, Gm, Revive }
@@ -483,9 +488,10 @@ lists hold; everything else recovers after the wait; the dash flag (official `se
 (official `procStaminaStep`: the `CLIMB_COST_STAMINA_FORMULA` over the slope angle, or
 `SWIM_COST_STAMINA`), and motion changes through an `ENTITY_MOVE` handler after 039's (official
 `Avatar::setMotionState`: climb jump, swim dash, crouch roll, dash start, the walk-to-swim
-bonus). The in-alert slot of each pair is used while a monster in the player's scene is alert to
-one of its avatars (`StaminaHooks`, filled by 049), else the out-of-alert one. Ability-driven
-changes (`ReviveStamina`, `DeductStamina`, `CostStaminaMixin`) call `change_stamina` from 045.
+bonus). The in-alert slot of each pair is used while the player's alert set (official
+`alert_monster_set_`, `StaminaHooks`, filled by 049) holds a monster, else the out-of-alert one.
+Ability-driven changes (`ReviveStamina`, `DeductStamina`, `CostStaminaMixin`) call `change_stamina`
+from 045.
 
 ### Initial props (`props/init.rs`)
 
@@ -709,7 +715,8 @@ Unit tests:
   `energy_element_follows_the_max_energy_prop`, `energy_ratios_parse_from_the_7_2_constant`.
 - `stamina.rs`: `stamina_does_not_recover_before_the_wait`, `stamina_never_exceeds_the_limit`,
   `stamina_never_goes_below_zero`, `a_lower_limit_clamps_cur_persist`,
-  `stamina_costs_parse_from_the_7_2_constants`.
+  `stamina_costs_parse_from_the_7_2_constants`,
+  `dashing_in_a_monsters_alert_costs_the_alert_rate`, `a_dash_start_costs_the_slot_of_the_alert`.
 - `props/init.rs`: `a_monster_at_level_90_gets_curve_scaled_base_props`,
   `an_unknown_monster_fails_init`, `a_saved_hp_above_the_new_max_is_clamped`,
   `an_avatar_saved_dead_stays_dead`, `adjusted_level_follows_the_official_formula`
@@ -956,3 +963,16 @@ None.
   and world-gadget's `a_player_is_in_alert_while_a_monster_of_its_scene_is_alert_to_its_avatar`.
 - [11-19-2026] (12:05:30) The stamina alert slot is built as designed above, tests seen failing
   first; the Stamina section says which slot is used.
+- [11-19-2026] (12:23:24) Review fix design on `fix/world-combat-small-gaps`: the alert slot reads
+  official's per-player `alert_monster_set_`, not the monsters' sets. World-gadget keeps
+  `AlertMonsters(BTreeSet<Entity>)` on the player: `on_alert_change` inserts the monster for the
+  avatar's owner on `is_alert` and removes it otherwise (any avatar's end clears it, as
+  official), a `LeftScene` clears it (official `PlayerAvatarComp::onLeaveScene`), and an
+  `on_discard` hook on `MonsterAlert` removes the despawning monster from its avatars' owners
+  (official `Monster::clearAlertAvatar` at die and leave). `player_in_alert` is the set not
+  being empty. Tests `a_player_is_in_alert_while_a_monster_is_alert_to_one_of_its_avatars`,
+  `an_alert_end_for_any_avatar_of_the_player_ends_its_alert`,
+  `leaving_the_scene_ends_the_players_alert`, `a_despawned_monster_ends_the_players_alert`.
+- [11-19-2026] (12:40:00) The alert set fix is built as designed above, tests seen failing on
+  `todo!()` stubs first; the Stamina section, module map and Tests list now name `StaminaHooks`
+  and the two alert slot tests.
