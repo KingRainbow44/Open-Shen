@@ -260,7 +260,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   into 031's `leave_world` with `LeaveReason::Kick(CloseReason::ServerKick)` (agent: the plain
   server kick, since a full world has no reconnect to hold for).
 - `GameTimeChanged { owner, minutes }`, `GameHourPassed { owner, hour }` (039): `QuestFacts.
-  game_minutes` writer for every player of the world.
+  game_minutes` writer for every player of the world. As built (059 slice A, agent pick pending a
+  human ruling): a `QuestTrigger::GameTime { minutes }` to the owner, the clock read through
+  `WorldReads`, no `QuestFacts`.
 - `PlayerEnteredRegion { uid, scene_id, group_id, region_config_id, movement: RegionMove }`
   (world-group, 046): `facts::region`, quest `EnterRegion` or `LeaveRegion` trigger.
 - `GroupTriggerFired { owner, uid, scene_id, group_id, trigger_config_id, trigger_name }`
@@ -572,7 +574,9 @@ on its player entity and never writes it; only seam fact writers do, from events
 reacts on `Changed<_>` in `Phase::Player`, so a condition that a fact satisfies completes in the
 same settle as the event.
 
-Fact components and their writers:
+Fact components and their writers (agent pick pending a human ruling: 059's slice A built no
+`QuestFacts`; the quest crate reads the world through `WorldReads`, function pointers the seam's
+`seam/quest.rs` installs, so the quest rows below are not built until the ruling):
 
 - `QuestFacts` (058; `scene_id`, `in_own_world`, `regions`, `level_tags`, `scene_tags`,
   `activity_conds` and the rest 058 lists): `scene_entered`, `scene_left`, `region`, and the
@@ -1444,3 +1448,6 @@ None.
   point class of type `NORMAL` or `TOWER` in every scene kind (041). Also waiting on 057: the
   entry revive's appear avatar swap. Layout and the `AvatarDieAnimationEndReq` text now name
   `revive.rs`.
+- [11-19-2026] (09:30:00) From 059's review fixes: `GroupTriggerFired` raises `TRIGGER_FIRE` with
+  the `TriggerExcelConfigData` id (official `findSceneTriggerId`, nothing when there is none);
+  `QuestFacts` replaced by `WorldReads` is recorded as an agent pick pending a human ruling.

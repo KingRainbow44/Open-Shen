@@ -330,7 +330,9 @@ names which one it uses.
 5. **Transactions.** The game server runs a check, pay, act, grant sequence that spans both sides,
    for example opening a chest that costs resin.
 6. **Cached facts.** A side keeps a small read-only copy of facts it needs from the other, kept
-   current by events.
+   current by events. Agent pick pending a human ruling: the quest crate (059 slice A) reads world
+   state through `WorldReads`, function pointers the game seam installs, instead of a cached
+   `QuestFacts` copy; it names no world type, but is not one of the listed mechanisms.
 7. **Script.** The script crates (`open-shen-script` and its binding crates) see both sides,
    because scene Lua does.
 

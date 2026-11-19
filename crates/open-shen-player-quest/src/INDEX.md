@@ -30,10 +30,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** accept the first Archon quest on a fresh account and advance one talk step;
     the objective moves to the next step.
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
-- `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE`,
+- `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
+  `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`.
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
-- `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`,
+- `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
+  (its `param_str` list),
   `USE_ITEM`.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`,
   `UNLOCK_AREA`.
@@ -61,7 +63,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
-  update), finish and fail with post quests and the chapter end, remove, parent finish with the
+  update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, parent fail and cancel that drop the parent, rollback of a rewind step,
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, accepts entrances and children whose conds hold, and
