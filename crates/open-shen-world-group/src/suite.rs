@@ -442,10 +442,8 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     let (script, state) = script_and_state(world, group)?;
     check_suite(&script, suite)?;
     if suite == state.main {
-        let listed = suite_script(&script, suite).map_or(&[][..], |config| &config.triggers);
         if let Some(mut table) = world.get_mut::<TriggerTable>(group) {
             table.remove_suite(suite);
-            table.drop_defaults(|name| listed.iter().any(|kept| kept == name));
         }
         create(world, group, suite);
         return Ok(());

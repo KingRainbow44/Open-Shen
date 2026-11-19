@@ -332,7 +332,7 @@ mod tests {
     use open_shen_types::{Uid, Vec3};
 
     use super::*;
-    use crate::suite::{add_extra_suite, go_to_suite, remove_extra_suite};
+    use crate::suite::{add_extra_suite, remove_extra_suite};
     use crate::testing::{Harness, OWNER, Recorded, Setup};
 
     const GROUP: &str = r#"
@@ -580,16 +580,6 @@ function action_unknown(context, evt) Record(context, "unknown") end
         add_extra_suite(&mut harness.world, group, 2).unwrap();
         remove_extra_suite(&mut harness.world, group, 2).unwrap();
         assert!(!held(&harness));
-    }
-
-    #[test]
-    fn going_to_the_main_suite_drops_a_default_trigger_it_does_not_list() {
-        let (mut harness, group) = harness(VmLimits::default());
-        add_default_trigger(&mut harness.world, group, "b_removed").unwrap();
-        go_to_suite(&mut harness.world, group, 1).unwrap();
-        let table = harness.world.get::<TriggerTable>(group).unwrap();
-        assert!(table.slot("b_removed").is_none());
-        assert!(table.slot("twice").is_some());
     }
 
     #[test]
