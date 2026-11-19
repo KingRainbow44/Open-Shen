@@ -83,8 +83,9 @@ impl AbilityTables {
 
         let mut props = AbilityProps::default();
         if pack.exists(ABILITY_PROP_EXCEL) {
-            match read_json::<Vec<AbilityPropRow>>(pack, ABILITY_PROP_EXCEL) {
-                Ok(rows) => props = AbilityProps::from_rows(rows),
+            let rows = read_json::<Vec<AbilityPropRow>>(pack, ABILITY_PROP_EXCEL);
+            match rows.and_then(|rows| AbilityProps::from_rows(ABILITY_PROP_EXCEL, rows)) {
+                Ok(rows) => props = rows,
                 Err(error) => errors.push(error),
             }
         }

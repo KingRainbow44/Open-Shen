@@ -700,7 +700,6 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
 fn ability_prop_rows_load_with_the_ability_area() {
     let rows = r#"[
         { "propName": "Actor_CriticalDelta", "overallMin": -3.0, "overallMax": 3.0 },
-        { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 },
         { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 }
     ]"#;
     let pack = TempPack::new(
@@ -713,6 +712,21 @@ fn ability_prop_rows_load_with_the_ability_area() {
     let props = &resources.ability().props;
     assert_eq!(props.len(), 2);
     assert_eq!(props.get("Actor_CriticalDelta").unwrap().overall_max, 3.0);
+}
+
+#[test]
+fn a_repeated_ability_prop_name_fails_the_load_naming_the_table() {
+    let path = "ExcelBinOutput/AbilityPropExcelConfigData.json";
+    let rows = r#"[
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 },
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.5, "overallMax": 1.0 }
+    ]"#;
+    let pack = TempPack::new("ability-props-repeated", &[(path, Some(rows))]);
+
+    let errors = pack.load_areas(&[Area::Ability]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(error_path(&errors[0]), path);
 }
 
 #[test]

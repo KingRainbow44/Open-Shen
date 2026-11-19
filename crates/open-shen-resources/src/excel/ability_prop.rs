@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use serde::Deserialize;
 
+use crate::error::PackError;
+
 /// A missing `overallMin` or `overallMax` is 0, as official `assignToNum` leaves it.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
@@ -11,17 +13,24 @@ pub struct AbilityPropRow {
     pub overall_max: f32,
 }
 
-/// By `propName`; a name twice keeps the first, where official refuses the whole table.
+/// By `propName`; a name twice fails the table, as official.
 #[derive(Clone, Debug, Default)]
 pub struct AbilityProps(HashMap<String, AbilityPropRow>);
 
 impl AbilityProps {
-    pub fn from_rows(rows: Vec<AbilityPropRow>) -> Self {
+    pub fn from_rows(path: &str, rows: Vec<AbilityPropRow>) -> Result<Self, PackError> {
         let mut props = HashMap::with_capacity(rows.len());
-        for row in rows {
-            props.entry(row.prop_name.clone()).or_insert(row);
+        for (row, prop) in rows.into_iter().enumerate() {
+            if props.contains_key(&prop.prop_name) {
+                return Err(PackError::DuplicateKey {
+                    path: path.to_owned(),
+                    row,
+                    key: prop.prop_name,
+                });
+            }
+            props.insert(prop.prop_name.clone(), prop);
         }
-        Self(props)
+        Ok(Self(props))
     }
 
     pub fn get(&self, name: &str) -> Option<&AbilityPropRow> {
@@ -42,7 +51,7 @@ mod tests {
     use super::*;
 
     fn rows(json: &str) -> AbilityProps {
-        AbilityProps::from_rows(serde_json::from_str(json).unwrap())
+        AbilityProps::from_rows("props.json", serde_json::from_str(json).unwrap()).unwrap()
     }
 
     #[test]
@@ -59,13 +68,18 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_ability_prop_row_keeps_the_first() {
-        let props = rows(
+    fn a_repeated_ability_prop_name_fails_the_table() {
+        let rows = serde_json::from_str(
             r#"[{ "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 },
                 { "propName": "Actor_MaxHPRatio", "overallMin": -0.5, "overallMax": 1.0 }]"#,
-        );
+        )
+        .unwrap();
 
-        assert_eq!(props.len(), 1);
-        assert_eq!(props.get("Actor_MaxHPRatio").unwrap().overall_max, 9999.0);
+        let error = AbilityProps::from_rows("props.json", rows).unwrap_err();
+
+        let PackError::DuplicateKey { row, key, .. } = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!((row, key.as_str()), (1, "Actor_MaxHPRatio"));
     }
 }

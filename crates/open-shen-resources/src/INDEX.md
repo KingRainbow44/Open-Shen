@@ -67,7 +67,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
-  `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name keeps the first).
+  `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
+  as official).
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
   effect rows;
