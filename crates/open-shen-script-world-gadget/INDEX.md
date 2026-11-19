@@ -28,5 +28,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     afterwards.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`) and the installer pushed into 046's
   `VmInstallers` after the core's.
+- `src/platform.rs`: `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
+  `SetPlatformPointArray` and `GetPlatformArrayInfoByPointId`, on the own group's gadget.
+  - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
+    stops at the end.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget pack, the `Record`
   probe.

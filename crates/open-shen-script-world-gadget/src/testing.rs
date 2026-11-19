@@ -8,8 +8,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
-    GadgetRow, GadgetTables, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    GadgetRow, GadgetTables, ItemTables, PlatformPoint, PointArray, ResourcePack, ScenePointArrays,
+    SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
     ConfigId, GadgetId, GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
@@ -32,6 +32,9 @@ const GROUP_POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
 pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
+pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
+/// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
+pub(crate) const POINT_ARRAY: u32 = 900;
 
 const SCENE_3: &str = "
 scene_config = {
@@ -99,6 +102,7 @@ fn pack() -> ResourcePack {
     };
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        point_arrays: point_arrays(),
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
@@ -107,12 +111,39 @@ fn pack() -> ResourcePack {
         gadget_type: gadget_type.to_owned(),
         vision_level: String::new(),
     };
-    let gadgets = vec![row(PLAIN, "Gadget"), row(WORKTOP, "Worktop")];
+    let gadgets = vec![
+        row(PLAIN, "Gadget"),
+        row(WORKTOP, "Worktop"),
+        row(PLATFORM, "Platform"),
+    ];
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
         ..GadgetTables::default()
     });
     pack
+}
+
+fn point_arrays() -> ScenePointArrays {
+    let point = |point_id: u32, x: f32, yaw: f32| PlatformPoint {
+        point_id,
+        position: Vec3::new(x, 0.0, 150.0),
+        rotation: Vec3::new(0.0, yaw, 0.0),
+        velocity: 2.0,
+        ..PlatformPoint::default()
+    };
+    let array = PointArray {
+        point_array_id: POINT_ARRAY,
+        platform_point_list: vec![
+            point(1, 150.0, 0.0),
+            point(2, 160.0, 90.0),
+            point(3, 170.0, 0.0),
+        ],
+    };
+    let mut arrays = ScenePointArrays::default();
+    arrays
+        .insert("scene3_point_array.json", BIG_WORLD, vec![array])
+        .unwrap();
+    arrays
 }
 
 fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
@@ -163,7 +194,7 @@ impl Harness {
         };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
-        for gadget in [PLAIN, WORKTOP] {
+        for gadget in [PLAIN, WORKTOP, PLATFORM] {
             levels
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));
