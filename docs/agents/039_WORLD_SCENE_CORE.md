@@ -1076,6 +1076,7 @@ Unit tests:
   `an_entity_listed_twice_disappears_once`.
 - `info.rs`: `entity_info_hooks_run_in_registration_order`,
   `avatar_info_carries_the_owner_peer`, `spawned_hooks_run_after_a_scene_spawns`,
+  `despawning_hooks_run_while_the_scene_members_exist`,
   `avatar_info_carries_the_trace_effect_and_weapon_skin`,
   `a_trace_effect_change_on_a_field_avatar_sends_one_notify`,
   `a_costume_change_on_a_field_avatar_sends_one_notify`,

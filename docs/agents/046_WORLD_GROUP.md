@@ -1349,7 +1349,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `unregistering_a_replacing_group_brings_the_replaced_one_back`,
   `a_registered_dynamic_group_unloads_out_of_range_after_the_delay`,
   `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
-  `a_despawned_scene_drops_its_groups_at_once`, `a_single_load_group_loads_only_out_of_coop`,
+  `a_despawned_scene_drops_its_groups_at_once`,
+  `the_unload_pass_drops_groups_of_a_scene_root_despawned_directly`,
+  `a_single_load_group_loads_only_out_of_coop`,
   `a_multi_load_group_loads_only_in_coop`,
   `a_replaced_group_unloads_when_its_replacement_loads`,
   `groups_out_of_range_unload_after_the_delay`, `a_group_with_activity_conditions_does_not_load`,
@@ -1380,7 +1382,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
 - `group.rs`: `a_player_leaves_group_viewers_when_its_last_member_leaves_view`.
 
 Integration, `src/open-shen-game/tests/groups.rs`, against a hand-written pack with one camp group:
-`a_chest_group_unlocks_after_its_monsters_die`, `a_group_reloaded_after_logout_keeps_its_state`.
+`a_chest_group_unlocks_after_its_monsters_die`, `a_group_reloaded_after_logout_keeps_its_state`,
+`a_room_group_keeps_its_chest_state_after_the_room_despawns`,
+`a_room_group_unloading_when_the_room_despawns_keeps_its_chest_state`.
 
 In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
@@ -1650,3 +1654,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   backstop (`the_unload_pass_drops_groups_of_a_scene_root_despawned_directly`). The `weathers`
   findings now say each area's default climate is already in 039; only the weather area by
   position is missing.
+- [11-19-2026] (01:30:09) The design test lists now name the four tests the review fixes
+  added, in 046 (`load.rs`, the game integration line) and 039 (`info.rs`).
