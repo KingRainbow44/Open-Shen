@@ -85,7 +85,7 @@ mod tests {
     use open_shen_types::{ClientSeq, EntityCategory, EntityId, FightProp, PeerId};
 
     use super::*;
-    use crate::hit::PendingHits;
+    use crate::hit::{CombatLimits, PendingHits};
     use crate::props::testing::with_base;
     use crate::testing::{GUEST, OWNER, Scene};
 
@@ -186,6 +186,37 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(forwarded.evt_being_hit_info_list.len(), 51);
+    }
+
+    #[test]
+    fn a_hit_over_the_damage_limit_is_forwarded_with_no_damage() {
+        let (mut scene, avatar, monster, ctx) = setup();
+        scene.world.insert_resource(CombatLimits {
+            max_hit_damage: Some(1.0),
+            ..CombatLimits::default()
+        });
+        let single = EvtBeingHitNotify {
+            being_hit_info: Some(hit_info(&scene, avatar, monster, 1e9)),
+            forward_type: ForwardType::TO_ALL,
+            ..EvtBeingHitNotify::default()
+        };
+        let combined = EvtBeingHitsCombineNotify {
+            evt_being_hit_info_list: vec![hit_info(&scene, avatar, monster, 1e9)],
+            ..EvtBeingHitsCombineNotify::default()
+        };
+
+        on_being_hit(&mut scene.world, &ctx, single);
+        on_being_hits_combine(&mut scene.world, &ctx, combined);
+
+        assert_eq!(pending(&scene), 0);
+        let damage = |info: &EvtBeingHitInfo| info.attack_result.as_ref().unwrap().damage;
+        let [(_, single)] = scene.sent::<EvtBeingHitNotify>().try_into().unwrap();
+        assert_eq!(damage(single.being_hit_info.as_ref().unwrap()), 0.0);
+        let [(_, combined)] = scene
+            .sent::<EvtBeingHitsCombineNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(damage(&combined.evt_being_hit_info_list[0]), 0.0);
     }
 
     #[test]

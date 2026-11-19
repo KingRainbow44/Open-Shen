@@ -46,7 +46,7 @@ pub enum NoDamage {
     DieInvincible,
 }
 
-/// Never forwarded.
+/// Dropped from an invoke; the standalone notifies forward it, damage cleared unless `NonFinite`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropHit {
     NonFinite,
@@ -257,7 +257,11 @@ pub(crate) fn take_hit(
     };
 
     match validate_hit(world, ctx, attack, &limits) {
-        HitVerdict::Drop(_) => InvokeVerdict::Drop,
+        HitVerdict::Drop(DropHit::NonFinite) => InvokeVerdict::Drop,
+        HitVerdict::Drop(_) => {
+            attack.damage = 0.0;
+            InvokeVerdict::Drop
+        }
         HitVerdict::NoDamage(NoDamage::DefenderMissing) => {
             attack.critical_rand = u32::MAX;
             InvokeVerdict::Forward { about: None }
