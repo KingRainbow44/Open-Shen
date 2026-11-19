@@ -1,0 +1,690 @@
+//! The server's own damage for a hit, as official 3.4 `Creature::onBeingHit`.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::AttackResult;
+use open_shen_resources::{
+    ConstValues, DamageClampType, ElementReactions, LevelSuppress, ModifiedBy,
+};
+use open_shen_types::{ElementType, EntityCategory, FightProp};
+use open_shen_world_scene::entity::EntityKind;
+
+use crate::hit::AcceptedHit;
+use crate::kill::gadget_owner;
+use crate::props::init::CreatureLevel;
+use crate::props::{FightProps, Layer};
+
+/// The ability props only `onBeingHit` reads; world-ability keeps their piles.
+pub const DAMAGE_PROPS: [&str; 10] = [
+    "Actor_PhysicalMuteHurtDelta",
+    "Actor_FireMuteHurtDelta",
+    "Actor_WaterMuteHurtDelta",
+    "Actor_GrassMuteHurtDelta",
+    "Actor_ElecMuteHurtDelta",
+    "Actor_IceMuteHurtDelta",
+    "Actor_WindMuteHurtDelta",
+    "Actor_RockMuteHurtDelta",
+    ATTACK_BY_ROCK,
+    DEFENSE_BY_ROCK,
+];
+
+const ATTACK_BY_ROCK: &str = "Actor_ElemAttackByRockRatio";
+const DEFENSE_BY_ROCK: &str = "Actor_ElemDefenseByRockRatio";
+const DEFENSE_RESIST: &str = "CONST_VALUE_DEFENSE_RESIST_RATIO";
+const CRITICAL_LIMIT: &str = "CONST_VALUE_CRITICAL_LIMIT";
+const MAX_DAMAGE: f32 = 9_999_999.0;
+const MAX_LEVEL: u32 = 80;
+
+/// `DAMAGE_PROPS` values of one creature, 0 when absent.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct DamageProps(pub BTreeMap<&'static str, f32>);
+
+impl DamageProps {
+    pub fn get(&self, prop: &str) -> f32 {
+        self.0.get(prop).copied().unwrap_or(0.0)
+    }
+}
+
+/// A hit's `ConfigAttackInfo`, floats evaluated, as the damage mixins leave it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AttackConfig {
+    pub damage_percentage: f32,
+    pub damage_percentage_ratio: f32,
+    pub damage_extra: f32,
+    pub bonus_critical: f32,
+    pub bonus_critical_hurt: f32,
+    /// Seeded from the attacker's `DEFENCE_IGNORE_RATIO` before the mixins run.
+    pub defense_ignore_ratio: f32,
+    /// Seeded from the attacker's `DEFENCE_IGNORE_DELTA` before the mixins run.
+    pub defense_ignore_delta: f32,
+    pub true_damage: bool,
+    pub ignore_attacker_property: bool,
+    pub ignore_level_diff: bool,
+    pub ignore_modify_damage: bool,
+    pub attack_type: String,
+    pub attack_tag: String,
+    pub attenuation_group: String,
+    pub modified_by: ModifiedBy,
+}
+
+/// `ClampDamageReceivedMixin`'s bounds, set in the defender's `onBeingHit`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DamageClamp {
+    pub kind: DamageClampType,
+    pub min: f32,
+    pub max: f32,
+}
+
+/// One hit being recomputed, as the damage mixins read and change it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HitCalc {
+    pub attacker: Entity,
+    pub defender: Entity,
+    pub element: ElementType,
+    pub anim_event_id: String,
+    pub attack: AttackConfig,
+    pub clamp: Option<DamageClamp>,
+}
+
+/// The official mixin hooks `onBeingHit` walks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MixinHook {
+    HittingOther,
+    BeHittingOther,
+    BeingHit,
+}
+
+pub type AttackFn = fn(&mut World, &AttackResult, Entity) -> Option<AttackConfig>;
+pub type DamageMixinsFn = fn(&mut World, Entity, MixinHook, &mut HitCalc);
+
+/// Filled by crates above this one; unset `attack` keeps every client number.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct DamageHooks {
+    /// The hit's attack site, given the attacker; None keeps the client number.
+    pub attack: Option<AttackFn>,
+    /// One actor's mixins at one hook, in official `foreachMixin` order.
+    pub mixins: Option<DamageMixinsFn>,
+    /// Avatars carry no `CreatureLevel`; player-core holds theirs.
+    pub avatar_level: Option<fn(&World, Entity) -> Option<u32>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Recomputed {
+    pub damage: f32,
+    pub critical: bool,
+}
+
+/// `CONST_VALUE_DEFENSE_RESIST_RATIO` and `CONST_VALUE_CRITICAL_LIMIT`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DamageConsts {
+    pub a1: f32,
+    pub b1: f32,
+    pub c: f32,
+    pub critical_min: f32,
+    pub critical_max: f32,
+}
+
+impl DamageConsts {
+    fn from_consts(consts: &ConstValues) -> Option<Self> {
+        let slot = |name: &str, index: usize| consts.get(name)?.get(index)?.parse().ok();
+        Some(Self {
+            a1: slot(DEFENSE_RESIST, 0)?,
+            b1: slot(DEFENSE_RESIST, 1)?,
+            c: slot(DEFENSE_RESIST, 2)?,
+            critical_min: slot(CRITICAL_LIMIT, 0)?,
+            critical_max: slot(CRITICAL_LIMIT, 1)?,
+        })
+    }
+}
+
+/// Every creature number the formula reads, elements already resolved.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Inputs {
+    pub attack: f32,
+    pub critical: f32,
+    pub critical_hurt: f32,
+    pub add_hurt: f32,
+    pub defense: f32,
+    pub anti_critical: f32,
+    pub sub_hurt: f32,
+    pub attack_elem: f32,
+    /// After official `calcReduceDamageRatioByDefenseRatio`.
+    pub defense_elem: f32,
+    /// 1 when the defender's mute prop is set, else 0.
+    pub mute: f32,
+    /// Both 0 for a Rock hit.
+    pub attack_rock: f32,
+    pub defense_rock: f32,
+    pub attacker_level: u32,
+    pub level_factor: f32,
+    pub attenuation: f32,
+    pub critical_rand: u32,
+}
+
+/// Official `onBeingHit` for an accepted hit; None keeps the client's number.
+pub fn server_damage(
+    world: &mut World,
+    attack: &AttackResult,
+    hit: &AcceptedHit,
+) -> Option<Recomputed> {
+    let attacker = hit.attacker?;
+    let defender = hit.defender;
+    let category = world.get::<EntityKind>(defender).map(|kind| kind.0);
+    if matches!(
+        category,
+        Some(EntityCategory::Weapon | EntityCategory::MassiveEntity)
+    ) {
+        return None;
+    }
+
+    let hooks = *world.resource::<DamageHooks>();
+    let config = (hooks.attack?)(world, attack, attacker)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.ability();
+    let consts = DamageConsts::from_consts(&data.item().const_values)?;
+    if !resolvable(hit.element, &config, &tables.reactions) {
+        return None;
+    }
+    let attacker_level = level(world, &hooks, attacker)?;
+    let defender_level = level(world, &hooks, defender)?;
+
+    let mut calc = HitCalc {
+        attacker,
+        defender,
+        element: hit.element,
+        anim_event_id: attack.anim_event_id.clone(),
+        attack: config,
+        clamp: None,
+    };
+    calc.attack.defense_ignore_ratio = prop(world, attacker, FightProp::DefenceIgnoreRatio);
+    calc.attack.defense_ignore_delta = prop(world, attacker, FightProp::DefenceIgnoreDelta);
+    if let Some(run) = hooks.mixins {
+        if let Some(owner) = modifier_owner(world, attacker, calc.attack.modified_by) {
+            run(world, owner, MixinHook::HittingOther, &mut calc);
+        }
+        run(world, attacker, MixinHook::HittingOther, &mut calc);
+        run(world, defender, MixinHook::BeHittingOther, &mut calc);
+    }
+
+    let (add, sub, mute) = element_props(hit.element)?;
+    let damage_props = |entity: Entity, name: &str| {
+        world
+            .get::<DamageProps>(entity)
+            .map_or(0.0, |props| props.get(name))
+    };
+    let not_rock = hit.element != ElementType::Rock;
+    let level_factor = level_factor(
+        &tables.level_suppress,
+        (attacker_level, is_avatar_side(world, attacker)),
+        (defender_level, is_avatar_side(world, defender)),
+        calc.attack.ignore_level_diff,
+    );
+    let inputs = Inputs {
+        attack: prop(world, attacker, FightProp::CurAttack),
+        critical: prop(world, attacker, FightProp::Critical),
+        critical_hurt: prop(world, attacker, FightProp::CriticalHurt),
+        add_hurt: prop(world, attacker, FightProp::AddHurt),
+        defense: prop(world, defender, FightProp::CurDefense),
+        anti_critical: prop(world, defender, FightProp::AntiCritical),
+        sub_hurt: prop(world, defender, FightProp::SubHurt),
+        attack_elem: prop(world, attacker, add),
+        defense_elem: reduce_by_defense_ratio(prop(world, defender, sub)),
+        mute: if damage_props(defender, mute) > f32::EPSILON {
+            1.0
+        } else {
+            0.0
+        },
+        attack_rock: if not_rock {
+            damage_props(attacker, ATTACK_BY_ROCK)
+        } else {
+            0.0
+        },
+        defense_rock: if not_rock {
+            damage_props(defender, DEFENSE_BY_ROCK)
+        } else {
+            0.0
+        },
+        attacker_level,
+        level_factor,
+        attenuation: tables
+            .attenuations
+            .damage(&calc.attack.attenuation_group, attack.attack_count),
+        critical_rand: xorshift(critical_hash(attack), 10_000),
+    };
+    let mut result = formula(&calc.attack, &inputs, &consts);
+
+    if let Some(run) = hooks.mixins {
+        run(world, defender, MixinHook::BeingHit, &mut calc);
+    }
+    let props = world.get::<FightProps>(defender);
+    let (cur_hp, max_hp) = props.map_or((0.0, 0.0), |props| (props.cur_hp(), props.max_hp()));
+    result.damage = clamp_received(result.damage.min(MAX_DAMAGE), calc.clamp, cur_hp, max_hp);
+    Some(result)
+}
+
+/// The attacks 7.2 leaves an input of unmapped; their reactions read fields it hides.
+fn resolvable(element: ElementType, attack: &AttackConfig, reactions: &ElementReactions) -> bool {
+    let overdose = matches!(element, ElementType::Grass | ElementType::Electric);
+    let reaction_tag = reactions.by_attack_tag.contains_key(&attack.attack_tag);
+    !overdose
+        && !reactions.amplifies(element.excel_name())
+        && !(attack.ignore_attacker_property && reaction_tag)
+}
+
+/// Official `calcElementRatio`'s props for the hit element; others are not modelled.
+fn element_props(element: ElementType) -> Option<(FightProp, FightProp, &'static str)> {
+    use FightProp as P;
+    let props = match element {
+        ElementType::None => (P::PhysicalAddHurt, P::PhysicalSubHurt, DAMAGE_PROPS[0]),
+        ElementType::Fire => (P::FireAddHurt, P::FireSubHurt, DAMAGE_PROPS[1]),
+        ElementType::Water => (P::WaterAddHurt, P::WaterSubHurt, DAMAGE_PROPS[2]),
+        ElementType::Grass => (P::GrassAddHurt, P::GrassSubHurt, DAMAGE_PROPS[3]),
+        ElementType::Electric => (P::ElecAddHurt, P::ElecSubHurt, DAMAGE_PROPS[4]),
+        ElementType::Ice => (P::IceAddHurt, P::IceSubHurt, DAMAGE_PROPS[5]),
+        ElementType::Wind => (P::WindAddHurt, P::WindSubHurt, DAMAGE_PROPS[6]),
+        ElementType::Rock => (P::RockAddHurt, P::RockSubHurt, DAMAGE_PROPS[7]),
+        _ => return None,
+    };
+    Some(props)
+}
+
+fn prop(world: &World, entity: Entity, prop: FightProp) -> f32 {
+    world
+        .get::<FightProps>(entity)
+        .map_or(0.0, |props| props.get(prop, Layer::WithAbility))
+}
+
+fn level(world: &World, hooks: &DamageHooks, entity: Entity) -> Option<u32> {
+    if let Some(level) = world.get::<CreatureLevel>(entity) {
+        return Some(level.0);
+    }
+    world.get::<Avatar>(entity)?;
+    (hooks.avatar_level?)(world, entity)
+}
+
+fn category(world: &World, entity: Entity) -> Option<EntityCategory> {
+    world.get::<EntityKind>(entity).map(|kind| kind.0)
+}
+
+/// Official `checkEntityAndOwnerType(.., AVATAR)`: an avatar or a gadget an avatar owns.
+fn is_avatar_side(world: &World, entity: Entity) -> bool {
+    let owner = gadget_owner(world, entity);
+    category(world, entity) == Some(EntityCategory::Avatar)
+        || owner.is_some_and(|owner| category(world, owner) == Some(EntityCategory::Avatar))
+}
+
+/// Official `getOwner` or `findTopOwner` of the attacker, by `canBeModifiedBy`.
+fn modifier_owner(world: &World, attacker: Entity, by: ModifiedBy) -> Option<Entity> {
+    let mut owner = gadget_owner(world, attacker)?;
+    if by == ModifiedBy::OriginOwner {
+        while let Some(next) = gadget_owner(world, owner).filter(|next| *next != owner) {
+            owner = next;
+        }
+    }
+    (by != ModifiedBy::None).then_some(owner)
+}
+
+/// Official `calcReduceDamageRatioByDefenseRatio`.
+pub(crate) fn reduce_by_defense_ratio(ratio: f32) -> f32 {
+    if ratio < 0.0 {
+        return 0.5 * ratio;
+    }
+    if ratio > 0.75 {
+        return ratio / (ratio + 0.25);
+    }
+
+    ratio
+}
+
+/// The defense share of the damage; the attacker's level is not capped here.
+pub(crate) fn defense_factor(defense: f32, attacker_level: u32, consts: &DamageConsts) -> f32 {
+    let level = attacker_level as i32 as f32;
+    (defense / (level * consts.a1 + defense + consts.b1)).max(0.0)
+}
+
+/// `LevelSuppressExcelConfigData` by level difference; a row the sides do not fit reads row 0.
+pub(crate) fn level_factor(
+    table: &LevelSuppress,
+    (attacker_level, attacker_avatar): (u32, bool),
+    (defender_level, defender_avatar): (u32, bool),
+    ignore_level_diff: bool,
+) -> f32 {
+    let diff = if ignore_level_diff {
+        0
+    } else {
+        attacker_level.min(MAX_LEVEL) as i32 - defender_level.min(MAX_LEVEL) as i32
+    };
+    let Some(row) = table.get(diff) else {
+        return 1.0;
+    };
+    let fits = (!attacker_avatar || row.is_attacker_player)
+        && (!defender_avatar || row.is_defenser_player);
+    if fits {
+        return row.level_suppress_damage_co;
+    }
+
+    table.get(0).map_or(1.0, |row| row.level_suppress_damage_co)
+}
+
+/// Official `genCriticHash`: ids, timestamp, the hit point's nonzero floats and the count.
+pub(crate) fn critical_hash(attack: &AttackResult) -> u32 {
+    let mut hash = attack.attacker_id ^ attack.defense_id ^ attack.attack_timestamp_ms;
+    let point = attack
+        .hit_collision
+        .as_ref()
+        .and_then(|collision| collision.hit_point.as_ref());
+    if let Some(point) = point {
+        for value in [point.x, point.y, point.z] {
+            if value != 0.0 {
+                hash ^= value.to_bits();
+            }
+        }
+    }
+
+    hash ^ attack.attack_count
+}
+
+/// Official `genRandomByXorShiftRNG32`.
+pub(crate) fn xorshift(seed: u32, range: u32) -> u32 {
+    let mixed = (((seed << 13) ^ seed) >> 17) ^ (seed << 13) ^ seed;
+    ((mixed << 5) ^ mixed) % range
+}
+
+/// Official `onBeingHit` from the true damage branch to the 0.01 floor.
+pub(crate) fn formula(attack: &AttackConfig, inputs: &Inputs, consts: &DamageConsts) -> Recomputed {
+    let x = inputs;
+    if attack.true_damage {
+        let damage = (1.0 - x.mute).max(0.0) * attack.damage_extra;
+        return floored(damage, false);
+    }
+
+    let kept = (1.0 - attack.defense_ignore_ratio).clamp(0.0, 1.0);
+    let defense = (x.defense * kept - attack.defense_ignore_delta).max(0.0);
+    let (damage, critical, critical_hurt) = if attack.ignore_attacker_property {
+        let factor = (consts.c / (defense + consts.c)).max(0.0);
+        let elemental = attack.damage_extra * (1.0 - x.defense_elem);
+        let damage = (factor * ((1.0 - x.mute) * elemental * x.attenuation)).max(0.0);
+        (damage, false, 0.0)
+    } else {
+        let ratio = defense_factor(defense, x.attacker_level, consts);
+        let base = attack.damage_extra + x.attack * attack.damage_percentage;
+        let bonus =
+            x.attack_elem + (attack.damage_percentage_ratio + 1.0) + x.add_hurt - x.sub_hurt;
+        let raw = bonus.max(0.0) * base;
+        let damage = (1.0 - ratio)
+            * ((1.0 - x.defense_elem).max(0.0) * raw)
+            * x.level_factor
+            * x.attenuation
+            * (1.0 - x.mute);
+        let probability = (x.critical + attack.bonus_critical - x.anti_critical)
+            .min(consts.critical_max)
+            .max(consts.critical_min);
+        let critical = x.critical_rand < (10_000.0 * probability) as i32 as u32;
+        let hurt = if critical {
+            x.critical_hurt + attack.bonus_critical_hurt
+        } else {
+            0.0
+        };
+        (damage, critical, hurt)
+    };
+
+    let rock = 1.0 - x.attack_rock - x.defense_rock;
+    floored(rock * ((critical_hurt + 1.0) * damage), critical)
+}
+
+/// Under 0.0001 is no damage, anything above is at least 0.01.
+fn floored(damage: f32, critical: bool) -> Recomputed {
+    let damage = if damage >= 0.0001 {
+        damage.max(0.01)
+    } else {
+        0.0
+    };
+    Recomputed { damage, critical }
+}
+
+/// `ClampDamageReceivedMixin`'s clamp; a ratio of an HP at 0 leaves the damage alone.
+fn clamp_received(damage: f32, clamp: Option<DamageClamp>, cur_hp: f32, max_hp: f32) -> f32 {
+    let Some(clamp) = clamp else {
+        return damage;
+    };
+    let within = |value: f32| {
+        if value < clamp.min {
+            clamp.min
+        } else if clamp.max < value {
+            clamp.max
+        } else {
+            value
+        }
+    };
+    let hp = match clamp.kind {
+        DamageClampType::DamageConstant => return within(damage),
+        DamageClampType::HpCurPercent => cur_hp,
+        DamageClampType::HpMaxPercent => max_hp,
+    };
+    if hp.abs() <= f32::EPSILON {
+        return damage;
+    }
+
+    within(damage / hp) * hp
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use open_shen_proto::game::{HitCollision, Vector};
+    use open_shen_resources::LevelSuppressRow;
+
+    use super::*;
+
+    const CONSTS: DamageConsts = DamageConsts {
+        a1: 5.0,
+        b1: 500.0,
+        c: 99_999_999.0,
+        critical_min: 0.0,
+        critical_max: 1.0,
+    };
+
+    fn close(actual: f32, expected: f32) {
+        assert!((actual - expected).abs() < 0.01, "{actual} != {expected}");
+    }
+
+    fn physical() -> (AttackConfig, Inputs) {
+        let attack = AttackConfig {
+            damage_percentage: 1.5,
+            damage_percentage_ratio: 0.2,
+            damage_extra: 100.0,
+            bonus_critical_hurt: 0.5,
+            ..AttackConfig::default()
+        };
+        let inputs = Inputs {
+            attack: 1000.0,
+            critical: 0.5,
+            critical_hurt: 1.0,
+            add_hurt: 0.1,
+            defense: 500.0,
+            sub_hurt: 0.05,
+            attack_elem: 0.3,
+            defense_elem: 0.1,
+            attacker_level: 90,
+            level_factor: 1.0,
+            attenuation: 0.5,
+            critical_rand: 6000,
+            ..Inputs::default()
+        };
+        (attack, inputs)
+    }
+
+    #[test]
+    fn defense_factor_matches_hand_values() {
+        close(defense_factor(500.0, 90, &CONSTS) * 1450.0, 500.0);
+        close(defense_factor(100.0, 1, &CONSTS) * 605.0, 100.0);
+        assert_eq!(defense_factor(0.0, 90, &CONSTS), 0.0);
+
+        assert_eq!(reduce_by_defense_ratio(-0.2), -0.1);
+        assert_eq!(reduce_by_defense_ratio(0.5), 0.5);
+        close(reduce_by_defense_ratio(1.0), 0.8);
+    }
+
+    #[test]
+    fn level_suppression_follows_the_table() {
+        let row = |level, attacker, defenser, co| LevelSuppressRow {
+            level,
+            is_attacker_player: attacker,
+            is_defenser_player: defenser,
+            level_suppress_damage_co: co,
+        };
+        let rows = vec![
+            row(0, true, true, 1.0),
+            row(10, false, true, 1.5),
+            row(-10, true, false, 0.5),
+        ];
+        let table = LevelSuppress::from_rows("suppress", rows).unwrap();
+
+        assert_eq!(level_factor(&table, (100, false), (70, true), false), 1.5);
+        assert_eq!(level_factor(&table, (70, true), (80, false), false), 0.5);
+        assert_eq!(level_factor(&table, (80, true), (70, false), false), 1.0);
+        assert_eq!(level_factor(&table, (100, false), (70, true), true), 1.0);
+        assert_eq!(level_factor(&table, (30, false), (70, true), false), 1.0);
+        let empty = LevelSuppress::default();
+        assert_eq!(level_factor(&empty, (90, false), (1, true), false), 1.0);
+    }
+
+    #[test]
+    fn the_critical_roll_matches_the_official_hash() {
+        let point = Vector {
+            x: 1.5,
+            y: 0.0,
+            z: -2.25,
+            ..Vector::default()
+        };
+        let attack = AttackResult {
+            attacker_id: 0x0100_0001,
+            defense_id: 0x0200_0002,
+            attack_timestamp_ms: 123_456,
+            attack_count: 3,
+            hit_collision: Some(HitCollision {
+                hit_point: Some(point),
+                ..HitCollision::default()
+            }),
+            ..AttackResult::default()
+        };
+
+        assert_eq!(critical_hash(&attack), 0xfcd1_e240);
+        assert_eq!(xorshift(critical_hash(&attack), 10_000), 8220);
+        assert_eq!(xorshift(0, 10_000), 0);
+    }
+
+    #[test]
+    fn a_normal_hit_follows_the_official_formula() {
+        let (attack, inputs) = physical();
+
+        let plain = formula(&attack, &inputs, &CONSTS);
+        close(plain.damage, 731.17);
+        assert!(!plain.critical);
+
+        let critical = Inputs {
+            critical_rand: 100,
+            ..inputs
+        };
+        let hit = formula(&attack, &critical, &CONSTS);
+        close(hit.damage, 1827.93);
+        assert!(hit.critical);
+
+        let rock = Inputs {
+            attack_rock: 0.1,
+            defense_rock: 0.05,
+            ..inputs
+        };
+        close(formula(&attack, &rock, &CONSTS).damage, 731.17 * 0.85);
+
+        let muted = Inputs {
+            mute: 1.0,
+            ..inputs
+        };
+        assert_eq!(formula(&attack, &muted, &CONSTS).damage, 0.0);
+
+        let ignore = AttackConfig {
+            ignore_attacker_property: true,
+            ..attack
+        };
+        close(formula(&ignore, &inputs, &CONSTS).damage, 45.0);
+    }
+
+    #[test]
+    fn a_true_damage_hit_is_its_damage_extra() {
+        let (attack, inputs) = physical();
+        let true_damage = AttackConfig {
+            true_damage: true,
+            damage_extra: 250.0,
+            ..attack
+        };
+
+        let hit = formula(&true_damage, &inputs, &CONSTS);
+        assert_eq!(hit.damage, 250.0);
+        assert!(!hit.critical);
+
+        let tiny = AttackConfig {
+            damage_extra: 0.001,
+            ..true_damage.clone()
+        };
+        assert_eq!(formula(&tiny, &inputs, &CONSTS).damage, 0.01);
+        let muted = Inputs {
+            mute: 1.0,
+            ..inputs
+        };
+        assert_eq!(formula(&true_damage, &muted, &CONSTS).damage, 0.0);
+    }
+
+    #[test]
+    fn an_elemental_hit_keeps_the_client_damage() {
+        let melt = HashMap::from([("Fire".to_owned(), 1.0), ("Ice".to_owned(), 0.5)]);
+        let reactions = ElementReactions {
+            by_attack_tag: HashMap::from([("BurningDamage".to_owned(), "Burning".to_owned())]),
+            amplify: HashMap::from([("Melt".to_owned(), melt)]),
+        };
+        let attack = AttackConfig::default();
+
+        for element in [ElementType::Fire, ElementType::Ice, ElementType::Grass] {
+            assert!(!resolvable(element, &attack, &reactions), "{element:?}");
+        }
+        assert!(resolvable(ElementType::None, &attack, &reactions));
+        assert!(resolvable(ElementType::Wind, &attack, &reactions));
+        let reaction = AttackConfig {
+            ignore_attacker_property: true,
+            attack_tag: "BurningDamage".to_owned(),
+            ..attack
+        };
+        assert!(!resolvable(ElementType::Wind, &reaction, &reactions));
+        assert!(element_props(ElementType::Frozen).is_none());
+    }
+
+    #[test]
+    fn a_clamp_received_caps_at_its_hp_ratio() {
+        let clamp = |kind| {
+            Some(DamageClamp {
+                kind,
+                min: 0.0,
+                max: 0.2,
+            })
+        };
+
+        assert_eq!(
+            clamp_received(500.0, clamp(DamageClampType::HpMaxPercent), 300.0, 1000.0),
+            200.0
+        );
+        assert_eq!(
+            clamp_received(500.0, clamp(DamageClampType::HpCurPercent), 300.0, 1000.0),
+            60.0
+        );
+        assert_eq!(
+            clamp_received(500.0, clamp(DamageClampType::DamageConstant), 300.0, 1000.0),
+            0.2
+        );
+        assert_eq!(
+            clamp_received(500.0, clamp(DamageClampType::HpMaxPercent), 0.0, 0.0),
+            500.0
+        );
+    }
+}

@@ -115,7 +115,7 @@ pub(crate) fn attacker_die_info(
     }
 }
 
-fn gadget_owner(world: &World, gadget: Entity) -> Option<Entity> {
+pub(crate) fn gadget_owner(world: &World, gadget: Entity) -> Option<Entity> {
     let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
     owner(world, gadget)
 }

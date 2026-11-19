@@ -37,6 +37,7 @@ pub(crate) fn world() -> World {
     world.init_resource::<Timers>();
     world.init_resource::<CombatConfig>();
     world.init_resource::<CombatLimits>();
+    world.init_resource::<crate::recompute::DamageHooks>();
     world.init_resource::<DieRecords>();
     world.init_resource::<DieInvincibleWindow>();
     world.init_resource::<PendingHits>();

@@ -72,9 +72,11 @@ elemental energy, in-scene stamina, server buffs and satiation.
   lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
-- `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, both off), `HitVerdict`,
-  `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds), the `EVT_BEING_HIT`
-  route, `PendingHits`, `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`.
+- `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, `recompute_damage`, all
+  off), `HitVerdict`, `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds),
+  the `EVT_BEING_HIT` route (under `recompute_damage` an accepted hit takes `server_damage` where
+  it resolves, written with `is_crit` into the forwarded hit), `PendingHits`,
+  `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`.
   - [ ] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
     the client shows and it dies when the bar is empty.
   - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
@@ -83,6 +85,10 @@ elemental energy, in-scene stamina, server buffs and satiation.
     co-op partner's screen shows the same HP.
   - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
     not move and the server log warns of hits over the limit.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack and an Anemo
+    skill; the HP bar drops by the client's numbers and the server log has no "server damage"
+    line for either (a Pyro hit keeps the client's number by design).
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
   `change_hp` with the official limbo rules, `Avatar::onDie` die types and the death's move seq
   (last move seq plus 50), `heal`, `set_hp_ratio`, the HP reason notify.
@@ -158,6 +164,13 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
+- `src/recompute.rs`: `server_damage`, official 3.4 `Creature::onBeingHit` (defense,
+  `LevelSuppressExcelConfigData`, `AttackAttenuationExcelConfigData`, the hashed critical roll,
+  rock ratios, the 0.01 floor, the 9,999,999 cap, `ClampDamageReceivedMixin`'s clamp);
+  `DamageHooks` (the attack site, the damage mixins and avatar levels, filled above this crate),
+  `AttackConfig`, `HitCalc`, `DamageClamp`, `DamageProps` (`DAMAGE_PROPS`). None, so the client's
+  number, for a weapon or massive defender, an unresolved site, a side without a level and every
+  hit 7.2 hides an input of (amplify and overdose elements, reaction tags without attacker props).
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first
