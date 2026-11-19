@@ -438,7 +438,7 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarFashion.trace_effect` and `AvatarSceneInfo`; world-scene sends
   `AvatarChangeTraceEffectNotify { entity_info }` to `Recipient::World` when the avatar is on the
   field (reacting to `Changed<AvatarSceneInfo>`, as for costumes); the response follows.
-- `AvatarDataNotify.owned_trace_effect_list` lists the owned trace effects.
+- `AvatarDataNotify.owned_trails_list` (base's existing field) lists the owned trace effects.
 
 ### Friendship (`fetter.rs`)
 
@@ -656,7 +656,7 @@ delta, so a born avatar's map is empty.
 `notify_all` (031, after 055) sends `AvatarDataNotify { avatar_list, owned_costume_list,
 owned_flycloak_list, temp_avatar_guid_list, avatar_team_map, cur_avatar_team_id,
 backup_avatar_team_order_list, choose_avatar_guid }` (the team fields from
-`team::fill_avatar_data`, plus `owned_trace_effect_list`), then `AvatarWeaponSkinDataNotify`,
+`team::fill_avatar_data`, plus `owned_trails_list`), then `AvatarWeaponSkinDataNotify`,
 then `AvatarExpeditionDataNotify` (the skin notify's place is AstaPS's, to verify). world-combat
 sends
 `AvatarSatiationDataNotify` itself.
@@ -1080,3 +1080,6 @@ None.
   `level_prop_pair` and `props::fight_prop_map` for the field avatar's `SceneEntityInfo`
   (`prop_list` and `fight_prop_list`), the same values `avatar_info` sends. `info.rs` gains
   `pub fn level_prop_pair(&AvatarCore) -> PropPair`, built on the private `AvatarProp::Level`.
+- [11-18-2026] (22:50:15) 009 agent: per the human answer, the trace effect list and base's
+  `AvatarDataNotify.owned_trails_list` are "the SAME field" under the base name (v72 maps it at
+  14); the trace effects section and `notify_all` now name `owned_trails_list`.

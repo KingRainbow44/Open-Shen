@@ -175,7 +175,8 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
      `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
      fields for the trace effect, the weapon skin, the extra level tier and the effective max
-     level; `AvatarDataNotify.owned_trace_effect_list`. Names and fields from the dump.
+     level. Names and fields from the dump. The owned trace effect list is base's existing
+     `AvatarDataNotify.owned_trails_list`, which v72 maps at 14.
    - 057_PLAYER_TEAM_PROGRESS: `AddCustomTeamReq`/`Rsp`, `RemoveCustomTeamReq`/`Rsp`, `CustomTeamListNotify`.
    - 068_FEATURE_CRAFT: `TakeAllForgeOutputReq` (no fields) and `TakeAllForgeOutputRsp`
      (`output_item_list`, `extra_output_item_list` and `return_item_list` of `ItemHint`,
@@ -483,8 +484,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
   server log shows the same team id the client chose.
 - [ ] **In-game:** switch the active party member while standing, then while running; the new
-  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows which of the
-  unmapped bools 14 and 10 follows the movement, the one that is `is_move`.
+  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows `is_move` set
+  exactly when `move_pos` is.
+- [ ] **In-game:** once M4 grants trace effects, open an avatar's trail picker; every granted
+  trace effect is listed as owned, which needs `AvatarDataNotify.owned_trails_list` read at 14.
 - [ ] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured
   material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
 - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
@@ -560,10 +563,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `Retcode` does not list. Do the unpaired types stay shared until shown to differ, and does an
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
-3. 7.2 `ChangeAvatarReq` has two bools, 14 and 10, for base `is_move` and one field base lacks;
-   AstaPS parks both and the client recovery does not say which is which. Until the in-game check
-   shows it, v72 leaves `is_move` out. The second client recovery points at 14: only the client's
-   builder that fills `move_pos` sets it, always to true, and 10 comes from a caller argument.
 
 ## Progress
 
@@ -608,8 +607,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `reg_platform` and the `unknown_*` fields; `PlayerLoginReq` 18 fields (`checksum`,
     `client_token`, `security_library_md5`, ...); `PlayerLoginRsp` `is_new_player`,
     `is_use_ability_hash`, `player_data_version` and 13 more; `StoreWeightLimitNotify` all four
-    count limits; `AvatarDataNotify.owned_trails_list`; `PlayerEnterSceneNotify`
-    `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*` fields. `PlayerEnterSceneNotify`
+    count limits; `AvatarDataNotify.owned_trails_list` (mapped since, at 14);
+    `PlayerEnterSceneNotify` `is_first_login_enter_scene`, `is_skip_ui` and the `unknown_*`
+    fields. `PlayerEnterSceneNotify`
     will also show unknown fields 957, 5 and 2008 (`create_player_uid`, `dungeon_difficulty_type`,
     `template_loading_id`), which base lacks (answered since: they enter base);
     `SceneEntityAppearNotify` and `AvatarDataNotify` carry the shared mismatches (answered since:
@@ -697,7 +697,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     ids for a separate pair are stale, so there is none to remove); `ChangeAvatarReq` cmd id 4204
     with `move_pos` 5, `skill_id` 6 and `guid` 7. Every new golden test was seen failing before
     the regeneration that turned it green.
-  - Not mapped: `ChangeAvatarReq.is_move` (open question 3); `ClientSetGameTimeRsp` field 5,
+  - Not mapped: `ChangeAvatarReq.is_move` (open question 3; answered since: mapped at 14);
+    `ClientSetGameTimeRsp` field 5,
     `game_time_locked_quest_list`, which base lacks (no M1 plan needs it); `GetPlayerTokenReq`
     strings 1 and 5 (`account_ext`, `psn_region`, order unknown).
   - Gap summary: 1124 of 1723 base commands have a 7.2 cmd id; 1952 of 3479 base messages
@@ -743,8 +744,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `is_login_white_list`, `is_watchdog_uid`) and `GetPlayerTokenReq` `account_ext` and
     `psn_region` were not read further: the earlier size and token deductions still give pairs,
     not one number each. `PlayerLoginReq` is client-to-server and the gate fills its base
-    fields itself. `AvatarDataNotify` has one unpaired list, 14; whether base's
-    `owned_trails_list` is the trace effect list M4 adds is a naming question, so it stays out.
+    fields itself. `AvatarDataNotify` has one unpaired list, 14; whether it is base's
+    `owned_trails_list` is a naming question, so it stays out (answered since: it is).
     Nested login types still lack `AbilityScalarValueEntry`'s four fields, `is_serverbuff_modifier`
     in three ability types, `SceneEntityAiInfo.is_ai_open`, `SceneGadgetInfo.trifle_item` and
     `SceneMonsterInfo` `kill_num` and `monster_route`; none was attempted.
@@ -754,3 +755,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   noted there. `SceneEntityAiInfo.is_ai_open` is now 11, the class's only unnamed bool, and the
   client reads `born_pos` 12 only when it is set; its golden test was seen failing first. Gap
   summary: 1189 base fields absent.
+- [11-18-2026] (22:41:22) Human answers. Open question 3: "Map 14, verify in-game later";
+  `ChangeAvatarReq.is_move` is mapped at 14 again with its golden test, and the question is
+  deleted. The trace effect list M4 adds and base's `AvatarDataNotify.owned_trails_list` are the
+  same field under the base name; v72 maps it at 14, AstaPS's `_owned_trace_effect_list`, with a
+  golden test. Both tests were seen failing before the regeneration; the in-game checks for both
+  stay unticked. Gap summary: 1187 base fields absent.
+- [11-18-2026] (22:50:15) Review fixes to the human answers. The 11-16 absent-field list and the
+  11-17 "Not mapped" line are annotated with the answers, and plan 056 now names
+  `AvatarDataNotify.owned_trails_list` where it said `owned_trace_effect_list`.
