@@ -104,9 +104,9 @@ added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 `open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
 Every other provider crate Lua reaches has its own binding crate, which depends on the core, that
-provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`) and the
-infrastructure crates (`open-shen-ecs`, `open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for
-its derive macros and `tracing`) only:
+provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`),
+`open-shen-world-scene` (always on with `game`) and the infrastructure crates (`open-shen-ecs`,
+`open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for its derive macros and `tracing`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
@@ -868,7 +868,8 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
 - `GetHostQuestState(context, quest_id)`: the frame's scene must be a player scene (official
   `isPlayerScene`: the big world or a room), else -1; then the scene owner (`Scene::getOwnPlayer`,
   the frame's `owner_uid`) in this world, else -1. Official also passes a dungeon whose involve
-  type is `INVOLVE_ONLY_SINGLE`; no dungeon row carries it yet (050), so every dungeon is -1.
+  type is `INVOLVE_ONLY_SINGLE`; that waits on 050's `DungeonDef::involve` (resources loads no
+  dungeon excel and a dungeon scene carries no def yet), so every dungeon is -1.
 - `AddQuestProgress(context, key)`: the owner first, then the empty key, as official; then
   player-quest's `lua_notify(world, owner, key)` and 0. `lua_notify` is official
   `onLuaNotifyQuest`'s content half: `ContentEvent::LuaNotify { key }`, which moves a
@@ -1468,6 +1469,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
   1110204 for group 201032001, run the scene 1032 `unlock_input` check in
   `crates/open-shen-script/INDEX.md`.
+- [ ] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
+  the scene, and flip the `Dungeon` case in
+  `get_host_quest_state_reads_the_owner_in_a_player_scene_only` with it.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
   `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
   list stays `Kill`, which leaves an HP-less gadget with no death.
@@ -1765,3 +1769,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   failing first. Not built: `ActiveGadgetItemGiving`, `NotifyQuestWorktopSelection`,
   `FinishRandTask` (after `feat/player-quest-daily-coop` merges), the dungeon branch of
   `GetHostQuestState` and the `LUA_NOTIFY` cond.
+- [11-19-2026] (15:03:50) Review fixes on `feat/script-player-quest`: `player-quest` joins
+  `all-logic` as 022 lists it; binding crates may depend on `open-shen-world-scene`; the
+  `GetHostQuestState` dungeon branch waits on 050's `DungeonDef::involve` (new task); the
+  `GetQuestState` test now refuses the owner's avatar in another scene.
