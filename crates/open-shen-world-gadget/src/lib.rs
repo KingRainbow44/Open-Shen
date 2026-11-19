@@ -11,6 +11,7 @@ pub mod npc;
 pub mod persist;
 pub mod proto;
 pub mod state;
+pub mod trifle;
 pub mod worktop;
 
 #[cfg(test)]
@@ -67,6 +68,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(distance);
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<gather::GatherConfig>();
+    world.init_resource::<trifle::DropConfig>();
     gather::schedule_respawns(world);
 }
 

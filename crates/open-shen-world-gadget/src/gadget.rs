@@ -26,6 +26,7 @@ use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::persist::SavedGadgets;
+use crate::trifle::Trifle;
 use crate::worktop::Worktop;
 
 #[derive(Component, Clone, Debug)]
@@ -314,7 +315,13 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             .and_then(|other| world.get::<InScene>(other))
             .map_or(0, |in_scene| in_scene.id.raw())
     };
-    let content = if let Some(gather) = world.get::<Gather>(entity) {
+    let trifle = world.get::<Trifle>(entity);
+    let content = if let Some(trifle) = trifle {
+        Some(crate::trifle::content(
+            &world.resource::<GameData>().0,
+            trifle,
+        ))
+    } else if let Some(gather) = world.get::<Gather>(entity) {
         Some(scene_gadget_info::Content::GatherGadget(GatherGadgetInfo {
             item_id: gather.item.0,
             is_forbid_guest: gather.forbid_guest,
@@ -333,7 +340,8 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         gadget_id: gadget.gadget_id.0,
         group_id: from.map_or(0, |from| from.group_id.0),
         config_id: from.map_or(0, |from| from.config_id.0),
-        owner_entity_id: entity_id(gadget.owner),
+        owner_entity_id: trifle
+            .map_or_else(|| entity_id(gadget.owner), |trifle| trifle.source.raw()),
         born_type: world
             .get::<Gather>(entity)
             .map_or(gadget.born, |gather| gather.born),

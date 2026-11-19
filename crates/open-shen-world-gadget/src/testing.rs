@@ -12,12 +12,13 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
     EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
-    InteractCond, ItemTables, MonsterRow, MonsterTables, NpcRow, NpcTables, ResourcePack, SceneRow,
-    SceneTables, Table as ResourceTable,
+    InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
+    NpcTables, ReliquaryRow, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
-    LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -57,6 +58,30 @@ pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
+
+/// `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID`, 7.2's value.
+pub(crate) const DEFAULT_DROP: GadgetId = GadgetId(70600065);
+pub(crate) const MORA: ItemId = ItemId(202);
+pub(crate) const MORA_DROP: GadgetId = GadgetId(70590011);
+/// `isSplitDrop`; its drop gadget is a `GatherObject` that a gather row also names.
+pub(crate) const ORE: ItemId = ItemId(101003);
+pub(crate) const ORE_DROP: GadgetId = GadgetId(70560002);
+/// `autoEnterBag` through the overlay, like the Anemo Sigil.
+pub(crate) const SIGIL: ItemId = ItemId(221001);
+/// `MATERIAL_FAKE_ABSORBATE` and `autoEnterBag`: bag, plus a fake trifle.
+pub(crate) const FAKE: ItemId = ItemId(145);
+pub(crate) const FAKE_DROP: GadgetId = GadgetId(70590029);
+/// `useOnGain`, the energy particle.
+pub(crate) const PARTICLE: ItemId = ItemId(2024);
+pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
+/// No `gadgetId`, so it drops as `DEFAULT_DROP`.
+pub(crate) const COIN: ItemId = ItemId(131);
+pub(crate) const SWORD: ItemId = ItemId(11101);
+pub(crate) const SWORD_DROP: GadgetId = GadgetId(50011101);
+pub(crate) const RELIC: ItemId = ItemId(81544);
+pub(crate) const RELIC_DROP: GadgetId = GadgetId(70600043);
+/// A material whose `gadgetId` the gadget excel lacks.
+pub(crate) const LOST: ItemId = ItemId(104013);
 
 /// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
@@ -179,6 +204,13 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
+        gadget_row(DEFAULT_DROP, "Gadget", ""),
+        gadget_row(MORA_DROP, "Gadget", ""),
+        gadget_row(ORE_DROP, "GatherObject", ""),
+        gadget_row(FAKE_DROP, "Gadget", ""),
+        gadget_row(PARTICLE_DROP, "EnergyBall", ""),
+        gadget_row(SWORD_DROP, "Equip", ""),
+        gadget_row(RELIC_DROP, "Gadget", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -205,6 +237,12 @@ fn gadget_tables() -> GadgetTables {
         point_type: NEARBY_POINT,
         gadget_id: NEARBY_PLANT,
         item_id: FLOWER_ITEM,
+        ..GatherRow::default()
+    });
+    gathers.push(GatherRow {
+        point_type: 7001,
+        gadget_id: ORE_DROP,
+        item_id: ORE,
         ..GatherRow::default()
     });
     gathers.push(GatherRow {
@@ -251,6 +289,7 @@ fn const_values() -> ConstValues {
     let rows = vec![
         row("CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE", &["5", ""]),
         row("CONST_VALUE_DISTANCE_CHECK", &["50", "900"]),
+        row("CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID", &["70600065", ""]),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
@@ -307,7 +346,40 @@ fn monster_tables() -> MonsterTables {
     }
 }
 
-fn pack() -> ResourcePack {
+fn material_rows() -> Vec<MaterialRow> {
+    let row = |id, item_type, gadget_id| MaterialRow {
+        id,
+        item_type,
+        stack_limit: 9999,
+        gadget_id,
+        ..MaterialRow::default()
+    };
+    vec![
+        row(MORA, ItemType::Virtual, MORA_DROP),
+        MaterialRow {
+            is_split_drop: true,
+            ..row(ORE, ItemType::Material, ORE_DROP)
+        },
+        MaterialRow {
+            auto_enter_bag: true,
+            ..row(SIGIL, ItemType::Material, DEFAULT_DROP)
+        },
+        MaterialRow {
+            auto_enter_bag: true,
+            material_type: MaterialType::FakeAbsorbate,
+            ..row(FAKE, ItemType::Virtual, FAKE_DROP)
+        },
+        MaterialRow {
+            use_on_gain: true,
+            ..row(PARTICLE, ItemType::Material, PARTICLE_DROP)
+        },
+        row(COIN, ItemType::Virtual, GadgetId(0)),
+        row(LOST, ItemType::Material, GadgetId(70699999)),
+    ]
+}
+
+/// The pack every harness world loads; drop tests read it directly too.
+pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scene = SceneRow {
         id: BIG_WORLD,
@@ -318,9 +390,27 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
+    let relic = ReliquaryRow {
+        id: RELIC,
+        gadget_id: RELIC_DROP,
+        ..ReliquaryRow::default()
+    };
     pack.set_item(ItemTables {
         const_values: const_values(),
+        materials: ResourceTable::from_rows("MaterialExcelConfigData.json", material_rows())
+            .unwrap(),
+        reliquaries: ResourceTable::from_rows("ReliquaryExcelConfigData.json", vec![relic])
+            .unwrap(),
         ..ItemTables::default()
+    });
+    let sword = WeaponRow {
+        id: SWORD,
+        gadget_id: SWORD_DROP,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: ResourceTable::from_rows("WeaponExcelConfigData.json", vec![sword]).unwrap(),
+        ..WeaponTables::default()
     });
     pack.set_gadget(gadget_tables());
     pack.set_monster(monster_tables());
