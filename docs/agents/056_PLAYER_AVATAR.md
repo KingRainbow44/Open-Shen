@@ -1261,3 +1261,32 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   messages are recorded under Open questions instead of being settled.
 - [11-19-2026] (03:13:23) Second review fix: 032's player-core imports and its `AvatarUpgradeReq`
   crossing now name `upgrade_in_order`, its item order and its stop rule.
+- [11-19-2026] (04:30:00) M4 talents slice design, checked against official 3.4 before any code.
+  `skill.rs`: `check_skill_upgrade(world, player, guid, skill, old_level) -> Result<SkillPlan,
+  Retcode>` and `upgrade_skill(world, plan) -> u32` (official `SkillComp::upgradeAvatarSkill`):
+  a skill not in the current depot's `skill_levels`, a missing skill row, a level other than
+  `old_level` and a missing next `ProudSkillExcelConfigData` row are `FAIL` (not
+  `SKILL_DEPOT_NOT_FOUND`); a level at `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL` is
+  `PROUD_SKILL_MAX_LEVEL`; `breakLevel` above the promote level is
+  `AVATAR_BREAK_LEVEL_LESS_THAN`; Mora (`coinCost`) then `costItems` through `check_cost` with
+  `UPGRADE_SKILL`. The level rises, `AvatarSkillChangeNotify` goes to the owner, the scene info
+  is rewritten, `SkillUpgraded` is emitted. The `AvatarSkillUpgradeReq` handler answers
+  `CAN_NOT_FIND_AVATAR` for an unknown guid and echoes guid, skill and `old_level`, `cur_level`
+  the new level or `old_level`. `DepotState.talents: BTreeSet<TalentId>` (saved in `DepotBin`
+  3); `check_unlock_talent(world, player, guid, talent) -> Result<TalentPlan, Retcode>` and
+  `unlock_talent(world, plan)` (official `TalentComp::unlockTalent` and `internalAddTalent`):
+  open state 4 shut is `OPEN_STATE_NOT_OPEN`; a missing talent row or one not among the depot's
+  non-zero `talents` is `FAIL`; `TALENT_ALREAY_UNLOCKED`; `PREV_TALENT_NOT_UNLOCKED`; the
+  `mainCostItemId` times `mainCostItemCount` cost through `check_cost` with `UNLOCK_TALENT` (7.2
+  rows have no vice cost, so none is read). `AvatarUnlockTalentNotify` goes to every player in
+  the world (official `notifySceneTeam`), then one `ProudSkillExtraLevelNotify` per skill whose
+  extra level changed (official `BaseTalent::changeExtraLevel`, same recipients), then
+  `TalentUnlocked`. 017 gains `AvatarTables.open_configs`, the `BinOutput/Talent/**` open
+  configs by name with `AddTalentExtraLevel { talent_type, talent_index, extra_level }` read and
+  every other mixin kept as `Other`. `extra_levels(depot_row, skills, talents, open_configs) ->
+  BTreeMap<u32, u32>`: the proud skill group of `skills[index - 1]` or, for index 9, the energy
+  skill, summed and uncapped (official `getProtoProudSkillExtraLevels`; the cap above is not
+  official). `AvatarInfo` and `SceneAvatarInfo` carry `talent_id_list`,
+  `core_proud_skill_level` (the unlocked count, equal to the rule above while `prevTalent` holds
+  the order) and `proud_skill_extra_level_map`. Unit tests: every check and effect above, the
+  extra level sum, the talents round trip. In-game: raise a talent, unlock a constellation.
