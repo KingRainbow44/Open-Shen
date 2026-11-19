@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DungeonTables`, `DropTables`, `CraftTables`) with their loaders, which collect every error of the area.
+  `DungeonTables`, `DropTables`, `CraftTables`, `WatcherTables`) with their loaders, which collect every error of the area.
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
@@ -99,6 +99,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
+- `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
+  `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
+- `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
+  with the 3.4 enum's code where it has one.
 - `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
   promote (cost, cap, player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the

@@ -9,6 +9,8 @@ pub(crate) mod player;
 pub(crate) mod quest;
 pub(crate) mod quest_type;
 pub(crate) mod scene;
+pub(crate) mod watcher;
+pub(crate) mod watcher_type;
 pub(crate) mod weapon;
 
 use open_shen_types::{ItemCount, ItemId};

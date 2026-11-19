@@ -10,7 +10,8 @@ use open_shen_resources::{
     MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
     PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
     RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
-    SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
+    SpecialFurnitureType, TalentMixin, TalentType, TypeName, WatcherPredicateType,
+    WatcherTriggerType, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -212,6 +213,10 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         3
     );
     assert_eq!(resources.craft().forge_updates.len(), 2);
+    let watcher = resources.watcher();
+    assert_eq!(watcher.globals.get(901).unwrap().progress, 3);
+    assert!(watcher.globals.get(902).unwrap().is_disuse);
+    assert_eq!(watcher.push_tips.get(91).unwrap().watcher_id, 901);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
@@ -1848,4 +1853,39 @@ fn the_real_pack_vision_rows_match_the_seed() {
             "{level}"
         );
     }
+}
+
+#[test]
+fn the_real_pack_watcher_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Watcher]).unwrap();
+
+    let watcher = resources.watcher();
+    assert_eq!(watcher.globals.len(), 973);
+    assert_eq!(
+        watcher.globals.iter().filter(|row| row.is_disuse).count(),
+        120
+    );
+    let first = watcher.globals.get(1001).unwrap();
+    assert_eq!(
+        first.trigger_config.trigger,
+        TypeName::Known(WatcherTriggerType::CombatConfigCommon)
+    );
+    assert_eq!(
+        first.predicate_configs[0].kind,
+        WatcherPredicateType::QuestFinish
+    );
+    assert_eq!(first.predicate_configs[0].params, [35101, 0]);
+    assert_eq!(watcher.push_tips.len(), 1826);
+    let tip = watcher.push_tips.get(1001).unwrap();
+    assert_eq!((tip.watcher_id, tip.reward_id), (1001, 300001));
+    let unknown = watcher
+        .globals
+        .iter()
+        .filter(|row| row.trigger_config.trigger.known().is_none())
+        .count();
+    assert_eq!(unknown, 0);
 }

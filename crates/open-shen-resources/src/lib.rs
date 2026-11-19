@@ -20,7 +20,7 @@ mod weather_area;
 
 pub use area::{
     Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
-    MonsterTables, NpcTables, SceneTables, WeaponTables,
+    MonsterTables, NpcTables, SceneTables, WatcherTables, WeaponTables,
 };
 pub use binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
@@ -78,6 +78,11 @@ pub use excel::scene::{
     LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, WeatherRow,
     WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+pub use excel::watcher::{
+    GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
+    WatcherPredicateType,
+};
+pub use excel::watcher_type::WatcherTriggerType;
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use formula::{BaseProps, avatar_base_props, drop, monster_base_props, weapon_base_props};
 pub use index::{PathHash, PathHashIndex, PathHashRow};

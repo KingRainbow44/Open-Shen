@@ -41,6 +41,7 @@ use crate::excel::scene::{
     LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
 };
+use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_json, read_rows};
@@ -77,10 +78,11 @@ pub enum Area {
     Gcg,
     Names,
     Craft,
+    Watcher,
 }
 
 impl Area {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -101,6 +103,7 @@ impl Area {
         Self::Gcg,
         Self::Names,
         Self::Craft,
+        Self::Watcher,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
@@ -164,6 +167,8 @@ const COMPOUND_BOOST_EXCEL: &str = "ExcelBinOutput/CompoundBoostExcelConfigData.
 const FORGE_EXCEL: &str = "ExcelBinOutput/ForgeExcelConfigData.json";
 const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json";
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
+const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
+const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -291,6 +296,12 @@ pub struct CraftTables {
     /// Keyed by player level.
     pub forge_updates: Table<ForgeUpdateRow>,
     pub combines: Table<CombineRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct WatcherTables {
+    pub globals: Table<GlobalWatcherRow>,
+    pub push_tips: Table<PushTipsRow>,
 }
 
 #[derive(Debug, Default)]
@@ -741,6 +752,21 @@ impl CraftTables {
             self.forge_updates.len(),
             self.combines.len(),
         ]
+    }
+}
+
+impl WatcherTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            globals: load.read_table(GLOBAL_WATCHER_EXCEL),
+            push_tips: load.read_table(PUSH_TIPS_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.globals.len(), self.push_tips.len()]
     }
 }
 
