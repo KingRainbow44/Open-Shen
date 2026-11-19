@@ -66,35 +66,40 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
   current point, the running coop), opening chapters by begin time, the coop conds and 1-based
-  lock reasons, the burst's `CoopDataNotify` and `MainCoopUpdateNotify`, `refresh` (a chapter
-  whose reasons changed is resent on level up and quest finish), the unlock, point start, save,
-  finish, cancel, reward and viewed requests (every graph step refuses: the 7.2 pack has no point
-  graphs, and a point start answers `COOP_POINT_LOCKED`), the `MAIN_COOP_START` and
-  `MAIN_COOP_ENTER_SAVE_POINT` conds and the `FAIL_MAINCOOP` exec.
+  lock reasons, every opening chapter sent `COND_NOT_MEET` while no graph exists, the burst's
+  `CoopDataNotify` and `MainCoopUpdateNotify`, `refresh` (a chapter whose reasons changed is
+  resent on level up and quest finish), the unlock, point start, save, finish, cancel, reward and
+  viewed requests (every graph step refuses: the 7.2 pack has no point graphs, and a point start
+  answers `COOP_POINT_LOCKED`), the progress clear (the coop sent `INVALID`, its quest series
+  cancelled), the `MAIN_COOP_START` and `MAIN_COOP_ENTER_SAVE_POINT` conds and the
+  `FAIL_MAINCOOP` exec (its text param on `MainCoopFailNotify`).
   - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps the coop
     requests; then open the co-op story page; each opened chapter shows its unmet conditions,
     marking one viewed survives a relog, and unlocking any chapter is refused with nothing paid.
 - `daily.rs`: Daily commissions after official `PlayerDailyTaskComp`: `DailyTasks`, `try_refresh`
   (same-day check, at `DailyRefresh`, `Login`, a city's open quest, the score talk and before
   each progress event), the clear, generation and start (scene groups as
-  `RegisterDailyTaskGroups`, quest tasks through the `DAILY_TASK_START` accepts), `on_event` with
-  `DailyEvent` (owner's own world, the task's groups, the finish type's match), progress, the
-  host and guest reward with the daily cap, the 1800 s delayed unregister flushed at `Leaving`,
-  the score reward, vars with their conds and quest and talk execs, `NOTIFY_DAILY_TASK`,
-  `filter_city` and its unregistered handler, and the burst.
+  `RegisterDailyTaskGroups` with the level's group revise level, quest tasks through the
+  `DAILY_TASK_START` accepts), `on_event` with `DailyEvent` (owner's own world, the task's
+  groups, the finish type's match), progress, the host and guest reward with the daily cap, the
+  1800 s delayed unregister flushed at `Leaving`, the score reward, vars with their conds and
+  quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and its unregistered handler, and the
+  burst.
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
     daily reset; the first refresh's four commissions show in the handbook and on the map.
   - [ ] **In-game:** defeat a monster commission's monsters; its counter ticks with each kill, the
     commission completes and its reward lands in the bag.
   - [ ] **In-game:** with four commissions done, claim the daily bonus from Katheryne; the bonus
     is granted once and a second claim is refused.
+  - [ ] **In-game:** on the day after the first commissions, open the commission list; it is
+    empty and the menu does not hang.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, then the common pool by weight with the city's backup list), `open_cities`; the
   common pool is not run live as 7.2 rows have no weights.
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `BargainFinished`,
-  `DailyTaskFinished`, `DailyTaskVarChanged`.
+  `DailyTaskFinished`, `DailyTaskVarChanged`, `PersonalLineUnlocked`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
   `splitToList`), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
@@ -177,13 +182,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
   (`player-quest/daily-tasks`, a task the pack lacks dropped), `RAND_TASKS`
   (`player-quest/rand-tasks`), `PERSONAL_LINES` (`player-quest/personal-lines`, also seeding the
-  unlockable set) and `COOP` (`player-quest/coop`).
+  locked set) and `COOP` (`player-quest/coop`).
 - `personal_line.rs`: Personal lines after official `PlayerPersonalLineComp`: `PersonalLines`,
-  `check_unlockable` (start time 8006, chapter level 8005, pre quests 8007 with the lowest-level
-  chapter), `unlock` (open state 57, one story key), `redeem` (8003, the key cap), the rewarded
-  commission counter and prop 10041, `all_data` (repairs lines whose start quest was accepted),
-  `refresh` with `PersonalLineNewUnlockNotify`, the `PERSONAL_LINE_UNLOCK` cond and the three
-  request handlers.
+  `check_unlockable` (start time 8006, chapter level 8005, then, for a line with a start quest,
+  pre quests 8007 with the lowest-level chapter under the level limit), `unlock` (open state 57,
+  one story key, `PersonalLineUnlocked`), `redeem` (8003, the key cap), the rewarded commission
+  counter and prop 10041, `all_data` (repairs lines whose start quest was accepted), `refresh`
+  (official's locked set: `PersonalLineNewUnlockNotify` names only lines refused before), the
+  `PERSONAL_LINE_UNLOCK` cond and the three request handlers.
   - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
     `PersonalLineAllDataReq`, `UnlockPersonalLineReq` and `RedeemLegendaryKeyReq`; then open the
     story quest page with a story key; locked stories show their level or quest, unlocking one

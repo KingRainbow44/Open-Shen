@@ -87,7 +87,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CompoundType`, `RecipeType`.
 - `excel/daily_task.rs`: `DailyTaskRow` (quest tasks finish on one notify), `DailyTaskType`,
   `DailyFinishType`, `DailyTaskLevelRow`, `DailyTaskRewardRow`, `CityTaskOpenRow` (its scrambled
-  backup list) and `DailyTaskTables` with official `findTaskReward` and `findScoreConfig`.
+  backup list) and `DailyTaskTables` with official `findTaskReward`, `findScoreConfig` and
+  `findGroupReviseLevel`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
