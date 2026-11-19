@@ -33,7 +33,8 @@ authorities read.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
   `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
   `local_id`; an unstored modifier or team instance is unseen), `run_lose_hp` (official
-  `metaHandleLoseHp`: the `LoseHP` site of the head's modifier) and `eval` (or `eval_with` on a
+  `metaHandleLoseHp`: the `LoseHP` site of the head's modifier, on its parent instance or else its
+  named config, where `LoseHP` reads fixed values only) and `eval` (or `eval_with` on a
   given instance and config specials) of a `DynamicFloat` (a malformed one is 0; a server global
   value is read only under `use_server_dynamic_value`); test `Stage`.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, fight until a monster's modifier sends

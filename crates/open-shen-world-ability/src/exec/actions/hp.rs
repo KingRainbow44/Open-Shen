@@ -1,12 +1,13 @@
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
-use open_shen_resources::{ActionParams, ConfigAction, ConfigTypeName, HealHpParams};
+use open_shen_resources::{ActionParams, ConfigAction, ConfigTypeName, DynamicFloat, HealHpParams};
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{FightProps, HpChange, HpGuards, HpReason, Life, change_hp};
 use tracing::debug;
 
 use crate::exec::actions::HpDebtHooks;
 use crate::exec::{ExecCtx, ExecError, eval, prop};
+use crate::instance::Abilities;
 
 /// Official `calcLoseHpAmount` caps every loss here.
 const MAX_LOSS: f32 = 9_999_999.0;
@@ -89,14 +90,29 @@ pub(super) fn lose_hp(
 
     let kind = &action.type_name;
     let caster = ctx.caster;
+    let held = world
+        .get::<Abilities>(caster)
+        .is_some_and(|abilities| abilities.get(ctx.ability).is_some());
+    let value = |value: &DynamicFloat| {
+        if held {
+            eval(world, ctx, kind, value)
+        } else {
+            fixed(value)
+        }
+    };
+    let by_caster = if held {
+        max_hp(world, caster) * value(&params.amount_by_caster_max_hp_ratio)
+            + prop(world, caster, FightProp::CurAttack)
+                * value(&params.amount_by_caster_attack_ratio)
+    } else {
+        0.0
+    };
     let (max, cur) = (max_hp(world, target), cur_hp(world, target));
-    let mut amount = eval(world, ctx, kind, &params.amount).max(0.0)
-        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)
-        + prop(world, caster, FightProp::CurAttack)
-            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)
-        + max * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)
-        + cur * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio);
-    let limbo = eval(world, ctx, kind, &params.limbo_by_target_max_hp_ratio);
+    let mut amount = value(&params.amount).max(0.0)
+        + by_caster
+        + max * value(&params.amount_by_target_max_hp_ratio)
+        + cur * value(&params.amount_by_target_current_hp_ratio);
+    let limbo = value(&params.limbo_by_target_max_hp_ratio);
     if limbo > f32::EPSILON {
         amount = amount.min((cur - (limbo * max).max(1.0)).max(0.0));
     }
@@ -111,6 +127,14 @@ pub(super) fn lose_hp(
     };
     change_hp(world, target, change);
     Ok(())
+}
+
+/// Official `fixed_value`, what `LoseHP` reads with no parent ability: 0 for a key or expression.
+fn fixed(value: &DynamicFloat) -> f32 {
+    match value {
+        DynamicFloat::Const(value) => *value,
+        DynamicFloat::Key(_) | DynamicFloat::Expr(_) => 0.0,
+    }
 }
 
 fn max_hp(world: &World, entity: Entity) -> f32 {

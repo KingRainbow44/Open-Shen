@@ -162,7 +162,7 @@ pub(crate) fn run_site(
     }
 }
 
-/// Official `metaHandleLoseHp`: the `LoseHP` site `lose_hp_config_idx` of the head's modifier.
+/// Official `metaHandleLoseHp`: a `LoseHP` site of the modifier's instance or named config.
 pub(crate) fn run_lose_hp(
     world: &mut World,
     sender: &InvokeCtx,
@@ -175,8 +175,29 @@ pub(crate) fn run_lose_hp(
         0 => entity,
         id => resolve(world, sender.scene, id).ok_or(ExecError::NoTarget(id))?,
     };
-    let (caster, ability, key) = modifier_parent(world, sender, entity, &head)?;
-    let config = instance_config(world, caster, ability)?;
+    let key = modifier_key(&head);
+    let applied = world
+        .get::<Modifiers>(entity)
+        .and_then(|modifiers| modifiers.get(key))
+        .ok_or_else(|| unstored_modifier(world, sender, entity, &head))?;
+    let (parent, ability, name) = (
+        applied.parent_entity,
+        applied.parent_ability,
+        applied.parent_name,
+    );
+    let caster = parent.unwrap_or(entity);
+    let held = parent
+        .and_then(|parent| world.get::<Abilities>(parent))
+        .and_then(|abilities| abilities.get(ability))
+        .map(|instance| instance.config.clone());
+    let config = match held {
+        Some(config) => config,
+        None => {
+            let data = world.resource::<GameData>().0.clone();
+            let config = data.ability().configs.by_hash(name).cloned();
+            config.ok_or(AbilityError::UnknownAbility(name))?
+        }
+    };
     let index = lose.lose_hp_config_idx as i32;
     let action = match config.sites.get(index) {
         Some(Site::Action(action)) if action.kind == ActionKind::LoseHp => action,
@@ -490,7 +511,8 @@ mod tests {
         AbilityString, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
-        ActionParams, LocalId, LoseHpParams, Op, SetOverrideMapValueParams, Token, key_hash,
+        AbilityConfigs, ActionParams, LocalId, LoseHpParams, Op, SetOverrideMapValueParams, Token,
+        key_hash,
     };
 
     use super::testing::*;
@@ -512,6 +534,17 @@ mod tests {
             ActionKind::SetOverrideMapValue,
             ActionParams::SetOverrideMapValue(Box::new(params)),
         )
+    }
+
+    fn global(name: &str, value: f32) -> AbilityScalarValueEntry {
+        AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str(name.to_owned())),
+                ..AbilityString::default()
+            }),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+            ..AbilityScalarValueEntry::default()
+        }
     }
 
     fn server_override_of(
@@ -734,6 +767,81 @@ mod tests {
 
         assert_eq!(stage.hp(stage.monster), 900.0);
         assert!(fails(&mut stage).is_empty());
+    }
+
+    /// Puts `TESTED`, holding `site` at `local`, in the pack instead of on an instance.
+    fn pack_lose_hp_site(stage: &mut Stage, local: LocalId, site: Site) {
+        let config = ConfigAbility {
+            name: "Test_Exec".to_owned(),
+            hash: TESTED,
+            is_dynamic: false,
+            modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: [(local, site)].into_iter().collect(),
+        };
+        let mut tables = crate::testing::ability_tables();
+        tables.configs = AbilityConfigs::from_configs("test", [config]).unwrap();
+        let mut pack = crate::testing::pack();
+        pack.set_ability(tables);
+        stage
+            .harness
+            .world
+            .insert_resource(GameData(Arc::new(pack)));
+    }
+
+    #[test]
+    fn lose_hp_without_a_parent_instance_runs_the_named_config_on_fixed_values() {
+        let mut stage = Stage::new(&BASE);
+        let monster = stage.monster;
+        let local = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let params = LoseHpParams {
+            amount: DynamicFloat::Const(100.0),
+            amount_by_caster_attack_ratio: DynamicFloat::Const(1.0),
+            amount_by_target_max_hp_ratio: DynamicFloat::Key(key_hash("Ratio")),
+            ..LoseHpParams::default()
+        };
+        let site = action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)));
+        pack_lose_hp_site(&mut stage, local, site);
+        let world = &mut stage.harness.world;
+        let unparented = AppliedModifier {
+            parent_entity: None,
+            parent_name: TESTED,
+            ..modifier(monster, InstancedAbilityId(3), 7)
+        };
+        apply_modifier(world, monster, unparented).unwrap();
+        let uninstanced = AppliedModifier {
+            parent_name: TESTED,
+            ..modifier(monster, InstancedAbilityId(3), 8)
+        };
+        apply_modifier(world, monster, uninstanced).unwrap();
+        set_global_value(world, monster, &global("Ratio", 0.5)).unwrap();
+
+        meta_lose_hp(&mut stage, 7, local);
+        meta_lose_hp(&mut stage, 8, local);
+
+        assert_eq!(stage.hp(monster), 800.0);
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn lose_hp_with_no_parent_instance_and_an_unknown_config_fails() {
+        let mut stage = Stage::new(&BASE);
+        let monster = stage.monster;
+        let local = lose_hp_site(&mut stage, lose(100.0));
+        let unknown = AppliedModifier {
+            parent_name: AbilityHash::of("Test_Unknown"),
+            ..modifier(monster, InstancedAbilityId(3), 8)
+        };
+        apply_modifier(&mut stage.harness.world, monster, unknown).unwrap();
+
+        meta_lose_hp(&mut stage, 8, local);
+
+        assert_eq!(stage.hp(monster), 1000.0);
+        assert_eq!(fails(&mut stage).len(), 1);
     }
 
     #[test]
