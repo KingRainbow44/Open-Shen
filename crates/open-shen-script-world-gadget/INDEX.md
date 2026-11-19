@@ -38,9 +38,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`) and the installer pushed into 046's
   `VmInstallers` after the core's.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
-  `CreateMonsterByConfigIdByPos`, `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`,
-  `GetGroupAliveMonsterList`, `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`,
-  `GetMonsterIdByEntityId`, `SetMonsterBattleByGroup`.
+  `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
+  spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
+  `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`, `GetMonsterIdByEntityId`,
+  `SetMonsterBattleByGroup`.
   - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252,
     z -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0
     and the locked chest 21001 unlocks. Waits on 034's kill command or 043's damage.

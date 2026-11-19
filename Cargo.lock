@@ -2505,6 +2505,7 @@ dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
  "open-shen-lua",
+ "open-shen-proto",
  "open-shen-resources",
  "open-shen-script",
  "open-shen-types",
