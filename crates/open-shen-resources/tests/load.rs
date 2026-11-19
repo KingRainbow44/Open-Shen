@@ -602,6 +602,7 @@ fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     assert!(ability.entities.is_empty());
     assert!(ability.gadgets.is_empty());
     assert!(ability.defaults.default_avatar_abilities.is_empty());
+    assert!(ability.props.is_empty());
 }
 
 const SWORD_ABILITIES: &str = r#"[
@@ -693,6 +694,25 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
         ability.defaults.default_mp_level_abilities,
         ["SceneAbility_Thunder"]
     );
+}
+
+#[test]
+fn ability_prop_rows_load_with_the_ability_area() {
+    let rows = r#"[
+        { "propName": "Actor_CriticalDelta", "overallMin": -3.0, "overallMax": 3.0 },
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 },
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 }
+    ]"#;
+    let pack = TempPack::new(
+        "ability-props",
+        &[("ExcelBinOutput/AbilityPropExcelConfigData.json", Some(rows))],
+    );
+
+    let resources = pack.load_areas(&[Area::Ability]).unwrap();
+
+    let props = &resources.ability().props;
+    assert_eq!(props.len(), 2);
+    assert_eq!(props.get("Actor_CriticalDelta").unwrap().overall_max, 3.0);
 }
 
 #[test]

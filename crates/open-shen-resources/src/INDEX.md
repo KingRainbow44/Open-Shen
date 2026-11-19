@@ -18,8 +18,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
-  `ConfigModifier`s (state and `Actor_HpThresholdRatio`), `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
-  `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing).
+  `ConfigModifier`s (state, `Actor_HpThresholdRatio`, `duration`, `properties` and
+  `isLimitedProperties`), `abilitySpecials` defaults and invoke `Sites`, `AbilityState`,
+  `AbilityKey`, `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing); `AbilityProps`
+  from `AbilityPropExcelConfigData` when the pack has it.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params
   (`ElemBallParams` with `DropElemBallType` for `GenerateElemBall`).
@@ -64,6 +66,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
+- `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
+  `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name keeps the first).
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
   effect rows;
