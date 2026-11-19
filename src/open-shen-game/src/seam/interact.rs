@@ -59,12 +59,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     };
     let items = reward_items(world, player, &plan.reward)?;
     let reason = ActionReason::new(reward_reason(plan.kind));
-    // Official `GatherComp` checks strictly; chests take the loose world pickup check (human).
-    if plan.kind == InteractKind::Gather {
-        check_grant(world, player, &items, reason)?;
-    } else {
-        check_loose(world, player, &items, reason)?;
-    }
+    check_reward(world, player, plan.kind, &items, reason)?;
     if let Some(token) = token {
         pay(world, token);
     }
@@ -73,6 +68,21 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
         grant(world, player, &items, reason);
     }
     Ok(())
+}
+
+/// Official `GatherComp` checks strictly; chests take the loose world pickup check (human).
+fn check_reward(
+    world: &mut World,
+    player: Entity,
+    kind: InteractKind,
+    items: &[ItemCount],
+    reason: ActionReason,
+) -> Result<(), Retcode> {
+    if kind == InteractKind::Gather {
+        check_grant(world, player, items, reason)
+    } else {
+        check_loose(world, player, items, reason)
+    }
 }
 
 /// Official `ChestComp` and `GatherComp` grant under these, not the cost's `GADGET_INTERACT`.
@@ -112,6 +122,7 @@ fn reward_items(
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_player_core::item::BagLimits;
     use open_shen_resources::{
         CountRange, DropEntry, DropRow, DropTables, FurnitureRow, ItemTables, MaterialRow,
         ReliquaryRow, ResourcePack, Table, WeaponTables,
@@ -124,6 +135,7 @@ mod tests {
     const ORE: ItemId = ItemId(104_011);
     const RELIC: ItemId = ItemId(71_514);
     const CHAIR: ItemId = ItemId(371_101);
+    const ONE_PER_STACK: ItemId = ItemId(101_201);
     const LEVEL_30_CHEST: DropId = DropId(9_000_000);
     const RARELY_A_RELIC: DropId = DropId(9_000_001);
     const RARELY_A_CHAIR: DropId = DropId(9_000_002);
@@ -136,8 +148,14 @@ mod tests {
             stack_limit: 99_999,
             use_on_gain: false,
         };
+        let one_per_stack = MaterialRow {
+            id: ONE_PER_STACK,
+            item_type: ItemType::Material,
+            stack_limit: 1,
+            use_on_gain: false,
+        };
         pack.set_item(ItemTables {
-            materials: Table::from_rows("materials", vec![ore]).unwrap(),
+            materials: Table::from_rows("materials", vec![ore, one_per_stack]).unwrap(),
             reliquaries: Table::from_rows("reliquaries", vec![ReliquaryRow { id: RELIC }]).unwrap(),
             furniture: Table::from_rows("furniture", vec![FurnitureRow { id: CHAIR }]).unwrap(),
             ..ItemTables::default()
@@ -194,6 +212,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
         world.insert_resource(WorldRng::from_seed(7));
+        world.insert_resource(BagLimits::default());
         let player = world.spawn(PlayerLevel(level)).id();
         (world, player)
     }
@@ -254,6 +273,27 @@ mod tests {
                     "drop {drop}, seed {seed}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn gathering_past_a_stack_limit_refuses_where_a_chest_takes_it() {
+        let items = [ItemCount {
+            item: ONE_PER_STACK,
+            count: 2,
+        }];
+        let (mut world, player) = world_at(1);
+        for (kind, checked) in [
+            (InteractKind::Gather, Err(Retcode::ITEM_EXCEED_LIMIT)),
+            (InteractKind::OpenChest, Ok(())),
+            (InteractKind::None, Ok(())),
+        ] {
+            let reason = ActionReason::new(reward_reason(kind));
+            assert_eq!(
+                check_reward(&mut world, player, kind, &items, reason),
+                checked,
+                "{kind:?}"
+            );
         }
     }
 
