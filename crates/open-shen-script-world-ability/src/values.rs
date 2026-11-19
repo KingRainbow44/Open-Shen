@@ -1,8 +1,10 @@
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_script::{ScriptCx, ScriptError, bind};
+use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
+use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, Uid};
-use open_shen_world_ability::{add_server_global_value, set_server_global_value};
+use open_shen_world_ability::{
+    add_server_global_value, dynamic_value, key_hash, set_server_global_value,
+};
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 use open_shen_world_scene::enter::ScenePresence;
@@ -23,7 +25,23 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         set_by_entity_id,
     )?;
     bind(lua, lib, "SetTeamServerGlobalValue", set_team)?;
-    bind(lua, lib, "AddTeamServerGlobalValue", add_team)
+    bind(lua, lib, "AddTeamServerGlobalValue", add_team)?;
+    bind(lua, lib, "GetTeamServerGlobalValue", get_team)
+}
+
+/// Official's `float` getters report 0.0, not -1, when the call fails.
+struct FloatOrZero(f32);
+
+impl Ret for FloatOrZero {
+    fn failure() -> Self {
+        Self(0.0)
+    }
+}
+
+impl IntoLua for FloatOrZero {
+    fn into_lua(self, lua: &Lua) -> mlua::Result<Value> {
+        self.0.into_lua(lua)
+    }
 }
 
 /// Official `Group::findEntityByConfigId<Creature>` in the own group: a monster or a gadget.
@@ -70,6 +88,12 @@ fn add_team(cx: &mut ScriptCx, (uid, key, delta): (u32, String, f32)) -> Result<
     let team = team_entity(cx, Uid(uid))?;
     add_server_global_value(cx.world, team, &key, delta).ok_or_else(|| not_server_key(&key))?;
     Ok(0)
+}
+
+fn get_team(cx: &mut ScriptCx, (uid, key): (u32, String)) -> Result<FloatOrZero, ScriptError> {
+    let team = team_entity(cx, Uid(uid))?;
+    let value = dynamic_value(cx.world, team, key_hash(&key)).unwrap_or_default();
+    Ok(FloatOrZero(value))
 }
 
 fn set(cx: &mut ScriptCx, creature: Entity, key: &str, value: f32) -> Result<i64, ScriptError> {
@@ -196,6 +220,20 @@ mod tests {
         assert_eq!(harness.call(), ["0", "0", "0", "-1", "-1"]);
         assert_eq!(value(&harness, team, "SGV_T"), Some(0.0));
         assert_eq!(value(&harness, team, "Coin"), None);
+    }
+
+    #[test]
+    fn get_team_reads_the_held_value_back_and_0_on_any_miss() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetTeamServerGlobalValue(context, 1, 'SGV_T'))\n\
+             ScriptLib.AddTeamServerGlobalValue(context, 1, 'SGV_T', 2.5)\n\
+             Record(context, ScriptLib.GetTeamServerGlobalValue(context, 1, 'SGV_T'))\n\
+             Record(context, ScriptLib.GetTeamServerGlobalValue(context, 2, 'SGV_T'))",
+        );
+        assert_eq!(harness.call(), ["0", "0", "0"]);
+
+        harness.enter_owner();
+        assert_eq!(harness.call(), ["0", "2.5", "0"]);
     }
 
     #[test]

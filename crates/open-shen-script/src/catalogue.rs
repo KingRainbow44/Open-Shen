@@ -377,7 +377,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetTeamAbilityFloatValue" Player CORE Official M3 MinusOne;
     "GetTeamAbilityUIntValue" Player CORE Official M3 MinusOne;
     "GetTeamEntityIdByUid" Player CORE Official M6 MinusOne;
-    "GetTeamServerGlobalValue" Player CORE Official M3 MinusOne;
+    "GetTeamServerGlobalValue" Player ABILITY Official M3 Zero;
     "GetTeamUidByEntityId" Player CORE Recovered M6 MinusOne;
     "GetTimeOffsetSec" Scene CORE Official M2 MinusOne;
     "GetTreasureSeelieDayByGroupId" Activity STUB Official M8 MinusOne;
