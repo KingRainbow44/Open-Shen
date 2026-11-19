@@ -46,6 +46,8 @@ pipeline.
   then `VISION_DIE`) and the `SceneGadgetInfo` hook.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
     and vanish once out of range.
+  - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
+    once. If it lingers, suspect the spawn `life_state` of 1 for an HP-less gadget.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick, and the respawn timer.
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants

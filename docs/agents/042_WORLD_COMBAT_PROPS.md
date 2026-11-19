@@ -782,5 +782,8 @@ None.
   `leave_dead` sends `LifeStateChangeNotify { entity_id, life_state: LIFE_DEAD }` to the viewers,
   with no die type, source or sequence (official `changeLifeState` with no `ChangeHpContext`),
   right before a gathered point or opened chest leaves with `VISION_DIE`. It stores no `Life`,
-  since the gadget is gone in the same call. When `life.rs` lands, `leave_dead` calls
-  `set_life_state(Dead)` in place of its own notify.
+  since the gadget is gone in the same call. When `life.rs` lands, `leave_dead` may call
+  `set_life_state(Dead)` in place of its own notify only if that still notifies an entity with
+  no `Life` (official `changeLifeState` notifies `LIFE_NONE` to `LIFE_DEAD`); otherwise it keeps
+  its own. `an_opened_chest_dies_for_its_viewers_before_it_disappears` and
+  `a_gathered_point_dies_for_its_viewers_before_it_disappears` must stay green.

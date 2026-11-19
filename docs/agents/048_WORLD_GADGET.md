@@ -922,6 +922,9 @@ Ignored pack test, run with `OPEN_SHEN_TEST_PACK` set to the 7.2 pack:
 
 In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
+- `gadget.rs`:
+  - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
+    once. If it lingers, suspect the spawn `life_state` of 1 for an HP-less gadget.
 - `chest.rs`:
   - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation and
     fades, items appear in the inventory, and it is still gone after walking away and back.
@@ -1174,5 +1177,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   bag and the `VISION_DIE` disappear was sent. Official `GatherComp` and `ChestComp::interact`
   call `changeLifeState(LIFE_DEAD)` before `leaveScene(VISION_DIE)`, which this crate skipped.
   `gadget::leave_dead` now sends `LifeStateChangeNotify { entity_id, life_state: 2 }` to the
-  viewers, then the disappear, for both; 042 records the pull-forward. Script kills keep the bare
-  `VISION_DIE`, as official `KillGroupEntity`. In-game checks recorded, not run.
+  viewers, then the disappear, for both; 042 records the pull-forward. In-game checks recorded,
+  not run.
+- [11-18-2026] (22:36:53) Review fixes on `fix/world-gadget-die-life-state`: the harness now
+  asserts the disappear comes right after the death notify, once, to the same viewer. Official
+  `Gadget::init` sets `LIFE_ALIVE` only for a gadget with HP, so HP-less gadgets (gather points,
+  chests, search points) spawn as `LIFE_NONE` (0), and only those take a bare `VISION_DIE` from
+  `KillGroupEntity`; an alive gadget dies through `subCurHpToZero`, which ends in
+  `changeLifeState`. Ours spawns every entity with `life_state` 1 (world-scene's `info.rs`), so
+  a script kill sends a bare `VISION_DIE` to a gadget the client believes alive. Follow-up for
+  040: spawn HP-less gadgets with `life_state` 0. In-game check recorded on `gadget.rs`, not run.
