@@ -25,6 +25,7 @@ use tracing::{debug, error, warn};
 
 use super::request_part;
 use crate::config::{FirstLoginMail, MailSection, MailTextSection};
+use crate::login::LoginInfo;
 use crate::runtime::{RuntimeEnv, defer};
 use crate::save::SaveVersions;
 use crate::save::offline::{OfflineOpKind, deliver_offline_ops};
@@ -51,7 +52,7 @@ pub(crate) fn register(r: &mut Registrar) {
     super::mailbox::register(r);
 }
 
-/// Runtime only: mails queued for a player never saved, who logs in as new again until saved.
+/// Runtime only: mails queued in a new player's first session, which repeats until a save lands.
 #[derive(Component, Default)]
 struct UnsavedMails(u64);
 
@@ -74,8 +75,14 @@ fn send_mail(world: &mut World, intent: SendMail) {
 /// A first login before the first save repeats its mails, so dbgate sees the same request ids.
 fn unsaved_request(world: &mut World, uid: Uid, op: &OfflineOp) -> Option<u64> {
     let player = world.resource::<PlayerIndex>().get(uid)?;
-    let versions = world.get::<SaveVersions>(player)?;
-    if versions.player != DataVersion(0) {
+    // A submitted save is not a landed one, so the whole first session counts as unsaved.
+    let is_new = world
+        .get::<LoginInfo>(player)
+        .is_some_and(|info| info.is_new);
+    let never_saved = world
+        .get::<SaveVersions>(player)
+        .is_some_and(|versions| versions.player == DataVersion(0));
+    if !is_new && !never_saved {
         return None;
     }
 
@@ -391,6 +398,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
+    use crate::login::LoginKind;
     use crate::runtime::testing::{Harness, Multi, until, within};
     use crate::save::offline::tests::{UID, answer_park, grant_op, grant_table, row, state};
 
@@ -522,11 +530,25 @@ mod tests {
         harness.shutdown().await;
     }
 
+    fn save_now(cx: &mut crate::runtime::WorldCx<'_>) {
+        crate::save::save_now(cx, Uid(UID));
+    }
+
+    /// Saved, then logged in again: a later session is not new.
+    fn later_session(cx: &mut crate::runtime::WorldCx<'_>) {
+        save_now(cx);
+        let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+        let info = LoginInfo {
+            kind: LoginKind::Fresh,
+            is_new: false,
+        };
+        cx.world.entity_mut(player).insert(info);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_mail_without_items_is_sent_straight_to_multi() {
         let (mut harness, mut multi) = logged_in(&[]).await;
-        let saved = |cx: &mut crate::runtime::WorldCx<'_>| crate::save::save_now(cx, Uid(UID));
-        harness.world(UID).run(saved).await.unwrap();
+        harness.world(UID).run(later_session).await.unwrap();
 
         push(
             &harness,
@@ -689,6 +711,26 @@ mod tests {
         let append = harness.dbgate.next_append().await.message;
         let op = send_mail_op(mail_body(&mail));
         assert_eq!(append.payload, op.encode_to_vec());
+        assert_eq!(append.request_id, unsaved_request_id(0, &append.payload));
+        multi.no_send().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_to_a_new_player_whose_first_save_is_unacked_is_appended() {
+        let (mut harness, mut multi) = logged_in(&[]).await;
+        harness.world(UID).run(save_now).await.unwrap();
+
+        push(
+            &harness,
+            SendMail {
+                to: Uid(UID),
+                mail: outgoing(&[]),
+            },
+        )
+        .await;
+
+        let append = harness.dbgate.next_append().await.message;
         assert_eq!(append.request_id, unsaved_request_id(0, &append.payload));
         multi.no_send().await;
         harness.shutdown().await;
