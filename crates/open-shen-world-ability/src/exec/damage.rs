@@ -55,14 +55,25 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
     if !attack.anim_event_id.is_empty() {
         return kept(&attack.anim_event_id, "an anim event attack");
     }
-    let id = attack.ability_identifier.as_ref()?;
+    let Some(id) = attack.ability_identifier.as_ref() else {
+        return kept("an attack", "it names no ability identifier");
+    };
     if id.instanced_ability_id == 0 {
         return kept("a modifier attack", "official finds no ability for it");
     }
-    let scene = world.get::<InScene>(attacker)?.scene;
-    let caster = resolve(world, scene, id.ability_caster_id)?;
+    let Some(&InScene { scene, .. }) = world.get::<InScene>(attacker) else {
+        return kept("an attack", "the attacker is not in a scene");
+    };
+    let Some(caster) = resolve(world, scene, id.ability_caster_id) else {
+        return kept("an attack", "its caster does not resolve");
+    };
     let ability = InstancedAbilityId(id.instanced_ability_id);
-    let config = world.get::<Abilities>(caster)?.get(ability)?.config.clone();
+    let instance = world
+        .get::<Abilities>(caster)
+        .and_then(|abilities| abilities.get(ability));
+    let Some(config) = instance.map(|instance| instance.config.clone()) else {
+        return kept("an attack", "its caster holds no such ability");
+    };
     let data = world.resource::<GameData>().0.clone();
     let level_element = &data.ability().defaults.level_element_abilities;
     if level_element.contains(&config.name) {
