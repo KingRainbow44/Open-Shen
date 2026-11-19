@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::GroupScript;
 use open_shen_types::{ConfigId, UnixMillis};
 
 use crate::event::GroupMonstersCleared;
@@ -64,27 +65,13 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     {
         members.0.remove(&key);
     }
-    if death == DeathKind::Killed {
-        let oneoff = match from.kind {
-            MemberKind::Monster => script
-                .monsters
-                .iter()
-                .find(|monster| monster.config_id == from.config_id)
-                .map(|monster| monster.is_oneoff),
-            MemberKind::Gadget => script
-                .gadgets
-                .iter()
-                .find(|gadget| gadget.config_id == from.config_id)
-                .map(|gadget| gadget.is_oneoff),
-            _ => None,
-        };
-        if let Some(oneoff) = oneoff
-            && let Some(mut records) = world.get_mut::<GroupRecords>(group)
-        {
-            records.dead.insert(key);
-            if oneoff {
-                records.oneoff_dead.insert(key, version);
-            }
+    if death == DeathKind::Killed
+        && let Some(oneoff) = script_oneoff(&script, from)
+        && let Some(mut records) = world.get_mut::<GroupRecords>(group)
+    {
+        records.dead.insert(key);
+        if oneoff {
+            records.oneoff_dead.insert(key, version);
         }
     }
     on_tide_member_died(world, group, member);
@@ -97,6 +84,43 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
             uid,
         };
         emit(world, cleared);
+    }
+}
+
+/// Official `onGroupGadgetDieEvent` order: a one-off is recorded at the kill, before it settles.
+pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
+    let Some(group_ref) = world.get::<Group>(from.group) else {
+        return;
+    };
+    if script_oneoff(&group_ref.script, from) != Some(true) {
+        return;
+    }
+
+    let version = group_ref
+        .entry
+        .replaceable
+        .map_or(0, |replaceable| replaceable.version);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+        records
+            .oneoff_dead
+            .insert((from.kind, from.config_id), version);
+    }
+}
+
+/// `None` when the script has no such monster or gadget.
+fn script_oneoff(script: &GroupScript, from: FromGroup) -> Option<bool> {
+    match from.kind {
+        MemberKind::Monster => script
+            .monsters
+            .iter()
+            .find(|monster| monster.config_id == from.config_id)
+            .map(|monster| monster.is_oneoff),
+        MemberKind::Gadget => script
+            .gadgets
+            .iter()
+            .find(|gadget| gadget.config_id == from.config_id)
+            .map(|gadget| gadget.is_oneoff),
+        _ => None,
     }
 }
 

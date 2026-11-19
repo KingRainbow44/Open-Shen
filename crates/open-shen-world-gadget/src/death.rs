@@ -234,6 +234,26 @@ mod tests {
     }
 
     #[test]
+    fn a_one_off_killed_then_created_in_one_action_stays_dead() {
+        let (mut harness, group, gadget) =
+            loaded(&format!("{}, isOneoff = true", crate_with_drop()));
+
+        remove_member(&mut harness.world, gadget, RemoveMode::Kill);
+        let created = spawn_by_config(&mut harness.world, group, MemberKind::Gadget, ConfigId(1));
+        harness.settle();
+
+        assert!(created.is_err());
+        assert_eq!(harness.gadget(group, 1), None);
+        assert_eq!(harness.events::<GadgetDied>().len(), 1);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(
+            records
+                .oneoff_dead
+                .contains_key(&(MemberKind::Gadget, ConfigId(1)))
+        );
+    }
+
+    #[test]
     fn a_chest_killed_through_its_hp_names_no_drop() {
         let (mut harness, _, gadget) =
             loaded(&format!("gadget_id = {HP_CHEST}, drop_id = 1000200"));

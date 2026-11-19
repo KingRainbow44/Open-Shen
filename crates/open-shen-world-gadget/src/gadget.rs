@@ -14,7 +14,9 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::member;
-use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
+use open_shen_world_group::records::{
+    DeathKind, GroupRecords, on_member_died, record_oneoff_death,
+};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
@@ -351,6 +353,9 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
         let outcome = kill(world, entity, HpReason::SubScript, None);
         // Its group already let it go, so a blocked kill must not leave it behind.
         if matches!(outcome, HpOutcome::Killed { .. }) {
+            if let Some(from) = world.get::<FromGroup>(entity).copied() {
+                record_oneoff_death(world, from);
+            }
             return;
         }
     }
