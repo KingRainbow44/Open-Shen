@@ -260,8 +260,10 @@ pub enum OwnWorld { Yes, No }
 - `Resume` (own world only): `SavedPresence.cur_scene` (none: `WorldState.main_scene`). A dungeon
   is never resumed: the player goes to `prev_scene` at `prev_pos` (official dungeons return to
   the previous big-world point). The same holds while `resume_at_prev` is set (033's move from a
-  home to a big-world point, through `set_return_location`). Position from
-  `OwnedScene.owner_location`; missing or outside the layout falls back to `Born` (agent).
+  home to a big-world point, through `set_return_location`). Otherwise the last valid position
+  and rotation (official `Scene::getPlayerLocation`): live from `PlayerLocation` while the player
+  is still in that scene, else from `OwnedScene.owner_location`; missing or outside the layout
+  falls back to `Born` (agent).
 - Every variant: the scene row must exist (`INVALID_SCENE_ID`) and its kind be supported
   (`FAIL`). A scene of the other world kind (home from a big world, or the reverse) resolves to
   `OtherWorld` with the world's owner (the player for its own home).
@@ -417,7 +419,8 @@ pub fn leave_world(world: &mut World, player: Entity);
    the client can retry `SceneInitFinishReq`.
 2. Insert `ScenePresence`, then 039's `place_player` at the destination (location, last valid and
    speed samples, for every entry and transfer), `CurrentArea` cleared; own world:
-   `SavedPresence.cur_scene`, `prev_*` when going from a big world into a non-big-world scene, and
+   `SavedPresence.cur_scene`, `prev_*` (the last valid position and rotation left, as official
+   `getMyPrevSceneInfo`) when going from a big world into a non-big-world scene, and
    `resume_at_prev` cleared on entering a big-world scene.
 3. Scene team: `spawn_team_entity`, then the on-field avatars (team section) get `InScene` with
    fresh ids, `Transform` at the destination and `OnField`, all `Visibility::Hidden`; the current
@@ -1060,3 +1063,7 @@ None.
   scene, else from `owner_location`; outside the layout it is still `Born`. Unit tests cover two
   relogins in a row while in the scene and a save, restore and resume; one unticked in-game check
   under `dest.rs`. Not run in-game.
+- [11-18-2026] (21:29:33) Saved position review fix: `prev_pos`/`prev_rot` now take the last
+  valid position and rotation the player left (official `getMyPrevSceneInfo` reads
+  `getPlayerLocation`), not the raw position at `begin_transfer`, so a relogin from a dungeon
+  also lands on the last ground spot. `Resume` and `join_scene` design text updated to match.
