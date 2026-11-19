@@ -1,4 +1,4 @@
-# Every server in dev-compose.yml mounts this; its environment sets the broker, region and id.
+# Every server container mounts this; its environment sets the broker, region and id.
 
 [resources]
 path = "/pack"
@@ -21,6 +21,9 @@ accept_versions = ["7.2"]
 
 [gate]
 listen = "0.0.0.0:22102"
+
+[multi]
+services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
 
 [node]
 
