@@ -14,6 +14,7 @@ message AvatarCombatStateCompBin
 message ServerBuffBin
   field 1 buff_id uint32 implicit
   field 2 left_ms uint32 implicit
+  field 3 pending_avatar_guids uint64 repeated
 message StaminaCompBin
   field 1 cur_persist uint32 implicit
   field 2 cur_temporary uint32 implicit

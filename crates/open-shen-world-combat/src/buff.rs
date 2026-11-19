@@ -9,6 +9,7 @@ use open_shen_proto::game::{
     scene_entity_info,
 };
 use open_shen_resources::{BuffRow, BuffStackType, ServerBuffType};
+use open_shen_types::Guid;
 use open_shen_world_scene::events::{LeftScene, SceneTeamChanged};
 use open_shen_world_scene::team::on_field;
 use tracing::debug;
@@ -100,6 +101,8 @@ pub struct TeamBuff {
 pub struct TeamBuffs {
     pub(crate) last_uid: u32,
     pub(crate) buffs: Vec<TeamBuff>,
+    /// Loaded pending avatars of a team buff, until each gets its copy back.
+    pub(crate) loaded_pending: Vec<(ServerBuffUid, Guid)>,
 }
 
 impl TeamBuffs {
@@ -541,7 +544,7 @@ pub(crate) fn on_team_changed(world: &mut World, changed: &SceneTeamChanged) {
     give_team_buffs(world, player, &field);
 }
 
-/// Official `addAllTeamBuffToAvatar`: every live team buff an avatar lacks, not marked pending.
+/// Official `addAllTeamBuffToAvatar`: every live team buff an avatar lacks, pending if loaded so.
 fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
     let (Ok(now), Some(team)) = (now_ms(world, player), world.get::<TeamBuffs>(player)) else {
         return;
@@ -558,17 +561,35 @@ fn give_team_buffs(world: &mut World, player: Entity, avatars: &[Entity]) {
                 .get::<ServerBuffs>(avatar)
                 .is_some_and(|buffs| buffs.iter().any(|held| held.uid == buff.uid));
             if !held {
-                attach(
-                    world,
-                    avatar,
-                    buff.uid,
-                    buff.id,
-                    BuffSource::Team,
-                    Pending::No,
-                );
+                let pending = take_loaded_pending(world, player, buff.uid, avatar);
+                attach(world, avatar, buff.uid, buff.id, BuffSource::Team, pending);
             }
         }
     }
+}
+
+fn take_loaded_pending(
+    world: &mut World,
+    player: Entity,
+    uid: ServerBuffUid,
+    avatar: Entity,
+) -> Pending {
+    let Some(guid) = world.get::<ObjectGuid>(avatar).map(|guid| guid.0) else {
+        return Pending::No;
+    };
+    let Some(mut team) = world.get_mut::<TeamBuffs>(player) else {
+        return Pending::No;
+    };
+    let Some(at) = team
+        .loaded_pending
+        .iter()
+        .position(|entry| *entry == (uid, guid))
+    else {
+        return Pending::No;
+    };
+    team.loaded_pending.swap_remove(at);
+
+    Pending::Yes
 }
 
 /// Official `PlayerAvatarComp::onLeaveScene`: leave scene team buffs go, the rest pause.

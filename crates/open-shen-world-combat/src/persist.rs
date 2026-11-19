@@ -46,7 +46,7 @@ fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let saving = CombatSave::new(cx);
     let team_buffs = cx.root().get::<TeamBuffs>().map_or_else(Vec::new, |team| {
         team.iter()
-            .filter_map(|buff| saving.bin(buff.id, buff.time))
+            .filter_map(|buff| saving.bin(buff.id, buff.time, team_pending(cx, team, buff.uid)))
             .collect()
     });
     AvatarCombatStateCompBin {
@@ -89,7 +89,7 @@ impl<'w> CombatSave<'w> {
     }
 
     /// Only a persistent buff with time left is saved.
-    fn bin(&self, id: BuffId, time: BuffTime) -> Option<ServerBuffBin> {
+    fn bin(&self, id: BuffId, time: BuffTime, pending: Vec<u64>) -> Option<ServerBuffBin> {
         let row = self.data?.0.item().buffs.get(id.0)?;
         if !row.is_persistent {
             return None;
@@ -98,9 +98,32 @@ impl<'w> CombatSave<'w> {
         Some(ServerBuffBin {
             buff_id: id.0,
             left_ms: u32::try_from(left_ms).unwrap_or(u32::MAX),
+            pending_avatar_guids: pending,
             ..ServerBuffBin::default()
         })
     }
+}
+
+/// The avatars holding a pending copy of the team buff, plus the loaded ones not given it yet.
+fn team_pending(cx: &SaveCx, team: &TeamBuffs, uid: ServerBuffUid) -> Vec<u64> {
+    let holding = cx.objects().filter_map(|(guid, object)| {
+        let pending = object
+            .get::<ServerBuffs>()?
+            .iter()
+            .any(|buff| buff.uid == uid && buff.source == BuffSource::Team && !buff.modifier_added);
+        pending.then_some(guid)
+    });
+    let loaded = team
+        .loaded_pending
+        .iter()
+        .filter(|(pending_uid, _)| *pending_uid == uid)
+        .map(|(_, guid)| *guid);
+
+    let mut guids: Vec<u64> = holding.chain(loaded).map(|guid| guid.0).collect();
+    guids.sort_unstable();
+    guids.dedup();
+
+    guids
 }
 
 /// A state loaded but not yet applied is saved as loaded, so an early save loses nothing.
@@ -130,7 +153,10 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
         buffs
             .iter()
             .filter_map(|buff| match buff.source {
-                BuffSource::Own(time) => saving.bin(buff.id, time),
+                BuffSource::Own(time) => {
+                    let pending = (!buff.modifier_added).then_some(guid.0);
+                    saving.bin(buff.id, time, pending.into_iter().collect())
+                }
                 BuffSource::Team => None,
             })
             .collect()
@@ -147,7 +173,7 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
     })
 }
 
-/// Loaded buffs wait paused for the scene entry; they count as reported to the client.
+/// Loaded buffs wait paused for the scene entry.
 fn loaded_time(bin: &ServerBuffBin) -> BuffTime {
     match bin.left_ms {
         0 => BuffTime::Permanent,
@@ -172,7 +198,7 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 id: BuffId(buff.buff_id),
                 source: BuffSource::Own(loaded_time(buff)),
                 modifier_id,
-                modifier_added: true,
+                modifier_added: !buff.pending_avatar_guids.contains(&avatar.guid),
             })
             .collect::<Vec<_>>();
         if !buffs.is_empty() {
@@ -207,17 +233,27 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         cx.world().entity_mut(root).insert(last);
     }
-    let buffs = bin
-        .team_buffs
-        .iter()
-        .map(|buff| TeamBuff {
-            uid: next_uid(),
+    let mut buffs = Vec::new();
+    let mut loaded_pending = Vec::new();
+    for buff in &bin.team_buffs {
+        let uid = next_uid();
+        let pending = buff
+            .pending_avatar_guids
+            .iter()
+            .map(|guid| (uid, Guid(*guid)));
+        loaded_pending.extend(pending);
+        buffs.push(TeamBuff {
+            uid,
             id: BuffId(buff.buff_id),
             time: loaded_time(buff),
-        })
-        .collect();
+        });
+    }
     let root = cx.root();
-    let team = TeamBuffs { last_uid, buffs };
+    let team = TeamBuffs {
+        last_uid,
+        buffs,
+        loaded_pending,
+    };
     cx.world().entity_mut(root).insert(team);
     Ok(())
 }
@@ -537,8 +573,8 @@ mod tests {
         assert_eq!(
             buffs,
             [
-                (1, HEAL, BuffSource::Own(BuffTime::Paused(30_000)), 1, true),
-                (2, FOREVER, BuffSource::Own(BuffTime::Permanent), 2, true),
+                (1, HEAL, BuffSource::Own(BuffTime::Paused(30_000)), 1, false),
+                (2, FOREVER, BuffSource::Own(BuffTime::Permanent), 2, false),
             ]
         );
         let team: Vec<_> = world
@@ -563,6 +599,62 @@ mod tests {
             healed.map(|buff| buff.source),
             Some(BuffSource::Own(BuffTime::Until(35_000)))
         );
+    }
+
+    #[test]
+    fn the_pending_modifier_set_survives_a_relog() {
+        use crate::buff::testing::{FOREVER, HEAL, SHIELD};
+        use crate::buff::{add_avatar_buff, add_team_buff, record_modifier_added};
+        use open_shen_types::{EntityCategory, EntityId};
+        use open_shen_world_scene::team::OnField;
+
+        let on_field = |world: &mut World, avatar: Entity, slot: u8| {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, 1000 + u32::from(slot)).unwrap();
+            world.entity_mut(avatar).insert(OnField { slot, weapon_id });
+        };
+        let registry = registry();
+        let (mut world, player, first) = fed_player(&registry);
+        let second = spawn_object(&mut world, player, Guid::new(UID, 2)).unwrap();
+        world.entity_mut(second).insert((
+            Avatar {
+                avatar_id: AvatarId(10000002),
+            },
+            damaged(1000.0, 0.0),
+            Life::ALIVE,
+        ));
+        on_field(&mut world, first, 0);
+        on_field(&mut world, second, 1);
+        add_avatar_buff(&mut world, first, HEAL, 0).unwrap();
+        add_avatar_buff(&mut world, first, FOREVER, 0).unwrap();
+        add_team_buff(&mut world, player, SHIELD, 0).unwrap();
+        record_modifier_added(&mut world, first, ServerBuffUid(2));
+        record_modifier_added(&mut world, second, ServerBuffUid(3));
+
+        let mut world = restored(&registry, &mut world, player);
+
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        let index = world.resource::<GuidIndex>();
+        let (first, second) = (
+            index.get(Guid::new(UID, 1)).unwrap(),
+            index.get(Guid::new(UID, 2)).unwrap(),
+        );
+        on_field(&mut world, first, 0);
+        on_field(&mut world, second, 1);
+        world
+            .entity_mut(player)
+            .insert(PausableClock::new(5_000, crate::testing::START));
+        crate::buff::recover_on_entry(&mut world, player);
+        let added = |world: &World, avatar: Entity| -> Vec<(u32, bool)> {
+            crate::buff::server_buff_list(world, avatar)
+                .iter()
+                .map(|buff| (buff.server_buff_id, buff.is_modifier_added))
+                .collect()
+        };
+        assert_eq!(
+            added(&world, first),
+            [(HEAL.0, false), (FOREVER.0, true), (SHIELD.0, false)]
+        );
+        assert_eq!(added(&world, second), [(SHIELD.0, true)]);
     }
 
     #[test]
