@@ -1053,3 +1053,15 @@ section out until answered.
   `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo test --workspace` all passed. Not run: the tagged push on a fork and every in-game
   check.
+- [11-19-2026] (17:32:38) First review fixes: `region-compose.yml` names its project
+  `open-shen-${REGION}`, so a region started without `-p` gets its own project and database.
+  `USER_RUNNING.md` and the in-game checks stop every region before the global stack, start the
+  global stack first, and repeat each project's `-p`, `-f` and `--env-file` on every command;
+  the deploy check opens registration with Cloudflare's always-pass Turnstile test keys, since
+  the stack has no other way to an account. The guide's Keys section gives the manual key mount
+  (sdk, dispatch and every gate, `OPEN_SHEN__CRYPTO__KEYS_DIR`). `USER_RUNNING.md` still leaves
+  out outline item 4's `keys-override.yml` (open question 3) and, waiting for the admin and CLI
+  binaries, item 5's first administrator, permission sets and grant guard, item 6's admin TLS
+  volume and `cert.pem`, and item 8's `cli maintenance` and `cli audit list`. Gate with
+  `OPEN_SHEN_TEST_PACK` set: fmt, clippy and `cargo test --workspace` (5398 passed) passed;
+  every compose file and the override pass `docker compose config -q`. In-game checks not run.
