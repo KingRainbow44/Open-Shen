@@ -422,7 +422,10 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         skill(90011, 9011),
         skill(90021, 9021),
         skill(90031, 9301),
-        skill(90032, 9302),
+        AvatarSkillRow {
+            max_charge_num: 1,
+            ..skill(90032, 9302)
+        },
         energy,
         skill(90034, 0),
     ]

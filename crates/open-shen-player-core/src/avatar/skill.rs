@@ -889,7 +889,7 @@ mod tests {
             assert_eq!(charge.to, Recipient::Player(UID));
             let charge = AvatarSkillMaxChargeCountNotify::try_from(charge.packet.clone()).unwrap();
             assert_eq!(charge.avatar_guid, guid.0);
-            assert_eq!((charge.skill_id, charge.max_charge_count), (90032, 1));
+            assert_eq!((charge.skill_id, charge.max_charge_count), (90032, 2));
         }
 
         #[test]

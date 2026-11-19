@@ -383,7 +383,7 @@ mod tests {
             .iter()
             .map(|(skill, info)| (*skill, info.max_charge_count))
             .collect();
-        assert_eq!(charges, [(90032, 1)]);
+        assert_eq!(charges, [(90032, 2)]);
     }
 
     #[test]
