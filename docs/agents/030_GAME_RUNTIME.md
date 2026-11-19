@@ -970,10 +970,8 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
 - [x] `lib.rs`: `GameServer`, `GameError`, `run` (pack load, `TunnelIdentity::generate` and
   `TunnelListener::start`) and the accept loop; `main.rs` through the bootstrap.
 - [x] `lib.rs`: the script preload and the preset in `run`, with `preset.rs`.
-- [ ] `member_levels`: fill `MemberLevels.monsters` from `MonsterExcelConfigData` `visionLevel`
-  once 017 phase 2 loads the monster rows. Until then 046's fill stops at a group's first
-  monster, so a group with monsters lands only in the cells around its `pos` and its later
-  members and regions add none.
+- [x] `member_levels`: fill `MemberLevels.monsters` from `MonsterExcelConfigData` `visionLevel`
+  once 017 phase 2 loads the monster rows (049).
 - [x] `runtime/flush.rs`: resolution and batching tests, then `resolve`, `group`, `send`.
 - [ ] `runtime/flush.rs`: `Scene` recipients through `players_in_scene`, with 039.
 - [x] `runtime/input.rs` and `runtime/dispatch.rs`: response-order tests with a two-handler test
@@ -1093,3 +1091,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   earlier "left out of the map" pick was wrong). `MemberLevels.monsters` stays empty until 017
   phase 2 loads the monster rows (a Task), so groups with monsters still fill only around their
   `pos`.
+- [11-18-2026] (19:27:56) 049 build: `member_levels` takes the monster rows too and maps both kinds by the same
+  rule, so groups with monsters fill the load mesh around every member (test
+  `a_normal_row_monster_far_from_its_group_pos_loads_the_group_around_it`).

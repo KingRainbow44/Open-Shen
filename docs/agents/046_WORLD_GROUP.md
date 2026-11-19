@@ -345,8 +345,7 @@ The load mesh is built once with it, as the official server builds it at config 
   logs once at `warn!`. Its default is Normal (agent), the level a row without `visionLevel` reads
   as, so the unknown level behaves as unset rather than as a guessed range. A monster
   or gadget whose row is missing ends the fill there, so the members after it add no cells, as
-  official. Known gap: the game has no monster rows until 017 phase 2 (030's Task), so every
-  group with monsters stops at its first monster today.
+  official. The game fills the monster rows from `MonsterExcelConfigData` (049).
 - `load_range(level)` is that level's `range_m` over the width of the group's mesh, in integer
   division (official `getGridLoadRange` applies `ceil` after the division, so it rounds down),
   never below 1.
@@ -1422,3 +1421,9 @@ None.
 - [11-18-2026] (19:00:25) Second review fixes: `kill_extra_suite` removes an extra suite's NPCs
   silently instead of passing them `KillIfAlive`; `RemoveMode::Kill` gives a member `alive`
   rejects no death, and the missing `deleted_entity_record_map_` is recorded.
+- [11-18-2026] (19:27:56) 049 build: world-gadget's `MemberBuilders` now build monsters (`ANY_MONSTER_LIVE` on
+  spawn, tide monsters the same way) and NPCs; `alive` answers true for a monster until it is
+  killed and false for gadgets and NPCs, so `KillIfAlive` and `Kill` run 049's death pipeline
+  for monsters, which calls `on_member_died` after the `VISION_DIE` despawn. The game fills
+  `MemberLevels.monsters`, closing the monster fill gap. `GroupOrigin::Overlay` is still not built
+  (049's `WorldSpawns` overlay, skipped below in 049).
