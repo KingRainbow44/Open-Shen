@@ -419,8 +419,10 @@ grants a chest under `OPEN_CHEST` and a gather under `GATHER` (official).
 ```rust
 #[derive(Component, Clone, Debug)]
 pub struct Chest { pub drop: Option<DropId>, pub drop_count: u32,   // script's, 1 when absent
-                   pub drop_tag: Option<String>, pub level: u32 }    // script's level
-// Not built in M2: `showcutscene` and `kind: ChestKind { Common, Boss, Blossom }`.
+                   pub drop_tag: Option<String>, pub level: u32,     // script's level
+                   pub kind: ChestKind }
+pub enum ChestKind { Common, Boss, Blossom }
+// Not built in M2: `showcutscene`, and any `Boss` or `Blossom` behaviour.
 ```
 
 - Drop id: the script's `chest_drop_id`, else `drop_id`, with the script's `drop_count`; else
@@ -435,6 +437,12 @@ pub struct Chest { pub drop: Option<DropId>, pub drop_count: u32,   // script's,
   `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent, the `condList` rule: opening records the chest
   for good, so unresolved loot would be lost; official logs the miss and goes on with drop 0). A chest
   with no drop field opens with no reward.
+- Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its
+  script's `boss_chest.monster_config_id` is nonzero, else `BlossomChestComp` when
+  `is_blossom_chest` is set, else `ChestComp`; `Chest.kind` copies that order from 019's
+  `GadgetScript`. Until their components are built (boss M3, blossom M8), `Boss` and `Blossom`
+  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent): opened as common chests they
+  would roll at the script level, with no resin cost, `take_num` or `life_time`, and be recorded.
 - Plan: `Drop { drop, count: drop_count, owner_items: ItemLimit::Chest }`.
 - Full bag (human): the seam rolls the reward, runs 055's `check_loose` on it, then `grant`s it
   (032's worked example). A refused `check_loose` answers the request before `apply`, so the
@@ -1006,7 +1014,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   drop) and rolls it with a count of 1, not the script's `drop_count`. The chest here takes
   `chest_drop_id`, else `drop_id`, with `drop_count`. Follow official on both?
 - Boss chests resolve their tag at the boss's dead level (`BossChestComp::getBossDeadLevel`),
-  not the script level; `ChestKind::Boss` is not built, so every chest uses the script level.
+  not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
+  `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
+  refusals (agent), or open them as common chests in the meantime?
 
 ## Progress
 
@@ -1098,3 +1108,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   chests (`解谜低级蒙德` and kin reach 1-star artifacts) therefore still refuse until 055 grants
   artifacts; search points (`搜刮点解谜通用蒙德`) do not. Two open questions recorded: the id
   path's count and field, and the boss chest level.
+- [11-18-2026] (20:54:14) Review fix: 019's `GadgetScript` reads `is_boss_chest` and
+  `is_blossom_chest`, `Chest` carries `ChestKind` in official `addGadgetComp` order, and boss and
+  blossom chests answer `GADGET_INTERACT_COND_NOT_MEET` until their kinds are built. The drop
+  overlays had made all 43 7.2 boss chests and the 176 blossom chests resolve as common chests.
