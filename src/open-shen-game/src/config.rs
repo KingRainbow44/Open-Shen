@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_lua::VmLimits;
 use open_shen_resources::{Lang, ResourcesConfig};
 use open_shen_transport::tunnel::TunnelListenConfig;
@@ -783,7 +784,15 @@ fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
         return Err(invalid("overflow_by_reason", detail));
     }
 
+    if let Some(text) = &section.overflow {
+        check_mail_text(text).map_err(|detail| invalid("overflow", detail))?;
+    }
+
     for (index, mail) in section.first_login.iter().enumerate() {
+        if let Some(text) = &mail.text {
+            let detail = |detail| format!("entry {index}: {detail}");
+            check_mail_text(text).map_err(|error| invalid("first_login", detail(error)))?;
+        }
         if mail.text.is_some() == mail.template.is_some() {
             let detail = format!("entry {index} needs exactly one of text and template");
             return Err(invalid("first_login", detail));
@@ -791,6 +800,22 @@ fn check_mail(section: &MailSection) -> Result<(), ConfigError> {
         if mail.items.len() > open_shen_feature_mail::system::MAX_ATTACHMENTS {
             let detail = format!("entry {index} carries {} items, over 50", mail.items.len());
             return Err(invalid("first_login", detail));
+        }
+    }
+
+    Ok(())
+}
+
+/// Multi refuses a longer mail, which would drop or park every one sent with this text.
+fn check_mail_text(text: &MailTextSection) -> Result<(), String> {
+    let limits = [
+        ("title", &text.title, MAIL_TITLE_MAX_BYTES),
+        ("content", &text.content, MAIL_CONTENT_MAX_BYTES),
+        ("sender", &text.sender, MAIL_SENDER_MAX_BYTES),
+    ];
+    for (name, value, max) in limits {
+        if value.len() > max {
+            return Err(format!("{name} is {} bytes, over {max}", value.len()));
         }
     }
 
@@ -1183,6 +1208,23 @@ check_every_ms = 5000
             items.join(", ")
         );
         assert!(load(&many).is_err());
+    }
+
+    #[test]
+    fn the_mail_section_refuses_text_over_the_limits_multi_enforces() {
+        let text = |title: usize, content: usize, sender: usize| {
+            let (title, content, sender) =
+                ("t".repeat(title), "c".repeat(content), "s".repeat(sender));
+            format!("{{ title = \"{title}\", content = \"{content}\", sender = \"{sender}\" }}")
+        };
+        let overflow = |text: String| format!("[game.mail]\noverflow = {text}\n");
+        let first_login = |text: String| format!("[[game.mail.first_login]]\ntext = {text}\n");
+
+        assert!(load(&overflow(text(300, 3000, 60))).is_ok());
+        assert!(load(&first_login(text(300, 3000, 60))).is_ok());
+        assert!(load(&overflow(text(301, 1, 1))).is_err());
+        assert!(load(&first_login(text(1, 3001, 1))).is_err());
+        assert!(load(&first_login(text(1, 1, 61))).is_err());
     }
 
     #[test]
