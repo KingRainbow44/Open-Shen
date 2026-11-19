@@ -118,8 +118,9 @@ and info hooks, and the moderation callout.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, current avatar alive), then player-core's
-  team requests, with avatar life from world-combat. `ChangeTeamNameReq` goes straight to
-  player-core's `rename`.
+  team requests, with avatar life from world-combat. `ChangeAvatarReq` first needs the avatar
+  on the field (official `isMyAvatarInSceneTeam`, so only the co-op share). `ChangeTeamNameReq`
+  goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
     and confirm; both join the field and the chosen one leads.
   - [ ] **In-game:** switch a party member with the number keys; the avatar on the field changes,
@@ -128,5 +129,7 @@ and info hooks, and the moderation callout.
     takes the field, and the choice survives a relog.
   - [ ] **In-game:** add a backup team from the party setup screen, then delete it; the screen
     shows it appear and go.
+  - [ ] **In-game:** in co-op with a guest, as the host with four avatars in the team, press
+    the number key of an avatar outside your two on the field; nothing switches.
   - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.

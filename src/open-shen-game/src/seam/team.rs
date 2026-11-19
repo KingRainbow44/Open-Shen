@@ -1,6 +1,7 @@
 //! Team requests: player-core edits the presets, the scene team follows `ActiveTeam`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::by_guid;
 use open_shen_player_core::team::{
     TeamId, add_backup, change_avatar, choose_team, del_backup, rename, set_up_team,
 };
@@ -13,7 +14,7 @@ use open_shen_proto::game::{
 use open_shen_types::{Guid, LifeState};
 use open_shen_world_combat::{Life, saved_view};
 use open_shen_world_scene::enter::{in_dungeon, is_entering};
-use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::{OnField, current_avatar};
 
 use super::scene::retcode;
 
@@ -79,10 +80,13 @@ fn change_avatar_req(world: &mut World, ctx: &HandlerCtx, req: ChangeAvatarReq) 
             ..ChangeAvatarRsp::default()
         };
     }
-    let dead = dead_avatars(world);
-    let result = change_avatar(world, ctx.player, Guid(req.guid), |avatar| {
-        !dead.contains(&avatar)
-    });
+    let guid = Guid(req.guid);
+    let result = if guid != Guid(0) && !is_on_field(world, ctx.player, guid) {
+        Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM)
+    } else {
+        let dead = dead_avatars(world);
+        change_avatar(world, ctx.player, guid, |avatar| !dead.contains(&avatar))
+    };
     ChangeAvatarRsp {
         cur_guid: req.guid,
         skill_id: req.skill_id,
@@ -131,6 +135,11 @@ fn change_team_name(
         retcode: retcode.0,
         ..ChangeTeamNameRsp::default()
     }
+}
+
+/// Official `isMyAvatarInSceneTeam`: in co-op, only the player's share of the field counts.
+fn is_on_field(world: &World, player: Entity, guid: Guid) -> bool {
+    by_guid(world, player, guid).is_some_and(|avatar| world.get::<OnField>(avatar).is_some())
 }
 
 /// Official `checkIsInSafeStateForChangeTeam`, short of locks and trial avatars, none built yet.
