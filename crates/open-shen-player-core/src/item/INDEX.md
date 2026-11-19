@@ -105,16 +105,19 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     level bar rises.
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, and `Currency` with
   its item ids, props, debt props, and not-enough and exceed-limit retcodes.
-- `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `check_use` (count, use limit,
-  use level, cooldown, held count, then each op's own check), `consume` (pays, runs `ADD_ITEM`
-  and `OPEN_RANDOM_CHEST`, returns `ItemEffect`s for the energy and stamina ops, emits `ItemUsed`,
-  starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other op, a satiation
-  dish or a single avatar target answers `ITEM_NOT_USABLE` and is kept.
+- `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `check_use` (count, a weapon or
+  artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, then each op's own
+  check), `consume` (pays, runs `ADD_ITEM` and `OPEN_RANDOM_CHEST`, returns `ItemEffect`s for the
+  energy, stamina and `ADD_CUR_HP` ops, emits `ItemUsed`, starts the cooldown), `UseOpClaims` and
+  `claim_use_op`. An item with any other op, a satiation dish or a single avatar target answers
+  `ITEM_NOT_USABLE` and is kept.
   - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034);
     the wheel rises by 40 and the dish shows a five minute cooldown.
   - [ ] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
   - [ ] **In-game:** try to eat a Sweet Madame; it is refused and stays in the bag until server
     buffs exist.
+  - [ ] **In-game:** once 043's server buffs exist, eat a Sweet Madame with an injured avatar;
+    the avatar's HP rises.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food

@@ -11,8 +11,10 @@ use open_shen_proto::game::{
     UseItemReq, UseItemRsp, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
 };
 use open_shen_types::{ElementType, Guid, ItemId};
-use open_shen_world_combat::{EnergyGain, StaminaReason, add_energy, change_stamina};
-use open_shen_world_scene::team::CurrentAvatar;
+use open_shen_world_combat::{
+    EnergyGain, HealAmount, HpReason, StaminaReason, add_energy, change_stamina, heal,
+};
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 use super::equip::cur_avatar_on_scene;
 
@@ -143,6 +145,13 @@ fn apply(world: &mut World, player: Entity, item: ItemId, effect: ItemEffect) {
             change_stamina(world, player, hundredths, StaminaReason::ItemUse);
             return;
         }
+        ItemEffect::CurHp { hp } => {
+            // `heal` skips the dead, as official heals only `LIFE_ALIVE` members.
+            for avatar in team_avatars(world, player) {
+                heal(world, avatar, HealAmount::Flat(hp), HpReason::AddItem);
+            }
+            return;
+        }
         ItemEffect::ElemEnergy {
             element,
             same,
@@ -176,4 +185,13 @@ fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
     current
         .iter(world)
         .find(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
+}
+
+fn team_avatars(world: &World, player: Entity) -> Vec<Entity> {
+    let Some(mut team) = world.try_query_filtered::<Entity, With<OnField>>() else {
+        return Vec::new();
+    };
+    team.iter(world)
+        .filter(|avatar| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
+        .collect()
 }

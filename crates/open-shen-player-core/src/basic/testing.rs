@@ -81,6 +81,8 @@ pub(crate) const LOOT_CHEST: ItemId = ItemId(115_001);
 pub(crate) const LOOT_CHEST_DROP: DropId = DropId(7_000_600);
 /// A made-up book whose `ITEM_USE_ADD_EXP` only a claim lets the bag use.
 pub(crate) const CLAIMABLE: ItemId = ItemId(900_003);
+/// A made-up quest item: `ITEM_USE_ADD_CUR_HP` 300 on the current team, as 7.2's 100145 with 0.
+pub(crate) const HP_ITEM: ItemId = ItemId(900_004);
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
 /// A made-up material with `useOnGain`, which nothing applies yet.
@@ -382,6 +384,10 @@ fn material_rows() -> Vec<MaterialRow> {
         usable(FRAGILE_RESIN, ItemUseOp::AddItem, &["106", "60"], 20),
         usable(LOOT_CHEST, ItemUseOp::OpenRandomChest, &["7000600"], 99),
         usable(CLAIMABLE, ItemUseOp::AddExp, &["1000"], 99),
+        MaterialRow {
+            use_target: ItemUseTarget::CurTeam,
+            ..usable(HP_ITEM, ItemUseOp::AddCurHp, &["300"], 2)
+        },
         weapon_ore(ORE, "400"),
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),

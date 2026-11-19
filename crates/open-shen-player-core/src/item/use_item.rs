@@ -20,6 +20,8 @@ pub enum ItemEffect {
     AllEnergy { value: f32 },
     /// `ITEM_USE_ADD_CUR_STAMINA`, in stamina points, not times the count.
     Stamina { points: f32 },
+    /// `ITEM_USE_ADD_CUR_HP` on the scene team's living avatars.
+    CurHp { hp: f32 },
 }
 
 /// Ops a feature outside this module runs on `ItemUsed`; any other unbuilt op refuses the item.
@@ -50,12 +52,13 @@ impl UsePlan {
 const REASON: ActionReasonType = ActionReasonType::PLAYER_USE_ITEM;
 
 /// Not built: dishes that fill satiation (042), single avatar targets, unclaimed ops.
-const BUILT_OPS: [ItemUseOp; 5] = [
+const BUILT_OPS: [ItemUseOp; 6] = [
     ItemUseOp::AddItem,
     ItemUseOp::OpenRandomChest,
     ItemUseOp::AddElemEnergy,
     ItemUseOp::AddAllEnergy,
     ItemUseOp::AddCurStamina,
+    ItemUseOp::AddCurHp,
 ];
 
 /// Official `checkUseItem`; `&mut` for the bag checks' exceed notify.
@@ -186,6 +189,10 @@ pub fn consume(world: &mut World, plan: UsePlan) -> Vec<ItemEffect> {
                 let points = param_f32(item_use, 0);
                 effects.extend(points.map(|points| ItemEffect::Stamina { points }));
             }
+            ItemUseOp::AddCurHp => {
+                let hp = param_f32(item_use, 0).map(|hp| hp * count as f32);
+                effects.extend(hp.map(|hp| ItemEffect::CurHp { hp }));
+            }
             _ => {}
         }
     }
@@ -251,8 +258,8 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{
-        BUFF_DISH, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, Harness, LOOT_CHEST, ORE,
-        STAMINA_DISH,
+        BUFF_DISH, CLAIMABLE, DULL_BLADE, ENERGY_DISH, FRAGILE_RESIN, HP_ITEM, Harness, LOOT_CHEST,
+        ORE, STAMINA_DISH,
     };
     use crate::item::{EquipInit, count, grant, grant_equipment};
 
@@ -360,6 +367,14 @@ mod tests {
 
         let refused = check_use(&mut harness.world, player, guid, 1);
         assert_eq!(refused.unwrap_err(), Retcode::ITEM_NOT_USABLE);
+    }
+
+    #[test]
+    fn a_team_hp_item_heals_its_param_times_the_count() {
+        let mut harness = holding(&[(HP_ITEM, 2)]);
+        let effects = try_use(&mut harness, HP_ITEM, 2).unwrap();
+        assert_eq!(effects, [ItemEffect::CurHp { hp: 600.0 }]);
+        assert_eq!(count(&harness.world, harness.player, HP_ITEM), 0);
     }
 
     #[test]
