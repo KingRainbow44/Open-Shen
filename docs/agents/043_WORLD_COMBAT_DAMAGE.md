@@ -72,7 +72,8 @@ after death and team revive at a statue (041, 057 and the seam).
 crates/open-shen-world-combat/src/
   ids.rs              InstancedAbilityId, InstancedModifierId (shared with 044)
   invoke.rs           register_invoke_routes: per-argument handlers on 039's CombatInvokeRoutes
-  evt.rs              forwarded Evt*Notify handlers (one generic function)
+  evt.rs              EvtBeingHitNotify, EvtBeingHitsCombineNotify: hits taken, then forwarded
+  forward.rs          the combat notifies official only forwards (trait Forwarded)
   hit.rs              CombatLimits, HitVerdict, validate_hit, take_hit, PendingHits,
                       apply_pending_hits, CreatureDamaged, AvatarBeaten
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
@@ -122,29 +123,47 @@ outbox, and `set_life_state` needs no explicit flush.
 creature's authority forwards to nobody (`checkAuthority = true`); hits pass `false`, so a hit is
 forwarded whoever reports it.
 
-### Forwarded `Evt*Notify` (`evt.rs`)
+### Forwarded `Evt*Notify` (`forward.rs`, `evt.rs`)
 
-The standalone notifies the client sends with a `forward_type` field are re-sent whole to
-`invoke::recipients(sender, about, forward_type, &[])` (the official `forwardSendPacket`), with no
-server action except where noted: `EvtAnimatorParameterNotify`, `EvtFaceToDirNotify`,
-`EvtFaceToEntityNotify`, `EvtSetAttackTargetNotify` (also stores `AttackTarget`),
-`EvtAnimatorStateChangedNotify`, `EvtRushMoveNotify`, `EvtBulletHitNotify`,
-`EvtBulletDeactiveNotify`, `EvtBulletMoveNotify`, `EvtAvatarEnterFocusNotify`,
-`EvtAvatarExitFocusNotify`, `EvtAvatarUpdateFocusNotify`, `EvtAiSyncSkillCdNotify` and
-`EntityAiSyncNotify` (049 reads neither), `EvtEntityStartDieEndNotify` (also emits
-`DieAnimationEnded { entity }`), `EvtDoSkillSuccNotify` (also emits `SkillCast { avatar,
-skill_id }`), and `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`, whose hits go through the
-same `hit::take_hit` before the notify is forwarded. As official `onEvtBeingHitsCombineNotify`,
+`forward.rs` holds the standalone notifies official `FightHandler` only forwards. Each needs the
+sender in a scene, answers 201 and forwards nothing when a vector it checks is not finite
+(`Vector3::isValid`), then is re-sent whole to `invoke::recipients(sender, about, forward_type,
+peers)` (official `forwardSendPacket` with `should_be_authority` false) about the entity it names:
+`AnimatorForceSetAirMoveNotify`, `EvtAnimatorParameterNotify`, `EvtAnimatorStateChangedNotify`
+(pos), `EvtAvatarEnterFocusNotify` and `EvtAvatarUpdateFocusNotify` (focus forward),
+`EvtAvatarExitFocusNotify` (finish forward), `EvtBulletDeactiveNotify` (disappear pos),
+`EvtBulletHitNotify` (hit point and normal; `forward_peer` is the peer set),
+`EvtBulletMoveNotify`, `EvtEntityRenderersChangedNotify`, `EvtEntityStartDieEndNotify`,
+`EvtFaceToDirNotify` (face dir), `EvtFaceToEntityNotify`, `EvtRushMoveNotify` (velocity, pos,
+attack target pos, rush to pos), `EvtSetAttackTargetNotify`, and `EvtDoSkillSuccNotify` (forward
+vector; about its caster only when the caster is an avatar). `EntityAiSyncNotify` goes whole to
+every other player in the sender's scene (official `Scene::notifyAllPlayer` excluding the
+sender). `EvtAiSyncSkillCdNotify` is never forwarded and only feeds the AI skill CD cache, so it
+is not handled. Not built, for want of a reader: the `is_server_cache` animator parameter and
+renderer caches, the monster's cached attack target, `EvtDoSkillSuccNotify`'s `SkillEvent` and
+the AI sync's alert sets.
+
+```rust
+trait Forwarded: Command {
+    fn forward_type(&self) -> ForwardType;
+    fn entity_id(&self) -> u32;
+    fn vectors(&self) -> Vec<Option<&Vector>>;
+    fn forward_peer(&self) -> u32;
+}
+fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M);
+```
+
+A forwarded copy carries only the fields base knows (007): a 7.2 sender's version-only fields
+(`EvtAnimatorStateChangedInfo`'s `ref_pos`, `ref_id`, `sync_type` and its unnamed fields) do not
+reach the peers.
+
+`evt.rs` keeps `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`, whose hits go through
+`hit::take_hit` before the notify is forwarded. As official `onEvtBeingHitsCombineNotify`,
 the combined notify takes only its first 50 hits (`warn!` when longer) and is forwarded whole
 `TO_ALL` whatever its `forward_type`. With `max_hit_damage` set or `check_hit_sender` on, the list
 is cut to those 50 first, so no unchecked hit reaches the peers. A hit `take_hit` drops for
 `NegativeDamage` or `OverLimit` is forwarded inside these notifies with its damage cleared; a
 `NonFinite` one is forwarded as sent, as official.
-
-```rust
-fn forward_evt<M: Command + Clone>(world: &mut World, ctx: &HandlerCtx, msg: M,
-    about: Option<Entity>, forward: ForwardType);
-```
 
 `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify` and `EvtDestroyServerGadgetNotify` are 048's.
 
@@ -575,8 +594,9 @@ Published (world-side subscribers register directly; player-side ones through 03
   this plan keeps 049's name.
 - `ElementReactionTriggered { target, source: Option<Entity>, reaction: ReactionType,
   source_uid: Option<Uid> }` (watchers through the seam).
-- `SkillCast { avatar: Entity, skill_id: u32 }`, `DieAnimationEnded { entity }`,
-  `ServerBuffRemoved { target, buff: BuffId }`.
+- `SkillCast { avatar: Entity, skill_id: u32 }` (not emitted until a consumer is built),
+  `ServerBuffRemoved { target, buff: BuffId }`. There is no `DieAnimationEnded`: official emits
+  nothing on a die animation's end.
 
 Consumed: `AddServerBuff`, `DelServerBuff` (player-core intents, executed by the seam calling
 `add_server_buff`, `del_server_buff`); `LeftScene` (039) for leave-scene buffs.
@@ -618,8 +638,9 @@ Unit tests:
 
 - `invoke.rs`: `skill_anchor_is_stored_and_not_forwarded`,
   `being_healed_entries_are_dropped`, `set_attack_target_stores_the_target`.
-- `evt.rs`: `do_skill_succ_forwards_and_emits_skill_cast`,
-  `a_standalone_being_hit_notify_is_validated_then_forwarded_whole`,
+- `forward.rs`: one test per forwarding rule (by type about the entity, non-finite vector,
+  bullet hit peer, skill caster, AI sync to the rest of the scene, sender outside any scene).
+- `evt.rs`: `a_standalone_being_hit_notify_is_validated_then_forwarded_whole`,
   `a_combined_notify_takes_every_hit_and_goes_to_everyone`,
   `a_combined_notify_takes_only_its_first_50_hits_but_forwards_them_all`,
   `a_combined_notify_under_a_strict_switch_forwards_only_the_hits_it_took`,
@@ -766,7 +787,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDieType`,
   `team_death`, the events; tell 032 the `team_death` signature.
 - [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
-- [ ] `evt.rs`: one forwarding test per server action, then the handlers.
+- [x] `forward.rs`: one forwarding test per rule, then the handlers.
 - [ ] `element.rs`: tests, then the component and `record_reaction`.
 - [ ] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
 - [ ] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
@@ -833,8 +854,8 @@ None.
   `EvtAvatarUpdateFocusNotify` (focus forward), `EvtAvatarExitFocusNotify` (finish forward),
   `EvtEntityStartDieEndNotify` and `EvtDoSkillSuccNotify` (forward vector; about its caster only
   when the caster is an avatar). Corrections to the plan from official 3.4:
-  `EvtAiSyncSkillCdNotify` and `EntityAiSyncNotify` are never forwarded (they feed the entity's AI
-  skill CD cache and the monster alert sets, which nothing reads yet, so neither is handled);
+  `EvtAiSyncSkillCdNotify` is never forwarded (it feeds the AI skill CD cache, which nothing reads
+  yet, so it is not handled);
   `EvtEntityStartDieEndNotify` emits nothing; `EvtDoSkillSuccNotify`'s `SkillEvent` (watchers,
   for any skill but the avatar's first) waits for a consumer, as do the `is_server_cache` animator
   parameter cache and the monster's cached attack target. Unit tests: forwarding by type about the
@@ -849,3 +870,17 @@ None.
   `a_forwarded_notify_from_a_player_outside_any_scene_is_dropped`; two in-game checks on the
   crate index, unticked. As in 039, an entity id the scene does not know forwards about no
   creature (the whole scene) where official uses the sender's current avatar's viewers.
+- [11-19-2026] (05:09:16) Review fixes on `feat/world-group-challenge-combat`: official
+  `onEntityAiSyncNotify` sends the notify whole to every other player in the sender's scene
+  (`Scene::notifyAllPlayer` with the sender excluded), now built in `forward.rs` with its alert
+  sets left out; `EvtEntityRenderersChangedNotify` and `AnimatorForceSetAirMoveNotify` are
+  forwarded too (official `forwardSendPacket` about `entity_id`), the renderer `is_server_cache`
+  store left out like the animator parameter cache. The protocol now maps the 7.2
+  `EvtAnimatorStateChangedInfo` state hash, normalized time, face angle, force sync and layer, every
+  `EvtRushMoveInfo` field and `EvtBulletHitNotify`'s `single_bullet_id` and `hit_entity_id`, so
+  those reach 7.2 peers; the 7.2-only `ref_pos`, `ref_id`, `sync_type` and the unnamed animator
+  fields still do not (007). The Design section describes `forward.rs`. Not reached from the
+  brief: `buff.rs` and `share_cd.rs` (their `BuffRow`, `ShareCdRow` and save fields are this
+  plan's own work; nothing produces their inputs yet: player-core's `AddServerBuff` and
+  `DelServerBuff` have no executor and 045's `AvatarShareCDSkillStart` action is unregistered),
+  `recompute.rs`, `element.rs` and `ShieldAbsorbed`.

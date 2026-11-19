@@ -47,9 +47,9 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
   `enter`. world-dungeon sits above world-group, so this crate defines the component and reads
   nothing of 050.
 - world-combat (042): `LifeStateChanged` (avatar deaths, gadget deaths) and `HpRatioChanged`
-  (gadget HP), the stand-ins until 043 lands. The damage, reaction, freeze-enemy, crystal,
-  shield and swirl types wait for 043's events (`CreatureDamaged`, `ElementReactionTriggered`,
-  `ShieldAbsorbed`) and stay refused until then.
+  (gadget HP), the stand-ins until 043 lands. The damage type reads 043's `CreatureDamaged`;
+  the reaction, freeze-enemy, crystal, shield and swirl types wait for `ElementReactionTriggered`
+  and `ShieldAbsorbed` and stay refused until then.
 - `044_WORLD_ABILITY_RUNTIME`: `AbilityStateChanged { entity, state, change }`; `ElementFrozen`
   added on an avatar is the `FrozenLess` input.
 - world-gadget's `kill_monster` (049's death pipeline) calls `challenge::on_monster_died(world,
@@ -673,8 +673,9 @@ None.
   avatar's hit on a group monster counts, a monster's hit or a hit outside the group does not).
   In-game check on `challenge/mod.rs`. Not built, with reasons: the reaction counters and
   `FREEZE_ENEMY_IN_TIME` (official feeds them from `META_TRIGGER_ELEMENT_REACTION`, whose
-  `element_reaction_type` and `trigger_entity_id` are not recovered in any supported client
-  version, the 7.2 message knowing only `hit_index`), `SHEILD_ABSORB_DAMAGE_COUNT` (official
+  `element_reaction_type`, `element_source_type` and `element_reactor_type` are not recovered in
+  any supported client version; 7.2 knows only `hit_index`, 6.5 to 7.0 also
+  `trigger_entity_id`), `SHEILD_ABSORB_DAMAGE_COUNT` (official
   raises `onShieldAbsorbDamage` only from the server-computed `onBeingHit` of
   `GlobalMainShieldMixin` and `EliteShieldMixin`, which needs 045's S4 recompute and the 7.2
   `AbilityMixinGlobalShield.max_shield`, not recovered), and `teamAbilityGroupList` (official
@@ -689,3 +690,6 @@ None.
   `challenge/INDEX.md`, unticked. One order differs from official: `CreatureDamaged` is emitted
   before the hit's HP change, so a killing hit counts its damage before the kill; no type mixes
   the two conditions, so no challenge can tell.
+- [11-19-2026] (05:09:16) Review fixes: the Depends text names `CreatureDamaged` as the damage
+  type's input, and the reaction counters' blocker is the unrecovered reaction, source and reactor
+  types (`trigger_entity_id` is known in 6.5 to 7.0). 043 carries the forwarding fixes.
