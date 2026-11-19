@@ -4,7 +4,7 @@ use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
 use metrics::counter;
-use open_shen_ecs::prelude::{Component, HandlerCtx, Resource, WallClock, World};
+use open_shen_ecs::prelude::{Component, Entity, HandlerCtx, Resource, WallClock, World};
 use open_shen_player_core::basic::time::TickPivot;
 use open_shen_proto::game::{PingReq, PingRsp};
 use open_shen_types::{Retcode, UnixMillis};
@@ -51,8 +51,11 @@ pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> Ping
         .get_resource::<PingChecks>()
         .copied()
         .unwrap_or_default();
+    let tick_time_ok = track_tick_time(world, ctx.player, req.total_tick_time, now);
     if checks.enabled {
-        check_tick_time(world, ctx, req.total_tick_time, now);
+        if !tick_time_ok {
+            report_tick_time_failure(ctx, req.total_tick_time);
+        }
         if let Some(sent_ms) = ctx.sent_ms {
             check_timescale(world, ctx, sent_ms, req.ue_time, checks.timescale_limit);
         }
@@ -65,16 +68,27 @@ pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> Ping
     }
 }
 
-/// Logs and counts only, as the official anti-cheat log does; the session stays open.
-fn check_tick_time(world: &mut World, ctx: &HandlerCtx, total_tick_time: f64, now: UnixMillis) {
-    static FAILURES: AtomicU32 = AtomicU32::new(0);
-    let mut entity = world.entity_mut(ctx.player);
-    let mut pivot = entity.get::<TickPivot>().copied().unwrap_or_default();
+/// Runs on every ping, as official `onPingReq` does; only a moved pivot is written back.
+fn track_tick_time(
+    world: &mut World,
+    player: Entity,
+    total_tick_time: f64,
+    now: UnixMillis,
+) -> bool {
+    let mut entity = world.entity_mut(player);
+    let before = entity.get::<TickPivot>().copied().unwrap_or_default();
+    let mut pivot = before;
     let ok = tick_time_ok(&mut pivot, total_tick_time, now);
-    entity.insert(pivot);
-    if ok {
-        return;
+    if pivot != before {
+        entity.insert(pivot);
     }
+
+    ok
+}
+
+/// Logs and counts only, as the official anti-cheat log does; the session stays open.
+fn report_tick_time_failure(ctx: &HandlerCtx, total_tick_time: f64) {
+    static FAILURES: AtomicU32 = AtomicU32::new(0);
     counter!("open_shen_game_ping_check_failures_total", "check" => "tick_time").increment(1);
     if let Some(count) = throttle(&FAILURES) {
         warn!(
@@ -237,9 +251,18 @@ mod tests {
     }
 
     #[test]
-    fn ping_checks_off_never_runs_the_tick_time_check() {
+    fn ping_checks_off_still_track_the_highest_tick_time() {
         let (mut world, ctx) = ping_world(PingChecks::default());
-        on_ping(&mut world, &ctx, tick_ping(NOW_SECS + 1.0));
+        on_ping(&mut world, &ctx, tick_ping(100.0));
+        on_ping(&mut world, &ctx, tick_ping(99.0));
+        let pivot = world.get::<TickPivot>(ctx.player).unwrap();
+        assert_eq!(pivot.total_tick_secs, 100.0);
+    }
+
+    #[test]
+    fn a_zero_tick_time_leaves_no_pivot_to_save() {
+        let (mut world, ctx) = ping_world(PingChecks::default());
+        on_ping(&mut world, &ctx, tick_ping(0.0));
         assert_eq!(world.get::<TickPivot>(ctx.player), None);
     }
 
