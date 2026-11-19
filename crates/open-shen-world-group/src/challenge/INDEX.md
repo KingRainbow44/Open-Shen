@@ -19,8 +19,9 @@ finish and record notifies, the success, fail and pause events, father and child
 - `kind.rs`: `ChallengeType` (official names and codes), `CondKind`, `CondSpec`, `compose` with
   official `buildConditionAndParams`' padding, param indices and `param_list`.
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
-  calls, `finish`, the 200 ms scene-clock timer, the monster, trigger, avatar, frozen and gadget
-  HP inputs, view enters and exits, `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
+  calls, `finish`, the 200 ms scene-clock timer, the monster death, monster damage, trigger,
+  avatar, frozen and gadget HP inputs, view enters and exits, `ChallengeStarted`,
+  `ChallengeFinished`, `ChallengeError`.
   - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge
     in Mondstadt; the timer banner appears, the kill counter rises with each kill and the
     success banner shows after the last one.
@@ -35,6 +36,10 @@ finish and record notifies, the success, fail and pause events, father and child
     which starts its challenge; killing it shows the success banner, not the fail banner.
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
     the monsters hit it below the limit; the challenge fails.
+  - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge from its group's script
+    and hit the group's monsters; the banner's damage total rises with each hit by the active
+    avatar, not with hits between monsters, and the success banner shows once it reaches the
+    target.
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).
