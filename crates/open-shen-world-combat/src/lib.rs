@@ -8,15 +8,18 @@ pub mod guard;
 pub mod hp;
 pub mod life;
 pub mod props;
+pub mod stamina;
 
 #[cfg(test)]
 mod testing;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::SceneEntityInfo;
+use open_shen_proto::game::{CombatTypeArgument, SceneEntityInfo};
 use open_shen_types::EntityCategory;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::invoke::CombatInvokeRoutes;
+use open_shen_world_scene::world::WorldState;
 use tracing::error;
 
 pub use config::CombatConfig;
@@ -35,6 +38,7 @@ pub use props::init::{
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
+pub use stamina::{StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "world-combat",
@@ -57,6 +61,7 @@ fn build(r: &mut Registrar) {
                 .in_set(CombatSet::Recalc),
         );
     });
+    r.on_request(stamina::on_stamina_step);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -67,9 +72,27 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack has no usable CONST_VALUE_ENERGY_RECHANGE_RATIO, using the 7.2 one");
         EnergyRatios::default()
     });
+    let costs = StaminaCosts::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack lacks a stamina cost constant, using the 7.2 costs");
+        StaminaCosts::default()
+    });
     world.insert_resource(ratios);
+    world.insert_resource(costs);
 
     world.resource_mut::<InfoHooks>().entity.push(entity_info);
+    world
+        .resource_mut::<CombatInvokeRoutes>()
+        .add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: stamina::STAMINA_TICK,
+        repeat: Repeat::Every(stamina::STAMINA_TICK),
+        owner: world.resource::<WorldState>().root,
+        callback: stamina::stamina_tick,
+        payload: 0,
+    };
+    schedule(world, spec).expect("a wall timer with a non-zero period");
 }
 
 /// Official `Gadget::init` leaves a gadget without HP at `LIFE_NONE`.

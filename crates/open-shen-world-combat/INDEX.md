@@ -60,4 +60,13 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     the attributes page and the HP bar keeps the same fraction.
   - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
+- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
+  `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
+  `SceneAvatarStaminaStepReq` handler.
+  - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
+    while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
+  - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
+    swimming and refills on land.
+  - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
+    in the wheel starts from the same value.
 - `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.
