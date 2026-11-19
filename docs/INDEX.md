@@ -13,3 +13,5 @@ Project documentation: agent plan files and the human-facing wiki.
 - `wiki/`: Human guides. `CONFIGURATION.md`: config file resolution (`--config`,
   `OPEN_SHEN_CONFIG`, `./open-shen.toml`), the `OPEN_SHEN__SECTION__KEY` overlay and its quoting,
   `[metrics]`. `DEV_SETUP.md` and `USER_RUNNING.md` are title-only stubs so far.
+  `missing-resources/`: pack data the community can fill, `scene-env-animals.md` (the env animal
+  zones official's scene spawner reads, present only for the 7.1-era areas).
