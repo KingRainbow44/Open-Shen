@@ -285,7 +285,8 @@ mod tests {
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_protobuf::Message;
-    use open_shen_transport::proto::PlayerPresence;
+    use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
+    use open_shen_transport::tunnel::OutboundBatch;
     use open_shen_types::{ItemId, Retcode, Vec3};
     use open_shen_world_scene::location::PlayerLocation;
 
@@ -398,23 +399,79 @@ mod tests {
         harness.gate.send_packet(7, req.into(), 2);
         let last = MessageKind::SetPlayerBornDataRsp;
         let packets = harness.gate.packets_until(7, last).await;
-        let token = scene_entry(&packets).unwrap().enter_scene_token;
+        placed(harness, 7, &packets).await;
+    }
+
+    /// The client's ready and init finish for the entry in `packets`, which place the player.
+    async fn placed(harness: &mut Harness, session: u32, packets: &[Packet]) {
+        let token = scene_entry(packets).unwrap().enter_scene_token;
         let ready = EnterSceneReadyReq {
             enter_scene_token: token,
             ..EnterSceneReadyReq::default()
         };
-        harness.gate.send_packet(7, ready.into(), 3);
+        harness.gate.send_packet(session, ready.into(), 3);
         let init = SceneInitFinishReq {
             enter_scene_token: token,
             ..SceneInitFinishReq::default()
         };
-        harness.gate.send_packet(7, init.into(), 4);
+        harness.gate.send_packet(session, init.into(), 4);
         let last = MessageKind::SceneInitFinishRsp;
-        let packets = harness.gate.packets_until(7, last).await;
+        let packets = harness.gate.packets_until(session, last).await;
         let Some(Packet::SceneInitFinishRsp(rsp)) = packets.last() else {
             unreachable!("packets_until stops at the response");
         };
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    async fn stand_at(harness: &Harness, pos: Vec3) {
+        let walk = move |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            let mut location = cx.world.get_mut::<PlayerLocation>(player).unwrap();
+            location.pos = pos;
+            location.last_valid_pos = pos;
+        };
+        harness.world(UID).run(walk).await.unwrap();
+    }
+
+    fn entered_at(packets: &[Packet]) -> Vec3 {
+        let pos = scene_entry(packets).unwrap().pos.clone().unwrap();
+        Vec3::new(pos.x, pos.y, pos.z)
+    }
+
+    /// Logs out on `session`, then logs in again on `session + 1` from the saved blob.
+    async fn logged_out_and_loaded(harness: &mut Harness, session: u32) -> Vec<Packet> {
+        harness
+            .gate
+            .send_packet(session, PlayerLogoutReq::default().into(), 5);
+        let (blob, version) = born::saved_offline(harness).await;
+        harness.start_login(session + 1, UID);
+        harness.node.commit().await;
+        harness.answer_load(Some(blob), version).await;
+        harness
+            .gate
+            .packets_until(session + 1, MessageKind::PlayerLoginRsp)
+            .await
+    }
+
+    /// Closes `session` as a killed client would, then logs in on `session + 1` within the hold.
+    async fn closed_and_rebound(harness: &mut Harness, session: u32) -> Vec<Packet> {
+        let mut batch = OutboundBatch::default();
+        batch.session_close(harness.gate.key(session).session, CloseReason::ClientClose);
+        harness.gate.tx.send(batch).unwrap();
+        let held = harness.dbgate.next_save().await;
+        let reply = SavePlayerRsp {
+            retcode: Retcode::SUCC.0,
+            result: SaveResult::WRITTEN,
+            stored_data_version: held.message.data_version,
+            ..SavePlayerRsp::default()
+        };
+        held.reply(&reply).await.unwrap();
+        harness.start_login(session + 1, UID);
+        harness.node.commit().await;
+        harness
+            .gate
+            .packets_until(session + 1, MessageKind::PlayerLoginRsp)
+            .await
     }
 
     #[tokio::test(start_paused = true)]
@@ -422,22 +479,8 @@ mod tests {
         let mut harness = born::stock_harness("").await;
         born_and_placed(&mut harness).await;
         let walked = Vec3::new(100.0, 200.0, 300.0);
-        let walk = move |cx: &mut WorldCx<'_>| {
-            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
-            cx.world.get_mut::<PlayerLocation>(player).unwrap().pos = walked;
-        };
-        harness.world(UID).run(walk).await.unwrap();
-        harness
-            .gate
-            .send_packet(7, PlayerLogoutReq::default().into(), 5);
-        let (blob, version) = born::saved_offline(&mut harness).await;
-        harness.start_login(8, UID);
-        harness.node.commit().await;
-        harness.answer_load(Some(blob), version).await;
-        let packets = harness
-            .gate
-            .packets_until(8, MessageKind::PlayerLoginRsp)
-            .await;
+        stand_at(&harness, walked).await;
+        let packets = logged_out_and_loaded(&mut harness, 7).await;
         let (kinds, rsp) = (kinds(&packets), login_rsp(&packets));
         assert_eq!((rsp.retcode, rsp.is_new_player), (Retcode::SUCC.0, false));
         assert!(
@@ -452,8 +495,31 @@ mod tests {
         for burst in [MessageKind::PlayerDataNotify, MessageKind::AvatarDataNotify] {
             assert!(kinds.contains(&burst), "{kinds:?}");
         }
-        let pos = scene_entry(&packets).unwrap().pos.clone().unwrap();
-        assert_eq!((pos.x, pos.y, pos.z), (walked.x, walked.y, walked.z));
+        assert_eq!(entered_at(&packets), walked);
+
+        let further = Vec3::new(110.0, 200.0, 310.0);
+        placed(&mut harness, 8, &packets).await;
+        stand_at(&harness, further).await;
+        let packets = logged_out_and_loaded(&mut harness, 8).await;
+        assert_eq!(entered_at(&packets), further);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_held_player_logging_in_again_enters_where_it_last_stood() {
+        let mut harness = born::stock_harness("").await;
+        born_and_placed(&mut harness).await;
+        let walked = Vec3::new(100.0, 200.0, 300.0);
+        stand_at(&harness, walked).await;
+        let packets = closed_and_rebound(&mut harness, 7).await;
+        assert_eq!(login_rsp(&packets).retcode, Retcode::SUCC.0);
+        assert_eq!(entered_at(&packets), walked);
+
+        let further = Vec3::new(110.0, 200.0, 310.0);
+        placed(&mut harness, 8, &packets).await;
+        stand_at(&harness, further).await;
+        let packets = closed_and_rebound(&mut harness, 8).await;
+        assert_eq!(entered_at(&packets), further);
         harness.shutdown().await;
     }
 

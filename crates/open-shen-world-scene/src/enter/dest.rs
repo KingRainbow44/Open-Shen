@@ -5,9 +5,10 @@ use open_shen_proto::game::{EnterReason, EnterType, VisionType};
 use open_shen_resources::ScenePointKind;
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, Uid, Vec3};
 
+use crate::enter::ScenePresence;
 use crate::enter::transfer::{Origin, SameScene};
 use crate::kind::SceneKind;
-use crate::location::SavedPresence;
+use crate::location::{PlayerLocation, SavedPresence};
 use crate::scene::{SceneLayout, SceneLayouts};
 use crate::world::{WorldState, owned_world};
 
@@ -173,7 +174,7 @@ fn point(
     }
 }
 
-/// Official dungeons return to the previous big-world point; so does a set return location.
+/// The last valid spot (official `getPlayerLocation`); dungeons and a set return go to `prev_*`.
 fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcode> {
     let saved = world
         .get::<SavedPresence>(player)
@@ -189,19 +190,31 @@ fn resume(world: &World, player: Entity) -> Result<(SceneId, Vec3, Vec3), Retcod
     {
         return Ok((prev, saved.prev_pos, saved.prev_rot));
     }
-    let saved_at = owned_world(world)
-        .and_then(|owned| owned.scenes.get(&current))
-        .and_then(|scene| scene.owner_location)
-        .filter(|location| {
-            layout(world, current).is_none_or(|layout| layout.contains(location.pos))
-        });
+    let saved_at = live_last_valid(world, player, current)
+        .or_else(|| {
+            owned_world(world)
+                .and_then(|owned| owned.scenes.get(&current))
+                .and_then(|scene| scene.owner_location)
+                .map(|location| (location.last_valid_pos, location.last_valid_rot))
+        })
+        .filter(|(pos, _)| layout(world, current).is_none_or(|layout| layout.contains(*pos)));
     match saved_at {
-        Some(location) => Ok((current, location.pos, location.rot)),
+        Some((pos, rot)) => Ok((current, pos, rot)),
         None => {
             let (pos, rot) = born(world, current)?;
             Ok((current, pos, rot))
         }
     }
+}
+
+/// A reconnect finds the player still in the scene; `owner_location` is only written on leaving.
+fn live_last_valid(world: &World, player: Entity, scene_id: SceneId) -> Option<(Vec3, Vec3)> {
+    let presence = world.get::<ScenePresence>(player)?;
+    if presence.scene_id != scene_id {
+        return None;
+    }
+    let location = world.get::<PlayerLocation>(player)?;
+    Some((location.last_valid_pos, location.last_valid_rot))
 }
 
 pub fn resolve(world: &World, player: Entity, dest: &TransferDest) -> Result<Resolved, Retcode> {
@@ -391,12 +404,15 @@ mod tests {
     }
 
     #[test]
-    fn resume_outside_the_layout_falls_back_to_born() {
+    fn resume_goes_to_the_last_valid_location_inside_the_layout_else_born() {
         let mut harness = testing::harness();
         with_layout(&mut harness);
         let owner = harness.player(harness.owner);
+        let inside_pos = Vec3::new(10.0, 0.0, 10.0);
+        let outside_pos = Vec3::new(9000.0, 0.0, 9000.0);
         let outside = SceneLocation {
-            pos: Vec3::new(9000.0, 0.0, 9000.0),
+            pos: inside_pos,
+            last_valid_pos: outside_pos,
             ..SceneLocation::default()
         };
         owned_world_mut(&mut harness.world).unwrap().scenes.insert(
@@ -411,14 +427,18 @@ mod tests {
         assert_eq!(dest.pos, testing::layout().born_pos);
 
         let inside = SceneLocation {
-            pos: Vec3::new(10.0, 0.0, 10.0),
-            rot: Vec3::new(0.0, 30.0, 0.0),
-            ..SceneLocation::default()
+            pos: outside_pos,
+            rot: Vec3::new(0.0, 90.0, 0.0),
+            last_valid_pos: inside_pos,
+            last_valid_rot: Vec3::new(0.0, 30.0, 0.0),
         };
         let mut owned = owned_world_mut(&mut harness.world).unwrap();
         owned.scenes.get_mut(&SceneId(3)).unwrap().owner_location = Some(inside);
         let dest = here(resolve(&harness.world, owner, &TransferDest::Resume).unwrap());
-        assert_eq!((dest.pos, dest.rot), (inside.pos, inside.rot));
+        assert_eq!(
+            (dest.pos, dest.rot),
+            (inside.last_valid_pos, inside.last_valid_rot)
+        );
     }
 
     #[test]

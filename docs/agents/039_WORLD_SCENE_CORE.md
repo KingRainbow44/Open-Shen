@@ -1408,3 +1408,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `an_area_of_another_scene_is_refused_only_with_the_check_on` refuses only on the scene (seen
   failing with the scene half removed). The refusal of a player whose synced position lags the
   border is under Open questions, with a new in-game check for sprinting and gliding over it.
+- [11-18-2026] (21:16:17) From 041's saved position fix: the minute saves did carry the live
+  position (the `OWNED_WORLD` part reads `PlayerLocation` on the owner, whose `Changed` dirties it,
+  and `SavedPresence.cur_scene` is set on every own-world join). The stale spawn came from 041's
+  `Resume`, which now reads `last_valid_pos` live (official `getPlayerLocation`). New test: a walked
+  owner saved and restored resumes at its last valid position.

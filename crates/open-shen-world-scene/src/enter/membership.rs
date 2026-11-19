@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{DelTeamEntityNotify, VisionType};
-use open_shen_types::{EntityCategory, EntityId, SceneId, Vec3};
+use open_shen_types::{EntityCategory, EntityId, SceneId};
 use tracing::debug;
 
 use crate::aoi::{LoadAnchor, Visibility, reset_view, set_anchor};
@@ -57,31 +57,33 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         .remove::<CurrentArea>();
     place_player(world, player, scene, dest.pos, dest.rot);
     if own_world(world, player) == OwnWorld::Yes {
-        save_presence(
-            world,
-            player,
-            &entering,
-            before.map(|location| location.rot),
-        );
+        save_presence(world, player, &entering, before);
     }
     set_anchor(world, player, scene, dest.pos);
     Ok(scene)
 }
 
 /// `prev_*` going from a big world into anything else; a big-world entry clears the resume flag.
-fn save_presence(world: &mut World, player: Entity, entering: &Entering, rot: Option<Vec3>) {
+fn save_presence(
+    world: &mut World,
+    player: Entity,
+    entering: &Entering,
+    before: Option<PlayerLocation>,
+) {
     let mut saved = world
         .get::<SavedPresence>(player)
         .copied()
         .unwrap_or_default();
     saved.cur_scene = Some(entering.dest.scene_id);
-    if let Origin::InWorld { scene_id, pos, .. } = entering.origin
+    // Official `getMyPrevSceneInfo` reads `getPlayerLocation`: last valid, not the raw spot.
+    if let Origin::InWorld { scene_id, .. } = entering.origin
         && entering.dest.kind != SceneKind::BigWorld
         && scene_kind(world, scene_id) == Ok(SceneKind::BigWorld)
     {
+        let before = before.unwrap_or_default();
         saved.prev_scene = Some(scene_id);
-        saved.prev_pos = pos;
-        saved.prev_rot = rot.unwrap_or_default();
+        saved.prev_pos = before.last_valid_pos;
+        saved.prev_rot = before.last_valid_rot;
     }
     if entering.dest.kind == SceneKind::BigWorld {
         saved.resume_at_prev = false;
@@ -607,7 +609,12 @@ mod tests {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let pos = Vec3::new(30.0, 1.0, 40.0);
-        harness.world.get_mut::<PlayerLocation>(owner).unwrap().pos = pos;
+        let valid = Vec3::new(20.0, 1.0, 10.0);
+        let valid_rot = Vec3::new(0.0, 90.0, 0.0);
+        let mut location = harness.world.get_mut::<PlayerLocation>(owner).unwrap();
+        location.pos = pos;
+        location.last_valid_pos = valid;
+        location.last_valid_rot = valid_rot;
 
         harness.transfer(owner, dungeon(), TransferReason::DungeonEnter);
 
@@ -617,6 +624,7 @@ mod tests {
         let saved = harness.world.get::<SavedPresence>(owner).unwrap();
         assert_eq!(saved.cur_scene, Some(testing::DUNGEON));
         assert_eq!(saved.prev_scene, Some(SceneId(3)));
-        assert_eq!(saved.prev_pos, pos);
+        assert_eq!(saved.prev_pos, valid);
+        assert_eq!(saved.prev_rot, valid_rot);
     }
 }
