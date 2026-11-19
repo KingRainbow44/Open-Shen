@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AnimalEntity, Area, CountRange, Lang, NameKind, NameMatch, OpenStateCondType, PackDir,
-    PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind,
+    AnimalEntity, Area, CountRange, DropEntry, Lang, NameKind, NameMatch, OpenStateCondType,
+    PackDir, PackError, PathHash, QualityType, ResourcePack, ResourcesConfig, ScenePointKind,
     SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
@@ -1149,6 +1149,18 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let drops = resources.drops();
     assert_eq!(drops.drops.len(), 13823 + 1885);
     assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
+    let empty = drops.drops.iter().filter(|row| row.entries.is_empty());
+    assert_eq!(empty.count(), 1409);
+    // One of the 50 rows the seed leaves empty, filled from the AstaPS drop snapshot.
+    let filled = drops.drops.get(DropId(382000000)).unwrap();
+    assert_eq!(
+        filled.entries,
+        [DropEntry {
+            id: 100061,
+            count: CountRange::Fixed(2),
+            weight: 10000
+        }]
+    );
     assert_eq!(drops.chest_drops.len(), 1771);
     // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
