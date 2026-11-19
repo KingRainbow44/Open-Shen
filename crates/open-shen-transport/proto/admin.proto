@@ -48,7 +48,11 @@ message CustomOp {
   repeated string args = 2;
 }
 
-// 5 to 10 and 12 to 17 belong to ops not built yet; never reuse them.
+message GodmodeOp {
+  bool on = 1;
+}
+
+// 5 to 10, 12, 13 and 15 to 17 belong to ops not built yet; never reuse them.
 message AdminOp {
   oneof op {
     GrantItemsOp grant_items = 1;
@@ -56,6 +60,7 @@ message AdminOp {
     SpawnOp spawn = 3;
     SetPropOp set_prop = 4;
     CustomOp custom = 11;
+    GodmodeOp godmode = 14;
   }
 }
 

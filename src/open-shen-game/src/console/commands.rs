@@ -3,7 +3,7 @@
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
-    AdminOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
+    AdminOp, GodmodeOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
 use open_shen_types::{ItemCount, ItemId};
 
@@ -72,6 +72,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.setprop"),
             target: TargetRule::Online,
             kind: SpecKind::Op(prop),
+        },
+        CommandSpec {
+            name: "godmode",
+            aliases: &["god"],
+            usage: "godmode on|off",
+            summary: "make the player's avatars take no damage",
+            node: Some("command.godmode"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(godmode),
         },
     ]
 }
@@ -150,6 +159,19 @@ fn prop(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
         prop: prop.name().to_owned(),
         value,
         ..SetPropOp::default()
+    })))
+}
+
+fn godmode(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let on = match args.word("on or off")? {
+        "on" => true,
+        "off" => false,
+        other => return Err(ArgError::UnknownChoice(other.to_owned())),
+    };
+
+    Ok(op(admin_op::Op::Godmode(GodmodeOp {
+        on,
+        ..GodmodeOp::default()
     })))
 }
 
@@ -317,6 +339,27 @@ mod tests {
         assert_eq!(
             parse(prop, "cur_persist_stamina 100"),
             Ok(set("CUR_PERSIST_STAMINA", 100))
+        );
+    }
+
+    #[test]
+    fn godmode_parses_on_and_off_only() {
+        let toggle = |on| {
+            admin_op::Op::Godmode(GodmodeOp {
+                on,
+                ..GodmodeOp::default()
+            })
+        };
+        assert_eq!(parse(godmode, "on"), Ok(toggle(true)));
+        assert_eq!(parse(godmode, "off"), Ok(toggle(false)));
+        assert_eq!(parse(godmode, ""), Err(ArgError::Missing("on or off")));
+        assert_eq!(
+            parse(godmode, "maybe"),
+            Err(ArgError::UnknownChoice("maybe".to_owned()))
+        );
+        assert_eq!(
+            parse(godmode, "on off"),
+            Err(ArgError::TrailingArgs("off".to_owned()))
         );
     }
 

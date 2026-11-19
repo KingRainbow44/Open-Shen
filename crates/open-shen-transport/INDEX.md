@@ -11,7 +11,7 @@ the `Broker` handle and its hub and in-process backends.
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
-  prop, custom so far), `AdminErrorCode`, `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`,
+  prop, custom, godmode so far), `AdminErrorCode`, `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`,
   `ServerAnnounce`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, import, bans and deletes, wish history.

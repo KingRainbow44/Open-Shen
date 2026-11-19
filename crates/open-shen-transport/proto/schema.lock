@@ -33,6 +33,7 @@ message AdminOp
   field 3 spawn SpawnOp implicit oneof op
   field 4 set_prop SetPropOp implicit oneof op
   field 11 custom CustomOp implicit oneof op
+  field 14 godmode GodmodeOp implicit oneof op
 message AnnouncedHomeBody
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
@@ -198,6 +199,8 @@ message GetPlayerUidRsp
   field 3 created bool implicit
   field 4 banned_until_ms uint64 implicit
   field 5 ban_reason string implicit
+message GodmodeOp
+  field 1 on bool implicit
 message GrantItems
   field 1 items open_shen.common.ItemCount repeated
   field 2 reason uint32 implicit

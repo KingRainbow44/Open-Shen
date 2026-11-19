@@ -733,7 +733,7 @@ Unit tests:
   `a_currency_the_bag_or_the_wallet_refuses_is_rejected_unchanged`,
   `persist_stamina_moves_under_its_limit_and_temporary_is_written_as_given`,
   `a_prop_value_out_of_bounds_is_rejected`, `unlock_map_unlocks_every_point_of_the_tables`,
-  `godmode_blocks_damage_until_turned_off`,
+  `godmode_on_and_off_insert_and_remove_the_marker_on_the_player`,
   `a_custom_op_runs_its_registered_function`,
   `an_op_owned_by_another_server_is_wrong_server`.
 - `serve.rs` (in-process broker, paused time): `a_command_for_a_uid_not_here_is_not_here`,
@@ -949,3 +949,11 @@ None.
   passed when first run. `the_operator_permission_set_parses` belongs to the unbuilt `permission`
   command (`SpecKind::Account`) and is not written. The missing M2 console checks are recorded in
   `console/INDEX.md`.
+- [11-19-2026] (09:56:00) `godmode` on `feat/game-godmode`: the stock spec (alias `god`,
+  `command.godmode`, `Online`) parses `on` or `off` into 035's `GodmodeOp` (field 14, added to
+  `admin.proto` here with its `schema.lock` line and the router's `godmode` audit name); `exec`
+  inserts or removes 042's `GmInvincible` on the player and answers `godmode on` or `godmode off`.
+  The exec test checks the marker, not damage
+  (`godmode_on_and_off_insert_and_remove_the_marker_on_the_player`); 042's
+  `gm_invincible_blocks_avatar_damage_for_every_reason` covers the block. Tests seen failing on
+  `todo!()` stubs first. The in-game check is recorded unticked in `console/INDEX.md`.
