@@ -620,7 +620,7 @@ with `CurrentCall` set, and this crate's bindings read that call.
 
 Gadget controller calls (`gadget.rs`), official `Gadget::executeGadgetLua`,
 `GearComp::onUpdateTimer` and `ScriptLib::ExecuteGadgetLua`. They are plain functions, not an
-intent: every official caller runs the controller synchronously and reads no Lua return
+intent: these three official callers run the controller synchronously and read no Lua return
 (`executeFuncWithErrorNotify<void, ..>`), so 045's `GadgetLuaCall` and `GadgetLuaReturned` are
 not built (agent).
 
@@ -662,12 +662,29 @@ values a controller changes therefore never leak into the next call or into anot
 the same controller (`AirflowAgent.lua` rewrites `default_time` in `OnTimer`; `Crucible.lua` and
 `ElemForce_Base.lua` write their chunk-level `submit` table). The bytecode stays cached.
 
-`AbilityLuaCall` waits for 044's ability Lua calls (M3). Its gadget half is designed here:
-official `Scene::getLuaCallScriptAndCtxVec` runs `ServerLuaCall` and `ServerLuaTriggerEvent`
-with `lua_call_type` `Gadget` (the default when `luaCallType` is absent) or `OwnerGadget` (the
-owner of the ability's gadget) on that gadget's controller (`Gadget::getScript`), with the
-gadget as the context gadget and its group. That path resolves the gadget through
-`script-world-gadget`'s `gadget_call` and runs `call_gadget(funcName, call_param_list)`;
+`AbilityLuaCall` waits for 044's ability Lua calls (M3). Its gadget half is designed here, as
+official `Scene::handleAbilityLuaCall`, `handleAbilityLuaTriggerEvent` and
+`getLuaCallScriptAndCtxVec`. Both actions take `src`: the action's target when `is_target`, else
+its source, swapped for its owner under `OwnerGadget`. Under `lua_call_type` `Gadget` (the
+default when `luaCallType` is absent) or `OwnerGadget`, a `src` that is no gadget logs and returns
+-1. Otherwise `src` resolves through `script-world-gadget`'s `gadget_call`, and the context holds
+the scene and world owner, `src` as context gadget, `src`'s group and the invoking player's uid
+(0 without one).
+
+- `ServerLuaCall` runs `funcName(context, p1..p_param_num)` on `src`'s controller
+  (`Gadget::getScript`); no controller or no such function logs and skips it. `param_num` is 0
+  to 3 (more logs and returns -1), each `p` the float `ActorAbility::evaluate` gives for `param1`
+  to `param3` (0 without an ability). The context also holds `source_entity_id` and
+  `target_entity_id`, the action's source and target. The function returns an int; non-zero logs
+  `execute fails`. `call_param_list` is never passed, it only names `SpecificGroup`'s groups.
+  `call_gadget` cannot serve this yet: it takes `&[i64]`, reports only whether the function ran,
+  and its frame has no uid, source or target. Float arguments, the int return and those three
+  context fields come with the executor.
+- `ServerLuaTriggerEvent` runs no controller function. `src` must have a controller (none: logs
+  and drops the event); the configured event, with `source_name`, the action's source and target
+  entity ids and `param1` to `param3` evaluated and truncated to ints (0 without an ability or
+  `param_num`), is then raised on `src`'s group through 046's `raise`, and nowhere without one.
+
 `FromGroup`, `OwnerFromGroup`, `SpecificGroup` and `CurScenePlay` run group chunks instead.
 
 The frame is popped on every return path. A panic inside `resource_scope` leaves `ScriptVm` out

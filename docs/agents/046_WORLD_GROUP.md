@@ -1030,7 +1030,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
 ### Ability executor (`ability.rs`)
 
 `init_world` registers `ServerLuaTriggerEvent` in 045's `Executors`: the executor calls `raise`
-with the configured event on the owner's `FromGroup` group (no group: logs and does nothing).
+with the configured event on the group 045's `ServerLuaTriggerEvent` row resolves (no group:
+logs and does nothing).
 
 ### Persistence (`persist.rs`)
 
