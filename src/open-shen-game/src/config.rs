@@ -412,7 +412,7 @@ impl Default for CoopSection {
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {
     pub chat: bool,
-    /// The stock binaries skip the stdin reader when false.
+    /// The stock binaries skip the stdin reader when false, and in a shell's background job.
     pub stdin: bool,
     pub contact_name: String,
     pub contact_avatar_id: u32,

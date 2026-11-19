@@ -34,4 +34,4 @@ names, the shared line path, the executor, the admin subjects and the stdin fron
 - `serve.rs`: `R.game.{id}.admin.command`, `R.game.{id}.admin.run`, `R.game.server.announce`
   and the 30 s command table refresh; `announce_notify`.
 - `stdin.rs`: `run_stdin` (lines read on a plain thread) and `serve_with_stdin`, which the game
-  binary and the all-in-one run.
+  binary and the all-in-one run, with no reader in a shell's background job (SIGTTIN).
