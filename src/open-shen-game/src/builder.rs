@@ -13,6 +13,7 @@ const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core:
 /// Every logic plugin compiled into this build, in dependency order, the core and game's own out.
 pub fn stock_plugins() -> Vec<Plugin> {
     vec![
+        open_shen_world_ability::PLUGIN,
         open_shen_world_group::PLUGIN,
         open_shen_world_gadget::PLUGIN,
         open_shen_script::PLUGIN,
