@@ -18,6 +18,8 @@ use crate::satiation::reset_satiation;
 /// Official `clearDieCreatureRecord` forgets a death a second after it.
 const DIE_RECORD_LIFETIME: Duration = Duration::from_secs(1);
 const DIE_INVINCIBLE: &str = "CONST_VALUE_DIE_INVINCIBLE_CONFIG";
+/// Official `EntityType` 39, the excel's `Lightning` gadgets.
+const ENVIR_GADGET_TYPE: u32 = 39;
 
 /// A creature that just died, so a hit or invoke it sent before dying still resolves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,10 +92,12 @@ pub struct LastDeath {
     pub murderer: Option<Entity>,
 }
 
-/// world-gadget's `Gadget::owner`, which this crate can't read; unset, a gadget names no murderer.
+/// world-gadget's `Gadget` fields, which this crate can't read; unset, a gadget names no murderer.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
+    /// The official `EntityType` code of the gadget's excel `type`.
+    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
 }
 
 /// Official `getDieInfoFromAttacker`: a monster kills as itself, a gadget as its owner, if any.
@@ -195,17 +199,26 @@ pub fn original_player(world: &World, entity: Entity) -> Option<Uid> {
     owner_of(world, entity).map(|(_, uid)| uid)
 }
 
-/// Official `getAttackerChangeHpReason`; the gadget type 39 `SUB_ENVIR` case is not read.
+/// Official `getAttackerChangeHpReason`: a gadget by its type, else by its owner's kind.
 pub(crate) fn attacker_reason(world: &World, attacker: Entity) -> HpReason {
-    let kind = world.get::<EntityKind>(attacker).map(|kind| kind.0);
-    match kind {
+    let kind = |entity| world.get::<EntityKind>(entity).map(|kind| kind.0);
+    let category = match kind(attacker) {
+        Some(EntityCategory::Gadget) if gadget_type(world, attacker) == Some(ENVIR_GADGET_TYPE) => {
+            return HpReason::SubEnvir;
+        }
+        Some(EntityCategory::Gadget) => gadget_owner(world, attacker).and_then(kind),
+        other => other,
+    };
+    match category {
         Some(EntityCategory::Avatar) => HpReason::SubAvatar,
         Some(EntityCategory::Monster) => HpReason::SubMonster,
-        Some(EntityCategory::Gadget) if world.get::<PlayerOwned>(attacker).is_some() => {
-            HpReason::SubAvatar
-        }
         _ => HpReason::SubGear,
     }
+}
+
+fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
+    let gadget_type = world.get_resource::<KillHooks>()?.gadget_type?;
+    gadget_type(world, gadget)
 }
 
 /// On the player: until when, in its game time (`PausableClock`), no hit hurts its avatars.
@@ -341,7 +354,59 @@ mod tests {
 
         let died = scene.events::<CreatureDied>();
         assert_eq!(died[0].killer, Some(OWNER));
-        assert_eq!(attacker_reason(&scene.world, gadget), HpReason::SubAvatar);
+    }
+
+    #[derive(Component)]
+    struct TestKind(u32);
+
+    fn hooked(scene: &mut Scene) {
+        scene.world.insert_resource(KillHooks {
+            gadget_owner: Some(test_owner),
+            gadget_type: Some(|world, gadget| world.get::<TestKind>(gadget).map(|kind| kind.0)),
+        });
+    }
+
+    fn gadget(scene: &mut Scene, kind: u32, owner: Option<Entity>) -> Entity {
+        let mut gadget = scene
+            .world
+            .spawn((EntityKind(EntityCategory::Gadget), TestKind(kind)));
+        if let Some(owner) = owner {
+            gadget.insert(TestOwner(owner));
+        }
+        gadget.id()
+    }
+
+    #[test]
+    fn a_lightning_gadget_attacks_as_the_environment() {
+        let mut scene = Scene::new();
+        hooked(&mut scene);
+        let avatar = scene.avatar(props());
+        let lightning = gadget(&mut scene, 39, Some(avatar));
+
+        assert_eq!(attacker_reason(&scene.world, lightning), HpReason::SubEnvir);
+    }
+
+    #[test]
+    fn a_gadget_attacks_as_its_owners_kind() {
+        let mut scene = Scene::new();
+        hooked(&mut scene);
+        let avatar = scene.avatar(props());
+        let monster = scene.monster(props());
+        let gear = gadget(&mut scene, 25, None);
+        let owned = scene
+            .world
+            .spawn((EntityKind(EntityCategory::Gadget), PlayerOwned(OWNER)))
+            .id();
+
+        let reason = |scene: &mut Scene, owner| {
+            let attacker = gadget(scene, 19, owner);
+            attacker_reason(&scene.world, attacker)
+        };
+        assert_eq!(reason(&mut scene, Some(avatar)), HpReason::SubAvatar);
+        assert_eq!(reason(&mut scene, Some(monster)), HpReason::SubMonster);
+        assert_eq!(reason(&mut scene, Some(gear)), HpReason::SubGear);
+        assert_eq!(reason(&mut scene, None), HpReason::SubGear);
+        assert_eq!(attacker_reason(&scene.world, owned), HpReason::SubGear);
     }
 
     #[test]
@@ -511,6 +576,7 @@ mod tests {
         let mut scene = Scene::new();
         scene.world.insert_resource(KillHooks {
             gadget_owner: Some(test_owner),
+            ..KillHooks::default()
         });
         let monster = scene.monster(props());
         let owned = scene

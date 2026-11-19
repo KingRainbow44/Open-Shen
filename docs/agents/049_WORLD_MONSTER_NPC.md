@@ -335,6 +335,9 @@ The client runs monster AI (human ruling). The server keeps what drops and rewar
 pub struct MonsterAlert(pub BTreeSet<Entity>);      // avatars the monster is alert to
 
 #[derive(Component, Default)]
+pub(crate) struct AlertMonsters(pub(crate) BTreeSet<Entity>); // on the player
+
+#[derive(Component, Default)]
 pub struct HateList(pub BTreeMap<Uid, f32>);        // damage per player (hate.rs)
 
 fn on_alert_change(world: &mut World, ctx: &HandlerCtx, notify: MonsterAlertChangeNotify);
@@ -351,6 +354,13 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   the set here holds avatars and `engaged_players` reads their owners. Official also ignores the
   notify for a monster `isLogIgnored` holds for (no AI config, or `friendliness > 0`); not built,
   it waits for the AI config data.
+- `AlertMonsters`, official `alert_monster_set_` (`PlayerAvatarComp::onMonsterAlertChange`): the
+  same notify inserts each monster for the avatar's owner on `is_alert` and removes it otherwise,
+  so any one avatar's end clears it. A `LeftScene` removes it (official `onLeaveScene`), as does
+  a `SceneInitFinished` (official `disappearInCurScene` at a same-scene `enterSceneReady`, which
+  emits no `LeftScene`; here one step later, at init finish). `MonsterAlert`'s `on_discard` hook
+  takes a despawning monster out of its avatars' owners' sets (official `clearAlertAvatar`).
+  `player_in_alert`, the set not empty, fills 042's `StaminaHooks`.
 - `CreatureDamaged` adds the attacker uid's damage to the hate list.
 - `engaged_players`: hate list uids plus owners of alerted avatars, those still in the scene.
   Used for drop owners and `BossKilledByHate`. Official `getEngagedPlayerOnScene` reads only the
@@ -368,7 +378,8 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
 
 1. 042 has already set the life state and sent `LifeStateChangeNotify`.
 2. Clear `MonsterAlert` (nothing to do here: the set leaves with the entity in step 8, and
-   step 3 reads it first, as official backs it up before `clearAlertAvatar`).
+   step 3 reads it first, as official backs it up before `clearAlertAvatar`). Its `on_discard`
+   hook clears the players' `AlertMonsters` then; nothing reads them in between.
 3. Drop owners: `engaged_players`, or the killer alone when the list is empty, or the world owner
    when there is no killer (agent). Emit `MonsterDied` (below): quest, watcher and the drop route
    (official sends the kill events, then `Monster::dropDie`). The seam route rolls the script
@@ -630,6 +641,11 @@ Unit tests:
 - `affix.rs` (with 044's `affix_abilities`): `an_unknown_affix_id_is_skipped`.
 - `alert.rs` (built): `the_first_alert_raises_monster_battle_once`,
   `an_alert_from_a_client_without_authority_is_ignored`,
+  `a_player_is_in_alert_while_a_monster_is_alert_to_one_of_its_avatars`,
+  `an_alert_end_for_any_avatar_of_the_player_ends_its_alert`,
+  `leaving_the_scene_ends_the_players_alert`,
+  `entering_the_same_scene_again_ends_the_players_alert`,
+  `a_despawned_monster_ends_the_players_alert`,
   `engaged_players_include_the_owners_of_alerted_avatars`; `hate.rs` (built):
   `engaged_players_are_the_hate_list_still_in_the_monsters_scene`.
 - `death.rs` (M2, built): `a_killed_monster_raises_die_before_leave_scene_then_any_monster_die`,
@@ -945,3 +961,16 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   script kill through HP records a one-off dead at the kill and the deferred pipeline passes
   `DeathKind::Removed` for a refilled slot, as the gadget path; the HP change percent is worded as
   near official with the exact form a task. New tests seen failing first; no new in-game checks.
+- [11-19-2026] (12:05:30) 042 knock-on on `fix/world-combat-small-gaps`: `alert.rs` fills
+  world-combat's `StaminaHooks::in_monster_alert` with `player_in_alert` (a monster in the
+  player's scene has one of its avatars in `MonsterAlert`), and `gadget.rs` fills
+  `KillHooks::gadget_type` for 043's `SubEnvir`. Test
+  `a_player_is_in_alert_while_a_monster_of_its_scene_is_alert_to_its_avatar`.
+- [11-19-2026] (12:23:24) Review fix on `fix/world-combat-small-gaps`: `player_in_alert` reads
+  the new per-player `AlertMonsters` (official `alert_monster_set_`) instead of the monsters' sets,
+  cleared on `LeftScene` and by `MonsterAlert`'s `on_discard` hook; the Alert section says how.
+  The old scene-filtered test is replaced by the four in the `alert.rs` Tests line, seen failing
+  on `todo!()` stubs first.
+- [11-19-2026] (13:10:00) Review fix on `fix/world-combat-small-gaps`: a `SceneInitFinished`
+  also clears `AlertMonsters` (official `disappearInCurScene` on a same-scene entry), test
+  `entering_the_same_scene_again_ends_the_players_alert` seen failing on a `todo!()` stub first.

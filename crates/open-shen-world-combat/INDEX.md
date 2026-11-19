@@ -43,12 +43,14 @@ elemental energy, in-scene stamina, server buffs and satiation.
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
   taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
   is forwarded with its damage cleared.
-- `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`) and the `ENTITY_MOVE` fall damage handler,
-  which hurts on every `LAND_SPEED` entry with no repeat check, as official.
+- `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`), `FallingDamageRatio` and the `ENTITY_MOVE`
+  fall damage handler, which hurts on every `LAND_SPEED` entry with no repeat check, as official.
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
+  - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
+    before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,
   focus, rush move, animator, forced air move, renderers, attack target, die end,
   `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite vector, else sent to
@@ -92,8 +94,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
-  `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy
-  and resets its satiation.
+  `getDieInfoFromAttacker`: a monster, else a gadget's owner), `attacker_reason` (official
+  `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
+  its energy and resets its satiation.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
@@ -182,7 +185,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
     is refused, and after about thirty seconds plus the decay time eating works again.
   - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
-- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
+- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
+  monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains

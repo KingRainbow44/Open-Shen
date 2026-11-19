@@ -502,6 +502,7 @@ mod tests {
         let world = &mut stage.harness.world;
         world.insert_resource(KillHooks {
             gadget_owner: Some(test_owner),
+            ..KillHooks::default()
         });
         let middle = world.spawn(TestOwner(avatar)).id();
         world.entity_mut(monster).insert(TestOwner(middle));
@@ -928,6 +929,7 @@ mod tests {
         let world = &mut stage.harness.world;
         world.insert_resource(KillHooks {
             gadget_owner: Some(test_owner),
+            ..KillHooks::default()
         });
         world.entity_mut(turret).insert(TestOwner(avatar));
         let sites = vec![(
@@ -960,6 +962,7 @@ mod tests {
         let (avatar, monster) = (stage.avatar, stage.monster);
         stage.harness.world.insert_resource(KillHooks {
             gadget_owner: Some(test_owner),
+            ..KillHooks::default()
         });
         let sites = vec![
             (on_added(1), fight_property(FightPropSource::Other)),

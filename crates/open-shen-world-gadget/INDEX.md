@@ -97,7 +97,8 @@ monster weapons and the monster death pipeline.
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
-  `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` hook.
+  `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` and
+  `gadget_type` hooks.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -159,7 +160,9 @@ monster weapons and the monster death pipeline.
   dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
-  an empty set raises `MONSTER_BATTLE` to the group.
+  an empty set raises `MONSTER_BATTLE` to the group; `AlertMonsters`, the player's alert set
+  (official `alert_monster_set_`, cleared on leaving or re-entering the scene and as a monster
+  despawns), read by `player_in_alert` for world-combat's `StaminaHooks`.
   - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE` (the server log
     shows the trigger); it fires once as the hilichurls notice the avatar.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;

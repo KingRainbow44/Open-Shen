@@ -127,6 +127,13 @@ impl StaminaCosts {
     }
 }
 
+/// world-gadget's alert sets, which this crate can't read; unset, no player is in alert.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct StaminaHooks {
+    /// Official `getMonsterAlertCount` is not 0 for this player.
+    pub in_monster_alert: Option<fn(&World, Entity) -> bool>,
+}
+
 /// Logged at `trace!`; the client gets no reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StaminaReason {
@@ -313,10 +320,22 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
         .get::<StaminaMotion>(avatar)
         .is_some_and(|motion| motion.in_dash);
     if in_dash {
-        // No hate list yet, so never in a monster's alert: slot 1, as official with none.
-        let cost = hundredths(costs.dash_per_second[1] * tick);
+        let slot = alert_slot(in_monster_alert(world, player));
+        let cost = hundredths(costs.dash_per_second[slot] * tick);
         change_stamina(world, player, -cost, StaminaReason::Motion);
     }
+}
+
+fn in_monster_alert(world: &World, player: Entity) -> bool {
+    let hook = world
+        .get_resource::<StaminaHooks>()
+        .and_then(|hooks| hooks.in_monster_alert);
+    hook.is_some_and(|in_alert| in_alert(world, player))
+}
+
+/// The index into an in-alert, out-of-alert cost pair.
+fn alert_slot(in_alert: bool) -> usize {
+    if in_alert { 0 } else { 1 }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -393,6 +412,7 @@ pub(crate) fn motion_cost(
     cur_points: f32,
     slope: f32,
     costs: &StaminaCosts,
+    in_alert: bool,
 ) -> Option<MotionCost> {
     let transient = matches!(
         next,
@@ -425,7 +445,7 @@ pub(crate) fn motion_cost(
             }
         }
         MotionState::CROUCH_ROLL => costs.crouch_roll,
-        MotionState::DASH_BEFORE_SHAKE => costs.dash_start[1],
+        MotionState::DASH_BEFORE_SHAKE => costs.dash_start[alert_slot(in_alert)],
         _ => 0.0,
     };
     let from_land = matches!(
@@ -503,7 +523,15 @@ pub(crate) fn on_entity_move(
     let rot = world
         .get::<Transform>(avatar)
         .map_or(Vec3::default(), |transform| transform.rot);
-    if let Some(cost) = motion_cost(&prev, motion.state, cur_points, slope_angle(rot), &costs) {
+    let in_alert = in_monster_alert(world, ctx.player);
+    if let Some(cost) = motion_cost(
+        &prev,
+        motion.state,
+        cur_points,
+        slope_angle(rot),
+        &costs,
+        in_alert,
+    ) {
         next.state = cost.kept;
         next.last_sub = cost.last_sub;
         if cost.delta != 0.0 {
@@ -571,9 +599,9 @@ pub(crate) fn on_stamina_step(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::Vector;
+    use open_shen_proto::game::{EntityMoveInfo, Vector};
     use open_shen_resources::ConstValueRow;
-    use open_shen_types::{FightProp, LifeState};
+    use open_shen_types::{FightProp, LifeState, PeerId};
 
     use super::*;
     use crate::life::Life;
@@ -777,6 +805,81 @@ mod tests {
         assert_eq!(current(&scene), stamina(5_000 - 360, 0));
     }
 
+    #[derive(Component)]
+    struct Alerted;
+
+    /// Unequal alert pairs, unlike 7.2's, and a hook that reads `Alerted` off the player.
+    fn alert_costs(scene: &mut Scene) {
+        let costs = StaminaCosts {
+            dash_per_second: [30.0, 18.0],
+            dash_start: [40.0, 18.0],
+            ..StaminaCosts::default()
+        };
+        scene.world.insert_resource(costs);
+        scene.world.insert_resource(StaminaHooks {
+            in_monster_alert: Some(|world, player| world.get::<Alerted>(player).is_some()),
+        });
+        scene.world.entity_mut(scene.player).insert(Alerted);
+    }
+
+    #[test]
+    fn dashing_in_a_monsters_alert_costs_the_alert_rate() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(5_000, 0), 10_000);
+        alert_costs(&mut scene);
+        let dashing = StaminaMotion {
+            state: MotionState::DASH,
+            in_dash: true,
+            last_sub: 0.0,
+        };
+        scene
+            .world
+            .entity_mut(avatar)
+            .insert((motion(MotionState::DASH), dashing));
+
+        tick(&mut scene);
+        assert_eq!(current(&scene), stamina(5_000 - 600, 0));
+
+        scene.world.entity_mut(scene.player).remove::<Alerted>();
+        tick(&mut scene);
+        assert_eq!(current(&scene), stamina(5_000 - 600 - 360, 0));
+    }
+
+    fn move_to(scene: &mut Scene, avatar: Entity, state: MotionState) {
+        let mut entry = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: scene.entity_id(avatar),
+                motion_info: Some(MotionInfo {
+                    state,
+                    ..MotionInfo::default()
+                }),
+                ..EntityMoveInfo::default()
+            }),
+            ..CombatInvokeEntry::default()
+        };
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: scene.player,
+            scene: scene.scene,
+            peer: PeerId(1),
+        };
+        on_entity_move(&mut scene.world, &ctx, &mut entry);
+    }
+
+    #[test]
+    fn a_dash_start_costs_the_slot_of_the_alert() {
+        let mut scene = Scene::new();
+        let avatar = player(&mut scene, stamina(10_000, 0), 10_000);
+        alert_costs(&mut scene);
+
+        move_to(&mut scene, avatar, MotionState::DASH_BEFORE_SHAKE);
+        assert_eq!(current(&scene), stamina(10_000 - 4_000, 0));
+
+        scene.world.entity_mut(scene.player).remove::<Alerted>();
+        move_to(&mut scene, avatar, MotionState::DASH_BEFORE_SHAKE);
+        assert_eq!(current(&scene), stamina(10_000 - 4_000 - 1_800, 0));
+    }
+
     #[test]
     fn flying_costs_the_fly_rate() {
         let mut scene = Scene::new();
@@ -880,6 +983,7 @@ mod tests {
             100.0,
             90.0,
             &costs,
+            false,
         );
         assert_eq!(roll.map(|cost| cost.delta), Some(-50.0));
         let same = motion_cost(
@@ -888,10 +992,18 @@ mod tests {
             100.0,
             90.0,
             &costs,
+            false,
         );
         assert_eq!(same, None);
         let shake = from(MotionState::DASH_BEFORE_SHAKE);
-        let again = motion_cost(&shake, MotionState::DASH_BEFORE_SHAKE, 100.0, 90.0, &costs);
+        let again = motion_cost(
+            &shake,
+            MotionState::DASH_BEFORE_SHAKE,
+            100.0,
+            90.0,
+            &costs,
+            false,
+        );
         assert_eq!(again.map(|cost| cost.delta), Some(-18.0));
         let land = motion_cost(
             &from(MotionState::RUN),
@@ -899,6 +1011,7 @@ mod tests {
             100.0,
             90.0,
             &costs,
+            false,
         );
         assert_eq!(land.map(|cost| cost.kept), Some(MotionState::RUN));
     }
@@ -911,9 +1024,10 @@ mod tests {
             ..StaminaMotion::default()
         };
 
-        let low = motion_cost(&running, MotionState::SWIM_MOVE, 5.0, 90.0, &costs).unwrap();
+        let low = motion_cost(&running, MotionState::SWIM_MOVE, 5.0, 90.0, &costs, false).unwrap();
         assert_eq!(low.delta, 10.0);
-        let high = motion_cost(&running, MotionState::SWIM_MOVE, 50.0, 90.0, &costs).unwrap();
+        let high =
+            motion_cost(&running, MotionState::SWIM_MOVE, 50.0, 90.0, &costs, false).unwrap();
         assert_eq!(high.delta, 0.0);
     }
 

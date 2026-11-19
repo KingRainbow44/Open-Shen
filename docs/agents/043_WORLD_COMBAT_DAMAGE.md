@@ -79,7 +79,7 @@ crates/open-shen-world-combat/src/
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
   kill.rs             kill, on_killed, DieRecords, DieInvincible, start_die_invincible,
                       LastDeath, team_death, CreatureDied, AvatarDied
-  fall.rs             FallHurt, 042's fall damage on every LAND_SPEED entry
+  fall.rs             FallHurt, FallingDamageRatio, 042's fall damage on every LAND_SPEED entry
   element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
   buff.rs             BuffId, ServerBuffUid, ServerBuffs, TeamBuffs, add_avatar_buff, add_team_buff
   satiation.rs        Satiation, SatiationParams, add_satiation, satiation_full, reset_satiation
@@ -283,8 +283,9 @@ to `PendingHits`. `apply_pending_hits` skips a defender an earlier hit killed, e
 `CreatureDamaged { target, attacker, attacker_uid, amount, element }`, and for an avatar defender
 also `AvatarBeaten { uid, scene, avatar, attacker }`, then calls `change_hp(defender, HpChange {
 delta: -damage, reason, source: attacker, .. })` per hit in arrival order. `reason` follows
-`getAttackerChangeHpReason`: `SubAvatar` for an avatar or a player-owned gadget, `SubMonster` for
-a monster, else `SubGear`; a dead attacker's comes from its die record. A killing hit reaches
+`getAttackerChangeHpReason`: `SubAvatar` for an avatar, `SubMonster` for a monster, `SubEnvir` for
+a `Lightning` gadget, any other gadget its owner's (an avatar's or a monster's), else `SubGear`; a
+dead attacker's comes from its die record. A killing hit reaches
 `on_killed` through `change_hp` (042), as every other HP loss does.
 
 Grasscutter's `Scene.handleAttack` applies `result.getDamage()` to the defender with no check of
@@ -312,9 +313,10 @@ pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
-/// world-gadget fills `gadget_owner` from `Gadget::owner`, which this crate can't read.
+/// world-gadget fills both from `Gadget`, which this crate can't read.
 #[derive(Resource, Clone, Copy, Debug, Default)]
-pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>> }
+pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
+    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>> }   // official `EntityType` code
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
@@ -747,7 +749,9 @@ Unit tests:
   `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`,
   `die_records_are_forgotten_a_second_after_the_death`,
   `die_invincible_lasts_the_const_window_in_player_time`,
-  `the_die_invincible_window_reads_the_const_table`; with `LastDeath`:
+  `the_die_invincible_window_reads_the_const_table`,
+  `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`;
+  with `LastDeath`:
   `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`,
   `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`,
   `a_fall_drown_abyss_or_gm_death_names_no_murderer`,
@@ -791,7 +795,10 @@ Unit tests:
   `a_landing_faster_than_the_min_speed_hurts_more_per_unit_of_speed`,
   `landing_hard_takes_the_rate_of_max_hp`, `every_land_speed_entry_hurts_with_no_repeat_check`,
   `fall_on_ground_or_another_state_takes_nothing`,
-  `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`.
+  `an_invincible_or_hp_locked_avatar_takes_no_fall_damage`, `a_fall_hard_enough_kills_as_a_fall`,
+  `a_falling_damage_ratio_scales_the_hurt`,
+  `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp` (from below max HP, so a missing
+  clamp shows as a heal).
 
 In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 
@@ -827,6 +834,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
+  - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
+    before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `buff.rs`:
   - [ ] **In-game:** eat an ATK-boosting dish, then another of the same kind; the buff icon shows
     once, with the second dish's duration; log out and in, the buff is still there.
@@ -1058,3 +1067,25 @@ None.
   (`fix/m3-followups`): world-ability's `meta.rs` calls it with the change's `server_buff_uid`
   once the modifier applied, so a buff's copy stops being pending. The rest of the "Still not
   built" list above stands.
+- [11-19-2026] (11:44:10) Design on `fix/world-combat-small-gaps`, from official 3.4:
+  - `attacker_reason` follows `getAttackerChangeHpReason` whole: an avatar is `SubAvatar`, a
+    monster `SubMonster`, a gadget of type 39 (`Lightning`) `SubEnvir`, any other gadget takes its
+    owner's kind (avatar `SubAvatar`, monster `SubMonster`), and the rest `SubGear`. A
+    player-owned gadget with no owner is `SubGear`, since official reads only `getOwner`.
+    `KillHooks` gains `gadget_type`, which world-gadget fills with `GadgetType::code`. Tests
+    `a_lightning_gadget_attacks_as_the_environment`, `a_gadget_attacks_as_its_owners_kind`.
+  - Fall damage is scaled by `max(0, 1 + Actor_FallingDamageRatio)`, as official
+    `Avatar::setMotionState`. The prop is a `Sum` pile with default 0 (official
+    `defineActorProperty`); world-ability keeps it in its piles beside the fight prop ones and
+    writes its value to world-combat's new `FallingDamageRatio` component, as it writes
+    `HpGuards.hp_threshold_ratio`. Tests `a_falling_damage_ratio_scales_the_hurt`,
+    `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp`, and world-ability's
+    `a_falling_damage_ratio_property_lands_on_its_entity`. In-game check on `fall.rs`.
+- [11-19-2026] (12:05:30) Built as designed above on `fix/world-combat-small-gaps`; the tests were
+  seen failing first. A `Lightning` gadget's hits and late hits now count as `SubEnvir`, and a
+  gadget owned by a monster as `SubMonster`. The `fall.rs` in-game check uses Shikanoin Heizou's
+  burst, one of the 7.2 modifiers that set the prop to -1. Not run in-game.
+- [11-19-2026] (12:40:00) Review fixes on `fix/world-combat-small-gaps`:
+  `a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp` starts at half HP, so it fails with
+  the `max(0)` clamp removed (seen); the module map, Tests lists and In-game checks now carry
+  `FallingDamageRatio`, the `SubEnvir` and fall ratio tests and the Heizou burst check.

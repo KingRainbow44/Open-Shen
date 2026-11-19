@@ -2,15 +2,18 @@
 
 use std::collections::BTreeSet;
 
+use bevy_ecs::lifecycle::HookContext;
+use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::MonsterAlertChangeNotify;
-use open_shen_types::{EntityCategory, EntityId};
+use open_shen_types::{EntityCategory, EntityId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::{LeftScene, SceneInitFinished};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::peer::Peer;
 use tracing::debug;
@@ -19,7 +22,12 @@ use crate::monster::Monster;
 
 /// Official `alert_player_set_`, keyed by the alerted avatar as the 3.4 notify path passes it.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+#[component(on_discard = clear_alert_avatar)]
 pub struct MonsterAlert(pub BTreeSet<Entity>);
+
+/// Official `alert_monster_set_`, on the player: the monsters alert to any of its avatars.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AlertMonsters(pub(crate) BTreeSet<Entity>);
 
 /// Official `onMonsterAlertChangeNotify`; only the monster's authority may change its set.
 pub(crate) fn on_alert_change(
@@ -40,9 +48,13 @@ pub(crate) fn on_alert_change(
         );
         return;
     };
+    let Some((owner, _)) = owner_of(world, avatar) else {
+        return;
+    };
     let Some(peer) = world.get::<Peer>(ctx.player).map(|peer| Authority(peer.0)) else {
         return;
     };
+    let is_alert = notify.is_alert != 0;
 
     for raw in notify.monster_entity_list {
         let monster = entity_by_id(world, scene, EntityId::from_raw(raw))
@@ -57,7 +69,49 @@ pub(crate) fn on_alert_change(
             );
             continue;
         }
-        set_alert(world, monster, avatar, notify.is_alert != 0);
+        set_alert(world, monster, avatar, is_alert);
+        set_player_alert(world, owner, monster, is_alert);
+    }
+}
+
+/// 042's `StaminaHooks::in_monster_alert`, official `getMonsterAlertCount` not 0.
+pub(crate) fn player_in_alert(world: &World, player: Entity) -> bool {
+    world
+        .get::<AlertMonsters>(player)
+        .is_some_and(|alert| !alert.0.is_empty())
+}
+
+/// Official `PlayerAvatarComp::onLeaveScene` clears the player's alert set.
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    clear_player_alert(world, left.uid);
+}
+
+/// Official `disappearInCurScene` clears it on a same-scene entry, which emits no `LeftScene`.
+pub(crate) fn on_scene_init_finished(world: &mut World, finished: &SceneInitFinished) {
+    clear_player_alert(world, finished.uid);
+}
+
+fn clear_player_alert(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    world.entity_mut(player).remove::<AlertMonsters>();
+}
+
+/// Official `Monster::clearAlertAvatar`, run on the monster's death and leave alike.
+fn clear_alert_avatar(mut world: DeferredWorld, context: HookContext) {
+    let alerted = world
+        .get::<MonsterAlert>(context.entity)
+        .expect("on_discard runs before the component is gone")
+        .0
+        .clone();
+    for avatar in alerted {
+        let Some((player, _)) = owner_of(&world, avatar) else {
+            continue;
+        };
+        if let Some(mut alert) = world.get_mut::<AlertMonsters>(player) {
+            alert.0.remove(&context.entity);
+        }
     }
 }
 
@@ -72,6 +126,17 @@ fn set_alert(world: &mut World, monster: Entity, avatar: Entity, is_alert: bool)
     let was_calm = alert.0.is_empty();
     if alert.0.insert(avatar) && was_calm {
         raise_battle(world, monster);
+    }
+}
+
+/// Official `PlayerAvatarComp::onMonsterAlertChange`: any avatar's end drops the monster.
+fn set_player_alert(world: &mut World, player: Entity, monster: Entity, is_alert: bool) {
+    let mut entry = world.entity_mut(player);
+    let mut alert = entry.entry::<AlertMonsters>().or_default().into_mut();
+    if is_alert {
+        alert.0.insert(monster);
+    } else {
+        alert.0.remove(&monster);
     }
 }
 
@@ -97,7 +162,13 @@ fn raise_battle(world: &mut World, monster: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::{Uid, Vec3};
+    use open_shen_proto::game::VisionType;
+    use open_shen_types::{Guid, Vec3};
+    use open_shen_world_scene::aoi::Visibility;
+    use open_shen_world_scene::authority::AuthorityRule;
+    use open_shen_world_scene::entity::{
+        SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+    };
 
     use super::*;
     use crate::engaged_players;
@@ -125,6 +196,28 @@ mod tests {
         let monster = harness.monster(group, 1).expect("spawned by the builder");
         harness.log();
         (harness, avatar, monster)
+    }
+
+    /// The owner's second avatar beside the first, off field.
+    fn second_avatar(harness: &mut Harness, scene: Entity) -> Entity {
+        let player = harness.player(OWNER);
+        let object = spawn_object(&mut harness.world, player, Guid::new(OWNER, 2)).unwrap();
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform {
+                pos: AT,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        spawn_entities(&mut harness.world, vec![(Some(object), spec)], meet).unwrap()[0]
     }
 
     fn alert(harness: &mut Harness, from: Uid, avatar: Entity, monster: Entity, is_alert: bool) {
@@ -169,6 +262,86 @@ mod tests {
 
         assert!(harness.log().is_empty());
         assert!(harness.world.get::<MonsterAlert>(monster).is_none());
+    }
+
+    #[test]
+    fn a_player_is_in_alert_while_a_monster_is_alert_to_one_of_its_avatars() {
+        let (mut harness, avatar, monster) = camp();
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+        let (owner, guest) = (harness.player(OWNER), harness.player(GUEST));
+
+        alert(&mut harness, OWNER, avatar, monster, true);
+        assert!(player_in_alert(&harness.world, owner));
+        assert!(!player_in_alert(&harness.world, guest));
+
+        alert(&mut harness, OWNER, avatar, monster, false);
+        assert!(!player_in_alert(&harness.world, owner));
+    }
+
+    #[test]
+    fn an_alert_end_for_any_avatar_of_the_player_ends_its_alert() {
+        let (mut harness, avatar, monster) = camp();
+        let scene = harness.big_world();
+        let other = second_avatar(&mut harness, scene);
+        let owner = harness.player(OWNER);
+
+        alert(&mut harness, OWNER, avatar, monster, true);
+        alert(&mut harness, OWNER, other, monster, false);
+
+        assert!(!player_in_alert(&harness.world, owner));
+        let alerted = &harness.world.get::<MonsterAlert>(monster).unwrap().0;
+        assert_eq!(alerted, &BTreeSet::from([avatar]));
+    }
+
+    #[test]
+    fn leaving_the_scene_ends_the_players_alert() {
+        let (mut harness, avatar, monster) = camp();
+        let owner = harness.player(OWNER);
+        let scene_id = harness.world.get::<ScenePresence>(owner).unwrap().scene_id;
+        alert(&mut harness, OWNER, avatar, monster, true);
+
+        emit(
+            &mut harness.world,
+            LeftScene {
+                uid: OWNER,
+                scene_id,
+            },
+        );
+        harness.settle();
+
+        assert!(!player_in_alert(&harness.world, owner));
+    }
+
+    #[test]
+    fn entering_the_same_scene_again_ends_the_players_alert() {
+        let (mut harness, avatar, monster) = camp();
+        let owner = harness.player(OWNER);
+        let scene_id = harness.world.get::<ScenePresence>(owner).unwrap().scene_id;
+        alert(&mut harness, OWNER, avatar, monster, true);
+
+        emit(
+            &mut harness.world,
+            SceneInitFinished {
+                uid: OWNER,
+                scene_id,
+            },
+        );
+        harness.settle();
+
+        assert!(!player_in_alert(&harness.world, owner));
+    }
+
+    #[test]
+    fn a_despawned_monster_ends_the_players_alert() {
+        let (mut harness, avatar, monster) = camp();
+        let owner = harness.player(OWNER);
+        alert(&mut harness, OWNER, avatar, monster, true);
+
+        harness.world.despawn(monster);
+
+        assert!(!player_in_alert(&harness.world, owner));
     }
 
     #[test]

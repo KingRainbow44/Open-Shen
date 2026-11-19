@@ -1260,3 +1260,7 @@ None.
   refusal; `is_server_global_key` is gone. `set_server_global_value` overwrites a global values
   copy of its key. `dynamic_value` is public for 053's `GetTeamServerGlobalValue`. Test
   `adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map`, seen failing first.
+- [11-19-2026] (12:05:30) 043 knock-on on `fix/world-combat-small-gaps`: `props.rs` keeps
+  `Actor_FallingDamageRatio`, a prop with no fight prop, in its piles (official `Sum`, default 0)
+  and writes its value to world-combat's `FallingDamageRatio` on every add and remove, which fall
+  damage reads. Test `a_falling_damage_ratio_property_lands_on_its_entity`.
