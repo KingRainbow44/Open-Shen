@@ -73,7 +73,7 @@ pub(super) fn lose_hp(
     let kind = &action.type_name;
     let caster = ctx.caster;
     let (max, cur) = (max_hp(world, target), cur_hp(world, target));
-    let mut amount = eval(world, ctx, kind, &params.amount)?
+    let mut amount = eval(world, ctx, kind, &params.amount)?.max(0.0)
         + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)?
         + prop(world, caster, FightProp::CurAttack)
             * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)?
@@ -249,6 +249,22 @@ mod tests {
             AbilityData::default(),
         );
         assert_eq!(stage.hp(monster), 650.0);
+    }
+
+    #[test]
+    fn a_negative_amount_counts_as_zero_before_the_ratios() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let params = LoseHpParams {
+            amount: DynamicFloat::Const(-50.0),
+            amount_by_target_max_hp_ratio: DynamicFloat::Const(0.1),
+            ..LoseHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), lose(params))], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(stage.hp(avatar), 900.0);
     }
 
     #[test]
