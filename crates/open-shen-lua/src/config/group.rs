@@ -79,6 +79,7 @@ pub struct GadgetScript {
     pub vision_level: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub is_enable_interact: bool,
+    pub talk_state: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -313,6 +314,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         mark_flag: reader.opt("mark_flag")?,
         vision_level: vision_level(reader)?,
         is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
+        talk_state: reader.opt("talk_state")?.unwrap_or_default(),
     })
 }
 
@@ -751,6 +753,25 @@ suites = { { } }
         assert_eq!(group.triggers[0].event, 0);
         assert_eq!(group.suites[0].rand_weight, 10);
         assert_eq!(group.init_config, InitConfig::default());
+    }
+
+    #[test]
+    fn gadget_extraction_reads_the_talk_state_absent_as_zero() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70900379, pos = { x = 0, y = 0, z = 0 }, talk_state = 6800004 },
+	{ config_id = 2, gadget_id = 70900379, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let states: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| gadget.talk_state)
+            .collect();
+        assert_eq!(states, [6800004, 0]);
     }
 
     #[test]
