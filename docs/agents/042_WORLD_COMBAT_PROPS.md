@@ -381,7 +381,9 @@ State machine, per creature:
    move_reliable_seq, server_buff_list }` to the viewers; for an avatar also
    `AvatarLifeStateChangeNotify { avatar_guid, .. }` to every player in the avatar's scene.
    `change_hp`'s death sets `move_reliable_seq` to the dying creature's
-   `Motion.last_reliable_seq` plus 50 (wrapping), as official `changeLifeState`; a revive sends 0.
+   `Motion.last_reliable_seq` plus 50 (wrapping), as official `changeLifeState`. A revive sends 0,
+   as official's context-less revives; official's ability revive passes its `ChangeHpContext`
+   and so sends the seq too (not built).
 5. Emit `LifeStateChanged { entity, from, to, killer }`.
 
 `revive`: requires `Dead`; sets HP (`Ratio` of max or `Flat`, at least 1), then
@@ -938,3 +940,5 @@ None.
   `a_creature_that_never_moved_dies_with_seq_fifty`, seen failing on a `todo!()` stub first. The
   034 `godmode` executor now inserts and removes `GmInvincible`, so `guard.rs`'s godmode in-game
   check can run.
+- [11-19-2026] (10:30:00) Review fix on `feat/game-godmode`: step 4's revive note no longer calls
+  a 0 seq official for every revive; official's ability revive carries its context and the seq.
