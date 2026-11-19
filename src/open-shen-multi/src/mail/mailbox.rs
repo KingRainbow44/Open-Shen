@@ -275,7 +275,7 @@ impl Mailbox {
         delivered
     }
 
-    /// At the cap or the byte budget it first drops mails to make room; `Full` when none may go.
+    /// At the cap or the byte budget it first drops mails to make room; `Full` drops none.
     pub(crate) fn insert(
         &mut self,
         mail: NewMail,
@@ -302,15 +302,13 @@ impl Mailbox {
             source: mail.source,
         };
 
-        let mut counted = self
+        let counted = self
             .mails()
             .filter(|mail| mail.collect != CollectState::Collected)
             .count();
-        let mut bytes = self.stored_len() + stored.stored_len();
-        while counted >= caps.normal || bytes > MAX_MAILBOX_BYTES {
-            let removed = self.make_room()?;
-            counted -= 1;
-            bytes -= removed.stored_len();
+        let bytes = self.stored_len() + stored.stored_len();
+        for removed in self.room_for(counted, bytes, caps)? {
+            self.mails.remove(&removed);
         }
 
         self.mails.insert(id, stored);
@@ -319,20 +317,30 @@ impl Mailbox {
         Ok(id)
     }
 
-    /// Soonest to expire first, as official `ensureSpaceForNewMail`; items not yet granted stay.
-    fn make_room(&mut self) -> Result<Mail, MailError> {
-        let soonest = self
+    /// Soonest expiry first, as official `ensureSpaceForNewMail`: all picked before any goes.
+    fn room_for(
+        &self,
+        mut counted: usize,
+        mut bytes: usize,
+        caps: MailCaps,
+    ) -> Result<Vec<MailId>, MailError> {
+        let mut removable: Vec<&Mail> = self
             .mails()
             .filter(|mail| matches!(mail.attachment, Attachment::None | Attachment::Claimed))
             .filter(|mail| mail.collect != CollectState::Collected)
-            .min_by_key(|mail| (mail.expire_at, mail.id))
-            .map(|mail| mail.id);
+            .collect();
+        removable.sort_by_key(|mail| (mail.expire_at, mail.id));
 
-        let id = soonest.ok_or(MailError::Full)?;
-        Ok(self
-            .mails
-            .remove(&id)
-            .expect("picked from the stored mails"))
+        let mut removable = removable.into_iter();
+        let mut picked = Vec::new();
+        while counted >= caps.normal || bytes > MAX_MAILBOX_BYTES {
+            let mail = removable.next().ok_or(MailError::Full)?;
+            counted -= 1;
+            bytes -= mail.stored_len();
+            picked.push(mail.id);
+        }
+
+        Ok(picked)
     }
 
     /// Inserts once per `seq`; a seq at or below the last applied one is `Ok(None)`.
@@ -708,6 +716,14 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_mailbox_that_cannot_make_enough_room_removes_nothing() {
+        let mut mailbox = mailbox_of(&[vec![], vec![item(201, 1)], vec![item(202, 1)]]);
+        let refused = mailbox.insert(new_mail(vec![]), NOW, caps(2));
+        assert_eq!(refused, Err(MailError::Full));
+        assert_eq!(ids(&mailbox), [1, 2, 3]);
+    }
+
+    #[test]
     fn a_claiming_mail_is_never_removed_to_make_room_or_by_expiry() {
         let mut mailbox = mailbox_of(&[vec![item(201, 1)]]);
         mailbox.update(MailUpdate::MarkRead, &[id(1)]);
@@ -964,6 +980,38 @@ pub(crate) mod tests {
             assert_eq!(delivered_sources(&mailbox), [9, 5]);
             assert_eq!(mailbox.global_cursor, 9);
             assert!(mailbox.globals_above_cursor.is_empty());
+        }
+
+        #[test]
+        fn a_bulky_global_mail_that_cannot_fit_leaves_the_mailbox_untouched() {
+            let bulky = || {
+                Some(mail_body::Content::Text(MailText {
+                    content: "x".repeat(300 * 1024),
+                    ..MailText::default()
+                }))
+            };
+            let mut mailbox = mailbox_of(&[vec![item(201, 1)]]);
+            mailbox.claim(&[id(1)], NOW, request(1));
+            mailbox.confirm(request(1));
+            for item_id in 202..205 {
+                let mail = NewMail {
+                    content: bulky(),
+                    ..new_mail(vec![item(item_id, 1)])
+                };
+                mailbox.insert(mail, NOW, caps(10)).unwrap();
+            }
+
+            let window = global(3, NOW, NOW.saturating_add(DAY));
+            let bulky_global = GlobalMail {
+                mail: NewMail {
+                    content: bulky(),
+                    ..window.mail.clone()
+                },
+                ..window
+            };
+            let delivered = mailbox.deliver_global(&[bulky_global], UnixMillis(0), NOW, caps(10));
+            assert!(delivered.is_empty());
+            assert_eq!(ids(&mailbox), [1, 2, 3, 4]);
         }
 
         #[test]
