@@ -28,7 +28,7 @@ use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
     ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite, SetGameTime,
-    SetSceneTag, SetWeatherArea, UnregisterQuestSceneRange,
+    SetSceneTag, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -487,7 +487,6 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<NotifyGroupLua>);
         registrar.on_intent(log_intent::<SetSceneTag>);
         registrar.on_intent(log_intent::<ChangeLevelTag>);
-        registrar.on_intent(log_intent::<SetWeatherArea>);
         registrar.on_intent(log_intent::<LockWeather>);
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);

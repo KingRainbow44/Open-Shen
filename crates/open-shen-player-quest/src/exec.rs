@@ -148,7 +148,6 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelPackItemBatch, items::del_pack_item_batch),
     official(QuestExecType::RefreshGroupSuite, world::refresh_group_suite),
     official(QuestExecType::SetGameTime, world::set_game_time),
-    official(QuestExecType::SetWeatherGadget, world::set_weather_gadget),
     official(QuestExecType::AddQuestProgress, quest::add_quest_progress),
     official(
         QuestExecType::RefreshGroupSuiteRandom,
@@ -188,7 +187,6 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::ChangeSceneLevelTag,
         world::change_scene_level_tag,
     ),
-    official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
     official(
         QuestExecType::RandomClosedQuestVar,
         quest::random_closed_quest_var,

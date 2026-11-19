@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
-    RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
+    RefreshGroupSuite, SetGameTime, SetSceneTag, TagOp,
 };
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_group::api::{find_group, notify_lua};
@@ -12,18 +12,17 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
+use open_shen_world_scene::ids::{LevelTagId, SceneTagId};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
 use open_shen_world_scene::time::{TimeLock, force_set_game_time, lock_game_time};
-use open_shen_world_scene::weather::{WeatherLock, lock_weather, set_weather_area};
+use open_shen_world_scene::weather::{WeatherLock, lock_weather};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(set_scene_tag);
     r.on_intent(change_level_tag);
-    r.on_intent(set_weather_area_state);
     r.on_intent(lock_weather_by_quest);
     r.on_intent(lock_game_time_by_quest);
     r.on_intent(set_game_time);
@@ -149,17 +148,6 @@ fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {
     if let Err(error) = tags::change_level_tag(world, row.scene_id, tag) {
         warn!("{intent:?} refused: {error}");
     }
-}
-
-fn set_weather_area_state(world: &mut World, intent: SetWeatherArea) {
-    let player = world.resource::<PlayerIndex>().get(intent.uid);
-    let Some(player) = player.filter(|_| own_world(world, intent.uid)) else {
-        debug!("{intent:?} outside the player's own world, ignored");
-        return;
-    };
-    let open = intent.state == AreaState::Open;
-
-    set_weather_area(world, player, WeatherAreaId(intent.area_id), open);
 }
 
 fn lock_weather_by_quest(world: &mut World, intent: LockWeather) {

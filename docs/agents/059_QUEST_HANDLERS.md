@@ -611,7 +611,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `LOCK_POINT` | 346 | scene id, point id | 057 `scene_progress::lock_point` | M5 | A |
 | `UNLOCK_POINT` | 322 | scene id, point id | 057 `scene_progress::record_point` | M5 | GA |
 | `SET_QUEST_VAR` | 319 | index, value | internal | M5 | GA |
-| `SET_WEATHER_GADGET` | 316 | weather area id, state | intent `SetWeatherArea` | M5 | A |
+| `SET_WEATHER_GADGET` | 316 | weather area id, state | intent `SetWeatherArea`, blocked (scene-level weather area open/close missing in world-scene) | M5 | A |
 | `INC_QUEST_GLOBAL_VAR` | 285 | key, delta | internal | M5 | GA |
 | `DEL_SCENE_TAG` | 278 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
@@ -620,7 +620,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
 | `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::set_map_area` | M5 | A |
 | `REGISTER_DYNAMIC_GROUP` | 173 | scene id, group id, suite | intent `RegisterDynamicGroup`; `QuestBook` record | M5 | GA |
-| `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` flags | intent `SetWeatherArea` per pair | M5 | - |
+| `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` flags | intent `SetWeatherArea` per pair, blocked (scene-level weather area open/close missing in world-scene) | M5 | - |
 | `SET_IS_GAME_TIME_LOCKED` | 130 | 0 or 1 | 054 `set_prop(IsGameTimeLocked)`; intent `LockGameTime` (039) | M5 | GA |
 | `UPDATE_PARENT_QUEST_REWARD_INDEX` | 95 | index | internal | M5 | - |
 | `UNLOCK_AREA` | 75 | scene id, area id | 057 `scene_progress::unlock_area` | M5 | GA |
@@ -912,8 +912,7 @@ Unit tests, each in the file of the handler group:
 - `exec/world.rs`: `refresh_group_suite_pushes_one_intent_per_pair`,
   `refresh_group_suite_random_draws_only_from_the_listed_suites`,
   `notify_group_lua_carries_the_quest_state_to_each_group`,
-  `notify_group_lua_names_the_started_quest`, `modify_weather_area_pairs_areas_with_their_flags`,
-  `set_game_time_takes_fractional_hours`.
+  `notify_group_lua_names_the_started_quest`, `set_game_time_takes_fractional_hours`.
 - `exec/avatar.rs` (not built, no target on main):
   `lock_avatar_team_is_released_when_the_parent_ends`.
 - `content/group.rs`: `destroy_gadget_matches_its_gadget_id`; `content/quest.rs`:
