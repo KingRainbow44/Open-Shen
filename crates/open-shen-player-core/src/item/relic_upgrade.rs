@@ -1,5 +1,7 @@
 //! Artifact upgrade, official `PlayerItemComp::reliquaryUpgrade` and `Reliquary::addExp`.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, ReliquaryUpgradeReq, ReliquaryUpgradeRsp, Retcode};
 use open_shen_resources::{ItemUseOp, MaterialRow, ResourcePack};
@@ -107,6 +109,39 @@ fn owned_relic(world: &World, player: Entity, guid: Guid) -> Option<(Entity, Rel
     Some((entity, world.get::<Reliquary>(entity)?.clone()))
 }
 
+/// Official's food loop: the target, a stranger's or a repeated artifact is `FAIL`.
+fn food_relics(
+    world: &World,
+    player: Entity,
+    target: Guid,
+    foods: &[Guid],
+    data: &ResourcePack,
+) -> Result<Vec<FoodWeapon>, Retcode> {
+    let mut seen = BTreeSet::new();
+    let mut food_relics = Vec::with_capacity(foods.len());
+    for &guid in foods {
+        if guid == target {
+            return Err(Retcode::FAIL);
+        }
+        let (_, food) = owned_relic(world, player, guid).ok_or(Retcode::FAIL)?;
+        if !seen.insert(guid) {
+            return Err(Retcode::FAIL);
+        }
+        let food_row = data
+            .item()
+            .reliquaries
+            .get(food.item_id)
+            .ok_or(Retcode::FAIL)?;
+        let required = level_exp(data, food_row.rank_level);
+        food_relics.push(FoodWeapon {
+            base_exp: food_row.base_conv_exp,
+            total_exp: total_exp(&required, food.level, food.exp),
+        });
+    }
+
+    Ok(food_relics)
+}
+
 /// Official `checkReliquaryUpgrade` and `getReliquaryUpgradeExp`.
 pub fn check_upgrade(
     world: &World,
@@ -115,10 +150,10 @@ pub fn check_upgrade(
     foods: &[Guid],
     items: &[ItemCount],
 ) -> Result<UpgradePlan, Retcode> {
+    let (entity, relic) = owned_relic(world, player, target).ok_or(Retcode::FAIL)?;
     if !crate::basic::is_open(world, player, OPEN_STATE_RELIQUARY_UPGRADE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    let (entity, relic) = owned_relic(world, player, target).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .item()
@@ -128,29 +163,10 @@ pub fn check_upgrade(
     if relic.level >= row.max_level || (foods.is_empty() && items.is_empty()) {
         return Err(Retcode::FAIL);
     }
-    if foods.contains(&target) {
-        return Err(Retcode::ITEM_INVALID_TARGET);
-    }
-    if (1..foods.len()).any(|at| foods[..at].contains(&foods[at])) {
-        return Err(Retcode::FAIL);
-    }
 
     let reason = ActionReasonType::RELIC_UPGRADE;
+    let food_relics = food_relics(world, player, target, foods, &data)?;
     let food_cost = check_equipment_cost(world, player, foods, reason)?;
-    let mut food_relics = Vec::with_capacity(foods.len());
-    for &guid in foods {
-        let (_, food) = owned_relic(world, player, guid).ok_or(Retcode::FAIL)?;
-        let food_row = data
-            .item()
-            .reliquaries
-            .get(food.item_id)
-            .ok_or(Retcode::FAIL)?;
-        let required = level_exp(&data, food_row.rank_level);
-        food_relics.push(FoodWeapon {
-            base_exp: food_row.base_conv_exp,
-            total_exp: total_exp(&required, food.level, food.exp),
-        });
-    }
     let mut materials = Vec::with_capacity(items.len());
     for item in items {
         let exp = data.item().materials.get(item.item).and_then(material_exp);
@@ -444,7 +460,7 @@ mod tests {
         let empty = check_upgrade(&harness.world, player, guid, &[], &[]);
         assert_eq!(empty.unwrap_err(), Retcode::FAIL);
         let itself = check_upgrade(&harness.world, player, guid, &[guid], &[]);
-        assert_eq!(itself.unwrap_err(), Retcode::ITEM_INVALID_TARGET);
+        assert_eq!(itself.unwrap_err(), Retcode::FAIL);
         let short = check_upgrade(&harness.world, player, guid, &[], &[line(UNCTION, 2)]);
         assert_eq!(short.unwrap_err(), Retcode::ITEM_COUNT_NOT_ENOUGH);
         let not_exp = check_upgrade(&harness.world, player, guid, &[], &[line(MORA, 1)]);
@@ -458,5 +474,18 @@ mod tests {
         let (_, guid) = relic(&mut harness);
         let wasteful = check_upgrade(&harness.world, player, guid, &[], &[line(UNCTION, 200)]);
         assert_eq!(wasteful.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_repeated_or_a_stranger_s_food_artifact_is_fail() {
+        let mut harness = funded(&[(MORA, 10000)]);
+        let player = harness.player;
+        let (_, guid) = relic(&mut harness);
+        let (_, food) = relic(&mut harness);
+        let twice = check_upgrade(&harness.world, player, guid, &[food, food], &[]);
+        assert_eq!(twice.unwrap_err(), Retcode::FAIL);
+        let nobody = Guid(food.0 + 1000);
+        let stranger = check_upgrade(&harness.world, player, guid, &[nobody], &[]);
+        assert_eq!(stranger.unwrap_err(), Retcode::FAIL);
     }
 }
