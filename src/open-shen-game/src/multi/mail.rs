@@ -163,7 +163,17 @@ async fn append(env: RuntimeEnv, to: Uid, op: OfflineOp, request_id: u64) {
             Err(error) if retryable(&error) && tries < APPEND_TRIES => {
                 debug!("append of a mail to {to} failed, try {tries}: {error}");
                 tries += 1;
-                tokio::time::sleep(pause).await;
+
+                let stopping = env.login.stopping();
+                tokio::select! {
+                    () = tokio::time::sleep(pause) => {}
+                    () = stopping.cancelled() => {}
+                }
+
+                // Shutdown waits for this task before any player save, so one last try.
+                if stopping.is_cancelled() {
+                    tries = APPEND_TRIES;
+                }
                 pause = (pause * 2).min(APPEND_PAUSE_CAP);
             }
             Err(error) => break error.to_string(),
@@ -733,6 +743,36 @@ mod tests {
         let append = harness.dbgate.next_append().await.message;
         assert_eq!(append.request_id, unsaved_request_id(0, &append.payload));
         multi.no_send().await;
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_shutdown_cuts_the_append_retries_to_one_last_try() {
+        let (mut harness, _multi) = logged_in(&[]).await;
+        push(
+            &harness,
+            SendMail {
+                to: Uid(UID),
+                mail: outgoing(&[(104_001, 1)]),
+            },
+        )
+        .await;
+        let first = harness.dbgate.next_append().await;
+
+        let env = harness.env.clone();
+        let stop = tokio::spawn(async move { env.login.stop().await });
+        first
+            .fail(FailStatus::Unavailable, "restarting")
+            .await
+            .unwrap();
+        let last = harness.dbgate.next_append().await;
+        last.fail(FailStatus::Unavailable, "restarting")
+            .await
+            .unwrap();
+
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        harness.dbgate.no_append().await;
+        stop.abort();
         harness.shutdown().await;
     }
 

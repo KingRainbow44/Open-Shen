@@ -266,6 +266,10 @@ impl LoginService {
         self.tasks.wait().await;
     }
 
+    pub(crate) fn stopping(&self) -> &CancellationToken {
+        &self.stopping
+    }
+
     pub(crate) fn spawn<F>(&self, task: F)
     where
         F: Future<Output = ()> + Send + 'static,
