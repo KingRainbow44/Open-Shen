@@ -21,6 +21,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         #[cfg(feature = "script-world-gadget")]
         open_shen_script_world_gadget::PLUGIN,
         open_shen_player_quest::PLUGIN,
+        #[cfg(feature = "feature-craft")]
+        open_shen_feature_craft::PLUGIN,
         #[cfg(feature = "feature-social")]
         open_shen_feature_social::PLUGIN,
     ]

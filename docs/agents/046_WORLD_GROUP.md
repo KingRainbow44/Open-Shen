@@ -94,7 +94,7 @@ crates/open-shen-world-group/src/
   event.rs        GroupEvent, GroupTarget, raise, dispatch, GroupDispatch (private signal),
                   PlayerEnteredRegion, RegionMove
   vm.rs           ScriptInputs, ScriptVm, CurrentCall, VmInstallers, ensure_vm, call_condition,
-                  call_action, context building, error throttle
+                  call_action, run_lua_call, context building, error throttle
   ability.rs      the ServerLuaTriggerEvent executor (045's table)
   scripts.rs      SceneScripts: per scene block list, group entries, load mesh, replacements
   group.rs        Group, GroupKey, GroupIndex, GroupLife, Handling, FromGroup, GroupMembers
@@ -428,10 +428,10 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 5. A `life_cycle` window contains the scene's game hour, `from <= hour < to` with no wrap
    (official).
 6. `weathers`, when set, contains the climate at the group's `pos` (official
-   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none). Each
-   area's default climate is already in 039 (`WeatherExcelConfigData.default_climate`, as
-   `set_weather_area` maps it), but 039 has no weather area by position yet, so a group with
-   `weathers` does not load until it does (agent: the wrong weather's content would show).
+   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none), from
+   039's `climate_at` with the Normal load mesh cell holding `pos`
+   (`GroupLoadMesh::normal_cell`, none outside the mesh, which is climate 0). Re-checked at each
+   reload like the other rules: official reloads nothing on a weather change.
 7. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
@@ -615,7 +615,10 @@ pub(crate) fn call_condition(world: &mut World, group: Entity, target: TriggerCa
     evt: &ScriptEvent) -> Result<bool, GroupError>;
 pub(crate) fn call_action(world: &mut World, group: Entity, target: TriggerCall,
     evt: &ScriptEvent) -> Result<i64, GroupError>;
-pub fn lua_running(world: &World) -> bool;   // a call holds ScriptVm (CurrentCall present)
+pub fn lua_running(world: &World) -> bool;   // RunningLua present: a trigger call or run_lua_call
+/// A call that is no trigger's (053's gadget controllers): holds `ScriptVm`, marks Lua running.
+pub fn run_lua_call<T>(world: &mut World, body: impl FnOnce(&mut Vm, &mut World) -> T)
+    -> Result<T, GroupError>;
 ```
 
 `init_world` inserts an empty `VmInstallers` and no `ScriptVm`. Every script crate's
@@ -720,7 +723,11 @@ the same group requested while one is pending replaces it (agent).
 monsters, gadgets, regions, NPCs. A member is skipped when its config id is in
 `records.oneoff_dead`, or in `records.dead` (killed since the last refresh), or already present.
 Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suite and saved as
-`persistent` are re-created after the suite (official "create dynamic monster").
+`persistent` are re-created after the suite (official "create dynamic monster"). For monsters
+that is every live monster at save (official `GroupBin.monster_map`, save field 12
+`persistent_extra`): at load, one outside the main suite and not a dead one-off spawns again after
+the suites; `cleanBin` forgets the list. A change to `GroupMembers` dirties the group state, so a
+monster created or removed after a periodic save is saved again. A monster's `dropped_hp_percent` is not saved (049).
 
 Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
 anything; `remove_extra_suite` removes members and triggers that no other active suite holds,
@@ -1008,10 +1015,17 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId])`
   and `unregister_daily_task_groups(world, uid, scene, groups)` call the two functions above per
   group. 060's `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
-- Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it
-  replaces unload with `UnloadReason::Replaced` and stay invalid while it is loaded. Chains are
-  resolved once per scene at startup by topological order; a cycle is logged and both groups load
-  (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old: Vec<GroupId> }`.
+- Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it replaces
+  unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a replaceable
+  one (official `isGroupReplaceable`: the loaded group's flag, else its saved `is_replaceable`
+  unless the block entry's version caught up and it is not `new_bin_only`, else the entry's
+  `value`). `GroupRecords` keeps the flag and its version (save fields 13 and 14, official
+  `GroupBin`); a load that takes the entry's `value` stores its version + 1, as official
+  `loadGroupFromContext`, so a flag set later survives the next load. `set_group_replaceable`
+  changes the flag and reloads the scene, which also unloads a loaded group made replaceable beside
+  its loaded replacement. Chains are resolved once per scene at startup by topological order; a
+  cycle is logged and both groups load (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old:
+  Vec<GroupId> }`.
 - Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
   `SceneBlockGroupComp::createPatternGroup`): `create_pattern_group(world, scene, pattern_id,
   parent_quest) -> Result<GroupId, GroupError>` loads the group script the pattern id names
@@ -1026,7 +1040,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
 ### Ability executor (`ability.rs`)
 
 `init_world` registers `ServerLuaTriggerEvent` in 045's `Executors`: the executor calls `raise`
-with the configured event on the owner's `FromGroup` group (no group: logs and does nothing).
+with the configured event on the group 045's `ServerLuaTriggerEvent` row resolves (no group:
+logs and does nothing).
 
 ### Persistence (`persist.rs`)
 
@@ -1136,10 +1151,10 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
   The load strategy and the scene-wide dead flag are not modelled.
 - `load_group` works while Lua runs: the script comes from `ScriptInputs.cache` (the startup
   load cached every group), and the chunk load waits on the private signal `LoadChunk(group)`,
-  emitted before the group's first event, so its triggers run after the chunk exists. A target
-  of 053's `ExecuteGroupLua` loaded this way has no chunk during that call, so the nested call
-  finds no function and returns -1 where official returns the result (follow-up: a chunk load
-  from `&Lua` in 019).
+  emitted before the group's first event, so its triggers run after the chunk exists. Inside a
+  Lua call the chunk also loads at once through 019's `load_group_chunk` (the call's `Lua` is the
+  `RunningLua` resource), so 053's `ExecuteGroupLua` runs a group loaded by the same call, as
+  official; `LoadChunk` then lets the `Vm` adopt that environment.
 - `set_group_dead` (official `SceneBlockGroupComp::setGroupDead`) is false for a group without an
   entry or already dead; a `dynamic_load` group is set dead too, with the official warning.
   `recover_dead_group` is false for a group that is not dead and only drops it from the set, as
@@ -1149,17 +1164,44 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
   lists its name removes it, as official `removeExtraGroupSuite` and `killExtraGroupSuite` call
   `Group::delTrigger` by name.
 
-Flow groups (`init_config.io_type = 1`, 377 groups in the 7.1-era scripts) are not built: 019
-extracts neither `io_type` nor `suite_disk`. Official design for when they are (`group.cpp`):
-a flow group's suites are `suite_disk[i]` with gadgets as `{ config_id, state, point_id,
-route_id, is_started }`, monsters, regions, triggers, NPCs and a `variables` name-to-value map.
-`Group::goToFlowSuite(suite)` refuses the current suite (-1), clears the dead records of the
-suite's monsters and gadgets, writes its variables (raising their changes), then adds its
-triggers, monsters, gadgets with their disk state and platform, regions and NPCs on top of what
-is there, sets `suite_index_` and notifies. `SetFlowSuite` only sets `suite_index_` for the next
-load (official `Group::setSuiteIndex`). `addExtraFlowSuite`, `removeExtraFlowSuite` and
-`killExtraFlowSuite` take a `FlowSuiteOperatePolicy` (`DEFAULT`, `COMPLETE`, a new sandbox table)
-and every flow call is -1 on a group whose `io_type` is not flow.
+Flow groups (`init_config.io_type = 1`, 377 groups in the 7.2 pack), as official `group.cpp`, in
+`suite.rs`. Their suites are 019's `suite_disk[i]`; `suites` is unused.
+
+- `enter_flow_suite` (official `goToFlowSuite` with `is_init`) clears the dead records of the
+  disk's monsters and gadgets and writes its variables with no `VARIABLE_CHANGE` (official only
+  pushes logic state to entities, M3). Triggers, monsters and gadgets become the disk's: the
+  others go (`delTrigger`, a silent removal), the missing ones are added (triggers as default
+  triggers). A present gadget takes the disk state through `MemberBuilders::set_state`; a missing
+  one spawns in it. Only a `platform_info` with `move_type` `MOVING_PLATFORM_USE_CONFIG` (1) is
+  read, as official `createFlowGagdets`: its nonzero `route_id` replaces the script's (official
+  `createGadget` keeps the script's on 0), `route_index` is where the platform spawns and starts,
+  and `is_started` runs it; the script's `start_route` stays apart, as official `is_start_route`.
+  Regions and NPCs are only added. Then `main` is set and the suite notified.
+- Load (official `initFlowGroup`): with a target or no saved suite, `refresh_suite_index` picks;
+  else the saved suite stays, and one the disk lacks stays unentered (suite 0), as official
+  `goToFlowSuite` fails there. `cleanBin` itself never runs, but the `cleaned` hooks do at every
+  flow load: `flowToBin` saves no gadgets, so 048's parts must not restore states over the disk's.
+  A refresh refreshes into `refresh_suite_index`'s suite (the init suite for flow, 0 for any other
+  nonzero `io_type`) and its `create` enters the disk. Its clean keeps a kept gadget's state
+  (official `revertInitState(gadget, false)`), so only gadgets off their disk state change.
+  `GROUP_REFRESH` carries the new suite in `param1` for every group, as official `setSuite`.
+- Save (official `flowToBin`): `suite`, `last_refresh_ms` and `revise_level` only.
+- `go_to_flow_suite` refuses the current suite; `set_flow_suite` sets `main` only, for the next
+  load (official `setSuiteIndex`).
+- `add_extra_flow_suite`, `remove_extra_flow_suite` and `kill_extra_flow_suite` take
+  `FlowSuitePolicy` (sandbox table `FlowSuiteOperatePolicy`: `DEFAULT` 0, `COMPLETE` 1). Add
+  removes nothing: `DEFAULT` spawns gadgets in their script state, `COMPLETE` in the disk state.
+  Remove and kill go by config id: monsters, regions and NPCs of the disk, and its gadgets, which
+  `COMPLETE` spares once their state left the disk's. Kill drops the triggers first and kills
+  monsters and gadgets if alive; regions and NPCs leave silently in both.
+- Every flow call is `GroupError::NotFlow` on a group whose `io_type` is not flow, and
+  `NoSuchSuite` for a suite the disk lacks.
+- Official's loader refuses `no_refresh` on a flow variable, but 195 7.2 flow groups use it; not
+  replicated (agent: the check is static and its order in the loader is not recovered).
+
+`go_back_suite` is official `Group::rollback` (`GoBackGroupSuite`), not a suite history: refused
+for a `rand_suite` group or `end_suite = 0`, else `set_suite(init, Clear)`. `is_logic_state` reads
+019's `variable_type` (1 is `VARIABLE_TYPE_LOGIC_STATE`) for 053's logic state calls.
 
 ### Public API for 053 and 032 (`api.rs`)
 
@@ -1203,7 +1245,7 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  reserved 12;   // persistent_extra: members created outside suites, M2 (002), not built yet
+  repeated uint32 persistent_extra = 12;     // live monsters at save, official `monster_map`
 }
 message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
 message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
@@ -1250,12 +1292,13 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   `notifyClientSuite` runs after `createSuite`). `GroupUnloadNotify { group_list }` after the
   members' disappear notifies.
 - Handled: `ExecuteGroupTriggerReq { source_name, source_entity_id, target_entity_id, param1..3 }`,
-  registered with `on_notify` and answered with nothing, since the v72 codec has no cmd id for
-  `ExecuteGroupTriggerRsp` yet. Official 3.4 answers every request with `ExecuteGroupTriggerRsp
-  { retcode }`; once the Rsp's 7.2 cmd id is recovered (Tasks) the handler moves to
-  `on_request` and answers with a retcode. Resolves the group of `source_entity_id` (must carry
-  `FromGroup` and be visible to the sender, else logged at `debug!`), raises `CLIENT_EXECUTE`
-  with those fields and `uid`. `Retcode::ENTITY_NOT_EXIST` is therefore not needed.
+  registered with `on_request` and answered with `ExecuteGroupTriggerRsp { retcode }` (7.2 cmd id
+  1665, retcode at 12), as official `onExecuteGroupTriggerReq`: no scene is `FAIL`, a
+  `source_entity_id` not found in the sender's scene (logged at `debug!`; whether the sender
+  can see it is not checked, as official) is `ENTITY_NOT_EXIST`, a member without `FromGroup` is `GROUP_NOT_EXIST`, and a member that ran a
+  trigger 5 s or less ago (official `getLastExecuteTriggerTime`, in whole seconds, a runtime
+  `LastExecuteTrigger` component here) is `FREQUENT`; otherwise it raises `CLIENT_EXECUTE` with
+  those fields and `uid`, records the time and answers `SUCC`.
 - Handled: `ClientScriptEventNotify { event_type, source_entity_id, target_entity_id, param_list }`
   (official `onClientScriptEventNotify`, rules in 048's platforms section): a group member of the
   sender's scene raises `CLIENT_EXECUTE` or `AVATAR_NEAR_PLATFORM` (`param1` the member's config
@@ -1405,7 +1448,20 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `find_or_load_loads_an_entry_once_and_never_a_dead_or_unregistered_one`,
   `find_or_load_skips_a_group_whose_replacement_is_loaded`,
   `find_or_load_refuses_a_group_of_the_other_mode`,
-  `find_or_load_inside_a_lua_call_loads_the_chunk_after_the_call`.
+  `find_or_load_inside_a_lua_call_loads_the_chunk_in_the_call`.
+- `suite.rs` (flow): `a_flow_group_loads_into_its_init_suite_disk`,
+  `go_to_flow_suite_swaps_monsters_gadgets_and_triggers_and_keeps_regions`,
+  `go_to_flow_suite_refuses_the_current_suite_a_missing_disk_and_a_plain_group`,
+  `set_flow_suite_only_sets_the_suite_the_next_load_enters`,
+  `add_extra_flow_suite_complete_spawns_disk_states_and_default_script_states`,
+  `remove_extra_flow_suite_complete_spares_a_gadget_whose_state_moved_on`,
+  `kill_extra_flow_suite_kills_its_monsters_and_drops_its_triggers`,
+  `a_refresh_of_a_flow_group_enters_its_disk_and_raises_group_refresh`,
+  `a_flow_group_refreshed_to_next_goes_back_to_its_init_suite`,
+  `go_back_suite_returns_to_the_init_suite_and_refuses_random_or_endless_groups`.
+- `persist.rs`: `a_flow_group_saves_only_its_suite`,
+  `a_monster_made_outside_the_suites_comes_back_at_load_unless_it_died`,
+  `a_load_onto_another_suite_forgets_the_monsters_made_outside_it`.
 - `dynamic.rs`: `a_removed_pattern_group_unloads_and_frees_its_id`,
   `pattern_ids_wrap_after_9999_and_skip_live_ones`,
   `a_second_pattern_group_for_one_parent_quest_is_refused`.
@@ -1516,7 +1572,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Integration tests against a hand-written pack, in `src/open-shen-game/tests/groups.rs`
   (world-group cannot dev-depend on world-gadget, which depends on it).
 - [ ] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
-- [ ] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
+- [x] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
 - [x] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first.
 - [x] Region enter of `is_trigger_reload_group` sets `GroupReload.requested`, with
   `a_reload_region_reloads_on_the_next_anchor_move`.
@@ -1526,27 +1582,32 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `PlayerEyePoint`).
 - [ ] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
   non-zero `vision_type` with `is_load_by_vision_type` never loads.
-- [ ] `weathers` load gate against the climate at the group's `pos` (waits on 039's weather area
-  by position; the default climate per area is already there).
+- [x] `weathers` load gate against the climate at the group's `pos`, through 039's `climate_at`,
+  with `a_weathers_group_loads_only_where_the_climate_is_listed`.
 - [x] Region sources other than avatars, for regions whose triggers name one.
 - [x] Script support for 053's group and region classes: `find_or_load_group` with the deferred
   chunk, dead group calls, `is_group_registered`, `add_default_trigger`, temp values,
   `create_variable`, millisecond time axes and `end_all_time_axes`, `CurrentCall.trigger`.
 - [x] Tests `group_cleared_is_false_while_a_tide_runs` and
   `an_anchor_move_across_a_load_cell_inside_one_sight_cell_reloads`.
-- [ ] Flow groups (`io_type`, `suite_disk`): needs 019 to extract both, then the flow suite
-  design under "Script support for 053's group and region classes".
-- [ ] A synchronous chunk load from `&Lua` in 019, so `ExecuteGroupLua` runs a group loaded by
+- [x] Flow groups (`io_type`, `suite_disk`) and their suite calls, tests first.
+- [x] A synchronous chunk load from `&Lua` in 019, so `ExecuteGroupLua` runs a group loaded by
   the same call, as official.
+- [x] `go_back_suite` (official `rollback`) and `is_logic_state`, tests first.
+- [x] `life_cycle` on a game hour change: checked, nothing to build. Official 3.4
+  `SceneBlockGroupComp::onGameHourChange` only logs; the window is read by `isGroupValid` on the
+  next load pass, as `is_valid` already does.
 - [x] `load_strategy` (`GROUP_LOAD_SINGLE`, `GROUP_LOAD_MULTI`): official
   `isGroupLoadStrategyValid` in `isGroupValid` and `findGroup`, against `WorldState.mode`.
-- [ ] Recover the 7.2 cmd id of `ExecuteGroupTriggerRsp`, then answer `ExecuteGroupTriggerReq`
+- [x] Recover the 7.2 cmd id of `ExecuteGroupTriggerRsp`, then answer `ExecuteGroupTriggerReq`
   with a retcode through `on_request`, as official.
 - [x] 039's `InfoHooks::despawning`, so a despawned scene's groups are saved while their members
   exist and drop at once instead of on the next unload pass.
 - [x] Suite `clean` runs `clean_for_refresh` before its member loop, tested by 048's
   `a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again`.
 - [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
+- [x] `run_lua_call` for 053's gadget controller calls; `lua_running` reads `RunningLua`, which
+  trigger calls and `run_lua_call` both insert.
 
 ## Open questions
 
@@ -1731,3 +1792,60 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   a saved suite the script no longer has loads as suite 0 and is cleaned the same way, as official
   `findInitSuiteIndex` returns 0 there. Step 3 lists what of `cleanBin` is not ported. 3 tests,
   2 seen failing before the fix (the third is a guard).
+- [11-19-2026] (03:20:49) M2 re-sweep (`feat/world-group-flow-suites`): flow groups as official
+  `goToFlowSuite`, `initFlowGroup`, `flowToBin` and the three extra flow suite calls, with
+  `MemberBuilders::state` and `set_state`; `GROUP_REFRESH` now carries the new suite in `param1`;
+  the chunk of a group loaded during a Lua call loads in that call; `go_back_suite`;
+  `is_logic_state`; save field 12 holds the live monsters, respawned outside the suite at load.
+  `life_cycle` needs no hour-change reload: official only logs it.
+- [11-19-2026] (03:47:51) Review fixes (`feat/world-group-flow-suites`): a `GroupMembers` change
+  dirties the group state; a flow refresh keeps kept gadgets' states; flow platforms start at
+  `route_index`; every flow load runs the `cleaned` hooks; the flow pick text matches the code.
+- [11-19-2026] (03:55:05) Second review fixes (`feat/world-group-flow-suites`): a flow disk's
+  `route_id` of 0 keeps the script's route; the 144004005 route point check names a reload.
+- [11-19-2026] (03:01:09) `weathers` gate built on `feat/world-group-weather-gate`: `is_valid`
+  rule 6 asks 039's `climate_at` with `GroupLoadMesh::normal_cell` of the group's `pos`. Tests
+  `a_weathers_group_loads_only_where_the_climate_is_listed` and
+  `the_normal_cell_of_a_position_is_its_mesh_square_and_none_off_the_map`, seen failing first. In
+  the 7.2 pack the five `weathers = { 0 }` groups land as: 111101113, 111101140 and 111101142
+  (scene 1) have no weather area and now load; 133217118 sits in open area 3118 (sunny above
+  205 m) and stays out; 133212197 is `dynamic_load`, which skips the rule. Official reloads
+  nothing on a weather change, so the gate is re-checked at each reload only.
+- [11-19-2026] (03:19:52) `weathers` review fixes: 039's `climate_at` closes an area with any
+  row not `isDefaultValid`, as official `initWeatherArea` does (no 7.2 area mixes the two, so the
+  five groups land as before). The in-game check for 111101113 now expects an empty suite 1, and
+  a scene 3 check for 133217118 staying out is added.
+- [11-19-2026] (03:27:32) `weathers` second review fix: `is_valid` logs each gated group's
+  climate and verdict at debug (`passes` or `held back`), so both in-game checks quote a line
+  the server really writes.
+- [11-19-2026] (03:05:11) 049 and 053 (`feat/world-gadget-gear-state-time`): `SpawnSource::ScriptMonster {
+  script, born }` for the `ScriptLib` monster creates, official `GroupEntityParam.is_from_script`
+  with its born type; world-gadget's builder raises `ANY_MONSTER_LIVE.param2` 1 for it and for
+  `TideMonster`. The two test spawners match it with `Monster`.
+- [11-19-2026] (03:50:00) `ExecuteGroupTriggerRsp` recovered from the 7.2 client, correcting the
+  00:58:24 finding: one client message class has exactly a string, a repeated int32 and an int32,
+  the shape AstaPS gives the Rsp; its cmd id getter returns 1665, its string carries the
+  obfuscated name of the Req's `source_name`, and its reader stores retcode from tag 0x60 (field
+  12). Base gives it command 1724; the protocol maps it (`fix(proto-v72)`). The handler moved to
+  `on_request` and answers official's retcodes, with official's 5 s per-member gap (`FREQUENT`).
+  Tests `an_execute_group_trigger_req_raises_client_execute_and_answers_succ`,
+  `a_members_second_request_within_five_seconds_is_frequent` and
+  `a_request_for_an_unknown_entity_is_entity_not_exist`, seen failing on a `todo!()` stub. The
+  visibility check stays, though official only looks the entity up in the scene.
+- [11-19-2026] (04:03:46) `ExecuteGroupTriggerReq` drops the check that the sender can see the
+  source entity: official only looks it up in the sender's scene, so an entity that just left
+  the sender's view still runs its trigger. The first handler test, renamed
+  `an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ`, sends for a
+  member the sender never saw; seen failing with `ENTITY_NOT_EXIST` before the fix.
+- [11-19-2026] (05:04:39) 049 knock-on: monsters now hold point array routes (world-gadget's
+  `MonsterRoute`, with a point id per route point), so `PLATFORM_ARRIVAL` from
+  `ClientScriptEventNotify` is buildable once 049's open question 2 settles where it lives; the
+  `packet.rs` comment now says the route is held above this crate.
+- [11-19-2026] (05:25:24) `run_lua_call(world, body)` added for 053's gadget controller calls
+  (`feat/script-gadget-lua-call`): it builds `ScriptVm` if needed, marks Lua running and lends
+  the `Vm` to `body`. `lua_running` now reads the `RunningLua` marker that trigger calls and
+  `run_lua_call` insert, not `CurrentCall`, so a controller call counts as running too.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: flow disks read `platform_info` only for
+  `MOVING_PLATFORM_USE_CONFIG`; replacement reads `is_replaceable` as above, with tests seen
+  failing first. Official's Kahn ordering of replaceable groups (`ReplaceInfoMgr`) is not ported;
+  the startup chain order stays.

@@ -24,6 +24,38 @@ pub struct MaterialRow {
     pub auto_enter_bag: bool,
     #[serde(deserialize_with = "item_uses")]
     pub item_use: Vec<ItemUse>,
+    /// The most one `UseItemReq` may use; absent means 0.
+    pub max_use_count: u32,
+    pub use_target: ItemUseTarget,
+    /// The player level the item needs; 0 means none.
+    pub use_level: u32,
+    pub cd_group: u32,
+    #[serde(rename = "cdTime")]
+    pub cd_time_s: u32,
+    /// Non-empty on dishes that fill satiation.
+    pub satiation_params: Vec<f32>,
+}
+
+/// `useTarget`; absent means no target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ItemUseTarget {
+    #[default]
+    #[serde(rename = "ITEM_USE_TARGET_NONE")]
+    None,
+    #[serde(rename = "ITEM_USE_TARGET_CUR_AVATAR")]
+    CurAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_CUR_TEAM")]
+    CurTeam,
+    #[serde(rename = "ITEM_USE_TARGET_SPECIFY_AVATAR")]
+    SpecifyAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_SPECIFY_ALIVE_AVATAR")]
+    SpecifyAliveAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_SPECIFY_DEAD_AVATAR")]
+    SpecifyDeadAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_PLAYER_AVATAR")]
+    PlayerAvatar,
+    #[serde(other)]
+    Other,
 }
 
 /// `materialType`; only the kinds a server rule names are told apart, the rest are `Other`.
@@ -56,6 +88,23 @@ pub enum ItemUseOp {
     None,
     #[serde(rename = "ITEM_USE_ADD_EXP")]
     AddExp,
+    #[serde(rename = "ITEM_USE_ADD_WEAPON_EXP")]
+    AddWeaponExp,
+    #[serde(rename = "ITEM_USE_ADD_RELIQUARY_EXP")]
+    AddReliquaryExp,
+    #[serde(rename = "ITEM_USE_ADD_ITEM")]
+    AddItem,
+    #[serde(rename = "ITEM_USE_OPEN_RANDOM_CHEST")]
+    OpenRandomChest,
+    /// Element, then the energy for an avatar of that element and for any other.
+    #[serde(rename = "ITEM_USE_ADD_ELEM_ENERGY")]
+    AddElemEnergy,
+    #[serde(rename = "ITEM_USE_ADD_ALL_ENERGY")]
+    AddAllEnergy,
+    #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
+    AddCurStamina,
+    #[serde(rename = "ITEM_USE_ADD_CUR_HP")]
+    AddCurHp,
     #[serde(other)]
     Other,
 }
@@ -82,6 +131,12 @@ pub struct ReliquaryRow {
     pub rank_level: u32,
     /// 0 for an artifact in no set.
     pub set_id: u32,
+    /// Starts at 1, so 21 is shown as +20.
+    pub max_level: u32,
+    /// The exp it gives as food, before its own levelled exp.
+    pub base_conv_exp: u32,
+    /// Each level here rolls one sub stat on reaching it.
+    pub add_prop_levels: Vec<u32>,
 }
 
 /// `ReliquaryLevelExcelConfigData`: main stat values by prop type at one rank and level.
@@ -162,6 +217,16 @@ pub struct ReliquaryAffixRow {
     pub weight: u32,
     #[serde(skip)]
     pub upgrade_weight: u32,
+}
+
+/// `ReliquaryPowerupExcelConfigData`: an artifact upgrade's exp multiple.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryPowerupRow {
+    pub powerup_multiple: u32,
+    /// From the server overlay, 0 without a row; official rolls by it.
+    #[serde(skip)]
+    pub weight: u32,
 }
 
 impl Row for MaterialRow {
@@ -383,6 +448,30 @@ mod tests {
     }
 
     #[test]
+    fn energy_item_uses_read_their_ops_and_keep_their_params() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 2017, "itemUse": [{"useOp": "ITEM_USE_ADD_ELEM_ENERGY",
+                                          "useParam": ["1", "3", "1", "", ""]}, {}]},
+                {"id": 2024, "itemUse": [{"useOp": "ITEM_USE_ADD_ALL_ENERGY",
+                                          "useParam": ["2", "", "", "", ""]}]},
+                {"id": 2030, "itemUse": [{"useOp": "ITEM_USE_ADD_PHLOGISTON",
+                                          "useParam": ["20"]}]}]"#,
+        )
+        .unwrap();
+        let ops: Vec<ItemUseOp> = rows.iter().map(|row| row.item_use[0].use_op).collect();
+        assert_eq!(
+            ops,
+            [
+                ItemUseOp::AddElemEnergy,
+                ItemUseOp::AddAllEnergy,
+                ItemUseOp::Other
+            ]
+        );
+        assert_eq!(rows[0].item_use.len(), 1);
+        assert_eq!(rows[0].item_use[0].use_param[..3], ["1", "3", "1"]);
+    }
+
+    #[test]
     fn a_material_row_reads_its_drop_gadget_split_flag_and_material_type() {
         let rows: Vec<MaterialRow> = serde_json::from_str(
             r#"[{"id": 101001, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_EXCHANGE",
@@ -435,6 +524,32 @@ mod tests {
         assert_eq!(read(&rows[1]), (ItemId(20002), 2000, 101, 0));
         assert_eq!(rows[0].gadget_id, GadgetId(70600043));
         assert_eq!(rows[1].gadget_id, GadgetId(0));
+    }
+
+    #[test]
+    fn reliquary_rows_read_their_max_level_food_exp_and_sub_stat_levels() {
+        let rows: Vec<ReliquaryRow> = serde_json::from_str(
+            r#"[{"id": 81514, "maxLevel": 21, "baseConvExp": 3780,
+                 "addPropLevels": [5, 9, 13, 17, 21]}]"#,
+        )
+        .unwrap();
+        assert_eq!((rows[0].max_level, rows[0].base_conv_exp), (21, 3780));
+        assert_eq!(rows[0].add_prop_levels, [5, 9, 13, 17, 21]);
+    }
+
+    #[test]
+    fn upgrade_material_ops_are_read_by_name() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 104013, "itemUse": [
+                    {"useOp": "ITEM_USE_ADD_WEAPON_EXP", "useParam": ["10000", ""]},
+                    {"useParam": ["", ""]}]},
+                {"id": 105003, "itemUse": [
+                    {"useOp": "ITEM_USE_ADD_RELIQUARY_EXP", "useParam": ["2500"]}]}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].item_use.len(), 1);
+        assert_eq!(rows[0].item_use[0].use_op, ItemUseOp::AddWeaponExp);
+        assert_eq!(rows[1].item_use[0].use_op, ItemUseOp::AddReliquaryExp);
     }
 
     #[test]
@@ -522,6 +637,37 @@ mod tests {
         assert_eq!(row.item_use[0].use_param[0], "20000");
         assert_eq!(ore.material_type, MaterialType::Other);
         assert_eq!(ore.item_use[0].use_op, ItemUseOp::Other);
+    }
+
+    #[test]
+    fn a_food_reads_its_use_count_target_cooldown_and_satiation() {
+        let food: MaterialRow = serde_json::from_str(
+            r#"{"id": 108034, "itemUse": [{"useOp": "ITEM_USE_ADD_CUR_STAMINA", "useParam": ["40"]}],
+                "maxUseCount": 1, "useTarget": "ITEM_USE_TARGET_CUR_TEAM", "cdGroup": 98,
+                "cdTime": 300, "useLevel": 5, "satiationParams": [30, 3000]}"#,
+        )
+        .unwrap();
+        let bare: MaterialRow = serde_json::from_str(r#"{"id": 104013}"#).unwrap();
+
+        assert_eq!(food.item_use[0].use_op, ItemUseOp::AddCurStamina);
+        assert_eq!((food.max_use_count, food.use_level), (1, 5));
+        assert_eq!(food.use_target, ItemUseTarget::CurTeam);
+        assert_eq!((food.cd_group, food.cd_time_s), (98, 300));
+        assert_eq!(food.satiation_params, [30.0, 3000.0]);
+        assert_eq!(bare.use_target, ItemUseTarget::None);
+        assert!(bare.satiation_params.is_empty());
+    }
+
+    #[test]
+    fn a_quest_hp_item_reads_its_add_cur_hp_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 100145, "itemUse": [{"useOp": "ITEM_USE_ADD_CUR_HP", "useParam": ["0"]}],
+                "maxUseCount": 1, "useTarget": "ITEM_USE_TARGET_CUR_TEAM"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddCurHp);
+        assert_eq!(row.use_target, ItemUseTarget::CurTeam);
     }
 
     #[test]

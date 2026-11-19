@@ -5,12 +5,12 @@ use std::sync::Arc;
 use open_shen_ecs::persist::{WorldRole, restore_player};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
-use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
+use open_shen_lua::{FlowPlatform, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    AreaPolygon, DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable, WeatherAreaShape, WeatherAreaShapes, WeatherRow,
 };
 use open_shen_types::{
     ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
@@ -46,6 +46,8 @@ pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
+/// Big world weather area over x and z 0 to 300, raining; `NEAR` in load tests is inside.
+const RAINY_AREA: u32 = 10;
 
 /// Scene 3: a 2 km square from the origin, one block, anchored at the origin.
 pub(crate) const SCENE_3: &str = "
@@ -65,6 +67,15 @@ pub(crate) struct Log(pub Vec<String>);
 /// On every member the test builder spawned.
 #[derive(Component, Debug)]
 pub(crate) struct TestMember;
+
+/// What the test builder spawned a gadget with; `state` follows `MemberBuilders::set_state`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TestGadget {
+    pub state: u32,
+    pub route_id: Option<u32>,
+    pub start_route: bool,
+    pub flow_platform: Option<FlowPlatform>,
+}
 
 #[derive(Resource)]
 pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
@@ -93,9 +104,13 @@ const TEST_PLUGIN: Plugin = Plugin {
                 revert: |world, entity, gadget| {
                     let line = format!("revert {} {entity}", gadget.config_id);
                     world.resource_mut::<Log>().0.push(line);
+                    let state = gadget.state.and_then(|state| u32::try_from(state).ok());
+                    test_set_state(world, entity, state.unwrap_or_default());
                 },
                 remove: test_remove,
                 alive: test_alive,
+                state: |world, entity| world.get::<TestGadget>(entity).map(|held| held.state),
+                set_state: test_set_state,
             });
         });
         r.on_event(record::<GroupTriggerFired>);
@@ -107,7 +122,9 @@ const TEST_PLUGIN: Plugin = Plugin {
 
 fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError> {
     let (category, pos, kind) = match &spec.source {
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => {
             (EntityCategory::Monster, script.pos, "monster")
         }
         SpawnSource::Gadget(script) => (EntityCategory::Gadget, script.pos, "gadget"),
@@ -127,6 +144,15 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     };
     let spawned = spawn_entities(world, vec![(Some(spec.entity), scene_spec)], MEET)?[0];
     world.entity_mut(spawned).insert(TestMember);
+    if let SpawnSource::Gadget(script) = &spec.source {
+        let gadget = TestGadget {
+            state: script.state.unwrap_or_default() as u32,
+            route_id: script.route_id,
+            start_route: script.start_route,
+            flow_platform: script.flow_platform,
+        };
+        world.entity_mut(spawned).insert(gadget);
+    }
     let line = format!("spawn {kind} {}", spec.config_id);
     world.resource_mut::<Log>().0.push(line);
     if category == EntityCategory::Gadget {
@@ -154,6 +180,23 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
+}
+
+fn test_set_state(world: &mut World, entity: Entity, state: u32) {
+    let Some(mut gadget) = world.get_mut::<TestGadget>(entity) else {
+        return;
+    };
+    if gadget.state == state {
+        return;
+    }
+    gadget.state = state;
+    let config = world
+        .get::<FromGroup>(entity)
+        .map_or(0, |from| from.config_id.0);
+    world
+        .resource_mut::<Log>()
+        .0
+        .push(format!("state {config} {state}"));
 }
 
 /// Monsters live, gadgets have no HP, as in the official server.
@@ -289,8 +332,25 @@ fn pack() -> ResourcePack {
         })
         .into_iter()
         .collect();
+    let rain = WeatherRow {
+        area_id: RAINY_AREA,
+        weather_area_id: RAINY_AREA,
+        scene_id: BIG_WORLD,
+        default_climate: "CLIMATE_RAIN".to_owned(),
+        is_default_valid: true,
+        ..WeatherRow::default()
+    };
+    let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
+    let road_points = corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec();
+    let shape = WeatherAreaShape {
+        polygon: AreaPolygon { road_points },
+        ..WeatherAreaShape::default()
+    };
+    let areas = [(RAINY_AREA, shape)].into();
     pack.set_scene(SceneTables {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        weathers: ResourceTable::from_rows("WeatherExcelConfigData.json", vec![rain]).unwrap(),
+        weather_areas: [(BIG_WORLD, WeatherAreaShapes { areas })].into(),
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
@@ -320,6 +380,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(5, "CHALLENGE_LUA_COUNT"),
         settles,
         row(7, "CHALLENGE_ELEMENT_TRIAL"),
+        row(8, "CHALLENGE_MONSTER_DAMAGE_COUNT"),
     ]
 }
 

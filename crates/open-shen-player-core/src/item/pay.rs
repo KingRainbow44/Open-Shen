@@ -1,12 +1,12 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_types::ItemCount;
+use open_shen_types::{Guid, ItemCount};
 use tracing::error;
 
 use super::grant::merge;
 use super::notify::{queue_stack_change, queue_stack_deleted};
 use super::stacks::{CurrencyDebt, ItemStacks, Stack, count};
-use super::{Currency, ItemClass, classify};
+use super::{Currency, EquipLock, ItemClass, Reliquary, Weapon, classify};
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin;
 use crate::event::{PlayerEventKind, emit_player};
@@ -14,12 +14,68 @@ use crate::event::{PlayerEventKind, emit_player};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cost(pub Vec<ItemCount>);
 
-/// Built only by `check_cost`, so `pay` needs no second validation.
+/// Built only by the check functions, so `pay` needs no second validation.
 #[derive(Debug)]
 pub struct CostToken {
     player: Entity,
     lines: Vec<ItemCount>,
+    equipment: Vec<Entity>,
     reason: ActionReasonType,
+}
+
+impl CostToken {
+    pub(super) fn player(&self) -> Entity {
+        self.player
+    }
+
+    /// Both costs in one payment; each was checked on its own, so they must not overlap.
+    pub fn and(mut self, other: CostToken) -> CostToken {
+        self.lines.extend(other.lines);
+        self.equipment.extend(other.equipment);
+        self
+    }
+}
+
+/// Weapons or artifacts fed or consumed: each owned, unlocked, not worn and named once.
+pub fn check_equipment_cost(
+    world: &World,
+    player: Entity,
+    guids: &[Guid],
+    reason: ActionReasonType,
+) -> Result<CostToken, Retcode> {
+    let mut equipment = Vec::with_capacity(guids.len());
+    for &guid in guids {
+        let entity = owned_equipment(world, player, guid).ok_or(Retcode::ITEM_NOT_EXIST)?;
+        if equipment.contains(&entity) {
+            return Err(Retcode::ITEM_INVALID_USE_COUNT);
+        }
+        if world.get::<EquipLock>(entity) == Some(&EquipLock::Locked) {
+            return Err(Retcode::EQUIP_IS_LOCKED);
+        }
+        if world.get::<EquippedBy>(entity).is_some() {
+            return Err(Retcode::EQUIP_HAS_BEEN_WEARED);
+        }
+        equipment.push(entity);
+    }
+
+    Ok(CostToken {
+        player,
+        lines: Vec::new(),
+        equipment,
+        reason,
+    })
+}
+
+/// A weapon or artifact of `player` the pack knows, so one it still shows.
+pub(crate) fn owned_equipment(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
+    let entity = world.get_resource::<GuidIndex>()?.get(guid)?;
+    let owned = world
+        .get::<ChildOf>(entity)
+        .is_some_and(|parent| parent.parent() == player);
+    let equipment =
+        world.get::<Weapon>(entity).is_some() || world.get::<Reliquary>(entity).is_some();
+    let known = world.get::<EquipSummary>(entity).is_some();
+    (owned && equipment && known).then_some(entity)
 }
 
 /// Equal ids are summed first; currencies and materials are payable, nothing else.
@@ -60,6 +116,7 @@ pub fn check_cost(
     Ok(CostToken {
         player,
         lines,
+        equipment: Vec::new(),
         reason,
     })
 }
@@ -69,6 +126,7 @@ pub fn pay(world: &mut World, token: CostToken) {
     let CostToken {
         player,
         lines,
+        equipment,
         reason,
     } = token;
     let data = world.resource::<GameData>().0.clone();
@@ -116,6 +174,20 @@ pub fn pay(world: &mut World, token: CostToken) {
             count,
         });
     }
+    for entity in equipment {
+        let item_id = world
+            .get::<Weapon>(entity)
+            .map(|weapon| weapon.item_id)
+            .or_else(|| world.get::<Reliquary>(entity).map(|relic| relic.item_id));
+        let (Some(item), Some(guid)) = (item_id, world.get::<ObjectGuid>(entity).map(|id| id.0))
+        else {
+            error!("paid equipment {entity} that no longer exists");
+            continue;
+        };
+        queue_stack_deleted(world, player, guid);
+        world.despawn(entity);
+        taken.push(ItemCount { item, count: 1 });
+    }
     if taken.is_empty() {
         return;
     }
@@ -137,9 +209,9 @@ mod tests {
     use open_shen_proto::game::{StoreItemChangeNotify, StoreItemDelNotify, item};
 
     use super::*;
-    use crate::basic::testing::{CHAIR, DULL_BLADE, Harness, ORE};
+    use crate::basic::testing::{CHAIR, DULL_BLADE, Harness, ORE, RELIC};
     use crate::event::PlayerEventKind;
-    use crate::item::{Currency, count, grant};
+    use crate::item::{Currency, EquipInit, count, grant, grant_equipment};
 
     const MORA: ItemId = ItemId(202);
     const PRIMOGEM: ItemId = ItemId(201);
@@ -318,5 +390,97 @@ mod tests {
             reason: ActionReasonType::NONE,
         };
         assert_eq!(lost, [taken(80), taken(20)]);
+    }
+
+    fn equipment(harness: &mut Harness, item_id: ItemId) -> (Entity, Guid) {
+        let player = harness.player;
+        let init = if item_id == RELIC {
+            EquipInit::NEW_RELIQUARY
+        } else {
+            EquipInit::NEW_WEAPON
+        };
+        let report = grant_equipment(&mut harness.world, player, item_id, init);
+        let guid = report.obtained[0].guid.unwrap();
+        let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
+        harness.settle();
+        harness.sent();
+        (entity, guid)
+    }
+
+    fn check_equipment(harness: &Harness, guids: &[Guid]) -> Result<CostToken, Retcode> {
+        let reason = ActionReasonType::WEAPON_UPGRADE;
+        check_equipment_cost(&harness.world, harness.player, guids, reason)
+    }
+
+    #[test]
+    fn a_locked_food_weapon_is_rejected() {
+        let mut harness = funded(&[]);
+        let (entity, guid) = equipment(&mut harness, DULL_BLADE);
+        harness.world.entity_mut(entity).insert(EquipLock::Locked);
+        let result = check_equipment(&harness, &[guid]);
+        assert_eq!(result.unwrap_err(), Retcode::EQUIP_IS_LOCKED);
+    }
+
+    #[test]
+    fn a_worn_food_weapon_is_rejected() {
+        let mut harness = funded(&[]);
+        let (entity, guid) = equipment(&mut harness, DULL_BLADE);
+        let wearer = harness.world.spawn_empty().id();
+        harness.world.entity_mut(entity).insert(EquippedBy(wearer));
+        let result = check_equipment(&harness, &[guid]);
+        assert_eq!(result.unwrap_err(), Retcode::EQUIP_HAS_BEEN_WEARED);
+    }
+
+    #[test]
+    fn equipment_not_owned_or_named_twice_is_rejected() {
+        let mut harness = funded(&[(ORE, 1)]);
+        let (_, guid) = equipment(&mut harness, DULL_BLADE);
+        let ore_guid = harness
+            .world
+            .get::<crate::item::ItemStacks>(harness.player)
+            .and_then(|stacks| stacks.stack(ORE))
+            .unwrap()
+            .guid;
+        let missing = check_equipment(&harness, &[Guid(guid.0 + 100)]);
+        assert_eq!(missing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+        let stack = check_equipment(&harness, &[ore_guid]);
+        assert_eq!(stack.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+        let twice = check_equipment(&harness, &[guid, guid]);
+        assert_eq!(twice.unwrap_err(), Retcode::ITEM_INVALID_USE_COUNT);
+    }
+
+    #[test]
+    fn paying_removes_stacks_and_despawns_equipment() {
+        let mut harness = funded(&[(MORA, 100)]);
+        let player = harness.player;
+        let (weapon, weapon_guid) = equipment(&mut harness, DULL_BLADE);
+        let (relic, relic_guid) = equipment(&mut harness, RELIC);
+        let token = check_equipment(&harness, &[weapon_guid, relic_guid])
+            .unwrap()
+            .and(check(&harness, &[(MORA, 100)]).unwrap());
+        pay(&mut harness.world, token);
+        harness.settle();
+
+        assert!(harness.world.get_entity(weapon).is_err());
+        assert!(harness.world.get_entity(relic).is_err());
+        assert_eq!(count(&harness.world, player, MORA), 0);
+        let sent = harness.sent();
+        let deleted = sent
+            .iter()
+            .find(|packet| packet.kind() == MessageKind::StoreItemDelNotify)
+            .unwrap();
+        let deleted = StoreItemDelNotify::try_from(deleted.clone()).unwrap();
+        assert!(deleted.guid_list.contains(&weapon_guid.0));
+        assert!(deleted.guid_list.contains(&relic_guid.0));
+        let lost = harness
+            .events()
+            .into_iter()
+            .rfind(|event| matches!(event, PlayerEventKind::ItemsLost { .. }))
+            .unwrap();
+        let expected = PlayerEventKind::ItemsLost {
+            items: cost(&[(MORA, 100), (DULL_BLADE, 1), (RELIC, 1)]).0,
+            reason: ActionReasonType::WEAPON_UPGRADE,
+        };
+        assert_eq!(lost, expected);
     }
 }

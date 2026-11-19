@@ -10,13 +10,15 @@ the avatar save part and the avatar login notifies.
 ---
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
-  equip guids, then the game's `WorldAvatarView` fill of the world-owned fields),
-  `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
-  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its artifacts and
-  its weapon (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair`
-  (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props` (`AvatarPropNotify`
-  with the level, exp and promote level that changed), `WorldAvatarView` (the seam's reader of the
-  avatar's scene entity id, 0 when unset or off field, and its fill of the world-owned fields).
+  talents, core proud skill level, extra skill levels, the `skill_map` charges of
+  `ModifySkillPoint`, the worn trace effect, equip guids, then the game's `WorldAvatarView` fill of
+  the world-owned fields), `avatar_data_notify` (team fields from `team::fill_avatar_data`),
+  `notify_all` (the `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with
+  its artifacts and its weapon (gadget id from the weapon row, empty ability and renderer blocks),
+  `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
+  (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
+  seam's reader of the avatar's scene entity id, 0 when unset or off field, and its fill of the
+  world-owned fields).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
@@ -35,24 +37,55 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the
     gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
     ATK and DEF.
-- `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`,
-  `by_guid`, `count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
+- `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
+  `count`, `talent_count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
   summaries, roster, depots, scene info and prop sources, which hides avatars the pack lacks and
   repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
-  granted and worn.
+  granted and worn, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
+  the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
+  granted for a duplicate with `AddNoGachaAvatarCardNotify`.
+  - [ ] **In-game:** obtain an avatar through a command, then again; a constellation item
+    appears in the bag and the card screen shows it as the transfer item.
+  - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
+    Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
+  - [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
+    item is added and the card screen shows no transfer item.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
-  levels and the worn weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included.
-- `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement
-  affix, artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`,
-  `rebuild_base` and `rebuild_equip` for `PropSources::Base` and `Equip`, `fight_prop_map` totals.
+  levels and unlocked talents, the owned and worn trace effects and the worn weapon's and artifacts'
+  links (`LinkSlot` index the `EquipType`) included.
+- `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
+  artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
+  and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
+  `rebuild_talent` (unlocked talents then inherent proud skills: `addProps` into
+  `PropSources::Talent`, `AddAbility` hashes into `GrantedAbilities`, open configs with `paramList`
+  into `GrantedTalents`), `fight_prop_map` totals.
   - [ ] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
     shown includes the Dull Blade's 23 base ATK.
+  - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows
+    Energy Recharge 16% higher than before.
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born
     screen shows and the same traveler is on the field at level 1.
-- `skill.rs`: `DepotState`, `ProudSkillId`, `open_depot` (the skills and inherent proud skills a
-  depot opens, official `checkOpenSkillDepot`).
+- `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
+  `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
+  `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` with the `AvatarSkillUpgradeReq`
+  handler (official `upgradeAvatarSkill`), `check_unlock_talent` and `unlock_talent` with the
+  `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
+  `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
+  talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
   - [ ] **In-game:** finish the born screen with a fresh account; the client leaves the loading
     screen and the traveler's talents page shows the normal attack at level 1.
+  - [ ] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents
+    page shows level 2 and the materials and Mora leave the bag.
+  - [ ] **In-game:** unlock an avatar's first three constellations; the constellation screen
+    lights each one, and after the third the boosted talent shows +3 on the talents page.
+  - [ ] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental
+    skill shows two charges without a relog.
+- `skin.rs`: `TraceEffectId`, `Wardrobe` (owned trace effects), `AvatarFashion` (the worn one),
+  `unlock_trace_effect` with `AvatarGainTraceEffectNotify`, `check_trace` and `set_trace` with
+  the `AvatarChangeTraceEffectReq` handler (the row's `avatarId` must be the avatar's).
+  - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker;
+    the picker shows it owned and worn, and after the next scene entry the effect shows on the
+    field.

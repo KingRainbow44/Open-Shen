@@ -129,7 +129,7 @@ pub(super) fn roll_new(
 }
 
 /// Official `weightSelectOne`: `below(total)` walked down the rows in order.
-fn pick<'a, T>(
+pub(super) fn pick<'a, T>(
     rows: &[&'a T],
     weight: impl Fn(&T) -> u32,
     below: &mut dyn FnMut(u32) -> u32,

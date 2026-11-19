@@ -3,7 +3,9 @@
 pub mod death;
 pub(crate) mod env_animal;
 pub mod hate;
+pub mod hp_drop;
 pub(crate) mod level;
+pub mod route;
 
 use std::collections::BTreeSet;
 
@@ -14,12 +16,13 @@ use open_shen_proto::game::{
     SceneWeaponInfo, scene_entity_info,
 };
 use open_shen_types::{DropId, EntityCategory, GadgetId, MonsterId, Uid, Vec3};
+use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
 use open_shen_world_combat::{MpScale, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
-use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
+use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError, SpawnSource};
 use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::entity::{
@@ -81,6 +84,7 @@ pub struct Monster {
     pub is_elite: bool,
     pub title_id: u32,
     pub special_name_id: u32,
+    pub ai_config_id: u32,
     /// The script's nonzero `drop_id`.
     pub drop: Option<DropId>,
     /// The script's `drop_tag`, read only without `drop`.
@@ -163,6 +167,7 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         special_name_id: script
             .and_then(|script| script.special_name_id)
             .unwrap_or(0),
+        ai_config_id: script.and_then(|script| script.ai_config_id).unwrap_or(0),
         drop: script
             .and_then(|script| script.drop_id)
             .filter(|id| *id != 0)
@@ -177,6 +182,13 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
     if let Err(error) = init_monster_props(world, monster, row, spawn.level, MpScale { players }) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
     }
+    let embryos = MonsterEmbryos {
+        monster_id: spawn.monster_id,
+        affixes: &affix_list(&row.affix, script_affix),
+        is_elite: script.is_some_and(|script| script.is_elite),
+        is_light_config: script.is_some_and(|script| script.is_light_config),
+    };
+    init_monster_abilities(world, monster, &embryos);
     let transform = Transform {
         pos: spawn.pos,
         rot: spawn.rot,
@@ -208,19 +220,32 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
             if spawn.entity.is_none() {
                 world.despawn(monster);
             } else {
-                world.entity_mut(monster).remove::<(Monster, BornPos)>();
+                world
+                    .entity_mut(monster)
+                    .remove::<(Monster, BornPos, Abilities)>();
             }
             Err(error.into())
         }
     }
 }
 
-/// `MemberBuilders::spawn` for a monster or tide monster entry; raises `ANY_MONSTER_LIVE`.
+/// `MemberBuilders::spawn` for a monster entry; raises `ANY_MONSTER_LIVE`.
 pub(crate) fn build_member(
     world: &mut World,
     spec: &MemberSpec,
     script: &MonsterScript,
 ) -> Result<Entity, GroupSpawnError> {
+    // Official `is_from_script`: set by the `ScriptLib` creates and tides, never by a suite.
+    let (from_script, born) = match spec.source {
+        SpawnSource::ScriptMonster { born, .. } => (true, born),
+        SpawnSource::TideMonster { .. } => (true, MonsterBornType::NONE),
+        _ => (false, MonsterBornType::NONE),
+    };
+    let born = if born == MonsterBornType::NONE {
+        MonsterBornType::DEFAULT
+    } else {
+        born
+    };
     let spawn = MonsterSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,
@@ -228,7 +253,7 @@ pub(crate) fn build_member(
         pos: script.pos,
         rot: script.rot,
         level: level::group_spawn_level(world, spec.group, spec.level),
-        born: MonsterBornType::DEFAULT,
+        born,
         script: Some(script),
     };
     let monster = spawn_monster(world, spawn)?;
@@ -237,6 +262,7 @@ pub(crate) fn build_member(
         .map_or(0, |state| state.kind.code());
     let evt = ScriptEvent {
         param1: spec.config_id.0.into(),
+        param2: i64::from(from_script),
         param4: kind.into(),
         source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
@@ -314,6 +340,9 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
             })
         })
         .collect();
+    let route = world
+        .get::<route::MonsterRoute>(entity)
+        .map(|held| held.route.clone());
     let monster_info = SceneMonsterInfo {
         monster_id: monster.monster_id.0,
         group_id: from.map_or(0, |from| from.group_id.0),
@@ -327,15 +356,19 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         block_id,
         title_id: monster.title_id,
         special_name_id: monster.special_name_id,
+        ai_config_id: monster.ai_config_id,
         init_pose_id: monster.init_pose_id,
+        monster_route: route.clone(),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
     // Official `Entity::toClient` sends every entity with its AI open.
     if let Some(authority) = info.entity_authority_info.as_mut() {
+        // The 7.2 client reads the route here, its `SceneMonsterInfo` has no field for it.
         authority.ai_info = Some(SceneEntityAiInfo {
             is_ai_open: true,
             born_pos: authority.born_pos.clone(),
+            monster_route: route,
             ..SceneEntityAiInfo::default()
         });
     }
@@ -344,7 +377,8 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::SceneEntityAppearNotify;
-    use open_shen_types::ConfigId;
+    use open_shen_types::{ConfigId, GroupId};
+    use open_shen_world_group::spawn::spawn_member;
 
     use super::*;
     use crate::testing::{HILI, Harness, MONSTER_WEAPON, OWNER, SLIME, WEAPON_HILI};
@@ -398,7 +432,7 @@ mod tests {
         let source = group(&format!(
             "{{ config_id = 1, monster_id = {HILI}, pos = {{ x = 150, y = 0, z = 150 }}, \
                level = 12, pose_id = 9003, affix = {{ 1001 }}, is_elite = true, title_id = 3, \
-               special_name_id = 4 }}"
+               special_name_id = 4, ai_config_id = 21001001 }}"
         ));
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
@@ -416,6 +450,8 @@ mod tests {
         assert_eq!(state.affixes, [1001, 9009]);
         assert!(state.is_elite);
         assert_eq!((state.title_id, state.special_name_id), (3, 4));
+        let sent = info(&harness.world, monster);
+        assert_eq!((sent.ai_config_id, sent.level_route_id), (21001001, 0));
         assert_eq!(state.born, MonsterBornType::DEFAULT);
         assert!(state.weapons.is_empty());
         assert_eq!(
@@ -451,6 +487,60 @@ mod tests {
         let scene = harness.big_world();
         harness.load(scene, 7);
         assert_eq!(harness.log(), ["7 live 1 1"]);
+    }
+
+    #[test]
+    fn a_script_spawn_raises_any_monster_live_from_script() {
+        let monster = |config_id: u32| {
+            format!(
+                "{{ config_id = {config_id}, monster_id = {SLIME}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }}"
+            )
+        };
+        let source = format!(
+            "monsters = {{ {}, {}, {} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"live\", \
+               event = EventType.EVENT_ANY_MONSTER_LIVE, source = \"\", \
+               action = \"action_live\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"live\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_live(context, evt) \
+               Record(context, \"live \" .. evt.param1 .. \" \" .. evt.param2) end\n",
+            monster(1),
+            monster(2),
+            monster(3),
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.log(), ["7 live 1 0"]);
+        let script = harness.world.get::<Group>(group).unwrap().script.clone();
+        let spawn = |harness: &mut Harness, source: SpawnSource| {
+            spawn_member(&mut harness.world, scene, group, GroupId(7), 1, 0, source).unwrap();
+            harness.settle();
+        };
+
+        let born = MonsterBornType::RANDOM;
+        spawn(
+            &mut harness,
+            SpawnSource::ScriptMonster {
+                script: &script.monsters[1],
+                born,
+            },
+        );
+        let tide = SpawnSource::TideMonster {
+            script: &script.monsters[2],
+            tide: 1,
+        };
+        spawn(&mut harness, tide);
+
+        assert_eq!(harness.log(), ["7 live 2 1", "7 live 3 1"]);
+        let created = harness.monster(group, 2).unwrap();
+        assert_eq!(harness.world.get::<Monster>(created).unwrap().born, born);
+        let tide = harness.monster(group, 3).unwrap();
+        let default = MonsterBornType::DEFAULT;
+        assert_eq!(harness.world.get::<Monster>(tide).unwrap().born, default);
     }
 
     #[test]

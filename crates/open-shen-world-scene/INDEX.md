@@ -43,8 +43,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ActiveParentQuests`, `AoiError`.
 - `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the scene and level 1
   polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its resend on
-  change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`), the empty
-  `GetScenePointReq` and `GetSceneAreaReq` answers.
+  change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing and the
@@ -54,8 +53,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
     Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
     outside it" line.
-  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging
-    (`GetScenePointRsp` and `GetSceneAreaRsp` answered, listing nothing yet).
   - [ ] **In-game:** with an unlocked airflow force of the current scene relocked through the scene
     unlock fact, that airflow disappears at once while the scene's other airflows stay
     (`SceneForceLockNotify`).
@@ -93,13 +90,18 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     of the old avatar stays behind (ids kept, short burst).
   - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
-- `src/enter/membership.rs`: `ScenePresence`, `join_scene`, `leave_scene`, `leave_world`, weapon
-  id reservation.
+- `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joined` hooks run
+  last), `leave_scene`, `leave_world`, weapon id reservation.
   - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
     the guest's avatar vanishes.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
-- `src/enter/points.rs`: `check_point_reach`, `announce_point_unlock`.
+- `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
+  `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `nearest_point` and
+  `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
+  `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
+  - [ ] **In-game:** once 057's `is_point_unlocked` is wired into the seam, let the whole team die
+    near an unlocked waypoint and press revive; the team revives on that waypoint.
   - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
     waypoint is usable from the map at once.
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
@@ -121,8 +123,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (official `SCENE_ENTITY_ID` names the scene root),
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left and scene
-  `despawning` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
+- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
+  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
@@ -133,8 +135,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
+  `set_last_valid` (the script `UpdatePlayerValidPos` checks),
   bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
-  `SpeedSamples`, `over_limit`).
+  `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official `isPosValid` and
+  `isValidRot`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
     rubber-banding, and after a relog the avatar stands where it stopped.
   - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
@@ -160,8 +164,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
     scene reloads in night lighting.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
-- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `allowed_avatars`,
-  `field_avatars`, `sync_scene_team` (switches and member changes).
+- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
+  `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
@@ -178,8 +182,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
-- `src/weather.rs`: `PlayerWeather`, `ClimateType`, `set_weather_area`, `lock_weather` and the
-  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
+- `src/weather.rs`: `PlayerWeather`, `ClimateType`, `set_weather_area`, `lock_weather`, the
+  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`) and `climate_at` with
+  `MeshCell` (official `findWeatherByPosition` over the scene's weather area shapes).
   - [ ] **In-game:** with a rainy weather area of the player's scene opened (a quest or an admin
     command through `set_weather_area`), rain starts at once without a reload; closing it again
     stops the rain.

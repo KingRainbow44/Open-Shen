@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
 use open_shen_types::{Guid, ItemId};
+use tracing::warn;
 
-use crate::basic::props::PlayerProp;
+use crate::basic::props::{PlayerProp, queue_currency_notify};
 
 /// Materials, furniture and the currencies, one stack per item id.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -65,6 +66,28 @@ impl CurrencyDebt {
     pub fn get(&self, currency: Currency) -> u32 {
         self.0.get(&currency).copied().unwrap_or(0)
     }
+}
+
+/// Writes what is owed of `currency`; Resin and Legendary Key carry no debt and are left alone.
+pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32) {
+    let Some(debt_prop) = currency.debt_prop() else {
+        warn!("{currency:?} carries no debt; {owed} not set");
+        return;
+    };
+
+    let mut entity = world.entity_mut(player);
+    let mut debt = entity.entry::<CurrencyDebt>().or_default().into_mut();
+    let old = debt.get(currency);
+    if old == owed {
+        return;
+    }
+    if owed == 0 {
+        debt.0.remove(&currency);
+    } else {
+        debt.0.insert(currency, owed);
+    }
+
+    queue_currency_notify(world, player, debt_prop, i64::from(old));
 }
 
 /// Every item id ever obtained; drives `ItemHint.is_new`.

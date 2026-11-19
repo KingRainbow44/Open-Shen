@@ -60,7 +60,8 @@ message ResinRecordBin {
 // The `player-core/avatars` part.
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
-  // 2 to 6 are kept for the wardrobe, trial gear and weapon skins.
+  // 2 to 4 and 6 are kept for costumes, wings, trial gear and weapon skins.
+  repeated uint32 trace_effects = 5;
   fixed64 choose_avatar_guid = 7;
 }
 
@@ -77,12 +78,15 @@ message AvatarBin {
   fixed64 weapon_guid = 9;
   // Bracer to dress, 0 for an empty slot; trailing empty slots may be left out.
   repeated fixed64 relic_guids = 10;
+  // 0 when none is worn.
+  uint32 trace_effect_id = 19;
 }
 
 message DepotBin {
   uint32 depot_id = 1;
   map<uint32, uint32> skill_levels = 2;
-  // 3 is kept for the unlocked talents.
+  // Unlocked constellations, `AvatarTalentExcelConfigData` ids.
+  repeated uint32 talents = 3;
   repeated uint32 inherent_proud = 4;
 }
 
@@ -91,8 +95,10 @@ message ItemCompBin {
   repeated StackBin stacks = 1;
   repeated WeaponBin weapons = 2;
   repeated ReliquaryBin reliquaries = 3;
-  // 5 and 7 to 9 are kept for cooldowns and expiring materials.
+  // 7 to 9 are kept for expiring materials.
   repeated uint32 history = 4;
+  // Cooldown group to the player time in ms it ends at, the official `item_cd_map`.
+  map<uint32, uint64> item_cd_map = 5;
   // Currency item id to debt, the official `wait_sub_*`.
   map<uint32, uint32> currency_debt = 6;
 }
@@ -129,10 +135,23 @@ message ReliquaryBin {
 message TeamCompBin {
   map<uint32, TeamPresetBin> presets = 1;
   uint32 current = 2;
+  repeated uint32 backup_order = 3;
 }
 
 message TeamPresetBin {
   repeated fixed64 avatars = 1;
+  string name = 2;
   // 0 when the preset has no avatar.
   fixed64 last_current = 3;
+}
+
+// The `player-core/scene-progress` part.
+message SceneProgressCompBin {
+  map<uint32, ScenePointsBin> scenes = 1;
+}
+
+message ScenePointsBin {
+  repeated uint32 points = 1;
+  repeated uint32 locked_points = 2;
+  repeated uint32 areas = 3;
 }

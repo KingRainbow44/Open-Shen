@@ -29,6 +29,8 @@ pub struct CallFrame {
 pub enum FrameSource {
     Trigger,
     Nested,
+    /// A gadget controller call, official `ScriptContext::getGadgetPtr`.
+    Gadget(Entity),
 }
 
 /// Frames this crate pushes; trigger calls live in 046's `CurrentCall`.

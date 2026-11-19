@@ -12,15 +12,17 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DungeonTables`, `DropTables`) with their loaders, which collect every error of the area.
-- `binout/ability.rs`: `AbilityTables` (the ability area: configs, entity ability lists by pack
-  path, the global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
+  `DungeonTables`, `DropTables`, `CraftTables`) with their loaders, which collect every error of the area.
+- `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
+  pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
+  global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
-  `ConfigModifier`s, `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
+  `ConfigModifier`s (state and `Actor_HpThresholdRatio`), `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
   `key_hash` and `LocalId` (official `AbilityCommonLocalID` packing).
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
-  for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params.
+  for the rest), `ConfigTypeName`, `ConfigAction`, `ConfigMixin` and their typed params
+  (`ElemBallParams` with `DropElemBallType` for `GenerateElemBall`).
 - `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
   `Token`s and `Op`s) and its `eval`.
 - `binout/ability/non_action.rs`: `NON_ACTION_TYPES`, plan 045's 7.2 predicate and config family
@@ -29,17 +31,21 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   id: official 3.4 list orders, every 3.4 action-holding member (absent or empty ones keep their
   config id), 7.2's `onBeingHealed`, key order for types and fields 3.4 lacks.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
-  monster or gadget config.
+  monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
+  (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property) of each `BinOutput/Gadget` config by
   name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
-  names (`monterEliteAbilityName` as spelt).
+  names (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` is `None` while the pack
+  lacks the key).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
-- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
-  for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
+- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
+  `forbidSimpleUnlock`), `ScenePointKind` (`$type`, `Other` for the rest, `is_trans_point` for
+  the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
+  `BinOutput/Scene/Point/scene<N>_point.json`.
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
   fields official `initByPointArray` reads) from
   `BinOutput/Scene/PointArray/scene<N>_point_array.json`, read into `SceneTables` when present.
@@ -47,6 +53,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ConfigRoute` fields official `PlatformRoute::init` reads) from every block file of
   `BinOutput/LevelDesign/Routes`, by the file's `sceneId` and `localId`; a route id twice in one
   scene fails, and the folder is read into `SceneTables` when present.
+- `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name in
+  two files keeps the first in path order), `TalentMixin` (`AddAbility`, `AddTalentExtraLevel`,
+  `ModifySkillPoint`, `Other` for the rest) and `TalentType`, read into `AvatarTables.open_configs`.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -55,26 +64,32 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
-  level caps), costume, proud skill and talent rows; `QualityType`, `InherentProudSkillOpen`,
-  `AddProp`, `CurveInfo`, `PropGrowCurve`.
+  level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
+  effect rows;
+  `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
+  forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
+  `CompoundType`, `RecipeType`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
-- `excel/gadget.rs`: `GadgetRow` (type name, vision level, config name), `GatherRow` keyed by
-  `pointType` (point location), `GadgetInteractRow` with `InteractAction` and `InteractCond`,
-  padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and `GadgetCurveRow`
-  by level with `GadgetCurveInfo`.
+- `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
+  keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
+  `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
+  `GadgetCurveRow` by level with `GadgetCurveInfo`.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped),
-  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set),
+  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
+  count, `ItemUseTarget`, use level, cooldown group and time, satiation params),
+  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
+  max level, food exp, sub stat levels),
   `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
-  `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow` and
-  `ReliquaryAffixRow` with the overlay weights.
+  `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow`,
+  `ReliquaryAffixRow` and `ReliquaryPowerupRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `MonsterAffixRow`, `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
@@ -86,9 +101,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
-  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
-  `WorldLevelRow` keyed by world level.
-- `excel/weapon.rs`: Weapon (with its weapon type), weapon curve and weapon promote rows.
+  `MapAreaRow` and `MapAreaState`,
+  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
+  `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
+- `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
+  promote (cost, cap, player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
   `reachable_items`, every item a drop can give.
@@ -137,15 +154,22 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   marks a material `auto_enter_bag`; an item the material excel lacks, or one listed twice,
   fails the load.
+- `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
+  `Server/GadgetController.json` overlay naming each gadget's controller script (official
+  `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource`, the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs and the finish and fail combs the
   7.2 binout leaves `LOGIC_NONE`; a repeated `subId` or an unknown key fails the load.
   - [ ] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the
     prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
-- `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json` and
-  `Server/ReliquarySubStatWeight.json` overlays, written onto the main prop and affix rows; a
-  weight for an id the excel lacks, or one id weighted twice, fails the load.
+- `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,
+  `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
+  onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
+  weighted twice, fails the load.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.
 - `table.rs`: `Row`, `Table` (sorted, binary search, duplicate and key-0 rules) and `MultiTable`.
+- `weather_area.rs`: `WeatherAreaShapes` and `WeatherAreaShape` (polygon, accurate border, height
+  border) from `Scripts/Scene/<N>/scene<N>_weather_areas.json`, read into `SceneTables` when
+  present; `touches_cell`, official `isGridIntersectLineSegment` over the edges.

@@ -11,11 +11,17 @@ use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
+use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, ProudSkillRow,
+    QualityType,
+};
+use crate::excel::craft::{
+    CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
+    ForgeUpdateRow,
 };
 use crate::excel::dungeon::DungeonChallengeRow;
 use crate::excel::gadget::{
@@ -23,7 +29,7 @@ use crate::excel::gadget::{
 };
 use crate::excel::item::{
     ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
 };
 use crate::excel::monster::{
     EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
@@ -35,19 +41,22 @@ use crate::excel::player::{
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::scene::{
-    LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
-use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
+use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
-use crate::json::{Presence, read_dir, read_rows};
-use crate::pack::PackDir;
+use crate::json::{Presence, read_dir, read_json, read_rows};
+use crate::pack::{Depth, PackDir};
 use crate::server::chest_drop::ChestDrops;
 use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
-use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
+use crate::server::gadget_controller::GadgetControllerRow;
+use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
+use crate::weather_area::WeatherAreaShapes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Area {
@@ -70,10 +79,11 @@ pub enum Area {
     Home,
     Gcg,
     Names,
+    Craft,
 }
 
 impl Area {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -93,6 +103,7 @@ impl Area {
         Self::Home,
         Self::Gcg,
         Self::Names,
+        Self::Craft,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.
@@ -115,10 +126,12 @@ const OVERFLOW_TRANSFORM_EXCEL: &str = "ExcelBinOutput/OverflowTransformExcelCon
 const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConfigData.json";
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
 const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
+const AVATAR_TRACE_EFFECT_EXCEL: &str = "ExcelBinOutput/AvatarTraceEffectExcelConfigData.json";
 const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
+const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json";
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
@@ -133,11 +146,13 @@ const RELIQUARY_AFFIX_EXCEL: &str = "ExcelBinOutput/ReliquaryAffixExcelConfigDat
 const RELIQUARY_LEVEL_EXCEL: &str = "ExcelBinOutput/ReliquaryLevelExcelConfigData.json";
 const RELIQUARY_SET_EXCEL: &str = "ExcelBinOutput/ReliquarySetExcelConfigData.json";
 const EQUIP_AFFIX_EXCEL: &str = "ExcelBinOutput/EquipAffixExcelConfigData.json";
+const RELIQUARY_POWERUP_EXCEL: &str = "ExcelBinOutput/ReliquaryPowerupExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
+const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
@@ -147,6 +162,13 @@ const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcel
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
+const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
+const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
+const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
+const COMPOUND_BOOST_EXCEL: &str = "ExcelBinOutput/CompoundBoostExcelConfigData.json";
+const FORGE_EXCEL: &str = "ExcelBinOutput/ForgeExcelConfigData.json";
+const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json";
+const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -154,6 +176,8 @@ pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
 const POINT_ARRAY_DIR: &str = "BinOutput/Scene/PointArray";
 const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
+const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
+const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -161,8 +185,10 @@ const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
 const MONSTER_DROP_TAG_OVERLAY: &str = "Server/MonsterDropTag.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
+const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
+const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -187,6 +213,8 @@ pub struct AvatarTables {
     pub talents: Table<AvatarTalentRow>,
     /// Keyed by level.
     pub levels: Table<AvatarLevelRow>,
+    pub open_configs: OpenConfigTable,
+    pub trace_effects: Table<AvatarTraceEffectRow>,
 }
 
 #[derive(Debug, Default)]
@@ -196,6 +224,8 @@ pub struct WeaponTables {
     pub curves: Table<WeaponCurveRow>,
     /// Keyed by weapon promote id, one row per promote level.
     pub promotes: MultiTable<WeaponPromoteRow>,
+    /// Keyed by level.
+    pub levels: Table<WeaponLevelRow>,
 }
 
 #[derive(Debug, Default)]
@@ -211,6 +241,8 @@ pub struct ItemTables {
     pub reliquary_sets: Table<ReliquarySetRow>,
     /// Weapon refinements and artifact set bonuses.
     pub equip_affixes: Table<EquipAffixRow>,
+    /// In excel order, which official's weighted pick walks.
+    pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
 }
 
 #[derive(Debug, Default)]
@@ -235,6 +267,8 @@ pub struct GadgetTables {
     pub curves: Table<GadgetCurveRow>,
     /// Empty when the pack has no `BinOutput/Gadget`.
     pub configs: GadgetConfigs,
+    /// The optional `Server/GadgetController.json`: official `server_script`, absent in 7.2.
+    pub controllers: Table<GadgetControllerRow>,
 }
 
 #[derive(Debug, Default)]
@@ -260,12 +294,26 @@ pub struct DungeonTables {
 }
 
 #[derive(Debug, Default)]
+pub struct CraftTables {
+    pub recipes: Table<CookRecipeRow>,
+    pub bonuses: Table<CookBonusRow>,
+    pub compounds: Table<CompoundRow>,
+    /// Keyed by the item a boost consumes.
+    pub compound_boosts: Table<CompoundBoostRow>,
+    pub forges: Table<ForgeRow>,
+    /// Keyed by player level.
+    pub forge_updates: Table<ForgeUpdateRow>,
+    pub combines: Table<CombineRow>,
+}
+
+#[derive(Debug, Default)]
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
     pub world_areas: Table<WorldAreaRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
+    pub map_areas: Table<MapAreaRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
     pub vision: VisionRows,
@@ -277,6 +325,8 @@ pub struct SceneTables {
     pub point_arrays: ScenePointArrays,
     /// Empty when the pack has no `BinOutput/LevelDesign/Routes`.
     pub routes: SceneRoutes,
+    /// Empty when the pack has no `Scripts/Scene`.
+    pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -441,6 +491,11 @@ impl AvatarTables {
             proud_skills: load.table(PROUD_SKILL_EXCEL, proud_skills),
             talents: load.read_table(AVATAR_TALENT_EXCEL),
             levels: load.read_table(AVATAR_LEVEL_EXCEL),
+            open_configs: OpenConfigTable::load(pack).unwrap_or_else(|mut errors| {
+                load.errors.append(&mut errors);
+                OpenConfigTable::default()
+            }),
+            trace_effects: load.read_table(AVATAR_TRACE_EFFECT_EXCEL),
         };
         load.finish(tables)
     }
@@ -462,6 +517,8 @@ impl AvatarTables {
             self.proud_skills.len(),
             self.talents.len(),
             self.levels.len(),
+            self.open_configs.len(),
+            self.trace_effects.len(),
         ]
     }
 }
@@ -477,12 +534,18 @@ impl WeaponTables {
             weapons: load.table(WEAPON_EXCEL, weapons),
             curves: load.read_table(WEAPON_CURVE_EXCEL),
             promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
+            levels: load.read_table(WEAPON_LEVEL_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.weapons.len(), self.curves.len(), self.promotes.len()]
+        vec![
+            self.weapons.len(),
+            self.curves.len(),
+            self.promotes.len(),
+            self.levels.len(),
+        ]
     }
 }
 
@@ -518,6 +581,12 @@ impl ItemTables {
         warn_unknown(RELIQUARY_LEVEL_EXCEL, &levels, RELIQUARY_LEVEL_UNKNOWN);
         let equip_affixes: Vec<EquipAffixRow> = load.rows(EQUIP_AFFIX_EXCEL);
         warn_unknown(EQUIP_AFFIX_EXCEL, &equip_affixes, EQUIP_AFFIX_UNKNOWN);
+        let mut reliquary_powerups: Vec<ReliquaryPowerupRow> = load.rows(RELIQUARY_POWERUP_EXCEL);
+        let weighed =
+            read_rows(pack, POWERUP_WEIGHT_OVERLAY, Presence::Optional).and_then(|weights| {
+                weigh_powerups(POWERUP_WEIGHT_OVERLAY, &mut reliquary_powerups, weights)
+            });
+        load.errors.extend(weighed.err());
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
@@ -528,6 +597,7 @@ impl ItemTables {
             reliquary_levels: load.table(RELIQUARY_LEVEL_EXCEL, levels),
             reliquary_sets: load.read_table(RELIQUARY_SET_EXCEL),
             equip_affixes: load.table(EQUIP_AFFIX_EXCEL, equip_affixes),
+            reliquary_powerups,
         };
         load.finish(tables)
     }
@@ -543,6 +613,7 @@ impl ItemTables {
             self.reliquary_levels.len(),
             self.reliquary_sets.len(),
             self.equip_affixes.len(),
+            self.reliquary_powerups.len(),
         ]
     }
 }
@@ -611,6 +682,12 @@ impl GadgetTables {
             props: load.read_table(GADGET_PROP_EXCEL),
             curves: load.read_table(GADGET_CURVE_EXCEL),
             configs,
+            controllers: read_rows(pack, GADGET_CONTROLLER_OVERLAY, Presence::Optional)
+                .and_then(|rows| Table::from_rows(GADGET_CONTROLLER_OVERLAY, rows))
+                .unwrap_or_else(|error| {
+                    load.errors.push(error);
+                    Table::default()
+                }),
         };
         load.finish(tables)
     }
@@ -623,6 +700,7 @@ impl GadgetTables {
             self.props.len(),
             self.curves.len(),
             self.configs.len(),
+            self.controllers.len(),
         ]
     }
 }
@@ -669,6 +747,34 @@ impl NpcTables {
     }
 }
 
+impl CraftTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            recipes: load.read_table(COOK_RECIPE_EXCEL),
+            bonuses: load.read_table(COOK_BONUS_EXCEL),
+            compounds: load.read_table(COMPOUND_EXCEL),
+            compound_boosts: load.read_table(COMPOUND_BOOST_EXCEL),
+            forges: load.read_table(FORGE_EXCEL),
+            forge_updates: load.read_table(FORGE_UPDATE_EXCEL),
+            combines: load.read_table(COMBINE_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.recipes.len(),
+            self.bonuses.len(),
+            self.compounds.len(),
+            self.compound_boosts.len(),
+            self.forges.len(),
+            self.forge_updates.len(),
+            self.combines.len(),
+        ]
+    }
+}
+
 impl DungeonTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
@@ -694,6 +800,7 @@ impl SceneTables {
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
+        let map_areas = load.read_table(MAP_AREA_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
@@ -729,18 +836,21 @@ impl SceneTables {
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
         let routes = routes(&mut load);
+        let weather_areas = weather_areas(&mut load);
         load.finish(Self {
             scenes,
             points,
             world_areas,
             scene_tags,
             level_tags,
+            map_areas,
             weathers,
             vision: vision_rows,
             world_levels,
             world_area_shapes,
             point_arrays,
             routes,
+            weather_areas,
         })
     }
 
@@ -751,18 +861,25 @@ impl SceneTables {
             .values()
             .map(|file| file.level1.len())
             .sum();
+        let weather_areas = self
+            .weather_areas
+            .values()
+            .map(|file| file.areas.len())
+            .sum();
         vec![
             self.scenes.len(),
             points,
             self.world_areas.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
+            self.map_areas.len(),
             self.weathers.len(),
             self.vision.len(),
             self.world_levels.len(),
             shapes,
             self.point_arrays.len(),
             self.routes.len(),
+            weather_areas,
         ]
     }
 }
@@ -786,6 +903,37 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
         }
     }
     shapes
+}
+
+fn weather_areas(load: &mut AreaLoad) -> HashMap<SceneId, WeatherAreaShapes> {
+    let mut areas = HashMap::new();
+    if !load.pack.exists(SCENE_SCRIPTS_DIR) {
+        debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no weather areas");
+        return areas;
+    }
+
+    let names = load
+        .pack
+        .list(SCENE_SCRIPTS_DIR, WEATHER_AREA_SUFFIX, Depth::All)
+        .unwrap_or_else(|error| {
+            load.errors.push(error);
+            Vec::new()
+        });
+    for name in names {
+        let file = name.rsplit('/').next().unwrap_or(&name);
+        let Some(scene) = scene_of_file(file, WEATHER_AREA_SUFFIX) else {
+            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{WEATHER_AREA_SUFFIX}, skipped");
+            continue;
+        };
+        match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
+            Ok(shapes) => {
+                areas.insert(scene, shapes);
+            }
+            Err(error) => load.errors.push(error),
+        }
+    }
+
+    areas
 }
 
 fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {

@@ -167,9 +167,10 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    `(open_shen.command) = N` with the next stable command id after the highest in
    `base/proto/schema.lock` for a command, and `(open_shen.entity_id) = true` on every entity id
    field. A field added to an existing base message takes the next unused number in it. Each
-   base edit blesses the lock in the same commit (008). v65, v66 and v70 lack the message, so
-   encoding it for them is `ProtoError::NotInVersion` (007). A 7.2 message no current plan handles
-   stays out. What M1 added is under "Base additions decided for M1". Already known for M4,
+   base edit blesses the lock in the same commit (008). An older version that lacks the message
+   encodes it as `ProtoError::NotInVersion` (007); one whose Starlight-Protocol dump has it maps
+   it by hand (068's take-all forge messages in v65, v66 and v70). A 7.2 message no current plan
+   handles stays out. What M1 added is under "Base additions decided for M1". Already known for M4,
    each command with a stable command id:
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
@@ -548,6 +549,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] Recover the 128 activity type codes and the post-3.4 activity cond type codes
   (`REGISTER_DAYS_LESS_EQUAL`) of 062, and the chronicled wish gacha type code (063), from the 7.2
   client; write each into `v72/client_codes.toml` with how it was read.
+- [ ] Recover the 7.2 `BeginCameraSceneLookNotify` fields the dump leaves out (`look_pos`,
+  `follow_pos`, `is_force`, `is_recover_keep_current`, `is_allow_input`, `is_set_follow_pos`,
+  `is_force_walk`, `is_change_play_mode`, `screen_x`, `screen_y`, `is_set_screen_xy`,
+  `custom_radius`, `is_abs_follow_pos`, `disable_protect`, `blend_type`, `blend_duration`) and
+  `BeginCameraSceneLookWithTemplateNotify`'s `look_pos` and `follow_pos`; until then a 053 look
+  by position reaches the 7.2 client with no target.
 - [ ] Run the in-game checks once 026 and the M1 game plans allow; tick only what the screenshots
   show; record the unknown field report and every blocked gap in this file's progress notes.
 
@@ -789,3 +796,18 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   numbers them. Gap summary: 1184 base fields absent, 594 commands without a cmd id. Regenerating
   also reorders `ChallengeRecord`'s `challenge_index` and `challenge_id` in `cmd_dungeon.proto`
   against the committed file; that file was left as committed.
+- [11-19-2026] (03:50:00) From 046: `ExecuteGroupTriggerRsp` mapped to 1665 after all, with
+  `retcode` at 12 (`fix(proto-v72)`), and base gives it command 1724 (`feat(proto-base)`, lock
+  blessed). The class is the only client message with a string, a repeated int32 and an int32;
+  its string field carries the Req's `source_name` obfuscated name. Golden test
+  `v72_execute_group_trigger_rsp_is_1665_with_its_retcode_at_12`, seen failing before the
+  regeneration. The regeneration also reorders `ChallengeRecord`'s fields against the committed
+  file; that hunk is left out, being another change's.
+- [11-19-2026] (04:05:00) Open task added: the 7.2 camera look notifies map only part of their
+  fields (`BeginCameraSceneLookNotify`: `other_params`, `keep_rot_type`, `entity_id`,
+  `duration`), so 053's looks by position wait on recovering the rest.
+- [11-19-2026] (04:40:00) For 049's monster routes (M2), under the "Base gaps" rule: base
+  `SceneEntityAiInfo` gains `monster_route` (`MonsterRoute`, 9, lock blessed), and v72 maps it to 9
+  (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
+  has no route field). Not read from the 7.2 client. Golden test
+  `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.

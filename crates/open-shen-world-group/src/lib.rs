@@ -26,7 +26,7 @@ mod packet;
 mod testing;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ClientScriptEventNotify, ExecuteGroupTriggerReq};
+use open_shen_proto::game::ClientScriptEventNotify;
 use open_shen_world_scene::aoi::{ViewHooks, update_sight};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::WorldState;
@@ -44,7 +44,9 @@ pub use error::GroupError;
 pub use persist::{GroupSeeds, load_instance_groups, snapshot_groups};
 pub use records::group_cleared;
 pub use suite::{
-    add_extra_suite, go_to_suite, kill_extra_suite, refresh, remove_extra_suite, set_suite,
+    add_extra_flow_suite, add_extra_suite, go_back_suite, go_to_flow_suite, go_to_suite,
+    kill_extra_flow_suite, kill_extra_suite, refresh, remove_extra_flow_suite, remove_extra_suite,
+    set_flow_suite, set_suite,
 };
 pub use tide::{pause_tide, resume_tide, start_tide};
 pub use timer::{
@@ -53,10 +55,10 @@ pub use timer::{
 };
 pub use trigger::add_default_trigger;
 pub use variable::{
-    change_temp_value, change_variable, create_variable, set_temp_value, set_variable, temp_value,
-    variable,
+    change_temp_value, change_variable, create_variable, is_logic_state, set_temp_value,
+    set_variable, temp_value, variable,
 };
-pub use vm::{CurrentCall, ScriptInputs, VmInstallers};
+pub use vm::{CurrentCall, ScriptInputs, VmInstallers, run_lua_call};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "world-group",
@@ -76,6 +78,7 @@ fn build(r: &mut Registrar) {
         );
     });
     r.on_event(challenge::on_ability_state_changed);
+    r.on_event(challenge::on_creature_damaged);
     r.on_event(challenge::on_hp_ratio_changed);
     r.on_event(challenge::on_life_state_changed);
     r.on_event(event::on_dispatch);
@@ -84,7 +87,7 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_reload_scene);
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);
-    r.on_notify::<ExecuteGroupTriggerReq>(packet::on_execute_group_trigger);
+    r.on_request(packet::on_execute_group_trigger);
     r.on_notify::<ClientScriptEventNotify>(packet::on_client_script_event);
     r.persist(challenge::record::CHALLENGE_RECORDS);
     r.persist(persist::GROUP_STATE);

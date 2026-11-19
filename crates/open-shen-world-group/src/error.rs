@@ -18,6 +18,12 @@ pub enum GroupError {
     LuaRunning,
     #[error("group {group}: suite {suite} does not exist")]
     NoSuchSuite { group: GroupId, suite: u32 },
+    #[error("group {0} is not a flow group")]
+    NotFlow(GroupId),
+    #[error("group {group} is already in flow suite {suite}")]
+    SameFlowSuite { group: GroupId, suite: u32 },
+    #[error("group {0} has random suites or no end suite, so it cannot go back")]
+    NoGoingBack(GroupId),
     #[error("group {group}: variable {name} is not declared")]
     NoSuchVariable { group: GroupId, name: String },
     #[error("group {group}: variable {name} already exists")]

@@ -9,12 +9,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
-    AbilityTables, GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, PlatformPoint,
-    PointArray, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
-    SceneRow, SceneTables, Table as ResourceTable,
+    AbilityTables, GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow,
+    MonsterTables, PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint,
+    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, EntityId, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid, UnixMillis,
+    Vec2, Vec3,
 };
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
@@ -24,6 +25,7 @@ use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
 
@@ -37,6 +39,10 @@ pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 /// Its row carries affix 9009.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
+pub(crate) const GEAR: GadgetId = GadgetId(70000002);
+pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
+/// The gather row that makes `FLOWER` a gather point.
+pub(crate) const FLOWER_POINT: u32 = 1001;
 /// Scene 3's point array 900: points 1 to 3 along x, point 2 turned 90 degrees.
 pub(crate) const POINT_ARRAY: u32 = 900;
 
@@ -97,7 +103,8 @@ fn table() -> VisionTable {
     .unwrap()
 }
 
-fn pack() -> ResourcePack {
+/// `controllers` names each gadget's `Gadget/<name>.lua`, as `Server/GadgetController.json`.
+fn pack(controllers: &[Controller]) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     let scene = SceneRow {
@@ -115,16 +122,32 @@ fn pack() -> ResourcePack {
     let row = |id, gadget_type: &str| GadgetRow {
         id,
         gadget_type: gadget_type.to_owned(),
-        vision_level: String::new(),
-        json_name: String::new(),
+        ..GadgetRow::default()
     };
     let gadgets = vec![
         row(PLAIN, "Gadget"),
         row(WORKTOP, "Worktop"),
         row(PLATFORM, "Platform"),
+        row(GEAR, "Gear"),
+        row(FLOWER, "GatherObject"),
     ];
+    let flower = GatherRow {
+        point_type: FLOWER_POINT,
+        gadget_id: FLOWER,
+        item_id: ItemId(101001),
+        ..GatherRow::default()
+    };
+    let controllers = controllers
+        .iter()
+        .map(|(gadget_id, name, _)| GadgetControllerRow {
+            gadget_id: *gadget_id,
+            server_controller: (*name).to_owned(),
+        })
+        .collect();
     pack.set_gadget(GadgetTables {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
+        gathers: ResourceTable::from_rows("GatherExcelConfigData.json", vec![flower]).unwrap(),
+        controllers: ResourceTable::from_rows("Server/GadgetController.json", controllers).unwrap(),
         ..GadgetTables::default()
     });
     let hili = MonsterRow {
@@ -179,6 +202,7 @@ fn point_arrays() -> ScenePointArrays {
             point(2, 160.0, 90.0),
             point(3, 170.0, 0.0),
         ],
+        ..PointArray::default()
     };
     let mut arrays = ScenePointArrays::default();
     arrays
@@ -187,7 +211,7 @@ fn point_arrays() -> ScenePointArrays {
     arrays
 }
 
-fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
+fn sources(groups: &[(u32, &str)], controllers: &[Controller]) -> Vec<(String, Vec<u8>)> {
     let mut block = String::from("groups = {\n");
     for (id, _) in groups {
         block.push_str(&format!(
@@ -210,11 +234,20 @@ fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
             (*source).to_owned(),
         ));
     }
+    for (_, name, source) in controllers {
+        let path = format!("Gadget/{name}.lua");
+        if !files.iter().any(|(held, _)| *held == path) {
+            files.push((path, (*source).to_owned()));
+        }
+    }
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
         .collect()
 }
+
+/// A gadget, its controller's name and the controller's source.
+pub(crate) type Controller<'a> = (GadgetId, &'a str, &'a str);
 
 pub(crate) struct Harness {
     pub world: World,
@@ -225,7 +258,11 @@ pub(crate) struct Harness {
 
 impl Harness {
     pub fn new(groups: &[(u32, &str)]) -> Self {
-        let cache = ScriptCache::preload(sources(groups));
+        Self::with_controllers(groups, &[])
+    }
+
+    pub fn with_controllers(groups: &[(u32, &str)], controllers: &[Controller]) -> Self {
+        let cache = ScriptCache::preload(sources(groups, controllers));
         let sandbox = SandboxSpec {
             constants: [
                 open_shen_world_group::consts::SANDBOX_TABLES,
@@ -235,7 +272,7 @@ impl Harness {
         };
         let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
         let mut levels = MemberLevels::default();
-        for gadget in [PLAIN, WORKTOP, PLATFORM] {
+        for gadget in [PLAIN, WORKTOP, PLATFORM, GEAR, FLOWER] {
             levels
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));
@@ -256,7 +293,7 @@ impl Harness {
             owner: OWNER,
             kind: WorldKind::Big,
             seed: 7,
-            data: Arc::new(pack()),
+            data: Arc::new(pack(controllers)),
             now: START,
         };
         let layout = SceneLayout {
@@ -351,11 +388,23 @@ impl Harness {
         }
     }
 
+    pub fn player(&self) -> Entity {
+        self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
+    }
+
+    pub fn scene(&self) -> Entity {
+        self.scene
+    }
+
+    pub fn entity_id(&self, entity: Entity) -> EntityId {
+        self.world.get::<InScene>(entity).unwrap().id
+    }
+
     pub fn log(&mut self) -> Vec<String> {
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
     }
 
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         settle(
             &mut self.world,
             self.registry.routes(),
@@ -363,4 +412,65 @@ impl Harness {
             SettleLimits::default(),
         );
     }
+}
+
+/// One controller for `PLAIN` and `GEAR`; `param1` picks what `OnClientExecuteReq` does.
+const PROBE: &str = "\
+count = 0
+function OnClientExecuteReq(context, a, b, c)
+    if a == 1 then
+        Record(context, ScriptLib.GetContextGadgetConfigId(context))
+        Record(context, ScriptLib.GetContextGadgetEntityId(context))
+        Record(context, ScriptLib.GetGadgetState(context))
+        local args = ScriptLib.GetGadgetArguments(context)
+        Record(context, #args .. ' ' .. args[1] .. ' ' .. args[2])
+        Record(context, ScriptLib.GetGadgetStateBeginTime(context))
+    elseif a == 2 then
+        Record(context, ScriptLib.SetGadgetState(context, 201))
+        Record(context, ScriptLib.GetGadgetState(context))
+    elseif a == 3 then
+        Record(context, ScriptLib.ResetGadgetState(context, 201))
+    elseif a == 4 then
+        Record(context, ScriptLib.SetGearStartValue(context, b))
+        Record(context, ScriptLib.GetGearStartValue(context))
+        Record(context, ScriptLib.SetGearStopValue(context, c))
+        Record(context, ScriptLib.GetGearStopValue(context))
+    elseif a == 6 then
+        count = count + 1
+        Record(context, count)
+    else
+        Record(context, 'exec ' .. a .. ' ' .. b .. ' ' .. c .. ' ' .. context.group_id)
+    end
+end
+function OnTimer(context, now)
+    Record(context, 'timer ' .. context.group_id .. ' ' .. now .. ' '
+        .. ScriptLib.GetContextGadgetConfigId(context))
+end
+";
+
+/// Group 7: `PLAIN` 1 (arguments 4, 5), `GEAR` 2, `WORKTOP` 3 (no functions), `FLOWER` 4 (none).
+pub(crate) fn controller_harness(action: &str) -> (Harness, Entity) {
+    let group = format!(
+        "gadgets = {{\n\
+           {{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+              arguments = {{ 4, 5 }} }},\n\
+           {{ config_id = 2, gadget_id = {GEAR}, pos = {{ x = 151, y = 0, z = 150 }}, level = 1 }},\n\
+           {{ config_id = 3, gadget_id = {WORKTOP}, pos = {{ x = 152, y = 0, z = 150 }}, level = 1 }},\n\
+           {{ config_id = 4, gadget_id = {FLOWER}, pos = {{ x = 153, y = 0, z = 150 }}, level = 1, \
+              point_type = {FLOWER_POINT} }},\n\
+         }}\n\
+         triggers = {{ {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
+           source = \"\", action = \"action_call\", trigger_count = 0 }} }}\n\
+         init_config = {{ suite = 1 }}\n\
+         suites = {{ {{ gadgets = {{ 1, 2, 3, 4 }}, triggers = {{ \"call\" }}, rand_weight = 100 }} }}\n\
+         function action_call(context, evt)\n{action}\nend\n"
+    );
+    let controllers = [
+        (PLAIN, "probe", PROBE),
+        (GEAR, "probe", PROBE),
+        (WORKTOP, "bare", "local unused = 0"),
+    ];
+    let mut harness = Harness::with_controllers(&[(7, group.as_str())], &controllers);
+    let loaded = harness.load(7);
+    (harness, loaded)
 }

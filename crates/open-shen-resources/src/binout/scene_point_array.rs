@@ -17,6 +17,7 @@ pub struct ScenePointArrays {
 pub struct PointArray {
     pub point_array_id: u32,
     pub platform_point_list: Vec<PlatformPoint>,
+    pub is_simulate_temp_route_by_time: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -115,6 +116,7 @@ mod tests {
             .map(|point| point.point_id)
             .collect();
         assert_eq!(ids, [3, 1]);
+        assert!(!array.is_simulate_temp_route_by_time);
         assert!(arrays.get(SceneId(3), 7).is_some());
         assert!(arrays.get(SceneId(3), 8).is_none());
         assert!(arrays.get(SceneId(4), 322000031).is_none());

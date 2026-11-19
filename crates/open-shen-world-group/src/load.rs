@@ -5,15 +5,17 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent};
+use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent, load_group_chunk};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
-use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
+use open_shen_protobuf::Message;
+use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::game_minutes;
+use open_shen_world_scene::weather::{self, ClimateType};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
@@ -24,8 +26,12 @@ use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
 };
-use crate::persist::{BlockStore, DeadGroups, GroupSeeds, InstanceSeeds};
-use crate::records::GroupRecords;
+use crate::persist::{
+    BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
+    respawn_saved_monsters,
+};
+use crate::proto::GroupStateCompBin;
+use crate::records::{GroupRecords, replaceable};
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
 use crate::suite::{ChestRecords, SuiteState, create, refresh_suite_index, suite_script};
@@ -33,7 +39,7 @@ use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
 use crate::variable::{TempValues, Variables, reset_variables};
-use crate::vm::{ScriptInputs, ScriptVm, lua_running, with_vm};
+use crate::vm::{RunningLua, ScriptInputs, ScriptVm, lua_running, with_vm};
 
 /// Official `GroupLoadStrategy` codes, as block scripts write `load_strategy`.
 const GROUP_LOAD_SINGLE: u32 = 1;
@@ -70,7 +76,7 @@ pub struct GroupLoadHooks {
     pub restored: Vec<fn(&mut World, Entity)>,
     /// After the suites spawn, before `GROUP_LOAD`: official `initEntity`'s saved gadgets.
     pub created: Vec<fn(&mut World, Entity)>,
-    /// When the load's suite pick changes the saved suite, last step of official `cleanBin`.
+    /// Official `cleanBin`'s last step: a load whose pick changes the saved suite, any flow load.
     pub cleaned: Vec<fn(&mut World, Entity)>,
 }
 
@@ -160,6 +166,47 @@ fn drop_departed_anchors(world: &mut World) -> BTreeSet<Entity> {
     changed
 }
 
+/// Official `Group::setIsReplaceable`: a change reruns replacement for the group's scene.
+pub fn set_group_replaceable(world: &mut World, group: Entity, value: bool) {
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+    if records.is_replaceable == value {
+        return;
+    }
+    records.is_replaceable = value;
+    if let Some(scene) = world.get::<Group>(group).map(|held| held.key.scene) {
+        reload_scene(world, scene);
+    }
+}
+
+/// Official `isGroupReplaceable`: the loaded flag, else the saved one, else the block entry.
+pub(crate) fn is_group_replaceable(
+    world: &World,
+    scene: Entity,
+    groups: &SceneGroups,
+    id: GroupId,
+) -> bool {
+    if let Some(group) = world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene, group: id })
+    {
+        return world
+            .get::<GroupRecords>(group)
+            .is_some_and(|records| records.is_replaceable);
+    }
+    let saved = saved_envelope(world, scene, groups, id)
+        .components
+        .get(GROUP_STATE.tag)
+        .and_then(|blob| GroupStateCompBin::decode(&blob.data).ok())
+        .map(|bin| (bin.is_replaceable, bin.replaceable_version));
+    let entry = groups
+        .entries
+        .get(&id)
+        .and_then(|(_, entry)| entry.replaceable);
+    replaceable(entry, saved).0
+}
+
 /// Deferred to a signal while a Lua call runs.
 pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     if lua_running(world) {
@@ -197,7 +244,7 @@ fn reload_now(world: &mut World, scene: Entity) {
     let wanted: BTreeSet<GroupId> = valid
         .iter()
         .copied()
-        .filter(|id| !is_replaced(&groups, *id, &valid, &loaded))
+        .filter(|id| !is_replaced(world, scene, &groups, *id, (&valid, &loaded)))
         .collect();
     if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene) {
         record.wanted = wanted.clone();
@@ -210,6 +257,15 @@ fn reload_now(world: &mut World, scene: Entity) {
         match load_group(world, scene, *id, origin) {
             Ok(group) => unload_replaced(world, scene, &groups, group),
             Err(error) => debug!("group {id} not loaded: {error}"),
+        }
+    }
+    // A group made replaceable while its replacement was already loaded.
+    for id in wanted.intersection(&loaded) {
+        if let Some(group) = world
+            .resource::<GroupIndex>()
+            .get(GroupKey { scene, group: *id })
+        {
+            unload_replaced(world, scene, &groups, group);
         }
     }
 }
@@ -246,15 +302,33 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
             return false;
         }
     }
-    // No weather source yet; loading would show the wrong weather's content.
     if !entry.weathers.is_empty() {
-        return false;
+        let climate = climate_at(world, groups, entry.pos);
+        let holds = entry.weathers.contains(&climate.0);
+        let verdict = if holds { "passes" } else { "held back" };
+
+        debug!(
+            "group {id} weathers {:?} at climate {}: {verdict}",
+            entry.weathers, climate.0
+        );
+        if !holds {
+            return false;
+        }
     }
     // No player holds a group vision type until vision type sets exist.
     if entry.is_load_by_vision_type && entry.vision_type.is_some_and(|vision| vision != 0) {
         return false;
     }
     entry.activity_id.is_none()
+}
+
+/// Official `findWeatherByPosition` in the group's Normal cell; off the mesh is no climate.
+fn climate_at(world: &World, groups: &SceneGroups, pos: Vec3) -> ClimateType {
+    let Some(cell) = groups.load_mesh.normal_cell(Vec2::new(pos.x, pos.z)) else {
+        return ClimateType::NONE;
+    };
+    let tables = world.resource::<GameData>().0.scene();
+    weather::climate_at(tables, groups.scene.scene, pos, cell)
 }
 
 /// Official `isGroupLoadStrategyValid`: single groups stay out of co-op, multi groups out of solo.
@@ -274,19 +348,22 @@ pub(crate) fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: Gro
         .is_some_and(|dead| dead.contains(scene_id, id))
 }
 
-/// Replaced while a replacing group is loaded or about to be.
+/// Replaced while replaceable and a replacing group is loaded or about to be.
 fn is_replaced(
+    world: &World,
+    scene: Entity,
     groups: &SceneGroups,
     id: GroupId,
-    valid: &BTreeSet<GroupId>,
-    loaded: &BTreeSet<GroupId>,
+    sets: (&BTreeSet<GroupId>, &BTreeSet<GroupId>),
 ) -> bool {
+    let (valid, loaded) = sets;
     groups
         .replaced_by
         .get(&id)
         .into_iter()
         .flatten()
         .any(|new| loaded.contains(new) || valid.contains(new))
+        && is_group_replaceable(world, scene, groups, id)
 }
 
 fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group: Entity) {
@@ -303,6 +380,11 @@ fn unload_replaced(world: &mut World, scene: Entity, groups: &SceneGroups, group
             index
                 .get(GroupKey { scene, group: *old })
                 .map(|e| (*old, e))
+        })
+        .filter(|(_, old)| {
+            world
+                .get::<GroupRecords>(*old)
+                .is_some_and(|records| records.is_replaceable)
         })
         .collect();
     if loaded.is_empty() {
@@ -353,6 +435,7 @@ pub fn load_group(
         .get(&group_id)
         .cloned()
         .ok_or(GroupError::NoScript(group_id, scene_id))?;
+    let entry_replaceable = entry.replaceable;
     let deferred = lua_running(world);
     let script = if deferred {
         cached_script(world, scene_id, group_id)?
@@ -385,7 +468,7 @@ pub fn load_group(
         ))
         .id();
     if deferred {
-        emit(world, LoadChunk(group));
+        load_chunk_in_call(world, group, scene_id, group_id);
     }
     let envelope = saved_envelope(world, scene, &groups, group_id);
     let registry = world.resource::<RegistryRef>().0.clone();
@@ -402,8 +485,12 @@ pub fn load_group(
     }
     // Before the hooks, or 048's due gather point stays dead under a stale one-off record.
     let version = entry_version(world, group);
+    let saved = envelope.components.contains_key(GROUP_STATE.tag);
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.expire_oneoff(version);
+        let kept = saved.then_some((records.is_replaceable, records.replaceable_version));
+        (records.is_replaceable, records.replaceable_version) =
+            replaceable(entry_replaceable, kept);
     }
     let restored = world.resource::<GroupLoadHooks>().restored.clone();
     for hook in restored {
@@ -418,6 +505,7 @@ pub fn load_group(
     for extra in &state.extra {
         create(world, group, *extra);
     }
+    respawn_saved_monsters(world, group);
     let created = world.resource::<GroupLoadHooks>().created.clone();
     for hook in created {
         hook(world, group);
@@ -445,7 +533,16 @@ fn cached_script(
     inputs.cache.group(&path).ok_or(GroupError::LuaRunning)
 }
 
-/// Private: the chunk of a group loaded while a Lua call held the VM.
+/// Official loads the chunk with the group, so an `ExecuteGroupLua` on it runs in the same call.
+fn load_chunk_in_call(world: &mut World, group: Entity, scene_id: SceneId, group_id: GroupId) {
+    if let Some(RunningLua(lua)) = world.get_resource::<RunningLua>().cloned() {
+        // 019 logs a failed load once per path; `LoadChunk` tries again after the call.
+        let _ = load_group_chunk(&lua, scene_id, group_id);
+    }
+    emit(world, LoadChunk(group));
+}
+
+/// Private: the `Vm` takes in the chunk of a group loaded while a Lua call held it.
 #[derive(Debug)]
 pub(crate) struct LoadChunk(pub Entity);
 
@@ -482,6 +579,11 @@ fn pick_load_suite(world: &mut World, group: Entity) {
         state.target = target;
     }
 
+    if script.init_config.is_flow() {
+        pick_flow_suite(world, group, &script, state);
+        return;
+    }
+
     let restored = state.main;
     if restored == 0 || state.target != 0 {
         let mut rng = world.resource_mut::<WorldRng>();
@@ -504,9 +606,29 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     }
 }
 
+/// Official `initFlowGroup`: a saved suite the disk lacks stays unentered, not replaced.
+fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut state: SuiteState) {
+    if state.main == 0 || state.target != 0 {
+        let mut rng = world.resource_mut::<WorldRng>();
+        state.main = refresh_suite_index(script, &mut state, 0, &mut rng);
+    } else if !script.suite_disk.contains_key(&state.main) {
+        state.main = 0;
+    }
+    if let Some(mut held) = world.get_mut::<SuiteState>(group) {
+        *held = state;
+    }
+
+    // Official `flowToBin` saves no gadgets, so 048's parts must not outlive the disk states.
+    let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
+    for hook in cleaned {
+        hook(world, group);
+    }
+}
+
 /// Official `cleanBin(this, 0)`; `GroupLoadHooks::cleaned` drops 048's gadget parts.
 fn clean_bin(world: &mut World, group: Entity) {
     reset_variables(world, group);
+    world.entity_mut(group).remove::<SavedMonsters>();
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.clean_for_refresh(ChestRecords::Clear);
         records.trigger_counts.clear();
@@ -840,6 +962,8 @@ init_config = { suite = 1 }
 suites = { { npcs = { 1 }, rand_weight = 100 } }
 "#;
 
+    const REPLACEABLE: &str =
+        "is_replaceable = { value = true, version = 0, new_bin_only = false }";
     const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const FAR: Vec3 = Vec3::new(1550.0, 0.0, 1550.0);
 
@@ -1019,7 +1143,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
         let (mut harness, scene) = harness(
             &groups,
-            &[(11, "dynamic_load = true")],
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
             GroupLoadConfig::default(),
         );
         harness.enter(OWNER, scene, NEAR);
@@ -1054,11 +1178,31 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
-    fn unregistering_a_replacing_group_brings_the_replaced_one_back() {
+    fn a_group_that_is_not_replaceable_stays_beside_its_replacement_until_made_so() {
         let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
         let (mut harness, scene) = harness(
             &groups,
             &[(11, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [10, 11]);
+
+        let ten = harness.group(scene, 10).unwrap();
+        set_group_replaceable(&mut harness.world, ten, true);
+        harness.settle();
+        assert_eq!(loaded(&harness, scene), [11]);
+    }
+
+    #[test]
+    fn unregistering_a_replacing_group_brings_the_replaced_one_back() {
+        let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
+        let (mut harness, scene) = harness(
+            &groups,
+            &[(10, REPLACEABLE), (11, "dynamic_load = true")],
             GroupLoadConfig::default(),
         );
         harness.enter(OWNER, scene, NEAR);
@@ -1188,6 +1332,28 @@ function action_ping(context, evt) Record(context, "ping") end
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert_eq!(loaded(&harness, scene), [1]);
+    }
+
+    #[test]
+    fn a_weathers_group_loads_only_where_the_climate_is_listed() {
+        let outside = Vec3::new(450.0, 0.0, 150.0);
+        let groups = [
+            (1, NEAR, PLAIN),
+            (4, NEAR, EMPTY),
+            (5, NEAR, EMPTY),
+            (6, outside, EMPTY),
+        ];
+        let keys = [
+            (4, "weathers = { 0 }"),
+            (5, "weathers = { 0, 3 }"),
+            (6, "weathers = { 0 }"),
+        ];
+        let (mut harness, scene) = harness(&groups, &keys, GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        assert_eq!(loaded(&harness, scene), [1, 5]);
+        harness.move_anchor(OWNER, outside);
+        assert_eq!(loaded(&harness, scene), [1, 5, 6]);
     }
 
     #[test]

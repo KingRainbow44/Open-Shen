@@ -72,12 +72,13 @@ after death and team revive at a statue (041, 057 and the seam).
 crates/open-shen-world-combat/src/
   ids.rs              InstancedAbilityId, InstancedModifierId (shared with 044)
   invoke.rs           register_invoke_routes: per-argument handlers on 039's CombatInvokeRoutes
-  evt.rs              forwarded Evt*Notify handlers (one generic function)
+  evt.rs              EvtBeingHitNotify, EvtBeingHitsCombineNotify: hits taken, then forwarded
+  forward.rs          the combat notifies official only forwards (trait Forwarded)
   hit.rs              CombatLimits, HitVerdict, validate_hit, take_hit, PendingHits,
                       apply_pending_hits, CreatureDamaged, AvatarBeaten
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
   kill.rs             kill, on_killed, DieRecords, DieInvincible, start_die_invincible,
-                      LastDieType, team_death, CreatureDied, AvatarDied
+                      LastDeath, team_death, CreatureDied, AvatarDied
   fall.rs             FallHurt, 042's fall damage on every LAND_SPEED entry
   element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
   buff.rs             BuffId, ServerBuffUid, BuffKind, ServerBuffs, add_server_buff, del_server_buff
@@ -122,29 +123,59 @@ outbox, and `set_life_state` needs no explicit flush.
 creature's authority forwards to nobody (`checkAuthority = true`); hits pass `false`, so a hit is
 forwarded whoever reports it.
 
-### Forwarded `Evt*Notify` (`evt.rs`)
+### Forwarded `Evt*Notify` (`forward.rs`, `evt.rs`)
 
-The standalone notifies the client sends with a `forward_type` field are re-sent whole to
-`invoke::recipients(sender, about, forward_type, &[])` (the official `forwardSendPacket`), with no
-server action except where noted: `EvtAnimatorParameterNotify`, `EvtFaceToDirNotify`,
-`EvtFaceToEntityNotify`, `EvtSetAttackTargetNotify` (also stores `AttackTarget`),
-`EvtAnimatorStateChangedNotify`, `EvtRushMoveNotify`, `EvtBulletHitNotify`,
-`EvtBulletDeactiveNotify`, `EvtBulletMoveNotify`, `EvtAvatarEnterFocusNotify`,
-`EvtAvatarExitFocusNotify`, `EvtAvatarUpdateFocusNotify`, `EvtAiSyncSkillCdNotify` and
-`EntityAiSyncNotify` (049 reads neither), `EvtEntityStartDieEndNotify` (also emits
-`DieAnimationEnded { entity }`), `EvtDoSkillSuccNotify` (also emits `SkillCast { avatar,
-skill_id }`), and `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`, whose hits go through the
-same `hit::take_hit` before the notify is forwarded. As official `onEvtBeingHitsCombineNotify`,
+`forward.rs` holds the standalone notifies official `FightHandler` only forwards. Each needs the
+sender in a scene, answers 201 and forwards nothing when a vector it checks is not finite
+(`Vector3::isValid`), then is re-sent to `invoke::recipients(sender, about, forward_type,
+peers)` (official `forwardSendPacket` with `should_be_authority` false) about the entity it names:
+`AnimatorForceSetAirMoveNotify`, `EvtAnimatorParameterNotify`, `EvtAnimatorStateChangedNotify`
+(pos), `EvtAvatarEnterFocusNotify` and `EvtAvatarUpdateFocusNotify` (focus forward),
+`EvtAvatarExitFocusNotify` (finish forward), `EvtBulletDeactiveNotify` (disappear pos),
+`EvtBulletHitNotify` (hit point and normal; `forward_peer` is the peer set),
+`EvtBulletMoveNotify`, `EvtEntityRenderersChangedNotify`, `EvtEntityStartDieEndNotify`,
+`EvtFaceToDirNotify` (face dir), `EvtFaceToEntityNotify`, `EvtRushMoveNotify` (velocity, pos,
+attack target pos, rush to pos), `EvtSetAttackTargetNotify`, and `EvtDoSkillSuccNotify` (forward
+vector; about its caster only when the caster is an avatar). `EntityAiSyncNotify` goes to
+every other player in the sender's scene (official `Scene::notifyAllPlayer` excluding the
+sender), and `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to every player in it, sender
+included (`notifyAllPlayer` excluding nobody); official's sit-down watcher trigger and the
+avatar's sit-on chair id have no reader yet and are not built. `EvtAiSyncSkillCdNotify` is never
+forwarded and only feeds the AI skill CD cache, so it is not handled. Not built, for want of a
+reader: the `is_server_cache` animator parameter and renderer caches, the monster's cached attack
+target, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
+
+```rust
+trait Forwarded: Command {
+    fn forward_type(&self) -> ForwardType;
+    fn entity_id(&self) -> u32;
+    fn vectors(&self) -> Vec<Option<&Vector>>;
+    fn forward_peer(&self) -> u32;
+}
+fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M);
+```
+
+A forwarded copy carries only the fields both base and the receiving version map (007): a
+field the sender's version maps but base or the receiver's version does not reaches the peer as
+its default. The gaps:
+
+- 7.2: `EvtAnimatorStateChangedInfo.handle_animator_state_immediately`; the 7.2-only
+  `ref_pos`, `ref_id`, `sync_type` and unnamed animator fields and the unnamed `int32` and bool
+  of `EvtAvatarEnterFocusNotify`; that notify's `fast_focus`, `can_move` and `show_cross_hair`,
+  which the 7.2 client never sets.
+- 6.5 to 7.0: both `AiSyncInfo` flags (`is_self_killing`, `has_path_to_target`), every
+  `EvtAvatarEnterFocusNotify` flag, `EvtRushMoveInfo`'s `rush_attack_target_pos` and
+  `rush_to_pos`, and `EvtAnimatorStateChangedInfo`'s `to_state_hash`, `layer`, `force_sync` and
+  `handle_animator_state_immediately`. The finite checks on the two rush vectors never see a
+  value from these clients.
+
+`evt.rs` keeps `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`, whose hits go through
+`hit::take_hit` before the notify is forwarded. As official `onEvtBeingHitsCombineNotify`,
 the combined notify takes only its first 50 hits (`warn!` when longer) and is forwarded whole
 `TO_ALL` whatever its `forward_type`. With `max_hit_damage` set or `check_hit_sender` on, the list
 is cut to those 50 first, so no unchecked hit reaches the peers. A hit `take_hit` drops for
 `NegativeDamage` or `OverLimit` is forwarded inside these notifies with its damage cleared; a
 `NonFinite` one is forwarded as sent, as official.
-
-```rust
-fn forward_evt<M: Command + Clone>(world: &mut World, ctx: &HandlerCtx, msg: M,
-    about: Option<Entity>, forward: ForwardType);
-```
 
 `EvtCreateGadgetNotify`, `EvtDestroyGadgetNotify` and `EvtDestroyServerGadgetNotify` are 048's.
 
@@ -281,13 +312,23 @@ pub struct DieInvincible { pub until_ms: u64 }   // on the player, in its Pausab
 pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub struct LastDieType(pub PlayerDieType);   // on the player entity, saved
+pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
+/// world-gadget fills `gadget_owner` from `Gadget::owner`, which this crate can't read.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>> }
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
 ```
 
-`team_death` reads `LastDieType`, written on every avatar death (the official
+An avatar's die type follows official `Avatar::onDie`: `SUB_FALL`, `SUB_DRAWN`, `SUB_ABYSS` and
+`SUB_GM` force `FALL`, `DRAWN`, `ABYSS` and `GM` with no murderer, whatever the preset or attacker.
+For any other reason `getDieInfoFromAttacker` wins when it names a type: a monster attacker gives
+`KILL_BY_MONSTER` and is the murderer, a gadget gives `KILL_BY_MONSTER` with its owner as murderer
+or `KILL_BY_GEAR` with none. Otherwise the preset die type stands, and an unset one comes from
+`SUB_MONSTER` or `SUB_GEAR`.
+
+`team_death` reads `LastDeath`, written on every avatar death (the official
 `PlayerAvatarComp::onAvatarDie` and `allAvatarDie` both set `die_type_`), and computes
 `revivable_after_all_dead` as the official `PlayerAvatarComp::isRevivableAfterAllDead`: true when
 any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, with `p` from
@@ -551,7 +592,7 @@ message ServerBuffBin {
   ShareCdBin entries = 1; }`, `ShareCdBin { uint32 id = 1; repeated uint64 start_ms = 2; }`.
 - Field 8 of `AvatarCombatBin`: `float cur_hp_debts = 8`, so a debt survives a relog like HP
   (agent).
-- Field 3 of `AvatarCombatStateCompBin`: `LastDieType`, as the official
+- Field 3 of `AvatarCombatStateCompBin`: `LastDeath`'s die type, as the official
   `PlayerAvatarCompBin.die_type`.
 - `DieRecords`, `DieInvincible`, `ElementAura`, `PendingHits`, `HpDebtLimit` are runtime only.
 
@@ -575,8 +616,9 @@ Published (world-side subscribers register directly; player-side ones through 03
   this plan keeps 049's name.
 - `ElementReactionTriggered { target, source: Option<Entity>, reaction: ReactionType,
   source_uid: Option<Uid> }` (watchers through the seam).
-- `SkillCast { avatar: Entity, skill_id: u32 }`, `DieAnimationEnded { entity }`,
-  `ServerBuffRemoved { target, buff: BuffId }`.
+- `SkillCast { avatar: Entity, skill_id: u32 }` (not emitted until a consumer is built),
+  `ServerBuffRemoved { target, buff: BuffId }`. There is no `DieAnimationEnded`: official emits
+  nothing on a die animation's end.
 
 Consumed: `AddServerBuff`, `DelServerBuff` (player-core intents, executed by the seam calling
 `add_server_buff`, `del_server_buff`); `LeftScene` (039) for leave-scene buffs.
@@ -618,8 +660,10 @@ Unit tests:
 
 - `invoke.rs`: `skill_anchor_is_stored_and_not_forwarded`,
   `being_healed_entries_are_dropped`, `set_attack_target_stores_the_target`.
-- `evt.rs`: `do_skill_succ_forwards_and_emits_skill_cast`,
-  `a_standalone_being_hit_notify_is_validated_then_forwarded_whole`,
+- `forward.rs`: one test per forwarding rule (by type about the entity, non-finite vector,
+  bullet hit peer, skill caster, AI sync to the rest of the scene, sit down and stand up to the
+  whole scene, sender outside any scene).
+- `evt.rs`: `a_standalone_being_hit_notify_is_validated_then_forwarded_whole`,
   `a_combined_notify_takes_every_hit_and_goes_to_everyone`,
   `a_combined_notify_takes_only_its_first_50_hits_but_forwards_them_all`,
   `a_combined_notify_under_a_strict_switch_forwards_only_the_hits_it_took`,
@@ -653,7 +697,10 @@ Unit tests:
   `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`,
   `die_records_are_forgotten_a_second_after_the_death`,
   `die_invincible_lasts_the_const_window_in_player_time`,
-  `the_die_invincible_window_reads_the_const_table`; with `LastDieType`:
+  `the_die_invincible_window_reads_the_const_table`; with `LastDeath`:
+  `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`,
+  `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`,
+  `a_fall_drown_abyss_or_gm_death_names_no_murderer`,
   `team_death_carries_the_last_avatar_die_type`,
   `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
   `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`.
@@ -701,7 +748,17 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
-    loading screen no monster hit lowers HP (waits on 032 calling `start_die_invincible`).
+    loading screen no monster hit lowers HP.
+- `revive.rs`:
+  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
+    avatar revives at a statue/waypoint.
+  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
+    every avatar stands with about a third of its max HP.
+  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
+    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
+    the current avatar at or below a tenth of its max HP and another above; the living one loads
+    in as the current avatar.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -763,10 +820,10 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
   the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins, and
   `recompute_damage` as the third `CombatLimits` field.
-- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDieType`,
+- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
 - [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
-- [ ] `evt.rs`: one forwarding test per server action, then the handlers.
+- [x] `forward.rs`: one forwarding test per rule, then the handlers.
 - [ ] `element.rs`: tests, then the component and `record_reaction`.
 - [ ] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
 - [ ] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
@@ -821,3 +878,79 @@ None.
 - [11-19-2026] (03:02:00) Second review fixes: under a strict `CombatLimits` switch the combined
   hit notify forwards only the 50 hits it took; the Design section's `AcceptedHit`, hit-kill
   attack tag and `BEING_HEALED_NTF` step now match the code.
+- [11-19-2026] (04:21:35) 045 knock-on: world-ability now installs `HpDebtHooks::COMBAT` at init,
+  so `AddHPDebts`, `ReduceHPDebts` and `HealHP` on an avatar reach `change_hp_debts` and
+  `heal_paying_debts` in the game, not only in tests.
+- [11-19-2026] (04:23:29) Design, `feat/world-group-challenge-combat`, forwarded notifies as
+  official `FightHandler` does them: each decodes, needs the sender in a scene, answers 201 and
+  forwards nothing when a vector it checks is not finite (`Vector3::isValid`), then
+  `forwardSendPacket` about the entity it names with `should_be_authority` false. Built in a new
+  `forward.rs` (not `evt.rs`, which keeps the hit notifies): `EvtAnimatorParameterNotify`,
+  `EvtFaceToDirNotify` (face dir), `EvtFaceToEntityNotify`, `EvtSetAttackTargetNotify`,
+  `EvtAnimatorStateChangedNotify` (pos), `EvtRushMoveNotify` (velocity, pos, attack target pos,
+  rush to pos), `EvtBulletHitNotify` (hit point, hit normal; `forward_peer` is the peer set),
+  `EvtBulletDeactiveNotify` (disappear pos), `EvtBulletMoveNotify`, `EvtAvatarEnterFocusNotify`,
+  `EvtAvatarUpdateFocusNotify` (focus forward), `EvtAvatarExitFocusNotify` (finish forward),
+  `EvtEntityStartDieEndNotify` and `EvtDoSkillSuccNotify` (forward vector; about its caster only
+  when the caster is an avatar). Corrections to the plan from official 3.4:
+  `EvtAiSyncSkillCdNotify` is never forwarded (it feeds the AI skill CD cache, which nothing reads
+  yet, so it is not handled);
+  `EvtEntityStartDieEndNotify` emits nothing; `EvtDoSkillSuccNotify`'s `SkillEvent` (watchers,
+  for any skill but the avatar's first) waits for a consumer, as do the `is_server_cache` animator
+  parameter cache and the monster's cached attack target. Unit tests: forwarding by type about the
+  named entity, a non-finite vector forwarding nothing, the bullet hit's peer, the skill notify's
+  caster, a sender outside any scene. In-game check on `forward.rs`. Still open from the brief,
+  listed in the report: `buff.rs`, `share_cd.rs`, `recompute.rs`, `element.rs`, `ShieldAbsorbed`.
+- [11-19-2026] (04:34:45) Built as designed in `forward.rs` (registered by `forward::register`),
+  with tests `a_forwarded_notify_goes_by_its_type_to_the_viewers_of_its_entity`,
+  `a_notify_with_a_non_finite_vector_is_not_forwarded`,
+  `a_bullet_hit_for_a_peer_goes_to_that_peer_alone`,
+  `a_skill_notify_is_about_its_caster_only_when_the_caster_is_an_avatar` and
+  `a_forwarded_notify_from_a_player_outside_any_scene_is_dropped`; two in-game checks on the
+  crate index, unticked. As in 039, an entity id the scene does not know forwards about no
+  creature (the whole scene) where official uses the sender's current avatar's viewers.
+- [11-19-2026] (05:09:16) Review fixes on `feat/world-group-challenge-combat`: official
+  `onEntityAiSyncNotify` sends the notify whole to every other player in the sender's scene
+  (`Scene::notifyAllPlayer` with the sender excluded), now built in `forward.rs` with its alert
+  sets left out; `EvtEntityRenderersChangedNotify` and `AnimatorForceSetAirMoveNotify` are
+  forwarded too (official `forwardSendPacket` about `entity_id`), the renderer `is_server_cache`
+  store left out like the animator parameter cache. The protocol now maps the 7.2
+  `EvtAnimatorStateChangedInfo` state hash, normalized time, face angle, force sync and layer, every
+  `EvtRushMoveInfo` field and `EvtBulletHitNotify`'s `single_bullet_id` and `hit_entity_id`, so
+  those reach 7.2 peers; the 7.2-only `ref_pos`, `ref_id`, `sync_type` and the unnamed animator
+  fields still do not (007). The Design section describes `forward.rs`. Not reached from the
+  brief: `buff.rs` and `share_cd.rs` (their `BuffRow`, `ShareCdRow` and save fields are this
+  plan's own work; nothing produces their inputs yet: player-core's `AddServerBuff` and
+  `DelServerBuff` have no executor and 045's `AvatarShareCDSkillStart` action is unregistered),
+  `recompute.rs`, `element.rs` and `ShieldAbsorbed`.
+- [11-19-2026] (05:44:32) Final review fixes on `feat/world-group-challenge-combat`: the protocol
+  maps the 7.2 `AiSyncInfo` flags (`has_path_to_target` 10, `is_self_killing` 12) and the seven
+  `EvtAvatarEnterFocusNotify` flags the 7.2 client sends, recovered from its AI sync filler and
+  enter focus sender, and marks `EntityAiSyncNotify.local_avatar_alerted_monster_list` as entity
+  ids (official looks each up as a scene entity), so mixed 7.2 and 6.5 to 7.0 worlds shift them.
+  `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` now go to the whole scene, sender
+  included, as official `notifyAllPlayer`; the sit-down watcher trigger and the chair id are not
+  built (no reader). Correction to the earlier lines: a forwarded copy carries only the fields
+  both base and the receiving version map, so a copy is not whole; the Design section lists the
+  gaps, of which the 6.5 to 7.0 ones (AI sync and focus flags, rush targets, animator state hash,
+  layer and force sync) wait on recovery in those clients.
+- [11-19-2026] (04:51:14) Revive built on `feat/world-combat-revive`, in `revive.rs`: `LastDeath` (die type and
+  murderer, official `die_type_` and `murderer_entity_id_`, the die type saved as field 3),
+  `ReviveRules` from the two HP percent constants, `is_all_dead`, `team_death`, the entry revive on
+  041's `InfoHooks::joined` (official `initEnterSceneAvatar`: the no-hurt cut, else every avatar at
+  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`, silent, marking `AllDiedEntry`), `take_all_died_entry` for
+  032's `start_die_invincible`, `ReviveAfterDie` with `mark_revive_after_die` (045's `ReviveAvatar`)
+  and `after_die_animation` (official `procAfterAvatarDie` up to its choice). Not built:
+  `clearAllModifier` (044), `isBanRevive` (roguelike), the drown and abyss `allAvatarDie` callers.
+  Not run in-game.
+- [11-19-2026] (05:43:04) Revive review fixes: an entry with no field avatars marks no
+  `AllDiedEntry` (official returns on a null appear avatar); `LastDeath.murderer` follows official
+  `getDieInfoFromAttacker` (a monster is itself, a gadget its owner through the new `KillHooks`
+  that world-gadget fills, anyone else none) and a gadget with an owner kills as `KillByMonster`.
+  Not built: `initEnterSceneAvatar`'s appear avatar swap (a dead current avatar after the entry
+  revive becomes the first living one), which needs 057's switch since `ActiveTeam` has one
+  writer; until then a multi-avatar team whose current avatar died keeps it dead on the field.
+- [11-19-2026] (05:58:48) Second revive review fixes: an avatar's die type follows official
+  `Avatar::onDie` for every reason, so a lethal `LoseHP` or other kill by a monster or gadget takes
+  `KILL_BY_MONSTER` or `KILL_BY_GEAR` from the attacker, and a fall, drown, abyss or GM death is
+  forced and names no murderer. The Design section now shows `KillHooks`.

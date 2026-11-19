@@ -5,7 +5,7 @@ use open_shen_world_group::{find_group, find_or_load_group};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 
 use crate::error::ScriptError;
-use crate::frame::CallFrame;
+use crate::frame::{CallFrame, FrameSource};
 
 /// What a binding gets: the world lent by the running call, and that call's frame.
 pub struct ScriptCx<'w> {
@@ -14,6 +14,14 @@ pub struct ScriptCx<'w> {
 }
 
 impl ScriptCx<'_> {
+    /// The gadget of a controller call, while it still exists.
+    pub fn context_gadget(&self) -> Result<Entity, ScriptError> {
+        match self.frame.source {
+            FrameSource::Gadget(gadget) if self.world.get_entity(gadget).is_ok() => Ok(gadget),
+            _ => Err(ScriptError::NoContextGadget),
+        }
+    }
+
     pub fn group(&self) -> Result<Entity, ScriptError> {
         self.frame
             .group

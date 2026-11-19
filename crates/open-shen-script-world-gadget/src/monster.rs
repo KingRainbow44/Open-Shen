@@ -4,6 +4,7 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::MonsterScript;
 use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_proto::game::MonsterBornType;
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
@@ -22,6 +23,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "CreateMonsterByConfigIdByPos",
         create_monster_by_config_id_by_pos,
+    )?;
+    bind(
+        lua,
+        lib,
+        "CreateMonsterByConfigIdByPosByBornType",
+        create_monster_by_config_id_by_pos_by_born_type,
     )?;
     bind(lua, lib, "GetGroupMonsterCount", get_group_monster_count)?;
     bind(
@@ -67,6 +74,8 @@ struct MonsterParam {
     affixes: Vec<u32>,
     pos: Option<Vec3>,
     rot: Option<Vec3>,
+    /// NONE keeps the default, as official copies only a non-zero born type.
+    born: MonsterBornType,
 }
 
 /// Spawns waiting on `CreateMonster`'s `delay_time`, keyed by the timer payload.
@@ -104,6 +113,7 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
             .unwrap_or_default(),
         pos: optional_vector(&params, "pos")?,
         rot: optional_vector(&params, "rot")?,
+        born: MonsterBornType::NONE,
     };
     let values: Option<HashMap<String, f32>> = params
         .get("server_global_value")
@@ -124,10 +134,20 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
     Ok(0)
 }
 
-/// Official `CreateMonsterByConfigIdByPosByBornType` with the default born type.
+/// Official `CreateMonsterByConfigIdByPosByBornType` with the default born type; -2 reads -1.
 fn create_monster_by_config_id_by_pos(
     cx: &mut ScriptCx,
     (config_id, pos, rot): (u32, Option<Table>, Option<Table>),
+) -> Result<i64, ScriptError> {
+    let born = MonsterBornType::DEFAULT.0 as u32;
+    let created = create_monster_by_config_id_by_pos_by_born_type(cx, (config_id, pos, rot, born))?;
+    Ok(if created == 0 { 0 } else { -1 })
+}
+
+/// A live member is -2, a dead one-off 0 with no spawn, as official.
+fn create_monster_by_config_id_by_pos_by_born_type(
+    cx: &mut ScriptCx,
+    (config_id, pos, rot, born_type): (u32, Option<Table>, Option<Table>, u32),
 ) -> Result<i64, ScriptError> {
     let group = cx.group()?;
     let param = MonsterParam {
@@ -136,7 +156,11 @@ fn create_monster_by_config_id_by_pos(
         affixes: Vec::new(),
         pos: Some(vector("pos", pos.as_ref())?),
         rot: Some(vector("rot", rot.as_ref())?),
+        born: MonsterBornType(born_type as i32),
     };
+    if member(cx.world, group, MemberKind::Monster, param.config_id).is_some() {
+        return Ok(-2);
+    }
     if dead_oneoff(cx.world, group, param.config_id) {
         return Ok(0);
     }
@@ -150,18 +174,18 @@ fn get_group_monster_count(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError
     Ok(cx.group().map_or(0, |group| monster_count(cx.world, group)))
 }
 
-/// 0 for a group that is not loaded, as official.
+/// 0 for a group that is not registered, as official.
 fn get_group_monster_count_by_group_id(
     cx: &mut ScriptCx,
     group_id: u32,
 ) -> Result<i64, ScriptError> {
-    let group = cx.group_or_own(GroupId(group_id));
+    let group = cx.load_group_or_own(GroupId(group_id));
     Ok(group.map_or(0, |group| monster_count(cx.world, group)))
 }
 
 /// Config ids in entity id order, official `Group::foreachEntity` over `entity_map_`.
 fn get_group_alive_monster_list(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
-    let group = cx.group_in_scene(GroupId(group_id))?;
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
     let Some(members) = cx.world.get::<GroupMembers>(group) else {
         return Ok(Vec::new());
     };
@@ -203,7 +227,7 @@ fn set_monster_battle_by_group(
     cx: &mut ScriptCx,
     (config_id, group_id): (u32, u32),
 ) -> Result<i64, ScriptError> {
-    let group = cx.group_in_scene(GroupId(group_id))?;
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
     let monster = member(cx.world, group, MemberKind::Monster, ConfigId(config_id)).ok_or(
         ScriptError::NoEntity {
             group_id: GroupId(group_id),
@@ -222,11 +246,11 @@ fn monster_count(world: &World, group: Entity) -> i64 {
 }
 
 fn find_monster(
-    cx: &ScriptCx,
+    cx: &mut ScriptCx,
     group_id: GroupId,
     config_id: ConfigId,
 ) -> Result<Entity, ScriptError> {
-    let group = cx.group_or_own(group_id)?;
+    let group = cx.load_group_or_own(group_id)?;
     member(cx.world, group, MemberKind::Monster, config_id).ok_or(ScriptError::NoEntity {
         group_id: if group_id.0 == 0 {
             cx.frame.group_id
@@ -284,7 +308,10 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         param.level
     };
 
-    let source = SpawnSource::Monster(&script);
+    let source = SpawnSource::ScriptMonster {
+        script: &script,
+        born: param.born,
+    };
     Ok(spawn_member(
         world,
         scene,
@@ -395,6 +422,7 @@ mod tests {
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
+    use open_shen_proto::game::{MonsterBornType, scene_entity_info};
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_gadget::Monster;
     use open_shen_world_group::consts::EventType;
@@ -403,6 +431,7 @@ mod tests {
     use open_shen_world_group::suite::{ChestRecords, set_suite};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::info::build_entity_info;
 
     use crate::testing::{HILI, Harness, PLAIN};
 
@@ -489,6 +518,19 @@ mod tests {
         assert!(harness.monster(own, 11).is_some());
         assert!(harness.monster(own, 12).is_none());
         assert!(harness.monster(own, 13).is_none());
+    }
+
+    #[test]
+    fn a_created_monster_is_saved_and_comes_back_when_its_group_loads_again() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0 }))",
+        );
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0"]);
+        harness.unload(own);
+        let own = harness.load(7);
+        assert!(harness.monster(own, 10).is_some());
+        assert!(harness.monster(own, 11).is_some());
     }
 
     #[test]
@@ -601,6 +643,29 @@ mod tests {
         assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(transform.rot, Vec3::new(0.0, 45.0, 0.0));
         assert!(harness.monster(own, 12).is_none());
+    }
+
+    #[test]
+    fn create_monster_by_born_type_appears_with_that_born_type() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonsterByConfigIdByPosByBornType(context, 11, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 45, z = 0 }, 2))\n\
+             Record(context, ScriptLib.CreateMonsterByConfigIdByPosByBornType(context, 11, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 45, z = 0 }, 2))\n\
+             Record(context, ScriptLib.CreateMonsterByConfigIdByPos(context, 13, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 45, z = 0 }))",
+        );
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-2", "0"]);
+        let born = |config| {
+            let monster = harness.monster(own, config).unwrap();
+            match build_entity_info(&harness.world, monster).entity {
+                Some(scene_entity_info::Entity::Monster(info)) => info.born_type,
+                _ => panic!("no monster member"),
+            }
+        };
+        assert_eq!(born(11), MonsterBornType::RANDOM);
+        assert_eq!(born(13), MonsterBornType::DEFAULT);
     }
 
     #[test]

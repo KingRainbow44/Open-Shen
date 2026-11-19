@@ -1,4 +1,4 @@
 [
   { "talentId": 9011, "mainCostItemId": 1901, "mainCostItemCount": 1, "openConfig": "Fixture_Constellation_1", "paramList": [0.5, 0.0] },
-  { "talentId": 9012, "mainCostItemId": 1901, "mainCostItemCount": 1, "prevTalent": 9011, "openConfig": "Fixture_Constellation_2" }
+  { "talentId": 9012, "mainCostItemId": 1901, "mainCostItemCount": 1, "prevTalent": 9011, "openConfig": "Fixture_Constellation_2", "addProps": [{ "propType": "FIGHT_PROP_CHARGE_EFFICIENCY", "value": 0.16 }, {}] }
 ]

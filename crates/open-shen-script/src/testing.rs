@@ -8,12 +8,12 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    DungeonChallengeRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, ItemType, MonsterId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -108,6 +108,8 @@ const TEST_PLUGIN: Plugin = Plugin {
                 revert: |_, _, _| {},
                 remove: test_remove,
                 alive: test_alive,
+                state: |_, _| None,
+                set_state: |_, _, _| {},
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
@@ -116,7 +118,9 @@ const TEST_PLUGIN: Plugin = Plugin {
 
 fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError> {
     let (category, pos, kind) = match &spec.source {
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => {
             (EntityCategory::Monster, script.pos, "monster")
         }
         SpawnSource::Gadget(script) => (EntityCategory::Gadget, script.pos, "gadget"),
@@ -232,7 +236,16 @@ fn pack() -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
-    pack.set_item(ItemTables::default());
+    let mora = MaterialRow {
+        id: ItemId(202),
+        item_type: ItemType::Virtual,
+        ..MaterialRow::default()
+    };
+    pack.set_item(ItemTables {
+        materials: ResourceTable::from_rows("MaterialExcelConfigData.json", vec![mora]).unwrap(),
+        ..ItemTables::default()
+    });
+    pack.set_weapon(WeaponTables::default());
     let challenge = |id, kind: &str| DungeonChallengeRow {
         id,
         challenge_type: kind.to_owned(),
@@ -251,7 +264,8 @@ fn pack() -> ResourcePack {
     pack
 }
 
-fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
+/// Group scripts by id, then `Gadget/<name>.lua` controllers by name.
+fn sources(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Vec<(String, Vec<u8>)> {
     let mut block = String::from("groups = {\n");
     for (id, _) in groups {
         let pos = GROUP_POS;
@@ -275,6 +289,9 @@ fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
             (*source).to_owned(),
         ));
     }
+    for (name, source) in controllers {
+        files.push((format!("Gadget/{name}.lua"), (*source).to_owned()));
+    }
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -283,7 +300,11 @@ fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
 
 impl Harness {
     pub fn new(groups: &[(u32, &str)]) -> Self {
-        let cache = ScriptCache::preload(sources(groups));
+        Self::with_controllers(groups, &[])
+    }
+
+    pub fn with_controllers(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Self {
+        let cache = ScriptCache::preload(sources(groups, controllers));
         let sandbox = SandboxSpec {
             constants: SANDBOX_TABLES.to_vec(),
         };
@@ -413,6 +434,19 @@ impl Harness {
         avatar
     }
 
+    /// A bare gadget entity in the scene; the core needs nothing more of one.
+    pub fn gadget(&mut self) -> Entity {
+        let spec = SceneSpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Gadget,
+            transform: Transform::default(),
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0]
+    }
+
     pub fn walk(&mut self, entity: Entity, pos: Vec3) {
         self.world.get_mut::<Transform>(entity).unwrap().pos = pos;
         self.tick();
@@ -421,6 +455,28 @@ impl Harness {
     pub fn tick(&mut self) {
         self.tick.run(&mut self.world);
         self.settle();
+    }
+
+    /// Moves the wall clock a second at a time, firing every due timer and settling after each.
+    pub fn advance(&mut self, by: std::time::Duration) {
+        let step = std::time::Duration::from_secs(1);
+        let mut left = by;
+        while !left.is_zero() {
+            let now = self
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(left.min(step));
+            left = left.saturating_sub(step);
+            self.world.resource_mut::<WallClock>().set(now);
+            advance_clocks(&mut self.world);
+
+            let registry = self.registry.clone();
+            let react = &mut self.react;
+            fire_due(&mut self.world, &mut |world| {
+                settle(world, registry.routes(), react, SettleLimits::default());
+            });
+        }
     }
 
     pub fn log(&mut self) -> Vec<String> {

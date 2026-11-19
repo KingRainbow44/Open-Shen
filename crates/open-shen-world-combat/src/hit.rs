@@ -331,6 +331,7 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
+    use crate::guard::PileSlot;
     use crate::kill::start_die_invincible;
     use crate::props::testing::with_base;
     use crate::testing::{GUID, OWNER, START, Scene};
@@ -642,9 +643,9 @@ mod tests {
             let mut hit = Hit::new();
             let mut guards = hit.scene.world.get_mut::<HpGuards>(hit.monster).unwrap();
             if lock {
-                guards.lock_hp.push();
+                guards.lock_hp.set(PileSlot::Base, true);
             } else {
-                guards.invincible.push();
+                guards.invincible.set(PileSlot::Base, true);
             }
             let attack = hit.attack(hit.avatar, hit.monster, 10.0);
 

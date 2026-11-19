@@ -12,7 +12,7 @@ use tracing::warn;
 use super::FightProps;
 use super::init::CreatureLevel;
 use super::recalc::refresh;
-use crate::guard::HpGuards;
+use crate::guard::{HpGuards, PileSlot};
 use crate::life::Life;
 
 /// Official `Gadget::init` sets `LIFE_ALIVE` only from this much HP.
@@ -105,12 +105,8 @@ pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, lev
     }
 
     let mut guards = HpGuards::default();
-    if combat.lock_hp {
-        guards.lock_hp.push();
-    }
-    if combat.invincible {
-        guards.invincible.push();
-    }
+    guards.lock_hp.set(PileSlot::Base, combat.lock_hp);
+    guards.invincible.set(PileSlot::Base, combat.invincible);
 
     let mut entity = world.entity_mut(gadget);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();

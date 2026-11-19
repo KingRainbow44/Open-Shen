@@ -78,6 +78,27 @@ pub struct LevelTagRow {
     pub load_dynamic_group_list: Vec<GroupId>,
 }
 
+/// `MapAreaConfigData`: one fog area of the map.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MapAreaRow {
+    pub id: u32,
+    #[serde(rename = "sceneID")]
+    pub scene_id: SceneId,
+    pub map_area_state: MapAreaState,
+}
+
+/// Rows without a `mapAreaState` start closed, as official `initMapAreaInfoOnLogin` reads them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum MapAreaState {
+    #[default]
+    #[serde(skip)]
+    None,
+    MistOpen,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WeatherRow {
@@ -94,6 +115,21 @@ pub struct WeatherRow {
     /// Set: the area stays on `default_climate`; unset, official forecasts from `templateName`.
     pub is_use_default: bool,
     pub priority: u32,
+    /// `maxHeightStr`; unset is no ceiling, as official reads an empty one as `f32::MAX`.
+    #[serde(rename = "maxHeightStr", deserialize_with = "max_height")]
+    pub max_height: Option<f32>,
+}
+
+/// `"250"`; an empty string is no ceiling, anything else not a number fails the load.
+fn max_height<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<f32>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let height = text
+        .parse()
+        .map_err(|error| serde::de::Error::custom(format!("maxHeightStr {text:?}: {error}")))?;
+    Ok(Some(height))
 }
 
 /// Keyed by world level, 1 to 9 in 7.2; `monster_level` is the level monsters scale toward.
@@ -112,6 +148,13 @@ impl Row for SceneRow {
 }
 
 impl Row for WorldAreaRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for MapAreaRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -165,6 +208,20 @@ mod tests {
         assert_eq!(rows[1].scene_type, SceneType::Dungeon);
         assert_eq!(rows[1].subtype, "SCENE_SUB_TYPE_PERSISTENT_DUNGEON");
         assert_eq!(rows[2].scene_type, SceneType::Unknown);
+    }
+
+    #[test]
+    fn a_map_area_row_without_a_state_reads_none() {
+        let rows: Vec<MapAreaRow> = serde_json::from_str(
+            r#"[{"areaID1": [18], "id": 1, "mapAreaState": "MistOpen", "sceneID": 3,
+                 "scenePointID": 382},
+                {"id": 4, "sceneID": 3, "type": "MAP_AREA_SCENE"}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].map_area_state, MapAreaState::MistOpen);
+        assert_eq!(rows[0].scene_id, SceneId(3));
+        assert_eq!(rows[1].map_area_state, MapAreaState::None);
     }
 
     #[test]
@@ -222,5 +279,17 @@ mod tests {
         let fixed: WeatherRow =
             serde_json::from_str(r#"{"areaID": 2, "isUseDefault": true}"#).unwrap();
         assert!(fixed.is_use_default);
+        assert_eq!(fixed.max_height, None);
+    }
+
+    #[test]
+    fn a_weather_row_reads_its_max_height_string_as_a_number() {
+        let row = |json| serde_json::from_str::<WeatherRow>(json);
+
+        let capped = row(r#"{"areaID": 2007, "maxHeightStr": "250"}"#).unwrap();
+        assert_eq!(capped.max_height, Some(250.0));
+        assert_eq!(row(r#"{"maxHeightStr": ""}"#).unwrap().max_height, None);
+        let error = row(r#"{"maxHeightStr": "high"}"#).unwrap_err();
+        assert!(error.to_string().contains("high"), "{error}");
     }
 }

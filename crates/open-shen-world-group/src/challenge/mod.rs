@@ -15,9 +15,10 @@ use open_shen_proto::game::{
     DungeonChallengeFinishNotify,
 };
 use open_shen_resources::{AbilityState, ResourcePack};
-use open_shen_types::{ConfigId, EntityId, GroupId, LifeState, SceneId, Uid};
+use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, LifeState, SceneId, Uid};
 use open_shen_world_ability::{AbilityStateChanged, StateChange};
-use open_shen_world_combat::{FightProps, HpRatioChanged, Life, LifeStateChanged};
+use open_shen_world_combat::{CreatureDamaged, FightProps, HpRatioChanged, Life, LifeStateChanged};
+use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
@@ -438,6 +439,24 @@ pub(crate) fn on_life_state_changed(world: &mut World, changed: &LifeStateChange
     {
         on_gadget_hp(world, from, true, 0.0);
     }
+}
+
+/// Official `Creature::doHurt` to the hurt monster's own group, for an avatar's hit only.
+pub(crate) fn on_creature_damaged(world: &mut World, damaged: &CreatureDamaged) {
+    let Some(from) = world.get::<FromGroup>(damaged.target).copied() else {
+        return;
+    };
+    let by_avatar = damaged.attacker.is_some_and(|attacker| {
+        world.get::<EntityKind>(attacker) == Some(&EntityKind(EntityCategory::Avatar))
+    });
+    if from.kind != MemberKind::Monster || !by_avatar {
+        return;
+    }
+
+    let indices = all_indices(world, from.group);
+    for_conds(world, from.group, &indices, |cond, _| {
+        cond.on_creature_hurt(damaged.amount)
+    });
 }
 
 pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
@@ -1198,6 +1217,18 @@ function action_tagged(context, evt) return 0 end
             self.harness.kill(monster.unwrap());
         }
 
+        fn hurt(&mut self, target: Entity, attacker: Entity, amount: f32) {
+            let damaged = CreatureDamaged {
+                target,
+                attacker: Some(attacker),
+                attacker_uid: None,
+                amount,
+                element: open_shen_types::ElementType::None,
+            };
+            emit(&mut self.harness.world, damaged);
+            self.harness.settle();
+        }
+
         fn running(&self, index: u32) -> bool {
             is_running(&self.harness.world, self.group, ChallengeIndex(index))
         }
@@ -1463,6 +1494,58 @@ function action_tagged(context, evt) return 0 end
         world.kill(1);
         assert!(world.running(1));
         assert!(world.data().is_empty());
+    }
+
+    #[test]
+    fn an_avatar_hitting_a_group_monster_counts_toward_its_damage_challenge() {
+        let mut world = world();
+        world.begin(8, 8, &[100]).unwrap();
+        let begun = world.harness.sent::<DungeonChallengeBeginNotify>();
+        assert_eq!(begun[0].1.param_list, [100]);
+        assert_eq!(world.data(), [(1, 0)]);
+        let monster = world.harness.member(world.group, MemberKind::Monster, 1);
+        let monster = monster.unwrap();
+
+        world.hurt(monster, world.avatar, 60.5);
+        assert_eq!(world.data(), [(1, 60)]);
+        world.hurt(monster, world.avatar, 40.0);
+        assert_eq!(world.data(), [(1, 100)]);
+        assert_eq!(world.harness.log(), ["7 won 8 8 0"]);
+    }
+
+    #[test]
+    fn a_damage_challenge_ignores_monster_hits_avatar_hurts_and_other_groups() {
+        let setup = Setup {
+            groups: &[(7, SPOT, GROUP), (8, SPOT, GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, SPOT);
+        let avatar = harness.avatar(OWNER, scene, SPOT);
+        harness.tick();
+        let (own, other) = (
+            harness.group(scene, 7).unwrap(),
+            harness.group(scene, 8).unwrap(),
+        );
+        let index = ChallengeIndex(8);
+        begin(&mut harness.world, own, index, ChallengeId(8), vec![10]).unwrap();
+        harness.settle();
+        harness.sent::<ChallengeDataNotify>();
+        let mut world = World7 {
+            harness,
+            scene,
+            group: own,
+            avatar,
+        };
+        let mine = world.harness.member(own, MemberKind::Monster, 1).unwrap();
+        let theirs = world.harness.member(other, MemberKind::Monster, 1).unwrap();
+
+        world.hurt(mine, theirs, 50.0);
+        world.hurt(avatar, mine, 50.0);
+        world.hurt(theirs, avatar, 50.0);
+        assert!(world.data().is_empty());
+        assert!(world.running(8));
     }
 
     #[test]

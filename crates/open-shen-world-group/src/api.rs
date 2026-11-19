@@ -10,7 +10,8 @@ use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::{Group, GroupIndex, GroupKey, GroupMembers, GroupOrigin, MemberKind};
 use crate::load::{
-    UnloadReason, is_dead, load_group, load_strategy_allows, scene_groups, unload_group,
+    UnloadReason, is_dead, is_group_replaceable, load_group, load_strategy_allows, scene_groups,
+    unload_group,
 };
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
@@ -195,7 +196,8 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
         .get(&group)
         .into_iter()
         .flatten()
-        .any(|new| find_group(world, scene, *new).is_some());
+        .any(|new| find_group(world, scene, *new).is_some())
+        && is_group_replaceable(world, scene, &groups, group);
     if replaced {
         return None;
     }
@@ -312,14 +314,18 @@ end
     }
 
     #[test]
-    fn find_or_load_skips_a_group_whose_replacement_is_loaded() {
-        let (mut harness, scene) = harness(&[(10, POS, PLAIN), (11, POS, PLAIN)], &[]);
-        harness.load(scene, 11);
-        assert!(find_or_load_group(&mut harness.world, scene, GroupId(10)).is_none());
+    fn find_or_load_skips_a_replaceable_group_whose_replacement_is_loaded() {
+        let replaceable = "is_replaceable = { value = true, version = 0, new_bin_only = false }";
+        for (keys, found) in [(vec![(10, replaceable)], false), (vec![], true)] {
+            let (mut harness, scene) = harness(&[(10, POS, PLAIN), (11, POS, PLAIN)], &keys);
+            harness.load(scene, 11);
+            let ten = find_or_load_group(&mut harness.world, scene, GroupId(10));
+            assert_eq!(ten.is_some(), found);
+        }
     }
 
     #[test]
-    fn find_or_load_inside_a_lua_call_loads_the_chunk_after_the_call() {
+    fn find_or_load_inside_a_lua_call_loads_the_chunk_in_the_call() {
         let (mut harness, scene) = harness(&[(7, POS, FINDER), (8, POS, LOADED)], &[]);
         let seven = harness.load(scene, 7);
         harness.log();

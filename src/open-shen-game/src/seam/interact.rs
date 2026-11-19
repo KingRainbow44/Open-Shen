@@ -1,15 +1,18 @@
 //! `GadgetInteractReq`: world-gadget's plan, player-core's cost and bag check, then the act.
 
+use std::slice;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{
     ActionReason, Cost, check_cost, check_grant, check_loose, classify, flush_item_notifies, grant,
-    pay,
+    grant_with_stack_limit, pay,
 };
 use open_shen_proto::game::{
     ActionReasonType, DropHintNotify, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
 };
 use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_world_combat::use_energy_item;
 use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward,
@@ -92,7 +95,10 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     // Official chest, gather, env animal and trifle comps add the items before the die event.
     let bag = bag_items(&kept);
     if !bag.is_empty() {
-        grant(world, player, &bag, reason);
+        grant_bag(world, player, plan.kind, &bag, reason);
+    }
+    if plan.kind == InteractKind::PickItem {
+        use_on_gain(world, player, &data, &drops);
     }
     flush_item_notifies(world, player);
 
@@ -109,6 +115,23 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     interact::apply(world, plan);
 
     Ok(())
+}
+
+/// Official `Scene::dropItem` adds each chest bag line alone, cut at its stack limit.
+fn grant_bag(
+    world: &mut World,
+    player: Entity,
+    kind: InteractKind,
+    bag: &[ItemCount],
+    reason: ActionReason,
+) {
+    if kind != InteractKind::OpenChest {
+        grant(world, player, bag, reason);
+        return;
+    }
+    for line in bag {
+        grant_with_stack_limit(world, player, slice::from_ref(line), reason);
+    }
 }
 
 /// Official `is_auto_pick_`: the whole roll skips `dropItems` when the strict check passes.
@@ -151,21 +174,32 @@ pub(super) fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCoun
         .collect()
 }
 
-/// Less a picked `useOnGain` material: its trifle dies, its effect waits on 042's energy.
+/// Less a picked `useOnGain` material, which `use_on_gain` uses instead of granting.
 fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed> {
     let mut kept = drops.to_vec();
     if kind == InteractKind::PickItem {
-        kept.retain(|drop| {
-            let item = drop.item.item;
-            let on_gain = used_on_gain(data, item);
-            if on_gain {
-                debug!("picked item {item} is used on gain, which nothing applies yet");
-            }
-            !on_gain
-        });
+        kept.retain(|drop| !used_on_gain(data, drop.item.item));
     }
 
     kept
+}
+
+/// Official `addItem` uses a `useOnGain` material at once; only the energy ops do anything yet.
+fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[Landed]) {
+    for drop in drops {
+        let item = drop.item.item;
+        let Some(row) = data
+            .item()
+            .materials
+            .get(item)
+            .filter(|row| row.use_on_gain)
+        else {
+            continue;
+        };
+        if !use_energy_item(world, player, row, drop.item.count) {
+            debug!("picked item {item} is used on gain, which nothing applies yet");
+        }
+    }
 }
 
 /// Official `notifyDropHint` follows a chest's bag lines and a trifle's pickup, not gathering.
@@ -666,6 +700,21 @@ mod tests {
                 !auto_picked(&mut world, player, gadget, &roll, reason),
                 "{refused:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_chest_cuts_each_bag_line_at_its_stack_limit_where_gathering_keeps_it_all() {
+        let lines = [line(ONE_PER_STACK, 2), line(ONE_PER_STACK, 1)];
+        for (kind, held) in [(InteractKind::OpenChest, 1), (InteractKind::Gather, 3)] {
+            let (mut world, _) = world_at(1);
+            world.init_resource::<Outbox>();
+            world.init_resource::<SignalQueue>();
+            let player = spawn_player(&mut world, Uid(100_000_001)).unwrap();
+            let reason = ActionReason::new(reward_reason(kind));
+            grant_bag(&mut world, player, kind, &lines, reason);
+            let count = open_shen_player_core::item::count(&world, player, ONE_PER_STACK);
+            assert_eq!(count, held, "{kind:?}");
         }
     }
 

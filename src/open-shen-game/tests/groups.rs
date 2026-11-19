@@ -107,8 +107,7 @@ fn pack() -> ResourcePack {
     let chest = GadgetRow {
         id: CHEST,
         gadget_type: "Chest".to_owned(),
-        vision_level: String::new(),
-        json_name: String::new(),
+        ..GadgetRow::default()
     };
     pack.set_gadget(GadgetTables {
         gadgets: Table::from_rows("GadgetExcelConfigData.json", vec![chest]).unwrap(),

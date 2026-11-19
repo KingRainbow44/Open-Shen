@@ -13,7 +13,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   inlining, cached compile failures, extracted `GroupScript` sharing, `evict_idle`, failures
   logged once per path and memory failures throttled apart) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
-  triggers, variables, suites, `InitConfig`, garbage gadgets); suite and duplicate id cleanup.
+  triggers, variables, suites, `InitConfig`, garbage gadgets, flow `suite_disk`); suite and
+  duplicate id cleanup.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`
     (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - `config/scene.rs`: `SceneScript`, `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the
@@ -29,10 +30,11 @@ reader read, and a `Vm` only loads bytecode from memory.
     its route, and the server log has no `defs` error for the group.
 - `lib.rs`: Re-exports, `mlua` included.
 - `sandbox.rs`: `SandboxSpec`, `ConstTable`, `UNKNOWN_CONSTANT`, the trimmed standard library,
-  `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, and per-environment
-  `_G`.
+  `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
+  `_G`, and read-only library, constant and installed tables.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
-  `fork`, chunk environments, `condition`, `action` and positional `call_with_args` calls.
+  `fork`, chunk environments, `reload_chunk`, `load_group_chunk` and `run_chunk_in_call` for a
+  binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.
   - [ ] **In-game:** walk into a region-triggered group (a seelie at the start of its route); the

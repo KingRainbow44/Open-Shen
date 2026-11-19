@@ -274,7 +274,10 @@ mod tests {
             ids(&[30])
         );
         assert!(!is_open(&harness, 31));
-        assert_eq!(recheck_all(&mut harness.world, player), ids(&[3, 31]));
+        assert_eq!(
+            recheck_all(&mut harness.world, player),
+            ids(&[3, 5, 10, 11, 31])
+        );
     }
 
     #[test]

@@ -5,8 +5,12 @@ mod avatar;
 mod equip;
 mod intents;
 mod interact;
+mod item;
 mod monster_drop;
+mod revive;
 mod routes;
+mod scene;
+mod team;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
@@ -24,6 +28,10 @@ fn build(r: &mut Registrar) {
     intents::register(r);
     avatar::register(r);
     equip::register(r);
+    scene::register(r);
+    team::register(r);
+    revive::register(r);
+    item::register(r);
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
@@ -54,6 +62,8 @@ mod tests {
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
             "player-quest",
+            #[cfg(feature = "feature-craft")]
+            "feature-craft",
             #[cfg(feature = "feature-social")]
             "feature-social",
             "game-login",

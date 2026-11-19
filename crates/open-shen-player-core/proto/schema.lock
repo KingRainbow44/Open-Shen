@@ -10,8 +10,10 @@ message AvatarBin
   field 8 depots DepotBin repeated
   field 9 weapon_guid fixed64 implicit
   field 10 relic_guids fixed64 repeated
+  field 19 trace_effect_id uint32 implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
+  field 5 trace_effects uint32 repeated
   field 7 choose_avatar_guid fixed64 implicit
 message BasicCompBin
   field 1 profile ProfileBin implicit
@@ -39,12 +41,14 @@ message ContentAuditBin
 message DepotBin
   field 1 depot_id uint32 implicit
   field 2 skill_levels map<uint32,uint32> repeated
+  field 3 talents uint32 repeated
   field 4 inherent_proud uint32 repeated
 message ItemCompBin
   field 1 stacks StackBin repeated
   field 2 weapons WeaponBin repeated
   field 3 reliquaries ReliquaryBin repeated
   field 4 history uint32 repeated
+  field 5 item_cd_map map<uint32,uint64> repeated
   field 6 currency_debt map<uint32,uint32> repeated
 message ProfileBin
   field 1 nickname string implicit
@@ -68,6 +72,12 @@ message ReliquaryBin
 message ResinRecordBin
   field 1 next_add_ms fixed64 implicit
   field 2 bought_today uint32 implicit
+message ScenePointsBin
+  field 1 points uint32 repeated
+  field 2 locked_points uint32 repeated
+  field 3 areas uint32 repeated
+message SceneProgressCompBin
+  field 1 scenes map<uint32,ScenePointsBin> repeated
 message StackBin
   field 1 item_id uint32 implicit
   field 2 guid fixed64 implicit
@@ -75,8 +85,10 @@ message StackBin
 message TeamCompBin
   field 1 presets map<uint32,TeamPresetBin> repeated
   field 2 current uint32 implicit
+  field 3 backup_order uint32 repeated
 message TeamPresetBin
   field 1 avatars fixed64 repeated
+  field 2 name string implicit
   field 3 last_current fixed64 implicit
 message WeaponBin
   field 1 guid fixed64 implicit

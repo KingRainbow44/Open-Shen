@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{MonsterMultiPlayerRow, MonsterRow, ResourcePack, monster_base_props};
+use open_shen_resources::{
+    CombatProperty, MonsterMultiPlayerRow, MonsterRow, ResourcePack, monster_base_props,
+};
 use open_shen_types::{FightProp, LifeState};
 use tracing::warn;
 
@@ -14,7 +16,7 @@ use super::notify::{PropDiff, send_diff};
 use super::recalc::refresh;
 use super::{FightProps, Layer};
 use crate::error::CombatError;
-use crate::guard::HpGuards;
+use crate::guard::{HpGuards, PileSlot};
 use crate::life::Life;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,11 +132,25 @@ pub fn init_monster_props(
 
     entity.insert((fight, CreatureLevel(level)));
     entity.entry::<Life>().or_insert(Life::ALIVE);
-    entity.entry::<HpGuards>().or_default();
+    let property = config_property(&data, row);
+    let mut guards = entity.entry::<HpGuards>().or_default().into_mut();
+    guards
+        .invincible
+        .set(PileSlot::Base, property.is_invincible);
+    guards.lock_hp.set(PileSlot::Base, property.is_lock_hp);
     if mp_row.is_some() {
         entity.insert(MonsterMpProp(row.mp_prop_id));
     }
     Ok(())
+}
+
+/// Official `Monster::init`'s config flags; a monster without a config has neither.
+fn config_property(data: &ResourcePack, row: &MonsterRow) -> CombatProperty {
+    data.path_hashes()
+        .path(row.combat_config_hash)
+        .and_then(|path| data.ability().entities.get(path))
+        .map(|config| config.combat.property)
+        .unwrap_or_default()
 }
 
 /// Official `Monster::refreshMpProp`; does nothing for a monster without an mp prop row.
@@ -240,13 +256,15 @@ pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
 
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::AvatarFightPropNotify;
     use open_shen_resources::{
-        AvatarCurveRow, ConstValueRow, ConstValues, CurveInfo, ItemTables, MonsterTables,
-        MultiPlayerProp, PropGrowCurve, SceneTables, Table, WorldLevelRow,
+        AbilityTables, AvatarCurveRow, CombatProperty, ConfigCombat, ConfigEntity, ConstValueRow,
+        ConstValues, CurveInfo, ItemTables, MonsterTables, MultiPlayerProp, PathHash,
+        PathHashIndex, PathHashRow, PropGrowCurve, SceneTables, Table, WorldLevelRow,
     };
     use open_shen_types::{ElementType, MonsterId};
 
@@ -257,6 +275,16 @@ mod tests {
 
     const HILI: MonsterId = MonsterId(21010101);
     const ROWLESS: MonsterId = MonsterId(21010102);
+    const LOCKED: MonsterId = MonsterId(21010103);
+    const LOCKED_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Locked.json";
+
+    fn locked() -> MonsterRow {
+        MonsterRow {
+            id: LOCKED,
+            combat_config_hash: PathHash(9),
+            ..hili()
+        }
+    }
 
     fn hili() -> MonsterRow {
         MonsterRow {
@@ -327,7 +355,7 @@ mod tests {
             ],
         };
         pack.set_monster(MonsterTables {
-            monsters: Table::from_rows("monsters", vec![hili(), rowless]).unwrap(),
+            monsters: Table::from_rows("monsters", vec![hili(), rowless, locked()]).unwrap(),
             curves: Table::from_rows(
                 "curves",
                 vec![curve(1, 5.367859, 2.02052), curve(90, 1792.851, 151.52367)],
@@ -347,6 +375,23 @@ mod tests {
         pack.set_item(ItemTables {
             const_values: consts(formula),
             ..ItemTables::default()
+        });
+        let path = PathHashRow {
+            hash: PathHash(9),
+            path: LOCKED_CONFIG.to_owned(),
+        };
+        pack.set_path_hashes(PathHashIndex::from_rows(vec![path]).unwrap());
+        let property = CombatProperty {
+            is_lock_hp: true,
+            is_invincible: true,
+        };
+        let config = ConfigEntity {
+            combat: ConfigCombat { property },
+            ..ConfigEntity::default()
+        };
+        pack.set_ability(AbilityTables {
+            entities: HashMap::from([(LOCKED_CONFIG.to_owned(), config)]),
+            ..AbilityTables::default()
         });
         pack
     }
@@ -395,6 +440,29 @@ mod tests {
             Some(&CreatureLevel(90))
         );
         assert_eq!(scene.world.get::<Life>(monster), Some(&Life::ALIVE));
+    }
+
+    #[test]
+    fn a_monster_config_lock_and_invincible_set_the_base_slots() {
+        let mut scene = scene_with_pack();
+        let (plain, guarded) = (
+            scene.world.spawn_empty().id(),
+            scene.world.spawn_empty().id(),
+        );
+
+        for (monster, row) in [(plain, hili()), (guarded, locked())] {
+            init_monster_props(&mut scene.world, monster, &row, 90, MpScale { players: 1 })
+                .unwrap();
+        }
+
+        assert_eq!(
+            scene.world.get::<HpGuards>(plain),
+            Some(&HpGuards::default())
+        );
+        let mut expected = HpGuards::default();
+        expected.invincible.set(PileSlot::Base, true);
+        expected.lock_hp.set(PileSlot::Base, true);
+        assert_eq!(scene.world.get::<HpGuards>(guarded), Some(&expected));
     }
 
     #[test]

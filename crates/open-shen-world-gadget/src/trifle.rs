@@ -9,7 +9,10 @@ use open_shen_proto::game::{
     VisionType, Weapon, equip, item, scene_gadget_info,
 };
 use open_shen_resources::{MaterialType, ResourcePack};
-use open_shen_types::{EntityCategory, EntityId, GadgetId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_types::{
+    EntityCategory, EntityId, GadgetId, ItemCount, ItemId, LifeState, Uid, Vec3,
+};
+use open_shen_world_combat::Life;
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
@@ -17,7 +20,9 @@ use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
 use crate::consts::GadgetType;
-use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, vision_level};
+use crate::gadget::{
+    Gadget, GadgetStateComp, Interactable, StateBeginTime, leave_dead, now_s, vision_level,
+};
 use crate::monster::Monster;
 
 /// `[game.world.drop]`; `max_split_count` stands in for official's unrecovered `MAX_SPLIT_COUNT`.
@@ -154,8 +159,12 @@ pub fn drop_origin(
 ) -> Option<DropOrigin> {
     let in_scene = world.get::<InScene>(source)?;
     let transform = world.get::<Transform>(source).copied().unwrap_or_default();
-    let born = if world.get::<Monster>(source).is_some() {
-        // Official reads the life state; before 042 a living source's caller sets MONSTER_HIT.
+    let alive = world
+        .get::<Life>(source)
+        .is_some_and(|life| life.state == LifeState::Alive);
+    let born = if world.get::<Monster>(source).is_some() && alive {
+        GadgetBornType::MONSTER_HIT
+    } else if world.get::<Monster>(source).is_some() {
         GadgetBornType::MONSTER_DIE
     } else if world.get::<Gadget>(source).is_some() {
         GadgetBornType::GADGET
@@ -178,67 +187,88 @@ pub fn drop_origin(
 
 /// One owner-only trifle per ground or shown line; a gadget the excel lacks is skipped.
 pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed]) -> Vec<Entity> {
-    let data = world.resource::<GameData>().0.clone();
     let mut spawned = Vec::new();
     for (index, drop) in drops.iter().enumerate() {
         if drop.landing == Landing::Bag {
             continue;
         }
-
-        let gadget_id = gadget_of(&data, drop.item.item);
-        let Some(row) = data.gadget().gadgets.get(gadget_id) else {
-            warn!(
-                "item {} drops as gadget {gadget_id}, which is not in the excel",
-                drop.item.item
-            );
-            continue;
+        let at = DropOrigin {
+            pos: scatter(world, origin.pos, index),
+            ..*origin
         };
-
-        let pos = scatter(world, origin.pos, index);
-        let level = vision_level(world, &row.vision_level);
-        let gadget = Gadget {
-            gadget_id,
-            kind: GadgetType::from_name(&row.gadget_type),
-            born: origin.born,
-            owner: None,
-            mark_flag: 0,
-            interact_id: None,
-        };
-        let trifle = Trifle {
-            item: drop.item,
-            source: origin.source,
-            reason: origin.reason,
-            fake: drop.landing == Landing::ShownInBag,
-        };
-        let entity = world
-            .spawn((gadget, GadgetStateComp(0), Interactable::Enabled, trifle))
-            .id();
-
-        let spec = SpawnSpec {
-            scene: origin.scene,
-            category: EntityCategory::Gadget,
-            transform: Transform {
-                pos,
-                rot: origin.rot,
-            },
-            visibility: Visibility::OwnerOnly {
-                uid: origin.owner,
-                level,
-            },
-            authority: AuthorityRule::Viewer,
-            id: SpawnId::Allocate,
-        };
-        if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
-            warn!("item {} not dropped: {error}", drop.item.item);
-            world.despawn(entity);
-            continue;
-        }
-
-        schedule_expiry(world, entity);
-        spawned.push(entity);
+        let fake = drop.landing == Landing::ShownInBag;
+        spawned.extend(spawn_trifle(world, &at, drop.item, fake));
     }
 
     spawned
+}
+
+/// Official `createTrifle` at exactly `origin.pos`; None for a gadget the excel lacks.
+pub(crate) fn spawn_trifle(
+    world: &mut World,
+    origin: &DropOrigin,
+    item: ItemCount,
+    fake: bool,
+) -> Option<Entity> {
+    let data = world.resource::<GameData>().0.clone();
+    let gadget_id = gadget_of(&data, item.item);
+    let Some(row) = data.gadget().gadgets.get(gadget_id) else {
+        warn!(
+            "item {} drops as gadget {gadget_id}, which is not in the excel",
+            item.item
+        );
+        return None;
+    };
+
+    let level = vision_level(world, &row.vision_level);
+    let gadget = Gadget {
+        gadget_id,
+        kind: GadgetType::from_name(&row.gadget_type),
+        born: origin.born,
+        owner: None,
+        mark_flag: 0,
+        interact_id: None,
+    };
+    let trifle = Trifle {
+        item,
+        source: origin.source,
+        reason: origin.reason,
+        fake,
+    };
+    let begin = StateBeginTime(now_s(world));
+    let entity = world
+        .spawn((
+            gadget,
+            GadgetStateComp(0),
+            begin,
+            Interactable::Enabled,
+            trifle,
+        ))
+        .id();
+
+    let spec = SpawnSpec {
+        scene: origin.scene,
+        category: EntityCategory::Gadget,
+        transform: Transform {
+            pos: origin.pos,
+            rot: origin.rot,
+        },
+        visibility: Visibility::OwnerOnly {
+            uid: origin.owner,
+            level,
+        },
+        authority: AuthorityRule::Viewer,
+        id: SpawnId::Allocate,
+    };
+    if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], MEET) {
+        warn!("item {} not dropped: {error}", item.item);
+        world.despawn(entity);
+        return None;
+    }
+
+    schedule_expiry(world, entity);
+
+    Some(entity)
 }
 
 /// Official `createTrifle`: the item's own gadget, else the default material gadget.
@@ -483,7 +513,7 @@ mod tests {
     }
 
     #[test]
-    fn a_monster_drops_born_from_its_death() {
+    fn a_monster_drops_born_from_its_death_or_while_alive_from_a_hit() {
         let mut fixture = fixture();
         let monster = Monster {
             monster_id: crate::testing::HILI,
@@ -496,6 +526,7 @@ mod tests {
             is_elite: false,
             title_id: 0,
             special_name_id: 0,
+            ai_config_id: 0,
             drop: None,
             drop_tag: None,
             weapons: Vec::new(),
@@ -508,8 +539,13 @@ mod tests {
         let source = world.spawn((monster, in_scene)).id();
 
         let origin = drop_origin(world, source, OWNER, REASON).unwrap();
-
         assert_eq!(origin.born, GadgetBornType::MONSTER_DIE);
+
+        world
+            .entity_mut(source)
+            .insert(open_shen_world_combat::Life::ALIVE);
+        let origin = drop_origin(world, source, OWNER, REASON).unwrap();
+        assert_eq!(origin.born, GadgetBornType::MONSTER_HIT);
     }
 
     #[test]
@@ -652,6 +688,17 @@ mod tests {
         let mut fixture = fixture();
         let spawned = fixture.drop(&[ground(ORE, 1)]);
         assert!(fixture.harness.world.get::<Gather>(spawned[0]).is_none());
+    }
+
+    #[test]
+    fn a_trifle_starts_its_state_clock_at_the_spawn() {
+        let mut fixture = fixture();
+        fixture.harness.advance(Duration::from_secs(5));
+        let spawned = fixture.drop(&[ground(MORA, 1)]);
+
+        let world = &fixture.harness.world;
+        let begin = crate::state::state_begin_time(world, spawned[0]);
+        assert_eq!(begin, Some(crate::gadget::now_s(world)));
     }
 
     #[test]

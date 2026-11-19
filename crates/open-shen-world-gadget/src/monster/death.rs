@@ -2,6 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
+use open_shen_resources::KillSelfType;
 use open_shen_types::{ConfigId, DropId, EntityId, GroupId, MonsterId, Uid, Vec3};
 use open_shen_world_combat::CreatureDied;
 use open_shen_world_group::challenge;
@@ -44,6 +45,15 @@ impl Event for MonsterDied {}
 
 /// Kills a living monster at once; a monster already gone or not in a scene is left alone.
 pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
+    kill_monster_as(world, monster, killer, KillSelfType::None);
+}
+
+fn kill_monster_as(
+    world: &mut World,
+    monster: Entity,
+    killer: Option<Uid>,
+    kill_self_type: KillSelfType,
+) {
     let (Some(state), Some(in_scene)) = (
         world.get::<Monster>(monster).cloned(),
         world.get::<InScene>(monster).copied(),
@@ -94,10 +104,9 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
         return;
     };
     on_member_died(world, monster, from, DeathKind::Killed);
-    // `param2` is official `kill_self_type`, none outside 043's kill-self.
     let died = ScriptEvent {
         uid: killer,
-        ..event(0)
+        ..event(kill_self_type.code().into())
     };
     let target = GroupTarget::Group(from.group);
     raise(
@@ -109,11 +118,11 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
 /// World-combat's `CreatureDied`: a monster killed through its HP runs the pipeline.
 pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
     if world.get::<Monster>(died.entity).is_some() {
-        kill_monster(world, died.entity, died.killer);
+        kill_monster_as(world, died.entity, died.killer, died.kill_self_type);
     }
 }
 
-fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
+pub(super) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let engaged = engaged_players(world, monster);
     if !engaged.is_empty() {
         return engaged;
@@ -189,6 +198,25 @@ mod tests {
         kill_monster(&mut harness.world, monster, None);
         harness.settle();
         assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 0 1 0"]);
+    }
+
+    #[test]
+    fn kill_self_type_reaches_any_monster_die() {
+        let (mut harness, _, monster) = loaded(HILI);
+        let died = CreatureDied {
+            entity: monster,
+            scene: harness.big_world(),
+            killer: None,
+            killer_entity: None,
+            reason: HpReason::SubKillSelf,
+            attack_tag: None,
+            kill_self_type: KillSelfType::Disappear,
+        };
+
+        on_creature_died(&mut harness.world, &died);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 2 1 0"]);
     }
 
     #[test]
@@ -407,6 +435,7 @@ mod tests {
             killer_entity: None,
             reason: HpReason::SubAvatar,
             attack_tag: None,
+            kill_self_type: KillSelfType::None,
         };
         on_creature_died(&mut harness.world, &died);
         harness.settle();

@@ -20,7 +20,9 @@ elemental energy and in-scene stamina.
     the debt bar fills, then drains, and HP does not rise until the debt is paid.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
-  or the scene team), `clear_energy`, `zero_energy` (on an avatar's death).
+  or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
+  `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar), `clear_energy`,
+  `zero_energy` (on an avatar's death).
   - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
     same element and an off-field one; the on-field burst bar fills about three times as much per
     particle as the off-field bar of an avatar of another element.
@@ -39,8 +41,25 @@ elemental energy and in-scene stamina.
     client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
     greys it out.
   - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
-- `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
-  `GmInvincible` on the player entity.
+- `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,
+  focus, rush move, animator, forced air move, renderers, attack target, die end,
+  `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite vector, else sent to
+  the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` goes to
+  the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
+  whole scene, sender included.
+  - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
+    skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
+  - [ ] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the
+    guest sees it face its target and play its death animation to the end.
+  - [ ] **In-game:** in co-op, let a monster the host controls chase the host around a wall;
+    the guest sees it path and give up as the host does, which needs `EntityAiSyncNotify`'s
+    `has_path_to_target`. Expected to fail with a 6.5 to 7.0 guest, whose flags are unmapped.
+  - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a
+    stealth or dive skill); the guest sees the model hide and return with the host's.
+  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host
+    sit down and stand up, and the host's own avatar does both as before.
+- `src/guard.rs`: `Pile` (official `PileBoolValue` slots, `PileSlot`), `HpGuards` (invincible,
+  lock HP, lock heal, limbo, threshold ratio), `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
 - `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, both off), `HitVerdict`,
@@ -55,21 +74,26 @@ elemental energy and in-scene stamina.
   - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
     not move and the server log warns of hits over the limit.
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
-  `change_hp` with the official limbo rules, `heal`, `set_hp_ratio`, the HP reason notify.
+  `change_hp` with the official limbo rules and `Avatar::onDie` die types, `heal`, `set_hp_ratio`,
+  the HP reason notify.
   - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
-  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player. An avatar's death zeroes its energy.
+  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
+  of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
+  `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
-    loading screen no monster hit lowers HP. Holds until the seam's revive calls
-    `start_die_invincible`.
+    loading screen no monster hit lowers HP.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
-  `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
+  `fight_prop_list`, `life_state` (0 for any entity without `Life` but an avatar or monster) and
+  `PROP_LEVEL` in `prop_list` from `CreatureLevel`.
+  - [ ] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate
+    above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
@@ -88,8 +112,8 @@ elemental energy and in-scene stamina.
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
-- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar)
-  and `world-combat/stamina`.
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar,
+  the `LastDeath` die type) and `world-combat/stamina`.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
@@ -98,8 +122,12 @@ elemental energy and in-scene stamina.
   prop row's curve-scaled bases, else the config's flat props, never the creator's) and
   `init_gadget_props` (full HP, alive from 0.01 HP, the config's lock HP and invincible piles).
 - `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `saved_view` (that restore
-  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props`,
-  `refresh_mp_props`, `adjust_monster_level`.
+  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props` (with the config's
+  `isInvincible` and `isLockHP` in the base guard slots), `refresh_mp_props`,
+  `adjust_monster_level`.
+  - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball,
+    `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and
+    back; the HP bar shows the same value as before the hits.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
   `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
@@ -116,8 +144,23 @@ elemental energy and in-scene stamina.
   - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
+- `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
+  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `is_all_dead`, `team_death`, the `InfoHooks::joined`
+  entry revive (official `initEnterSceneAvatar` without its appear avatar swap, which waits on
+  057's switch) with `AllDiedEntry` and `take_all_died_entry`, `ReviveAfterDie` with
+  `mark_revive_after_die`, and `after_die_animation` (official `procAfterAvatarDie` up to its
+  choice).
+  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
+    avatar revives at a statue/waypoint.
+  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
+    every avatar stands with about a third of its max HP.
+  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
+    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
+    the current avatar at or below a tenth of its max HP and another above; the living one loads
+    in as the current avatar.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
-  `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
+  `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.

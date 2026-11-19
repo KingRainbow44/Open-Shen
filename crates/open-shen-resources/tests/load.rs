@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp,
-    Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, ResourcePack, ResourcesConfig, ScenePointKind,
-    SceneRouteType, Site, SpecialFurnitureType, TypeName, WorldAreaType,
+    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CombatProperty, CookFoodType,
+    CountRange, DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType, MixinKind,
+    MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
+    SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -206,6 +207,11 @@ fn assert_fixture_tables(resources: &ResourcePack) {
         NameMatch::One(10000901)
     );
     assert_eq!(resources.path_hashes().len(), 2);
+    assert_eq!(
+        resources.craft().recipes.get(901).unwrap().max_proficiency,
+        3
+    );
+    assert_eq!(resources.craft().forge_updates.len(), 2);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
@@ -357,6 +363,12 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         .collect();
     assert_eq!(affix_weights, [(901021, 2, 0, 0), (901051, 5, 3, 4)]);
     assert_eq!(item.reliquary_affixes.get(901021).unwrap().prop_value, 10.0);
+    let powerups: Vec<_> = item
+        .reliquary_powerups
+        .iter()
+        .map(|row| (row.powerup_multiple, row.weight))
+        .collect();
+    assert_eq!(powerups, [(1, 90), (2, 9), (5, 1)]);
     let drops = &resources.drops().drops;
     assert_eq!(drops.len(), 2);
     assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
@@ -474,6 +486,8 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(talent.main_cost_item_count, 1);
     assert_eq!(talent.prev_talent, 9011);
     assert_eq!(talent.open_config, "Fixture_Constellation_2");
+    assert_eq!(talent.add_props.len(), 1);
+    assert_eq!(talent.add_props[0].prop_type, FightProp::ChargeEfficiency);
     assert_eq!(avatar.talents.get(9011).unwrap().param_list, [0.5, 0.0]);
 }
 
@@ -512,6 +526,7 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
         GadgetId(70990001)
     );
     assert_eq!(scene.weathers.get(12).unwrap().weather_area_id, 7);
+    assert_eq!(scene.weathers.get(11).unwrap().max_height, Some(120.0));
     assert_eq!(scene.vision.len(), 2);
     let remote = scene.vision.get("VISION_LEVEL_REMOTE").unwrap();
     assert_eq!((remote.grid_width_m, remote.range_m), (200, 900));
@@ -519,6 +534,21 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(shapes.level1.len(), 1);
     assert!(shapes.level1[&4].contains(Vec3::new(100.0, 0.0, 150.0)));
     assert!(!shapes.level1[&4].contains(Vec3::new(250.0, 0.0, 150.0)));
+    let weather = &scene.weather_areas[&SceneId(3)];
+    assert_eq!(weather.areas.keys().copied().collect::<Vec<_>>(), [7, 9]);
+    assert!(weather.areas[&7].is_accurate_border);
+    assert!(
+        weather.areas[&7]
+            .polygon
+            .contains(Vec3::new(100.0, 0.0, 250.0))
+    );
+    assert!(
+        !weather.areas[&7]
+            .polygon
+            .contains(Vec3::new(250.0, 0.0, 100.0))
+    );
+    assert!(weather.areas[&9].holds_height(400.0));
+    assert!(!weather.areas[&9].holds_height(99.0));
 }
 
 #[test]
@@ -529,6 +559,16 @@ fn a_pack_without_world_area_shapes_loads_them_empty() {
     let resources = pack.load_areas(&[Area::Scene]).unwrap();
 
     assert!(resources.scene().world_area_shapes.is_empty());
+}
+
+#[test]
+fn a_pack_without_scene_scripts_loads_no_weather_areas() {
+    let pack = TempPack::new("no-weather-area", &[]);
+    fs::remove_dir_all(pack.root.join("Scripts")).unwrap();
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().weather_areas.is_empty());
 }
 
 #[test]
@@ -551,13 +591,16 @@ fn a_pack_without_scene_routes_loads_them_empty() {
 
 #[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
-    let pack = TempPack::new("no-ability", &[]);
+    let monster = "BinOutput/Monster/ConfigMonster_Fixture.json";
+    let gadget = "BinOutput/Gadget/ConfigGadget_Fixture.json";
+    let pack = TempPack::new("no-ability", &[(monster, None), (gadget, None)]);
 
     let resources = pack.load_areas(&[Area::Ability]).unwrap();
 
     let ability = resources.ability();
     assert!(ability.configs.is_empty());
     assert!(ability.entities.is_empty());
+    assert!(ability.gadgets.is_empty());
     assert!(ability.defaults.default_avatar_abilities.is_empty());
 }
 
@@ -571,6 +614,15 @@ const TEMP_ABILITIES: &str = r#"[
 const PLAYER_GIRL: &str = r#"{ "abilities": [
     { "abilityID": "Sword", "abilityName": "Avatar_Sword", "abilityOverride": "" }
 ], "combat": {} }"#;
+const HILI_CONFIG: &str = r#"{ "abilities": [
+    { "abilityName": "Hili_Alert", "lightWeightRemove": true }
+], "combat": { "property": { "isLockHP": true } } }"#;
+const BURST_GADGETS: &str = r#"{
+    "Burst_Gadget": { "abilities": [{ "abilityName": "Burst_Gadget_Ability" }],
+        "combat": { "property": { "isInvincible": true } }, "move": { "$type": "ConfigFollowMove" } },
+    "Burst_Shard": { "hasModel": true }
+}"#;
+const BURST_GADGET_AGAIN: &str = r#"{ "Burst_Gadget": { "abilities": [] } }"#;
 const GLOBAL_COMBAT: &str = r#"{ "defaultAbilities": {
     "defaultAvatarAbilities": ["Avatar_Default"], "defaultMPLevelAbilities": ["SceneAbility_Thunder"]
 } }"#;
@@ -596,12 +648,30 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
                 "BinOutput/Common/ConfigGlobalCombat.json",
                 Some(GLOBAL_COMBAT),
             ),
+            (
+                "BinOutput/Monster/Beyond/ConfigMonster_Hili.json",
+                Some(HILI_CONFIG),
+            ),
+            ("BinOutput/Gadget/A_Burst.json", Some(BURST_GADGETS)),
+            ("BinOutput/Gadget/B_Again.json", Some(BURST_GADGET_AGAIN)),
         ],
     );
 
     let resources = pack.load_areas(&[Area::Ability]).unwrap();
 
     let ability = resources.ability();
+    let hili = &ability.entities["BinOutput/Monster/Beyond/ConfigMonster_Hili.json"];
+    assert!(hili.abilities[0].light_weight_remove);
+    assert!(hili.combat.property.is_lock_hp);
+    let burst = &ability.gadgets["Burst_Gadget"];
+    assert_eq!(
+        burst.abilities.len(),
+        1,
+        "A_Burst sorts first, so its copy is kept"
+    );
+    assert!(burst.combat.property.is_invincible);
+    assert_eq!(burst.movement.kind, "ConfigFollowMove");
+    assert!(ability.gadgets["Burst_Shard"].abilities.is_empty());
     assert_eq!(ability.configs.len(), 2);
     let sword = ability
         .configs
@@ -971,6 +1041,21 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(defaults.level_item_abilities.len(), 3);
     assert_eq!(defaults.level_sbuff_abilities.len(), 57);
     assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
+    assert_eq!(defaults.non_humanoid_move_abilities, None);
+    let hili = &ability.entities["BinOutput/Monster/ConfigMonster_Hili_None_01.json"];
+    assert_eq!(hili.abilities.len(), 37);
+    assert!(hili.abilities[0].light_weight_remove);
+    assert!(!hili.combat.property.is_lock_hp);
+    let slime = &ability.entities["BinOutput/Monster/ConfigMonster_Abyss_Ice_01_SlimeBallV2.json"];
+    assert!(slime.combat.property.is_lock_hp);
+    let mitya = &ability.gadgets["Avatar_Mitya_ElementalBurst_Gadget"];
+    assert_eq!(
+        mitya.combat.property,
+        CombatProperty {
+            is_lock_hp: true,
+            is_invincible: true
+        }
+    );
 
     let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut total = 0;
@@ -1001,9 +1086,14 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("CostStaminaMixin", (46, 0)),
         ("DebugLog", (5_577, 0)),
         ("DeductStamina", (11, 0)),
+        ("ExecuteGadgetLua", (963, 0)),
+        ("GenerateElemBall", (422, 0)),
         ("HealHP", (740, 0)),
+        ("KillSelf", (5_399, 0)),
         ("LoseHP", (534, 0)),
         ("ReduceHPDebts", (1, 0)),
+        ("ReviveAvatar", (14, 0)),
+        ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
         ("ReviveStamina", (73, 0)),
         ("ServerMonsterLog", (743, 0)),
@@ -1216,6 +1306,21 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     // Inside area 1's bounding box, outside its polygon.
     assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
+    assert_eq!(scene.weather_areas.len(), 85);
+    let teyvat = &scene.weather_areas[&SceneId(3)];
+    assert_eq!(teyvat.areas.len(), 348);
+    let area1001 = &teyvat.areas[&1001];
+    assert_eq!(area1001.polygon.road_points.len(), 9);
+    assert!(!area1001.is_accurate_border);
+    assert!(area1001.polygon.contains(Vec3::new(2600.0, 0.0, -1400.0)));
+    let accurate = teyvat.areas.values().filter(|area| area.is_accurate_border);
+    assert_eq!(accurate.count(), 151);
+    let capped = scene.weathers.get(2007).unwrap();
+    assert_eq!(
+        (capped.weather_area_id, capped.max_height),
+        (2007, Some(250.0))
+    );
+    assert_eq!(scene.weathers.get(2207).unwrap().max_height, None);
     assert_eq!(scene.point_arrays.len(), 1550);
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
@@ -1252,6 +1357,11 @@ fn the_real_pack_gadget_rows_match_the_7_2_data() {
         gadget.gadgets.get(GadgetId(70210101)).unwrap().gadget_type,
         "Chest"
     );
+    assert_eq!(
+        gadget.gadgets.get(GadgetId(70210101)).unwrap().json_name,
+        "SearchPoint"
+    );
+    assert!(gadget.gadgets.get(GadgetId(40000003)).unwrap().has_move);
     let half_remote = gadget
         .gadgets
         .iter()
@@ -1325,6 +1435,8 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         monster.affixes.get(1001).unwrap().ability_name,
         ["MonsterAffix_Bash"]
     );
+    assert!(!monster.affixes.get(1001).unwrap().pre_add);
+    assert!(monster.affixes.get(1006).unwrap().pre_add);
     assert_eq!(monster.multi_players.len(), 5);
     assert_eq!(monster.env_animal_gathers.len(), 64);
     let lizard = monster
@@ -1406,6 +1518,16 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .collect();
     assert_eq!(opens, [(221, 1), (222, 4), (223, 0)]);
     assert_eq!(depot.leader_talent, 211);
+    let third = avatar.open_configs.get("Ayaka_Constellation_3");
+    let extra = TalentMixin::AddTalentExtraLevel {
+        talent_type: TalentType::AvatarSkill,
+        talent_index: 9,
+        extra_level: 3,
+    };
+    assert_eq!(third, [extra]);
+    assert_eq!(avatar.trace_effects.len(), 25);
+    let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
+    assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar
         .skill_depots
         .iter()
@@ -1488,6 +1610,11 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(talent.main_cost_item_count, 1);
     assert_eq!(talent.prev_talent, 21);
     assert_eq!(talent.open_config, "Ayaka_Constellation_2");
+    assert!(talent.add_props.is_empty());
+    let anemo = avatar.talents.get(72).unwrap();
+    assert_eq!(anemo.add_props.len(), 1);
+    assert_eq!(anemo.add_props[0].prop_type, FightProp::ChargeEfficiency);
+    assert_eq!(anemo.add_props[0].value, 0.16);
     assert_eq!(
         avatar.talents.get(21).unwrap().param_list[..3],
         [0.5, 0.3, 0.1]
@@ -1522,6 +1649,64 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
         weapons.get(ItemId(11413)).unwrap().awaken_material,
         ItemId(200103)
     );
+    assert_eq!(weapons.get(ItemId(11413)).unwrap().enhance_rule, 1);
+    assert_eq!(dull.enhance_rule, 0);
+    assert_eq!(
+        weapons.iter().filter(|row| row.enhance_rule != 0).count(),
+        34
+    );
+
+    let levels = &resources.weapon().levels;
+    assert_eq!(levels.len(), 90);
+    assert_eq!(
+        levels.get(1).unwrap().required_exps,
+        [125, 175, 275, 400, 600]
+    );
+    let promotes = resources.weapon().promotes.get(11501);
+    let first = promotes.iter().find(|row| row.promote_level == 1).unwrap();
+    assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
+    assert_eq!(first.required_player_level, 15);
+    assert_eq!(first.cost_items.len(), 3);
+}
+
+#[test]
+fn the_real_pack_craft_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Craft]).unwrap();
+
+    let craft = resources.craft();
+    let sweet_madame = craft.recipes.get(1003).unwrap();
+    assert_eq!(sweet_madame.food_type, CookFoodType::Heal);
+    assert_eq!(sweet_madame.quality_output_vec.len(), 3);
+    assert_eq!(
+        craft
+            .recipes
+            .iter()
+            .filter(|row| row.is_default_unlocked)
+            .count(),
+        9
+    );
+    let bonus = craft.bonuses.get((AvatarId(10000021), 1004)).unwrap();
+    assert_eq!(bonus.complex_param_vec, [10, 15, 20]);
+    assert_eq!(craft.compounds.get(1001).unwrap().cost_time_secs, 60);
+    let ore = craft.forges.get(11001).unwrap();
+    assert_eq!(ore.forge_point, 400);
+    assert_eq!(ore.result_item_id, ItemId(104011));
+    assert_eq!(
+        craft
+            .forges
+            .iter()
+            .filter(|row| row.forge_point > 0)
+            .count(),
+        7
+    );
+    assert_eq!(craft.forge_updates.get(15).unwrap().forge_queue_num, 4);
+    let convert = craft.combines.get(51001).unwrap();
+    assert_eq!(convert.recipe_type, RecipeType::Convert);
+    assert_eq!(convert.drop_id, DropId(22005000));
 }
 
 #[test]
@@ -1563,6 +1748,20 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         let row = item.materials.get(ItemId(id)).unwrap();
         assert_eq!(row.auto_enter_bag, auto_enter_bag, "{id}");
     }
+    let stamina_food = item.materials.get(ItemId(108034)).unwrap();
+    assert_eq!(stamina_food.item_use[0].use_op, ItemUseOp::AddCurStamina);
+    assert_eq!(stamina_food.use_target, ItemUseTarget::CurTeam);
+    assert_eq!(stamina_food.max_use_count, 1);
+    assert_eq!((stamina_food.cd_group, stamina_food.cd_time_s), (98, 300));
+    let use_level = item.materials.iter().filter(|row| row.use_level > 0);
+    assert_eq!(use_level.count(), 10);
+    let satiation = item.materials.iter();
+    assert_eq!(
+        satiation
+            .filter(|row| !row.satiation_params.is_empty())
+            .count(),
+        357
+    );
     let fake = item.materials.get(ItemId(145)).unwrap();
     assert_eq!(fake.material_type, MaterialType::FakeAbsorbate);
     assert_eq!(
@@ -1580,6 +1779,8 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (ring.equip_type, ring.rank_level, ring.set_id),
         (EquipType::Ring, 1, 10001)
     );
+    assert_eq!((ring.max_level, ring.base_conv_exp), (5, 420));
+    assert_eq!(ring.add_prop_levels, [5, 9, 13, 17, 21]);
     let main_hp = item.reliquary_levels.get((5, 21)).unwrap();
     assert_eq!(main_hp.add_props[0].prop_type, FightProp::Hp);
     assert_eq!(main_hp.add_props[0].value, 4780.0);
@@ -1632,6 +1833,12 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (1000, FightProp::HpPercent)
     );
     assert_eq!(item.reliquary_affixes.len(), 350);
+    let multiples: Vec<_> = item
+        .reliquary_powerups
+        .iter()
+        .map(|row| row.powerup_multiple)
+        .collect();
+    assert_eq!(multiples, [1, 2, 5]);
     let affix = item.reliquary_affixes.get(501024).unwrap();
     assert_eq!(
         (affix.depot_id, affix.group_id, affix.prop_type),

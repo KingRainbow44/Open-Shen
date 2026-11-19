@@ -9,7 +9,7 @@ use open_shen_lua::mlua::{
 use open_shen_types::GroupId;
 use tracing::{debug, error, trace_span, warn};
 
-use crate::catalogue::{self, Fallback};
+use crate::catalogue;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 use crate::frame::current_frame;
@@ -55,7 +55,7 @@ impl IntoLua for OrZero {
     }
 }
 
-/// Registers `f` as `ScriptLib.<name>`; a bad `context` or argument gets the catalogue fallback.
+/// Registers `f` as `ScriptLib.<name>`; a bad `context` or argument gets `R::failure()`.
 pub fn bind<A, R>(
     lua: &Lua,
     lib: &Table,
@@ -68,21 +68,10 @@ where
 {
     let function = lua.create_function(move |lua, (context, args): (Value, MultiValue)| {
         let Some(context) = context_table(name, context) else {
-            return fallback(lua, name);
+            return Ok(R::failure());
         };
-
-        let args = match arguments(lua, args) {
-            Ok(args) => args,
-            Err(error) => {
-                hosted(name, &context, |world| refuse(world, name, &error));
-                return fallback(lua, name);
-            }
-        };
-
-        match hosted(name, &context, |world| call(world, name, f, args)) {
-            Some(value) => value.into_lua_multi(lua),
-            None => fallback(lua, name),
-        }
+        let args = arguments(lua, args);
+        Ok(hosted(name, &context, |world| call(world, name, f, args)))
     })?;
     bind_function(lib, name, function)
 }
@@ -102,29 +91,20 @@ pub(crate) fn context_table(name: &'static str, context: Value) -> Option<Table>
     }
 }
 
-/// Lends the world to `f`; a context kept past its call lends none.
-pub(crate) fn hosted<R>(
+/// Lends the world to `f`; a context kept past its call lends none and gets `R::failure()`.
+pub(crate) fn hosted<R: Ret>(
     name: &'static str,
     context: &Table,
     f: impl FnOnce(&mut World) -> R,
-) -> Option<R> {
-    host(context, f)
-        .inspect_err(|error| log_without_context(name, &error.to_string()))
-        .ok()
-}
-
-/// What a bad argument or context gets: the value an unbound `name` would return.
-pub(crate) fn fallback(lua: &Lua, name: &'static str) -> mlua::Result<MultiValue> {
-    let fallback = catalogue::entry(name).map_or(Fallback::Zero, |entry| entry.fallback);
-    fallback.value(lua)?.into_lua_multi(lua)
+) -> R {
+    host(context, f).unwrap_or_else(|error| {
+        log_without_context(name, &error.to_string());
+        R::failure()
+    })
 }
 
 /// Two crates claiming one name, or a name the catalogue lacks, is a wiring bug.
-pub(crate) fn bind_function(
-    lib: &Table,
-    name: &'static str,
-    function: Function,
-) -> mlua::Result<()> {
+pub fn bind_function(lib: &Table, name: &'static str, function: Function) -> mlua::Result<()> {
     if catalogue::entry(name).is_none() {
         let message = format!("ScriptLib.{name} is not in the catalogue");
         return Err(mlua::Error::runtime(message));
@@ -141,7 +121,7 @@ pub(crate) fn call<A, R: Ret>(
     world: &mut World,
     name: &'static str,
     f: Binding<A, R>,
-    args: A,
+    args: Result<A, ScriptError>,
 ) -> R {
     let Some(frame) = current_frame(world) else {
         error!("ScriptLib.{name} called outside a script call");
@@ -150,7 +130,7 @@ pub(crate) fn call<A, R: Ret>(
     let group = frame.group_id;
     let _span = trace_span!("scriptlib", function = name, group = group.0).entered();
     let mut cx = ScriptCx { world, frame };
-    match f(&mut cx, args) {
+    match args.and_then(|args| f(&mut cx, args)) {
         Ok(value) => value,
         Err(error) => {
             log_failure(name, group, &error);
@@ -160,11 +140,12 @@ pub(crate) fn call<A, R: Ret>(
 }
 
 /// Logs `error` against the calling group, for a failure found before `call` runs.
-pub(crate) fn refuse(world: &World, name: &'static str, error: &ScriptError) {
+pub(crate) fn refuse<R: Ret>(world: &World, name: &'static str, error: &ScriptError) -> R {
     match current_frame(world) {
         Some(frame) => log_failure(name, frame.group_id, error),
         None => error!("ScriptLib.{name} called outside a script call"),
     }
+    R::failure()
 }
 
 /// The power-of-two throttle of `rust.md`, per function name.
@@ -240,7 +221,7 @@ mod tests {
 
     #[test]
     fn a_failing_getter_returns_minus_one() {
-        assert_eq!(call(&mut in_a_call(), "GetGroupSuite", missing, ()), -1);
+        assert_eq!(call(&mut in_a_call(), "GetGroupSuite", missing, Ok(())), -1);
     }
 
     #[test]
@@ -248,7 +229,7 @@ mod tests {
         fn list(_: &mut ScriptCx, (): ()) -> Result<Vec<u32>, ScriptError> {
             Err(ScriptError::TooDeep(8))
         }
-        assert!(call(&mut in_a_call(), "GetSceneUidList", list, ()).is_empty());
+        assert!(call(&mut in_a_call(), "GetSceneUidList", list, Ok(())).is_empty());
     }
 
     #[test]
@@ -256,7 +237,7 @@ mod tests {
         fn check(_: &mut ScriptCx, (): ()) -> Result<bool, ScriptError> {
             Err(ScriptError::TooDeep(8))
         }
-        assert!(!call(&mut in_a_call(), "IsGroupDead", check, ()));
+        assert!(!call(&mut in_a_call(), "IsGroupDead", check, Ok(())));
     }
 
     #[test]
@@ -264,7 +245,7 @@ mod tests {
         fn fine(_: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
             Ok(0)
         }
-        assert_eq!(call(&mut World::new(), "GetGroupSuite", fine, ()), -1);
+        assert_eq!(call(&mut World::new(), "GetGroupSuite", fine, Ok(())), -1);
     }
 
     #[test]
@@ -330,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_argument_type_returns_the_fallback_and_the_action_continues() {
+    fn a_wrong_argument_type_returns_the_failure_and_the_action_continues() {
         let (mut harness, group) = run_action(
             "Record(context, ScriptLib.SetGroupVariableValue(context, 'x', {}))\n\
              Record(context, ScriptLib.IsGroupDead(context, 'seven'))\n\
@@ -339,32 +320,32 @@ mod tests {
         );
         assert_eq!(
             harness.log(),
-            ["7 0", "7 false", "7 -1", "7 true", "7 after"]
+            ["7 -1", "7 false", "7 0", "7 true", "7 after"]
         );
         assert_eq!(variable(&harness.world, group, "x"), Some(0));
     }
 
     #[test]
-    fn a_missing_argument_returns_the_fallback_and_the_action_continues() {
+    fn a_missing_argument_returns_the_failure_and_the_action_continues() {
         let (mut harness, _) = run_action(
             "Record(context, ScriptLib.GetGroupVariableValue(context))\n\
              Record(context, ScriptLib.ExecuteGroupLua(context, 8))",
         );
-        assert_eq!(harness.log(), ["7 -1", "7 0", "7 after"]);
+        assert_eq!(harness.log(), ["7 -1", "7 -1", "7 after"]);
     }
 
     #[test]
-    fn a_context_that_is_not_a_table_returns_the_fallback() {
+    fn a_context_that_is_not_a_table_returns_the_failure() {
         let (mut harness, _) = run_action(
             "Record(context, ScriptLib.GetGroupSuite(nil, 7))\n\
              Record(context, ScriptLib.IsGroupDead(5, 7))\n\
              Record(context, ScriptLib.ExecuteGroupLua('x', 8, 'Sum', {}))",
         );
-        assert_eq!(harness.log(), ["7 -1", "7 false", "7 0", "7 after"]);
+        assert_eq!(harness.log(), ["7 -1", "7 false", "7 -1", "7 after"]);
     }
 
     #[test]
-    fn a_context_kept_past_its_call_returns_the_fallback_and_the_action_continues() {
+    fn a_context_kept_past_its_call_returns_the_failure_and_the_action_continues() {
         let script = group_script(
             &[("x", 0)],
             &[
@@ -381,7 +362,7 @@ mod tests {
         harness.notify(group);
         let timer = open_shen_world_group::consts::EventType::TimerEvent;
         harness.raise(group, timer, Default::default());
-        assert_eq!(harness.log(), ["7 0"]);
+        assert_eq!(harness.log(), ["7 -1"]);
         assert_eq!(variable(&harness.world, group, "x"), Some(0));
         let table = harness.world.get::<TriggerTable>(group).unwrap();
         assert_eq!(table.slot("action_reuse").unwrap().count, 1);

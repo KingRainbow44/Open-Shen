@@ -14,7 +14,7 @@ use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{Cost, CostToken, check_cost, pay};
 
-const MORA: ItemId = ItemId(202);
+pub(super) const MORA: ItemId = ItemId(202);
 const OPEN_STATE_AVATAR_PROMOTE: OpenStateId = OpenStateId(3);
 const UPGRADE_COST_RATIO: &str = "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO";
 
@@ -337,6 +337,7 @@ pub fn promote(world: &mut World, plan: PromotePlan) {
     let data = world.resource::<GameData>().0.clone();
     super::open_depots(world, avatar, data.avatar());
     props::rebuild_base(world, avatar);
+    props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
 
     info::send_changed_props(world, avatar, &before);

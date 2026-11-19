@@ -7,6 +7,7 @@ pub mod event;
 pub mod intent;
 pub mod item;
 pub mod proto;
+pub mod scene_progress;
 pub mod team;
 
 use open_shen_ecs::plugin::{Plugin, Registrar};
@@ -22,4 +23,5 @@ fn build(registrar: &mut Registrar) {
     item::register(registrar);
     avatar::register(registrar);
     team::register(registrar);
+    scene_progress::register(registrar);
 }

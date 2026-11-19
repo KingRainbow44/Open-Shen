@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{PointId, SceneId, Vec3};
+use open_shen_types::{GadgetId, PointId, SceneId, Vec3};
 use serde::Deserialize;
 
 /// `BinOutput/Scene/Point/scene<N>_point.json`: `{"points": {"<id>": {"$type": ...}}}`.
@@ -22,6 +22,13 @@ pub struct ScenePoint {
     pub tran_pos: Vec3,
     pub tran_rot: Vec3,
     pub tran_scene_id: SceneId,
+    pub area_id: u32,
+    pub gadget_id: GadgetId,
+    /// Unlocked from the start; official `Scene::isPointUnlocked` reads it after the saved sets.
+    pub unlocked: bool,
+    pub forbid_simple_unlock: bool,
+    #[serde(rename = "type")]
+    pub trans_type: TransPointType,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -31,8 +38,32 @@ pub enum ScenePointKind {
     PersonalSceneJumpPoint,
     DungeonEntry,
     DungeonExit,
+    SceneBuildingPoint,
+    SceneVehicleSummonPoint,
     /// Any `$type` the server does not implement, or none.
     #[default]
+    #[serde(other)]
+    Other,
+}
+
+impl ScenePointKind {
+    /// Official `SceneTransPoint` and the point classes deriving from it.
+    pub const fn is_trans_point(self) -> bool {
+        matches!(
+            self,
+            Self::SceneTransPoint | Self::VirtualTransPoint | Self::DungeonEntry
+        )
+    }
+}
+
+/// Official `TransPointType`; only `Normal` points unlock from `UnlockTransPointReq`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum TransPointType {
+    #[default]
+    Normal,
+    Tower,
+    Portal,
     #[serde(other)]
     Other,
 }
@@ -53,7 +84,11 @@ mod tests {
                   "pos": {"x": 104.5, "y": 10.5, "z": 126.25}, "rot": {"y": 180.5},
                   "tranPos": {"x": 9617.5, "y": -323.0, "z": 4350.75}, "tranRot": {"y": 154.0},
                   "tranSceneId": 3, "unlocked": true},
+            "3": {"$type": "SceneTransPoint", "type": "TOWER"},
+            "5": {"$type": "DungeonEntry", "type": "PORTAL"},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
+            "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
+                  "type": "TOWER", "forbidSimpleUnlock": true},
             "9": {"alias": "", "pos": {"z": 2.0}}
         },
         "IFNMLHIOCPN": {}
@@ -82,6 +117,46 @@ mod tests {
         let quit = points.get(PointId(7)).unwrap();
         assert_eq!(quit.pos, Vec3::new(1.0, 0.0, 0.0));
         assert_eq!(quit.tran_pos, Vec3::ZERO);
+    }
+
+    #[test]
+    fn a_statue_point_reads_its_area_gadget_and_tower_type() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        let statue = points.get(PointId(8)).unwrap();
+        assert_eq!(statue.area_id, 42);
+        assert_eq!(statue.gadget_id, GadgetId(70110009));
+        assert_eq!(statue.trans_type, TransPointType::Tower);
+        assert!(statue.forbid_simple_unlock);
+        let jump = points.get(PointId(1)).unwrap();
+        assert!(jump.unlocked);
+        assert_eq!(jump.trans_type, TransPointType::Normal);
+    }
+
+    #[test]
+    fn the_trans_type_defaults_to_normal_and_unlocked_to_false() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+        let point = |id| points.get(PointId(id)).unwrap();
+
+        assert_eq!(
+            (point(1).trans_type, point(1).unlocked),
+            (TransPointType::Normal, true)
+        );
+        assert_eq!(
+            (point(3).trans_type, point(3).unlocked),
+            (TransPointType::Tower, false)
+        );
+        assert_eq!(point(5).trans_type, TransPointType::Portal);
+    }
+
+    #[test]
+    fn dungeon_entries_and_virtual_points_are_trans_points_and_jump_points_are_not() {
+        assert!(ScenePointKind::SceneTransPoint.is_trans_point());
+        assert!(ScenePointKind::VirtualTransPoint.is_trans_point());
+        assert!(ScenePointKind::DungeonEntry.is_trans_point());
+        assert!(!ScenePointKind::PersonalSceneJumpPoint.is_trans_point());
+        assert!(!ScenePointKind::DungeonExit.is_trans_point());
+        assert!(!ScenePointKind::Other.is_trans_point());
     }
 
     #[test]

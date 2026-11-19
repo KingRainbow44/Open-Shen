@@ -13,8 +13,9 @@ pub struct GadgetRow {
     pub gadget_type: String,
     /// `VISION_LEVEL_SUPER` and the like; empty when absent.
     pub vision_level: String,
-    /// The config's name in `BinOutput/Gadget`; empty when absent.
+    /// The `BinOutput/Gadget` config name; empty when absent.
     pub json_name: String,
+    pub has_move: bool,
 }
 
 /// A base of 0 gets no prop; each curve is a `GadgetCurveExcelConfigData` type name.

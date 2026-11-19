@@ -19,6 +19,8 @@ pub struct DefaultAbilities {
     /// Spelt as in the client data.
     #[serde(rename = "monterEliteAbilityName")]
     pub monster_elite_ability_name: String,
+    /// `None` when the pack lacks the key, as 7.2 does until the pack's rename table names it.
+    pub non_humanoid_move_abilities: Option<Vec<String>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -57,5 +59,17 @@ mod tests {
         assert_eq!(defaults.level_element_abilities, ["Element"]);
         assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
         assert!(defaults.default_team_abilities.is_empty());
+        assert_eq!(defaults.non_humanoid_move_abilities, None);
+    }
+
+    #[test]
+    fn a_named_non_humanoid_move_list_reads_even_empty() {
+        let file: GlobalCombatFile =
+            serde_json::from_str(r#"{ "defaultAbilities": { "nonHumanoidMoveAbilities": [] } }"#)
+                .unwrap();
+        assert_eq!(
+            file.default_abilities.non_humanoid_move_abilities,
+            Some(Vec::new())
+        );
     }
 }

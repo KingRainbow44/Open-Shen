@@ -31,6 +31,19 @@ pub fn variable(world: &World, group: Entity, name: &str) -> Option<i64> {
     world.get::<Variables>(group)?.get(name)
 }
 
+/// Official `VARIABLE_TYPE_LOGIC_STATE`: `None` for a name the script does not declare.
+pub fn is_logic_state(world: &World, group: Entity, name: &str) -> Option<bool> {
+    let variable = world
+        .get::<Group>(group)?
+        .script
+        .variables
+        .iter()
+        .find(|variable| variable.name == name)?;
+    Some(variable.variable_type == LOGIC_STATE)
+}
+
+const LOGIC_STATE: u32 = 1;
+
 /// Raises `VARIABLE_CHANGE { source_name: name, param1: new, param2: old }` on a change.
 pub fn set_variable(
     world: &mut World,

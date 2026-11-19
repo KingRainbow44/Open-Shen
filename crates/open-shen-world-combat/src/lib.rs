@@ -7,6 +7,7 @@ pub mod error;
 pub mod events;
 mod evt;
 pub mod fall;
+mod forward;
 pub mod guard;
 pub mod hit;
 pub mod hp;
@@ -15,13 +16,14 @@ pub mod life;
 pub mod persist;
 pub mod props;
 pub mod proto;
+pub mod revive;
 pub mod stamina;
 
 #[cfg(test)]
 mod testing;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{CombatTypeArgument, SceneEntityInfo};
+use open_shen_proto::game::{CombatTypeArgument, PropPair, PropValue, SceneEntityInfo, prop_value};
 use open_shen_types::EntityCategory;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::info::InfoHooks;
@@ -36,18 +38,19 @@ pub use debt::{
 };
 pub use energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
+    item_energy, use_energy_item,
 };
 pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
-pub use guard::{GmInvincible, HpGuards, Pile};
+pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
 pub use hit::{
     AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, DropHit, HitVerdict, NoDamage,
     validate_hit,
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
 pub use kill::{
-    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords,
-    is_die_invincible, kill, original_player, start_die_invincible,
+    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
+    LastDeath, is_die_invincible, kill, original_player, start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
@@ -58,7 +61,13 @@ pub use props::init::{
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
-pub use stamina::{StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit};
+pub use revive::{
+    AfterDie, ReviveAfterDie, ReviveRules, after_die_animation, is_all_dead, mark_revive_after_die,
+    take_all_died_entry, team_death,
+};
+pub use stamina::{
+    StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit, set_temporary_stamina,
+};
 
 /// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(550);
@@ -92,6 +101,7 @@ fn build(r: &mut Registrar) {
     r.on_request(stamina::on_stamina_step);
     r.on_notify(evt::on_being_hit);
     r.on_notify(evt::on_being_hits_combine);
+    forward::register(r);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
@@ -117,15 +127,23 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack has no usable CONST_VALUE_DIE_INVINCIBLE_CONFIG, using the 7.2 one");
         DieInvincibleWindow::default()
     });
+    let revive_rules = ReviveRules::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack lacks a revive HP percent constant, using the 7.2 ones");
+        ReviveRules::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
+    world.insert_resource(revive_rules);
     world.insert_resource(fall_hurt);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
+    world.init_resource::<KillHooks>();
     world.init_resource::<hit::PendingHits>();
 
-    world.resource_mut::<InfoHooks>().entity.push(entity_info);
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.entity.push(entity_info);
+    hooks.joined.push(revive::revive_on_entry);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
@@ -142,15 +160,35 @@ fn init(world: &mut World, _: &WorldInit) {
     schedule(world, spec).expect("a wall timer with a non-zero period");
 }
 
+/// The client's `PROP_LEVEL`, which official `Creature::toClient` sends for every creature.
+const PROP_LEVEL: u32 = 4001;
+
 /// Official `Gadget::init` leaves an HP-less gadget at `LIFE_NONE`, and an NPC never sets one.
 fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     if let Some(props) = world.get::<FightProps>(entity) {
         info.fight_prop_list = fight_prop_pairs(props);
     }
+    if let Some(level) = world.get::<CreatureLevel>(entity) {
+        info.prop_list.push(level_prop(level.0));
+    }
     match world.get::<Life>(entity) {
         Some(life) => info.life_state = life.state.code(),
         None if !is_creature(world, entity) => info.life_state = 0,
         None => {}
+    }
+}
+
+fn level_prop(level: u32) -> PropPair {
+    let value = PropValue {
+        r#type: PROP_LEVEL,
+        val: level.into(),
+        value: Some(prop_value::Value::Ival(level.into())),
+        ..PropValue::default()
+    };
+    PropPair {
+        r#type: PROP_LEVEL,
+        prop_value: Some(value),
+        ..PropPair::default()
     }
 }
 
@@ -196,6 +234,29 @@ mod tests {
             .find(|pair| pair.prop_type == FightProp::CurHp.code())
             .map(|pair| pair.prop_value);
         assert_eq!(hp, Some(250.0));
+    }
+
+    #[test]
+    fn an_entity_with_a_creature_level_shows_it_as_prop_level() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 1000.0)]));
+        scene.world.entity_mut(monster).insert(CreatureLevel(36));
+        let mut info = SceneEntityInfo::default();
+
+        entity_info(&scene.world, monster, &mut info);
+
+        let level = PropValue {
+            r#type: 4001,
+            val: 36,
+            value: Some(prop_value::Value::Ival(36)),
+            ..PropValue::default()
+        };
+        let pair = PropPair {
+            r#type: 4001,
+            prop_value: Some(level),
+            ..PropPair::default()
+        };
+        assert_eq!(info.prop_list, [pair]);
     }
 
     #[test]

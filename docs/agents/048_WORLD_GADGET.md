@@ -93,6 +93,7 @@ crates/open-shen-world-gadget/src/
   env_animal.rs    EnvAnimal (official GadgetEnvAnimalComp): catch, far-away and timed disappear
   platform.rs      Platform, route start, stop, change; route data
   route.rs         SimRoute and the official scene route simulation
+  gear.rs          Gear (official GearComp), gear_value, set_gear_value
   weapon.rs        WeaponGadget, spawn_field_weapons, respawn_weapon_gadget, despawn_field_weapons,
                    monster weapons
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
@@ -139,7 +140,7 @@ attached for, Open Shen milestone and owner.
 - `GatherComp`, gather gadgets (`GatherObject`, `point_type`): M2, here.
 - `WorktopComp`, type `Worktop`, also on `SealGadget` and `CoinCollectLevelGadget`: M2, here.
 - `PlatformComp`, a script `is_use_point_array` gadget or excel type `Platform`: M2, here.
-- `GearComp`, type `Gear`: M2, here (state, and the start and stop values 053's gear calls read).
+- `GearComp`, type `Gear`: M2, here (`gear.rs`: the start and stop values 053's gear calls read).
 - `TrifleComp`, world drop items (`DropItem`): M3, here.
 - `GadgetClientComp`, gadgets created by `EvtCreateGadgetNotify`: M3, here.
 - `GadgetAbilityComp`, server-created ability gadgets: M3, here with 044.
@@ -274,12 +275,23 @@ pub fn set_interactable(world: &mut World, gadget: Entity, value: Interactable)
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript);
 /// Official `setGadgetTalkState`: `GadgetTalkChangeNotify` to the viewers on a change only.
 pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<(), GadgetError>;
+/// Official `setState(state, is_update_start_time = true)`: the same state still restarts the clock.
+pub fn reset_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError>;
+pub fn state_begin_time(world: &World, gadget: Entity) -> Option<u32>;
 ```
+
+State begin time (official `Gadget::state_begin_time_`, `GetGadgetStateBeginTime`): a
+`StateBeginTime(u32)` component in unix seconds of the `WallClock`, as official
+`TimeUtils::getNow`. `spawn_gadget` and `spawn_world_drops` write it (official `Gadget::init`
+runs `setState(state, is_update_start_time = true)`, and `GearComp::init` writes it again); every
+state change writes it whatever the caller (official writes it on any change); `reset_state` also
+writes it when the state is unchanged, and sends nothing then. Official saves it nowhere, so a
+gadget loaded from its saved part starts its clock at the spawn.
 
 - Setting the current state is a no-op: no notify, no event (official `tryTriggerStateChangeEvent`
   fires on change only).
-- On change: write the component, send `GadgetStateNotify { gadget_entity_id, gadget_state,
-  is_enable_interact }` to the gadget's viewers, then raise `GADGET_STATE_CHANGE { param1: new,
+- On change: write the component and the state begin time, send `GadgetStateNotify {
+  gadget_entity_id, gadget_state, is_enable_interact }` to the gadget's viewers, then raise `GADGET_STATE_CHANGE { param1: new,
   param2: config_id, param3: old, source_eid }` to its group (Grasscutter and AstaPS pass state and
   config id in that order; `param3` is agent), then emit `GadgetStateChanged`.
 - `set_interactable` sends the same notify with the unchanged state.
@@ -779,6 +791,9 @@ pub enum PlatformRun { Stopped, Running }
 /// The `RouteType` Lua table and `Route.route_type`, official 3.4 values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RouteType { OneWay = 0, Reciprocate = 1, Loop = 2 }
+/// The `RouteRecordMode` Lua table, official 3.4 values; unknown codes read as `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RecordMode { #[default] None = 0, Prereach = 1, Reach = 2 }
 
 #[derive(Component, Clone, Debug)]
 pub struct Platform {
@@ -799,9 +814,11 @@ pub struct Platform {
     pub reach_timer: Option<TimerId>,
 }
 #[derive(Clone, Debug, PartialEq)]
-pub struct PointArrayRoute { pub point_array_id: u32, pub route: Route }
+pub struct PointArrayRoute { pub point_array_id: u32, pub route: Route,
+                             pub record_mode: RecordMode }
 pub struct PointArraySetup { pub point_array_id: u32, pub point_ids: Vec<u32>,
-                             pub route_type: RouteType, pub turn_mode: bool }
+                             pub route_type: RouteType, pub turn_mode: bool,
+                             pub record_mode: RecordMode }
 
 pub fn start(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
 pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError>;
@@ -842,8 +859,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
   only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
-  the script position, and a restored platform is not moved to its saved point (agent), so a
-  restored running platform's first leg runs from the script position.
+  the script position; a restored platform with a saved route, or a flow disk platform under
+  `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
+  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not read).
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -859,7 +877,7 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   only by a route change, never by `start`, as official `is_first_trigger_remains_`), so it stays
   started too, and every later `start` is "already started"; a `Loop` or `Reciprocate`
   route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
-  (rotation is not simulated, agent).
+  (a scene route's rotation is not simulated, agent; a point array's is, see Reach events).
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
   gadget's `Transform` to the simulated position, then arm the reach timer (official
   `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
@@ -873,7 +891,10 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
   stop notify goes out before the triggers' effects (agent; official runs the triggers first).
   Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
-  platform arms its reach timer on first view; the view exit update is not run.
+  platform arms its reach timer on first view; a view exit runs it too (official
+  `onExitPlayerView`), only while the platform is still placed in its scene's sight: a despawn
+  takes it out first, as official `isOnScene` is false by then, so a vanishing platform raises
+  nothing and sends no stop.
 - `start`, official `startMove`: no route (see above, or a `PointArray` platform with no point
   array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
   else `Running`, `stop_scene_ms` 0, then `PlatformStartRouteNotify { entity_id, platform,
@@ -914,8 +935,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   rotation, w: rotSpeed in radians }` when only `rotAxis` is zero, else `axis_speed { x, y, z:
   rotAxis, w: rotSpeed in radians }`. A `Reciprocate` route appends the inner points in reverse (`A
   B C` sends `A B C B`). `turn_mode` puts every point at the gadget's position. `route_type` is the
-  `RouteType` code. The script's `record_mode`, `speed_level` and `arrive_range` only steer
-  official's simulation and are not read.
+  `RouteType` code. The script's `record_mode` picks the saved point (below); `speed_level` and
+  `arrive_range` reach the client only on a monster (049).
 - `platform_info`, official `getPlatformInfo`: `route_id` for a `Config` platform with a route
   (0 for an undefined id, kept after a failed `set_route`, as official's null `route_ptr_`),
   `start_index`, `start_route_time` (`route_time_ms`), `start_scene_time` (the later of
@@ -931,14 +952,21 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
 - `revert_to_script` leaves the platform alone: official `revertInitState` runs only the chest and
   gear overrides, `PlatformComp` has none. This replaces "stops a started platform".
 - `ROUTE_TYPE` (`RouteType`: `OneWay` 0, `Reciprocate` 1, `Loop` 2, official
-  `script_lib_base`) joins `SANDBOX_TABLES`.
+  `script_lib_base`) joins `SANDBOX_TABLES`, and so does `ROUTE_RECORD_MODE` (`RouteRecordMode`:
+  `None` 0, `Prereach` 1, `Reach` 2).
 - Reach events: `PLATFORM_REACH_POINT { param1: config_id, param2: route_id, param3: point }`
   and `PLATFORM_ARRIVAL` with the same fields, raised by the reach timer as above. Every seelie
   puzzle finishes on the first (the court's `GearStart`, `StopPlatform`, the seelie's kill and the
   chest suite); seelie route 310600152 (group 131061695) stops at its `reachStop` points 2, 4 and 6
-  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is not simulated
-  (its `ArrayRoutePoint` timing by time and rotation speed is not built): the client moves it and
-  no reach event is raised for it.
+  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is simulated as
+  official `ArrayRoutePoint::initByPointArray`: a leg's time is its distance over `velocity`, else
+  its `time`, and a `rotSpeed` turn that takes longer sets it; a point turns to its rotation, by
+  `rotSpeed` towards it, or spins about `rotAxis`; a `OneWay` route's last point raises a reach
+  unless `isTriggerOneWayEnd` is false; the array's `isSimulateTempRouteByTime` times the temp
+  route. Its reach events carry `param2` the point array id and `param3` the point's `point_id`.
+  `GetPlatformPointArray` updates the platform and returns `{point_array_id, point_id}`, empty off
+  a point array; `SetPlatformRouteIndexToNext` needs a stopped platform with a route and wraps
+  `route_index` even on `OneWay`.
 - `ClientScriptEventNotify`, official `SceneHandler::onClientScriptEventNotify`, handled in 046's
   `packet.rs`: the source entity is looked up in the sender's scene and must belong to a group,
   else dropped with a log; `event_type` must be `CLIENT_EXECUTE` 10, `AVATAR_NEAR_PLATFORM` 25 or
@@ -948,6 +976,58 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   source's config id. `PLATFORM_ARRIVAL` needs a monster on a point array route (official
   `Monster::getMonsterRoute`), which nothing builds yet, so it is dropped with a log, as official
   drops one whose monster has no route.
+
+### Gears (`gear.rs`)
+
+```rust
+/// Official `GearComp` on excel type `Gear`; last times are kept for `ChangeGroupGadget` only.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gear {
+    pub start_value: u32, pub stop_value: u32,
+    pub max_start_value: u32, pub max_stop_value: u32,
+    pub start_last_time: u32, pub stop_last_time: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GearValue { Start, Stop }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GearSet { Changed, Unchanged }
+
+pub fn gear_value(world: &World, gadget: Entity, which: GearValue) -> Option<u32>;
+pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value: u32)
+    -> Result<GearSet, GadgetError>;
+```
+
+- Attached by `insert_kind` to excel type `Gear` (official `addGadgetComp` case 25), after the
+  gather check, so a gather config wins as official's `else` does.
+- The values start at 0, and so do the maxima and last times. Official `GearComp::initByConfig`
+  copies six fields of the gadget json's `misc.gear`: `startElemType`, `startValue` (as the
+  maximum), `startLastTime`, `stopElemType`, `stopValue` (as the maximum) and `stopLastTime`.
+  None is read here, deliberately: 018 has no `BinOutput/Gadget` reader yet (017's unbuilt binout
+  task), nothing in official reads the elem types or last times after init, and no 7.2 config
+  names `startValue` or `stopValue`. The only 7.2 block with more than `startElemType` is
+  70900006 `SceneObj_Gear_Combat_Shooter_Elec`, with `startLastTime: 16` and an obfuscated
+  `JDELNJFEIPI: 8` (Open questions), so that gadget spawns with `start_last_time` 0 where official
+  gives 16. `ChangeGroupGadget` sets the maxima and last times (`start_value`, `start_last_time`,
+  `stop_value`, `stop_last_time`, as official).
+- `set_gear_value` is official `setStartValue` and `setStopValue`: the current value is
+  `Unchanged` (official 1) with no notify; otherwise the value is stored, clamped to its maximum
+  when it reaches it, and `EntityPropNotify { entity_id, prop_map: {PROP_GEAR_START_VAL 2001 or
+  PROP_GEAR_STOP_VAL 2002: ival} }` goes to the gadget's viewers (official `notifyIntProp`;
+  `shouldBroadcast` sends both gear props to viewers). Neither value is in `SceneGadgetInfo` or
+  the appear's `prop_list` (official `Creature::toClient` sends only `PROP_LEVEL`), and neither
+  is saved.
+- Official `GearComp::start`: every gear gadget gets a repeating one-second wall timer from its
+  spawn, owned by the gadget, which emits `GearTicked { gadget, now_s }` (unix seconds, official
+  `now_ms / 1000`) while the gadget holds its `Gear`. 053's `script-world-gadget` runs the
+  controller's `OnTimer(context, now)` from it; this crate never sees Lua.
+- Gadget controllers: official `LuaConfigMgr::loadAllGadgetScript` reads `GadgetExcelConfig`'s
+  `server_script`, trimmed, as `Gadget/<name>.lua`. Neither the 7.2 excel nor any 7.2
+  `ConfigGadget` carries that name (checked: no field of either names a `Scripts/Gadget` file),
+  so 017's optional `Server/GadgetController.json` overlay (018) maps gadget id to controller,
+  seeded from AstaPS-Resource's fan-made `Server/GadgetMapping.json` (agent). Without the overlay
+  no gadget has a controller and every controller call is official's "getScript failed".
 
 ### Weapon gadgets (`weapon.rs`)
 
@@ -1109,7 +1189,8 @@ pub enum GadgetError {
 
 `set_state`, `set_interactable`, `set_talk_state`, `set_options`, `del_option`,
 `platform::{start, stop, set_route, set_point_array, point_array_point}`,
-`gadget_state(world, gadget) -> Option<u32>`,
+`gadget_state(world, gadget) -> Option<u32>`, `reset_state`, `state_begin_time`, `Gear` with
+`gear_value` and `set_gear_value`,
 `spawn_world_drops` (for `ScriptLib.DropSubfield`-style calls), all by entity; 053 resolves `(group, config_id)` through
 046's `member`.
 
@@ -1128,15 +1209,23 @@ message GadgetPartBin {
   PlatformPartBin platform = 102;
 }
 message WorktopPartBin { repeated uint32 options = 1; }
-message PlatformPartBin { uint32 route_id = 1; int32 point_index = 2; bool running = 3; }
+message PlatformPartBin {
+  uint32 route_id = 1; int32 point_index = 2; bool running = 3; uint32 point_id = 4;
+}
 ```
 
-`PlatformPartBin` holds a `Config` platform's `route_id`, `start_index` and run state (official
-`GadgetPlatformBin` 1 to 3, `point_index` an `int32` as there); a `PointArray` platform saves
-none, since official saves only its simulated `point_id`. The part's `platform` is 102, not
-official 101, which `worktop` already holds. Applied as official `fromBin`: a nonzero route id,
-the index and the run state, with `start_scene_ms` 0, and a saved running platform does not
-start again on first sight.
+`PlatformPartBin` is official `GadgetPlatformBin` 1 to 4 (`point_index` an `int32` as there), as
+official `toBin`: a `Config` platform is simulated to the save and keeps its `route_id`, the
+simulated index and its run state only when that index is not 0 and it is off its temp route,
+else nothing; a `PointArray` platform with a point array set keeps official `getPointIdToSave`'s
+`point_id`: by `record_mode`, `Prereach` the route's last point (a `Reciprocate` route's last is
+its first inner point on the way back), `Reach` its first, else the point last reached. The
+part's `platform` is 102, not official 101, which `worktop` already holds. Applied as
+official `fromBin`: the point id always; a nonzero route id, the index and the run state, with
+`start_scene_ms` 0, and a saved running platform does not start again on first sight. A flow
+disk platform whose save kept no route still starts at its disk's index. A running `Config`
+platform marks the gadget parts changed at every group save, since its saved index moves with
+time and nothing writes `Platform` on a route without reach points.
 
 At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each member's first
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
@@ -1217,8 +1306,10 @@ All present in animegamedata2 at 7.2 unless stated:
   drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
-- `BinOutput/Gadget` configs (704 hashed files) through 018's path index: HP presence, controller
-  script name.
+- `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
+  presence. Their `misc.gear` is not read (see Gears); they carry no controller script name.
+- Overlay `Server/GadgetController.json` (018): `{"gadgetId": 70210001, "serverController":
+  "Chest_Interact"}`, the controller official reads from `server_script`; optional, fan-made.
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
   AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
   `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
@@ -1251,7 +1342,14 @@ Unit tests:
   `a_group_gadget_spawns_and_appears_with_its_script_talk_state`.
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
-  `revert_to_script_restores_state_and_options`, `a_talk_state_change_notifies_the_viewers_once`.
+  `revert_to_script_restores_state_and_options`, `a_talk_state_change_notifies_the_viewers_once`,
+  `a_spawned_gadget_starts_its_state_clock_at_the_spawn`,
+  `a_state_change_restarts_the_state_clock`, `setting_the_current_state_keeps_the_state_clock`,
+  `resetting_to_the_current_state_restarts_the_clock_and_sends_nothing`.
+- `gear.rs`: `a_gear_type_gadget_gets_a_gear_with_zero_values`,
+  `setting_a_gear_value_clamps_to_its_maximum_and_notifies_the_viewers`,
+  `setting_the_current_gear_value_is_unchanged_and_sends_nothing`,
+  `a_gadget_without_a_gear_refuses_a_gear_value`.
 - `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_beyond_the_reject_distance`,
   `plan_accepts_a_gadget_at_the_reject_distance`,
   `plan_accepts_a_gadget_between_the_log_and_reject_distances`,
@@ -1502,10 +1600,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `platform.rs`: start, stop, route change, point arrays, first sight start, persistence.
 - [x] Platform route simulation for `Config` platforms (reach points, `PLATFORM_REACH_POINT` and
   `PLATFORM_ARRIVAL`, reach stops, the stop position) from the 7.2 scene routes (human).
-- [ ] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
+- [x] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
   `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
-- [ ] Platform rotation along a route, the view exit update, and moving a restored platform to
-  its saved point (official `initRouteState` with `is_use_last_index`).
+- [x] The view exit update, point array rotation, and moving a restored platform to its saved
+  point (official `initRouteState` with `is_use_last_index`).
+- [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
+  `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
@@ -1537,6 +1637,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `TalkState` with `SceneGadgetInfo.gadget_talk_state`, `set_talk_state` for 053's
   `SetGadgetTalkByConfigId`, saved as `GadgetPartBin.talk_state`.
 - [x] The `GadgetBornType` Lua table.
+- [x] `gear.rs`: `Gear` on excel type `Gear` (values, maxima, last times), `gear_value` and
+  `set_gear_value` with its `EntityPropNotify`; tests first. 053's `ChangeGroupGadget` sets the
+  maxima and last times.
+- [x] Gadget state begin time: `StateBeginTime` at spawn and on every change, `reset_state` for
+  053's `ResetGadgetStateByConfigId`, `state_begin_time`; tests first.
+- [x] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
+  controller call and the context-gadget gear and begin time bindings in 053; tests first.
 - [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -1578,6 +1685,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - Resolved by 042's gadget HP (agent, 11-19-2026): death drops on a script kill. A script kill
   takes a living gadget's HP to zero, so it drops through `Gadget::onDie` as official; an HP-less
   gadget drops nothing (Death).
+- 70900006 `SceneObj_Gear_Combat_Shooter_Elec` carries an obfuscated `misc.gear.JDELNJFEIPI: 8`.
+  Official `ConfigGear` has `startValue`, `stopElemType`, `stopValue` and `stopLastTime` besides
+  the three named keys, so it is one of those, possibly a maximum. Until it is recovered the
+  gadget's values clamp to 0 where official may allow 8. Which field is it?
 
 ## Progress
 
@@ -1931,6 +2042,45 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   a one way `reachStop` end stops a platform only on its first arrival, and a restart there leaves
   it started, as official; the Answered line keeps only the human's words, and the one way and
   missing routes folder questions are open above.
+- [11-19-2026] (03:05:11) M2 re-sweep gaps (`feat/world-gadget-gear-state-time`), each test seen failing on a
+  `todo!()` stub first. `gear.rs`: `Gear` (official `GearComp`) on excel type `Gear` with its
+  values, maxima and last times; `set_gear_value` compares before clamping (official), clamps to
+  the maximum and sends `EntityPropNotify` with `PROP_GEAR_START_VAL` 2001 or
+  `PROP_GEAR_STOP_VAL` 2002 to the viewers (official `notifyIntProp`, both broadcast). No
+  `SceneGadgetInfo` field and no 7.2 proto change: official sends the values only as props. The
+  maxima start at 0 (no 7.2 `ConfigGadget` names `startValue` or `stopValue`), so until a
+  `ChangeGroupGadget` sets them every value clamps to 0, as official would. `StateBeginTime`:
+  written at spawn and on every change, and by `reset_state` on the same state (official
+  `setState`'s `is_update_start_time`). Not built: the four gear bindings,
+  `GetGadgetStateBeginTime` (official has only the context form) and the gear `OnTimer`, which
+  wait for 053's `GadgetLuaCall` executor. Plan tidy: the duplicate platform and M3 Tasks lines
+  are gone, the Gear and begin time tasks added; the weapon bag chest and `GearAction1`/`2`
+  in-game checks are on the index. Not run.
+- [11-19-2026] (03:31:17) Review fixes (`feat/world-gadget-gear-state-time`): world drops now
+  start their state clock at the spawn, as every official gadget does (new test seen failing
+  first). Gears list the six `misc.gear` fields official `GearComp::initByConfig` copies and
+  record why none is read here; 70900006's obfuscated `JDELNJFEIPI` is an open question.
+- [11-19-2026] (04:40:00) 049 knock-on: monsters now hold point array routes (049's
+  `MonsterRoute`), so the `PLATFORM_ARRIVAL` rule above has a route to read; 046's handler still
+  drops it, since world-group sits below this crate. `PointArraySetup` gains `speed_level` and
+  `arrive_range`, read only by a monster route, and the point lookup is `array_points`.
+- [11-19-2026] (05:00:46) Gear `OnTimer` built: every `Gear` gets a one-second wall timer at
+  spawn emitting `GearTicked` (test seen failing first); 053 runs the controller from it. The
+  controller name comes from 017's optional `Server/GadgetController.json`, since no 7.2 excel
+  or config carries official `server_script`; the 7.2.0 pack does not ship it yet.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: point array platforms are simulated
+  (`route.rs`, `rotation.rs`), with `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` bound
+  in script-world-gadget; a view exit updates a platform; a restored or flow disk platform spawns
+  at its route index. Scene route rotation is not built. In-game checks are on the index, not run.
+- [11-19-2026] (05:57:25) Review fixes on `fix/m2-resweep2-gaps`, each new test seen failing
+  first: platform saves follow official `toBin` and `fromBin` (simulated index, none at point 0 or
+  on the temp route, a point array's `point_id`), a stop keeps the simulated `point_id`, a despawn
+  skips the view exit update; 046 stores the entry's replaceable version + 1 and 053's
+  `SetGroupReplaceable` returns official's `bool`. In-game checks are on the index, not run.
+- [11-19-2026] (06:13:52) Second review round on `fix/m2-resweep2-gaps`, each new test seen
+  failing first: a running `Config` platform marks the gadget parts changed at every save, and a
+  point array platform saves official `getPointIdToSave`'s point by `SetPlatformPointArray`'s
+  `record_mode` (`RouteRecordMode` installed). The new in-game check is on the index, not run.
 - [11-19-2026] (04:44:35) Gadget death through HP on `feat/world-combat-gadget-hp-drop-tags`:
   `death.rs` holds `GadgetDied` and `DieDrop` and runs on world-combat's `CreatureDied` for a gadget
   (the event, a gather point's refresh time, `VISION_DIE`, `ANY_GADGET_DIE` with the killer's uid);

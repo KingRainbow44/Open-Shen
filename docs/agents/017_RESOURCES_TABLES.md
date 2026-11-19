@@ -272,7 +272,10 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
 - **Scene points** (`BinOutput/Scene/Point/scene<N>_point.json`): `{ points: { "<id>": { "$type":
   ..., pos, rot, tranPos, ... } } }`. `$type` is a field, `kind: ScenePointKind`, with
   `#[serde(other)] Other` as its default, not `#[serde(tag = "$type")]`: a few 7.2 points carry
-  no `$type`. Vectors omit zero components, so `Vec3` deserializes with field defaults.
+  no `$type`. Vectors omit zero components, so `Vec3` deserializes with field defaults. The
+  `type` key is `point_type: ScenePointType` (`NORMAL`, `TOWER`, `PORTAL`, else `Other`, default
+  `NORMAL`) and `unlocked` is the official `SceneJsonConfig::unlocked_point_set` flag;
+  `ScenePointKind::is_trans_point` names the official `SceneTransPoint` classes.
 - **Scene point arrays** (`BinOutput/Scene/PointArray/scene<N>_point_array.json`, 018 step 5):
   the routes 041's point-array moves follow, the official `JsonConfigMgr::findScenePointArray`
   lookup by scene and array id. The file stem gives the scene.
@@ -516,6 +519,13 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
   `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
   (048). `ReliquaryRow`: `gadget_id` (048).
+- `GadgetControllerRow` (`server/gadget_controller.rs`) from the optional overlay
+  `Server/GadgetController.json`, fan-made with a seed in AstaPS-Resource
+  `Server/GadgetMapping.json`: `{ gadget_id, server_controller }` by gadget id, in
+  `GadgetTables.controllers`; `controller()` reads a blank name as none. It stands in for official
+  `GadgetExcelConfig::server_script`, which no 7.2 excel or `ConfigGadget` field carries (053).
+  The `ExecuteGadgetLua` ability action reads `GadgetLuaParams { param1, param2 }`
+  (`ActionParams::GadgetLua`); its config `param3` is unread, as official (053).
 - `DungeonChallengeRow` (`DungeonChallengeConfigData`, `Dungeon` area): `id`, `challenge_type`,
   `record_type`, `is_success_when_not_settled`, `team_ability_group_list` and
   `is_settle_when_all_related_player_exit_sight_as_child`, the 3.4 name, false until 018's map
@@ -1077,9 +1087,19 @@ In-game checks:
   format 2.1), and `DropTables.chest_drop_fixes` is `ChestDropFixes` from the optional
   `Server/ChestDropFix.json`. Parse tests seen failing on `todo!()` stubs; the real-pack scene test
   pins 11,636 routes and seelie route 310600152.
+- [11-19-2026] (03:01:09) 039 and 046 agent (`feat/world-group-weather-gate`): `SceneTables`
+  reads `weather_areas` from every `Scripts/Scene/<N>/scene<N>_weather_areas.json`
+  (`WeatherAreaShapes` by `area_id`, an `area_id` twice fails the file; none without
+  `Scripts/Scene`), and `WeatherRow` reads `maxHeightStr` as `max_height` (empty is none, anything
+  else not a number fails the load). Fixture and 7.2.0 real-pack tests: 85 scenes, 348 areas in
+  scene 3, 151 of them `isAccurateBorder`.
 - [11-19-2026] (04:44:35) On `feat/world-combat-gadget-hp-drop-tags`: `GadgetTables` gains `props`
   (`GadgetPropRow`), `curves` (`GadgetCurveRow` by level) and `configs` (`GadgetConfigs`,
   `BinOutput/Gadget` property blocks), `GadgetRow` gains `json_name`, and `DropTables` gains
   `monster_drop_tags` from the optional `Server/MonsterDropTag.json` (`ChestDrops` rows). Real-pack
   test: 327 prop rows, 200 curve levels, 12,396 configs, 1,150 tag rows. Parse tests seen failing on
   `todo!()` stubs.
+- [11-19-2026] (05:59:57) Scene point fields for the team revive (`feat/world-combat-revive`):
+  `ScenePoint` reads `type` as `point_type: ScenePointType` (`Normal`, `Tower`, `Portal`,
+  `Other`) and `unlocked`, and `ScenePointKind::is_trans_point` is true for `SceneTransPoint`,
+  `VirtualTransPoint` and `DungeonEntry`, for 041's official `getNearestUnlockedSceneTransPoint`.

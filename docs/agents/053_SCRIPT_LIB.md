@@ -21,7 +21,7 @@ calls, and the executors for gadget and ability Lua calls; and one binding crate
 `crates/open-shen-script-<provider>` per provider crate beyond the core's dependencies (001). 046
 runs trigger conditions and actions on its `ScriptVm`; each script crate's `init_world` only
 pushes its installer into 046's `VmInstallers`, which 046's `ensure_vm` runs, and the core
-executes only `GadgetLuaCall` and `AbilityLuaCall`. The script crates are the logic crates
+runs only gadget controller calls and executes only `AbilityLuaCall`. The script crates are the logic crates
 allowed to see both sides (001, mechanism 7). Bindings are split per provider crate, so a server
 can leave out a world, player or feature crate and keep scene scripts (022's finer features).
 
@@ -30,8 +30,8 @@ can leave out a world, player or feature crate and keep scene scripts (022's fin
 - The binding layer over 019's `Vm`: the call frame (046's `CurrentCall` for trigger calls, this
   crate's frames for its own), how a binding reaches `&mut World`, the no-re-entrancy rule and its
   one exception (`ExecuteGroupLua`).
-- The executors for gadget controller calls (`GadgetLuaCall`) and ability Lua calls
-  (`AbilityLuaCall`), both defined by 045.
+- Gadget controller calls (`gadget.rs`, official `executeGadgetLua`) and the executor for
+  ability Lua calls (`AbilityLuaCall`, defined by 045).
 - The stateless client notifies that scripts trigger (reminders, camera looks, cutscenes,
   tutorials, guides, common tips), sent from here through `Outbox`.
 - Return-value and error conventions; unimplemented functions.
@@ -73,10 +73,10 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 - 044_WORLD_ABILITY_RUNTIME: `set_allow_use_skill(&mut World, Entity, bool) -> bool`.
 - 057_PLAYER_TEAM_PROGRESS: `set_point_hidden(world, player, scene, point, PointVisibility)` and
   `lock_point(world, player, scene, point) -> bool` (player-core's `scene_progress`).
-- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intents `GadgetLuaCall { gadget, function:
-  Arc<str>, args: Vec<i64> }`, `AbilityLuaCall { entity, group_id, function: Arc<str>, param: i64
-  }`, events `GadgetLuaReturned { gadget, function, value: i64 }`, `AbilityLuaReturned { entity,
-  function, value: i64 }`.
+- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intent `AbilityLuaCall { entity, group_id, function:
+  Arc<str>, param: i64 }`, event `AbilityLuaReturned { entity, function, value: i64 }`; the
+  `Executors` registry, where `script-world-gadget` registers `ExecuteGadgetLua`.
+- 048_WORLD_GADGET: `GearTicked`, the context-gadget providers, 017's `GadgetController` rows.
 - 050, 051, 052: the dungeon, play and home APIs named in the class table.
 - 003_TYPES: `Uid`, `GroupId`, `ConfigId`, `SceneId`, `QuestId`, `EntityId`, `Vec3`, `Retcode`.
 - 060_QUEST_TALK_TASKS: `giving::activate_gadget(world, player, id, group_id, config_id)` for
@@ -431,7 +431,7 @@ pub struct CallFrame {
     pub function: Arc<str>,
 }
 #[derive(Clone, Debug)]
-pub enum FrameSource { Trigger, Nested }   // Gadget(Entity), Ability(Entity) with the executors
+pub enum FrameSource { Trigger, Nested, Gadget(Entity) }   // Ability(Entity) with 044
 
 /// Frames this crate pushes; trigger calls live in 046's `CurrentCall`.
 #[derive(Resource, Default)]
@@ -465,11 +465,11 @@ pub trait Ret { fn failure() -> Self; }   // i64 -> -1, bool -> false, Vec<_> ->
 implementations (agent). The generated Lua function:
 
 1. Receives `(context, args...)` untyped and converts `args` to `A` itself; a context that is not
-   a table, or a wrong or missing argument, returns the name's catalogue `Fallback` and logs
-   through the throttle below, never a Lua error (human, 2026-11-19), so the rest of the action
-   runs.
+   a table, or a wrong or missing argument, returns the binding's `R::failure()` (-1 for a status
+   function) and logs through the throttle below, never a Lua error (human, 2026-11-19,
+   re-confirmed), so the rest of the action runs.
 2. Calls `host::<World, _>(&context, |world| ...)`; a context kept past its call fails here, with
-   the catalogue `Fallback` too.
+   `R::failure()` too.
 3. Takes `current_frame`; no frame is an internal error, logged at `error!`, returning failure.
 4. Opens a `trace_span!("scriptlib", name, group = frame.group_id)` and calls `f`.
 5. `Ok(r)` returns `r`. `Err(e)` logs through the throttle below and returns `R::failure()`.
@@ -497,19 +497,28 @@ Conventions, matching the official functions' observed returns (agent where unob
   `RemoveEntityByConfigId`, `KillGroupEntity`, `GetGroupSuite`, temp values, `ExecuteGroupLua`)
   goes through 046's `find_or_load_group` (`ScriptCx::load_group_or_own`), which loads a
   registered group first. `CheckIsInGroup` and `ExecuteActiveGroupLua` use `getActiveGroup` and
-  never load. The gadget crate's `SetGroupGadgetStateByConfigId` and `DelWorktopOptionByGroupId`
-  are official `Scene::findGroup` calls too but still look up loaded groups only. A group loaded
-  by the call gets its chunk only after the call, so `ExecuteGroupLua` on it returns -1 that
-  once, where official runs it.
+  never load. The gadget crate's by-group calls (the gadget and monster lookups by config id,
+  `CheckRemainGadgetCountByGroupId`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
+  `SetMonsterBattleByGroup`) load the same way. A group loaded by the call gets its chunk in the
+  call, so `ExecuteGroupLua` on it runs it, as official.
+- Flow suite calls: `GoToFlowSuite`, `AddExtraFlowSuite`, `RemoveExtraFlowSuite` and
+  `KillExtraFlowSuite` take group id 0 as the own group; `SetFlowSuite` finds the group by id
+  alone (0 is -1), as official. All are 0, else -1 (not a flow group, no such disk suite, the
+  current suite for `GoToFlowSuite`, a policy other than `DEFAULT` or `COMPLETE`).
+- Logic state calls (`variable_type = 1`): `Get` is 0 without a group, -1 for a name that is not a
+  declared logic state variable, else the value; `Set` is -1 for both, else 0 and raises
+  `VARIABLE_CHANGE` like any variable write. The push of the value to entity abilities is M3.
+- `GoBackGroupSuite`: official `Group::rollback`, back to the init suite (046's `go_back_suite`);
+  -1 for a `rand_suite` group or `end_suite = 0`.
 - `InitTimeAxis`: each point becomes `(int)(float)(1000 * t)` milliseconds, equal points are
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
 - Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
   `RecoverDeadGroup`, which official passes on unchanged, so `RecoverDeadGroup(context, 0)` is -1.
-- A Lua argument of the wrong type, or a missing one, returns the catalogue's `Fallback` for the
-  name, the value an unbound name returns, and the action goes on (human, 2026-11-19: "the
-  catalogue's fallback: -1, false, 0, nil per function"). A status function's fallback is 0, so
-  `InitTimeAxis(context, 'a', { 'x' }, false)` is 0, where an error inside a binding is still its
-  `Ret::failure` (-1). `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
+- A Lua argument of the wrong type, or a missing one, returns the binding's `Ret::failure`, the
+  same value as an error inside the binding, and the action goes on (human, 2026-11-19,
+  re-confirmed: the binding's failure value, -1 for status functions, not the catalogue fallback
+  0). So `InitTimeAxis(context, 'a', { 'x' }, false)` is -1. Only an unbound name returns the
+  catalogue `Fallback`. `ExecuteGroupLua` and `ExecuteActiveGroupLua` do the same through
   `bind.rs`'s helpers. `PrintLog` takes any arguments.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
@@ -609,17 +618,74 @@ every call site and are bound. `EnterCurve` (one call) and `TrySetPlayerEyePoint
 Trigger conditions and actions are not executed here: 046's `evaluate` runs them on `ScriptVm`
 with `CurrentCall` set, and this crate's bindings read that call.
 
-`GadgetLuaCall` and `AbilityLuaCall` (045 defines them, this crate executes them):
+Gadget controller calls (`gadget.rs`), official `Gadget::executeGadgetLua`,
+`GearComp::onUpdateTimer` and `ScriptLib::ExecuteGadgetLua`. They are plain functions, not an
+intent: these three official callers run the controller synchronously and read no Lua return
+(`executeFuncWithErrorNotify<void, ..>`), so 045's `GadgetLuaCall` and `GadgetLuaReturned` are
+not built (agent).
 
-1. Build `ContextFields` from the call (the gadget's or entity's group, the world owner, the
-   entity id as source) and push a `CallFrame` with `FrameSource::Gadget` or `Ability` onto
-   `CallStack`.
-2. `lua_running` true means a call is already running, which 046's queueing makes impossible:
-   log `error!`, pop the frame, return.
-3. `world.resource_scope::<ScriptVm, _>(|world, mut vm| vm.0.action(..))` on
-   `ChunkKey::Gadget(path)` or the group chunk, calling the named function.
-4. Pop the frame, then emit `GadgetLuaReturned` or `AbilityLuaReturned` with the value (failure
-   is `-1`), since intents carry no reply.
+```rust
+/// The gadget a controller call runs on, resolved by the crate that owns gadgets.
+pub struct GadgetCall {
+    pub gadget: Entity,
+    pub scene: Entity,
+    /// The context's group; `None` for the gear timer, which official leaves unset.
+    pub group: Option<(Entity, GroupId)>,
+    /// Official `GadgetExcelConfig::server_script`, run from `Gadget/<controller>.lua`.
+    pub controller: Arc<str>,
+}
+/// Top level (packet, ability action, timer): false when the controller lacks `function`.
+pub fn call_gadget(world: &mut World, call: &GadgetCall, function: &str, args: &[i64])
+    -> Result<bool, ScriptError>;
+/// Inside a running call (`ExecuteGadgetLua`), through the caller's host, as `ExecuteGroupLua`.
+pub fn call_gadget_in_call(lua: &Lua, context: &Table,
+    resolve: impl FnOnce(&mut World) -> Result<GadgetCall, ScriptError>,
+    function: &str, args: &[i64]) -> Result<bool, ScriptError>;
+```
+
+1. Push a `CallFrame` with `FrameSource::Gadget(gadget)`: the gadget's scene, the call's group
+   (id 0 without one), the world owner, no uid, no source or target entity, as official builds
+   the `ScriptContext` (`setSceneAndOwnerUid`, the gadget, and the group except for the timer).
+2. Top level: 046's `run_lua_call` holds `ScriptVm` and marks Lua running (so events raised by
+   bindings queue and a group loaded by one gets its chunk), 019's `Vm::reload_chunk` on
+   `ChunkKey::Gadget(controller)`, then `Vm::call_with_args`. A call while Lua runs is refused
+   (`LuaRunning`); 046's queueing keeps every top-level caller outside one.
+3. Nested: 019's `run_chunk_in_call` runs the chunk through `&Lua` into an environment kept
+   nowhere, the function is found there and called with a fresh context (`context_table`) under
+   the caller's host and instruction budget.
+4. Pop the frame on every return path. A missing chunk is `NoController`; a missing function is
+   `Ok(false)`; a Lua error is logged and counts as run, as official's void call returns 0.
+
+Every controller call, top level or nested, runs the chunk again into a fresh environment, as
+official `Gadget::getScript` runs `LuaScriptMgr::createFromLuaContent` per call. Chunk-level
+values a controller changes therefore never leak into the next call or into another gadget on
+the same controller (`AirflowAgent.lua` rewrites `default_time` in `OnTimer`; `Crucible.lua` and
+`ElemForce_Base.lua` write their chunk-level `submit` table). The bytecode stays cached.
+
+`AbilityLuaCall` waits for 044's ability Lua calls (M3). Its gadget half is designed here, as
+official `Scene::handleAbilityLuaCall`, `handleAbilityLuaTriggerEvent` and
+`getLuaCallScriptAndCtxVec`. Both actions take `src`: the action's target when `is_target`, else
+its source, swapped for its owner under `OwnerGadget`. Under `lua_call_type` `Gadget` (the
+default when `luaCallType` is absent) or `OwnerGadget`, a `src` that is no gadget logs and returns
+-1. Otherwise `src` resolves through `script-world-gadget`'s `gadget_call`, and the context holds
+the scene and world owner, `src` as context gadget, `src`'s group and the invoking player's uid
+(0 without one).
+
+- `ServerLuaCall` runs `funcName(context, p1..p_param_num)` on `src`'s controller
+  (`Gadget::getScript`); no controller or no such function logs and skips it. `param_num` is 0
+  to 3 (more logs and returns -1), each `p` the float `ActorAbility::evaluate` gives for `param1`
+  to `param3` (0 without an ability). The context also holds `source_entity_id` and
+  `target_entity_id`, the action's source and target. The function returns an int; non-zero logs
+  `execute fails`. `call_param_list` is never passed, it only names `SpecificGroup`'s groups.
+  `call_gadget` cannot serve this yet: it takes `&[i64]`, reports only whether the function ran,
+  and its frame has no uid, source or target. Float arguments, the int return and those three
+  context fields come with the executor.
+- `ServerLuaTriggerEvent` runs no controller function. `src` must have a controller (none: logs
+  and drops the event); the configured event, with `source_name`, the action's source and target
+  entity ids and `param1` to `param3` evaluated and truncated to ints (0 without an ability or
+  `param_num`), is then raised on `src`'s group through 046's `raise`, and nowhere without one.
+
+`FromGroup`, `OwnerFromGroup`, `SpecificGroup` and `CurScenePlay` run group chunks instead.
 
 The frame is popped on every return path. A panic inside `resource_scope` leaves `ScriptVm` out
 of the world; 046 rebuilds it on the next call and reruns `VmInstallers`, which reinstalls
@@ -783,7 +849,7 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
 | `SetGadgetStateByConfigId` | `(config_id, state)`, own group | `set_state` | 0, -1 |
 | `SetGroupGadgetStateByConfigId` | `(group_id, config_id, state)` | `set_state` | 0, -1 |
 | `GetGadgetStateByConfigId` | `(group_id, config_id)` | `gadget_state` | the state, -1 |
-| `ChangeGroupGadget` | `{config_id, state}`, own group, `state` optional | `set_state` | 0, -1 |
+| `ChangeGroupGadget` | `{config_id, state, start_value, start_last_time, stop_value, stop_last_time}`, own group, all but `config_id` optional | `set_state`, 048's `Gear` | 0, -1 |
 | `CreateGadget` | `{config_id}`, own group | 046's `spawn_by_config` | 0, -1 |
 | `SetGadgetEnableInteract` | `(group_id, config_id, enable)` | `set_interactable` | 0, -1 |
 | `SetWorktopOptionsByGroupId` | `(group_id, config_id, {option, ...})` | `set_options` | 0, -1 |
@@ -799,16 +865,62 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
 - `SetWorktopOptionsByGroupId` reads the options inside the binding, so an entry that is not an
   unsigned integer is -1 as official `getTableValueAsVector` gives, not a Lua error. A gadget
   without a worktop is -1 in both worktop bindings (048's `NotAWorktop`).
-- `ChangeGroupGadget`'s gear fields (`start_value`, `start_last_time`, `stop_value`,
-  `stop_last_time`, official `GearComp`) are ignored until 048 has a gear component; no 7.1-era
-  call passes them.
-- Not in this stage: `SetGadgetState`, `GetGadgetState` and the other functions on the context's
-  own gadget wait for the `GadgetLuaCall` executor. The platform functions are in `platform.rs`.
+- `ChangeGroupGadget`'s gear fields apply only to a gadget with 048's `Gear`, each when it reads
+  as an unsigned integer, as official: `start_value` and `stop_value` set the maxima
+  (`setMaxStartValue`, `setMaxStopValue`), not the current values; the last times are stored.
+  No 7.1-era call passes them.
+- The functions on the context's own gadget are in `context.rs` and `controller.rs` below. The
+  platform functions are in `platform.rs`.
 
 Tests: one binding test per row with logic of its own (the own-group and group-0 lookup, the
 missing gadget, the optional state, the one-off skip, the live refusal, the option parsing);
 `set_state`'s events and notifies are 048's tests. In-game: a group script setting a gadget state
 shows on the gadget.
+
+### Context-gadget bindings (`open-shen-script-world-gadget`, `context.rs`, `controller.rs`)
+
+They act on the frame's `FrameSource::Gadget`, official `ScriptContext::getGadgetPtr`; a frame
+without one (a trigger call, a nested group call) is the "no gadget" column.
+
+| Name | Lua arguments | Calls | Returns | No gadget |
+|---|---|---|---|---|
+| `GetContextGadgetConfigId` | none | `FromGroup` | config id | 0 |
+| `GetContextGadgetEntityId` | none | `InScene` | entity id | 0 |
+| `GetGadgetState` | none | `gadget_state` | the state | 0 |
+| `SetGadgetState` | `(state)` | `set_state` | 0 | -1 |
+| `ResetGadgetState` | `(state)` | `reset_state` | 0 | -1 |
+| `GetGadgetStateBeginTime` | none | `state_begin_time` | unix seconds | 0 |
+| `GetGadgetArguments` | none | the script's `arguments` | the list | `{}` |
+| `GetGearStartValue`, `GetGearStopValue` | none | `gear_value` | the value, 0 without a `Gear` | -1 |
+| `SetGearStartValue`, `SetGearStopValue` | `(value)` | `set_gear_value` | 0 changed, 1 unchanged, 0 without a `Gear` | -1 |
+| `GadgetLuaNotifyGroup` (core) | `(param1, param2, param3)` | 046 `raise` `EVENT_GADGET_LUA_NOTIFY`, source the gadget | 0, -1 without a group | -1 |
+| `ExecuteGadgetLua` | `(group_id, config_id, p1, p2, p3)` | `OnClientExecuteReq` on the found gadget, the context gadget for config id 0 | 0, -1 | -1 |
+
+`controller.rs` also holds the three top-level callers, each official `executeGadgetLua` (0, or -1
+for no controller, no chunk or no `OnClientExecuteReq`) except the timer:
+
+- `ExecuteGadgetLuaReq`: the gadget by `source_entity_id` in the player's current scene, else
+  `ENTITY_NOT_EXIST`; the call's result is the response retcode.
+- The `ExecuteGadgetLua` ability action on the ability's own entity (`ExecCtx::entity`, official
+  `this->creature_`), not the action's target, when that entity is a gadget: `param1`, `param2`,
+  and the modifier owner's entity id as `param3` (0 outside a modifier), official
+  `executeGadgetLuaHandler`; its config `param3` is unread, as official. The handler's frame
+  holds no `target_ptr` (killSelf and reviveAvatar copy `param->target_ptr` first), its cast has
+  the shape of `addServerBuffHandler`, which works on the owner, and its non-gadget log prints
+  `this->creature_` (agent, inferred: the decompile hides the cast source). Of the 963 such
+  actions in the 7.2 pack, 900 leave `target` unset; the rest name `Applier` 31, `Target` 11,
+  `Caster` 10, `Owner` 9, `SelfAttackTarget` 1 and `OriginOwner` 1.
+- 048's `GearTicked`: `OnTimer(context, now)` with unix seconds, only when the controller has
+  it, with no group in the context.
+
+`GetGatherConfigIdList` stays a stub: official reads `GroupScriptConfig::gather_point_list_map`,
+whose loader is not recovered and whose source no 7.1-era group script carries. Its callers are
+`tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3), and `GinsengTree.lua` and `ElementFlora02.lua`
+`OnClientExecuteReq`, which this plan runs but no 7.2 group places. `OnBeHurt` and `OnDie` wait
+for 043's gadget hurt and 042's gadget death (M3).
+
+Tests: one per row with logic of its own, each through a real controller chunk called by
+`call_gadget`; the frame popped after a failing call; the nested call's fresh context.
 
 ### Stage 1 monster and entity bindings
 
@@ -823,6 +935,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
 |---|---|---|
 | `CreateMonster` | `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`, own | 0, -1 |
 | `CreateMonsterByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1 |
+| `CreateMonsterByConfigIdByPosByBornType` | `(config_id, pos, rot, born_type)`, own | 0, -1, -2 for a live one |
 | `GetGroupMonsterCount` | `()`, own | living monsters, 0 without a group |
 | `GetGroupMonsterCountByGroupId` | `(group_id)`, 0 own | living monsters, 0 for a missing group |
 | `GetGroupAliveMonsterList` | `(group_id)`, named | config ids by entity id, `{}` |
@@ -848,6 +961,13 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   keeps; the exact clear waits on a 046 refresh hook.
 - `CreateMonsterByConfigIdByPos` is official's `ByBornType` call with `MONSTER_BORN_DEFAULT`: a
   live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required.
+- A monster created outside its suites is saved with every live monster (046's
+  `persistent_extra`) and spawns again in its script form when the group next loads.
+  live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required. `ByBornType`
+  itself returns that -2 to Lua. Its `born_type` reaches `SceneMonsterInfo.born_type` (0 keeps
+  the default, as official copies only a non-zero one). Every create here is a script spawn
+  (046's `SpawnSource::ScriptMonster`), so `ANY_MONSTER_LIVE.param2` is 1, official
+  `is_from_script`.
 - A monster created outside its suites is not saved: official keeps `persistent` ones in
   `GroupBin`, which waits on 046's `persistent_extra`.
 - `SetMonsterBattleByGroup` sends `MonsterForceAlertNotify { monster_entity_id }` to the group's
@@ -861,6 +981,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
 |---|---|---|
 | `CheckRemainGadgetCountByGroupId` | `{group_id, gadget_id = {..}}`, named | gadget count, -1 |
 | `CreateGadgetByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1, -2 for a live one |
+| `CreateGather` | `{config_id, gather_id}`, own | 0, -1 |
 | `DelWorktopOption` | `(option)`, the context's source gadget | 0, -1 |
 | `GetGadgetConfigId` | `{gadget_eid}` | config id of an own-group member, else 0 |
 | `GetGadgetIdByEntityId` | `(entity_id)` | gadget id, 0 for a non-gadget |
@@ -872,8 +993,14 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   in `gadget_id`; a `gadget_id` that does not read as a set (a bare number) is -1.
 - `SetWorktopOptions` and `DelWorktopOption` act on `context.source_entity_id`'s gadget (official
   falls back to it without a gadget controller call); no such gadget or no worktop is -1.
-- `ResetGadgetStateByConfigId` is `setState(state, is_update_start_time = true)`; world-gadget
-  keeps no state begin time yet, so it does what `SetGadgetStateByConfigId` does.
+- `ResetGadgetStateByConfigId` is `setState(state, is_update_start_time = true)`, 048's
+  `reset_state`: the same state restarts the gadget's state begin time.
+- `CreateGather` needs both keys (official `getTableValue` of the pair), then creates the gadget
+  as `Group::createGadget` would. Any live gadget member with that config id is -1: official
+  refuses one whose gather point type is `gather_id` first ("Already exist"), and
+  `createGadget` refuses any other. A dead one-off or a missing config id is -1 too (official's
+  null gadget, unlike `CreateGadget`'s 0). `gather_id` picks nothing: 3.4's `createGadget` takes
+  the script's `point_type`. No 7.1-era call.
 - The three config id getters read official `getConfigIdByEntityId`: only a member of the own
   group answers, as `Group::findEntity`; any kind answers under any key.
 
@@ -912,26 +1039,126 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 | `StartPlatform` | `(config_id)` | `start` | 0, -1 |
 | `StopPlatform` | `(config_id)` | `stop` | 0, -1 |
 | `SetPlatformRouteId` | `(config_id, route_id)` | `set_route` | 0, -1 |
-| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode})` | `set_point_array` | 0, -1 |
+| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode, speed_level, arrive_range, record_mode})` | `set_point_array`, `set_monster_route` | 0, -1 |
 | `GetPlatformArrayInfoByPointId` | `(point_array_id, point_id)` | `point_array_point` | `(0, pos, rot)`, `(-1, zero, zero)` |
 
 - `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
   unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
   parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
-  `route_type` outside `RouteType` is -1 (agent). `record_mode`, `speed_level` and `arrive_range`
-  only steer official's simulation.
-- `SetPlatformPointArray` on a monster is -1: official calls `Monster::setupMonsterRoute`, which
-  needs 049's monster routes.
+  `route_type` outside `RouteType` is -1 (agent). A `speed_level` or `arrive_range` of the wrong
+  type keeps its default and the call goes on, as official ignores `getTableValue`'s result;
+  each field falls back on its own (agent: official reads them in one call and what follows a
+  failed read is not recoverable).
+  `speed_level` (0) and `arrive_range` (0) reach the client only on a monster;
+  `record_mode` picks the point a save keeps (048), a wrong type keeping `None`.
+- `SetPlatformPointArray` finds the own group's member by config id as official
+  `findEntityByConfigId`: a gadget takes 048's `set_point_array`, a monster 049's
+  `set_monster_route` (official `Monster::setupMonsterRoute`), anything else is -1.
+  `route_type` outside `RouteType` is -1 (agent).
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
   are `{ x, y, z }` tables, as scripts read only their fields.
-- Not bound: `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` read and move the
-  simulated route position; 048 simulates `Config` routes only so far, and binding both waits on
-  its `PointArray` simulation task.
+- `GetPlatformPointArray` is official's: the platform updates first, then `{point_array_id,
+  point_id}`, an empty table off a point array or for a gadget that is no platform.
+  `SetPlatformRouteIndexToNext` is 0, or -1 for a platform without a route or already moving
+  (048's `set_route_index_to_next`).
 
 Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `set_platform_point_array_starts_the_route_from_the_listed_points`,
 `a_point_array_route_defaults_to_one_way_without_turn_mode`,
+`set_platform_point_array_on_a_monster_gives_it_a_route`,
+`a_wrong_typed_speed_level_or_arrive_range_routes_the_monster_with_the_default`,
 `get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
+
+### Client notifies and scene getters (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`)
+
+The M2 re-sweep names, as official `script_lib.cpp` writes each. "Owner" is the world owner
+(`CallFrame::owner_uid`, official `Scene::getOwnPlayer`); "the notify player" is official's
+`findScriptNotifyPlayer` shape: the frame's `uid` when that player is in the scene, else the
+owner when in the scene (official `getHostPlayer`), else nobody (0 all the same).
+
+| Name | Lua arguments | Sends or reads | Returns |
+|---|---|---|---|
+| `sendShowCommonTipsToClient` | `(title, content, close_time)` | `ShowCommonTipsNotify` to the owner | 0 |
+| `sendCloseCommonTipsToClient` | `()` | `CloseCommonTipsNotify` to the owner | 0 |
+| `ShowClientGuide` | `(guide_name)` | `ShowClientGuideNotify` to the scene | 0 |
+| `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
+| `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
+| `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
+| `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
+| `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
+| `GetSceneOwnerUid` | `()` | the owner's uid | uid |
+| `GetGameHour` | `()` | world-scene `game_minutes` % 1440 / 60 | hour |
+| `GetGameTimePassed` | `()` | `{hour, minute_in_day}` | table |
+| `GetServerTimeByDate` | `(year, month, day)` | Unix seconds of local midnight, as `u32` | seconds, 0 for a date that does not exist |
+| `GetServerTimeByWeek` | `()` | local weekday, Monday 1 to Sunday 7 | 1 to 7 |
+| `GetGmtOffset` | `()` | the region offset in seconds, as `u32` | seconds |
+| `GetPlayerItemNum` | `(uid, item_id)` | player-core `item::count` | count, -1 for a player not in this world or an id in no item table |
+| `ShowCommonPlayerTips` | `(notify_type, {text_map_id, ...})` | `CommonPlayerTipsNotify` to the owner | 0, -1 with no owner |
+| `NotifyAllPlayerPerformOperation` | `(entity_id, operate_type, index, pos, rot)` | `PerformOperationNotify` to the scene | 0, -1 |
+| `SetPlayerInteractOption` | `(option)` | `LuaSetOptionNotify { option_type: PLAYER_INPUT, lua_set_param }` to the scene | 0 |
+| `SetEnvironmentEffectState` | `(type, effect_alias, {float, ...}, {int, ...})` | `LuaEnvironmentEffectNotify` to the scene | 0 |
+| `IsPlayerTransmittable` | `(uid)` | the player is in the frame's scene and world-scene `is_entering` is false | true, false |
+| `GetSceneTimeSeconds` | `()` | the scene's `PausableClock` / 1000, as `u32` (0 without one) | seconds |
+| `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
+
+- Camera looks read the table as official: `look_configid` first, then `look_pos`; both
+  failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
+  entity id goes in `entity_id` and `look_pos` is zeroed, not found it is logged and the look
+  still goes out. `BeginCameraSceneLook` needs `duration`, `is_force` and `is_broadcast` (-1
+  otherwise); the template variant needs `is_broadcast`. Every other key is optional with
+  official's defaults (`is_recover_keep_current` true, the rest zero), each read on its own
+  (agent: official reads them in one call whose failure it ignores). A `keep_rot_type` or
+  `follow_type` outside its enum is -1. The `KeepRotType` Lua global holds official's
+  `KEEP_ROT_X` (0) and `KEEP_ROT_XY` (1), which 42 pack calls pass.
+- The 7.2 `BeginCameraSceneLookNotify` maps only `other_params`, `keep_rot_type`, `entity_id` and
+  `duration`; `look_pos`, `is_force`, `follow_pos` and the flags are dropped on the 7.2 wire
+  until 009 recovers them, so only a look by `look_configid` reaches the 7.2 client with a
+  target. The template notify likewise lacks `look_pos` and `follow_pos`.
+- Recipients: `is_broadcast` sends to the scene, else the notify player, resolved when the
+  notify goes out.
+- `delay` (whole seconds) above 0 schedules the send on the scene's game clock instead (official
+  `SceneTimer::startS`). A scene holds one pending look (official `camera_look_timer_ptr_`,
+  a `PendingCameraLook` component here); a second delayed look while one waits is -1. The
+  timer clears it when it fires.
+- The region offset is player-core's `DailyRules::utc_offset_minutes` (official
+  `TimeUtils::gmtoff`); a world without the resource reads 0.
+- `GetPlayerItemNum` is official's: -1 when `findOnlinePlayer` fails (`NoPlayer`), -1 when
+  `ItemExcelConfigMgr::findItemConfig` has no row (`NoItem`: the material, weapon, reliquary
+  and furniture tables), else what `item::count` holds, currencies included.
+- `NotifyAllPlayerPerformOperation` refuses an `operate_type` other than `OPERATE_TYPE_EFFECT`
+  and a `pos` or `rot` without all three axes, as official.
+- `IsPlayerAllAvatarDie` is true for a player not in the frame's scene (official `findPlayer`),
+  else whether no avatar of the player's scene team is `LIFE_ALIVE`; an avatar without a 042
+  `Life` yet counts as alive. `GetPlayerVehicleType` is -1 off the scene, else 0: no vehicle is
+  built, and official `getCurVehicleType` is 0 without one.
+- `UpdatePlayerValidPos { uid, pos, rot }` is -1 for a missing field, a player not in the scene
+  or entering one, a position outside the scene layout (official `isPosValid`) or a rotation
+  outside -1 to 361; else 039's `set_last_valid` writes the player's last valid location. Official
+  also sets the current avatar's, which nothing here keeps apart.
+- `SwitchSceneEnvAnimal` is -1 off the big world (official `PlayerWorldScene`) or past type 2,
+  else 0: no env animal spawner exists to switch (049 provides it in M8).
+- `SetGroupReplaceable` is true, or false for a group it cannot find, as official's `bool`;
+  group 0 is the own group, and a registered group is loaded first. 046's
+  `set_group_replaceable` reruns replacement on a change.
+- Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
+  waits on 057's force record), `AssignPlayerShowTemplateReminder` and
+  `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
+  `ShowTemplateReminderNotify` has no `is_revoke`), and the other catalogue-M2 names listed
+  under Unbuilt names.
+- Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
+  tutorial with no uids goes to the owner and with uids to each one in the scene; a template
+  reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
+  it reaches the scene; a camera look by `look_configid` carries the gadget's entity id; a
+  delayed look goes out only after its delay and a second one while it waits is -1;
+  `GetSceneOwnerUid`, `GetGameHour` and `GetGameTimePassed` read the owner and the clock;
+  `GetServerTimeByDate` of a real and an impossible date; `GetServerTimeByWeek` on a known
+  Monday and Sunday; `GetPlayerItemNum` of an unheld item, an absent player and an id in no
+  table; `KeepRotType` members reach the notify; the player tips go to the owner; a perform
+  operation of a bad type or a short vector is -1; the option and effect notifies reach the
+  scene; a player is transmittable in the scene until a transfer starts; `GetSceneTimeSeconds`
+  and `GetTimeOffsetSec` read the scene clock and the reset hour.
+  In-game: camera looks, the common tips, a sound, the rain effect and the interact option
+  (`crates/open-shen-script/INDEX.md`).
 
 ### Staging
 
@@ -961,28 +1188,37 @@ Stubs make every stage safe to ship: an unbound function logs once and returns i
 The names the stage 1 builders left unbound, with what each waits for (human, 2026-11-19: the
 coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provide them). The
 catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
-`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`.
+`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
+the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
+`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
+`CreateMonsterByConfigIdByPosByBornType`.
 
 | Name | Needs | Milestone |
 |---|---|---|
 | `ActiveChallenge`, `AddChallengeDuration`, `AddChallengeProgress`, `AttachChildChallenge`, `CreateFatherChallenge`, `EndFatherChallenge`, `GetChallengeTransaction`, `IsChallengeStartedByChallengeId`, `IsChallengeStartedByChallengeIndex`, `ModifyFatherChallengeProperty`, `PauseChallenge`, `SetChallengeDuration`, `SetChallengeEventMark`, `StartChallenge`, `StartFatherChallenge`, `StopChallenge` | 047's M2 slice (002) | M2 |
+| `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
+| `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
+| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
 | `AddExtraFlowSuite`, `GoToFlowSuite`, `KillExtraFlowSuite`, `RemoveExtraFlowSuite`, `SetFlowSuite` | 019's `GroupScript` `io_type` and `suite_disk`, then 046's flow groups | M2 |
 | `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
-| `SetGroupReplaceable` | a 046 runtime replaceable flag on groups | M2 |
-| `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
-| `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
-| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
+| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
+| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map`, whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
+| `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
 | `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
-| `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor and a 048 state begin time | M2 |
+| `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor (048's `state_begin_time` is built; official has only the context form) | M2 |
 | `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
-| `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | start and stop values on 048's `GearComp` (official `GearComp`) | M2 |
-| `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
+| `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
+| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
+| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`); the 7.2 `ReminderExcelConfigData` has no lua key column; see Open questions | M2 |
+| `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
+| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
+| `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
@@ -1010,16 +1246,19 @@ None. Group variables and timers belong to 046; nothing in a call frame outlives
 
 ## Events and intents
 
-- Executes intents: `GadgetLuaCall`, `AbilityLuaCall` (045). Trigger bodies run in 046.
-- Publishes: `GadgetLuaReturned`, `AbilityLuaReturned` (045's events, results for the pushers).
+- Executes intents: `AbilityLuaCall` (045). Trigger bodies run in 046.
+- Publishes: `AbilityLuaReturned` (045's event, the result for the pusher).
+- Subscribes: 048's `GearTicked` (`script-world-gadget`, the controller's `OnTimer`).
+- Registers the `ExecuteGadgetLua` ability action executor (`script-world-gadget`).
 - Through bindings it causes owners' events (quest progress, gadget state changes, dungeon
   settles); it defines no domain events of its own (032 mechanism 7).
 
 ## Packets
 
-Sent here (`fns/client.rs`, stateless): `DungeonShowReminderNotify`, `BeginCameraSceneLookNotify`,
-`CutSceneBeginNotify`, `ShowClientTutorialNotify`, `ShowClientGuideNotify`, `ShowCommonTipsNotify`,
-`CloseCommonTipsNotify`. Other bindings call functions that send their owners' packets. Packet
+Sent here (`fns/client.rs`, stateless but for a delayed camera look): `DungeonShowReminderNotify`,
+`BeginCameraSceneLookNotify`, `BeginCameraSceneLookWithTemplateNotify`, `CutSceneBeginNotify`,
+`ShowClientTutorialNotify`, `ShowClientGuideNotify`, `ShowCommonTipsNotify`,
+`CloseCommonTipsNotify`, `ShowTemplateReminderNotify`, `ScenePlayerSoundNotify`. Other bindings call functions that send their owners' packets. Packet
 order follows Lua call order within a trigger, since every send is an outbox push in call order.
 
 ## Data
@@ -1035,13 +1274,13 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `bind.rs`: `a_binding_reads_the_frame_not_the_context_table`,
   `a_failing_status_binding_returns_minus_one`, `a_failing_getter_returns_minus_one`,
   `a_failing_list_getter_returns_an_empty_table`,
-  `a_wrong_argument_type_returns_the_fallback_and_the_action_continues`,
-  `a_missing_argument_returns_the_fallback_and_the_action_continues`,
-  `a_context_that_is_not_a_table_returns_the_fallback`,
-  `a_context_kept_past_its_call_returns_the_fallback_and_the_action_continues`,
+  `a_wrong_argument_type_returns_the_failure_and_the_action_continues`,
+  `a_missing_argument_returns_the_failure_and_the_action_continues`,
+  `a_context_that_is_not_a_table_returns_the_failure`,
+  `a_context_kept_past_its_call_returns_the_failure_and_the_action_continues`,
   `binding_errors_are_logged_on_powers_of_two`.
 - `open-shen-script-world-gadget` `platform.rs`:
-  `a_wrong_argument_type_returns_the_fallback_and_the_action_continues`.
+  `a_wrong_argument_type_returns_the_failure_triple_and_the_action_continues`.
 - `unimplemented.rs`: `an_unbound_catalogue_function_returns_its_fallback`,
   `an_unknown_scriptlib_name_returns_zero`, `a_stub_logs_once_per_name`.
 - `lib.rs`: `binding_a_name_twice_fails_the_install_naming_it`,
@@ -1051,9 +1290,17 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   `a_pushed_frame_wins_over_current_call`.
 - `exec.rs` (driving 046's `evaluate` with `ScriptLib` installed):
   `a_binding_called_from_a_trigger_acts_on_the_trigger_group`,
-  `events_raised_inside_an_action_run_after_it_returns`; gadget and ability calls:
-  `the_vm_is_returned_after_a_failing_gadget_call`, `the_frame_is_popped_after_every_call`,
-  `a_gadget_call_emits_its_return_value`.
+  `events_raised_inside_an_action_run_after_it_returns`.
+- `gadget.rs`: `a_controller_call_runs_with_the_gadget_group_as_its_own`,
+  `a_missing_function_is_false_and_a_missing_script_no_controller`,
+  `a_failing_controller_counts_as_run_and_pops_its_frame`,
+  `gadget_lua_notify_group_raises_on_the_group_with_the_gadget_as_source`,
+  `gadget_lua_notify_group_without_a_group_is_minus_one`.
+- `open-shen-script-world-gadget` `controller.rs`:
+  `execute_gadget_lua_runs_on_client_execute_req_in_the_gadget_group`,
+  `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3`,
+  `every_controller_call_starts_from_a_fresh_chunk`,
+  `execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status`.
 - `exec.rs` (nesting): `execute_group_lua_runs_the_target_and_returns_its_result`,
   `execute_group_lua_passes_the_caller_context_as_prev_context`,
   `bindings_inside_a_nested_call_see_the_target_group`,
@@ -1139,20 +1386,35 @@ unless a binding crate is named; they exercise 046 and 048 too):
   context-gadget functions for the `GadgetLuaCall` executor, `monster.rs` for 049.
 - [x] Stage 1 `monster.rs`, the rest of the gadget class whose provider is on main and the core
   entity getters, as the monster and entity section above lists them.
-- [ ] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`): needs a
-  public reader of 046's `RegionMembers`.
-- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
-  a 046 call ending every axis of a group.
+- [x] `EndAllTimeAxis` with a 046 call ending every axis of a group (slice B below).
 - [x] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`) in
   `fns/region.rs`.
 - [x] Stage 1 group class slice B: `EndAllTimeAxis`, millisecond `InitTimeAxis`, `SetGroupDead`,
   `IsGroupDead`, `RecoverDeadGroup`, `IsGroupRegisteredInCurScene`, `GetCurTriggerCount`,
   `CheckIsInGroup`, `GetGroupSuite`, the three group temp value calls, `CreateGroupTrigger`, and
   `Scene::findGroup` loading for by-group calls and `ExecuteGroupLua`.
-- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
-  `suite_disk`), `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
+- [ ] Stage 1 challenge class with 047.
+- [x] Flow suite calls, logic state calls and `GoBackGroupSuite` in `fns/group.rs`, tests first.
+- [x] The gadget crate's by-group calls load a registered group (`load_group_or_own`,
+  `load_group_in_scene`); 1 test, seen failing first.
+- [x] Persistent `CreateMonster` through 046's `persistent_extra`; 1 test, seen failing first.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
+- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
+  `suite_disk`).
+- [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
+- [x] The other buildable catalogue-M2 names: `ShowClientGuide`, `ShowClientTutorial`,
+  `ShowTemplateReminder`, `ScenePlaySound`, `GetSceneOwnerUid`, `GetGameHour`,
+  `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset`,
+  `GetPlayerItemNum`, `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
+  `GetSceneTimeSeconds`, `GetTimeOffsetSec`, and the `KeepRotType` global.
+- [ ] Once 009 maps the 7.2 `BeginCameraSceneLookNotify` `look_pos`, `is_force`, `follow_pos`
+  and flag fields (and the template notify's `look_pos` and `follow_pos`), run the look by
+  position check in `crates/open-shen-script/INDEX.md`.
+- [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
+  1110204 for group 201032001, run the scene 1032 `unlock_input` check in
+  `crates/open-shen-script/INDEX.md`.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
   `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
   list stays `Kill`, which leaves an HP-less gadget with no death.
@@ -1161,15 +1423,23 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
   hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
-  on 040 at M6; `GadgetLuaCall` and `AbilityLuaCall` executors with 048 and 044.
+  on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
+  through `call_gadget`.
 - [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
   `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
   stay stubs.
-- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable`, `GetTeamUidByEntityId`) with
-  `Origin::Recovered`; `GetConfigIdByEntityId` is bound with the stage 1 entity getters.
-- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable` done, `GetConfigIdByEntityId`,
-  `GetTeamUidByEntityId`) with `Origin::Recovered`.
+- [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
+  `Origin::Recovered`.
+- [ ] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
 - [ ] Copy 040's eye-prop guard with the eye point bindings.
+- [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
+  monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
+  `ChangeGroupGadget`'s gear fields on 048's `Gear`; tests first.
+- [ ] `CreateMonsterFaceAvatar` as designed in 049, once its `zoneBitType` question is answered.
+- [x] Gadget controller calls (`gadget.rs`), 046's `run_lua_call`, 019's `reload_chunk` and
+  `run_chunk_in_call` (a fresh environment per call),
+  `ExecuteGadgetLuaReq`, the `ExecuteGadgetLua` action and ScriptLib function, the gear
+  `OnTimer`, `GadgetLuaNotifyGroup` and the context-gadget bindings; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
@@ -1181,6 +1451,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   truncate (agent).
 - `GetConfigIdByEntityId` for a missing entity: 0, as official's other config id getters, or the
   catalogue's -1 fallback? Built: 0 (agent).
+- `LockForce` and `UnlockForce`: build the per-scene unlocked force set now in world-scene
+  (official `SceneBin` `unlocked_force_list`, in `OwnedSceneBin`'s fields 4 to 6 reserved for
+  player-core scene progress), or wait for 057's force record (M4)? Built: nothing (agent).
+- `SendServerMessageByLuaKey`: bind it with an empty key map, so every call is official's -1 for
+  an unknown key, or leave it unbound until a lua key source exists (the 7.2
+  `ReminderExcelConfigData` has no lua key column)? Built: nothing (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -1297,3 +1573,101 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official functions), so the challenge part of both stage 1 "challenge class with 047" tasks is
   done; the rest of those two lines is not. The `fns/challenge.rs` in-game item is on
   `crates/open-shen-script/INDEX.md`.
+- [11-19-2026] (03:20:49) M2 re-sweep (`feat/world-group-flow-suites`): `GoToFlowSuite`,
+  `SetFlowSuite`, `AddExtraFlowSuite`, `RemoveExtraFlowSuite`, `KillExtraFlowSuite`, the four logic
+  state calls and `GoBackGroupSuite` (official `rollback`, not a suite log) bound; the gadget
+  crate's by-group calls load a registered group; a created monster survives a reload.
+  `SetGroupReplaceable` stays unbound: 046's replacement does not read `is_replaceable` yet.
+- [11-19-2026] (03:05:11) M2 re-sweep gaps (`feat/world-gadget-gear-state-time`), each test seen failing first:
+  `CreateGather` (official 3.4: both keys, then `createGadget`, -1 for any live member, a dead
+  one-off or a missing config), `CreateMonsterByConfigIdByPosByBornType` (-2 for a live member,
+  `ByPos` delegates with `DEFAULT` and reads -2 as -1; every monster create is a script spawn),
+  `ResetGadgetStateByConfigId` on 048's `reset_state`, and `ChangeGroupGadget`'s four gear
+  fields on 048's `Gear` maxima and last times. Not bound: the gear getters and setters,
+  `GetGadgetStateBeginTime`, `GetGatherConfigIdList` and `GetGadgetArguments` (all on the context
+  gadget, which waits for `GadgetLuaCall`), and `CreateMonsterFaceAvatar` (049's question).
+- [11-19-2026] (02:43:20) Human answer re-confirmed: a wrong-type or missing argument, a context
+  that is not a table and a context kept past its call return the binding's `Ret::failure` (-1
+  for status functions), not the catalogue fallback; the 01:36:40 change is reverted and the
+  `bind.rs` and `platform.rs` tests pin -1, false and the failure triple again.
+- [11-19-2026] (04:40:00) M2 re-sweep names built (design under "Client notifies and scene
+  getters"): the two camera looks with `look_configid` and the delayed send on the scene clock,
+  the common tips, guide, tutorial, template reminder and sound in `fns/client.rs`; the owner,
+  game time and server time getters in `fns/scene.rs` (adding the `open-shen-player-core`
+  dependency for `DailyRules`); `GetPlayerItemNum` in `fns/player.rs`. New `ScriptError::NoPlayer`,
+  and `Harness::advance` in the test harness. Tests: `the_common_tips_go_to_the_owner_only`,
+  `a_tutorial_without_uids_goes_to_the_owner_and_with_uids_to_each_in_the_scene`,
+  `the_guide_and_a_template_reminder_go_to_the_whole_scene`,
+  `a_sound_needs_is_broadcast_and_without_a_player_reaches_the_host`,
+  `a_camera_look_by_config_id_carries_the_gadgets_entity_id_and_no_position`,
+  `a_delayed_camera_look_waits_its_delay_and_a_second_one_is_refused`,
+  `the_owner_uid_and_the_game_hour_come_from_the_world`,
+  `server_time_by_date_is_local_midnight_and_zero_for_a_date_that_does_not_exist`,
+  `server_time_by_week_counts_local_monday_as_one`,
+  `the_gmt_offset_is_in_seconds_and_wraps_below_zero_as_a_u32`,
+  `get_player_item_num_is_minus_one_for_a_player_not_in_this_world`, each seen failing on a
+  `todo!()` stub. The 7.2 `BeginCameraSceneLookNotify` maps only `other_params`,
+  `keep_rot_type`, `entity_id` and `duration`, so a look by position reaches the 7.2 client
+  without its `look_pos` until the protocol maps the rest. `LockForce`, `UnlockForce` and the
+  per-player template reminders stay unbuilt (Unbuilt names). Tasks housekeeping: the duplicate
+  region line dropped, `EndAllTimeAxis` split off and ticked, the recovered-name lines merged.
+- [11-19-2026] (04:05:00) Review fixes on the M2 re-sweep names. `GetPlayerItemNum` follows
+  official's decompiled body (`script_lib.cpp`): -1 also for an id in no item table (new
+  `ScriptError::NoItem`). New `KeepRotType` Lua global (`KEEP_ROT_X` 0, `KEEP_ROT_XY` 1, as
+  official `script_lib_base`), without which 42 pack calls failed in Lua before the binding.
+  Bound from official `script_lib.cpp`: `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
+  `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
+  `GetSceneTimeSeconds`, `GetTimeOffsetSec`; the other catalogue-M2 names the sweep missed went
+  into Unbuilt names, and the `LockForce` row now names official's body and the 057 force record
+  it waits on. The look by position in-game check waits on 009 mapping the 7.2 camera look
+  fields; a `look_configid` check is added. Tests:
+  `get_player_item_num_is_minus_one_for_an_absent_player_or_an_item_in_no_table`,
+  `keep_rot_type_is_a_global_with_officials_two_members`,
+  `common_player_tips_go_to_the_owner_with_their_text_map_ids`,
+  `a_perform_operation_needs_the_effect_type_and_full_vectors`,
+  `an_interact_option_and_an_environment_effect_go_to_the_whole_scene`,
+  `a_player_in_the_scene_is_transmittable_until_a_transfer_starts`,
+  `scene_time_is_the_scene_clock_in_seconds_and_the_offset_is_the_reset_hour`, each seen failing
+  first (a wrong value, a Lua error or a `todo!()` stub).
+- [11-19-2026] (04:13:00) Second review fixes, docs only. The group 133212022 rain check now
+  follows its group load and leave region triggers (nothing writes `RainState`, and no monster
+  HP change is raised yet); the scene 1032 `unlock_input` check and a new task name the 050 or
+  058 event it waits on. The `KeepRotType` pack count is 42, not 84.
+- [11-19-2026] (04:40:00) 049 knock-on: `SetPlatformPointArray` on a monster sets its route through
+  049's `set_monster_route` and reads `speed_level` and `arrive_range`; its blocker row is gone.
+- [11-19-2026] (05:00:46) Gadget controller calls built (`feat/script-gadget-lua-call`), tests
+  first, each seen failing on a `todo!()` stub: core `gadget.rs` (`call_gadget`,
+  `call_gadget_in_call`, `GadgetLuaNotifyGroup`), `script-world-gadget`'s `controller.rs` (the
+  `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` action and ScriptLib function, the gear
+  `OnTimer`) and `context.rs` (eleven context-gadget bindings); 046's `run_lua_call` (Lua now
+  counts as running for it), 019's `load_chunk_in_call`, 017's `GadgetController` overlay and
+  `ExecuteGadgetLua` action params, 048's `GearTicked`. Agent picks: direct calls instead of
+  045's `GadgetLuaCall` intent (official is synchronous and reads no return), the overlay
+  table's name and seed, one environment per controller, the modifier owner as the action's
+  `param3`. Not built: `GetGatherConfigIdList` (source unrecovered), `OnBeHurt` and `OnDie` (M3).
+  Every controller call waits on the pack carrying `Server/GadgetController.json`.
+- [11-19-2026] (05:25:24) Review fixes on `feat/script-gadget-lua-call`. The `ExecuteGadgetLua`
+  ability action runs the ability's own gadget (`ExecCtx::entity`), not the action's target:
+  official `executeGadgetLuaHandler` keeps no `target_ptr` and logs `this->creature_`. Every
+  controller call now runs the chunk into a fresh environment (019's `reload_chunk` and
+  `run_chunk_in_call`), as official `Gadget::getScript`, replacing the one-environment agent
+  pick, whose reason (controllers keep only constants) `AirflowAgent.lua`, `Crucible.lua` and
+  `ElemForce_Base.lua` disprove. Tests
+  `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3` and
+  `every_controller_call_starts_from_a_fresh_chunk`, each seen failing first. Plan text: the
+  `ServerLuaCall` `Gadget` and `OwnerGadget` call types designed onto `call_gadget` (M3), the
+  `GetGatherConfigIdList` callers corrected, stale `GadgetLuaCall` references in 002, 032 and
+  this plan's tasks and tests replaced, 017 documents the overlay, 019 and 046 their new API.
+- [11-19-2026] (05:37:54) Second review fixes, plan text only. `ServerLuaCall` and
+  `ServerLuaTriggerEvent` under `Gadget` and `OwnerGadget` are split, as official
+  `handleAbilityLuaCall` and `handleAbilityLuaTriggerEvent`: the call passes the evaluated float
+  params, not `call_param_list`, with uid and source and target ids in the context, and reads
+  an int (what `call_gadget` lacks is listed); the event runs no controller function, needs a
+  controller and goes to `src`'s group. The `ExecuteGadgetLua` entity reading is marked agent,
+  with the 7.2 pack's target counts; 045's rows and 046's executor line follow.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: bound `GetPlatformPointArray` and
+  `SetPlatformRouteIndexToNext` (script-world-gadget), `IsPlayerAllAvatarDie`,
+  `GetPlayerVehicleType`, `UpdatePlayerValidPos`, `SwitchSceneEnvAnimal` and
+  `SetGroupReplaceable`, each test seen failing first; the core crate now depends on
+  world-combat. Still unbuilt, with their rows: `LockForce`, `UnlockForce`, `CloseClimateArea`,
+  `ModifyClimatePolygonParamTable` and `SendServerMessageByLuaKey`.

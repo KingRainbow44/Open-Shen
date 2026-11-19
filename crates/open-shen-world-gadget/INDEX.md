@@ -48,10 +48,15 @@ monster weapons and the monster death pipeline.
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
+  - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
+    full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
+    weapons adds both.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
-  `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
-  `SANDBOX_TABLES`.
+  `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
+  tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
+  - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
+    animates as in the official game (the recovered state values).
 - `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
   drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
   gadget killed through its HP: the event, a gather point's refresh time, `VISION_DIE`, then
@@ -61,6 +66,14 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
     disappears and its ore drops. Needs the ability branch: the 7.2 vein has 99999 HP and breaks
     when its `Gather_Ore` shield runs `KillSelf`, and the ore is a `DropSubfield` drop.
+- `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
+  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
+  than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
+  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`.
+  - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
+    fly to the avatar, picking them fills the burst bar, and the burst can then be used.
+  - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
+    own particles, and each player's pickups fill only their own team.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
@@ -77,12 +90,13 @@ monster weapons and the monster death pipeline.
     console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
-- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
-  `spawn_gadget` (props from world-combat's `init_gadget_props` at its level, `DieDrop`), 046's
-  spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living gadget's
-  HP to zero), `report_death`,
-  `record_left`, `leave_dead` and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE`
-  or the given disappear) and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
+- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
+  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (props from world-combat's
+  `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
+  046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
+  gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
+  (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
+  `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` hook.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -91,8 +105,10 @@ monster weapons and the monster death pipeline.
     once. If it lingers, suspect the spawn `life_state` of 1 for an HP-less gadget.
   - [ ] **In-game:** walk up to a chest wrapped in brambles in Mondstadt (gadget 70211103,
     `GadgetState.ChestBramble`); the client offers no interact prompt.
-  - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until 045
-    runs `ExecuteGadgetLua`, which sets the chest to `Default` through its gadget script.
+  - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until the
+    pack carries `Server/GadgetController.json`, whose controller 053's `ExecuteGadgetLua` action
+    runs to set the chest to `Default`, and waits on the ability invoke path for gadget
+    abilities.
   - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.
@@ -112,6 +128,10 @@ monster weapons and the monster death pipeline.
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
     is in the bag.
   - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
+- `src/gear.rs`: Official `GearComp` on excel type `Gear`: `Gear` (values, maxima, last times),
+  `GearValue`, `gear_value` and `set_gear_value` (clamped, `EntityPropNotify` with
+  `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change), and the one-second
+  timer from spawn emitting `GearTicked` (unix seconds) for 053's controller `OnTimer`.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
@@ -121,12 +141,26 @@ monster weapons and the monster death pipeline.
   `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check.
+- `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
+  after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
+  with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
+  step killed it, through `KillSelfLeave` queued behind the death pipeline; a target missing
+  from a non-empty 7.2 `configIdArray` is spared.
+  - [ ] **In-game:** start a kill challenge on a group whose monster ends itself with `KillSelf`
+    (a cicin bursting, or a self-destructing slime); the challenge counter counts it, its drop
+    appears, and after a relog no copy of it lingers in the scene. Needs monster `Abilities`:
+    blocked while the pack leaves `nonHumanoidMoveAbilities` unnamed, until plan 018 names its
+    7.2 key.
+  - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
+    ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
+    "ability KillSelf not implemented" line.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill
   counts before the despawn), `MonsterDied` (script `drop` and `drop_tag`, monster level, excel
   `kill_drop`, drop owners: engaged players, else the killer, else the world owner) and
-  `on_creature_died`, world-combat's `CreatureDied` subscriber.
+  `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
+  `ANY_MONSTER_DIE`'s `param2`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
@@ -138,13 +172,21 @@ monster weapons and the monster death pipeline.
     the whole animation plays from the `Die` disappear, with nothing cut short.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
   `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and
-  `capture`, recorded dead without a kill event, then gone with `VISION_PICKUP`.
+  `capture`, recorded dead without a kill event, sent dead (`LifeStateChangeNotify`), then gone
+  with `VISION_PICKUP`.
   - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
+  - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
+    the second player too and leaves nothing standing where it was.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
   `engaged_players`, the hate list less players outside the monster's scene.
+- `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
+  world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
+  for the first time, owned like `MonsterDied`'s drops with no killer. Not saved.
+  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
+    drops beside it, and hitting it further drops no second one.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's or gadget's script level through world-combat's `adjust_monster_level` at the world
   owner's `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is
@@ -153,13 +195,24 @@ monster weapons and the monster death pipeline.
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
-  `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
-  group builder raising `ANY_MONSTER_LIVE` (at the adjusted level), the `SceneMonsterInfo` hook
-  and `force_alert` (`MonsterForceAlertNotify` to group viewers).
+  `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
+  `init_monster_abilities`, `affix_list`, the
+  group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
+  `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
+  `ai_config_id`) and `force_alert`
+  (`MonsterForceAlertNotify` to group viewers).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
     opened). Holds until 042 sends fight props.
+- `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
+  `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
+  level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
+  `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`.
+  - [ ] **In-game:** alone in group 133301512 (scene 3, near x -858, y 235, z 3897), walk into
+    region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
+    calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
+    Waits on the gallery and time axis script calls the module needs.
 - `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
@@ -167,21 +220,26 @@ monster weapons and the monster death pipeline.
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
   members and applied once, to each member's first spawn after load. A part no active suite
   takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
-  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite or the
-  saved one is gone from the script (`GroupLoadHooks::cleaned`, official `cleanBin`).
+  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
+  saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
+  A running `Config` platform marks the parts changed at every save, its index moving with time.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config`
-  platform's route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on
-  the scene clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
-  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A
-  one way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
-  ignored), or ending on a point without one, it stays started at its last point, as official.
-  Each view entry
-  runs an update, which arms a restored running platform's timer. `PointArray` platforms are
-  moved by the client alone.
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
+  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on the scene
+  clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A one
+  way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
+  ignored), or ending on a point without one, it stays started at its last point, as official. Each
+  view entry, and each exit while still in the scene's sight (not a despawn), runs an update, which
+  arms a restored running platform's timer. `PointArray` platforms follow their `ArrayRoutePoint`
+  legs, turning as they go, and reach with the array id and point id; `set_route_index_to_next` and
+  `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
+  save, only past point 0 and off its temp route, and a point array platform's point id by its
+  `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
+  route index.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
@@ -190,24 +248,43 @@ monster weapons and the monster death pipeline.
     seelie vanishes; walking back later, the seelie stays gone and the court stays lit.
   - [ ] **In-game:** a one way platform stays at its last point at its route end; watch one from
     start to end, it does not move on and other players entering view see it there.
+  - [ ] **In-game:** at scene 9 group 199004116, once gadget 116015 sets off on point array
+    900400011 (`Prereach`), leave before it arrives until the group unloads and return; the group
+    carries on as if it had reached point 1.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
+  - [ ] **In-game:** at scene 3 group 133210358, follow the suspicious bubbles (config 358002) as
+    the group's `MovePlatform` sets each point; they move to each point in turn, facing as the
+    point array says, and the group moves them on at each reach.
+  - [ ] **In-game:** start a long platform route, walk out of its view mid-route and come back; it
+    is where its route has it by then, not where it was left.
+  - [ ] **In-game:** let a seelie stop at a waiting point, leave until its group unloads and
+    return; it waits at that point, not at its script position.
+  - [ ] **In-game:** start a seelie and leave before it reaches its second point, until its group
+    unloads; on return it waits at its script position, stopped, as official.
+  - [ ] **In-game:** at scene 3 group 133210110, enter the suite whose disk starts platform
+    110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
+- `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
+  `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
-  reciprocated, leg times by the next point's velocity) and the pure simulation: `simulate`
+  reciprocated, leg times by the next point's velocity; `from_point_array`, official
+  `ArrayRoutePoint::initByPointArray`, with pace and turn) and the pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
-- `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
-  a change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
+- `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
+  `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
+  change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
   `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
-  `drop_origin` (a monster gives `MONSTER_DIE` until 042's life state), `spawn_world_drops`
-  (owner-only, official scatter ring, the item's or the default material gadget, `trifle_gadget`
-  content), pickup and the 600 s expiry, both dead then `VISION_DIE`.
+  `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
+  `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
+  item's or the default material gadget, `trifle_gadget` content), pickup and the 600 s expiry,
+  both dead then `VISION_DIE`.
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora
     fall around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.
@@ -227,5 +304,8 @@ monster weapons and the monster death pipeline.
     z 1679); it offers option 751 from its `init_options`, with no script call setting it.
   - [ ] **In-game:** at a worktop whose script offers an option, pick it; the option's effect
     happens and the option list updates.
+  - [ ] **In-game:** in co-op, have the guest pick an option on worktop 66016 of group
+    133002066 (scene 3, near x 1113, z -437, `is_guest_can_operate = true`); the option runs.
+    Waits on its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every scene 3 gather point spawns as
   a modelled gadget, none as the `GatherPoint` placeholder.

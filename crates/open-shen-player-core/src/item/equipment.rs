@@ -1,10 +1,13 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::Retcode;
 use open_shen_resources::WeaponRow;
-use open_shen_types::ItemId;
+use open_shen_types::{Guid, ItemId};
 use tracing::warn;
 
+use super::notify::queue_change;
+use super::pay::owned_equipment;
 use super::relic;
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop};
@@ -223,6 +226,23 @@ pub(crate) fn write_summaries(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `setEquipLockState`; locking a locked one again changes and sends nothing.
+pub fn set_lock(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+    lock: EquipLock,
+) -> Result<(), Retcode> {
+    let entity = owned_equipment(world, player, guid).ok_or(Retcode::ITEM_NOT_EXIST)?;
+    if world.get::<EquipLock>(entity) == Some(&lock) {
+        return Ok(());
+    }
+
+    world.entity_mut(entity).insert(lock);
+    queue_change(world, player, entity);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,7 +250,11 @@ mod tests {
     use crate::basic::testing::{
         AQUILA_FAVONIA, DULL_BLADE, FAVONIUS_SWORD, Harness, RELIC, UID, UNWEIGHTED_RELIC,
     };
-    use open_shen_types::{FightProp, Guid};
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::StoreItemChangeNotify;
+    use open_shen_types::FightProp;
+
+    use crate::item::grant_equipment;
 
     #[test]
     fn a_new_weapon_has_level_one_and_the_next_guid() {
@@ -387,5 +411,52 @@ mod tests {
             .iter(&harness.world)
             .count();
         assert_eq!(weapons, 0);
+    }
+
+    fn store_changes(harness: &mut Harness) -> Vec<StoreItemChangeNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::StoreItemChangeNotify)
+            .map(|packet| StoreItemChangeNotify::try_from(packet).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn locking_a_weapon_sends_it_locked_and_locking_it_again_sends_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let report = grant_equipment(
+            &mut harness.world,
+            player,
+            DULL_BLADE,
+            EquipInit::NEW_WEAPON,
+        );
+        let guid = report.obtained[0].guid.unwrap();
+        let entity = harness.world.resource::<GuidIndex>().get(guid).unwrap();
+        harness.settle();
+        harness.sent();
+
+        set_lock(&mut harness.world, player, guid, EquipLock::Locked).unwrap();
+        harness.settle();
+        assert_eq!(
+            harness.world.get::<EquipLock>(entity),
+            Some(&EquipLock::Locked)
+        );
+        let changes = store_changes(&mut harness);
+        let locked: Vec<_> = changes
+            .iter()
+            .flat_map(|change| &change.item_list)
+            .filter(|item| item.guid == guid.0)
+            .collect();
+        assert_eq!(locked.len(), 1);
+
+        set_lock(&mut harness.world, player, guid, EquipLock::Locked).unwrap();
+        harness.settle();
+        assert!(store_changes(&mut harness).is_empty());
+
+        let nobody = Guid(guid.0 + 1000);
+        let missing = set_lock(&mut harness.world, player, nobody, EquipLock::Locked);
+        assert_eq!(missing.unwrap_err(), Retcode::ITEM_NOT_EXIST);
     }
 }

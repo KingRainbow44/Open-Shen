@@ -253,7 +253,10 @@ impl Console {
 mod tests {
     use open_shen_transport::admin::{AdminOp, GrantItemsOp, admin_op};
     use open_shen_transport::catalogue::sdk;
-    use open_shen_transport::proto::LocatePlayersRsp;
+    use open_shen_transport::proto::{
+        AppendAuditRsp, CommandInfo, CommandTargetRule, ListCommandsRsp, LocatePlayersRsp,
+        RegisteredCommand,
+    };
     use open_shen_transport::{
         Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
         ServiceKind,
@@ -314,6 +317,96 @@ mod tests {
             (entry.op.as_str(), entry.target_uid),
             ("grant_items", 100_000_001)
         );
+    }
+
+    #[tokio::test]
+    async fn a_refusal_writes_one_audit_row() {
+        let (bus, game) = game_broker();
+        let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let append = sdk_broker.route(&sdk::AUDIT_APPEND);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+        let mut audits = sdk_broker.serve(&append, group).await.unwrap();
+        let login_save = LoginSaveConfig::default();
+        let (env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
+
+        let refused = tokio::spawn({
+            let console = console.clone();
+            async move {
+                let none = PermissionSet::default();
+                let call = LineCall {
+                    caller: Caller::Player(Uid(100_000_001)),
+                    permissions: &none,
+                    remembered: None,
+                    lang: None,
+                    line: "give 202 1",
+                };
+                console.execute(call).await
+            }
+        });
+        let audit = within(audits.next()).await.unwrap();
+        let entry = audit.message.entry.clone().unwrap();
+        audit.reply(&AppendAuditRsp::default()).await.unwrap();
+
+        let executed = within(refused).await.unwrap();
+        assert_eq!(executed.lines, ["error: no permission: command.give"]);
+        assert_eq!((entry.op.as_str(), entry.target_uid), ("give", 100_000_001));
+        let second = tokio::time::timeout(Duration::from_millis(50), audits.next()).await;
+        assert!(second.is_err(), "one row only");
+    }
+
+    fn listing(names: &[&str]) -> ListCommandsRsp {
+        let commands = names
+            .iter()
+            .map(|&name| RegisteredCommand {
+                info: Some(CommandInfo {
+                    name: name.to_owned(),
+                    node: format!("command.{name}"),
+                    target: CommandTargetRule::ONLINE,
+                    ..CommandInfo::default()
+                }),
+                server_ids: vec![GAME.get()],
+                ..RegisteredCommand::default()
+            })
+            .collect();
+        ListCommandsRsp {
+            commands,
+            ..ListCommandsRsp::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refresh_replaces_the_table() {
+        let (bus, game) = game_broker();
+        let node = broker(
+            &bus,
+            Scope::Region(Region::new("dev").unwrap()),
+            ServiceKind::Node,
+        );
+        let list = node.route(&node::COMMANDS_LIST);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let mut lists = node.serve(&list, group).await.unwrap();
+        let login_save = LoginSaveConfig::default();
+        let (env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let console = Arc::new(Console::new(env, Lang::En, Duration::from_secs(10)));
+        let table = |console: &Console, name: &str| {
+            let remote = console.remote.read().unwrap().clone();
+            remote.get(name).is_some()
+        };
+
+        for names in [&["rain", "snow"][..], &["hail"][..]] {
+            let refresh = tokio::spawn({
+                let console = console.clone();
+                async move { console.refresh().await }
+            });
+            let asked = within(lists.next()).await.unwrap();
+            asked.reply(&listing(names)).await.unwrap();
+            within(refresh).await.unwrap();
+        }
+
+        assert!(table(&console, "hail"));
+        assert!(!table(&console, "rain"));
+        assert!(!table(&console, "snow"));
     }
 
     #[tokio::test(start_paused = true)]

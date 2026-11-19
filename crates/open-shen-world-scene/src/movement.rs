@@ -34,8 +34,13 @@ pub(crate) fn check_move(layout: Option<&SceneLayout>, pos: Vec3) -> Result<(), 
     }
 }
 
+/// Official `Scene::isPosValid`: finite, and inside the scene's bounds when it has any.
+pub fn valid_pos(world: &World, scene: Entity, pos: Vec3) -> bool {
+    check_move(scene_layout(world, scene).as_ref(), pos).is_ok()
+}
+
 /// Official `Vector3::isValidRot`: every axis finite and within -1 to 361 degrees.
-fn valid_rot(rot: Vec3) -> bool {
+pub fn valid_rot(rot: Vec3) -> bool {
     [rot.x, rot.y, rot.z]
         .iter()
         .all(|axis| (-1.0..=361.0).contains(axis))
@@ -164,6 +169,27 @@ pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3,
     let mut player = world.entity_mut(player);
     player.insert((location, LastValidTimer::default()));
     player.remove::<SpeedSamples>();
+}
+
+/// Official script `UpdatePlayerValidPos`: false outside the scene layout or for a bad rotation.
+pub fn set_last_valid(
+    world: &mut World,
+    player: Entity,
+    scene: Entity,
+    pos: Vec3,
+    rot: Vec3,
+) -> bool {
+    let inside = scene_layout(world, scene).is_some_and(|layout| layout.contains(pos));
+    if !inside || !valid_rot(rot) {
+        return false;
+    }
+    let Some(mut location) = world.get_mut::<PlayerLocation>(player) else {
+        return false;
+    };
+    location.last_valid_pos = pos;
+    location.last_valid_rot = rot;
+    location.last_valid_scene = Some(scene);
+    true
 }
 
 pub(crate) fn on_entity_move(

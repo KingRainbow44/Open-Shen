@@ -1,16 +1,17 @@
 //! Elemental energy: particles, orbs, items and skill costs.
 
 use std::collections::BTreeMap;
+use std::str::FromStr;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeEnergyReason, EntityFightPropChangeReasonNotify, PropChangeReason,
 };
-use open_shen_resources::ConstValues;
+use open_shen_resources::{ConstValues, ItemUse, ItemUseOp, MaterialRow};
 use open_shen_types::ElementType;
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::team::{CurrentAvatar, OnField};
+use open_shen_world_scene::team::{CurrentAvatar, OnField, current_avatar};
 
 use crate::life::is_alive;
 use crate::props::notify::{PropDiff, send_diff};
@@ -183,6 +184,56 @@ fn add_team_energy(
         );
     }
     added
+}
+
+/// Official `internalUseItem`'s energy ops times `count`; None for another op or a bad param.
+pub fn item_energy(item_use: &ItemUse, count: u32) -> Option<EnergyGain> {
+    let params = &item_use.use_param;
+    let count = count as f32;
+
+    match item_use.use_op {
+        ItemUseOp::AddElemEnergy => Some(EnergyGain::Ball {
+            element: ElementType::from_code(use_param(params, 0)?)?,
+            same: use_param::<f32>(params, 1)? * count,
+            other: use_param::<f32>(params, 2)? * count,
+        }),
+        ItemUseOp::AddAllEnergy => Some(EnergyGain::All(use_param::<f32>(params, 0)? * count)),
+        _ => None,
+    }
+}
+
+/// Official `strVecToNum`: an empty param reads as 0, only a missing or non-numeric one fails.
+fn use_param<T: FromStr + Default>(params: &[String], index: usize) -> Option<T> {
+    let param = params.get(index)?.trim();
+    if param.is_empty() {
+        return Some(T::default());
+    }
+
+    param.parse().ok()
+}
+
+/// A used or picked energy item on the player's scene team; false when `row` adds no energy.
+pub fn use_energy_item(world: &mut World, player: Entity, row: &MaterialRow, count: u32) -> bool {
+    let gains: Vec<EnergyGain> = row
+        .item_use
+        .iter()
+        .filter_map(|item_use| item_energy(item_use, count))
+        .collect();
+    let Some(avatar) = current_avatar(world, player) else {
+        return !gains.is_empty();
+    };
+
+    for gain in &gains {
+        add_energy(
+            world,
+            avatar,
+            *gain,
+            PropChangeReason::ENERGY_BALL,
+            &[row.id.0],
+        );
+    }
+
+    !gains.is_empty()
 }
 
 /// `CHANGE_ENERGY_REASON_SKILL_START`, for a skill that costs energy.
@@ -393,6 +444,79 @@ mod tests {
         scene.world.entity_mut(second).insert(field(1));
         scene.show(first);
         [first, second]
+    }
+
+    fn item_use(op: ItemUseOp, params: &[&str]) -> ItemUse {
+        ItemUse {
+            use_op: op,
+            use_param: params.iter().map(|param| (*param).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn an_elem_energy_item_reads_element_same_and_other_times_count() {
+        let particle = item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1", "", ""]);
+        let gain = EnergyGain::Ball {
+            element: ElementType::Fire,
+            same: 6.0,
+            other: 2.0,
+        };
+        assert_eq!(item_energy(&particle, 2), Some(gain));
+
+        let food = item_use(ItemUseOp::AddElemEnergy, &["1", "50", "", "", ""]);
+        let gain = EnergyGain::Ball {
+            element: ElementType::Fire,
+            same: 50.0,
+            other: 0.0,
+        };
+        assert_eq!(item_energy(&food, 1), Some(gain));
+
+        let clear = item_use(ItemUseOp::AddElemEnergy, &["", "2", "2"]);
+        let gain = EnergyGain::Ball {
+            element: ElementType::None,
+            same: 2.0,
+            other: 2.0,
+        };
+        assert_eq!(item_energy(&clear, 1), Some(gain));
+
+        let short = item_use(ItemUseOp::AddElemEnergy, &["1", "50"]);
+        assert_eq!(item_energy(&short, 1), None);
+    }
+
+    #[test]
+    fn an_all_energy_item_reads_param_zero() {
+        let clear = item_use(ItemUseOp::AddAllEnergy, &["2", "", "", "", ""]);
+        assert_eq!(item_energy(&clear, 3), Some(EnergyGain::All(6.0)));
+
+        let exp = item_use(ItemUseOp::AddExp, &["1000"]);
+        assert_eq!(item_energy(&exp, 1), None);
+        let bad = item_use(ItemUseOp::AddAllEnergy, &["two"]);
+        assert_eq!(item_energy(&bad, 1), None);
+    }
+
+    #[test]
+    fn a_picked_particle_fills_the_pickers_team() {
+        let mut scene = Scene::new();
+        let [current, other] = team(&mut scene, [1.0, 1.0]);
+        let particle = open_shen_resources::MaterialRow {
+            id: open_shen_types::ItemId(2017),
+            use_on_gain: true,
+            item_use: vec![item_use(ItemUseOp::AddElemEnergy, &["1", "3", "1"])],
+            ..open_shen_resources::MaterialRow::default()
+        };
+        let player = scene.player;
+
+        assert!(use_energy_item(&mut scene.world, player, &particle, 1));
+
+        assert_eq!(energy(&scene, current), 3.0);
+        assert!((energy(&scene, other) - 2.4).abs() < 1e-5);
+        let reasons = scene.sent::<EntityFightPropChangeReasonNotify>();
+        assert!(reasons.iter().all(|(_, notify)| {
+            notify.reason == PropChangeReason::ENERGY_BALL && notify.param_list == [2017]
+        }));
+
+        let ore = open_shen_resources::MaterialRow::default();
+        assert!(!use_energy_item(&mut scene.world, player, &ore, 1));
     }
 
     #[test]

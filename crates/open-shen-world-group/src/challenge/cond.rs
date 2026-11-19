@@ -104,6 +104,10 @@ enum Body {
     },
     ChildSucc(Points),
     ChildFail(Points),
+    MonsterDamageCount {
+        target: u32,
+        damage: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -263,6 +267,13 @@ impl Cond {
                 };
                 (CondState::Meet, Body::ChildFail(points))
             }
+            CondKind::MonsterDamageCount => {
+                let body = Body::MonsterDamageCount {
+                    target: at(0)?,
+                    damage: 0,
+                };
+                (CondState::None, body)
+            }
         };
         Some(Self {
             kind: spec.kind,
@@ -318,6 +329,7 @@ impl Cond {
             Body::Trigger(counter) | Body::Lua(counter) => counter.count,
             Body::GuardHp { percent, .. } => hp_progress(*percent),
             Body::ChildSucc(points) | Body::ChildFail(points) => points.points,
+            Body::MonsterDamageCount { damage, .. } => *damage,
             Body::InheritedTime(_)
             | Body::TimeDec { .. }
             | Body::KillMonster { .. }
@@ -503,6 +515,24 @@ impl Cond {
         let mut effects = vec![Effect::Notify(hp_progress(hp))];
         if broken {
             effects.extend(self.not_meet(false));
+        }
+        effects
+    }
+
+    /// Official `ChallengeCondMonsterDamageCount::onCreatureHurt`; callers pass avatar hits only.
+    pub fn on_creature_hurt(&mut self, final_damage: f32) -> Vec<Effect> {
+        let Body::MonsterDamageCount { target, damage } = &mut self.body else {
+            return Vec::new();
+        };
+        let whole = final_damage as i32;
+        if whole <= 0 {
+            return Vec::new();
+        }
+        *damage = damage.saturating_add(whole.unsigned_abs());
+        let met = *damage >= *target;
+        let mut effects = vec![Effect::Notify(*damage)];
+        if met {
+            effects.extend(self.meet());
         }
         effects
     }
@@ -942,6 +972,20 @@ mod tests {
             frozen.on_avatar_frozen(),
             [Effect::Notify(2), Effect::Broken { timeout: false }]
         );
+    }
+
+    #[test]
+    fn monster_damage_count_adds_whole_damage_and_meets_at_its_target() {
+        let mut damage = cond(CondKind::MonsterDamageCount, &[100]);
+        assert_eq!(damage.state, CondState::None);
+        assert_eq!(damage.notify_value(), Some(0));
+        assert!(damage.on_creature_hurt(0.9).is_empty());
+        assert_eq!(damage.on_creature_hurt(60.7), [Effect::Notify(60)]);
+        assert_eq!(
+            damage.on_creature_hurt(40.0),
+            [Effect::Notify(100), Effect::Met]
+        );
+        assert_eq!(damage.progress(NOW), 100);
     }
 
     #[test]

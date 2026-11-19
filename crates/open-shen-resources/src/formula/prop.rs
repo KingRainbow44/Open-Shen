@@ -270,6 +270,7 @@ mod tests {
                 add(FightProp::CriticalHurt, 0.0),
                 add(FightProp::ElementMastery, 20.0),
             ],
+            ..WeaponPromoteRow::default()
         };
         let tables = WeaponTables {
             weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
@@ -285,6 +286,7 @@ mod tests {
             )
             .unwrap(),
             promotes: MultiTable::from_rows("promotes", vec![promote]),
+            ..WeaponTables::default()
         };
 
         let props = weapon_base_props(&tables, ItemId(11501), 20, 1).unwrap();

@@ -18,9 +18,9 @@ and the save parts.
   `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
-- `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`, the
-  sandbox constant tables (`FatherChallengeProperty`, `ChallengeEventMarkType` among them) and
-  `SANDBOX_TABLES`.
+- `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
+  `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
+  `ChallengeEventMarkType` among them) and `SANDBOX_TABLES`.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
   daily task group calls.
 - `src/error.rs`: `GroupError`.
@@ -34,8 +34,13 @@ and the save parts.
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
   changes the saved suite or finds it gone), `unload_group`, the unload pass, dropping a
   despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
-  seeds or block store choice, the deferred chunk of a group loaded while Lua runs, and the
-  `GroupSuiteNotify` and `GroupUnloadNotify` sends.
+  seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in that call),
+  the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the `weathers`
+  gate asks 039's `climate_at` with the group's Normal mesh cell. Replacement takes only
+  replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.
+  - [ ] **In-game:** at scene 3 group 133001090, once its script has called
+    `SetGroupReplaceable` and its quest registers group 133001297, the 133001090 entities go and
+    the 133001297 ones appear, as official.
   - [ ] **In-game:** walk from Mondstadt city towards Windrise; monsters, chests and puzzle
     gadgets appear as you approach and the server log shows the groups loading, with no group
     loading twice.
@@ -49,17 +54,30 @@ and the save parts.
   - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away
     and back; the server log shows it never loading while the world is in co-op.
-- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
+  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there);
+    the debug log shows `group 111101113 weathers [0] at climate 0: passes`, and nothing appears
+    as its suite 1 is empty. Whether the 7.2 client can enter scene 1, a `NotUse` test scene, is
+    unverified.
+  - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
+    `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
+- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
+  per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
-  dropped until monsters follow routes).
+  dropped: a monster's route is held in world-gadget, above this crate).
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
     the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
-  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`.
+  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, the flow
+  group save, and the saved live monsters respawned outside the suite at load.
+  - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
+    (a camp's reinforcement wave); walk away until the group unloads and come back; the created
+    monster is there again unless it was killed.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
-- `src/records.rs`: `GroupRecords`, `DeathKind`, `on_member_died`, `record_oneoff_death`,
+- `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
+  (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
+  as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_oneoff_death`,
   `group_cleared`.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities, reload regions.
@@ -72,11 +90,21 @@ and the save parts.
   - [ ] **In-game:** stand in a region whose group logs its ENTER trigger, then change to a team
     without the current avatar; the server log shows no LEAVE or second ENTER for the change.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
-  load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
-- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,
-  `remove_member`; regions are built here.
+  load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the
+  startup `Vm` and its forks.
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam, with gadget state
+  get and set), `spawn_member`, `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
-  extra suites, `go_to_suite`.
+  extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
+  `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  - [ ] **In-game:** walk to flow group 133210005 (scene 3, near x -3744, z -325) and solve its
+    puzzle step by step; at each step the next suite's gadgets show in their new states without
+    the group reloading, and after walking away until it unloads and returning, it is back in
+    the step reached.
+  - [ ] **In-game:** with flow group 144004005 in suite 2, 3 or 4, walk away until it unloads and
+    return; platform 5002 (scene 4, near x -742, z -10) starts from route point 6, 4 or 5 of its
+    disk route, not point 0. Waits on its quest: the group is `dynamic_load` (058 calling 046's
+    `register_dynamic_group`).
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
@@ -89,6 +117,7 @@ and the save parts.
   - [ ] **In-game:** with a co-op guest, let the guest walk into a `forbid_guest` region; nothing
     fires. The host walking in fires it.
 - `src/variable.rs`: `Variables`, `variable`, `set_variable`, `change_variable`,
-  `create_variable`, the unsaved `TempValues`.
+  `create_variable`, `is_logic_state`, the unsaved `TempValues`.
 - `src/vm.rs`: `ScriptInputs`, `ScriptVm`, `CurrentCall` (with its trigger), `VmInstallers`,
-  `ensure_vm` and the condition and action calls.
+  `ensure_vm`, the condition and action calls and `run_lua_call` (a non-trigger call, marked
+  running the same way).

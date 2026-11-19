@@ -1,5 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in world-gadget.
 
+mod context;
+mod controller;
 mod gadget;
 mod monster;
 mod platform;
@@ -8,6 +10,8 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
+use open_shen_resources::ActionKind;
+use open_shen_world_ability::Executors;
 use open_shen_world_group::VmInstallers;
 
 pub const PLUGIN: Plugin = Plugin {
@@ -20,11 +24,20 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_script::PLUGIN);
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
+    r.on_request(controller::on_execute_gadget_lua_req);
+    r.on_event(controller::on_gear_ticked);
 }
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<monster::DelayedMonsters>();
+    world
+        .resource_mut::<Executors>()
+        .action(
+            ActionKind::ExecuteGadgetLua,
+            controller::execute_gadget_lua_action,
+        )
+        .expect("one executor per ability action kind");
     world.resource_mut::<VmInstallers>().0.push(install);
 }
 
@@ -32,6 +45,8 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
         .and_then(|lib| {
+            context::install(lua, &lib)?;
+            controller::install(lua, &lib)?;
             gadget::install(lua, &lib)?;
             monster::install(lua, &lib)?;
             platform::install(lua, &lib)

@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use open_shen_types::{ConfigId, GadgetId, GroupId, MonsterId, NpcId, Vec2, Vec3};
 use tracing::warn;
@@ -19,6 +19,8 @@ pub struct GroupScript {
     pub variables: Vec<VariableScript>,
     /// `suites[0]` is suite 1.
     pub suites: Vec<SuiteScript>,
+    /// A flow group's suites, keyed by suite number as the script writes `suite_disk[n]`.
+    pub suite_disk: BTreeMap<u32, SuiteDiskScript>,
     pub init_config: InitConfig,
     /// Lua `garbages.gadgets`.
     pub garbage_gadgets: Vec<GadgetScript>,
@@ -40,8 +42,11 @@ pub struct MonsterScript {
     pub persistent: bool,
     pub disable_wander: bool,
     pub is_elite: bool,
+    /// Leaves out the config abilities marked `lightWeightRemove`.
+    pub is_light_config: bool,
     pub title_id: Option<u32>,
     pub special_name_id: Option<u32>,
+    pub ai_config_id: Option<u32>,
     /// Overrides the `MonsterRow` level when set.
     pub vision_level: Option<u32>,
 }
@@ -65,6 +70,8 @@ pub struct GadgetScript {
     pub route_id: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub start_route: bool,
+    /// A flow disk's `platform_info`, official `is_platform_use_last_index`; never a script's.
+    pub flow_platform: Option<FlowPlatform>,
     pub point_type: Option<u32>,
     pub interact_id: Option<u32>,
     pub owner: Option<ConfigId>,
@@ -81,6 +88,9 @@ pub struct GadgetScript {
     pub is_enable_interact: bool,
     pub talk_state: u32,
     pub worktop_config: Option<WorktopConfig>,
+    /// Official `argument_vec`, read by `GetGadgetArguments`.
+    pub arguments: Vec<u32>,
+    pub is_guest_can_operate: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -148,6 +158,37 @@ pub struct VariableScript {
     pub name: String,
     pub value: i64,
     pub no_refresh: bool,
+    /// Official `GroupVariableType`: 0 normal, 1 logic state; anything else fails the group.
+    pub variable_type: u32,
+}
+
+/// One `suite_disk[n]` of a flow group, official `SuiteDiskScriptConfig`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SuiteDiskScript {
+    pub monsters: Vec<ConfigId>,
+    pub gadgets: Vec<FlowGadgetScript>,
+    pub regions: Vec<ConfigId>,
+    pub npcs: Vec<ConfigId>,
+    pub triggers: Vec<String>,
+    /// Official `variable_value_map`: written when the suite is entered.
+    pub variables: BTreeMap<String, i64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FlowGadgetScript {
+    pub config_id: ConfigId,
+    pub state: i64,
+    /// Lua `platform_info`; official applies it only for `MOVING_PLATFORM_USE_CONFIG`.
+    pub platform: Option<FlowPlatform>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FlowPlatform {
+    pub point_id: u32,
+    pub move_type: u32,
+    pub route_id: u32,
+    pub route_index: i32,
+    pub is_started: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,6 +208,19 @@ pub struct InitConfig {
     pub suite: u32,
     pub end_suite: u32,
     pub rand_suite: bool,
+    /// Official `GroupIOType`: 0 default, 1 flow.
+    pub io_type: u32,
+}
+
+/// Official `GROUP_IO_TYPE_FLOW`.
+pub const GROUP_IO_TYPE_FLOW: u32 = 1;
+/// Official `MovingPlatformType::MOVING_PLATFORM_USE_CONFIG`.
+pub const MOVING_PLATFORM_USE_CONFIG: u32 = 1;
+
+impl InitConfig {
+    pub fn is_flow(&self) -> bool {
+        self.io_type == GROUP_IO_TYPE_FLOW
+    }
 }
 
 /// Reads the environment after the chunk and every `require` ran, so appended triggers count.
@@ -195,6 +249,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
             suite: config.opt("suite")?.unwrap_or_default(),
             end_suite: config.opt("end_suite")?.unwrap_or_default(),
             rand_suite: config.flag("rand_suite")?,
+            io_type: config.opt("io_type")?.unwrap_or_default(),
         },
         None => InitConfig::default(),
     };
@@ -211,6 +266,10 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
     for (index, reader) in root.list("suites")?.iter().enumerate() {
         suites.push(suite(reader, index + 1, &defined)?);
     }
+    let mut suite_disk = BTreeMap::new();
+    for (number, reader) in root.numbered("suite_disk")? {
+        suite_disk.insert(number, disk_suite(&reader, number, &defined)?);
+    }
 
     Ok(GroupScript {
         id,
@@ -222,6 +281,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
         triggers,
         variables,
         suites,
+        suite_disk,
         init_config,
         garbage_gadgets,
     })
@@ -265,8 +325,10 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         persistent: reader.flag("persistent")?,
         disable_wander: reader.flag("disable_wander")?,
         is_elite: reader.flag("is_elite")?,
+        is_light_config: reader.flag("is_light_config")?,
         title_id: reader.opt("title_id")?,
         special_name_id: reader.opt("special_name_id")?,
+        ai_config_id: reader.opt("ai_config_id")?,
         vision_level: vision_level(reader)?,
     })
 }
@@ -310,6 +372,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_blossom_chest: reader.flag("is_blossom_chest")?,
         route_id: reader.opt("route_id")?,
         start_route: reader.opt("start_route")?.unwrap_or(true),
+        flow_platform: None,
         point_type: reader.opt("point_type")?,
         interact_id: reader.opt("interact_id")?,
         owner: reader.opt::<u32>("owner")?.map(ConfigId),
@@ -324,6 +387,8 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_enable_interact: reader.opt("is_enable_interact")?.unwrap_or(true),
         talk_state: reader.opt("talk_state")?.unwrap_or_default(),
         worktop_config: worktop_config(reader)?,
+        arguments: reader.ids("arguments")?,
+        is_guest_can_operate: reader.flag("is_guest_can_operate")?,
     })
 }
 
@@ -404,7 +469,16 @@ fn variable(reader: &TableReader) -> Result<VariableScript, LuaError> {
         name: reader.req("name")?,
         value: reader.req("value")?,
         no_refresh: reader.flag("no_refresh")?,
+        variable_type: variable_type(reader)?,
     })
+}
+
+/// Official `GroupVariableType_IsValid` fails the group's load on anything but 0 and 1.
+fn variable_type(reader: &TableReader) -> Result<u32, LuaError> {
+    match reader.opt::<u32>("variable_type")?.unwrap_or_default() {
+        kind @ (0 | 1) => Ok(kind),
+        other => Err(reader.error("variable_type", format!("invalid variable_type {other}"))),
+    }
 }
 
 /// What a suite may name; anything else is dropped from it with a warning.
@@ -468,6 +542,59 @@ fn suite(reader: &TableReader, number: usize, defined: &Defined) -> Result<Suite
     })
 }
 
+fn disk_suite(
+    reader: &TableReader,
+    number: u32,
+    defined: &Defined,
+) -> Result<SuiteDiskScript, LuaError> {
+    let suite = usize::try_from(number).unwrap_or(usize::MAX);
+    let mut gadgets = Vec::new();
+    for gadget in reader.members("gadgets")? {
+        let flow = flow_gadget(&gadget)?;
+        if defined.gadgets.contains(&flow.config_id) {
+            gadgets.push(flow);
+        } else {
+            let group = defined.group;
+            let id = flow.config_id;
+            warn!("group {group}: suite disk {number} names undefined gadget {id}, dropped");
+        }
+    }
+    let mut variables = BTreeMap::new();
+    for variable in reader.members("variables")? {
+        variables.insert(variable.req("name")?, variable.req("value")?);
+    }
+    let mut monsters = Vec::new();
+    for monster in reader.members("monsters")? {
+        monsters.push(monster.req::<u32>("config_id")?.into());
+    }
+    Ok(SuiteDiskScript {
+        monsters: defined.keep_ids(suite, "monster", monsters, &defined.monsters),
+        gadgets,
+        regions: defined.keep_ids(suite, "region", reader.ids("regions")?, &defined.regions),
+        npcs: defined.keep_ids(suite, "npc", reader.ids("npcs")?, &defined.npcs),
+        triggers: defined.keep_triggers(suite, reader.array("triggers")?),
+        variables,
+    })
+}
+
+fn flow_gadget(reader: &TableReader) -> Result<FlowGadgetScript, LuaError> {
+    let platform = match reader.child("platform_info")? {
+        Some(platform) => Some(FlowPlatform {
+            point_id: platform.opt("point_id")?.unwrap_or_default(),
+            move_type: platform.opt("move_type")?.unwrap_or_default(),
+            route_id: platform.opt("route_id")?.unwrap_or_default(),
+            route_index: platform.opt("route_index")?.unwrap_or_default(),
+            is_started: platform.flag("is_started")?,
+        }),
+        None => None,
+    };
+    Ok(FlowGadgetScript {
+        config_id: reader.req::<u32>("config_id")?.into(),
+        state: reader.opt("state")?.unwrap_or_default(),
+        platform,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_types::SceneId;
@@ -493,7 +620,7 @@ mod tests {
     const FULL: &str = r#"
 local base_info = { group_id = 133001004 }
 monsters = {
-	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1 }
+	{ config_id = 4100, monster_id = 21010101, pos = { x = 1.5, y = 2, z = 3 }, rot = { x = 0, y = 90, z = 0 }, level = 20, drop_tag = "丘丘人", isOneoff = true, affix = { 1001, 1002 }, pose_id = 9003, area_id = 1, is_light_config = true }
 }
 npcs = {
 	{ config_id = 4200, npc_id = 1500, pos = { x = 4, y = 5, z = 6 }, rot = { x = 0, y = 0, z = 0 }, area_id = 1 }
@@ -608,7 +735,8 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
             InitConfig {
                 suite: 1,
                 end_suite: 2,
-                rand_suite: false
+                rand_suite: false,
+                io_type: 0,
             }
         );
         assert_eq!(group.garbage_gadgets[0].config_id, ConfigId(4900));
@@ -844,6 +972,121 @@ gadgets = {
         );
     }
 
+    const FLOW: &str = r#"
+monsters = { { config_id = 1, monster_id = 21010101, pos = { x = 0, y = 0, z = 0 } } }
+gadgets = {
+	{ config_id = 2, gadget_id = 70350083, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 3, gadget_id = 70900379, pos = { x = 0, y = 0, z = 0 } }
+}
+regions = { { config_id = 4, pos = { x = 0, y = 0, z = 0 } } }
+triggers = { { config_id = 5, name = "GADGET_CREATE_5", event = 1 } }
+init_config = { io_type = 1, suite = 1, end_suite = 2, rand_suite = false }
+suite_disk = {
+	[1] = {
+		gadgets = {
+			{ config_id = 2, state = 0 },
+			{ config_id = 3, state = 201, platform_info = { point_id = 7, move_type = 1, route_id = 300100, route_index = 5, is_started = true } }
+		},
+		monsters = { { config_id = 1 } },
+		regions = { 4 },
+		triggers = { "GADGET_CREATE_5", "MISSING" },
+		npcs = { },
+		variables = {
+			{ config_id = 1, name = "isFinished", value = 0, no_refresh = true },
+			{ config_id = 2, name = "stage", value = 2, no_refresh = false }
+		}
+	},
+	[3] = {
+		gadgets = { { config_id = 2, state = 202 }, { config_id = 99, state = 0 } },
+		monsters = { }, regions = { }, triggers = { }, npcs = { }, variables = { }
+	}
+}
+"#;
+
+    #[test]
+    fn a_flow_group_reads_its_io_type_and_suite_disk() {
+        let group = load(FLOW).unwrap();
+        assert!(group.init_config.is_flow());
+        assert!(group.suites.is_empty());
+        assert_eq!(group.suite_disk.keys().copied().collect::<Vec<_>>(), [1, 3]);
+
+        let first = &group.suite_disk[&1];
+        assert_eq!(first.monsters, [ConfigId(1)]);
+        assert_eq!(first.regions, [ConfigId(4)]);
+        assert_eq!(first.triggers, ["GADGET_CREATE_5"]);
+        assert_eq!(
+            first.variables,
+            BTreeMap::from([("isFinished".to_owned(), 0), ("stage".to_owned(), 2)])
+        );
+        let platform = FlowPlatform {
+            point_id: 7,
+            move_type: MOVING_PLATFORM_USE_CONFIG,
+            route_id: 300100,
+            route_index: 5,
+            is_started: true,
+        };
+        let seelie = FlowGadgetScript {
+            config_id: ConfigId(3),
+            state: 201,
+            platform: Some(platform),
+        };
+        let plain = FlowGadgetScript {
+            config_id: ConfigId(2),
+            ..FlowGadgetScript::default()
+        };
+        assert_eq!(first.gadgets, [plain, seelie]);
+
+        let third = &group.suite_disk[&3];
+        assert_eq!(third.gadgets.len(), 1);
+        assert_eq!(third.gadgets[0].state, 202);
+    }
+
+    #[test]
+    fn a_group_without_io_type_is_not_flow() {
+        let group = load(FULL).unwrap();
+        assert_eq!(group.init_config.io_type, 0);
+        assert!(!group.init_config.is_flow());
+        assert!(group.suite_disk.is_empty());
+    }
+
+    #[test]
+    fn a_variable_type_reads_absent_as_normal_and_fails_out_of_range() {
+        let group = load(
+            r#"variables = {
+	{ config_id = 1, name = "SGV_Stone", value = 0, no_refresh = true, variable_type = 1 },
+	{ config_id = 2, name = "plain", value = 0 }
+}"#,
+        )
+        .unwrap();
+        let kinds: Vec<_> = group.variables.iter().map(|v| v.variable_type).collect();
+        assert_eq!(kinds, [1, 0]);
+        let error =
+            load(r#"variables = { { config_id = 1, name = "x", value = 0, variable_type = 2 } }"#)
+                .err()
+                .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: variables[1].variable_type: invalid variable_type 2"
+        );
+    }
+
+    #[test]
+    fn gadget_arguments_and_the_guest_flag_read_absent_as_empty_and_false() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 }, arguments = { 0, 10, 5 }, is_guest_can_operate = true },
+	{ config_id = 2, gadget_id = 70360001, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        assert_eq!(group.gadgets[0].arguments, [0, 10, 5]);
+        assert!(group.gadgets[0].is_guest_can_operate);
+        assert!(group.gadgets[1].arguments.is_empty());
+        assert!(!group.gadgets[1].is_guest_can_operate);
+    }
+
     #[test]
     fn a_missing_variable_value_fails_extraction_naming_path_and_field() {
         let error = load(r#"variables = { { config_id = 1, name = "destroyed" } }"#)
@@ -1036,5 +1279,12 @@ gadgets = {
         assert_eq!(monster.pose_id, Some(9003));
         assert_eq!(monster.rot, Vec3::new(0.0, 90.0, 0.0));
         assert!(!monster.persistent);
+    }
+
+    #[test]
+    fn monster_extraction_reads_is_light_config() {
+        let group = load(FULL).unwrap();
+        assert!(group.monsters[0].is_light_config);
+        assert!(!group.monsters[0].is_elite);
     }
 }

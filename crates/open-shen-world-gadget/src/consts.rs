@@ -147,6 +147,12 @@ pub const ROUTE_TYPE: ConstTable = ConstTable {
     members: &[("OneWay", 0), ("Reciprocate", 1), ("Loop", 2)],
 };
 
+/// Official 3.4 `script_lib_base` `RouteRecordMode`, the codes of `platform::RecordMode`.
+pub const ROUTE_RECORD_MODE: ConstTable = ConstTable {
+    name: "RouteRecordMode",
+    members: &[("None", 0), ("Prereach", 1), ("Reach", 2)],
+};
+
 /// Official 3.4 `script_lib_base` binds only these two of the proto's seven born types.
 pub const GADGET_BORN_TYPE: ConstTable = ConstTable {
     name: "GadgetBornType",
@@ -154,7 +160,12 @@ pub const GADGET_BORN_TYPE: ConstTable = ConstTable {
 };
 
 /// This crate's tables; world-group's `SANDBOX_TABLES` bring the rest.
-pub const SANDBOX_TABLES: &[ConstTable] = &[GADGET_STATE, GADGET_BORN_TYPE, ROUTE_TYPE];
+pub const SANDBOX_TABLES: &[ConstTable] = &[
+    GADGET_STATE,
+    GADGET_BORN_TYPE,
+    ROUTE_TYPE,
+    ROUTE_RECORD_MODE,
+];
 
 /// `VmInstallers` entry: the tables as globals, unknown members read `UNKNOWN_CONSTANT`.
 pub(crate) fn install_tables(vm: &mut Vm) -> Result<(), LuaError> {
@@ -253,6 +264,22 @@ mod tests {
             ("Loop", Some(2)),
         ];
         assert!(route_types.eq(expected));
+    }
+
+    #[test]
+    fn route_record_mode_values_match_the_official_table() {
+        use crate::platform::RecordMode;
+
+        let modes = ROUTE_RECORD_MODE
+            .members
+            .iter()
+            .map(|(name, code)| (*name, RecordMode::from_code(*code)));
+        let expected = [
+            ("None", RecordMode::None),
+            ("Prereach", RecordMode::Prereach),
+            ("Reach", RecordMode::Reach),
+        ];
+        assert!(modes.eq(expected));
     }
 
     #[test]

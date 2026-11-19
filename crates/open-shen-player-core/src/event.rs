@@ -1,8 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ActionReasonType;
-use open_shen_types::{AvatarId, Guid, ItemCount, Uid};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, PointId, SceneId, SkillId, Uid};
 use tracing::error;
 
+use crate::avatar::TalentId;
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
 use crate::equip::EquipSlot;
@@ -55,6 +56,11 @@ pub enum PlayerEventKind {
         items: Vec<ObtainedItem>,
         reason: ActionReasonType,
     },
+    /// Once per `UseItemReq` that used something, after its ops ran.
+    ItemUsed {
+        item: ItemId,
+        count: u32,
+    },
     /// Once per payment.
     ItemsLost {
         items: Vec<ItemCount>,
@@ -74,10 +80,41 @@ pub enum PlayerEventKind {
         guid: Guid,
         promote_level: u32,
     },
+    WeaponUpgraded {
+        guid: Guid,
+        old_level: u32,
+        new_level: u32,
+    },
+    WeaponPromoted {
+        guid: Guid,
+        promote_level: u32,
+    },
+    RelicUpgraded {
+        guid: Guid,
+        old_level: u32,
+        new_level: u32,
+    },
+    SkillUpgraded {
+        guid: Guid,
+        skill: SkillId,
+        level: u32,
+    },
+    TalentUnlocked {
+        guid: Guid,
+        talent: TalentId,
+    },
     /// Once per avatar whose slot changed, both of a swap.
     EquipChanged {
         avatar: Guid,
         slot: EquipSlot,
+    },
+    PointUnlocked {
+        scene_id: SceneId,
+        point_id: PointId,
+    },
+    AreaUnlocked {
+        scene_id: SceneId,
+        area_id: u32,
     },
 }
 

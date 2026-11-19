@@ -15,7 +15,7 @@ required-features = ["all-servers"]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate"]
-all-logic = ["feature-social"]
+all-logic = ["feature-craft", "feature-social"]
 all-scripts = ["script-world-gadget"]
 
 sdk = ["dep:open-shen-sdk"]
@@ -27,6 +27,7 @@ dbgate = ["dep:open-shen-dbgate"]
 
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
+feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-craft"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]
 
 script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-world-gadget",
@@ -43,6 +44,7 @@ open-shen-data = { workspace = true }
 open-shen-dbgate = { workspace = true, optional = true }
 open-shen-dispatch = { workspace = true, optional = true }
 open-shen-ecs = { workspace = true }
+open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-game = { workspace = true, optional = true }
 open-shen-gate = { workspace = true, optional = true }

@@ -12,7 +12,7 @@ use tracing::debug;
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::gather::in_active_suite;
-use crate::platform::{Platform, PlatformPart, PlatformRun};
+use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
 use crate::worktop::Worktop;
 
@@ -58,7 +58,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
             .get::<Worktop>(gadget)
             .filter(|worktop| worktop.persistent)
             .map(|worktop| worktop.options.clone()),
-        platform: world.get::<Platform>(gadget).and_then(Platform::part),
+        platform: crate::platform::part(world, gadget),
     };
     Some((from.config_id, part))
 }
@@ -139,7 +139,17 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let worktop = changed_on_entities::<Worktop>(cx, &members);
     let platform = changed_on_entities::<Platform>(cx, &members);
     let talk = changed_on_entities::<TalkState>(cx, &members);
-    state | interact | worktop | platform | talk
+    let moving = members
+        .iter()
+        .any(|gadget| moving_config_platform(cx.save_cx().world(), *gadget));
+    state | interact | worktop | platform | talk | moving
+}
+
+/// Its saved index is simulated to the save, so it changes with no write to `Platform`.
+fn moving_config_platform(world: &World, gadget: Entity) -> bool {
+    world.get::<Platform>(gadget).is_some_and(|platform| {
+        platform.kind == PlatformKind::Config && platform.run == PlatformRun::Running
+    })
 }
 
 /// Live members only, as official `toBin`.
@@ -181,6 +191,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
             route_id: platform.route_id,
             point_index: platform.start_index,
             running: platform.run == PlatformRun::Running,
+            point_id: platform.point_id,
             ..PlatformPartBin::default()
         }),
         ..GadgetPartBin::default()
@@ -203,6 +214,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
             } else {
                 PlatformRun::Stopped
             },
+            point_id: platform.point_id,
         }),
     }
 }
@@ -210,6 +222,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::time::Duration;
 
     use open_shen_types::{GroupId, Vec3};
     use open_shen_world_group::load::{GroupLoadHooks, UnloadReason, unload_group};
@@ -218,6 +231,7 @@ mod tests {
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
     };
     use open_shen_world_group::{register_dynamic_group, remove_by_config, spawn_by_config};
+    use open_shen_world_scene::entity::Transform;
 
     use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use open_shen_world_group::records::GroupRecords;
@@ -227,8 +241,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT,
-        WORKTOP,
+        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY,
+        SEARCH_POINT, SEELIE_ROUTE, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -308,20 +322,195 @@ mod tests {
         let platform = harness.gadget(group, 1).unwrap();
         crate::platform::set_route(&mut harness.world, platform, 8).unwrap();
         crate::platform::start(&mut harness.world, platform).unwrap();
-        harness
-            .world
-            .get_mut::<Platform>(platform)
-            .unwrap()
-            .start_index = 3;
+        // No reach point on the route, so only the save's own simulation finds point 1.
+        harness.advance(Duration::from_secs(10));
         let group = reload(&mut harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
         let held = harness.world.get::<Platform>(platform).unwrap();
         assert_eq!(
             (held.route_id, held.start_index, held.run),
-            (8, 3, PlatformRun::Running)
+            (8, 1, PlatformRun::Running)
         );
         assert_eq!(held.start_scene_ms, 0);
         assert!(harness.world.get::<PlatformPart>(platform).is_none());
+    }
+
+    #[test]
+    fn a_running_platform_saved_early_comes_back_where_it_was_at_unload() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = 8, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        collect_dirty_blocks(&mut harness.world).unwrap();
+        harness.advance(Duration::from_secs(10));
+
+        let group = reload(&mut harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let held = harness.world.get::<Platform>(platform).unwrap();
+        assert_eq!((held.start_index, held.run), (1, PlatformRun::Running));
+    }
+
+    #[test]
+    fn a_restored_platform_comes_back_at_its_saved_point() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = {SEELIE_ROUTE}, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        harness
+            .world
+            .get_mut::<Platform>(platform)
+            .unwrap()
+            .start_index = 2;
+        let group = reload(&mut harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let at = Vec3::new(170.0, 0.0, 150.0);
+        assert_eq!(harness.world.get::<Transform>(platform).unwrap().pos, at);
+        let held = harness.world.get::<Platform>(platform).unwrap();
+        assert_eq!((held.start_index, held.from), (2, at));
+    }
+
+    fn persistent_seelie() -> (Harness, Entity, Entity, Entity) {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = {SEELIE_ROUTE}, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        (harness, scene, group, platform)
+    }
+
+    fn reloaded_platform(harness: &mut Harness, scene: Entity, group: Entity) -> (Platform, Vec3) {
+        let group = reload(harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let pos = harness.world.get::<Transform>(platform).unwrap().pos;
+        (
+            harness.world.get::<Platform>(platform).unwrap().clone(),
+            pos,
+        )
+    }
+
+    #[test]
+    fn a_platform_saved_on_its_way_to_its_start_point_comes_back_as_the_script_placed_it() {
+        let (mut harness, scene, group, platform) = persistent_seelie();
+        for _ in 0..2 {
+            crate::platform::set_route_index_to_next(&mut harness.world, platform).unwrap();
+        }
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        harness.advance(Duration::from_secs(1));
+
+        let (held, pos) = reloaded_platform(&mut harness, scene, group);
+        assert_eq!((held.start_index, held.run), (0, PlatformRun::Stopped));
+        assert_eq!(pos, AT);
+    }
+
+    #[test]
+    fn a_platform_saved_before_its_second_point_comes_back_as_the_script_placed_it() {
+        let (mut harness, scene, group, platform) = persistent_seelie();
+        crate::platform::start(&mut harness.world, platform).unwrap();
+        harness.advance(Duration::from_millis(500));
+
+        let (held, pos) = reloaded_platform(&mut harness, scene, group);
+        assert_eq!((held.start_index, held.run), (0, PlatformRun::Stopped));
+        assert_eq!(pos, AT);
+    }
+
+    #[test]
+    fn a_point_array_platform_comes_back_at_its_saved_point_id() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_use_point_array = true, \
+               persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        let setup = crate::platform::PointArraySetup {
+            point_array_id: POINT_ARRAY,
+            point_ids: vec![1, 2],
+            route_type: crate::platform::RouteType::Loop,
+            turn_mode: false,
+            speed_level: 0,
+            arrive_range: 0.0,
+            record_mode: crate::platform::RecordMode::None,
+        };
+        crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
+        harness.advance(Duration::from_secs(6));
+        crate::platform::stop(&mut harness.world, platform).unwrap();
+
+        let (held, _) = reloaded_platform(&mut harness, scene, group);
+        assert_eq!((held.point_id, held.route_id), (2, 0));
+    }
+
+    /// Saved a second into the leg towards point 2 of points 2 and 3, before reaching either.
+    fn point_id_saved_mid_leg(record_mode: crate::platform::RecordMode) -> u32 {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_use_point_array = true, \
+               persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        let setup = crate::platform::PointArraySetup {
+            point_array_id: POINT_ARRAY,
+            point_ids: vec![2, 3],
+            route_type: crate::platform::RouteType::OneWay,
+            turn_mode: false,
+            speed_level: 0,
+            arrive_range: 0.0,
+            record_mode,
+        };
+        crate::platform::set_point_array(&mut harness.world, platform, setup).unwrap();
+        harness.advance(Duration::from_secs(1));
+
+        reloaded_platform(&mut harness, scene, group).0.point_id
+    }
+
+    #[test]
+    fn a_prereach_point_array_platform_saves_its_last_point() {
+        assert_eq!(
+            point_id_saved_mid_leg(crate::platform::RecordMode::Prereach),
+            3
+        );
+    }
+
+    #[test]
+    fn a_reach_point_array_platform_saves_its_first_point() {
+        assert_eq!(
+            point_id_saved_mid_leg(crate::platform::RecordMode::Reach),
+            2
+        );
+    }
+
+    #[test]
+    fn a_point_array_platform_without_a_record_mode_saves_the_point_last_reached() {
+        assert_eq!(point_id_saved_mid_leg(crate::platform::RecordMode::None), 0);
     }
 
     #[test]
@@ -450,6 +639,24 @@ mod tests {
         let group = harness.load(scene, 7);
         assert!(harness.gadget(group, 1).is_none());
         assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    #[test]
+    fn a_flow_gadget_comes_back_in_its_disk_state_after_a_reload() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true }} }}\n\
+             init_config = {{ io_type = 1, suite = 1 }}\n\
+             suite_disk = {{ [1] = {{ gadgets = {{ {{ config_id = 1, state = 0 }} }} }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+
+        let group = reload(&mut harness, scene, group);
+        assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
     }
 
     #[test]

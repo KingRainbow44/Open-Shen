@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{AvatarDataNotify, AvatarTeam};
 use open_shen_types::Guid;
@@ -19,19 +21,27 @@ pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotif
     let Some(teams) = world.get::<Teams>(player) else {
         return;
     };
-    out.avatar_team_map = teams
+    out.avatar_team_map = team_map(world, player, teams);
+    out.cur_avatar_team_id = teams.current.0;
+    out.backup_avatar_team_order_list = teams.backup_order.iter().map(|id| id.0).collect();
+    out.choose_avatar_guid = avatar::choose_avatar(world, player).map_or(0, |guid| guid.0);
+}
+
+/// Every preset with the guids this player's pack shows.
+pub(super) fn team_map(world: &World, player: Entity, teams: &Teams) -> BTreeMap<u32, AvatarTeam> {
+    teams
         .presets
         .iter()
-        .map(|(id, preset)| {
-            let team = AvatarTeam {
-                avatar_guid_list: shown_guids(world, player, &preset.avatars),
-                ..Default::default()
-            };
-            (id.0, team)
-        })
-        .collect();
-    out.cur_avatar_team_id = teams.current.0;
-    out.choose_avatar_guid = avatar::choose_avatar(world, player).map_or(0, |guid| guid.0);
+        .map(|(id, preset)| (id.0, avatar_team(world, player, preset)))
+        .collect()
+}
+
+pub(super) fn avatar_team(world: &World, player: Entity, preset: &TeamPreset) -> AvatarTeam {
+    AvatarTeam {
+        avatar_guid_list: shown_guids(world, player, &preset.avatars),
+        team_name: preset.name.clone(),
+        ..Default::default()
+    }
 }
 
 fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {

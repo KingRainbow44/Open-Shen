@@ -78,6 +78,7 @@ crates/open-shen-world-gadget/src/monster/
   affix.rs      affix list resolution
   alert.rs      MonsterAlert, HateList, MonsterAlertChangeNotify handler
   level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
+  route.rs      MonsterRoute, set_monster_route (official `Monster::setupMonsterRoute`)
   death.rs      death pipeline, MonsterDied
   hp_drop.rs    hp threshold drops
   env_animal.rs EnvAnimal, capture
@@ -146,13 +147,59 @@ pub fn scene_monster_info(world: &World, monster: Entity) -> Option<SceneMonster
 5. Weapons: one `spawn_monster_weapon` per non-zero `equips` entry of the row (048).
 
 The group builder (registered with 048's in `MemberBuilders`) maps a `MonsterScript`: `pose_id`,
-`affix`, `is_elite`, `title_id`, `special_name_id`, `drop_id`, `drop_tag`, `disable_wander`;
+`affix`, `is_elite`, `title_id`, `special_name_id`, `drop_id`, `drop_tag`, `ai_config_id`;
+`disable_wander` is parsed but read by nothing, as official 3.4's server never reads it;
 `level_policy` is `Fixed` in dungeon scenes and for groups with `is_ignore_world_level_revise`.
 A non-zero `spec.vision_type` (046) is inserted as 040's `GroupVisionType` before
 `spawn_monster`'s step 3. After spawning it raises `ANY_MONSTER_LIVE { param1: config_id,
 param2: is_from_script, param4: monster type code, source_eid }` to the group, as official
 `Group::createMonster` (`is_from_script` is 0 for suite spawns). A tide monster
 (`SpawnSource::TideMonster`) is the same spawn; 046 raises the tide event.
+
+Script spawns and born types: official sets `GroupEntityParam.is_from_script` in exactly five
+callers, `ScriptLib::CreateMonster` (immediate and delayed), `CreateMonsterWithGlobalValue`,
+`CreateMonsterByConfigIdByPosByBornType` (so `CreateMonsterByConfigIdByPos` too),
+`CreateMonsterFaceAvatar` and `MonsterTideComp::checkAndAddTideMonster`; suite, refresh and
+`spawn_by_config` spawns leave it 0. 046's `SpawnSource` carries it:
+
+```rust
+pub enum SpawnSource<'a> {
+    Monster(&'a MonsterScript),
+    /// A `ScriptLib` create (official `is_from_script`); `born` NONE keeps the default.
+    ScriptMonster { script: &'a MonsterScript, born: MonsterBornType },
+    TideMonster { script: &'a MonsterScript, tide: u32 },
+    ..
+}
+```
+
+The builder reads `ANY_MONSTER_LIVE.param2` as 1 for `ScriptMonster` and `TideMonster`, 0 for
+`Monster`, and the monster's born type as `born` when it is not NONE, else `DEFAULT` (official
+`createMonster` copies `param.monster.born_type` only when non-zero), so it reaches
+`SceneMonsterInfo.born_type`. Tests: `a_script_spawn_raises_any_monster_live_from_script`, and
+053's `create_monster_by_born_type_appears_with_that_born_type`.
+
+`CreateMonsterFaceAvatar` (053, official 3.4 `ScriptLib::CreateMonsterFaceAvatar`): designed
+here, not built. Official reads `{entity_id, monsters = {config_id, ..}, ranges = {near, far},
+angle}`, uses the scene owner's avatar when `entity_id` is 0, and for each config id draws an
+angle in `[-angle/2, angle/2)` and a length in `[near, far)`; the monster's `rot.y` is the
+entity's yaw plus the angle plus 180 (less 360 above 360), and its position the entity's minus
+`length` along that yaw (x by sine, z by cosine), so it stands in front of the entity facing it.
+Returns: -5 without a scene, group or owner, -1 for a missing `entity_id` key or entity, -3
+for an `angle` outside `(0, 360]` or `ranges` without two growing entries, -2 for `monsters`
+that is no list or names a config id the group lacks; a monster that then fails to spawn is
+logged and skipped, and the call is 0. Each position must lie in a `ConfigEnvironmentZone` of
+event type 8 (`ZONE_AMBUSH_MONSTER`) for the scene and the owner's level-1 area
+(`JsonConfigMgr::findConfigEnvironmentZone`, 039's `CurrentArea.level1`); one miss fails the
+whole call with -4 before anything spawns, else every monster spawns as a script spawn with born
+type 2 (`RANDOM`). It needs 018 to read `Scripts/Scene/<scene>/scene<scene>_environment.json`
+(the zones `docs/wiki/missing-resources/scene-env-animals.md` describes; scene 3's 7.1-era file
+has 10 `ZONE_AMBUSH_MONSTER` zones). Official's zone test (`findConfigEnvironmentZone`): the
+zones of that level-1 area whose `zoneBitType` has bit 8, the point inside the zone's x/z
+bounding box, inside `bottom..top` when `isUseHeightRange`, then `isInSimplePolygon` on
+`pointVec` (resources' `AreaPolygon::contains`). Blocked: the pack's files carry `eventTypeList`
+but no `zoneBitType`, the key official reads. Reading it as the OR of the list's enum values
+(`ZONE_ANIMAL` 1, `ZONE_RAND_TASK` 2, `ZONE_RAND_QUEST` 4, `ZONE_AMBUSH_MONSTER` 8, official
+3.4's `EnvZoneEventType`) is a guess no official code makes; waits on the human (Open questions).
 
 M2 shape (built): `Monster` holds `monster_id`, `kind`, `born`, `level` (the script level),
 `pose_id`, `init_pose_id`, `affixes`, `is_elite`, `title_id`, `special_name_id` and `weapons`;
@@ -172,8 +219,55 @@ weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
 (summoner), `pose_id`, `init_pose_id`, `born_type`, `block_id`, `title_id`, `special_name_id`,
-`ai_config_id`, `level_route_id`. `monster_route`, `summon_tag_map`, `fish_info` stay empty until
-their milestones.
+`ai_config_id`, `level_route_id`, and `monster_route` from the route section below.
+`summon_tag_map` and `fish_info` stay empty until their milestones.
+
+### Monster routes (`monster/route.rs`)
+
+Official 3.4 `Monster::setupMonsterRoute`: a script gives a monster a point array route through
+053's `SetPlatformPointArray`, the client walks it, and the server only holds and shows it.
+
+```rust
+/// On a monster that a script gave a point array route; official `Monster::route_ptr_`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct MonsterRoute {
+    pub point_array_id: u32,
+    /// One per `route` point, a `Reciprocate` route's way back included.
+    pub point_ids: Vec<u32>,
+    pub route: game::MonsterRoute,
+}
+
+/// 048's `PointArraySetup` gains official `PlatformRouteParam`'s `speed_level: u32` and
+/// `arrive_range: f32`; only a monster route sends them, a gadget's ignores them.
+pub fn set_monster_route(world: &mut World, monster: Entity, setup: PointArraySetup)
+    -> Result<(), GadgetError>;
+```
+
+`set_monster_route`:
+
+1. The entity must carry `Monster`, a `Transform` and a scene, else `GadgetError::NotAMonster`.
+2. The points come from the scene's point array as in 048's `set_point_array` (shared lookup):
+   an empty list, more than 1000 ids, an unknown array or point, or a `Loop` or `Reciprocate`
+   route under two points is `UnknownRoute(point_array_id)`, and nothing changes.
+3. The route is 048's `build_route` at the monster's position (official `current_transform`, so
+   `turn_mode` puts every point there), then official `toMonsterRoutePoint`: each point also sends
+   `has_reach_event`, set from the point's `is_reach_event` or, on a `OneWay` route, for its last
+   point (official `is_trigger_one_way_end`, true by default); a `Reciprocate` route's mirrored
+   points copy their originals' flag. `speed_level`, `route_type` and `arrive_range` go on the
+   `game::MonsterRoute` (official `PlatformRoute::toClient(MonsterRoute*)`).
+4. The component is replaced, with the point ids laid out as the route points (official
+   `RoutePoint::point_id`, which `PLATFORM_ARRIVAL` reads by route index), then
+   `MonsterPointArrayRouteUpdateNotify { entity_id, monster_route }` goes to the monster's
+   viewers (official `notifyViewingPlayers`), on every call, an unchanged route included.
+
+`scene_monster_info` sends the held route twice: in `SceneMonsterInfo.monster_route`, as
+official 3.4, and in `SceneEntityAiInfo.monster_route`, where the 7.2 client reads it (field 9;
+7.2's `SceneMonsterInfo` has no route field). Base gains `SceneEntityAiInfo.monster_route` under
+009's base gap rule; v65 to v70 lack it and v72 lacks the other, so each client gets one copy.
+
+Not built: the route is not simulated or saved (official keeps neither), official's monster tide
+routes (`PoolMonsterTideComp`, 046's tides), and 046's `PLATFORM_ARRIVAL` from
+`ClientScriptEventNotify`, which reads this route but lives in world-group, below this crate.
 
 ### Level and scaling (`level.rs`)
 
@@ -342,11 +436,14 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   loads; unlike official `isInitConfigId`, the record covers any script member, same as the kill
   path), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
   group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
+- Before leaving, its viewers get `LifeStateChangeNotify` dead, as official `interact` changes
+  its life state with notify; 042's `Life` is not touched, so no kill flow runs.
 - Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
-  yet) and `LifeStateChangeNotify` (042).
+  yet).
 - `checkAndDisappearOnTime` (death once every player is far away) runs officially only from
   `SceneEnvAnimalComp::refreshEnvAnimal`, over the animals that scene component spawned; a group
-  monster env animal never times out, so it waits with the scene env animals below.
+  monster env animal never times out (human, 2026-11-19: keep official, no timeout for
+  group-placed monster env animals), so it waits with the scene env animals below.
 - Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) are 048's `env_animal.rs`,
   official `GadgetEnvAnimalComp`. Crystalflies are gather points, not env animals.
 - Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
@@ -446,6 +543,8 @@ visibility reads 040's `ActiveParentQuests`, which the seam's fact writer fills.
   monster's disappear, then, in event order, the group trigger effects and the world drop
   appears.
 - Capture uses 032's `GadgetInteractReq` handler and its order.
+- Sent: `MonsterPointArrayRouteUpdateNotify` to a monster's viewers when a script sets its
+  route (`route.rs`).
 
 ## Data
 
@@ -476,9 +575,16 @@ Unit tests:
 
 - `monster/mod.rs`: `a_group_monster_spawns_with_its_script_pose_and_affixes`,
   `an_unknown_monster_id_fails_to_spawn`, `scene_monster_info_lists_weapon_entity_ids`,
-  `a_spawned_group_monster_raises_any_monster_live`, `a_script_vision_level_wins_over_the_row`,
+  `a_spawned_group_monster_raises_any_monster_live`,
+  `a_script_spawn_raises_any_monster_live_from_script`, `a_script_vision_level_wins_over_the_row`,
   `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
   `affixes_merge_into_a_sorted_set_without_padding`.
+- `route.rs` (built): `a_monster_route_is_held_and_sent_with_its_speed_level_and_arrive_range`,
+  `a_one_way_route_reaches_at_its_end_and_at_reach_event_points`,
+  `a_reciprocate_route_mirrors_its_reach_flags_and_a_loop_has_no_end`,
+  `turn_mode_puts_every_point_at_the_monster`, `every_call_replaces_the_route_and_sends_it_again`,
+  `an_unknown_point_array_or_point_changes_nothing`, `a_gadget_is_not_a_monster`,
+  `the_route_rides_in_the_monster_info_and_the_ai_info`.
 - `level.rs` (built): `a_group_monster_spawns_at_the_world_level_adjusted_level`,
   `world_level_zero_keeps_the_script_level`,
   `a_group_ignoring_the_world_level_keeps_the_script_level`; with 050:
@@ -589,15 +695,33 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [ ] `hp_drop.rs` (M3).
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
+- [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
+  `SetPlatformPointArray` on a monster.
+- [ ] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
+- [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
+  1 (tides too) and carry their born type; test first.
+- [ ] 018's environment zones and the `CreateMonsterFaceAvatar` placement, once the
+  `zoneBitType` question is answered.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
 
 ## Open questions
 
-None.
+- `CreateMonsterFaceAvatar` (053): official matches zones on `ConfigEnvironmentZone.zoneBitType`,
+  which the pack's 7.1-era `scene<N>_environment.json` files lack; they carry `eventTypeList`.
+  Read `zoneBitType` as the OR of the list's `EnvZoneEventType` values (1, 2, 4, 8), or wait for
+  files that carry the key? Recommended: the OR, since each official value is one bit and the
+  only server readers test single bits.
+1. `SceneEntityAiInfo.monster_route = 9` for the 7.2 client rests on AstaPS alone: its 7.2 tree
+   types field 9 `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2
+   `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
+2. Where does `PLATFORM_ARRIVAL` for a routed monster live? World-group's
+   `ClientScriptEventNotify` handler cannot read `MonsterRoute`, which world-gadget holds above it.
+   Options: a hook world-gadget installs into that handler, or moving the handler up into
+   world-gadget. Not built either way.
 
 ## Progress
 
@@ -674,6 +798,44 @@ None.
   dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).
 - [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `CreatureDied.reason` is 042's
   `HpReason`, so step 6's `DeathCause::Unnatural` is `HpReason::SubFall` or `HpReason::SubDrawn`.
+- [11-19-2026] (03:05:11) Born type and `is_from_script` (`feat/world-gadget-gear-state-time`): official sets
+  `is_from_script` in `CreateMonster`, `CreateMonsterWithGlobalValue`,
+  `CreateMonsterByConfigIdByPosByBornType`, `CreateMonsterFaceAvatar` and the tides; 046's new
+  `SpawnSource::ScriptMonster` carries it with the born type, and the builder puts it in
+  `ANY_MONSTER_LIVE.param2` and the born type (NONE keeps `DEFAULT`) in `SceneMonsterInfo`. Test
+  seen failing first. `CreateMonsterFaceAvatar` designed above, not built: the pack's
+  environment zones lack `zoneBitType` (Open questions).
+- [11-19-2026] (02:47:00) Human answer: group-placed monster env animals keep official 3.4, with
+  no `checkAndDisappearOnTime` timeout; the sweep gap is closed with nothing to build.
+- [11-19-2026] (04:21:35) Design for `hp_drop.rs` (branch `feat/world-combat-energy-particles`),
+  official 3.4 `Monster::dropChangeHp`: `DroppedHpPercent(f32)` on the monster, absent means 100
+  (official `dropped_hp_percent_`, a watermark, not one bit per drop). On `HpRatioChanged` with
+  `hp = ratio * 100 < dropped`, the excel `hp_drops` from the highest percent down fire while
+  `hp <= percent`, each only below the watermark, which moves to the lowest fired percent.
+  `crossed(drops, dropped, hp) -> (Vec<DropId>, f32)` is the pure part; test
+  `each_hp_threshold_drops_once`. Each fired drop emits `MonsterHpDropped { scene, entity_id, pos,
+  rot, born, monster_id, drop, owners }`; owners as `MonsterDied`'s with no killer (official's
+  `KillDropSightRange` is not recovered), placed by 048's `drop_origin` but always born
+  `MONSTER_HIT`, since official drops in `onChangeHp` before the death. The seam rolls each drop once per owner under
+  `MONSTER_CHANGE_HP` through the same path as `MonsterDied`. Not built: the watermark in saves
+  (official `GroupMonsterBin.dropped_hp_percent`), the ban flags, and the
+  `SPECIFIC_MONSTER_HP_CHANGE` group event (official raises it on a change of ten-percent band
+  with the old and new percent, which needs the old HP the event does not carry).
+- [11-19-2026] (04:40:00) Monster routes built on `feat/world-gadget-monster-routes`: `route.rs`
+  (`MonsterRoute`, `set_monster_route`, official `Monster::setupMonsterRoute`), 048's
+  `PointArraySetup` with `speed_level` and `arrive_range`, `GadgetError::NotAMonster`, and the
+  route in both info fields. Protocol: base gains `SceneEntityAiInfo.monster_route` (9) under
+  009's base gap rule, and v72 maps it to 9 from AstaPS (the 7.2 `SceneMonsterInfo` has no route
+  field); not read from the 7.2 client itself. In-game check recorded unticked on `route.rs`; not
+  run. Not built: `PLATFORM_ARRIVAL` from a monster (046, Tasks) and tide monster routes.
+- [11-19-2026] (05:04:39) Review fixes: `MonsterRoute.point_ids` holds one point id per route point
+  (a `Reciprocate` route's way back included) for `PLATFORM_ARRIVAL`'s route index; the reciprocate
+  test mirrors a reach event point; 053's `speed_level` and `arrive_range` keep their default on a
+  wrong type, as official; the two decisions this build raised are under Open questions.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: a caught env animal sends
+  `LifeStateChangeNotify` dead before it leaves; `SceneMonsterInfo` sends the script's
+  `ai_config_id` (7.2 sets it only in the monster pool) and `level_route_id` 0, which nothing in
+  official 3.4 sets. Tests seen failing first; in-game checks on the index, not run.
 - [11-19-2026] (04:44:35) Drop tags on `feat/world-combat-gadget-hp-drop-tags`: `Monster` keeps the
   script `drop_tag`; `MonsterDied` carries it with the monster's level. The seam resolves `drop_id`
   once, else the tag's `Server/MonsterDropTag` row at that level with its `dropCount`, as official

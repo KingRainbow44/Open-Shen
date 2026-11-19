@@ -1,8 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
-use open_shen_proto::game::{ClientScriptEventNotify, ExecuteGroupTriggerReq};
+use open_shen_proto::game::{
+    ClientScriptEventNotify, ExecuteGroupTriggerReq, ExecuteGroupTriggerRsp, Retcode,
+};
 use open_shen_types::EntityId;
-use open_shen_world_scene::aoi::PlayerView;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
@@ -11,28 +12,55 @@ use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::FromGroup;
 
-/// Raises `CLIENT_EXECUTE` on the group of a member the sender can see; 7.2 has no response.
+/// Official `onExecuteGroupTriggerReq` lets a member's request through once per this many seconds.
+const EXECUTE_TRIGGER_GAP_SECS: u64 = 5;
+
+/// Runtime only, as official `Entity::last_execute_trigger_time_`: when it last ran a trigger.
+#[derive(Component, Clone, Copy, Debug)]
+struct LastExecuteTrigger {
+    unix_secs: u64,
+}
+
+/// Official `onExecuteGroupTriggerReq`, which answers every request with its retcode.
 pub(crate) fn on_execute_group_trigger(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ExecuteGroupTriggerReq,
-) {
-    let source = EntityId::from_raw(req.source_entity_id);
-    let member = world
-        .get::<ScenePresence>(ctx.player)
-        .and_then(|presence| entity_by_id(world, presence.scene, source));
-    let visible = member.is_some_and(|member| {
-        world
-            .get::<PlayerView>(ctx.player)
-            .is_some_and(|view| view.visible.contains_key(&member))
-    });
-    let group = member
-        .and_then(|member| world.get::<FromGroup>(member))
-        .map(|from| from.group);
-    let (Some(group), true) = (group, visible) else {
-        debug!("{}: execute trigger on unseen entity {source:?}", ctx.uid);
-        return;
+) -> ExecuteGroupTriggerRsp {
+    let retcode = execute_group_trigger(world, ctx, req);
+    ExecuteGroupTriggerRsp {
+        retcode: retcode.0,
+        ..ExecuteGroupTriggerRsp::default()
+    }
+}
+
+/// Raises `CLIENT_EXECUTE` on the group of a member of the sender's scene.
+fn execute_group_trigger(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ExecuteGroupTriggerReq,
+) -> Retcode {
+    let Some(presence) = world.get::<ScenePresence>(ctx.player).copied() else {
+        return Retcode::FAIL;
     };
+
+    let source = EntityId::from_raw(req.source_entity_id);
+    let Some(member) = entity_by_id(world, presence.scene, source) else {
+        debug!("{}: execute trigger on unknown entity {source:?}", ctx.uid);
+        return Retcode::ENTITY_NOT_EXIST;
+    };
+    let Some(group) = world.get::<FromGroup>(member).map(|from| from.group) else {
+        return Retcode::GROUP_NOT_EXIST;
+    };
+
+    let now = world.resource::<WallClock>().now().0 / 1000;
+    let last = world
+        .get::<LastExecuteTrigger>(member)
+        .map(|last| last.unix_secs);
+    if last.is_some_and(|last| now >= last && now - last <= EXECUTE_TRIGGER_GAP_SECS) {
+        return Retcode::FREQUENT;
+    }
+
     let target = (req.target_entity_id != 0).then(|| EntityId::from_raw(req.target_entity_id));
     let evt = ScriptEvent {
         source_name: req.source_name,
@@ -48,6 +76,11 @@ pub(crate) fn on_execute_group_trigger(
         world,
         GroupEvent::new(EventType::ClientExecute, GroupTarget::Group(group), evt),
     );
+    world
+        .entity_mut(member)
+        .insert(LastExecuteTrigger { unix_secs: now });
+
+    Retcode::SUCC
 }
 
 /// Official `onClientScriptEventNotify`: any group member of the sender's scene, three event types.
@@ -71,7 +104,7 @@ pub(crate) fn on_client_script_event(
 
     let kind = EventType::from_code(notify.event_type.into());
     let Some(kind @ (EventType::ClientExecute | EventType::AvatarNearPlatform)) = kind else {
-        // Official needs a monster on a point array route for `PLATFORM_ARRIVAL`; none exist yet.
+        // Official `PLATFORM_ARRIVAL` reads the monster's route, held by world-gadget above us.
         debug!(
             "{}: client script event type {} dropped",
             ctx.uid, notify.event_type
@@ -102,6 +135,8 @@ pub(crate) fn on_client_script_event(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_types::Vec3;
     use open_shen_world_scene::ids::InScene;
 
@@ -158,6 +193,57 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
         };
         on_client_script_event(&mut harness.world, &ctx, notify);
         harness.settle();
+    }
+
+    fn execute(harness: &mut Harness, source: EntityId) -> Retcode {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: harness.player(OWNER),
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        let req = ExecuteGroupTriggerReq {
+            source_name: "lever".to_owned(),
+            source_entity_id: source.raw(),
+            target_entity_id: 77,
+            param1: 4,
+            param2: 5,
+            param3: 6,
+            ..ExecuteGroupTriggerReq::default()
+        };
+        let rsp = on_execute_group_trigger(&mut harness.world, &ctx, req);
+        harness.settle();
+        Retcode(rsp.retcode)
+    }
+
+    #[test]
+    fn an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ() {
+        let (mut harness, gadget) = harness();
+        assert_eq!(execute(&mut harness, gadget), Retcode::SUCC);
+        assert_eq!(harness.log(), ["7 client 4 5 6 77"]);
+    }
+
+    #[test]
+    fn a_members_second_request_within_five_seconds_is_frequent() {
+        let (mut harness, gadget) = harness();
+        execute(&mut harness, gadget);
+        harness.log();
+
+        harness.advance(Duration::from_secs(5));
+        let early = execute(&mut harness, gadget);
+        harness.advance(Duration::from_secs(1));
+        let late = execute(&mut harness, gadget);
+
+        assert_eq!([early, late], [Retcode::FREQUENT, Retcode::SUCC]);
+        assert_eq!(harness.log(), ["7 client 4 5 6 77"]);
+    }
+
+    #[test]
+    fn a_request_for_an_unknown_entity_is_entity_not_exist() {
+        let (mut harness, gadget) = harness();
+        let stranger = EntityId::from_raw(gadget.raw() + 1000);
+        assert_eq!(execute(&mut harness, stranger), Retcode::ENTITY_NOT_EXIST);
+        assert!(harness.log().is_empty());
     }
 
     #[test]

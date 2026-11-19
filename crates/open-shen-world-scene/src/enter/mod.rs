@@ -14,7 +14,10 @@ pub use dest::{
     resolve,
 };
 pub use membership::{ScenePresence, leave_world};
-pub use points::{POINT_REACH, announce_point_unlock, check_point_reach};
+pub use points::{
+    POINT_REACH, ReviveOverride, ReviveSlot, TeamDeath, announce_point_unlock, check_point_reach,
+    is_no_hurt_die, nearest_point, revive_destination,
+};
 pub use state::{Advanced, EnterError, EnterState, EnterStep, EnterToken, advance};
 pub use transfer::{
     Arrival, Entering, LeavingWorld, LoginEnter, LoginEnterKind, Origin, SameScene, TransferStart,

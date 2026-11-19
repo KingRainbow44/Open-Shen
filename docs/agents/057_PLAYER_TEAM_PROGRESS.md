@@ -141,7 +141,8 @@ pub fn init_first_team(world: &mut World, player: Entity, main: Guid);
 pub fn check_setup(world: &World, player: Entity, team: TeamId, avatars: &[Guid],
     current: Option<Guid>) -> Result<SetupPlan, Retcode>;
 pub fn set_team(world: &mut World, plan: SetupPlan);
-pub fn rename(world: &mut World, player: Entity, team: TeamId, name: &str) -> Result<(), Retcode>;
+pub fn rename(world: &mut World, player: Entity, team: TeamId, name: &str)
+    -> Result<String, Retcode>;
 pub fn add_backup(world: &mut World, player: Entity) -> Result<TeamId, Retcode>;
 pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(), Retcode>;
 ```
@@ -159,7 +160,10 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   `write_active` runs, so 041's `sync_scene_team` places the avatars. Sends
   `AvatarTeamUpdateNotify { avatar_team_map, temp_avatar_guid_list }`. 032 sends the response
   last.
-- `rename`: up to `name_max_chars` chars, no control chars (`TEAM_NAME_ILLEGAL`).
+- `rename` (official `onChangeTeamNameReq`): the team must exist (`CAN_NOT_FIND_TEAM`); the
+  trimmed name is checked by official `checkStrUtf8Len`: empty is `FAIL`, a control char or a
+  4-byte char `NICKNAME_UTF8_ERROR`, past `name_max_chars` `NICKNAME_TOO_LONG`. It answers the
+  trimmed name and sends no notify. `TEAM_NAME_ILLEGAL` comes only from the word filter, not built.
 - Deleting the selected backup team is `FAIL`.
 - `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is `FAIL`.
   `del_backup` of an id that is not a backup team is `FAIL`.
@@ -493,9 +497,9 @@ message SceneProgressCompBin {
   map<uint32, ScenePointsBin> scenes = 1;  repeated uint32 map_areas = 2;
   repeated MapMarkBin marks = 3;
 }
-message ScenePointsBin { bool unlocked = 1; repeated uint32 points = 2; repeated uint32 locked = 3;
-  repeated uint32 hidden = 4; repeated uint32 unhidden = 5; repeated uint32 areas = 6;
-  repeated uint32 forces = 7; }
+message ScenePointsBin { repeated uint32 points = 1; repeated uint32 locked_points = 2;
+  repeated uint32 areas = 3; bool unlocked = 4; repeated uint32 hidden = 5;
+  repeated uint32 unhidden = 6; repeated uint32 forces = 7; }
 message MapMarkBin { uint32 scene_id = 1; string name = 2; float x = 3; float y = 4; float z = 5;
   uint32 kind = 6; uint32 monster_id = 7; uint32 from = 8; uint32 quest_id = 9; }
 message DungeonRecordsCompBin {
@@ -746,3 +750,77 @@ None.
   the Packets section's "Handled here" for these two moves to world-scene.
 - [11-18-2026] (18:30:00) From 039's review fixes: a force removed from the scene unlock fact now
   goes out as `SceneForceLockNotify`, as official `lockForce`, not as an unlock notify.
+- [11-19-2026] (04:57:06) M4 on `feat/player-team-progress`, waypoints and teleport first, then
+  teams and map areas, all against official 3.4. Built:
+  - 017: `ScenePoint` gains `area_id`, `gadget_id`, `unlocked`, `forbid_simple_unlock` and its
+    trans point `type` (`TransPointType`); `MapAreaRow` with `MapAreaState` (`MistOpen`).
+  - `scene_progress/`: `SceneProgress` per scene (points, locked points, level 1 areas),
+    `is_point_unlocked` (official `Scene::isPointUnlocked`), `check_client_unlock` (official
+    `unlockPointFromClient`), `unlock_point`, `unlock_area`, `unlock_all`, the
+    `GetScenePointRsp` and `GetSceneAreaRsp` fills and `map_areas`; persisted as
+    `player-core/scene-progress`.
+  - `team/presets.rs`: `set_up_team`, `choose_team`, `change_avatar` (official
+    `checkChangeCurAvatar` with the `CONST_VALUE_CHANGE_AVATAR_CD` cooldown), `add_backup` and
+    `del_backup` with `AvatarTeamAllDataNotify`; `Teams.backup_order` is saved (field 3) and sent
+    in `AvatarDataNotify`.
+  - The seam answers `UnlockTransPointReq`, `SceneTransToPointReq`, `PersonalSceneJumpReq`,
+    `GetScenePointReq`, `GetSceneAreaReq` (moved out of world-scene's `area.rs`),
+    `GetMapAreaReq` and the five team requests; avatar life comes from world-combat.
+  - Protocol: 7.2 ids for `AddBackupAvatarTeamReq`/`Rsp` and `GetMapAreaReq`, and
+    `AvatarTeamAllDataNotify.cur_avatar_team_id`.
+
+  Corrections to the design above, from official 3.4:
+  - Areas never unlock from a point's `areaId`; quests, GM and `TransPointReward` do.
+  - Map areas start from `mapAreaState == MistOpen`, not from `scenePointID`; only quest exec
+    `CHANGE_MAP_AREA_STATE` changes them.
+  - Statues (`TOWER` points) refuse `UnlockTransPointReq` (-1) and unlock through quests.
+  - The 7.2 custom teams are the backup team messages; there is no `AddCustomTeamReq`,
+    `RemoveCustomTeamReq` or `CustomTeamListNotify`. Official holds at most 10 teams (backup ids
+    5 to 10, `generateBackupTeamId`), not AstaPS's 20.
+  - `ChooseCurAvatarTeamReq` fields the team's first avatar that passes `checkChangeCurAvatar`,
+    not `last_current`, and sends no `AvatarTeamUpdateNotify`.
+  - Team checks take avatar life as a closure from the seam rather than 043 through 032, and the
+    check/commit pairs are single calls.
+
+  Not built:
+  - `ChangeTeamNameReq`: `TeamNameMaxLength` has no 7.2 constant.
+  - `MarkMapReq` and `AllMarkPointNotify`: official keeps a set per scene allowed by the scene
+    row's map mark flag, refuses 514 for an illegal or empty-name add, 519 past
+    `CONST_VALUE_MAP_MARK_MAX_LENGTH` (100), 516 at the total count limit (350 per the human
+    note), 515 for a repeat, 517 for a missing mark, 552 for a scene without marks, 518 for an
+    unknown op, and answers with every mark after a success.
+  - Map area changes and `MapAreaChangeNotify` (no quest exec calls them yet), `open_all` and
+    034's `unlockmap`.
+  - The co-op team, overrides, quest team locks, trial avatars, team counters, resonance,
+    dungeon records, waypoint rewards, statue healing, personal jump open hours, the dungeon
+    quit point and `ChangeAvatarReq.is_move`.
+  - In co-op, set up and choose rewrite `ActiveTeam` like solo; official leaves the scene team
+    alone and switches only inside the on-field share.
+- [11-19-2026] (05:33:45) Review fixes on the M4 build, all against official 3.4 unless marked:
+  - `SceneTransToPointReq` into another scene needs a world or room scene (official
+    `jumpToScene`); point 0 there is its born spot, a dungeon is `FAIL`.
+  - A waypoint out of reach answers `DISTANCE_LONG` (520), not world-scene's `POINT_TOO_FAR`.
+  - `GetScenePointRsp.belong_uid` names the owner of the list: with 0 the 7.2 client draws no
+    waypoint or statue (AstaPS, from live 7.2 sessions; 3.4 leaves it unset).
+  - `AvatarTeamAllDataNotify.cur_avatar_team_id` carries the current team (3.4 has no such
+    field; AstaPS sets it on 7.2).
+  - `choose_team` passes over preset guids the pack hides, as `write_active` does.
+  - `ChangeAvatarReq` needs the avatar on the field (official `isMyAvatarInSceneTeam`), so a
+    co-op player switches only inside their share.
+  - Built `ChangeTeamNameReq`, `rename` and `TeamPresetBin.name` (field 2), with
+    `TeamRules.name_max_chars` from `CONST_VALUE_TEAMNAME_MAX_LENGTH` (16 in 7.2). Correction to
+    the entry above: the constant is in the 7.2 const values.
+  - `ScenePointsBin` is numbered `points` 1, `locked_points` 2, `areas` 3, as built; the
+    Persistence section now gives the unbuilt fields 4 to 7.
+  - `LastAvatarChange` stays unsaved: official saves it (`PlayerAvatarCompBin`), but a relog
+    outlasts the one-second cooldown.
+
+  Not built:
+  - Statues of The Seven: `TOWER` points refuse `UnlockTransPointReq` as official, and nothing
+    else unlocks them yet (official: quests and `GadgetInteractComp::interact`), so the seam
+    teleport check covers ordinary waypoints only.
+  - In co-op, set up and choose still rewrite `ActiveTeam`; official stores the team and leaves
+    the scene team alone while in MP mode. Nothing sets the world to MP mode yet, and the resync
+    when co-op ends is undecided, so it waits for the co-op team.
+  - `PointUnlocked` has no consumer, so the quest contents `QUEST_CONTENT_UNLOCK_TRANS_POINT` and
+    `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT` never advance (player-quest).

@@ -57,14 +57,17 @@ and info hooks, and the moderation callout.
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
   `check_grant` for a gather point, a caught env animal (monster or gadget) or a picked trifle,
   under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL`, `GADGET_ENV_ANIMAL` or the trifle's own
-  reason; only then `pay`, `grant` of the bag lines with a `DropHintNotify` each (chests and
+  reason; only then `pay`, `grant` of the bag lines (a chest's one by one through
+  `grant_with_stack_limit`, as official `Scene::dropItem`) with a `DropHintNotify` each (chests and
   pickups), player-core's `flush_item_notifies` (so the item notifies go out before the gadget's
   packets, as official), the chest's world drops, and world-gadget's `apply`, items first. An
   auto-pick chest grants its whole roll instead when `check_grant` passes, with no drops and no
   hint. A failed roll answers `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing
-  on the ground, which opens the chest and waits there. A picked `useOnGain` material (an energy
-  particle) grants nothing until 042.
+  on the ground, which opens the chest and waits there. A picked `useOnGain` material is used,
+  not granted: an energy particle or orb goes to world-combat's `use_energy_item`.
+  - [ ] **In-game:** with a full team, pick up an energy particle a monster dropped; the on-field
+    avatar's burst bar rises more than the off-field ones, and the particle is not in the bag.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
     common chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource
     seed); it opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt
@@ -79,20 +82,46 @@ and info hooks, and the moderation callout.
     closed, and it opens once a material kind is freed.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
+- `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
+  `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers: official
+  `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
+  `check_use` and `consume` with each `ItemEffect` applied through world-combat's `add_energy`
+  (reason `ENERGY_BALL`, the item id), `change_stamina`, and `heal` (reason `AddItem`) on each
+  living avatar of the player's scene team.
+  - [ ] **In-game:** with a Pyro avatar on the field and an empty burst, eat a Pyro energy dish
+    (102001); the Pyro avatar's burst gauge rises and the off-field avatars get less or none.
+  - [ ] **In-game:** standing in the open world, level a weapon and an artifact from the bag; both
+    level up, so the on-scene check lets a player on the field through.
+  - [ ] **In-game:** on the quest that hands out 100145, use it from the bag; it leaves the bag
+    and the response carries retcode 0 (its heal is 0 HP).
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with `drop::roll` at
   the owner's level, split, refused whole by a failed `check_loose`, bag lines granted under
   `MONSTER_DIE` with `flush_item_notifies`, the rest landed by `spawn_world_drops` around the
-  monster. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script `drop_id` once at
-  each owner's level under `GADGET_DIE`, the same way.
+  monster. The `MonsterHpDropped` subscriber, official `dropChangeHp`: the same per owner, under
+  `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script
+  `drop_id` once at each owner's level under `GADGET_DIE`, the same way.
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
-    around where it died, and picking them adds them to the bag.
+    around where it died, picking the Mora and masks adds them to the bag, and picking the
+    particles fills the burst bars.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
+- `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
+  for a dead team outside a dungeon the team revive or `WorldPlayerDieNotify` with the murderer's
+  monster or gadget id), the `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's
+  `revive_destination` with no point unlocked yet, then a `Revival` transfer), and the
+  `TransferFinished` route starting the die invincibility after an all-dead entry. Switching to a
+  living avatar waits on 057's `switch_current`.
+  - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
+    and pressing revive loads the team back at the born point with no error.
+  - [ ] **In-game:** after a whole-team revive, stand in a hilichurl camp; for about five seconds
+    after the loading screen no hit lowers HP.
+  - [ ] **In-game:** once 057 lands, let the current avatar of a full team die; the next living
+    avatar takes the field.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`.
@@ -104,3 +133,39 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
     before that), alone in your world, open the Paimon menu and wait one in-game hour's worth of
     seconds; the clock in the time menu has not moved.
+- `scene.rs`: The `UnlockTransPointReq` handler (official `onUnlockTransPointReq`: own world only,
+  player-core's `check_client_unlock`, world-scene's reach answered as `DISTANCE_LONG`, then
+  `unlock_point` and `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot,
+  another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
+  `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
+  `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
+  player-core's `map_areas`.
+  - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
+    teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
+    only: nothing unlocks a Statue of The Seven yet.
+  - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
+    locked and nothing moves.
+  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
+    waypoints unlocked before the relog still show unlocked.
+  - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and
+    the guest can teleport to one of them.
+  - [ ] **In-game:** open the map on a fresh account; it opens without hanging and the map areas
+    the data marks `MistOpen` show uncovered.
+- `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
+  `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
+  `checkIsInSafeStateForChangeTeam` (dungeon, transfer, current avatar alive), then player-core's
+  team requests, with avatar life from world-combat. `ChangeAvatarReq` first needs the avatar
+  on the field (official `isMyAvatarInSceneTeam`, so only the co-op share). `ChangeTeamNameReq`
+  goes straight to player-core's `rename`.
+  - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
+    and confirm; both join the field and the chosen one leads.
+  - [ ] **In-game:** switch a party member with the number keys; the avatar on the field changes,
+    and a second press within a second is refused.
+  - [ ] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
+    takes the field, and the choice survives a relog.
+  - [ ] **In-game:** add a backup team from the party setup screen, then delete it; the screen
+    shows it appear and go.
+  - [ ] **In-game:** in co-op with a guest, as the host with four avatars in the team, press
+    the number key of an avatar outside your two on the field; nothing switches.
+  - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
+    after a relog, and a name of seventeen characters is refused.

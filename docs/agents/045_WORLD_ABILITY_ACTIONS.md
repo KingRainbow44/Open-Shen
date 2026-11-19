@@ -60,7 +60,8 @@ blocked); regional play and logic state (activities, stub-only, blocked).
   create_moving_platform, drop_subfield}` and the intent `SpawnTrifles`; 049
   `world_gadget::monster::equip_parts`; 046 `world_group::ability::server_lua_trigger_event`.
   World-scene is below world-ability and registers nothing.
-- Intents defined here and executed by 053: `GadgetLuaCall`, `AbilityLuaCall` (`exec/lua.rs`).
+- Intents defined here and executed by 053: `AbilityLuaCall` (`exec/lua.rs`). `ExecuteGadgetLua`
+  is an action executor 053 registers, not an intent: official runs it synchronously.
 - 003_TYPES: `AbilityHash`, `ElementType`, `EntityCategory`, `GroupId`, `AvatarId`; assumed
   `ItemId`, `FightProp::from_excel_name` (never fails; an unmatched name is `FightProp::Unknown`,
   which an executor treats as a config error and skips with a throttled `warn!`).
@@ -240,17 +241,15 @@ Planned with server triggers: `Trigger`, a `PredicateCtx` and a `TalentCtx` (`op
 
 ### Lua intents and results (`exec/lua.rs`)
 
-An intent lives in the lowest crate that pushes it (032), so world-ability defines both Lua calls
-and the events that carry their results back; 053 executes the intents and emits the events.
+An intent lives in the lowest crate that pushes it (032), so world-ability defines the ability Lua
+call and the event that carries its result back; 053 executes the intent and emits the event.
+`ExecuteGadgetLua` is no intent: 053 registers its action executor and runs the gadget
+controller at once, as official `executeGadgetLuaHandler` does.
 
 ```rust
 #[derive(Clone, Debug)]
-pub struct GadgetLuaCall { pub gadget: Entity, pub function: Arc<str>, pub args: Vec<i64> }
-#[derive(Clone, Debug)]
 pub struct AbilityLuaCall { pub entity: Entity, pub group_id: GroupId, pub function: Arc<str>,
     pub param: i64 }
-#[derive(Clone, Debug)]
-pub struct GadgetLuaReturned { pub gadget: Entity, pub function: Arc<str>, pub value: i64 }
 #[derive(Clone, Debug)]
 pub struct AbilityLuaReturned { pub entity: Entity, pub function: Arc<str>, pub value: i64 }
 ```
@@ -345,9 +344,9 @@ Actions:
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, `EntityTagChangeNotify` to viewers |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
-| `ExecuteGadgetLua` | 527 | S2 | ability | intent `GadgetLuaCall` on the target gadget (053 runs it) |
-| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall` with the owner's group (053 runs it) |
-| `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event |
+| `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
+| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall` with the owner's group (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through `script-world-gadget`'s `gadget_call` and 053's `call_gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
+| `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | seam | intent to player-core (item use from an ability) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }`, which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
 | `KillPlayEntity` | 4 | blocked | none | play team entities belong to scene plays, stub-only (051); relayed |
@@ -410,8 +409,8 @@ state.
 
 - Intents pushed (executed by the plans named): `SpawnTrifles { scene, item: ItemId, count,
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
-  (seam to 055), `GadgetLuaCall` and `AbilityLuaCall` (defined here, 053).
-- Events defined here: `GadgetLuaReturned`, `AbilityLuaReturned` (emitted by 053).
+  (seam to 055), `AbilityLuaCall` (defined here, 053).
+- Events defined here: `AbilityLuaReturned` (emitted by 053).
 - Events emitted: `WatcherFinished { uid, watcher_id }`, 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
   068's `cook::ability_cook`, mechanism 1);
@@ -1155,9 +1154,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [ ] `exec/target.rs` and the server trigger path (`Trigger::ServerHook`, `run_predicates`).
 - [ ] `predicates.rs`: S1 predicate tests, then implementations.
 - [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
-  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`, and
-  `ChangeGadgetState` from world-gadget.
-- [ ] S1 actions left: `KillSelf`, `ReviveAvatar`, `ReviveDeadAvatar`, the buff actions,
+  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`,
+  `ReviveAvatar`, `ReviveDeadAvatar`, and `ChangeGadgetState` from world-gadget.
+- [ ] S1 actions left: `KillSelf`, the buff actions,
   `GenerateElemBall` (with 048's `SpawnTrifles` stubbed as an intent with no executor),
   `AvatarShareCDSkillStart`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, the other
   override and global value actions, `GetFightProperty`, `SetGlobalValueV2`.
@@ -1169,7 +1168,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP` hook and
   `LimitHpDebtsByTagMixin`.
 - [x] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
-- [ ] S2: `exec/lua.rs` types, then `ExecuteGadgetLua` and `ServerLuaCall` (intents), and
+- [ ] S2: `exec/lua.rs` types, then `ServerLuaCall` (intent; `ExecuteGadgetLua` is 053's), and
   `ChangeTag` with `EntityTags`; the rest are tasks of 046, 048 and 049, registered from their
   crates; S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here.
   Tell 053 the Lua intent and result types; tell 032 and 068 the `AbilityCookRequested` shape.
@@ -1178,7 +1177,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 ## Open questions
 
-None.
+- 7.2 `KillSelf` carries `configIdArray` (gadget ids, mostly the owner's own), `hideEntity` and
+  `doOffStage`, none of them in 3.4. Is `configIdArray` a filter on the target's id, as on
+  `ByTargetConfigID`, and what do the other two do? Until answered, a `configIdArray` without
+  the target's id skips the action and the other two are not read.
 
 ## Progress
 
@@ -1253,3 +1255,69 @@ under `[game.ability] use_server_override_map`. `AddHPDebts`, `ReduceHPDebts` an
 `site.rs` numbers as actions, with an open question, and the `SetOverrideMapValue` row says the
 switch covers only its own keys until talents seed the server map. Rejected: seeding every special
 into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-changed specials.
+- [11-19-2026] (04:21:35) Design for `GenerateElemBall` and the HP debt hooks (branch
+  `feat/world-combat-energy-particles`), official 3.4 `generateElemBallHandler`:
+  - 017: `ActionKind::GenerateElemBall`, `ElemBallParams { config_id, base_energy (default 10),
+    ratio (default 1), drop_type }`, `DropElemBallType { LevelControl (default), BigWorldOnly,
+    ForceDrop }`; `ItemUseOp::{AddElemEnergy, AddAllEnergy}`.
+  - The executor lives in world-gadget (`elem_ball.rs`), registered from its init as
+    `ChangeGadgetState` is, so no `SpawnTrifles` intent: it reads `exec::eval`, now public.
+  - Steps: payload pos inside the scene and rot valid (world-scene `valid_pos`, `valid_rot`),
+    `BigWorldOnly` outside the big world spawns nothing, `LevelControl` skips nothing (blocked on
+    018), energy `baseEnergy * ratio` (nothing at 0 or less), the material's first item use
+    gives the per-ball energy (`ADD_ELEM_ENERGY` index 1, `ADD_ALL_ENERGY` index 0, any other op
+    spawns nothing, so `ITEM_USE_ADD_PHLOGISTON` is refused as official 3.4 does), count
+    `ceil(energy / per_ball)`, more than 20 spawns nothing with `warn!`; then `count` owner-only
+    trifles of one item per scene player at the payload's exact position and rotation, born
+    `IN_AIR`, reason `ABILITY`, source id 0.
+  - Tests: `elem_ball.rs` `six_base_energy_makes_two_particles`,
+    `twelve_base_energy_makes_four_particles`, `twenty_one_balls_spawn_nothing`,
+    `all_energy_items_read_param_index_zero`, `big_world_only_balls_are_not_spawned_in_a_dungeon`,
+    `an_invalid_rotation_spawns_nothing`, `every_scene_player_gets_their_own_particles`.
+  - HP debts: the plugin installs `HpDebtHooks::COMBAT` (world-combat's `change_hp_debts` and
+    `heal_paying_debts`) at init. Tests: `add_hp_debts_reaches_world_combat_once_installed`,
+    `a_heal_on_an_indebted_avatar_pays_the_debt_first`.
+  - In-game (unticked): use a skill on a monster; particles drop, picking them fills the burst,
+    and the burst can be used.
+
+[11-19-2026] (04:25:05) `KillSelf` on `feat/world-ability-m3-blockers`, design step, official
+`killSelfHandler`: `ActionKind::KillSelf` with `duration` and `killSelfType` (`None` 0, `Normal`
+1, `Disappear` 2); 7.2 obfuscates `banDrop`, so it is not read. The executor lives in world-gadget
+(registered as `ChangeGadgetState` is), since an HP-less gadget leaves through 046's member
+removal. A `duration` above 0 that is at least 1 ms waits on a wall timer owned by the target;
+then an alive target dies through `change_hp(SubKillSelf)` with the `kill_self_type`, which rides
+`HpChange` and `CreatureDied` to `ANY_MONSTER_DIE` `param2`, and an HP-less target leaves with
+`VISION_DIE` (official `leaveScene`). Tests `kill_self_kills_a_monster_through_its_hp`,
+`kill_self_with_duration_waits_for_the_timer`, `kill_self_type_reaches_any_monster_die`,
+`kill_self_removes_an_hp_less_gadget`.
+
+[11-19-2026] (04:50:56) `KillSelf` built as designed above; `banDrop` is still unread.
+
+[11-19-2026] (05:14:15) `KillSelf` review fixes, design step, official `killSelfHandler` and its
+timer: after the HP step every target still in its scene leaves with `VISION_DIE`, a dead one
+and one whose HP change was refused included. The leave is a `KillSelfLeave` event queued behind
+`CreatureDied`, so the monster death pipeline (drops, `ANY_MONSTER_DIE`, challenge counts) runs
+first and the leave finds the monster gone. A monster still there leaves as official
+`Group::delEntity` (dead until a refresh, no event), a group gadget through 046's
+`remove_member(Kill)`, anything else through `despawn_entities(DIE)`; an avatar is left to its
+own death flow. `KillSelfParams` gains `config_id_array`; a non-empty one without the target's
+gadget or monster id skips the action (open question above). Tests
+`kill_self_reads_its_config_id_array`, `kill_self_removes_a_gadget_killed_through_its_hp`,
+`kill_self_removes_a_dead_monster_without_a_second_death`,
+`kill_self_removes_a_monster_whose_hp_change_is_refused`,
+`kill_self_spares_a_target_missing_from_its_config_id_array`.
+
+[11-19-2026] (05:38:42) `KillSelf` review fixes built as designed at 05:14:15, with one change
+from a second review: only a target the HP step killed waits for `KillSelfLeave` behind
+`CreatureDied`. A dead or HP-less target, or one whose HP change was refused, leaves inside the
+action as official `leaveScene` does, so a later action or invoke entry no longer finds it in its
+scene. Test `kill_self_removes_an_hp_less_gadget_before_the_next_action`.
+
+[11-19-2026] (04:51:14) `ReviveAvatar` and `ReviveDeadAvatar` built on `feat/world-combat-revive` in
+`actions/revive.rs`, both on the `HealHP` amount (`heal_amount`, pulled out of `heal_hp`):
+`ReviveAvatar` marks 043's `ReviveAfterDie` on a dead target; `ReviveDeadAvatar` revives every dead
+field avatar of the target's player with `ADD_REVIVE`. Not built: `skillID` with its CD and
+`onSkillStart` (no skill CD yet), `range` and the other-player switch (7.2 field `KGHOMBBGBDI`, not
+recovered), `EvtBeingHealedNotify` (no 7.2 mapping). Not run in-game.
+
+[11-19-2026] (05:43:42) Revive review fix: both actions are in the built S1 list above.

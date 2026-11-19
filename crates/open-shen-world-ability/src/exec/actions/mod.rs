@@ -3,6 +3,7 @@
 mod debt;
 mod hp;
 mod log;
+mod revive;
 mod skill;
 pub(crate) mod stamina;
 mod values;
@@ -15,7 +16,7 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 11] = [
+    let own: [(ActionKind, ActionFn); 13] = [
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
         (ActionKind::DebugLog, log::log),
@@ -23,6 +24,8 @@ pub(super) fn register(executors: &mut Executors) {
         (ActionKind::HealHp, hp::heal_hp),
         (ActionKind::LoseHp, hp::lose_hp),
         (ActionKind::ReduceHpDebts, debt::reduce_hp_debts),
+        (ActionKind::ReviveAvatar, revive::revive_avatar),
+        (ActionKind::ReviveDeadAvatar, revive::revive_dead_avatar),
         (ActionKind::ReviveElemEnergy, skill::revive_elem_energy),
         (ActionKind::ReviveStamina, stamina::revive_stamina),
         (ActionKind::ServerMonsterLog, log::log),

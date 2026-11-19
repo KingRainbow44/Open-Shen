@@ -1,9 +1,7 @@
 use std::panic::{self, AssertUnwindSafe};
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{
-    self, AnyUserData, IntoLuaMulti, Lua, MultiValue, Table, Value, Variadic,
-};
+use open_shen_lua::mlua::{self, AnyUserData, Lua, MultiValue, Table, Value, Variadic};
 use open_shen_lua::{ChunkKey, ENVS_REGISTRY, HOST_KEY};
 use open_shen_types::GroupId;
 use open_shen_world_group::group::{Group, GroupLife};
@@ -11,8 +9,7 @@ use open_shen_world_group::{find_group, find_or_load_group};
 use tracing::error;
 
 use crate::bind::{
-    arguments, bind_function, context_table, fallback, hosted, log_failure, log_without_context,
-    refuse,
+    arguments, bind_function, context_table, hosted, log_failure, log_without_context, refuse,
 };
 use crate::error::ScriptError;
 use crate::frame::{CallFrame, CallStack, FrameSource, current_frame};
@@ -39,24 +36,22 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         let call = Call { name, target };
         let function = lua.create_function(move |lua, (context, args): (Value, MultiValue)| {
             let Some(context) = context_table(name, context) else {
-                return fallback(lua, name);
+                return Ok(-1);
             };
 
             let (group_id, function, params) = match arguments::<Args>(lua, args) {
                 Ok(args) => args,
                 Err(error) => {
-                    hosted(name, &context, |world| refuse(world, name, &error));
-                    return fallback(lua, name);
+                    return Ok(hosted(name, &context, |world| refuse(world, name, &error)));
                 }
             };
 
-            match execute(lua, &context, call, GroupId(group_id), &function, params) {
-                Ok(value) => value.into_lua_multi(lua),
-                Err(error) => {
-                    log_without_context(name, &error.to_string());
-                    fallback(lua, name)
-                }
-            }
+            let executed = execute(lua, &context, call, GroupId(group_id), &function, params);
+
+            Ok(executed.unwrap_or_else(|error| {
+                log_without_context(name, &error.to_string());
+                -1
+            }))
         })?;
         bind_function(lib, name, function)?;
     }
@@ -288,9 +283,8 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
         assert_eq!(harness.log(), ["7 -1"]);
     }
 
-    /// Official returns 3 on the first call too; 046 loads the chunk only after the call.
     #[test]
-    fn execute_group_lua_loads_a_registered_group_and_runs_it_from_the_next_call() {
+    fn execute_group_lua_loads_a_registered_group_and_runs_it_in_the_same_call() {
         let caller =
             caller("Record(context, ScriptLib.ExecuteGroupLua(context, 9, 'Sum', { 1, 2 }))");
         let target = group_script(&[], &[], TARGET);
@@ -298,7 +292,7 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
         let seven = harness.load(7);
         harness.notify(seven);
         harness.notify(seven);
-        assert_eq!(harness.log(), ["7 -1", "7 3"]);
+        assert_eq!(harness.log(), ["7 3", "7 3"]);
     }
 
     #[test]

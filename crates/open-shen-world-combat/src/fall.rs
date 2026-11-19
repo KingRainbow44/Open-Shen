@@ -106,6 +106,7 @@ mod tests {
     use open_shen_types::{FightProp, PeerId};
 
     use super::*;
+    use crate::guard::PileSlot;
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
@@ -216,7 +217,7 @@ mod tests {
             .get_mut::<HpGuards>(avatar)
             .unwrap()
             .invincible
-            .push();
+            .set(PileSlot::Base, true);
 
         land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
 

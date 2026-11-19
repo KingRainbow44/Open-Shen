@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::GroupScript;
+use open_shen_lua::{GroupScript, Replaceable};
 use open_shen_types::{ConfigId, UnixMillis};
 
 use crate::event::GroupMonstersCleared;
@@ -20,6 +20,22 @@ pub struct GroupRecords {
     pub trigger_counts: BTreeMap<ConfigId, u32>,
     pub last_refresh: UnixMillis,
     pub revise_level: u32,
+    /// Official `Group::is_replaceable_` and `replaceable_version_`.
+    pub is_replaceable: bool,
+    pub replaceable_version: u32,
+}
+
+/// Official: a save keeps its flag only past the entry's version, or under `new_bin_only`.
+pub(crate) fn replaceable(entry: Option<Replaceable>, saved: Option<(bool, u32)>) -> (bool, u32) {
+    // Official stores the entry's version + 1, so a flag set after this load outlives the entry.
+    match (entry, saved) {
+        (Some(entry), Some((_, version))) if !entry.new_bin_only && version <= entry.version => {
+            (entry.value, entry.version.saturating_add(1))
+        }
+        (_, Some(saved)) => saved,
+        (Some(entry), None) => (entry.value, entry.version.saturating_add(1)),
+        (None, None) => (false, 0),
+    }
 }
 
 impl GroupRecords {
@@ -188,5 +204,31 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
         assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
         assert!(group_cleared(&harness.world, group));
         assert_eq!(harness.events::<GroupMonstersCleared>().len(), 1);
+    }
+
+    #[test]
+    fn a_save_keeps_its_replaceable_flag_only_past_the_entry_version_or_new_bin_only() {
+        let entry = |value, version, new_bin_only| {
+            Some(Replaceable {
+                value,
+                version,
+                new_bin_only,
+            })
+        };
+        assert_eq!(replaceable(entry(true, 2, false), None), (true, 3));
+        assert_eq!(replaceable(None, None), (false, 0));
+        assert_eq!(replaceable(None, Some((true, 0))), (true, 0));
+        assert_eq!(
+            replaceable(entry(true, 2, false), Some((false, 2))),
+            (true, 3)
+        );
+        assert_eq!(
+            replaceable(entry(true, 2, false), Some((false, 3))),
+            (false, 3)
+        );
+        assert_eq!(
+            replaceable(entry(true, 2, true), Some((false, 0))),
+            (false, 0)
+        );
     }
 }

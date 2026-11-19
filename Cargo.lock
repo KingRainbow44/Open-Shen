@@ -2019,6 +2019,7 @@ dependencies = [
  "open-shen-dbgate",
  "open-shen-dispatch",
  "open-shen-ecs",
+ "open-shen-feature-craft",
  "open-shen-feature-social",
  "open-shen-game",
  "open-shen-gate",
@@ -2173,6 +2174,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-craft"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-feature-social"
 version = "0.1.0"
 dependencies = [
@@ -2193,6 +2210,7 @@ dependencies = [
  "open-shen-bootstrap",
  "open-shen-data",
  "open-shen-ecs",
+ "open-shen-feature-craft",
  "open-shen-feature-social",
  "open-shen-lua",
  "open-shen-player-core",
@@ -2489,9 +2507,11 @@ dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
  "open-shen-lua",
+ "open-shen-player-core",
  "open-shen-proto",
  "open-shen-resources",
  "open-shen-types",
+ "open-shen-world-combat",
  "open-shen-world-group",
  "open-shen-world-scene",
  "thiserror",
@@ -2505,9 +2525,11 @@ dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
  "open-shen-lua",
+ "open-shen-proto",
  "open-shen-resources",
  "open-shen-script",
  "open-shen-types",
+ "open-shen-world-ability",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",

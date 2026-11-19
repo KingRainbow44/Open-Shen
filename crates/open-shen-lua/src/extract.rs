@@ -74,6 +74,28 @@ impl TableReader {
 
     /// Every entry, integer keys then string keys: `[94009] = {..}` and `variables[name] = v`.
     pub fn members(&self, key: &str) -> Result<Vec<TableReader>, LuaError> {
+        Ok(self
+            .keyed(key)?
+            .into_iter()
+            .map(|(_, entry)| entry)
+            .collect())
+    }
+
+    /// `{ [1] = {..}, [3] = {..} }` with its keys; a key that is not a `u32` fails the read.
+    pub(crate) fn numbered(&self, key: &str) -> Result<Vec<(u32, TableReader)>, LuaError> {
+        let mut numbered = Vec::new();
+        for (key, entry) in self.keyed(key)? {
+            let MemberKey::Index(index) = key else {
+                return Err(entry.error_at(&entry.field, "expected a number key"));
+            };
+            let index =
+                u32::try_from(index).map_err(|cause| entry.error_at(&entry.field, cause))?;
+            numbered.push((index, entry));
+        }
+        Ok(numbered)
+    }
+
+    fn keyed(&self, key: &str) -> Result<Vec<(MemberKey, TableReader)>, LuaError> {
         let Some(map) = self.child(key)? else {
             return Ok(Vec::new());
         };
@@ -101,10 +123,13 @@ impl TableReader {
         entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         Ok(entries
             .into_iter()
-            .map(|(_, table, field)| Self {
-                table,
-                chunk: self.chunk.clone(),
-                field,
+            .map(|(key, table, field)| {
+                let entry = Self {
+                    table,
+                    chunk: self.chunk.clone(),
+                    field,
+                };
+                (key, entry)
             })
             .collect())
     }

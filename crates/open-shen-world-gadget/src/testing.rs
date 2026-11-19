@@ -12,11 +12,11 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConstValueRow, ConstValues, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
-    GadgetCombatProperty, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
-    InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
-    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
-    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
-    WeaponRow, WeaponTables, WorldLevelRow,
+    GadgetCombatProperty, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
+    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
+    MonsterRow, MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow,
+    ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
+    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -98,7 +98,7 @@ pub(crate) const SIGIL: ItemId = ItemId(305);
 /// `MATERIAL_FAKE_ABSORBATE` and `autoEnterBag`: bag, plus a fake trifle.
 pub(crate) const FAKE: ItemId = ItemId(145);
 pub(crate) const FAKE_DROP: GadgetId = GadgetId(70590029);
-/// `useOnGain`, the energy particle.
+/// `useOnGain`, the energy particle: 2 energy for the whole team.
 pub(crate) const PARTICLE: ItemId = ItemId(2024);
 pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
 /// No `gadgetId`, so it drops as `DEFAULT_DROP`.
@@ -113,6 +113,8 @@ pub(crate) const LOST: ItemId = ItemId(104013);
 /// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
+/// At 75, 50 and 25 percent HP, listed highest first as the excel has them.
+pub(crate) const SLIME_HP_DROPS: [DropId; 3] = [DropId(9_075), DropId(9_050), DropId(9_025)];
 pub(crate) const HILI_KILL_DROP: DropId = DropId(22010010);
 /// Holds `MONSTER_WEAPON`.
 pub(crate) const WEAPON_HILI: MonsterId = MonsterId(25010105);
@@ -169,6 +171,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
+        r.on_event(record::<crate::gear::GearTicked>);
         r.on_event(record::<crate::state::GadgetStateChanged>);
         r.on_event(record::<crate::chest::ChestOpened>);
         r.on_event(record::<crate::gather::Gathered>);
@@ -176,6 +179,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::monster::death::MonsterDied>);
         r.on_event(record::<crate::death::GadgetDied>);
+        r.on_event(record::<crate::monster::hp_drop::MonsterHpDropped>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
     },
 };
@@ -226,7 +230,7 @@ fn gadget_row(id: GadgetId, gadget_type: &str, vision_level: &str) -> GadgetRow 
         id,
         gadget_type: gadget_type.to_owned(),
         vision_level: vision_level.to_owned(),
-        json_name: String::new(),
+        ..GadgetRow::default()
     }
 }
 
@@ -385,9 +389,20 @@ fn monster_tables() -> MonsterTables {
         equips: vec![MONSTER_WEAPON, GadgetId(0)],
         ..monster(WEAPON_HILI, "MONSTER_ORDINARY", "")
     };
+    let slime = MonsterRow {
+        hp_drops: SLIME_HP_DROPS
+            .iter()
+            .zip([75.0, 50.0, 25.0])
+            .map(|(drop_id, hp_percent)| HpDrop {
+                drop_id: *drop_id,
+                hp_percent,
+            })
+            .collect(),
+        ..monster(SLIME, "MONSTER_ORDINARY", "")
+    };
     let rows = vec![
         hili,
-        monster(SLIME, "MONSTER_ORDINARY", ""),
+        slime,
         weapon_hili,
         monster(LIZARD, "MONSTER_ENV_ANIMAL", ""),
         monster(ROWLESS_ANIMAL, "MONSTER_ENV_ANIMAL", ""),
@@ -468,6 +483,10 @@ fn material_rows() -> Vec<MaterialRow> {
         },
         MaterialRow {
             use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddAllEnergy,
+                use_param: vec!["2".to_owned(), String::new()],
+            }],
             ..row(PARTICLE, ItemType::Material, PARTICLE_DROP)
         },
         row(COIN, ItemType::Virtual, GadgetId(0)),
@@ -565,6 +584,7 @@ fn point_arrays() -> ScenePointArrays {
     let array = PointArray {
         point_array_id: POINT_ARRAY,
         platform_point_list: vec![point(1, 150.0), point(2, 160.0), point(3, 170.0)],
+        ..PointArray::default()
     };
     let mut arrays = ScenePointArrays::default();
     arrays
@@ -996,6 +1016,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_blossom_chest: false,
         route_id: None,
         start_route: true,
+        flow_platform: None,
         point_type: None,
         interact_id: None,
         owner: None,
@@ -1010,5 +1031,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_enable_interact: true,
         talk_state: 0,
         worktop_config: None,
+        arguments: Vec::new(),
+        is_guest_can_operate: false,
     }
 }

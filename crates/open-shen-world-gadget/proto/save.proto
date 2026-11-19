@@ -23,9 +23,10 @@ message WorktopPartBin {
   repeated uint32 options = 1;
 }
 
-// A route id platform only, official `GadgetPlatformBin` 1 to 3.
+// Official `GadgetPlatformBin` 1 to 4; `route_id` 0 restores only `point_id`.
 message PlatformPartBin {
   uint32 route_id = 1;
   int32 point_index = 2;
   bool running = 3;
+  uint32 point_id = 4;
 }

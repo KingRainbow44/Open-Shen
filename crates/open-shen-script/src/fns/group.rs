@@ -3,17 +3,20 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_types::{ConfigId, GroupId};
+use open_shen_world_group::consts::FlowSuitePolicy;
 use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::load::set_group_replaceable;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, SuiteState};
 use open_shen_world_group::timer::AxisRepeat;
 use open_shen_world_group::trigger::TriggerTable;
 use open_shen_world_group::{
-    add_default_trigger, add_extra_suite, cancel_timer, change_temp_value, change_variable,
-    continue_time_axis, create_timer, create_variable, end_all_time_axes, end_time_axis,
-    go_to_suite, init_time_axis, is_group_dead, is_group_registered, kill_extra_suite, member,
-    pause_time_axis, recover_dead_group, refresh, remove_extra_suite, set_group_dead,
-    set_temp_value, set_variable, temp_value, variable,
+    add_default_trigger, add_extra_flow_suite, add_extra_suite, cancel_timer, change_temp_value,
+    change_variable, continue_time_axis, create_timer, create_variable, end_all_time_axes,
+    end_time_axis, go_back_suite, go_to_flow_suite, go_to_suite, init_time_axis, is_group_dead,
+    is_group_registered, is_logic_state, kill_extra_flow_suite, kill_extra_suite, member,
+    pause_time_axis, recover_dead_group, refresh, remove_extra_flow_suite, remove_extra_suite,
+    set_flow_suite, set_group_dead, set_temp_value, set_variable, temp_value, variable,
 };
 use tracing::debug;
 
@@ -49,6 +52,26 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "RemoveExtraGroupSuite", remove_extra_group_suite)?;
     bind(lua, lib, "KillExtraGroupSuite", kill_extra_group_suite)?;
     bind(lua, lib, "GoToGroupSuite", go_to_group_suite)?;
+    bind(lua, lib, "GoBackGroupSuite", go_back_group_suite)?;
+    bind(lua, lib, "GoToFlowSuite", go_to_flow)?;
+    bind(lua, lib, "SetFlowSuite", set_flow)?;
+    bind(lua, lib, "AddExtraFlowSuite", add_extra_flow)?;
+    bind(lua, lib, "RemoveExtraFlowSuite", remove_extra_flow)?;
+    bind(lua, lib, "KillExtraFlowSuite", kill_extra_flow)?;
+    bind(lua, lib, "GetGroupLogicStateValue", get_logic_state)?;
+    bind(
+        lua,
+        lib,
+        "GetGroupLogicStateValueByGroup",
+        get_logic_state_by_group,
+    )?;
+    bind(lua, lib, "SetGroupLogicStateValue", set_logic_state)?;
+    bind(
+        lua,
+        lib,
+        "SetGroupLogicStateValueByGroup",
+        set_logic_state_by_group,
+    )?;
     bind(lua, lib, "RefreshGroup", refresh_group)?;
     bind(lua, lib, "CreateGroupTimerEvent", create_group_timer_event)?;
     bind(lua, lib, "CancelGroupTimerEvent", cancel_group_timer_event)?;
@@ -59,6 +82,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "EndAllTimeAxis", end_all_axes)?;
     bind(lua, lib, "SetGroupDead", set_dead)?;
     bind(lua, lib, "IsGroupDead", is_dead)?;
+    bind(lua, lib, "SetGroupReplaceable", set_replaceable)?;
     bind(lua, lib, "RecoverDeadGroup", recover_dead)?;
     bind(
         lua,
@@ -162,6 +186,99 @@ fn kill_extra_group_suite(
 fn go_to_group_suite(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     go_to_suite(cx.world, group, suite)?;
+    Ok(0)
+}
+
+fn go_back_group_suite(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    go_back_suite(cx.world, group)?;
+    Ok(0)
+}
+
+fn go_to_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    go_to_flow_suite(cx.world, group, suite)?;
+    Ok(0)
+}
+
+/// Official finds the group by id alone, so 0 is no group.
+fn set_flow(cx: &mut ScriptCx, (group_id, suite): (u32, u32)) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    set_flow_suite(cx.world, group, suite)?;
+    Ok(0)
+}
+
+type FlowArgs = (u32, u32, i64);
+
+fn add_extra_flow(
+    cx: &mut ScriptCx,
+    (group_id, suite, policy): FlowArgs,
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    add_extra_flow_suite(cx.world, group, suite, flow_policy(policy)?)?;
+    Ok(0)
+}
+
+fn remove_extra_flow(
+    cx: &mut ScriptCx,
+    (group_id, suite, policy): FlowArgs,
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    remove_extra_flow_suite(cx.world, group, suite, flow_policy(policy)?)?;
+    Ok(0)
+}
+
+fn kill_extra_flow(
+    cx: &mut ScriptCx,
+    (group_id, suite, policy): FlowArgs,
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    kill_extra_flow_suite(cx.world, group, suite, flow_policy(policy)?)?;
+    Ok(0)
+}
+
+/// Pack scripts pass only `DEFAULT` and `COMPLETE`; anything else is refused.
+fn flow_policy(code: i64) -> Result<FlowSuitePolicy, ScriptError> {
+    FlowSuitePolicy::from_code(code).ok_or_else(|| ScriptError::BadArgument {
+        name: "policy",
+        message: format!("{code} is no FlowSuiteOperatePolicy"),
+    })
+}
+
+fn get_logic_state(cx: &mut ScriptCx, name: String) -> Result<i64, ScriptError> {
+    get_logic_state_by_group(cx, (name, 0))
+}
+
+/// Official: 0 with no group, -1 for a name that is not a declared logic state variable.
+fn get_logic_state_by_group(
+    cx: &mut ScriptCx,
+    (name, group_id): (String, u32),
+) -> Result<i64, ScriptError> {
+    let Ok(group) = cx.load_group_or_own(GroupId(group_id)) else {
+        return Ok(0);
+    };
+    if is_logic_state(cx.world, group, &name) != Some(true) {
+        return Ok(-1);
+    }
+    Ok(variable(cx.world, group, &name).unwrap_or(0))
+}
+
+fn set_logic_state(cx: &mut ScriptCx, (name, value): (String, i64)) -> Result<i64, ScriptError> {
+    set_logic_state_by_group(cx, (name, value, 0))
+}
+
+fn set_logic_state_by_group(
+    cx: &mut ScriptCx,
+    (name, value, group_id): (String, i64, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    if is_logic_state(cx.world, group, &name) != Some(true) {
+        return Err(ScriptError::BadArgument {
+            name: "name",
+            message: format!("{name} is not a logic state variable"),
+        });
+    }
+    set_variable(cx.world, group, &name, value)?;
     Ok(0)
 }
 
@@ -278,6 +395,20 @@ fn end_all_axes(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 fn set_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
     let group_id = own_id_if_zero(cx, group_id);
     Ok(status(set_group_dead(cx.world, cx.frame.scene, group_id)))
+}
+
+/// Official `bool`: false for a group it cannot find; 0 is the own group.
+fn set_replaceable(cx: &mut ScriptCx, (group_id, value): (u32, bool)) -> Result<bool, ScriptError> {
+    match cx.load_group_or_own(GroupId(group_id)) {
+        Ok(group) => {
+            set_group_replaceable(cx.world, group, value);
+            Ok(true)
+        }
+        Err(error) => {
+            debug!("SetGroupReplaceable: {error}");
+            Ok(false)
+        }
+    }
 }
 
 fn is_dead(cx: &mut ScriptCx, group_id: u32) -> Result<bool, ScriptError> {
@@ -524,6 +655,82 @@ suites = {
         assert_eq!(records.revise_level, 4);
     }
 
+    const FLOW: &str = r#"
+triggers = { { config_id = 1, name = "t", event = EventType.EVENT_LUA_NOTIFY, source = "" } }
+variables = { { config_id = 1, name = "stage", value = 0 } }
+init_config = { io_type = 1, suite = 1, end_suite = 3 }
+suite_disk = {
+    [1] = { triggers = { "t" }, variables = { { config_id = 1, name = "stage", value = 1 } } },
+    [2] = { triggers = { }, variables = { { config_id = 1, name = "stage", value = 2 } } },
+    [3] = { triggers = { "t" }, variables = { } },
+}
+"#;
+
+    #[test]
+    fn flow_calls_drive_a_flow_group_and_refuse_a_plain_one() {
+        let (harness, log) = run(
+            &[],
+            "Record(context, ScriptLib.GoToFlowSuite(context, 8, 2))\n\
+             Record(context, ScriptLib.GoToFlowSuite(context, 8, 2))\n\
+             Record(context, ScriptLib.SetFlowSuite(context, 0, 1))\n\
+             Record(context, ScriptLib.AddExtraFlowSuite(context, 8, 3, FlowSuiteOperatePolicy.COMPLETE))\n\
+             Record(context, ScriptLib.RemoveExtraFlowSuite(context, 8, 3, FlowSuiteOperatePolicy.DEFAULT))\n\
+             Record(context, ScriptLib.KillExtraFlowSuite(context, 8, 3, 7))\n\
+             Record(context, ScriptLib.AddExtraFlowSuite(context, 0, 1, FlowSuiteOperatePolicy.DEFAULT))\n\
+             Record(context, ScriptLib.SetFlowSuite(context, 8, 3))",
+            FLOW,
+        );
+        assert_eq!(
+            log,
+            ["7 0", "7 -1", "7 -1", "7 0", "7 0", "7 -1", "7 -1", "7 0"]
+        );
+        let eight = harness.group(8);
+        assert_eq!(harness.world.get::<SuiteState>(eight).unwrap().main, 3);
+        assert_eq!(variable(&harness.world, eight, "stage"), Some(2));
+    }
+
+    const LOGIC: &str = r#"
+variables = {
+    { config_id = 1, name = "SGV_Stone", value = 4, variable_type = 1 },
+    { config_id = 2, name = "plain", value = 5 },
+}
+"#;
+
+    #[test]
+    fn logic_state_calls_read_and_write_only_logic_state_variables() {
+        let (harness, log) = run(
+            &[],
+            "Record(context, ScriptLib.GetGroupLogicStateValueByGroup(context, 'SGV_Stone', 8))\n\
+             Record(context, ScriptLib.GetGroupLogicStateValueByGroup(context, 'plain', 8))\n\
+             Record(context, ScriptLib.GetGroupLogicStateValue(context, 'nope'))\n\
+             Record(context, ScriptLib.SetGroupLogicStateValueByGroup(context, 'SGV_Stone', 6, 8))\n\
+             Record(context, ScriptLib.SetGroupLogicStateValueByGroup(context, 'plain', 6, 8))\n\
+             Record(context, ScriptLib.GetGroupLogicStateValueByGroup(context, 'SGV_Stone', 99))",
+            LOGIC,
+        );
+        assert_eq!(log, ["7 4", "7 -1", "7 -1", "7 0", "7 -1", "7 0"]);
+        let eight = harness.group(8);
+        assert_eq!(variable(&harness.world, eight, "SGV_Stone"), Some(6));
+        assert_eq!(variable(&harness.world, eight, "plain"), Some(5));
+    }
+
+    #[test]
+    fn go_back_group_suite_returns_to_the_init_suite_only_with_an_end_suite() {
+        let (_, log) = refreshed("Record(context, ScriptLib.GoBackGroupSuite(context, 0))");
+        assert_eq!(log, ["7 -1"]);
+        let ended = "init_config = { suite = 1, end_suite = 3 }\n\
+                     suites = { { rand_weight = 100 }, { rand_weight = 100 }, { rand_weight = 100 } }";
+        let (harness, log) = run(
+            &[],
+            "ScriptLib.GoToGroupSuite(context, 8, 2)\n\
+             Record(context, ScriptLib.GoBackGroupSuite(context, 8))",
+            ended,
+        );
+        assert_eq!(log, ["7 0"]);
+        let eight = harness.group(8);
+        assert_eq!(harness.world.get::<SuiteState>(eight).unwrap().main, 1);
+    }
+
     #[test]
     fn a_group_timer_needs_a_group_id_and_a_positive_delay() {
         let (_, log) = run(
@@ -579,6 +786,24 @@ suites = {
             "",
         );
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
+    }
+
+    #[test]
+    fn set_group_replaceable_flags_the_group_and_is_false_for_a_missing_one() {
+        let (harness, log) = run(
+            &[],
+            "Record(context, ScriptLib.SetGroupReplaceable(context, 8, true))\n\
+             Record(context, ScriptLib.SetGroupReplaceable(context, 0, true))\n\
+             Record(context, ScriptLib.SetGroupReplaceable(context, 0, false))\n\
+             Record(context, ScriptLib.SetGroupReplaceable(context, 99, true))",
+            "",
+        );
+        assert_eq!(log, ["7 true", "7 true", "7 true", "7 false"]);
+        let replaceable = |id| {
+            let records = harness.world.get::<GroupRecords>(harness.group(id));
+            records.unwrap().is_replaceable
+        };
+        assert_eq!((replaceable(8), replaceable(7)), (true, false));
     }
 
     #[test]

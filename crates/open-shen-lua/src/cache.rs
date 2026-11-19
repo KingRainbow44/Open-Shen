@@ -273,6 +273,7 @@ mod tests {
             triggers: Vec::new(),
             variables: Vec::new(),
             suites: Vec::new(),
+            suite_disk: Default::default(),
             init_config: InitConfig::default(),
             garbage_gadgets: Vec::new(),
         })

@@ -6,6 +6,7 @@ mod obtain;
 mod persist;
 pub mod props;
 mod skill;
+mod skin;
 
 use std::collections::BTreeMap;
 
@@ -20,9 +21,15 @@ pub use level::{
     AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
     promote, upgrade, upgrade_in_order,
 };
-pub use obtain::{AddNotify, ObtainOutcome, obtain};
+pub use obtain::{AddNotify, ObtainOutcome, constellation_item, duplicate_item, obtain};
 pub use persist::AVATARS;
-pub use skill::{DepotState, ProudSkillId};
+pub use skill::{
+    DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
+    check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
+};
+pub use skin::{
+    AvatarFashion, TraceEffectId, TracePlan, Wardrobe, check_trace, set_trace, unlock_trace_effect,
+};
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(500);
@@ -80,6 +87,14 @@ pub fn count(world: &World, player: Entity) -> usize {
         .map_or(0, |roster| roster.0.len())
 }
 
+/// Unlocked constellations of the current depot.
+pub fn talent_count(world: &World, avatar: Entity) -> u32 {
+    world
+        .get::<AvatarDepots>(avatar)
+        .and_then(AvatarDepots::current_state)
+        .map_or(0, |state| state.talents.len() as u32)
+}
+
 pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
     world.get::<ChooseAvatar>(player).map(|choose| choose.0)
 }
@@ -89,6 +104,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
+    registrar.on_request(skill::on_avatar_skill_upgrade);
+    registrar.on_request(skill::on_unlock_avatar_talent);
+    registrar.on_request(skin::on_avatar_change_trace_effect);
 }
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
@@ -111,6 +129,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
         props::rebuild_equip(world, avatar);
+        props::rebuild_talent(world, avatar);
         info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);
@@ -190,6 +209,33 @@ mod tests {
         let kept = by_id(world, restored.player, OTHER_AVATAR).unwrap();
         let guid = world.get::<ObjectGuid>(kept).unwrap().0;
         assert_eq!(guid, Guid::new(UID, 1));
+    }
+
+    #[test]
+    fn talent_count_counts_only_the_current_depot() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let current = depots.current;
+        let other = DepotState {
+            talents: [TalentId(1), TalentId(2)].into(),
+            ..DepotState::default()
+        };
+        depots.depots.insert(SkillDepotId(current.0 + 1), other);
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.talents.insert(TalentId(9));
+        harness.world.entity_mut(avatar).insert(depots);
+
+        assert_eq!(talent_count(&harness.world, avatar), 1);
     }
 
     #[test]

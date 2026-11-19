@@ -18,7 +18,7 @@ pub const DEFAULT_OVERRIDE: AbilityKey = AbilityKey(AbilityHash::of("Default"));
 pub enum Origin {
     /// The entity config's own `abilities` list.
     Config,
-    /// A `ConfigGlobalCombat` default list.
+    /// A `ConfigGlobalCombat` default list, or a monster's affix and elite abilities.
     Default,
     /// 020's `GrantedAbilities`.
     Granted,

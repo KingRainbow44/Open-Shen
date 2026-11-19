@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, RegionScript, SceneScript, Vm};
 use open_shen_types::{BlockId, GadgetId, GroupId, MonsterId, SceneId, Vec2, Vec3};
 use open_shen_world_scene::aoi::{Cell, VisionLevel, VisionTable};
+use open_shen_world_scene::weather::MeshCell;
 use tracing::warn;
 
 use crate::consts::RegionShape;
@@ -117,6 +118,23 @@ impl GroupLoadMesh {
     /// Official `isCoordinateChanged`: Normal and LittleRemote coordinates only.
     pub fn coordinate_changed(&self, last: Vec2, new: Vec2) -> bool {
         (0..2).any(|mesh| self.coordinate(mesh, last) != self.coordinate(mesh, new))
+    }
+
+    /// The Normal cell holding `pos`; none off the map, where official's weather grid has none.
+    pub fn normal_cell(&self, pos: Vec2) -> Option<MeshCell> {
+        let cell = self.coordinate(0, pos);
+        if !self.in_map(0, cell) {
+            return None;
+        }
+
+        let width = self.widths[0] as f32;
+        let low = Vec2::new(
+            self.origin.x + cell.x as f32 * width,
+            self.origin.y + cell.z as f32 * width,
+        );
+        let high = Vec2::new(low.x + width, low.y + width);
+
+        Some(MeshCell { low, high })
     }
 
     /// Official `Mesh::getGrid`: `ceil(size / width)` cells per axis from the origin.
@@ -605,6 +623,7 @@ mod tests {
             triggers: Vec::new(),
             variables: Vec::new(),
             suites: Vec::new(),
+            suite_disk: Default::default(),
             init_config: Default::default(),
             garbage_gadgets: Vec::new(),
         }
@@ -638,6 +657,7 @@ mod tests {
             is_blossom_chest: false,
             route_id: None,
             start_route: true,
+            flow_platform: None,
             point_type: None,
             interact_id: None,
             owner: None,
@@ -652,6 +672,8 @@ mod tests {
             is_enable_interact: true,
             talk_state: 0,
             worktop_config: None,
+            arguments: Vec::new(),
+            is_guest_can_operate: false,
         }
     }
 
@@ -746,6 +768,18 @@ mod tests {
             mesh.coordinate(1, Vec2::new(260.0, 0.0)),
             Cell { x: 1, z: 0 }
         );
+    }
+
+    #[test]
+    fn the_normal_cell_of_a_position_is_its_mesh_square_and_none_off_the_map() {
+        let mesh = mesh(Vec::new(), &MemberLevels::default());
+
+        let cell = MeshCell {
+            low: Vec2::new(100.0, 200.0),
+            high: Vec2::new(200.0, 300.0),
+        };
+        assert_eq!(mesh.normal_cell(Vec2::new(150.0, 250.0)), Some(cell));
+        assert_eq!(mesh.normal_cell(Vec2::new(2050.0, 10.0)), None);
     }
 
     #[test]

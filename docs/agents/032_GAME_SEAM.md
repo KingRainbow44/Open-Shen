@@ -75,8 +75,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   `ElementReactionTriggered`, `AvatarDied`, `AllAvatarsDead`.
 - 044, 045 world-ability: `sync_granted_abilities` (react system), intents `AddAbilityGroup`,
   `RemoveAbilityGroup`, `UseItemFromAbility`, events `WatcherFinished { uid, watcher_id: u32 }`
-  and `AbilityCookRequested { uid, avatar: AvatarId }` (045); 053 executes `GadgetLuaCall` and
-  `AbilityLuaCall`.
+  and `AbilityCookRequested { uid, avatar: AvatarId }` (045); 053 executes `AbilityLuaCall` and
+  runs the gadget controller calls (053 `gadget.rs`).
 - 046 world-group: `find_group(world, scene, GroupId)`, `refresh(world, group,
   RefreshRequest { suite: SuiteRef, .. })`, `register_dynamic_group`,
   `unregister_dynamic_group`, `create_pattern_group`, `remove_pattern_group`,
@@ -178,16 +178,16 @@ src/open-shen-game/src/seam/
   bridges.rs    bridge systems (mechanism 4)
   txn.rs        transact, Rejected (mechanism 5)
   facts.rs      fact cache writers (mechanism 6)
-  monster_drop.rs  death drop routes: roll with 017, spawn with 048
-  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport and revive
-                handlers
-  avatar.rs     crossing: avatar as creature, team handlers, AvatarDieAnimationEndReq,
-                AvatarUpgradeReq, the info hooks
+  monster_drop.rs  death and HP drop routes: roll with 017, spawn with 048
+  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport handlers
+  avatar.rs     crossing: avatar as creature, team handlers, AvatarUpgradeReq, the info hooks
+  revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
   quest.rs      crossing: quest exec, cond, content
   activity.rs   crossing: activity scene halves
   dungeon_entry.rs  crossing: DungeonEntryInfoReq, PlayerEnterDungeonReq, tower intents
   equip.rs      WearEquipReq, TakeoffEquipReq
-  item_use.rs   UseItemReq
+  item.rs       WeaponUpgradeReq, CalcWeaponUpgradeReturnItemsReq, WeaponPromoteReq,
+                ReliquaryUpgradeReq, SetEquipLockStateReq, UseItemReq
   dungeon.rs    dungeon settle
   interact.rs   GadgetInteractReq with a cost
   home.rs       crossing: home exp and level, HomeBasicInfoNotify, the limited shop handlers
@@ -206,7 +206,7 @@ fn build(r: &mut Registrar) {
     scene::register(r);
     avatar::register(r);
     equip::register(r);
-    item_use::register(r);
+    item::register(r);
     interact::register(r);
     monster_drop::register(r);
     #[cfg(feature = "player-quest")]
@@ -276,8 +276,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   kind }` (world-gadget, 049): `monster_drop::on_monster_died`, quest `KillMonster` trigger,
   watcher, 069 hunting (the bounty monster) and routine (a kill in a routine group). No codex
   row: the codex counts kills from `BossKilledByHate` only.
-- `MonsterHpDropped { scene, pos, drop, owners }` (049): no route yet (see the drop route
-  below).
+- `MonsterHpDropped { origin, monster_id, drop, owners }` (049):
+  `monster_drop::on_monster_hp_dropped`, once per owner at that owner's level.
 - `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
 - `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
   (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
@@ -356,7 +356,7 @@ fn monster_died_to_quest(world: &mut World, event: &MonsterDied);
 pub(crate) fn kill_trigger(event: &MonsterDied) -> Option<QuestTrigger>;   // pure, tested
 ```
 
-The death drop routes (`monster_drop.rs`) roll with 017 and spawn with 048. As the official
+The death and HP drop routes (`monster_drop.rs`) roll with 017 and spawn with 048. As the official
 `Entity::dropItemsForPlayers`, each drop is rolled once per owner at that owner's `PlayerLevel`
 (official `processDropNode` reads the receiving player's level):
 
@@ -373,10 +373,10 @@ fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, le
 passes the monster drop row's `dropCount` (the row for the tag at the monster's `level`, 018's
 `Server/MonsterDropTag`), and the excel `kill_drop_id` follows with 1, under `MONSTER_DIE`. A
 `GadgetDied` passes its `drop` with 1 (official `Gadget::dropDie`; the script's `drop_count`
-plays no part) under `GADGET_DIE`. An HP drop (049's `MonsterHpDropped`) will pass 1 (the
-official caller passes 1); it is not routed yet. World drops are world pickups: a refused
-`check_loose` drops that owner's roll with the full-bag notice 055 sends (`is_drop`), and the
-other owners still get theirs. Chests and gathering roll in the interaction transaction instead
+plays no part) under `GADGET_DIE`. An HP drop (049's `MonsterHpDropped`) passes 1 (the
+official caller passes 1) under its origin's `MONSTER_CHANGE_HP`. World drops are world pickups:
+a refused `check_loose` drops that owner's roll with the full-bag notice 055 sends (`is_drop`),
+and the other owners still get theirs. Chests and gathering roll in the interaction transaction instead
 (worked example below).
 
 ### Mechanism 2: intent executors (`intents.rs`)
@@ -604,8 +604,8 @@ world-group and player-core, and each other provider Lua reaches has its own bin
 provider (053, compiled in by 022's `script-<provider>` feature), so a `ScriptLib` function is a
 direct call over `&mut World` on both sides, never a crossing. A function whose binding crate is
 compiled out is 053's unimplemented stub. The seam adds nothing for it. World-group runs trigger
-bodies on its `ScriptVm` itself (046); `open-shen-script` installs `ScriptLib` and executes 045's
-`GadgetLuaCall` and `AbilityLuaCall`. Script effects that other crates react to are emitted as their
+bodies on its `ScriptVm` itself (046); `open-shen-script` installs `ScriptLib`, executes 045's
+`AbilityLuaCall` and runs the gadget controller calls (053 `gadget.rs`). Script effects that other crates react to are emitted as their
 owners' events (a quest progress write calls quest's API, which emits quest's events), so routes
 stay the single path.
 
@@ -651,8 +651,8 @@ fn scene_trans_to_point(world: &mut World, ctx: &HandlerCtx, req: SceneTransToPo
   `is_point_unlocked` (already unlocked answers `POINT_ALREAY_UNLOCKED`); apply 041
   `announce_point_unlock`, whose `TransPointUnlocked` route calls `record_point`
   (`ScenePointUnlockNotify`); then the response.
-- `WorldPlayerReviveReq`: check 041 `revive_destination(world, player, team_death(world,
-  player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
+- `WorldPlayerReviveReq` (official `rebornTeam`): check 041 `revive_destination(world, player,
+  team_death(world, player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
   revivable_after_all_dead }` coming from 043's `team_death`; apply `begin_transfer(dest,
   Revival)`; HP restore and life state are 042's on arrival.
 
@@ -687,10 +687,11 @@ shared `PropSources`, `GrantedAbilities`, `AvatarSceneInfo`, `Equipment`.
   target (`CUR_AVATAR_NOT_ALIVE`); apply player-core `set_team`, `choose` or `switch_current`,
   which write `ActiveTeam`; world-scene's scene-team react system swaps the on-field entities and
   sends `SceneTeamUpdateNotify`, appear and disappear notifies; then the response.
-- `AvatarDieAnimationEndReq { die_guid, .. }` (043): the seam picks the first living avatar of the
-  active team after the dead one from world-combat's life states, then `check_switch` and
-  `switch_current` as above; with none alive it answers and leaves the revive to 043's
-  `AllAvatarsDead` path.
+- `AvatarDieAnimationEndReq { die_guid, .. }` (043, in `revive.rs`): 043's `after_die_animation`
+  first (official `procAfterAvatarDie`). A marked avatar revives in place. With others alive the
+  seam picks the first living avatar of the active team after the dead one, then `check_switch`
+  and `switch_current` as above (waits on 057). With the whole team dead outside a dungeon it
+  runs `rebornTeam` when `revivable_after_all_dead`, else sends `WorldPlayerDieNotify`.
 - `AvatarUpgradeReq`: read the old fight property map and level, then call 056's
   `upgrade_in_order` over the 3.4 `item_id` and `count` pair (when its count is above 0, or when
   the 7.2 `item_param_list` is empty) followed by each `item_param_list` entry. Each item is a
@@ -801,7 +802,7 @@ wrapper sends the Rsp.
 
 ### Worked example: item use
 
-`UseItemReq { guid, count, target_guid, option_idx, .. }` to `UseItemRsp`, in `item_use.rs`.
+`UseItemReq { guid, count, target_guid, option_idx, .. }` to `UseItemRsp`, in `item.rs`.
 
 1. Check: world-combat `item_targets(world, player, target_guid) -> CombatTargets` with each
    target's entity and `LifeState`, which the seam turns into 055's `UseTargets` with
@@ -1045,7 +1046,7 @@ Unit tests in `src/open-shen-game/src/seam/`:
   plugins and 030's runtime harness, asserting outbox order across the deferred flush).
 - `activity.rs`: `gallery_settle_builds_a_gallery_play_settle`,
   `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`.
-- `item_use.rs`: `every_item_effect_maps_to_one_world_call`,
+- `item.rs`: `every_item_effect_maps_to_one_world_call`,
   `use_targets_mark_dead_avatars_and_the_chosen_guid`.
 - `facts.rs`: `apply_scene_entered_records_scene_and_ownership`,
   `leaving_a_region_removes_it_from_the_facts`, `spawned_players_get_seeded_facts`.
@@ -1151,16 +1152,19 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
-- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport, unlock and revive
-  handlers; record their in-game items.
+- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
+  record their in-game items.
 - [ ] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
   count, `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
-  `spawn_world_drops`. Monster and gadget death routes built; the HP drop route is not.
-- [ ] `avatar.rs`: team handlers, `AvatarDieAnimationEndReq`, `AvatarUpgradeReq` and the info
-  hooks, after 056 and 057.
+  `spawn_world_drops`. The monster death, gadget death and HP drop routes are built.
+- [ ] `avatar.rs`: team handlers, `AvatarUpgradeReq` and the info hooks, after 056 and 057.
+  `AvatarDieAnimationEndReq` is in `revive.rs`.
   - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
     registered here with the entity id only.
+- [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq` and the die invincible
+  route; the switch and `is_point_unlocked` wait on 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
+- [ ] `equip.rs`, `item.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
   - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
     `split_drops` and the integration tests are not built.
@@ -1430,7 +1434,20 @@ None.
   `check_loose` per owner on the bag-checked lines (`interact.rs`'s `bag_checked`, shared), and the
   `GadgetDied` route: count 1, scene owner's level, `GADGET_DIE`, born `GADGET`. No `drops.rs` or
   `DropLevel`; the two routes stay in `monster_drop.rs`.
+- [11-19-2026] (04:51:14) Revive crossing built on `feat/world-combat-revive` in `seam/revive.rs`:
+  `WorldPlayerReviveReq` (7.2 id 21369, recovered from the 7.2 client) through `rebornTeam`;
+  `AvatarDieAnimationEndReq` through 043's `after_die_animation`, then for a dead team outside a
+  dungeon the team revive when `revivable_after_all_dead`, else `WorldPlayerDieNotify` with the
+  murderer's monster or gadget id; a `TransferFinished` route calling `start_die_invincible` after
+  an all-dead entry. Waiting on 057: `is_point_unlocked` (the seam passes `|_| false`, so the team
+  revives at the born point) and `switch_current` (a death with others alive does not switch).
+  Not built: dungeon deaths (050), `TeamDeadEvent`. Not run in-game.
 - [11-19-2026] (05:15:00) Review fixes on `feat/world-combat-gadget-hp-drop-tags`: the `GadgetDied`
   route rolls at each owner's level, not the scene owner's (official `dropItemsForPlayers` reads
   the receiving player's level), correcting the line above. The drop route design, layout, tests
   and task now name the built `monster_drop.rs`.
+- [11-19-2026] (05:43:31) Revive review fixes: `WorldPlayerDieNotify` names the murderer 043 now resolves as
+  official `getDieInfoFromAttacker` (a gadget's owner), and the revive point is any official trans
+  point class of type `NORMAL` or `TOWER` in every scene kind (041). Also waiting on 057: the
+  entry revive's appear avatar swap. Layout and the `AvatarDieAnimationEndReq` text now name
+  `revive.rs`.

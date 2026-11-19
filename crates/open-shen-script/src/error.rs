@@ -1,4 +1,6 @@
-use open_shen_types::{ConfigId, GroupId};
+use std::sync::Arc;
+
+use open_shen_types::{ConfigId, GroupId, ItemId, Uid};
 use open_shen_world_group::GroupError;
 
 /// A binding's failure; Lua gets the return type's `Ret::failure`, never an error.
@@ -13,12 +15,20 @@ pub enum ScriptError {
     },
     #[error("group {group_id} has no function {function}")]
     NoFunction { group_id: GroupId, function: String },
+    #[error("player {0} is not in this world")]
+    NoPlayer(Uid),
+    #[error("item {0} is in no item table")]
+    NoItem(ItemId),
     #[error("bad argument {name}: {message}")]
     BadArgument { name: &'static str, message: String },
     #[error("wrong arguments: {0}")]
     WrongArguments(String),
     #[error("call depth over {0}")]
     TooDeep(usize),
+    #[error("the call has no context gadget")]
+    NoContextGadget,
+    #[error("gadget controller {0} has no loadable script")]
+    NoController(Arc<str>),
     #[error("nested call: {0}")]
     Nested(String),
     #[error(transparent)]

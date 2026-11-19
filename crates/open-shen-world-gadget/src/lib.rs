@@ -3,16 +3,20 @@
 pub mod chest;
 pub mod consts;
 pub mod death;
+mod elem_ball;
 pub mod env_animal;
 pub mod error;
 pub mod gadget;
 pub mod gather;
+pub mod gear;
 pub mod interact;
+mod kill_self;
 pub mod monster;
 pub mod npc;
 pub mod persist;
 pub mod platform;
 pub mod proto;
+mod rotation;
 mod route;
 pub mod state;
 pub mod trifle;
@@ -25,7 +29,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::ActionKind;
 use open_shen_types::LifeState;
 use open_shen_world_ability::Executors;
-use open_shen_world_combat::Life;
+use open_shen_world_combat::{KillHooks, Life};
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -38,17 +42,24 @@ use tracing::debug;
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDied};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
-pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
+pub use gadget::{
+    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
+};
+pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
+pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
+pub use monster::route::{MonsterRoute, set_monster_route};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
-    Platform, PlatformKind, PlatformRun, PointArraySetup, RouteType, point_array_point,
-    set_point_array, set_route, start as start_platform, stop as stop_platform,
+    Platform, PlatformKind, PlatformRun, PointArraySetup, RecordMode, RouteType,
+    platform_point_array, point_array_point, set_point_array, set_route, set_route_index_to_next,
+    start as start_platform, stop as stop_platform,
 };
 pub use state::{
-    GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state, set_talk_state,
+    GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
+    set_talk_state, state_begin_time,
 };
 pub use worktop::{del_option, set_options};
 
@@ -68,6 +79,8 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
+    r.on_event(monster::hp_drop::on_hp_ratio_changed);
+    r.on_event(kill_self::on_leave);
     r.persist(persist::GADGET_PARTS);
 }
 
@@ -77,6 +90,8 @@ fn init(world: &mut World, _: &WorldInit) {
         revert: state::revert_to_script,
         remove: remove_member,
         alive: is_alive,
+        state: state::gadget_state,
+        set_state: set_member_state,
     });
     world
         .resource_mut::<VmInstallers>()
@@ -99,10 +114,10 @@ fn init(world: &mut World, _: &WorldInit) {
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
-    world
-        .resource_mut::<ViewHooks>()
-        .entered
-        .push(platform::on_entered_view);
+    let mut view_hooks = world.resource_mut::<ViewHooks>();
+    view_hooks.entered.push(platform::on_entered_view);
+    view_hooks.exited.push(platform::on_exited_view);
+    world.resource_mut::<KillHooks>().gadget_owner = Some(gadget::owner);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
@@ -116,20 +131,32 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     gather::schedule_respawns(world);
-    world
-        .resource_mut::<Executors>()
+    let mut executors = world.resource_mut::<Executors>();
+    executors
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::KillSelf, kill_self::kill_self)
         .expect("one executor per ability action kind");
 }
 
 fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpawnError> {
     match spec.source {
         SpawnSource::Gadget(script) => gadget::build_member(world, spec, script),
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
-            monster::build_member(world, spec, script)
-        }
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => monster::build_member(world, spec, script),
         SpawnSource::Npc(script) => npc::build_member(world, spec, script),
         SpawnSource::Region(_) => Err(GroupSpawnError::NoBuilders),
+    }
+}
+
+fn set_member_state(world: &mut World, gadget: Entity, state: u32) {
+    if let Err(error) = state::set_state(world, gadget, state) {
+        debug!("flow suite state of {gadget}: {error}");
     }
 }
 

@@ -22,7 +22,7 @@ pub(super) fn register(r: &mut Registrar) {
 }
 
 /// Official `PlayerAvatarComp::isCurAvatarOnScene`.
-fn cur_avatar_on_scene(world: &World, player: Entity) -> bool {
+pub(super) fn cur_avatar_on_scene(world: &World, player: Entity) -> bool {
     if world.get::<ScenePresence>(player).is_none() || is_entering(world, player) {
         return false;
     }
