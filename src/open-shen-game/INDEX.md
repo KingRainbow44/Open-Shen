@@ -40,8 +40,10 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an
     anemoculus in a group without monsters; the gadget appears as you approach (the group
     scripts and world-gadget are preset), and the server log has no `no ScriptInputs were
-    preset` warning. A group with monsters fills only around its `pos` until 017 phase 2 loads
-    the monster rows (030's Task).
+    preset` warning.
+  - [ ] **In-game:** walk toward a hilichurl camp whose monsters stand far from its group `pos`;
+    the camp loads as you reach the monsters, not only at its `pos` (`member_levels` fills the
+    monster rows).
   - [ ] **In-game:** log in, change a gadget near the spawn (open a chest once 032's interact
     handler exists, or trigger a puzzle), log out, wait for the save, log in again; login
     completes and the gadget keeps its saved state (group and gadget save parts round trip).
