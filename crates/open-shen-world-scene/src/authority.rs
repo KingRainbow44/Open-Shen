@@ -63,27 +63,33 @@ pub fn refresh_authority(world: &mut World) {
             .or_default()
             .push((in_scene.id, entity, announced));
     }
-    for (scene, mut changed) in changes {
-        let players = players_in_scene(world, scene);
-        if players.is_empty() {
-            continue;
-        }
-        changed.sort_by_key(|(id, _, _)| *id);
-        let authority_change_list = changed
-            .into_iter()
-            .map(|(id, entity, peer)| AuthorityChange {
-                entity_authority_info: build_entity_info(world, entity).entity_authority_info,
-                authority_peer_id: peer.0,
-                entity_id: id.raw(),
-                ..AuthorityChange::default()
-            })
-            .collect();
-        let notify = EntityAuthorityChangeNotify {
-            authority_change_list,
-            ..EntityAuthorityChangeNotify::default()
-        };
-        send(world, Recipient::Players(players), notify);
+    for (scene, changed) in changes {
+        announce(world, scene, changed);
     }
+}
+
+/// One `EntityAuthorityChangeNotify` to every player in `scene`, changes sorted by entity id.
+fn announce(world: &mut World, scene: Entity, mut changed: Vec<(EntityId, Entity, PeerId)>) {
+    let players = players_in_scene(world, scene);
+    if players.is_empty() {
+        return;
+    }
+
+    changed.sort_by_key(|(id, _, _)| *id);
+    let authority_change_list = changed
+        .into_iter()
+        .map(|(id, entity, peer)| AuthorityChange {
+            entity_authority_info: build_entity_info(world, entity).entity_authority_info,
+            authority_peer_id: peer.0,
+            entity_id: id.raw(),
+            ..AuthorityChange::default()
+        })
+        .collect();
+    let notify = EntityAuthorityChangeNotify {
+        authority_change_list,
+        ..EntityAuthorityChangeNotify::default()
+    };
+    send(world, Recipient::Players(players), notify);
 }
 
 fn wanted_authority(
