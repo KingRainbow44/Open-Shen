@@ -156,13 +156,14 @@ impl Follower {
         if errors.is_empty() {
             self.values
                 .recover("every window sdk lists is usable again");
+            return;
         }
-        for error in errors {
-            self.values.fail(error);
-        }
+        // One count per list, so each warning printed names every bad key.
+        let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        self.values.fail(errors.join("; "));
     }
 
-    fn changed(&mut self, change: SettingChangedNotify) {
+    fn changed(&self, change: SettingChangedNotify) {
         let Some(setting) = change.setting else {
             return;
         };
@@ -170,8 +171,9 @@ impl Follower {
             .shared
             .maintenance()
             .apply(&setting.key, &setting.value_json);
+        // Unthrottled: a change is one operator put, and the list's count must not hide it.
         if let Err(error) = applied {
-            self.values.fail(error);
+            warn!("maintenance: {error}");
         }
     }
 }
