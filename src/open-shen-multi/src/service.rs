@@ -121,8 +121,7 @@ pub(crate) async fn ensure_alone(
     Ok(())
 }
 
-/// Subscribes before returning, so a later multi's `ensure_alone` already sees this one; the
-/// task ends, naming its pair, only when the subscription closes.
+/// Subscribes before returning so a later multi's guard sees this one; ends when it closes.
 pub(crate) async fn serve_alive(
     broker: &Broker,
     service: MultiService,

@@ -47,7 +47,7 @@ pub enum MultiError {
     Task(#[from] JoinError),
 }
 
-/// Serves until `shutdown` or a newer multi takes this id; refuses to start beside a twin.
+/// Serves until `shutdown`, a newer multi takes this id, or a service task ends; refuses a twin.
 pub async fn run(
     config: MultiConfig,
     broker: Broker,
