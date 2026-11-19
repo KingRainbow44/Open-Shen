@@ -5,8 +5,8 @@ mod tests {
     use std::path::Path;
 
     use open_shen_common::proto::{
-        CalendarEntryBin, EntryConditionBin, ItemCount, MailAttachment, MailBody, MailImportance,
-        MailTemplate, mail_body,
+        CalendarEntryBin, EntryConditionBin, ItemCount, MailAttachment, MailBin, MailBody,
+        MailImportance, MailTemplate, mail_body,
     };
     use open_shen_protobuf::Message;
 
@@ -16,6 +16,29 @@ mod tests {
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
         open_shen_protobuf_compiler::lock::check(&path, SCHEMA_LOCK);
+    }
+
+    #[test]
+    fn mailbox_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x08, 0x04, 0x10, 0x09, 0x1a, 0x02, 0x0c, 0x0f, 0x20, 0x03, 0x2a, 0x02, 0x08, 0x04,
+        ];
+        let mail = MailBin {
+            id: 4,
+            ..MailBin::default()
+        };
+        let expected = MailboxBin {
+            last_id: 4,
+            global_cursor: 9,
+            globals_above_cursor: vec![12, 15],
+            applied_op_seq: 3,
+            mails: vec![mail],
+            ..MailboxBin::default()
+        };
+
+        let bin = MailboxBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
     }
 
     #[test]

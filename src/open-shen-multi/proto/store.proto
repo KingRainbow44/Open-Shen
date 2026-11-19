@@ -5,6 +5,14 @@ import "open_shen/common.proto";
 
 // Payloads of multi's `multi_blob` rows, read back by later builds.
 
+message MailboxBin {
+  uint32 last_id = 1;              // mail ids are never reused
+  uint32 global_cursor = 2;        // every global mail id at or below it is settled
+  repeated uint32 globals_above_cursor = 3;
+  uint64 applied_op_seq = 4;       // the highest offline SendMail op inserted
+  repeated open_shen.common.MailBin mails = 5;
+}
+
 message GlobalMailBin {
   uint32 id = 1;
   open_shen.common.MailBody mail = 2;

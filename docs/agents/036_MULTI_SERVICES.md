@@ -677,7 +677,7 @@ Mail slice shapes and picks (agent, from slice B):
   transport's replies and `NewMailNotify` carry it: `{ id, MailBody body, sent_at_ms,
   expire_at_ms, read, MailAttachmentState attachment, fixed64 claim_request, collect_state (the
   client's MailCollectState), MailSource source, global_id }`; the star is `body.importance`.
-  `MailboxBin { next_id, global_cursor, repeated globals_above_cursor, applied_op_seq,
+  `MailboxBin { last_id, global_cursor, repeated globals_above_cursor, applied_op_seq,
   repeated MailBin mails }` is multi's.
 - `multi.proto`: `GetMailsReq { uid, created_ms }` to `{ retcode, mails }`;
   `UpdateMailsReq { uid, created_ms, MailUpdateOp op, mail_ids }` to `{ retcode, mail_ids,

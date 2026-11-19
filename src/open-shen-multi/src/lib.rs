@@ -2,6 +2,7 @@
 
 mod blobs;
 mod config;
+mod mail;
 mod partition;
 pub mod proto;
 mod push;
