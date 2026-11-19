@@ -362,7 +362,7 @@ pub enum ModifierScope { Ability, ServerBuff }
 #[derive(Clone, Debug)]
 pub struct AppliedModifier {
     pub id: InstancedModifierId,
-    pub parent_entity: Entity,               // parent_ability_entity_id
+    pub parent_entity: Option<Entity>,       // parent_ability_entity_id; None: target_id unresolved
     pub parent_ability: InstancedAbilityId,
     pub config_index: u32,                   // modifier_local_id
     pub apply_entity: Option<Entity>,
@@ -540,7 +540,14 @@ The 7.2 definitions have no `AbilityMetaSpecialFloatArgument`, `AbilityMetaReIni
 `AbilityMetaAddAbility` or `AbilityMetaSetModifierApplyEntityId`, so rows 3, 6, 13 and 15 reach
 the server as `AbilityData::Raw` and are relayed only. A raw row 13 sets `unseen_adds` on the
 entity's `Abilities`; from then on a missing instance id on it is `AbilityError::Unseen`, logged
-at `debug!` with no `AbilityInvocationFailNotify`, since the server could not have seen it.
+at `debug!` with no `AbilityInvocationFailNotify`, since the server could not have seen it. So is
+a missing modifier (`ModifierChange` `REMOVED`, `ModifierDurabilityChange`) whose parent holder,
+`head.target_id` or else the entry's entity, carries the flag. A raw row 14 for an unseen id still
+removes every modifier whose parent is that `(entity, id)`, so a modifier the client applied
+under an unseen ability (stored from `parent_ability_name`) releases its `AbilityState`.
+
+An unresolved non-zero `target_id` stores the modifier with `parent_entity: None`, official's null
+parent ability: no `remove_ability` sweep reaches it, and sync sends `parent_ability_entity_id: 0`.
 
 ### Client init (`init.rs`)
 
@@ -929,3 +936,7 @@ None.
   ability info is sent, and the 7.2 raw rows 3, 6, 13 and 15 are relayed only, a raw add
   silencing fails for ids the server could not see. Rows 3, 6, 13 and 15 stay unbuilt for 7.2
   until its protocol defines their payloads.
+- [11-19-2026] (01:42:12) Second review fix pass: a missing modifier whose parent holder has
+  `unseen_adds` is `Unseen`, a raw row 14 for an unseen id sweeps that id's modifiers, an
+  unresolved `target_id` leaves `parent_entity` as `None`, and the `max_instanced_modifier_id`
+  default edits to 022 and 030 are reverted to progress lines in those plans.
