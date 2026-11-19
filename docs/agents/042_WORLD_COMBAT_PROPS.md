@@ -877,3 +877,4 @@ None.
   `CreatureLevel` to `prop_list`, as official `Creature::toClient`. Tests
   `a_monster_config_lock_and_invincible_set_the_base_slots` and
   `an_entity_with_a_creature_level_shows_it_as_prop_level`; the name plate is an in-game check.
+- [11-19-2026] (04:50:56) The monster config guards and `PROP_LEVEL` are built as designed above.

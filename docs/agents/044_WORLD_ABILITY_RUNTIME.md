@@ -999,3 +999,11 @@ None.
     `GadgetRow` gains `jsonName` and `hasMove`, 019's `MonsterScript` gains `is_light_config`.
     Unit tests for the embryo order of each kind and for the unnamed list; the invoke dispatch
     is an in-game check.
+- [11-19-2026] (04:50:56) M3 exit blockers built on `feat/world-ability-m3-blockers`: the E16 guard
+  slots (`state.rs`), the monster and gadget embryos (`init_monster_abilities`,
+  `init_gadget_abilities`, called from world-gadget's spawn) and 045's `KillSelf`. E9 is not
+  built, see the 04:25:05 entry. Not built: `props.rs`. Official `AbilityComp::addProperty`
+  and `AbilityClampFightPropValue` split limited and unlimited properties in a way not yet
+  traced, and modifier `properties` with `isLimitedProperties` plus
+  `AbilityPropExcelConfigData` (plain keys in 7.2) are not loaded. Still open: level entity
+  monster abilities (E27) and the 7.2 `nonHumanoidMoveAbilities` key.

@@ -1264,3 +1264,5 @@ then an alive target dies through `change_hp(SubKillSelf)` with the `kill_self_t
 `VISION_DIE` (official `leaveScene`). Tests `kill_self_kills_a_monster_through_its_hp`,
 `kill_self_with_duration_waits_for_the_timer`, `kill_self_type_reaches_any_monster_die`,
 `kill_self_removes_an_hp_less_gadget`.
+
+[11-19-2026] (04:50:56) `KillSelf` built as designed above; `banDrop` is still unread.
