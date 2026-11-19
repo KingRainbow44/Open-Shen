@@ -26,6 +26,7 @@ use open_shen_proto::game::{
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use error::AbilityError;
+pub use exec::actions::HpDebtHooks;
 pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, UnimplementedStats};
 pub use group::{SkillLock, set_allow_use_skill};
 pub use ids::{InstancedAbilityId, InstancedModifierId};

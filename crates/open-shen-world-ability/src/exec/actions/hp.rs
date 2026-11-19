@@ -1,9 +1,11 @@
 use open_shen_ecs::prelude::*;
+use open_shen_ecs::seam::Avatar;
 use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{FightProps, HpChange, HpGuards, HpReason, Life, change_hp};
 use tracing::debug;
 
+use crate::exec::actions::HpDebtHooks;
 use crate::exec::{ExecCtx, ExecError, eval, prop};
 
 /// Official `calcLoseHpAmount` caps every loss here.
@@ -41,6 +43,11 @@ pub(super) fn heal_hp(
         .is_some_and(|guards| guards.lock_heal.is_set());
     if dead || locked {
         debug!("{target}: heal of {amount} skipped, dead {dead}, heal locked {locked}");
+        return Ok(());
+    }
+    let heal_paying = world.resource::<HpDebtHooks>().heal_paying;
+    if let Some(heal_paying) = heal_paying.filter(|_| world.get::<Avatar>(target).is_some()) {
+        heal_paying(world, target, amount, params.mute_heal_effect);
         return Ok(());
     }
     let change = HpChange {
@@ -212,6 +219,50 @@ mod tests {
 
         assert_eq!(stage.hp(avatar), 100.0);
         assert_eq!(stage.hp(monster), 100.0);
+    }
+
+    #[derive(Resource, Default)]
+    struct DebtHeals(Vec<(Entity, f32, bool)>);
+
+    fn pay_debts(world: &mut World, avatar: Entity, amount: f32, mute: bool) {
+        world
+            .get_resource_or_init::<DebtHeals>()
+            .0
+            .push((avatar, amount, mute));
+    }
+
+    #[test]
+    fn an_avatar_heal_goes_through_the_debt_hook_when_one_is_set() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        wound(&mut stage, avatar, 100.0);
+        wound(&mut stage, monster, 100.0);
+        stage
+            .harness
+            .world
+            .resource_mut::<HpDebtHooks>()
+            .heal_paying = Some(pay_debts);
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ignore_ability_property: true,
+            mute_heal_effect: true,
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        let world = &mut stage.harness.world;
+        let paid = world.get_resource_or_init::<DebtHeals>().0.clone();
+        assert_eq!(paid, [(avatar, 100.0, true)]);
+        assert_eq!((stage.hp(avatar), stage.hp(monster)), (100.0, 200.0));
     }
 
     #[test]

@@ -20,6 +20,7 @@ use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
 use crate::error::AbilityError;
+use crate::exec::actions::HpDebtHooks;
 use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
@@ -103,6 +104,7 @@ pub(crate) fn init(world: &mut World) {
     mixins::register(&mut executors);
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
+    world.init_resource::<HpDebtHooks>();
 }
 
 /// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.
@@ -195,7 +197,7 @@ fn unstored_instance(world: &World, holder: Entity, ability: InstancedAbilityId)
     }
 }
 
-fn note_unimplemented(world: &mut World, kind: &TypeName) {
+pub(crate) fn note_unimplemented(world: &mut World, kind: &TypeName) {
     let mut stats = world.resource_mut::<UnimplementedStats>();
     let hits = stats.0.entry(kind.clone()).or_default();
     if *hits == 0 {
