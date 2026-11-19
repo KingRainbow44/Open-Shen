@@ -5,6 +5,9 @@ message BlueprintBin
   field 3 scene_id uint32 implicit
   field 4 arrangement bytes implicit
   field 5 published_at_ms uint64 implicit
+message BriefStat
+  field 1 kind uint32 implicit
+  field 2 value uint32 implicit
 message CalendarEntryBin
   field 1 kind uint32 implicit
   field 2 id uint32 implicit
@@ -14,12 +17,25 @@ message CalendarEntryBin
   field 6 conditions EntryConditionBin repeated
   field 7 payload bytes implicit
   field 8 origin uint32 implicit
+message ChatMessageBin
+  field 1 seq uint32 implicit
+  field 2 from uint32 implicit
+  field 3 at_ms uint64 implicit
+  field 4 text string implicit oneof body
+  field 5 icon uint32 implicit oneof body
 message CountBin
   field 1 key uint32 implicit
   field 2 value uint32 implicit
 message EntryConditionBin
   field 1 kind uint32 implicit
   field 2 params uint32 repeated
+message FriendAskBin
+  field 1 uid uint32 implicit
+  field 2 at_ms uint64 implicit
+message FriendBin
+  field 1 uid uint32 implicit
+  field 2 since_ms uint64 implicit
+  field 3 remark string implicit
 message ItemCount
   field 1 item uint32 implicit
   field 2 count uint32 implicit
@@ -55,6 +71,26 @@ message PingReq
 message PingRsp
   field 1 incarnation fixed64 implicit
   field 2 uptime uint64 implicit
+message PlayerBrief
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 level uint32 implicit
+  field 4 world_level uint32 implicit
+  field 5 signature string implicit
+  field 6 name_card_id uint32 implicit
+  field 7 head_avatar_id uint32 implicit
+  field 8 head_costume_id uint32 implicit
+  field 9 show_avatars ShowAvatar repeated
+  field 10 show_name_cards uint32 repeated
+  field 11 birthday_month uint32 implicit
+  field 12 birthday_day uint32 implicit
+  field 13 last_active_ms uint64 implicit
+  field 14 mp_setting uint32 implicit
+  field 15 stats BriefStat repeated
+message ShowAvatar
+  field 1 avatar_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 costume_id uint32 implicit
 message VecBin
   field 1 x float implicit
   field 2 y float implicit

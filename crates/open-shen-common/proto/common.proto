@@ -107,3 +107,41 @@ message BlueprintBin {
   bytes arrangement = 4;           // HomeSceneArrangementInfo, base encoding, never decoded here
   uint64 published_at_ms = 5;
 }
+
+message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
+
+// One profile figure by kind (achievements, abyss and theater records); kinds are 066's.
+message BriefStat { uint32 kind = 1; uint32 value = 2; }
+
+// What a player last published of their profile; stored by multi, shown to other players.
+message PlayerBrief {
+  uint32 uid = 1;
+  string nickname = 2;
+  uint32 level = 3;
+  uint32 world_level = 4;
+  string signature = 5;
+  uint32 name_card_id = 6;
+  uint32 head_avatar_id = 7;
+  uint32 head_costume_id = 8;
+  repeated ShowAvatar show_avatars = 9;
+  repeated uint32 show_name_cards = 10;
+  uint32 birthday_month = 11;
+  uint32 birthday_day = 12;
+  uint64 last_active_ms = 13;
+  uint32 mp_setting = 14;          // the client's MpSettingType
+  repeated BriefStat stats = 15;
+}
+
+message FriendBin { uint32 uid = 1; uint64 since_ms = 2; string remark = 3; }
+message FriendAskBin { uint32 uid = 1; uint64 at_ms = 2; }
+
+// One private chat line as multi stores it and hands it to the game.
+message ChatMessageBin {
+  uint32 seq = 1;
+  uint32 from = 2;
+  uint64 at_ms = 3;
+  oneof body {
+    string text = 4;
+    uint32 icon = 5;
+  }
+}

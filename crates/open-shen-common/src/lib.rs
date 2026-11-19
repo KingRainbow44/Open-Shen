@@ -243,4 +243,97 @@ mod tests {
         assert_eq!(bin, expected);
         assert_eq!(bin.encode_to_vec(), bytes);
     }
+
+    #[test]
+    fn player_brief_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x08, 0x07, 0x12, 0x01, 0x61, 0x18, 0x3c, 0x20, 0x08, 0x2a, 0x01, 0x73, 0x30, 0x02,
+            0x38, 0x03, 0x40, 0x04, 0x4a, 0x06, 0x08, 0x01, 0x10, 0x5a, 0x18, 0x05, 0x52, 0x01,
+            0x06, 0x58, 0x05, 0x60, 0x09, 0x68, 0xe8, 0x07, 0x70, 0x02, 0x7a, 0x04, 0x08, 0x01,
+            0x10, 0x1e,
+        ];
+        let avatar = proto::ShowAvatar {
+            avatar_id: 1,
+            level: 90,
+            costume_id: 5,
+            ..proto::ShowAvatar::default()
+        };
+        let stat = proto::BriefStat {
+            kind: 1,
+            value: 30,
+            ..proto::BriefStat::default()
+        };
+        let expected = proto::PlayerBrief {
+            uid: 7,
+            nickname: "a".into(),
+            level: 60,
+            world_level: 8,
+            signature: "s".into(),
+            name_card_id: 2,
+            head_avatar_id: 3,
+            head_costume_id: 4,
+            show_avatars: vec![avatar],
+            show_name_cards: vec![6],
+            birthday_month: 5,
+            birthday_day: 9,
+            last_active_ms: 1000,
+            mp_setting: 2,
+            stats: vec![stat],
+            ..proto::PlayerBrief::default()
+        };
+
+        let bin = proto::PlayerBrief::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
+    fn friend_and_ask_bin_encodings_match_the_golden_bytes() {
+        let friend_bytes = [0x08, 0x09, 0x10, 0xe8, 0x07, 0x1a, 0x01, 0x72];
+        let friend = proto::FriendBin {
+            uid: 9,
+            since_ms: 1000,
+            remark: "r".into(),
+            ..proto::FriendBin::default()
+        };
+        assert_eq!(proto::FriendBin::decode(&friend_bytes).unwrap(), friend);
+        assert_eq!(friend.encode_to_vec(), friend_bytes);
+
+        let ask_bytes = [0x08, 0x09, 0x10, 0xe8, 0x07];
+        let ask = proto::FriendAskBin {
+            uid: 9,
+            at_ms: 1000,
+            ..proto::FriendAskBin::default()
+        };
+        assert_eq!(proto::FriendAskBin::decode(&ask_bytes).unwrap(), ask);
+        assert_eq!(ask.encode_to_vec(), ask_bytes);
+    }
+
+    #[test]
+    fn chat_message_bin_encoding_matches_the_golden_bytes() {
+        let text_bytes = [
+            0x08, 0x03, 0x10, 0x07, 0x18, 0xe8, 0x07, 0x22, 0x02, 0x68, 0x69,
+        ];
+        let icon_bytes = [0x08, 0x04, 0x10, 0x09, 0x18, 0xd0, 0x0f, 0x28, 0x06];
+        let text = proto::ChatMessageBin {
+            seq: 3,
+            from: 7,
+            at_ms: 1000,
+            body: Some(proto::chat_message_bin::Body::Text("hi".into())),
+            ..proto::ChatMessageBin::default()
+        };
+        let icon = proto::ChatMessageBin {
+            seq: 4,
+            from: 9,
+            at_ms: 2000,
+            body: Some(proto::chat_message_bin::Body::Icon(6)),
+            ..proto::ChatMessageBin::default()
+        };
+
+        for (bytes, expected) in [(&text_bytes[..], text), (&icon_bytes[..], icon)] {
+            let bin = proto::ChatMessageBin::decode(bytes).unwrap();
+            assert_eq!(bin, expected);
+            assert_eq!(bin.encode_to_vec(), bytes);
+        }
+    }
 }
