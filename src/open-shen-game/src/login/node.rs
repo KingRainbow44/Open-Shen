@@ -21,7 +21,7 @@ use tracing::{Instrument, debug, error, info, warn};
 use super::LoginEpoch;
 use crate::runtime::{RuntimeEnv, SessionRef, WorldCx};
 use crate::save::offline;
-use crate::save::queue::{AfterAck, AggregateKey, SaveEvent};
+use crate::save::queue::{AckOutcome, AfterAck, AggregateKey, SaveEvent};
 use crate::save::{LeaveReason, leave_world};
 
 /// The endpoint name node's region table lists a game's tunnel listener under.
@@ -153,9 +153,12 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
         SaveEvent::Acked {
             key: AggregateKey::Player(uid),
             version,
+            outcome,
             after_ack,
         } => {
-            if let AfterAck::TrimOfflineOps { upto } = after_ack {
+            if outcome == AckOutcome::Written
+                && let AfterAck::TrimOfflineOps { upto } = after_ack
+            {
                 offline::trim(env, uid, upto);
             }
             if let Some(done) = env.login.waits.mark_acked(uid, version) {

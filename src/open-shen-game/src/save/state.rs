@@ -5,7 +5,7 @@ use std::time::Duration;
 use open_shen_data::DataVersion;
 use tokio::time::Instant;
 
-use super::queue::SaveJob;
+use super::queue::{AckOutcome, SaveJob};
 
 /// What dbgate answered, or `Transient` for a timeout, no responders or an unavailable dbgate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub(crate) enum Reply {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
-    Acked(DataVersion),
+    Acked(DataVersion, AckOutcome),
     /// Another writer stored a newer version; the queued job was dropped with it.
     Foreign {
         sent: DataVersion,
@@ -90,8 +90,11 @@ impl AggregateState {
             .expect("settle follows a start")
             .version;
         let settled = match reply {
-            Reply::Written | Reply::Superseded => Settled::Acked(sent),
-            Reply::Stale { stored } if stored <= self.highest_sent => Settled::Acked(sent),
+            Reply::Written => Settled::Acked(sent, AckOutcome::Written),
+            Reply::Superseded => Settled::Acked(sent, AckOutcome::Superseded),
+            Reply::Stale { stored } if stored <= self.highest_sent => {
+                Settled::Acked(sent, AckOutcome::Stale)
+            }
             Reply::Stale { stored } => {
                 self.queued = None;
                 Settled::Foreign { sent, stored }
@@ -104,7 +107,7 @@ impl AggregateState {
                 return Settled::Retry { at };
             }
         };
-        if matches!(settled, Settled::Acked(_)) {
+        if matches!(settled, Settled::Acked(..)) {
             self.failures = 0;
         }
         self.current = self.queued.take();
@@ -169,12 +172,12 @@ mod tests {
         assert_eq!(sent(&mut state, now), None);
         assert_eq!(
             state.settle(Reply::Written, now, BACKOFF),
-            Settled::Acked(DataVersion(1))
+            Settled::Acked(DataVersion(1), AckOutcome::Written)
         );
         assert_eq!(sent(&mut state, now), Some(2));
         assert_eq!(
             state.settle(Reply::Written, now, BACKOFF),
-            Settled::Acked(DataVersion(2))
+            Settled::Acked(DataVersion(2), AckOutcome::Written)
         );
         assert!(state.is_idle());
     }
@@ -186,7 +189,10 @@ mod tests {
         sent(&mut state, now);
         state.submit(job(2));
         state.submit(job(3));
-        state.settle(Reply::Superseded, now, BACKOFF);
+        assert_eq!(
+            state.settle(Reply::Superseded, now, BACKOFF),
+            Settled::Acked(DataVersion(1), AckOutcome::Superseded)
+        );
         assert_eq!(sent(&mut state, now), Some(3));
     }
 
@@ -214,7 +220,7 @@ mod tests {
         };
         assert_eq!(
             state.settle(stale, now, BACKOFF),
-            Settled::Acked(DataVersion(4))
+            Settled::Acked(DataVersion(4), AckOutcome::Stale)
         );
     }
 

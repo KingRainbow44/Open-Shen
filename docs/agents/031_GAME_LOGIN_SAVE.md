@@ -742,8 +742,11 @@ impl SaveQueue {
     pub async fn drained(&self, deadline: Instant) -> Result<(), Vec<AggregateKey>>;
 }
 
+/// What dbgate did with an acked save; only `Written` is a write it reported for this send.
+pub enum AckOutcome { Written, Superseded, Stale }
+
 pub enum SaveEvent {
-    Acked { key: AggregateKey, versions: Vec<DataVersion> },
+    Acked { key: AggregateKey, versions: Vec<DataVersion>, outcome: AckOutcome, after_ack: AfterAck },
     Foreign { key: AggregateKey, stored: DataVersion },
     Failed { key: AggregateKey, reason: SaveFailure },  // rejected or too large; not retried
 }
@@ -758,8 +761,9 @@ state machine in `state.rs`:
 Idle       --submit(j)--> InFlight(j)
 InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job;
                                                         block maps merge, newer version per block)
-InFlight   --WRITTEN | SUPERSEDED--> Acked; queued ? InFlight(queued) : Idle
-InFlight   --STALE stored <= highest_sent--> as WRITTEN (an earlier send of ours landed late)
+InFlight   --WRITTEN | SUPERSEDED--> Acked(Written | Superseded); queued ? InFlight(queued) : Idle
+InFlight   --STALE stored <= highest_sent--> Acked(Stale), then as WRITTEN (unreachable while
+                                              one send is in flight; a non-trimming ack)
 InFlight   --STALE stored > highest_sent--> Foreign; queued dropped; Idle
 InFlight   --REJECTED | TooLargeSealed--> Failed; queued ? InFlight(queued) : Idle
 InFlight   --Timeout | NoResponders | Remote(Internal | Unavailable)--> Backoff(until)
@@ -774,8 +778,8 @@ map holds one entry per aggregate with at most one job in flight and one queued,
 most the present plus save-wait players' aggregates. The count of aggregates waiting is logged at
 `warn!` every minute while it is above 1000.
 
-`LoginService` consumes `SaveEvent`s: `Acked` marks save-wait entries and, for
-`TrimOfflineOps { upto }`, sends `R.dbgate.offline_op.trim`; `Foreign` runs
+`LoginService` consumes `SaveEvent`s: `Acked` marks save-wait entries and, only when its outcome
+is `Written` and it carries `TrimOfflineOps { upto }`, sends `R.dbgate.offline_op.trim` (015); `Foreign` runs
 `leave_world(ForeignWrite)` for a present player or drops a save-wait entry, with an `error!`
 naming both versions; `Failed` logs `error!` with the uid and, for an online player, calls
 `persist::mark_dirty` (player) or 046's `mark_block_dirty` (block) so the state is retried at
@@ -1654,3 +1658,19 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   rebinds in a row and two logout-and-load cycles each enter at the last spot stood on. The ticked
   logout-and-load check in `login/INDEX.md` is unticked, since `Resume` now reads the last valid
   position instead of the raw one.
+- [11-18-2026] (22:37:17) Trim timing (human, 015#trim-timing): the offline op trim follows only a
+  written save. `Settled::Acked` and `SaveEvent::Acked` carry an `AckOutcome` (`Written`,
+  `Superseded`, `Stale` for a stale reply at or below the highest version sent), and
+  `on_save_event` trims only on `Written`; a superseded or stale ack still completes save-wait.
+  The next save asks again, since the confirmed cursor did not move. Tests:
+  `a_written_save_trims_up_to_the_cursor`,
+  `a_superseded_save_does_not_trim_and_the_next_written_one_does` and
+  `a_stale_save_of_our_own_version_does_not_trim`, the last two seen failing first; the state
+  tests now assert each outcome.
+- [11-18-2026] (22:47:33) Ack outcome review: the `AckOutcome` docs here and in `queue.rs` said a
+  stale ack meant a newer send of ours landed first. One send is in flight per aggregate, so the
+  settled send is always the highest sent, and dbgate's upsert answers an equal version `WRITTEN`;
+  a stale reply at or below it never arrives, and a resent leave save whose reply was lost is
+  answered `WRITTEN` and trims. The state line now says so, `Superseded` names a newer save of the
+  row queued at dbgate, and `a_stale_save_of_our_own_version_does_not_trim` is noted as feeding a
+  reply dbgate does not send.

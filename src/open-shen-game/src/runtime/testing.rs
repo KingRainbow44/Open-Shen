@@ -268,6 +268,12 @@ impl Dbgate {
         within(self.trims.next()).await.unwrap()
     }
 
+    /// Fails the test if a trim arrives within 100 ms.
+    pub(crate) async fn no_trim(&mut self) {
+        let next = timeout(Duration::from_millis(100), self.trims.next()).await;
+        assert!(next.is_err(), "a trim arrived");
+    }
+
     /// Adds `rows` to the queue later lists answer with.
     pub(crate) fn queue_offline_ops(&self, rows: &[OfflineOpRow]) {
         lock(&self.offline_ops).extend(rows.iter().map(op_data));

@@ -59,7 +59,7 @@ node bookkeeping, kicks, ping and the client language.
   armed once stopping), the game's own `plugin`.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
   subscriptions, player status publishes, re-announce on a node restart, the save event consumer
-  (an ack carrying `TrimOfflineOps` trims the queue).
+  (a `Written` ack carrying `TrimOfflineOps` trims the queue).
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
 - `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource and the
