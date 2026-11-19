@@ -56,7 +56,11 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
   `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`, `GetMonsterIdByEntityId`,
-  `SetMonsterBattleByGroup`.
+  `SetMonsterBattleByGroup`, `AutoMonsterTide` (world-group's `start_tide`; official refuses an
+  empty list or a `max_monster_count` above the list's length).
+  - [ ] **In-game:** in scene 40021, pick option 186 on worktop 9001 of group 240021009; group
+    240021019's two `AutoMonsterTide` calls spawn two monsters of tide 17 and one of tide 18, and
+    each one killed is replaced by the next of its list.
   - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252,
     z -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0
     and the locked chest 21001 unlocks. Waits on 034's kill command or 043's damage.

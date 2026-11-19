@@ -44,7 +44,7 @@ pub(crate) struct TidePlan {
     pub next: usize,
 }
 
-/// Official `checkAndAddTideMonster`: round robin from `next`, skipping ids already alive.
+/// Official `checkAndAddTideMonster`: round robin from `next` past live ids; total 0 is endless.
 pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
     let mut plan = TidePlan {
         configs: Vec::new(),
@@ -57,7 +57,7 @@ pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
     let max_alive = usize::try_from(tide.max_alive).unwrap_or(usize::MAX);
     let (mut alive, mut created, mut skipped) = (tide.alive.len(), tide.created, 0);
     while alive < max_alive
-        && created < tide.total
+        && (tide.total == 0 || created < tide.total)
         && plan.configs.len() < MAX_SPAWNS_PER_FILL
         && skipped < tide.configs.len()
     {
@@ -75,6 +75,7 @@ pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
     plan
 }
 
+/// Official `addMonsterTide`; official deletes a finished tide once its last monster is gone.
 pub fn start_tide(
     world: &mut World,
     group: Entity,
@@ -84,6 +85,17 @@ pub fn start_tide(
     min_alive: u32,
     max_alive: u32,
 ) -> Result<(), GroupError> {
+    let mut tides = world
+        .get_mut::<MonsterTides>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    if tides
+        .0
+        .get(&index)
+        .is_some_and(|tide| tide.state != TideState::Finished || !tide.alive.is_empty())
+    {
+        return Err(GroupError::TideExists(group, index));
+    }
+
     let tide = MonsterTide {
         configs,
         total,
@@ -95,12 +107,9 @@ pub fn start_tide(
         next: 0,
         state: TideState::Running,
     };
-    world
-        .get_mut::<MonsterTides>(group)
-        .ok_or(GroupError::NotAGroup(group))?
-        .0
-        .insert(index, tide);
+    tides.0.insert(index, tide);
     fill(world, group, index);
+
     Ok(())
 }
 
@@ -142,7 +151,7 @@ pub(crate) fn on_tide_member_died(world: &mut World, group: Entity, member: Enti
             .map(|(config, _)| *config)?;
         tide.alive.remove(&config);
         tide.killed += 1;
-        let finished = tide.killed >= tide.total;
+        let finished = tide.total != 0 && tide.killed >= tide.total;
         if finished {
             tide.state = TideState::Finished;
         }
@@ -293,6 +302,13 @@ mod tests {
         assert!(tide_spawn_plan(&running).configs.is_empty());
     }
 
+    #[test]
+    fn tide_spawn_plan_has_no_cap_when_the_total_is_zero() {
+        let mut infinite = tide(&[1, 2], 0, 1, 1);
+        infinite.created = 1000;
+        assert_eq!(ids(&tide_spawn_plan(&infinite)), [1]);
+    }
+
     const GROUP: &str = r#"
 monsters = {
     { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
@@ -307,6 +323,101 @@ suites = { { triggers = { "over", "died" }, rand_weight = 100 } }
 function action_over(context, evt) Record(context, "over") end
 function action_died(context, evt) Record(context, "died " .. evt.param1) end
 "#;
+
+    fn tide_group() -> (crate::testing::Harness, Entity) {
+        use crate::testing::{Harness, Setup};
+        use open_shen_types::Vec3;
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        (harness, group)
+    }
+
+    #[test]
+    fn a_tide_index_still_running_or_paused_cannot_start_again() {
+        let (mut harness, group) = tide_group();
+        let world = &mut harness.world;
+        start_tide(world, group, 1, vec![ConfigId(1)], 3, 1, 1).unwrap();
+
+        let again = start_tide(world, group, 1, vec![ConfigId(2)], 3, 1, 1);
+        pause_tide(world, group, 1);
+        let paused = start_tide(world, group, 1, vec![ConfigId(2)], 3, 1, 1);
+
+        assert!(matches!(again, Err(GroupError::TideExists(_, 1))));
+        assert!(matches!(paused, Err(GroupError::TideExists(_, 1))));
+        let tide = &world.get::<MonsterTides>(group).unwrap().0[&1];
+        assert_eq!(tide.configs, [ConfigId(1)]);
+    }
+
+    #[test]
+    fn a_finished_tide_index_with_monsters_alive_cannot_start_again() {
+        let (mut harness, group) = tide_group();
+        let world = &mut harness.world;
+        start_tide(world, group, 1, vec![ConfigId(1)], 3, 1, 1).unwrap();
+        world
+            .get_mut::<MonsterTides>(group)
+            .unwrap()
+            .0
+            .get_mut(&1)
+            .unwrap()
+            .state = TideState::Finished;
+
+        let again = start_tide(world, group, 1, vec![ConfigId(2)], 3, 1, 1);
+
+        assert!(matches!(again, Err(GroupError::TideExists(_, 1))));
+        let tide = &world.get::<MonsterTides>(group).unwrap().0[&1];
+        assert_eq!(tide.configs, [ConfigId(1)]);
+    }
+
+    #[test]
+    fn a_tide_with_a_zero_total_refills_forever() {
+        use crate::records::group_cleared;
+
+        let (mut harness, group) = tide_group();
+        let configs = vec![ConfigId(1), ConfigId(2)];
+        start_tide(&mut harness.world, group, 1, configs, 0, 1, 1).unwrap();
+        harness.settle();
+        for _ in 0..3 {
+            let alive = harness.world.get::<MonsterTides>(group).unwrap().0[&1]
+                .alive
+                .clone();
+            assert_eq!(alive.len(), 1);
+            harness.kill(*alive.values().next().unwrap());
+        }
+
+        let tide = &harness.world.get::<MonsterTides>(group).unwrap().0[&1];
+        assert_eq!(
+            (tide.state, tide.killed, tide.alive.len()),
+            (TideState::Running, 3, 1)
+        );
+        let log: Vec<String> = harness
+            .log()
+            .into_iter()
+            .filter(|line| line.starts_with("7"))
+            .collect();
+        assert_eq!(log, ["7 died 1", "7 died 2", "7 died 3"]);
+        assert!(!group_cleared(&harness.world, group));
+    }
+
+    #[test]
+    fn a_finished_tide_index_starts_afresh() {
+        let (mut harness, group) = tide_group();
+        start_tide(&mut harness.world, group, 1, vec![ConfigId(1)], 1, 1, 1).unwrap();
+        harness.settle();
+        let member = harness.world.get::<MonsterTides>(group).unwrap().0[&1].alive[&ConfigId(1)];
+        harness.kill(member);
+
+        start_tide(&mut harness.world, group, 1, vec![ConfigId(2)], 1, 1, 1).unwrap();
+
+        let tide = &harness.world.get::<MonsterTides>(group).unwrap().0[&1];
+        assert_eq!((tide.state, tide.killed), (TideState::Running, 0));
+        assert!(tide.alive.contains_key(&ConfigId(2)));
+    }
 
     #[test]
     fn a_tide_finishes_when_every_monster_is_killed() {

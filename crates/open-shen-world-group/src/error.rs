@@ -53,6 +53,8 @@ pub enum GroupError {
     OneoffDead { group: GroupId, config: ConfigId },
     #[error("{0:?} is not a group entity")]
     NotAGroup(Entity),
+    #[error("{0:?} already runs monster tide {1}")]
+    TideExists(Entity, u32),
     #[error(transparent)]
     Timer(#[from] TimerError),
     #[error(transparent)]

@@ -4,7 +4,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
 use open_shen_player_core::item;
 use open_shen_resources::QuestCondType;
-use open_shen_types::{ConfigId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId};
+use open_shen_types::{
+    ConfigId, GadgetId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId,
+};
 
 use crate::content::{ContentEvent, ItemChange};
 use crate::gate::Gate;
@@ -46,6 +48,10 @@ pub enum QuestTrigger {
     /// To the scene owner, whatever killed it.
     MonsterDie {
         monster_id: MonsterId,
+    },
+    /// To the scene owner, any gadget, grouped or not.
+    GadgetDestroyed {
+        gadget_id: GadgetId,
     },
     /// The level tag a change made active.
     LevelTag {

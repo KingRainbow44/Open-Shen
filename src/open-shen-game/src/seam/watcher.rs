@@ -6,7 +6,7 @@ use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_watcher::{SceneClass, WatcherEvent, feed};
 use open_shen_types::Uid;
 use open_shen_world_combat::AvatarDied;
-use open_shen_world_gadget::{Gadget, Monster, MonsterDied};
+use open_shen_world_gadget::{BossKilledByHate, Gadget, Monster, MonsterDied};
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::trace;
@@ -21,6 +21,7 @@ pub(super) fn register_quest(r: &mut Registrar) {
 
 pub(super) fn register_world(r: &mut Registrar) {
     r.on_event(monster_died);
+    r.on_event(boss_killed_by_hate);
     r.on_event(entered_scene);
     r.on_event(avatar_died);
 }
@@ -53,6 +54,15 @@ fn monster_died(world: &mut World, event: &MonsterDied) {
         config_id: event.config_id,
     };
     feed_uid(world, killer, &input);
+}
+
+fn boss_killed_by_hate(world: &mut World, event: &BossKilledByHate) {
+    let input = WatcherEvent::BossKilledByHate {
+        monster_id: event.monster_id,
+    };
+    for &uid in &event.uids {
+        feed_uid(world, uid, &input);
+    }
 }
 
 fn entered_scene(world: &mut World, event: &EnteredScene) {

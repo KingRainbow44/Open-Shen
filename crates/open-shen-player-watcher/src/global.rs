@@ -80,11 +80,11 @@ fn enable(world: &mut World, player: Entity, row: &GlobalWatcherRow) -> bool {
 
 /// Official `internalDisableGlobalWatcher` keeps the progress for a later enable.
 fn disable(world: &mut World, player: Entity, id: WatcherId) {
-    let Some(cur) = take(world, player, id) else {
+    let Some(saved) = take(world, player, id) else {
         return;
     };
     if let Some(mut watchers) = world.get_mut::<Watchers>(player) {
-        watchers.dormant.insert(id, cur);
+        watchers.dormant.insert(id, saved);
     }
 }
 

@@ -9,15 +9,16 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
     AbilityConfigs, AbilityProps, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow,
-    AvatarTables, ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, DynamicFloat,
-    EntityAbility, GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow, MonsterTables,
-    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table,
-    key_hash,
+    AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities,
+    DynamicFloat, EntityAbility, GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow,
+    MonsterTables, PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables,
+    ServerBuffType, Sites, Table, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
     PeerId, SceneId, SceneType, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_combat::BuffId;
 use open_shen_world_scene::aoi::{Visibility, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
@@ -63,6 +64,9 @@ pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
     AbilityHash::of("Level_Item"),
     AbilityHash::of("Level_SBuff"),
 ];
+
+/// 7.2's first avatar heal buff.
+pub(crate) const HEAL_BUFF: BuffId = BuffId(100_101);
 
 pub(crate) const MONSTER: MonsterId = MonsterId(21010101);
 const MONSTER_CONFIG: &str = "BinOutput/Monster/ConfigMonster_Test.json";
@@ -290,7 +294,16 @@ pub(crate) fn pack() -> ResourcePack {
         scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         ..SceneTables::default()
     });
-    pack.set_item(ItemTables::default());
+    let heal = BuffRow {
+        server_buff_id: HEAL_BUFF.0,
+        server_buff_type: ServerBuffType::Avatar,
+        time_s: 31.0,
+        ..BuffRow::default()
+    };
+    pack.set_item(ItemTables {
+        buffs: Table::from_rows("BuffExcelConfigData.json", vec![heal]).unwrap(),
+        ..ItemTables::default()
+    });
     let avatar = AvatarRow {
         id: AVATAR,
         combat_config_hash: PathHash(1),

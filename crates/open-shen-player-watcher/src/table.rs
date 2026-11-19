@@ -10,13 +10,14 @@ use open_shen_resources::WatcherTriggerType;
 
 use crate::api::Step;
 use crate::input::{EventKind, WatcherEvent};
-use crate::state::WatcherConfig;
+use crate::state::{Vars, WatcherConfig};
 
 /// What a handler reads: the player and the watcher's progress before the step.
 pub struct Cx<'w> {
     pub world: &'w World,
     pub player: Entity,
     pub cur: u32,
+    pub vars: &'w Vars,
 }
 
 pub type StepFn = fn(&Cx, &WatcherConfig, &WatcherEvent) -> Option<Step>;
@@ -85,6 +86,18 @@ pub(crate) static HANDLERS: &[TriggerHandler] = &[
     client(T::TakePhoto),
     client(T::GeneralGadget),
     client(T::GeneralGadgetOr),
+    server(
+        T::BattleForMonsterDieOr,
+        On::BossKilledByHate,
+        scene::battle_for_monster_die_or,
+        None,
+    ),
+    server(
+        T::BattleForMonsterDieAnd,
+        On::BossKilledByHate,
+        scene::battle_for_monster_die_and,
+        None,
+    ),
     server(
         T::UnlockSpecificTransPoint,
         On::PointUnlocked,

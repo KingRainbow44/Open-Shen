@@ -108,7 +108,8 @@ and the save parts.
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
-- `src/tide.rs`: `MonsterTides`, `tide_spawn_plan`, `start_tide`, tide deaths.
+- `src/tide.rs`: `MonsterTides`, `tide_spawn_plan`, `start_tide` (an index is refused until it
+  finished with no member alive; a total of 0 never ends), tide deaths.
 - `src/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
   - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
     reset when the time runs out.

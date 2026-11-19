@@ -10,8 +10,8 @@ use crate::client;
 use crate::event::WatcherProgressed;
 use crate::global;
 use crate::state::{
-    Announced, WatcherConfig, WatcherId, WatcherIndex, WatcherKind, WatcherProgress, WatcherState,
-    WatcherStatus, Watchers,
+    Announced, Saved, WatcherConfig, WatcherId, WatcherIndex, WatcherKind, WatcherProgress,
+    WatcherState, WatcherStatus, Watchers,
 };
 use crate::table::{Cx, TriggerMode, handler};
 
@@ -21,6 +21,11 @@ pub enum Step {
     Add(u32),
     Set(u32),
     Max(u32),
+    /// Official `var_map_.emplace(key, 0)`, then `cur` set to `then` when given.
+    Mark {
+        key: u32,
+        then: Option<u32>,
+    },
 }
 
 impl Step {
@@ -29,6 +34,7 @@ impl Step {
             Self::Add(delta) => cur.saturating_add(delta),
             Self::Set(value) => value,
             Self::Max(value) => cur.max(value),
+            Self::Mark { then, .. } => then.unwrap_or(cur),
         }
     }
 }
@@ -55,10 +61,11 @@ pub(crate) fn insert(
         }
         return false;
     }
-    let cur = watchers.dormant.remove(&id).unwrap_or(0);
+    let saved = watchers.dormant.remove(&id).unwrap_or_default();
     let state = WatcherState {
         config: Arc::new(config.clone()),
-        cur,
+        cur: saved.cur,
+        vars: saved.vars,
     };
     let finished = state.is_finished();
     watchers.active.insert(id, state);
@@ -97,6 +104,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity, id: WatcherId) {
         world,
         player,
         cur: state.cur,
+        vars: &state.vars,
     };
     if let Some(step) = refresh(&cx, &state.config) {
         apply(world, player, id, step);
@@ -111,7 +119,7 @@ pub fn remove(world: &mut World, player: Entity, id: WatcherId) {
 }
 
 /// Unindexes a live watcher and returns its progress.
-pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<u32> {
+pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<Saved> {
     let mut entity = world.get_entity_mut(player).ok()?;
     let mut watchers = entity.get_mut::<Watchers>()?;
     let state = watchers.active.remove(&id)?;
@@ -121,7 +129,10 @@ pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<u
     {
         ids.remove(&id);
     }
-    Some(state.cur)
+    Some(Saved {
+        cur: state.cur,
+        vars: state.vars,
+    })
 }
 
 pub fn progress(world: &World, player: Entity, id: WatcherId) -> Option<WatcherProgress> {
@@ -210,6 +221,9 @@ pub(crate) fn apply(world: &mut World, player: Entity, id: WatcherId, step: Step
     let Some(state) = watchers.active.get_mut(&id) else {
         return;
     };
+    if let Step::Mark { key, .. } = step {
+        state.vars.entry(key).or_insert(0);
+    }
     let cur = step.apply(state.cur);
     if cur == state.cur {
         return;

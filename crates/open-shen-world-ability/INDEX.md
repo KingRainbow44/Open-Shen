@@ -12,12 +12,27 @@ authorities read.
 ---
 
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
-- `src/exec/actions/`: Stage 1 action executors: `HealHP` and `LoseHP` (`hp.rs`),
-  `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and `DeductStamina`
-  (`stamina.rs`), `SetOverrideMapValue` into the server override map (`values.rs`), `DebugLog`
-  and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and `ReduceHPDebts` through `HpDebtHooks`,
-  which init fills with world-combat's debt calls (`HpDebtHooks::COMBAT`), as does `HealHP` on
-  an avatar (`debt.rs`), `ReviveAvatar` and `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+- `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
+  (`hp.rs`), `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and
+  `DeductStamina` (`stamina.rs`), the server override map and global value actions
+  (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
+  `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
+  `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,
+  `GetFightProperty`, `SetGlobalValueV2`, in `values.rs`), `EquipAffixStart` with the runtime
+  `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
+  `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
+  (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
+  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+  - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a
+    weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it;
+    particles drop, and the passive does not proc again until its 12 s cooldown ends.
+  - [ ] **In-game:** fight a deep-sea drake with low energy and let its energy-draining attack
+    land; the avatar's energy drains first, then it loses HP, and an invincible avatar (mid-dash)
+    keeps its HP.
+  - [ ] **In-game:** in co-op, both players use their skills and bursts on a hilichurl camp; the
+    effects play as before on both clients while the server sends `ServerUpdateGlobalValueNotify`
+    for each `SetGlobalValueV2` without `randomInRange` (a random one stays relayed), and the
+    server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** with Qiqi at constellation 6 in the team, let another avatar fall, then use
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
@@ -92,9 +107,12 @@ authorities read.
   - [ ] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
     page shows the new value at once, without a relog.
 - `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
-  properties and `duration` evaluated on the parent instance), lose HP, special float argument,
-  override params, global values, add and remove ability, modifier apply entity and durability, pose
-  parameter.
+  properties and `duration` evaluated on the parent instance; an applied one with a
+  `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
+  HP, special float argument, override params, global values, add and remove ability, modifier
+  apply entity and durability, pose parameter.
+  - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
+    attributes page shows the dish's ATK bonus once and the buff icon is still there.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
@@ -128,4 +146,6 @@ authorities read.
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
-  `set_global_value` (client writes to `SGV_` keys are ignored) and `set_server_global_value`.
+  `set_global_value` (client writes to `SGV_` keys are ignored), `set_server_global_value`
+  (`SGV_` keys only, sent to every player in the scene) and the server-side global value writes
+  the value actions share.

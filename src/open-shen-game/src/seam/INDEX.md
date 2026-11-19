@@ -118,13 +118,24 @@ and info hooks, and the moderation callout.
   level tags in the player's scene, a group gadget's state, the game clock), `EnteredScene`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
-  to the killer, `MonsterDie` to the owner), `GadgetStateChanged`, `GroupMonstersCleared`,
+  to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
+  `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s, the
   scene range intents to world-scene, and `raise` for the other seam files.
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective
     ticks and the next step starts.
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint;
     the step finishes.
+- `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
+  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
+  dungeon the player is in counts too), scene and level tags, the weather and clock locks, and
+  the forward-only game time set.
+  - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
+    gadgets or monsters appear around the step's marker.
+  - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's
+    next stage plays.
+  - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the
+    set hour and the clock in the time menu shows it.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
@@ -193,7 +204,12 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
-  death for its killer (`MonsterKilled`), a scene entry (dungeon or not), and an avatar death to a
-  monster or a gadget it owns, as the monster's creature describe id.
+  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
+  scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the
+  monster's creature describe id.
+  - [ ] **In-game:** once 067 adds achievements, defeat monster 21011501 in co-op; achievement
+    82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
+  - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
+    relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
