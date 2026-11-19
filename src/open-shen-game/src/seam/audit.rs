@@ -314,7 +314,7 @@ mod tests {
         AuditRules, AuditState, ContentAudit, ContentAudits,
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpSocket};
 
     use super::*;
 
@@ -387,6 +387,14 @@ mod tests {
             }
         });
         url
+    }
+
+    /// Bound, never listening: connects are refused and no parallel stub can take the port.
+    fn refusing(path: &str) -> (TcpSocket, String) {
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let url = format!("http://{}{path}", socket.local_addr().unwrap());
+        (socket, url)
     }
 
     fn json_reply(status: &str, body: &str) -> String {
@@ -498,20 +506,13 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_audit_service_is_a_transport_failure() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/audit", listener.local_addr().unwrap());
-        drop(listener);
+        let (_held, url) = refusing("/audit");
         assert_eq!(posted(&url).await.err(), Some(PostFailure::Transport));
     }
 
     #[tokio::test]
     async fn a_transport_failure_reason_leaves_out_the_url() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!(
-            "http://{}/audit?token=hunter2",
-            listener.local_addr().unwrap()
-        );
-        drop(listener);
+        let (_held, url) = refusing("/audit?token=hunter2");
         let error = Client::new().post(&url).send().await.unwrap_err();
         let reason = reason(error);
         assert!(reason.starts_with(": error sending request"), "{reason}");
