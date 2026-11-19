@@ -55,8 +55,9 @@ multi's mailbox and is not part of any save (`065_FEATURE_MAIL`).
 - `029_DBGATE`: serves the dead-letter subjects below; `request_id` deduplication of appends.
 - `036_MULTI_SERVICES`: `R.multi.{part}.offline_op.add` with `AddOfflineOpReq.request_id`
   (`fixed64`, field 3); `R.multi.{part}.mail.send` with
-  `SendMailReq { to_uid, mail, from_offline_op_seq }` and its `MAIL_FULL` and `PLAYER_NOT_EXIST`
-  retcodes, for the `SendMail` op.
+  `SendMailReq { to_uid, mail, from_offline_op_seq }` and its `MAIL_FULL` (`MAIL_MAX_NUM`),
+  `PLAYER_NOT_EXIST`, `MAIL_ITEM_NUM_EXCEED` and `MAIL_*_LEN_EXCEED` retcodes, for the `SendMail`
+  op; each parks the row.
 - `065_FEATURE_MAIL`, `054_PLAYER_BASIC`, `055_PLAYER_ITEM`: the bodies of the `SendMail`,
   `AuditResult` and `ChargeBack` ops and the functions their handlers call.
 - `035_ADMIN`: the operator commands over the dead-letter list.
@@ -477,8 +478,8 @@ fields as base64. Replay:
 3. `dead.delete`.
 
 A replay retried after a failure between steps 2 and 3 reuses the same request id, and 029's
-unique `(uid, request_id)` makes the append happen once. The one exception is a retry after the
-replayed op was already applied and trimmed, so the command runs steps 2 and 3 back to back. A
+unique `(uid, request_id)` makes the append happen once, also after the replayed op was applied
+and trimmed, since the trim keeps its request id (029, 014's `offline_op_trimmed_request`). A
 replayed op that is rejected again is parked again under its new seq. Discard is `dead.delete`
 alone. Parked rows are kept until replayed, discarded or purged with the player (014).
 

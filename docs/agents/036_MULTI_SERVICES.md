@@ -85,9 +85,10 @@ index of layouts 075 publishes (below).
   `on_blueprint_reply`, the layout as `HomeSceneArrangementInfo` bytes.
 - `029_DBGATE`: subjects `R.dbgate.offline_op.append` (`AppendOfflineOpReq { uid, kind, payload,
   request_id }` to `{ retcode, seq, result: AppendResult }`, `APPEND_RESULT_DUPLICATE` returning
-  the original seq for a reused `request_id`, `NO_SUCH_PLAYER` when the uid has no `player_uid`
-  row), `SaveResult`, `R.dbgate.offline_op.list`
-  (`ListOfflineOpsReq { uid, after_seq, limit }`), `R.dbgate.offline_op.trim`. 029 hosts the
+  the original seq for a reused `request_id`, also after its op was trimmed, `NO_SUCH_PLAYER`
+  when the uid has no `player_uid` row), `SaveResult`, `R.dbgate.offline_op.list`
+  (`ListOfflineOpsReq { uid, after_seq, limit }`), `R.dbgate.offline_op.trim`;
+  `R.dbgate.player.find` by uid, with multi among its callers. 029 hosts the
   `R.dbgate.multi.*` handlers whose messages this plan defines.
 - `031_GAME_LOGIN_SAVE` (not written; assumed): `PlayerLocator::world_of(Uid) ->
   Option<WorldHandle>`; the player's creation time (`player_uid.created_at`, 014) on the loaded
@@ -542,6 +543,12 @@ pub enum MailError {
     Full,
     #[error("mail carries {0} attachments, over 50")]   // agent cap on one mail
     TooManyItems(usize),
+    #[error("mail title is {0} bytes, over 300")]       // official muip `sendMail` limits
+    TitleTooLong(usize),
+    #[error("mail content is {0} bytes, over 3000")]
+    ContentTooLong(usize),
+    #[error("mail sender is {0} bytes, over 60")]
+    SenderTooLong(usize),
 }
 ```
 
@@ -549,14 +556,24 @@ Rules (agent unless cited):
 
 - Caps come from `CONST_VALUE_MAIL_MAX_NUM` (7.2 values 1000 normal, 1000 collected), counted
   separately for collectible mails, as the official `ensureSpaceForNewMail` does.
-- Making room for a new mail removes, oldest first: read mails with no unclaimed attachment, then
-  read mails of any kind. Unread mails are never removed to make room; with none removable the
-  insert is `MailError::Full`.
+- Making room for a new mail removes, soonest `expire_at` first (ties by id), mails whose items
+  are granted or which carry none, read, unread or starred alike, as the official
+  `ensureSpaceForNewMail` does (it lists ids by expire time and removes only mails with no items
+  or `is_attachment_got`). A mail with unclaimed or `Claiming` items and a collected mail are
+  never removed; with none removable the insert is `MailError::Full`.
+- A mailbox's encoded `MailboxBin` stays within 960 KiB (agent): an insert that would pass it
+  makes room the same way or is `Full`, so later read and claim marks never push it over
+  `BlobStore`'s 1 MiB.
 - `expire_at` defaults to `sent_at` plus `expireDays` of the mail's `MailExcelConfigData` row, or
   `mail.default_expire_days` (30) for free text. Expiry removes mails even with unclaimed items.
 - `Delete` skips mails whose attachment is `Unclaimed` and starred mails; skipped ids are absent
   from the reply.
 - Claiming a collectible mail sets `Collected`, as `takeMailAttachment` does.
+- A confirmed claim marks the mail read unless it is starred, as `takeMailAttachment` does.
+- A `MailText` title over 300 bytes, content over 3000 or sender over 60 is refused with
+  `MAIL_TITLE_LEN_EXCEED`, `MAIL_CONTENT_LEN_EXCEED` or `MAIL_SENDER_LEN_EXCEED`, the official
+  muip `sendMail` limits; over 50 attachments is `MAIL_ITEM_NUM_EXCEED`. Template arguments have
+  no official limit and only meet the byte budget above.
 
 Send (`R.multi.mail.send`), from the game's `SendMail` and `SendOverflowMail` executors (065)
 and from admin (035); `MailBody` mirrors 054's `OutgoingMail`:
@@ -589,7 +606,7 @@ message SendMailReq {
   uint32 to_uid = 1; open_shen.common.MailBody mail = 2;
   uint64 from_offline_op_seq = 3;      // 0: a plain send; else the 065 SendMail op it applies
 }
-// MAIL_FULL (MAIL_MAX_NUM), PLAYER_NOT_EXIST, or SUCC
+// MAIL_FULL (MAIL_MAX_NUM), PLAYER_NOT_EXIST, MAIL_ITEM_NUM_EXCEED, MAIL_*_LEN_EXCEED, or SUCC
 message SendMailRsp { int32 retcode = 1; uint32 mail_id = 2; bool duplicate = 3; }
 // partition 0; created_before_ms 0 is the send time (035 fills it in when the operator gives none)
 message SendGlobalMailReq {
@@ -617,8 +634,8 @@ only through the recipient's game and never reads the `offline_op` table itself.
   to the recipient's partition (`of_uid`) and returns the world task; no transaction is held
   open while it waits.
 - `SUCC` or `duplicate`: on the world task, `OfflineOpCursor` moves to `seq` and `run` is called
-  again for the rest. `MAIL_FULL` or `PLAYER_NOT_EXIST`: the row is parked with the retcode as its
-  reason (015's park step, then the cursor moves). A broker failure: the cursor stays before the
+  again for the rest. `MAIL_FULL`, `PLAYER_NOT_EXIST`, `MAIL_ITEM_NUM_EXCEED` or a
+  `MAIL_*_LEN_EXCEED`: the row is parked with the retcode as its reason (015's park step, then the cursor moves). A broker failure: the cursor stays before the
   row and the run ends; 015's next push, login or 60 s world timer retries it, and later rows wait
   behind it.
 - The body is 065's `SendMail { MailBody mail = 1; }` in `offline_op.proto`, field 4 of
@@ -663,13 +680,17 @@ instead of a write per player and applies the same filter:
   the send time and admin may set it (035 exposes it as the command's filter). It then publishes
   `R.multi.mail.global.changed` (fan-out to every mail partition, which reloads the list) and
   `R.game.mail.global` (`GlobalMailNotify { id }`).
-- A mailbox receives it on its next `list`, `send` or `claim` when the player was created before
-  `created_before` and `now` is inside `begin_at..end_at` (official `effective_time` and
-  `expire_time`). The game sends the creation time with each mailbox call (`created_ms` on
+- A mailbox receives it on its next `list`, `update` or `claim` when the player was created
+  before `created_before` and `now` is inside `begin_at..end_at`. The delivered copy expires at
+  `end_at`, the official `expire_time`. The official `effective_time` is a lifetime, not a start
+  (`expire_time = send_time + effective_time`, one of the two required); `begin_at` is an Open
+  Shen addition, and the body's `expire_days` is not read for a global mail. The game sends the creation time with each mailbox call (`created_ms` on
   `GetMailsReq`, `ClaimMailsReq` and `UpdateMailsReq`, from 031); a send carries none and leaves
   global delivery to the next of those.
-- `R.multi.{part}.mail.global.revoke` (partition 0) deletes it, and mailboxes that already hold a
-  copy keep it, as an official mail already delivered stays.
+- `R.multi.{part}.mail.global.revoke` (partition 0) keeps the record as a tombstone
+  (`GlobalMailBin.revoked`, body cleared) that no mailbox receives (agent), so its id is never
+  handed out again; mailboxes that already hold a copy keep it, as an official mail already
+  delivered stays.
 
 Mail slice shapes and picks (agent, from slice B):
 
@@ -692,12 +713,13 @@ Mail slice shapes and picks (agent, from slice B):
   put it back.
 - Every mail is `NotCollectible` for now: the 7.2 `MailExcelConfigData` collectible flag is under
   an unrecovered field name. The caps are the 7.2 `CONST_VALUE_MAIL_MAX_NUM` values (1000, 1000)
-  and template `expireDays` is not read, since multi loads no pack yet; a mail without
+  and template `expireDays` is not read, since multi loads no pack yet (a task of its own under
+  Tasks); a mail without
   `expire_days` lives `mail.default_expire_days`.
 - A global mail whose window has not opened stays pending: `global_cursor` only passes settled
   ids and `globals_above_cursor` holds the settled ones above it, so a newer mail delivered first
-  never makes the older one skip. Global ids are `max(highest seen + 1, unix seconds at send)`,
-  since revoke deletes the record and a reused id would be skipped.
+  never makes the older one skip. Global ids are `max(highest stored + 1, unix seconds at send)`,
+  revoked tombstones included, so an id is never reused after a restart.
 - The global list is loaded on first need and dropped on `mail.global.changed`, not loaded at
   start; a failed load answers `Unavailable` and the next call retries.
 - A claim first resends the pending claims among its ids with their stored request ids, then
@@ -709,6 +731,25 @@ Mail slice shapes and picks (agent, from slice B):
   and a global mail delivered during an update or claim push `NewMailNotify`; a list does not.
 - In-flight requests are dropped on shutdown, not drained: a claim cut short stays `Claiming`
   in the store and the retry task settles it after the restart.
+- Exactly once rests on dbgate deduplicating a request id after its op was applied and trimmed
+  (agent pick, recorded in 029 too): 029's trim keeps each trimmed `(uid, request_id, seq)` in
+  014's `offline_op_trimmed_request` (0010) until the player purge, so a claim resent by the
+  retry task or after a restart answers `DUPLICATE` with the original seq. No multi-only fix is
+  sound: multi cannot tell its own trimmed op from another op the game trimmed after it.
+- A claim that confirmed some of its mails while another of its appends was refused or left
+  unsettled answers `{ claimed, seq, op }` for what it confirmed; it fails only when it
+  confirmed nothing.
+- A grant the retry task settles is pushed as `OfflineOpNotify { uid, seq }` on
+  `game::PUSH_OFFLINE_OP` (015 step 2), next to the `NewMailNotify`.
+- A global send whose save reply was lost (a broker failure) still drops the cached list and
+  publishes `mail.global.changed` and `GlobalMailNotify`, since the record may be stored. The
+  official muip `ticket` that de-duplicates an operator's resend has no field in
+  `SendGlobalMailReq` (035 defines none), so a resend after such a failure can store the mail
+  twice; not built.
+- Each mailbox call is refused with `BadRequest` when `of_uid(uid)` is not the partition it
+  arrived on, so a caller with a stale partition count never makes a second writer.
+- Every `R.dbgate.*` call the fake dbgate serves refuses a caller kind outside dbgate's own list
+  for that subject, as dbgate does.
 
 ### Social service
 
@@ -1215,8 +1256,13 @@ banner windows and battle pass seasons have no data source (063, 064) and are op
 Unit tests (pure modules):
 
 - `mailbox_ids_increase_and_are_never_reused_after_delete`
-- `making_room_removes_the_oldest_read_mail_without_unclaimed_items_first`
-- `an_unread_mailbox_at_the_cap_refuses_a_new_mail_with_full`
+- `making_room_removes_the_soonest_expiring_mail_without_unclaimed_items`
+- `a_mailbox_of_unclaimed_items_at_the_cap_refuses_a_new_mail_with_full`
+- `a_mail_past_the_byte_budget_makes_room_or_is_full`
+- `a_text_over_the_official_byte_limits_is_refused`
+- `claiming_a_mail_marks_it_read_unless_starred`
+- `a_delivered_global_mail_expires_when_its_window_ends`
+- `a_revoked_global_mail_is_settled_without_a_copy`
 - `collectible_mails_count_against_their_own_cap`
 - `expired_mails_are_removed_even_with_unclaimed_items`
 - `delete_skips_unclaimed_and_starred_mails`
@@ -1256,6 +1302,11 @@ and the offline op subjects (time paused):
 - `a_claim_left_claiming_resends_its_stored_request_id`
 - `the_retry_task_settles_a_stuck_claim_without_a_player_request`
 - `a_mailbox_loaded_with_a_claiming_mail_joins_the_retry_set`
+- `a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed`
+- `a_mail_over_a_limit_is_answered_with_its_retcode_so_the_op_parks`
+- `a_revoked_global_mail_id_is_never_handed_out_again_after_a_restart`
+- `a_global_mail_whose_save_reply_is_lost_is_still_announced`
+- `a_uid_another_partition_owns_is_a_bad_request`
 - `two_players_accepting_each_other_at_once_do_not_deadlock`
 - `an_accept_across_two_partitions_applies_both_halves_once`
 - `a_failed_peer_half_reverts_the_first_save`
@@ -1349,6 +1400,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `mail/service.rs`, including the claim flow, its revert test and its retry test, and
   `insert_from_op` for 065's durable mails.
 - [x] `mail/retry.rs`: the stuck-claim task, tests first.
+- [ ] Load `Area::Item` in `run` (`MultiError::Resources`) and build `MailCaps` from
+  `CONST_VALUE_MAIL_MAX_NUM`; needs a pack path in multi's config and a pack-free way to run the
+  crate's tests, which no plan settles yet.
 - [ ] `social/record.rs`, `brief.rs`, `chat.rs` tests, then implement.
 - [ ] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
 - [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
@@ -1425,3 +1479,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   the game glue, so nothing serves the mail outside tests yet. `GrantItems` carries counts only,
   so a claimed attachment's level and promote level are dropped until 015 widens it. The pure and
   service tests were seen failing on `todo!()` first. Three in-game checks added, unrun.
+- [11-19-2026] (15:46:29) Slice B review fixes: dbgate's request id deduplication now survives a
+  trim (014's 0010 `offline_op_trimmed_request`, 029 agent pick), so a claim resent after its
+  grant was trimmed is a duplicate; `player.find` admits multi and the fake dbgate refuses callers
+  outside dbgate's lists; making room follows the official `ensureSpaceForNewMail`; a confirmed
+  claim marks the mail read unless starred; a delivered global copy expires at `end_at`; mail
+  limits (item count, official text lengths, a 960 KiB mailbox budget) answer retcodes the
+  handoff parks (`Retcode::{MAIL_ITEM_NUM_EXCEED, MAIL_*_LEN_EXCEED}`); a partly settled claim
+  answers what it confirmed; the retry task pushes `OfflineOpNotify`; a revoked global mail stays
+  as a tombstone (`GlobalMailBin.revoked`); a global save whose reply was lost still reloads and
+  announces; a mailbox call on a partition that does not own the uid is refused. Not built: the
+  admin `ticket` (no field defined) and loading caps from the pack (new task). New tests were seen
+  failing first. The in-game checks are unchanged and unrun.

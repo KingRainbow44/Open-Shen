@@ -26,22 +26,25 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     Mail partition Partition(0)" and the first stays live.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
-- `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player find) with
-  failing saves, refused or unanswered appends, and the `Fixture` around a `MailService`.
-- `src/mail/global.rs`: `GlobalMail`, its window and creation filter, and `next_id` (clock-based
-  ids, never reused after a revoke).
-- `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the cap and
-  making room, expiry, global delivery with its cursor, updates, the claim states and
-  `insert_from_op`.
+- `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player find) that
+  refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
+  the `Fixture` around a `MailService`.
+- `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
+  copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
+  never behind the clock).
+- `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
+  limits, the cap, the byte budget and making room, expiry, global delivery with its cursor,
+  updates, the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
   revoke on partition 0) and runs the global-changed follower, the retry task and the slot sweep.
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its
-  stored request id, settles it and pushes `NewMailNotify`.
+  stored request id, settles it and pushes `NewMailNotify` and the grant's `OfflineOpNotify`.
   - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in
     again; the items are in the bag once and the mail shows as claimed.
-- `src/mail/service.rs`: `MailService`: list, update, claim (append through dbgate, retries,
-  put back on a refusal), send (`PLAYER_NOT_EXIST`, `MAIL_MAX_NUM`, offline op duplicates), global
-  send and revoke, write-through saves and `NewMailNotify` pushes.
+- `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
+  through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` and
+  the mail limit retcodes, offline op duplicates), global send and tombstone revoke,
+  write-through saves and `NewMailNotify` pushes.
   - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
     badge appears without relogging, and claiming adds both items to the bag.
   - [ ] **In-game:** send a global mail through admin; an existing account receives it at next

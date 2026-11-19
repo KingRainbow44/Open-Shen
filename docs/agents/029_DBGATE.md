@@ -163,7 +163,7 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.multi.load` | `LoadMultiBlobsReq` | multi | multi | `load_multi_blobs` |
 | `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` |
 | `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
-| `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
+| `R.dbgate.player.find` | `FindPlayerReq` | admin, multi (036's first mail to a never-stored mailbox) | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
 | `R.dbgate.player.import` | `ImportPlayerReq` | admin | player | `load_player`, `save_player` |
 | `R.dbgate.player.ban` | `BanUidReq` | admin | player | `set_uid_ban` |
 | `R.dbgate.player.unban` | `UidReq` | admin | player | `set_uid_ban` |
@@ -532,7 +532,10 @@ pub(crate) async fn import_player(store: &Store, req: ImportRequest, now: UnixMi
   rejected, as `block_succ_save_map` does.
 - **Offline ops.** `append` first checks `player_uid_exists(uid)` (`NO_SUCH_PLAYER` when not),
   then appends; with a nonzero `request_id` a duplicate returns the original `seq` with
-  `DUPLICATE`. `DataError::OfflineQueueFull` becomes `QUEUE_FULL`. `list`
+  `DUPLICATE`, also after its op was applied and trimmed: the trim keeps each trimmed row's
+  `(uid, request_id, seq)` in 014's `offline_op_trimmed_request` (0010) until the player purge,
+  except a parked row's, whose request id is its replay request (agent pick, from 036's mail
+  claim review: a claim resent after its grant was trimmed would otherwise grant twice). `DataError::OfflineQueueFull` becomes `QUEUE_FULL`. `list`
   clamps `limit` to 1..=100 and sets `more` when it returned exactly `limit`. Multi and the game
   both append (065's durable system mails go straight here, with a random `request_id`, so they
   do not wait on multi). `trim` validates that every `dead` seq is at most `upto_seq` and every
@@ -642,7 +645,7 @@ id store 0 and are never deduplicated.
 | uid | same uid | `allocate_uid` returns the existing row |
 | loads, find | same data | reads |
 | player, home, block save | `WRITTEN` again | equal `data_version` overwrites with equal bytes (014) |
-| append with a request id | `DUPLICATE`, original seq | unique `(uid, request_id)` |
+| append with a request id | `DUPLICATE`, original seq, also once trimmed | unique `(uid, request_id)`, kept past a trim |
 | append without one | a second row | nothing; 036 decides whether to send an id |
 | trim | removes and parks 0 the second time | delete by range; dead rows guarded by `(uid, seq)` |
 | reactivate | `SUCC` with the standing again | a player no longer deleted is not refused |
