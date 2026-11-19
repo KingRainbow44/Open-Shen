@@ -60,7 +60,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped),
+  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped, max use
+  count, `ItemUseTarget`, use level, cooldown group and time, satiation params),
   `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
   max level, food exp, sub stat levels),
   `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by

@@ -6,10 +6,10 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp,
-    Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, ResourcePack, ResourcesConfig, ScenePointKind,
-    SceneRouteType, Site, SpecialFurnitureType, TypeName, WorldAreaType,
+    ItemUseTarget, Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
+    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, Site, SpecialFurnitureType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -1525,6 +1525,20 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         let row = item.materials.get(ItemId(id)).unwrap();
         assert_eq!(row.auto_enter_bag, auto_enter_bag, "{id}");
     }
+    let stamina_food = item.materials.get(ItemId(108034)).unwrap();
+    assert_eq!(stamina_food.item_use[0].use_op, ItemUseOp::AddCurStamina);
+    assert_eq!(stamina_food.use_target, ItemUseTarget::CurTeam);
+    assert_eq!(stamina_food.max_use_count, 1);
+    assert_eq!((stamina_food.cd_group, stamina_food.cd_time_s), (98, 300));
+    let use_level = item.materials.iter().filter(|row| row.use_level > 0);
+    assert_eq!(use_level.count(), 10);
+    let satiation = item.materials.iter();
+    assert_eq!(
+        satiation
+            .filter(|row| !row.satiation_params.is_empty())
+            .count(),
+        357
+    );
     let fake = item.materials.get(ItemId(145)).unwrap();
     assert_eq!(fake.material_type, MaterialType::FakeAbsorbate);
     assert_eq!(

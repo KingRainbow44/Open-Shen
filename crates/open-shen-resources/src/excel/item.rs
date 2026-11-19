@@ -24,6 +24,38 @@ pub struct MaterialRow {
     pub auto_enter_bag: bool,
     #[serde(deserialize_with = "item_uses")]
     pub item_use: Vec<ItemUse>,
+    /// The most one `UseItemReq` may use; absent means 0.
+    pub max_use_count: u32,
+    pub use_target: ItemUseTarget,
+    /// The player level the item needs; 0 means none.
+    pub use_level: u32,
+    pub cd_group: u32,
+    #[serde(rename = "cdTime")]
+    pub cd_time_s: u32,
+    /// Non-empty on dishes that fill satiation.
+    pub satiation_params: Vec<f32>,
+}
+
+/// `useTarget`; absent means no target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ItemUseTarget {
+    #[default]
+    #[serde(rename = "ITEM_USE_TARGET_NONE")]
+    None,
+    #[serde(rename = "ITEM_USE_TARGET_CUR_AVATAR")]
+    CurAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_CUR_TEAM")]
+    CurTeam,
+    #[serde(rename = "ITEM_USE_TARGET_SPECIFY_AVATAR")]
+    SpecifyAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_SPECIFY_ALIVE_AVATAR")]
+    SpecifyAliveAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_SPECIFY_DEAD_AVATAR")]
+    SpecifyDeadAvatar,
+    #[serde(rename = "ITEM_USE_TARGET_PLAYER_AVATAR")]
+    PlayerAvatar,
+    #[serde(other)]
+    Other,
 }
 
 /// `materialType`; only the kinds a server rule names are told apart, the rest are `Other`.
@@ -60,6 +92,16 @@ pub enum ItemUseOp {
     AddWeaponExp,
     #[serde(rename = "ITEM_USE_ADD_RELIQUARY_EXP")]
     AddReliquaryExp,
+    #[serde(rename = "ITEM_USE_ADD_ITEM")]
+    AddItem,
+    #[serde(rename = "ITEM_USE_OPEN_RANDOM_CHEST")]
+    OpenRandomChest,
+    #[serde(rename = "ITEM_USE_ADD_ELEM_ENERGY")]
+    AddElemEnergy,
+    #[serde(rename = "ITEM_USE_ADD_ALL_ENERGY")]
+    AddAllEnergy,
+    #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
+    AddCurStamina,
     #[serde(other)]
     Other,
 }
@@ -568,6 +610,25 @@ mod tests {
         assert_eq!(row.item_use[0].use_param[0], "20000");
         assert_eq!(ore.material_type, MaterialType::Other);
         assert_eq!(ore.item_use[0].use_op, ItemUseOp::Other);
+    }
+
+    #[test]
+    fn a_food_reads_its_use_count_target_cooldown_and_satiation() {
+        let food: MaterialRow = serde_json::from_str(
+            r#"{"id": 108034, "itemUse": [{"useOp": "ITEM_USE_ADD_CUR_STAMINA", "useParam": ["40"]}],
+                "maxUseCount": 1, "useTarget": "ITEM_USE_TARGET_CUR_TEAM", "cdGroup": 98,
+                "cdTime": 300, "useLevel": 5, "satiationParams": [30, 3000]}"#,
+        )
+        .unwrap();
+        let bare: MaterialRow = serde_json::from_str(r#"{"id": 104013}"#).unwrap();
+
+        assert_eq!(food.item_use[0].use_op, ItemUseOp::AddCurStamina);
+        assert_eq!((food.max_use_count, food.use_level), (1, 5));
+        assert_eq!(food.use_target, ItemUseTarget::CurTeam);
+        assert_eq!((food.cd_group, food.cd_time_s), (98, 300));
+        assert_eq!(food.satiation_params, [30.0, 3000.0]);
+        assert_eq!(bare.use_target, ItemUseTarget::None);
+        assert!(bare.satiation_params.is_empty());
     }
 
     #[test]
