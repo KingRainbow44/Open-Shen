@@ -1444,3 +1444,10 @@ None.
   point class of type `NORMAL` or `TOWER` in every scene kind (041). Also waiting on 057: the
   entry revive's appear avatar swap. Layout and the `AvatarDieAnimationEndReq` text now name
   `revive.rs`.
+- [11-19-2026] (06:44:12) From 061 (player-watcher): `seam/watcher.rs` routes into
+  `open_shen_player_watcher::feed`: `QuestStateChanged` (finished) as `QuestFinished` and
+  `ParentQuestStateChanged` (finished) as `ParentQuestFinished`, both only with player-quest
+  present; `MonsterDied` to its `killer` as `MonsterKilled { group_id, config_id }`;
+  `EnteredScene` as `SceneEntered` (dungeon or not); `AvatarDied` with a monster killer as
+  `AvatarKilled { describe_id }`. `ParentQuestStateChanged` is a new crossing row. The
+  `WatcherFinished` route to `finish_raw` waits for 045 to raise the event.
