@@ -758,6 +758,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
     loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
   - [ ] **In-game:** once drowning kills the whole team, drown it with the current avatar at or
     below a tenth of its max HP and another above; the living one loads in as the current avatar.
+  - [ ] **In-game:** once drowning kills the whole team, swim until stamina runs out and drown;
+    after the loading screen the stamina wheel is about a third full, not empty.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -967,3 +969,9 @@ None.
   since `after_die_animation` takes its answer from the first living field avatar and nothing else
   called it. The in-game checks that waited on 057's switch and `is_point_unlocked` drop that
   precondition, and the seam's whole-team revive check expects the nearest unlocked waypoint.
+- [11-19-2026] (07:10:11) Final review fixes on `fix/game-revive-team-switch`: the entry revive
+  now tops stamina up as official `initEnterSceneAvatar` does after any entry with a dead current
+  avatar, to `CONST_VALUE_HURT_REVIVE_HP_PERCENT` of `StaminaRecovery::limit` with temporary
+  stamina counted, through `change_stamina` and the new `StaminaReason::Revive`. The living pick
+  is now tested with the dead current avatar past slot 0, so the first living one before it wins.
+  Not run in-game.

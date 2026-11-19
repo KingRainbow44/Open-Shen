@@ -145,7 +145,8 @@ elemental energy and in-scene stamina.
   `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first
   living one, or after the no-hurt cut to the last one left alive, through the seam's
-  `ReviveHooks::set_current`) with `AllDiedEntry` and `take_all_died_entry`, `ReviveAfterDie` with
+  `ReviveHooks::set_current`, and stamina is topped up to the hurt revive percent of max) with
+  `AllDiedEntry` and `take_all_died_entry`, `ReviveAfterDie` with
   `mark_revive_after_die`, and `after_die_animation` (official `procAfterAvatarDie` up to its
   choice, `OthersAlive` naming the first living field avatar).
   - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
@@ -156,6 +157,8 @@ elemental energy and in-scene stamina.
     loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
   - [ ] **In-game:** once drowning kills the whole team, drown it with the current avatar at or
     below a tenth of its max HP and another above; the living one loads in as the current avatar.
+  - [ ] **In-game:** once drowning kills the whole team, swim until stamina runs out and drown;
+    after the loading screen the stamina wheel is about a third full, not empty.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.

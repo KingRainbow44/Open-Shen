@@ -449,7 +449,7 @@ pub struct StaminaCosts {            // from ConstValueExcelConfigData, built on
 
 /// Why stamina changed; logged at `trace!`, the client gets no reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StaminaReason { Motion, Recover, Ability, ItemUse }
+pub enum StaminaReason { Motion, Recover, Ability, ItemUse, Gm, Revive }
 
 /// Changes `cur_persist`, clamped to `[0, StaminaRecovery::limit]`; returns the new value.
 pub fn change_stamina(world: &mut World, player: Entity, delta: i32, reason: StaminaReason)
