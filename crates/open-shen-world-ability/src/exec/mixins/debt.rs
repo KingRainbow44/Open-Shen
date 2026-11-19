@@ -2,7 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
-use open_shen_resources::{ConfigMixin, MixinKind, MixinParams, Site};
+use open_shen_resources::{
+    ConfigMixin, ConfigPredicate, MixinKind, MixinParams, PredicateKind, PredicateParams, Site,
+};
 use open_shen_world_combat::{clear_hp_debt_limit, set_hp_debt_limit};
 use tracing::debug;
 
@@ -185,6 +187,10 @@ fn switch_one(
     let Some(change) = world.resource::<HpDebtHooks>().change else {
         return false;
     };
+    if holds_unread(&mixin.predicates) {
+        debug!("{avatar}: heal switch left inert on a predicate the server cannot read");
+        return false;
+    }
     let predicate_ctx = PredicateCtx {
         exec: ctx,
         target: Some(avatar),
@@ -197,6 +203,14 @@ fn switch_one(
     let ratio = hook_eval(world, ctx, mixin, &params.ratio);
     change(world, avatar, amount * ratio, tag);
     true
+}
+
+/// 7.2's heal tag check (`EKFEGIIACOL`) is unnamed, and counting it true or false both misheal.
+fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
+    predicates.iter().any(|predicate| match &predicate.params {
+        PredicateParams::Nested(children) => holds_unread(children),
+        _ => predicate.kind == PredicateKind::Other,
+    })
 }
 
 fn length_delimited(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
@@ -303,6 +317,38 @@ mod tests {
 
         assert_eq!(debt(&stage), 200.0);
         assert_eq!(stage.hp(avatar), 500.0);
+    }
+
+    /// Clorinde's and Arlecchino's 7.2 shape: `ByNot` around the unnamed heal tag check.
+    fn unread_tag_check(wrapped: bool) -> Vec<ConfigPredicate> {
+        let tag = ConfigPredicate {
+            kind: PredicateKind::Other,
+            type_name: ConfigTypeName("EKFEGIIACOL".into()),
+            target: ActionTarget::Target,
+            params: PredicateParams::None,
+        };
+        if !wrapped {
+            return vec![tag];
+        }
+        vec![ConfigPredicate {
+            kind: PredicateKind::Not,
+            type_name: ConfigTypeName("ByNot".into()),
+            target: ActionTarget::Target,
+            params: PredicateParams::Nested(vec![tag]),
+        }]
+    }
+
+    #[test]
+    fn a_switch_with_an_unread_heal_tag_check_stays_inert() {
+        for wrapped in [true, false] {
+            let (mut stage, id) = switched(unread_tag_check(wrapped));
+            let avatar = stage.avatar;
+
+            stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+            assert_eq!(debt(&stage), 0.0, "wrapped {wrapped}");
+            assert_eq!(stage.hp(avatar), 600.0, "wrapped {wrapped}");
+        }
     }
 
     #[test]
