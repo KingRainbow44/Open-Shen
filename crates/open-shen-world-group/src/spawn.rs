@@ -292,11 +292,17 @@ fn spawn_error(group: GroupId, config: ConfigId, source: SpawnError) -> GroupErr
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{
+        SceneEntityAppearNotify, SceneEntityInfo, ServerGlobalValueChangeNotify,
+        ability_scalar_value_entry, ability_string,
+    };
     use open_shen_types::Vec3;
+    use open_shen_world_ability::{ServerGlobalValues, ability_sync_state, key_hash};
+    use open_shen_world_scene::info::InfoHooks;
 
     use super::*;
     use crate::records::GroupRecords;
-    use crate::testing::{Harness, Setup};
+    use crate::testing::{Harness, OWNER, Setup};
 
     const GROUP: &str = r#"
 monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
@@ -329,5 +335,85 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, regions = { 3 }, rand_weight = 1
         assert_eq!(harness.member(group, MemberKind::Region, 3), Some(region));
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+    }
+
+    const CREATED: &str = r#"
+monsters = { { config_id = 4, monster_id = 4, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+regions = { { config_id = 5, shape = 99, radius = 5, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { rand_weight = 100 } }
+"#;
+
+    /// Stands in for world-ability's entity hook, which this harness does not register.
+    fn ability_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+        let authority = info.entity_authority_info.get_or_insert_default();
+        authority.ability_info = Some(ability_sync_state(world, entity));
+    }
+
+    fn created() -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), CREATED)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let hooks = &mut harness.world.resource_mut::<InfoHooks>().entity;
+        hooks.push(ability_info);
+        harness.enter(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
+        harness.avatar(OWNER, scene, Vec3::new(150.0, 0.0, 150.0));
+        let group = harness.load(scene, 7);
+
+        (harness, group)
+    }
+
+    #[test]
+    fn values_spawn_on_the_member_and_reach_its_appear_without_a_change_notify() {
+        let (mut harness, group) = created();
+        harness.sent::<SceneEntityAppearNotify>();
+        let script = harness.world.get::<Group>(group).unwrap().script.clone();
+        let values = BTreeMap::from([("SGV_X".to_owned(), 2.0), ("Other".to_owned(), 1.0)]);
+
+        let source = SpawnSource::Monster(&script.monsters[0]);
+        let monster =
+            spawn_member_with_values(&mut harness.world, group, 1, source, &values).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.member(group, MemberKind::Monster, 4), Some(monster));
+        let held = harness.world.get::<ServerGlobalValues>(monster).unwrap();
+        let held: Vec<_> = held.iter().collect();
+        assert_eq!(held, [(key_hash("SGV_X"), 2.0)]);
+        let appears = harness.sent::<SceneEntityAppearNotify>();
+        let [(_, appear)] = appears.as_slice() else {
+            panic!("one appear, got {appears:?}");
+        };
+        let ability = appear.entity_list[0]
+            .entity_authority_info
+            .as_ref()
+            .and_then(|authority| authority.ability_info.as_ref())
+            .unwrap();
+        let sent: Vec<_> = ability
+            .sgv_dynamic_value_map
+            .iter()
+            .map(|entry| (entry.key.clone().unwrap().r#type, entry.value.clone()))
+            .collect();
+        let hash = ability_string::Type::Hash(key_hash("SGV_X").0.0);
+        let value = ability_scalar_value_entry::Value::FloatValue(2.0);
+        assert_eq!(sent, [(Some(hash), Some(value))]);
+        assert!(harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_failed_build_despawns_the_seeded_placeholder() {
+        let (mut harness, group) = created();
+        let script = harness.world.get::<Group>(group).unwrap().script.clone();
+        let values = BTreeMap::from([("SGV_X".to_owned(), 2.0)]);
+
+        let source = SpawnSource::Region(&script.regions[0]);
+        let spawned = spawn_member_with_values(&mut harness.world, group, 1, source, &values);
+
+        assert!(spawned.is_err());
+        let mut seeded = harness.world.query::<&ServerGlobalValues>();
+        assert_eq!(seeded.iter(&harness.world).count(), 0);
+        assert!(harness.member(group, MemberKind::Region, 5).is_none());
     }
 }
