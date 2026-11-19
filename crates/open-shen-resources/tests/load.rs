@@ -381,6 +381,15 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         (at_level_6.drop_id, at_level_6.drop_count),
         (DropId(9000100), 2)
     );
+    let monster_tags = &resources.drops().monster_drop_tags;
+    assert_eq!(monster_tags.len(), 2);
+    let at_level_4 = monster_tags.find("hilichurl", 4).unwrap();
+    assert_eq!(at_level_4.drop_id, DropId(9000000));
+    let at_level_90 = monster_tags.find("hilichurl", 90).unwrap();
+    assert_eq!(
+        (at_level_90.drop_id, at_level_90.drop_count),
+        (DropId(9000100), 2)
+    );
 }
 
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
@@ -644,6 +653,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
             ("Server/DropTable.json", None),
             ("Server/DropSubTable.json", None),
             ("Server/ChestDrop.json", None),
+            ("Server/MonsterDropTag.json", None),
         ],
     );
 
@@ -652,6 +662,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
     assert!(resources.drops().drops.is_empty());
     assert!(resources.drops().chest_drops.is_empty());
     assert!(resources.drops().chest_drop_fixes.is_empty());
+    assert!(resources.drops().monster_drop_tags.is_empty());
 }
 
 #[test]
@@ -1661,6 +1672,13 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
     assert!(drops.drops.get(puzzle.drop_id).is_some());
     assert!(drops.chest_drop_fixes.is_empty());
+    assert_eq!(drops.monster_drop_tags.len(), 1150);
+    let hilichurl = drops.monster_drop_tags.find("丘丘人", 1).unwrap();
+    assert_eq!(
+        (hilichurl.drop_id, hilichurl.drop_count),
+        (DropId(304000000), 1)
+    );
+    assert!(drops.drops.get(hilichurl.drop_id).is_some());
 }
 
 #[test]

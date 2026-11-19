@@ -124,9 +124,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`, `post_quests`
   (official `findPostQuestSet`), `entrances_of` (official `findParentQuestEntrance`),
   `chapter_begun_by`, `chapter_ended_by`.
-- `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, the `Server/ChestDrop.json` chest drop
-  tag overlay by tag and `minLevel`, with `find` at the highest `minLevel` not above a level;
-  optional, and a repeated tag and level or a tag not starting at level 1 fails the load.
+- `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
+  (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
+  the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
+  starting at level 1 fails the load.
 - `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
   `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
   twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.

@@ -16,7 +16,7 @@ pub struct ChestDropRow {
     pub source_type: u32,
 }
 
-/// `Server/ChestDrop.json` by drop tag, then `minLevel`; empty when the pack has none.
+/// A drop tag overlay (`ChestDrop`, `MonsterDropTag`) by tag, then `minLevel`; empty when absent.
 #[derive(Debug, Default)]
 pub struct ChestDrops {
     by_tag: HashMap<String, BTreeMap<u32, ChestDropRow>>,

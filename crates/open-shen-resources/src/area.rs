@@ -159,6 +159,7 @@ const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
+const MONSTER_DROP_TAG_OVERLAY: &str = "Server/MonsterDropTag.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
@@ -220,6 +221,8 @@ pub struct DropTables {
     pub chest_drops: ChestDrops,
     /// Community drops for chests their script left without one; empty when the pack has none.
     pub chest_drop_fixes: ChestDropFixes,
+    /// Monster drop tags, official `findMonsterDropConfig`; empty when the pack has none.
+    pub monster_drop_tags: ChestDrops,
 }
 
 #[derive(Debug, Default)]
@@ -570,10 +573,17 @@ impl DropTables {
                 load.errors.push(error);
                 ChestDropFixes::default()
             });
+        let monster_drop_tags = read_rows(pack, MONSTER_DROP_TAG_OVERLAY, Presence::Optional)
+            .and_then(|rows| ChestDrops::from_rows(MONSTER_DROP_TAG_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ChestDrops::default()
+            });
         load.finish(Self {
             drops,
             chest_drops,
             chest_drop_fixes,
+            monster_drop_tags,
         })
     }
 
@@ -582,6 +592,7 @@ impl DropTables {
             self.drops.len(),
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
+            self.monster_drop_tags.len(),
         ]
     }
 }
