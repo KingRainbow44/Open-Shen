@@ -102,7 +102,7 @@ monster weapons and the monster death pipeline.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order without combat and
-  drops, and `MonsterDied`.
+  drops (the challenge kill counts before the despawn), and `MonsterDied`.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires,
     the server log shows the trigger).

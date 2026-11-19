@@ -20,7 +20,7 @@ finish and record notifies, the success, fail and pause events, father and child
   official `buildConditionAndParams`' padding, param indices and `param_list`.
 - `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
   calls, `finish`, the 200 ms scene-clock timer, the monster, trigger, avatar, frozen and gadget
-  HP inputs, view exits, `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
+  HP inputs, view enters and exits, `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
   - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge
     in Mondstadt; the timer banner appears, the kill counter rises with each kill and the
     success banner shows after the last one.
@@ -29,9 +29,14 @@ finish and record notifies, the success, fail and pause events, father and child
   - [ ] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
   - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out
     of range; the guest's banner goes while the host's challenge keeps counting.
+  - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group;
+    the guest's banner appears with the current kill count and time, and goes again on leaving.
+  - [ ] **In-game:** fight the lone monster of group 133003926 (scene 3, near x 2615, z -426),
+    which starts its challenge; killing it shows the success banner, not the fail banner.
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
     the monsters hit it below the limit; the challenge fails.
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
-  best-time record of a finish and `ChallengeRecordNotify`.
+  best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
+  record to a player's first sight of the group).
   - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
     shows a new record.

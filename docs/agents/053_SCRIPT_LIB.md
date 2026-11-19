@@ -1202,3 +1202,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (00:41:05) Review fix: `tests/catalogue.rs` reads the pack's scripts through 016's
   `PackDir::read_scripts`, so it runs on a zip pack too; 328 functions and 246,783 calls from both
   the 7.2.0 directory and zip, the same as the old directory walk.
+- [11-19-2026] (03:28:24) 047 knock-on: the challenge class is bound in `fns/challenge.rs` (the 16
+  official functions), so the challenge part of both stage 1 "challenge class with 047" tasks is
+  done; the rest of those two lines is not. The `fns/challenge.rs` in-game item is on
+  `crates/open-shen-script/INDEX.md`.

@@ -33,26 +33,27 @@ challenge (none in the open world; dungeon rewards are 050 and the seam).
 
 - `046_WORLD_GROUP`: `Group`, `GroupKey`, `GroupMembers`, `GroupViewers`, `FromGroup`,
   `MemberKind`, `raise`, `GroupEvent`, `GroupTarget`, `EventType`, `TriggerSlot`, `GroupError`,
-  `GroupRecords`; 046 calls `on_group_exit_player_view` (below).
+  `GroupRecords`; 046's view hooks call `on_group_enter_player_view` on a player's first sight
+  of a group and `on_group_exit_player_view` on its last.
 - `020_ECS_CORE`: `Timers`, `TimerSpec`, `Clock::Game`, `Fired`, `Outbox`, `Recipient`, `emit`,
   `Event`, `PausableClock`, `Registrar::persist`.
 - `021_ECS_PERSIST_MOVE`: `PersistEntry`, `PersistScope::Group`.
 - `017_RESOURCES_TABLES`: a `DungeonChallengeRow` in the `Dungeon` area (added by this plan).
 - `003_TYPES`: `GroupId`, `ConfigId`, `MonsterId`, `Uid`, `SceneId`.
 - `039_WORLD_SCENE_CORE`: `players_in_scene(&World, Entity) -> Vec<Uid>`, the scene's
-  `PausableClock`. 041: `CurrentAvatar` and the player's `Entering` destination.
+  `PausableClock`, and `ViewHooks`, which `reset_view` (a teleport, leaving a scene) runs too.
+  041: `CurrentAvatar` and the player's `Entering` destination.
 - `050_WORLD_DUNGEON` inserts this crate's `SceneDungeonType` (below) on a dungeon scene at
   `enter`. world-dungeon sits above world-group, so this crate defines the component and reads
   nothing of 050.
-- `043_WORLD_COMBAT_DAMAGE` events: `AvatarDied { uid, avatar: Guid, die_type, scene: Entity,
-  killer }` (both `DownLess` and `DieLess`: the server cannot tell a downed avatar from a dead
-  one), `AvatarBeaten { uid, scene, avatar, attacker }`, `CreatureDamaged { target, attacker,
-  attacker_uid, amount, element }`, `ShieldAbsorbed { uid, amount }`, `ElementReactionTriggered {
-  target, source, reaction: ReactionType, source_uid }`; 042's `HpRatioChanged { entity, ratio }`
-  for gadgets with HP.
+- world-combat (042): `LifeStateChanged` (avatar deaths, gadget deaths) and `HpRatioChanged`
+  (gadget HP), the stand-ins until 043 lands. The damage, reaction, freeze-enemy, crystal,
+  shield and swirl types wait for 043's events (`CreatureDamaged`, `ElementReactionTriggered`,
+  `ShieldAbsorbed`) and stay refused until then.
 - `044_WORLD_ABILITY_RUNTIME`: `AbilityStateChanged { entity, state, change }`; `ElementFrozen`
   added on an avatar is the `FrozenLess` input.
-- `049_WORLD_MONSTER_NPC` calls `challenge::on_monster_died(world, &MonsterDeath)` (below).
+- world-gadget's `kill_monster` (049's death pipeline) calls `challenge::on_monster_died(world,
+  FromGroup)` before the despawn, as official `Monster::onDie` counts the kill first.
 
 ## Design
 
@@ -80,9 +81,21 @@ Where this list and the sketches below disagree, this list is what the code does
 - A father's finish drops its children with no event. `EndFatherChallenge` is a script fail.
   `ModifyFatherChallengeProperty` runs the father's conditions' `onModifyProperty`; `SUM_*`
   checks the points only when the limit bottoms out at 1, as official does.
-- Monster deaths reach only the monster's own group's challenges. Avatar deaths and freezes
-  reach the groups whose challenges recorded the player as a viewer at begin. Gadget HP comes
-  from world-combat's `HpRatioChanged` and `LifeStateChanged`.
+- Monster deaths reach only the monster's own group's challenges, counted before the despawn so
+  a last member leaving sight cannot fail the challenge first. Avatar deaths reach the groups
+  whose challenges hold the player in `viewers` (`PlayerSceneComp::foreachChallenge`); freezes
+  reach the groups the player sees (`group_wtr_set_`). Gadget HP comes from world-combat's
+  `HpRatioChanged` and `LifeStateChanged`.
+- A player's first sight of a group (`notifyOnGuestEnter`) sends each started challenge shown to
+  it its begin and data notifies, adds it to `viewers`, then sends it every record of the group.
+  A guest leaving view leaves `viewers`. A new record goes to the world owner alone, holding only
+  that index's record.
+- A child `InTime` with limit 0 keeps its own start and copies the father's limit, relax and
+  reduce on every timer and left-time read (`getFatherTimeInfo`), so the child times out first,
+  with its own events and settle. A father without `InTime` lends zeros: the child times out at
+  once, as official. Its record value is the father's progress.
+- A teleport or leaving a scene resets the view, which runs the view exit hooks, so the last
+  viewer teleporting away fails the group's challenges.
 - No unload gate: official has none, since the last viewer leaving already fails a group's
   challenges. A suite clean (`cleanSuite`, refreshes) fails them too, with events muted.
 - `ActiveChallenge`'s first step, `finishAllPlayersChallengesInGroup`, belongs to the player
@@ -514,36 +527,51 @@ No request is handled here.
 
 ## Tests
 
-Unit tests:
+Unit tests (as built):
 
 - `kind.rs`: `kill_count_in_time_splits_time_group_and_count`,
   `param_index_matches_the_official_table_for_every_type`,
   `every_challenge_type_in_the_7_2_table_composes_or_is_refused_by_name`,
-  `trigger_in_time_pads_missing_params_with_defaults`, `element_trial_is_unsupported`.
-- `cond.rs`: `in_time_breaks_at_its_deadline`, `all_time_is_met_at_its_deadline`,
-  `kill_count_counts_only_its_group`, `a_zero_group_kill_count_counts_every_monster`,
-  `kill_fast_breaks_when_a_kill_is_too_slow`, `die_less_breaks_on_one_more_than_allowed`,
-  `a_trigger_condition_counts_only_its_tag`, `the_avoid_trigger_breaks_on_its_first_fire`,
-  `guard_hp_breaks_below_its_percent`, `time_inc_moves_the_in_time_deadline`,
-  `down_less_and_die_less_both_count_avatar_deaths`,
-  `reaction_class_maps_crystallize_and_swirl_rows`,
-  `the_crystal_counter_ignores_other_reactions`.
-- `mod.rs`: `a_challenge_succeeds_when_every_goal_is_met`,
-  `a_broken_limit_fails_the_challenge_once`, `a_finished_challenge_ignores_later_input`,
-  `starting_a_running_index_is_refused`,
-  `success_raises_challenge_success_with_the_index_as_source`,
-  `a_better_time_updates_the_record`, `a_group_with_a_running_challenge_cannot_unload`,
+  `trigger_in_time_pads_missing_params_with_defaults`,
+  `trigger_in_time_fly_pads_its_time_group_with_the_own_group`,
+  `guard_hp_adds_its_time_dec_only_past_four_params`,
+  `a_condition_reading_past_the_params_is_refused`, `element_trial_is_unsupported`.
+- `cond.rs`: one test per condition rule, among them `in_time_breaks_at_its_deadline`,
+  `kill_count_counts_only_its_group`, `kill_fast_breaks_when_a_kill_is_too_slow`,
+  `die_less_breaks_on_one_more_than_allowed`, `a_trigger_condition_counts_only_its_tag`,
+  `guard_hp_breaks_below_its_percent`, `cur_succ_sets_points_and_sum_succ_only_lowers_to_one`,
+  `an_inherited_in_time_runs_the_father_limit_from_its_own_start`,
+  `an_inherited_in_time_without_a_father_window_times_out_at_once` and
+  `child_points_saturate_instead_of_overflowing`.
+- `mod.rs` (lifecycle, father and record tests share its harness):
+  `a_timed_kill_challenge_succeeds_on_its_last_kill`,
+  `a_challenge_fails_once_when_its_time_runs_out`,
+  `starting_an_index_already_in_the_group_is_refused`,
+  `unknown_ids_and_unsupported_types_are_refused`, `a_better_time_updates_the_record`,
+  `a_script_stop_raises_its_event_but_sets_no_record`,
+  `pause_finishes_with_a_pause_banner_and_event`,
+  `a_trigger_count_challenge_counts_its_tagged_trigger`,
+  `lua_progress_completes_a_lua_count_challenge`,
+  `add_duration_moves_the_deadline_and_set_duration_replaces_it`,
   `the_last_viewer_leaving_fails_the_challenge`,
   `a_guest_leaving_view_keeps_the_challenge_and_gets_a_finish_notify`,
+  `a_suite_change_fails_the_running_challenges_while_events_are_muted`,
+  `a_challenge_only_counts_deaths_of_its_own_group`, `records_round_trip_with_their_group`,
+  `children_start_with_their_father`, `enough_child_successes_complete_the_father`,
+  `cur_succ_completes_a_father_and_drops_its_children`,
   `a_flagged_child_fails_when_its_last_related_player_leaves`,
-  `the_last_viewer_leaving_an_effigy_dungeon_keeps_its_challenges`,
-  `a_zero_param_index_condition_sends_no_data_notify`,
-  `success_carries_the_time_left_and_the_owner_avatar`,
-  `finish_scene_challenges_finishes_every_running_one_once`,
-  `challenge_timing_reports_limit_and_elapsed`.
-- `father.rs`: `children_start_with_their_father`, `enough_child_successes_complete_the_father`,
-  `a_finished_father_fails_its_running_children`.
-- `record.rs`: `challenge_records_round_trip`.
+  `an_inherited_child_times_out_before_its_father`,
+  `a_guest_walking_into_a_running_challenge_gets_its_banner_each_time`,
+  `a_new_record_goes_to_the_owner_alone_and_a_guest_gets_them_all_on_sight`,
+  `a_view_reset_fails_the_challenges_of_the_last_viewer`.
+- world-gadget `monster/death.rs`: `a_challenge_counts_the_kill_of_the_last_member_in_sight`.
+- world-scene `aoi/system.rs`: `a_view_reset_runs_the_exit_hooks_without_a_disappear`.
+- `open-shen-script` `fns/challenge.rs`: `active_challenge_starts_once_per_index`,
+  `stop_and_pause_answer_minus_one_once_the_challenge_is_gone`,
+  `start_challenge_reads_its_params_and_lua_progress_finishes_it`,
+  `durations_and_marks_need_a_running_challenge`, `a_father_completes_through_cur_succ`.
+- Not built: the avatar death, freeze and gadget HP routing (in-game `GUARD_HP` check), and the
+  plan's unload, effigy and 050 timing tests, whose code official does not have or 050 owns.
 
 In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/INDEX.md`:
 
@@ -556,6 +584,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   - [ ] **In-game:** start a challenge and teleport away; the challenge fails and the banner goes.
   - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out
     of range; the guest's banner goes while the host's challenge keeps counting.
+  - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group;
+    the guest's banner appears with the current kill count and time, and goes again on leaving.
+  - [ ] **In-game:** fight the lone monster of group 133003926 (scene 3, near x 2615, z -426),
+    which starts its challenge; killing it shows the success banner, not the fail banner.
 - `record.rs`:
   - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
     shows a new record.
@@ -597,11 +629,25 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 - [x] `notify.rs`: begin, data and finish notify builders (in `mod.rs`).
 - [x] `father.rs`: tests, then father and child functions.
 - [x] `record.rs` with its persist entry and proto.
-- [x] Subscribe to 043's events once 043 names them; update `Depends on`.
-- [x] `INDEX.md` with the in-game items; full gate.
+- [x] Stand-ins until 043: `LifeStateChanged`, `AbilityStateChanged`, `HpRatioChanged`;
+  `Depends on` updated.
+- [ ] Subscribe to 043's events once 043 is on main, and build the types that wait on them.
+- [x] `INDEX.md` with the in-game items.
+- [ ] Full gate green. `open-shen-world-ability`'s
+  `a_7_2_added_ability_is_relayed_and_its_id_fails_nothing` fails: the protocol pointer here
+  includes another branch's `AbilityMetaAddAbility.ability` mapping, so this branch merges after
+  `feat/world-ability-actions`, which updates that test.
 - [x] The 16 Challenge `ScriptLib` functions in `open-shen-script` (`fns/challenge.rs`).
 - [x] v72 `ChallengeRecord.challenge_record_type` (7) and `best_value` (12) recovered.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (03:28:24) Review fixes: an inherited child `InTime` times out by itself; a
+  player's first sight of a group shows its running challenges and records; a new record goes to
+  the owner alone; freezes route by the groups in sight; the kill counts before the despawn; a
+  view reset runs the exit hooks; child points saturate. Merge after `feat/world-ability-actions`
+  (the protocol pointer carries its ability mappings).
