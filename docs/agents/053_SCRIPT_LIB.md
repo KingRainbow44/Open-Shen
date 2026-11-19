@@ -1753,3 +1753,17 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `the_skill_lock_skips_a_player_standing_in_another_scene` pin the scene filter. The setters
   read `set_server_global_value`'s refusal instead of a prefix check. The box count in-game
   check now looks for the skiff effect.
+- [11-19-2026] (12:31:26) M3 ability values, global value updates and authority, branch
+  `feat/script-m3-ability-values`, official 3.4 `script_lib.cpp` for each, as designed under
+  Per-class bindings. `open-shen-script-world-ability` binds `GetGadgetAbilityFloatValue`,
+  `GetMonsterAbilityFloatValue`, `GetTeamAbilityFloatValue` (`values.rs`) and
+  `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`,
+  `AddTeamEntityGlobalFloatValue`, `SetTeamEntityGlobalFloatValue` (`update.rs`) over 044's new
+  `send_global_value_update`; the core binds `ForceRefreshAuthorityByConfigId` and
+  `TryReallocateEntityAuthority` (`fns/authority.rs`) over 039's new `force_authority`. The
+  catalogue names the world-ability crate for the nine ability value rows, and the five getters'
+  fallback is 0, official's failure value, instead of -1. Tests seen failing on `todo!()` stubs
+  first, except `get_team_ability_float_value_reads_the_team_entity_as_the_server_value_getter`,
+  bound to the existing `GetTeamServerGlobalValue` function. Not built:
+  `DelAllSubEntityByOriginOwnerConfigId` (no origin owner tracking) and the two uint getters (Open
+  questions).
