@@ -611,12 +611,12 @@ impl Cond {
     ) -> Vec<Effect> {
         match &mut self.body {
             Body::ChildSucc(points) if success && succ_points != 0 => {
-                points.points = (points.points + succ_points).min(points.limit);
+                points.points = points.points.saturating_add(succ_points).min(points.limit);
                 let met = points.points >= points.limit;
                 self.points_verdict(met, true)
             }
             Body::ChildFail(points) if !success && fail_points != 0 => {
-                points.points = (points.points + fail_points).min(points.limit);
+                points.points = points.points.saturating_add(fail_points).min(points.limit);
                 let broken = points.points >= points.limit;
                 self.points_verdict(broken, false)
             }
@@ -1069,5 +1069,18 @@ mod tests {
         let mut inherited = Cond::new(&spec, cx).unwrap();
         assert!(inherited.inherits_time());
         assert!(inherited.on_timer(NOW + 100_000).is_empty());
+    }
+
+    #[test]
+    fn child_points_saturate_instead_of_overflowing() {
+        let mut succ = cond(CondKind::ChildSucc, &[u32::MAX]);
+        assert_eq!(
+            succ.on_child_settle(true, u32::MAX - 1, 0),
+            [Effect::Notify(u32::MAX - 1)]
+        );
+        assert_eq!(
+            succ.on_child_settle(true, 5, 0),
+            [Effect::Notify(u32::MAX), Effect::Met]
+        );
     }
 }
