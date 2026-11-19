@@ -35,6 +35,8 @@ pub enum MaterialType {
     Wood,
     #[serde(rename = "MATERIAL_EXP_FRUIT")]
     ExpFruit,
+    #[serde(rename = "MATERIAL_WEAPON_EXP_STONE")]
+    WeaponExpStone,
     #[default]
     #[serde(other)]
     Other,
@@ -56,6 +58,10 @@ pub enum ItemUseOp {
     None,
     #[serde(rename = "ITEM_USE_ADD_EXP")]
     AddExp,
+    #[serde(rename = "ITEM_USE_ADD_WEAPON_EXP")]
+    AddWeaponExp,
+    #[serde(rename = "ITEM_USE_ADD_RELIQUARY_EXP")]
+    AddReliquaryExp,
     #[serde(other)]
     Other,
 }
@@ -82,6 +88,12 @@ pub struct ReliquaryRow {
     pub rank_level: u32,
     /// 0 for an artifact in no set.
     pub set_id: u32,
+    /// Starts at 1, so 21 is shown as +20.
+    pub max_level: u32,
+    /// The exp it gives as food, before its own levelled exp.
+    pub base_conv_exp: u32,
+    /// Each level here rolls one sub stat on reaching it.
+    pub add_prop_levels: Vec<u32>,
 }
 
 /// `ReliquaryLevelExcelConfigData`: main stat values by prop type at one rank and level.
@@ -374,6 +386,7 @@ mod tests {
         assert_eq!(rows[0].key(), ItemId(104013));
         assert_eq!(rows[0].item_type, ItemType::Material);
         assert_eq!((rows[0].stack_limit, rows[0].use_on_gain), (99999, false));
+        assert_eq!(rows[0].material_type, MaterialType::WeaponExpStone);
         assert_eq!(
             (rows[1].item_type, rows[1].stack_limit),
             (ItemType::Virtual, 0)
@@ -435,6 +448,32 @@ mod tests {
         assert_eq!(read(&rows[1]), (ItemId(20002), 2000, 101, 0));
         assert_eq!(rows[0].gadget_id, GadgetId(70600043));
         assert_eq!(rows[1].gadget_id, GadgetId(0));
+    }
+
+    #[test]
+    fn reliquary_rows_read_their_max_level_food_exp_and_sub_stat_levels() {
+        let rows: Vec<ReliquaryRow> = serde_json::from_str(
+            r#"[{"id": 81514, "maxLevel": 21, "baseConvExp": 3780,
+                 "addPropLevels": [5, 9, 13, 17, 21]}]"#,
+        )
+        .unwrap();
+        assert_eq!((rows[0].max_level, rows[0].base_conv_exp), (21, 3780));
+        assert_eq!(rows[0].add_prop_levels, [5, 9, 13, 17, 21]);
+    }
+
+    #[test]
+    fn upgrade_material_ops_are_read_by_name() {
+        let rows: Vec<MaterialRow> = serde_json::from_str(
+            r#"[{"id": 104013, "itemUse": [
+                    {"useOp": "ITEM_USE_ADD_WEAPON_EXP", "useParam": ["10000", ""]},
+                    {"useParam": ["", ""]}]},
+                {"id": 105003, "itemUse": [
+                    {"useOp": "ITEM_USE_ADD_RELIQUARY_EXP", "useParam": ["2500"]}]}]"#,
+        )
+        .unwrap();
+        assert_eq!(rows[0].item_use.len(), 1);
+        assert_eq!(rows[0].item_use[0].use_op, ItemUseOp::AddWeaponExp);
+        assert_eq!(rows[1].item_use[0].use_op, ItemUseOp::AddReliquaryExp);
     }
 
     #[test]

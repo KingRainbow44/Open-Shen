@@ -496,6 +496,7 @@ fn weapon_tables() -> WeaponTables {
             "weapon promotes",
             vec![promote(11101), promote(11401), promote(11501)],
         ),
+        ..WeaponTables::default()
     }
 }
 

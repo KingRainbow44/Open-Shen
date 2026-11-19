@@ -1460,6 +1460,18 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
         weapons.get(ItemId(11413)).unwrap().awaken_material,
         ItemId(200103)
     );
+
+    let levels = &resources.weapon().levels;
+    assert_eq!(levels.len(), 90);
+    assert_eq!(
+        levels.get(1).unwrap().required_exps,
+        [125, 175, 275, 400, 600]
+    );
+    let promotes = resources.weapon().promotes.get(11501);
+    let first = promotes.iter().find(|row| row.promote_level == 1).unwrap();
+    assert_eq!((first.coin_cost, first.unlock_max_level), (10000, 40));
+    assert_eq!(first.required_player_level, 15);
+    assert_eq!(first.cost_items.len(), 3);
 }
 
 #[test]
@@ -1518,6 +1530,8 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         (ring.equip_type, ring.rank_level, ring.set_id),
         (EquipType::Ring, 1, 10001)
     );
+    assert_eq!((ring.max_level, ring.base_conv_exp), (5, 420));
+    assert_eq!(ring.add_prop_levels, [5, 9, 13, 17, 21]);
     let main_hp = item.reliquary_levels.get((5, 21)).unwrap();
     assert_eq!(main_hp.add_props[0].prop_type, FightProp::Hp);
     assert_eq!(main_hp.add_props[0].value, 4780.0);

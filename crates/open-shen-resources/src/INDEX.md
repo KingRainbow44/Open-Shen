@@ -61,7 +61,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
   `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped),
-  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set),
+  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set,
+  max level, food exp, sub stat levels),
   `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
   `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow` and
   `ReliquaryAffixRow` with the overlay weights.
@@ -83,7 +84,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
   `WorldLevelRow` keyed by world level.
-- `excel/weapon.rs`: Weapon (with its weapon type), weapon curve and weapon promote rows.
+- `excel/weapon.rs`: Weapon (with its weapon type), weapon curve, weapon promote (cost, cap,
+  player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
   `reachable_items`, every item a drop can give.

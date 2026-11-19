@@ -34,7 +34,7 @@ use crate::excel::player::{
 use crate::excel::scene::{
     LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
-use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
+use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
@@ -116,6 +116,7 @@ const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.js
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
+const WEAPON_LEVEL_EXCEL: &str = "ExcelBinOutput/WeaponLevelExcelConfigData.json";
 const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
@@ -190,6 +191,8 @@ pub struct WeaponTables {
     pub curves: Table<WeaponCurveRow>,
     /// Keyed by weapon promote id, one row per promote level.
     pub promotes: MultiTable<WeaponPromoteRow>,
+    /// Keyed by level.
+    pub levels: Table<WeaponLevelRow>,
 }
 
 #[derive(Debug, Default)]
@@ -464,12 +467,18 @@ impl WeaponTables {
             weapons: load.table(WEAPON_EXCEL, weapons),
             curves: load.read_table(WEAPON_CURVE_EXCEL),
             promotes: MultiTable::from_rows(WEAPON_PROMOTE_EXCEL, promotes),
+            levels: load.read_table(WEAPON_LEVEL_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.weapons.len(), self.curves.len(), self.promotes.len()]
+        vec![
+            self.weapons.len(),
+            self.curves.len(),
+            self.promotes.len(),
+            self.levels.len(),
+        ]
     }
 }
 
