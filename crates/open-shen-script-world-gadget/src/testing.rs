@@ -1,6 +1,7 @@
 //! A world from the real scene, group, gadget and script plugins with a small gadget pack.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bevy_ecs::resource::Resource;
 use open_shen_ecs::persist::WorldRole;
@@ -8,18 +9,18 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
-    GadgetRow, GadgetTables, ItemTables, ResourcePack, SceneRow, SceneTables,
-    Table as ResourceTable,
+    GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow,
+    SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, GadgetId, GroupId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
-use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::kind::SceneKind;
@@ -32,6 +33,8 @@ const GROUP_POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
 pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
+/// Its row carries affix 9009.
+pub(crate) const HILI: MonsterId = MonsterId(21010101);
 
 const SCENE_3: &str = "
 scene_config = {
@@ -112,6 +115,16 @@ fn pack() -> ResourcePack {
         gadgets: ResourceTable::from_rows("GadgetExcelConfigData.json", gadgets).unwrap(),
         ..GadgetTables::default()
     });
+    let hili = MonsterRow {
+        id: HILI,
+        monster_type: "MONSTER_ORDINARY".to_owned(),
+        affix: vec![9009],
+        ..MonsterRow::default()
+    };
+    pack.set_monster(MonsterTables {
+        monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![hili]).unwrap(),
+        ..MonsterTables::default()
+    });
     pack
 }
 
@@ -168,6 +181,9 @@ impl Harness {
                 .gadgets
                 .insert(gadget, RowLevel::Level(VisionLevel::Normal));
         }
+        levels
+            .monsters
+            .insert(HILI, RowLevel::Level(VisionLevel::Normal));
         let config = GroupLoadConfig::default();
         let scripts = load_scene_scripts(&mut startup, &[BIG_WORLD], &levels, &table(), &config);
         let inputs = ScriptInputs {
@@ -232,17 +248,48 @@ impl Harness {
 
     /// Raises `EVENT_LUA_NOTIFY` on the group and settles.
     pub fn notify(&mut self, group: Entity) {
-        let event = GroupEvent::new(
-            EventType::LuaNotify,
-            GroupTarget::Group(group),
-            ScriptEvent::default(),
-        );
+        self.raise(group, EventType::LuaNotify, ScriptEvent::default());
+    }
+
+    pub fn raise(&mut self, group: Entity, kind: EventType, evt: ScriptEvent) {
+        let event = GroupEvent::new(kind, GroupTarget::Group(group), evt);
         raise(&mut self.world, event);
+        self.settle();
+    }
+
+    pub fn unload(&mut self, group: Entity) {
+        unload_group(&mut self.world, group, UnloadReason::OutOfRange);
         self.settle();
     }
 
     pub fn gadget(&self, group: Entity, config: u32) -> Option<Entity> {
         open_shen_world_group::member(&self.world, group, MemberKind::Gadget, ConfigId(config))
+    }
+
+    pub fn monster(&self, group: Entity, config: u32) -> Option<Entity> {
+        open_shen_world_group::member(&self.world, group, MemberKind::Monster, ConfigId(config))
+    }
+
+    /// Moves the wall clock a second at a time, firing every due timer and settling after each.
+    pub fn advance(&mut self, by: Duration) {
+        let step = Duration::from_secs(1);
+        let mut left = by;
+        while !left.is_zero() {
+            let now = self
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(left.min(step));
+            left = left.saturating_sub(step);
+            self.world.resource_mut::<WallClock>().set(now);
+            advance_clocks(&mut self.world);
+
+            let registry = self.registry.clone();
+            let react = &mut self.react;
+            fire_due(&mut self.world, &mut |world| {
+                settle(world, registry.routes(), react, SettleLimits::default());
+            });
+        }
     }
 
     pub fn log(&mut self) -> Vec<String> {

@@ -604,3 +604,6 @@ None.
   through the shared `gadget::record_left`. The monster timed disappear is not built: official
   `MonsterEnvAnimalComp::checkAndDisappearOnTime` has one caller, `SceneEnvAnimalComp`, for the
   scene-spawned animals only (blocked on data), so group monster env animals never time out.
+- [11-18-2026] (23:39:04) `force_alert` in `monster/mod.rs` for 053's `SetMonsterBattleByGroup`:
+  sends `MonsterForceAlertNotify { monster_entity_id }` to the group's viewers, as official
+  `Group::notifyAllPlayer`.

@@ -28,7 +28,7 @@ pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use error::{GadgetError, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
-pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, spawn_monster};
+pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use state::{GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state};
 pub use worktop::{del_option, set_options};

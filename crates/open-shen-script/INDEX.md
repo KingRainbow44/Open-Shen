@@ -14,7 +14,8 @@ unbound name.
   path through `host` and `current_frame`, and the per-name failure throttle.
 - `src/catalogue.rs`: `CATALOGUE`, all 465 names with `FnClass`, provider crate, `Origin`,
   `Milestone` and `Fallback`; `entry`.
-- `src/cx.rs`: `ScriptCx`, the lent world and frame, with the group lookups bindings share.
+- `src/cx.rs`: `ScriptCx`, the lent world and frame, with the group and scene entity lookups
+  bindings share.
 - `src/error.rs`: `ScriptError`.
 - `src/exec.rs`: `ExecuteGroupLua` and `ExecuteActiveGroupLua`, the nested call through
   `ENVS_REGISTRY` with a pushed `CallFrame`.
@@ -32,7 +33,9 @@ unbound name.
     calls `ShowReminderRadius` with radius 50 and the reminder shows. Walking in from farther
     away shows nothing: the trigger runs once, at load. Waits on its quest: the group is
     `dynamic_load` (058 calling 046's `register_dynamic_group`).
-- `src/fns/entity.rs`: `KillEntityByConfigId`, `RemoveEntityByConfigId`, `KillGroupEntity`.
+- `src/fns/entity.rs`: `KillEntityByConfigId`, `RemoveEntityByConfigId`, `KillGroupEntity`,
+  `GetEntityType`, `GetEntityIdByConfigId`, `GetConfigIdByEntityId`, `GetGroupIdByEntityId`,
+  `GetPosByEntityId`, `GetRotationByEntityId`.
   - [ ] **In-game:** finish the challenge of group 133001047; its `CHALLENGE_SUCCESS` action calls
     `KillGroupEntity` with `GROUP_KILL_MONSTER` and the group's monsters die. Waits on 047's
     challenges, 049's monster builder and its quest: the group is `dynamic_load` (058 calling

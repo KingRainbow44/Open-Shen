@@ -11,7 +11,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 - `src/gadget.rs`: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
   `GetGadgetStateByConfigId`, `ChangeGroupGadget`, `CreateGadget`, `SetGadgetEnableInteract`,
-  `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`.
+  `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`, `CheckRemainGadgetCountByGroupId`,
+  `CreateGadgetByConfigIdByPos`, `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
+  `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId`.
   - [ ] **In-game:** activate shrine 328001 of group 133001328 (scene 3, near x 1589, y 280,
     z -1510); its `GADGET_STATE_CHANGE` trigger calls `SetGadgetStateByConfigId` on chest 328003
     and the chest beside it unlocks. Waits on 032's `GadgetInteractReq` handler.
@@ -26,7 +28,26 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
     interaction; the option shows, choosing it starts the mechanism, and the option disappears
     afterwards.
+  - [ ] **In-game:** walk to worktop 246001 of group 133001246 (scene 3, near x 1809, y 195,
+    z -1409); its `GADGET_CREATE` trigger calls `SetWorktopOptions(context, {169})` and option 169
+    shows; choosing it removes the option and the group refreshes to its chest suite.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`) and the installer pushed into 046's
   `VmInstallers` after the core's.
-- `src/testing.rs`: Test harness: a world from the real plugins, a small gadget pack, the `Record`
-  probe.
+- `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
+  `CreateMonsterByConfigIdByPos`, `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`,
+  `GetGroupAliveMonsterList`, `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`,
+  `GetMonsterIdByEntityId`, `SetMonsterBattleByGroup`.
+  - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252,
+    z -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0
+    and the locked chest 21001 unlocks. Waits on 034's kill command or 043's damage.
+  - [ ] **In-game:** walk into region 130 of group 133002115 (scene 3, near x 1767, y 249,
+    z -687); its delayed `CreateMonster` calls spawn 291 at once (0.5 truncates to 0), 292 and 293
+    together after 1 s (1.5 truncates to 1) and 294 after 2 s. Re-read if 053's `delay_time`
+    question changes the truncation. Waits on the region class (`GetRegionEntityCount` in its
+    condition).
+  - [ ] **In-game:** with group 133001073 (scene 3, near x 1950, y 197, z -1163) on suite 2,
+    finish quest 2000907; `QUEST_FINISH_465` creates monster 279 and calls
+    `SetMonsterBattleByGroup` on 1308, 1309, 1310 and 279, which turn to fight at once
+    (`MonsterForceAlertNotify`). Waits on 058's quest finish event.
+- `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack,
+  the `Record` probe, the clock advance.

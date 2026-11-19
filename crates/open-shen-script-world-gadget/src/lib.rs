@@ -1,6 +1,7 @@
 //! The `ScriptLib` bindings whose state lives in world-gadget.
 
 mod gadget;
+mod monster;
 #[cfg(test)]
 mod testing;
 
@@ -22,13 +23,14 @@ fn build(r: &mut Registrar) {
 
 /// Runs after the core's `init`, so `ScriptLib` exists when this installer binds into it.
 fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<monster::DelayedMonsters>();
     world.resource_mut::<VmInstallers>().0.push(install);
 }
 
 fn install(vm: &mut Vm) -> Result<(), LuaError> {
     let lua = vm.lua();
     open_shen_script::script_lib(lua)
-        .and_then(|lib| gadget::install(lua, &lib))
+        .and_then(|lib| gadget::install(lua, &lib).and_then(|()| monster::install(lua, &lib)))
         .map_err(|error| LuaError::Runtime {
             path: "ScriptLib".into(),
             message: error.to_string(),
