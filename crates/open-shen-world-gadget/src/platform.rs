@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     MathQuaternion, MovingPlatformType, PlatformChangeRouteNotify, PlatformInfo,
     PlatformStartRouteNotify, PlatformStopRouteNotify, Route, RoutePoint, route_point,
 };
-use open_shen_resources::PlatformPoint;
+use open_shen_resources::{PlatformPoint, ResourcePack};
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -101,6 +101,9 @@ pub struct PointArraySetup {
     pub point_ids: Vec<u32>,
     pub route_type: RouteType,
     pub turn_mode: bool,
+    /// Sent with a monster route only; a platform's route has no field for it.
+    pub speed_level: u32,
+    pub arrive_range: f32,
 }
 
 /// A saved route id platform, official `GadgetPlatformBin`; on the entity only until its spawn.
@@ -448,24 +451,10 @@ pub fn set_point_array(
     };
     let at = transform.pos;
 
-    let unknown = || GadgetError::UnknownRoute(setup.point_array_id);
-    if setup.point_ids.is_empty() || setup.point_ids.len() > MAX_ROUTE_POINTS {
-        return Err(unknown());
-    }
     let data = world.resource::<GameData>().0.clone();
-    let array = data
-        .scene()
-        .point_arrays
-        .get(scene, setup.point_array_id)
-        .ok_or_else(unknown)?;
-    let points: Option<Vec<&PlatformPoint>> = setup
-        .point_ids
-        .iter()
-        .map(|point_id| array.point(*point_id))
-        .collect();
-    let route = points
-        .and_then(|points| build_route(&points, setup.route_type, setup.turn_mode, at))
-        .ok_or_else(unknown)?;
+    let points = array_points(&data, scene, &setup)?;
+    let route = build_route(&points, setup.route_type, setup.turn_mode, at)
+        .ok_or(GadgetError::UnknownRoute(setup.point_array_id))?;
 
     let now = scene_time(world, gadget);
     let Some(mut platform) = world.get_mut::<Platform>(gadget) else {
@@ -482,6 +471,29 @@ pub fn set_point_array(
 
     notify(world, gadget, Notify::Start, now);
     Ok(())
+}
+
+/// Official `findScenePointArray`: the listed points in order, at most `MAX_ROUTE_POINTS`.
+pub(crate) fn array_points<'a>(
+    data: &'a ResourcePack,
+    scene: SceneId,
+    setup: &PointArraySetup,
+) -> Result<Vec<&'a PlatformPoint>, GadgetError> {
+    let unknown = || GadgetError::UnknownRoute(setup.point_array_id);
+    if setup.point_ids.is_empty() || setup.point_ids.len() > MAX_ROUTE_POINTS {
+        return Err(unknown());
+    }
+
+    let array = data
+        .scene()
+        .point_arrays
+        .get(scene, setup.point_array_id)
+        .ok_or_else(unknown)?;
+    setup
+        .point_ids
+        .iter()
+        .map(|point_id| array.point(*point_id).ok_or_else(unknown))
+        .collect()
 }
 
 /// Official `findScenePointArrayPoint`, in the scene `scene` roots.
@@ -811,6 +823,8 @@ mod tests {
             point_ids: point_ids.to_vec(),
             route_type,
             turn_mode: false,
+            speed_level: 0,
+            arrive_range: 0.0,
         }
     }
 

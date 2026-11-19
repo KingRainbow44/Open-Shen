@@ -1819,3 +1819,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the sender's view still runs its trigger. The first handler test, renamed
   `an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ`, sends for a
   member the sender never saw; seen failing with `ENTITY_NOT_EXIST` before the fix.
+- [11-19-2026] (05:04:39) 049 knock-on: monsters now hold point array routes (world-gadget's
+  `MonsterRoute`, with a point id per route point), so `PLATFORM_ARRIVAL` from
+  `ClientScriptEventNotify` is buildable once 049's open question 2 settles where it lives; the
+  `packet.rs` comment now says the route is held above this crate.

@@ -172,6 +172,14 @@ monster weapons and the monster death pipeline.
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
     opened). Holds until 042 sends fight props.
+- `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
+  `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
+  level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
+  `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`.
+  - [ ] **In-game:** alone in group 133301512 (scene 3, near x -858, y 235, z 3897), walk into
+    region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
+    calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
+    Waits on the gallery and time axis script calls the module needs.
 - `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.

@@ -43,6 +43,7 @@ pub use gear::{Gear, GearSet, GearValue, gear_value, set_gear_value};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
+pub use monster::route::{MonsterRoute, set_monster_route};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{

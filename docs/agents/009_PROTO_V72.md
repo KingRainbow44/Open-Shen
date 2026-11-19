@@ -805,3 +805,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [11-19-2026] (04:05:00) Open task added: the 7.2 camera look notifies map only part of their
   fields (`BeginCameraSceneLookNotify`: `other_params`, `keep_rot_type`, `entity_id`,
   `duration`), so 053's looks by position wait on recovering the rest.
+- [11-19-2026] (04:40:00) For 049's monster routes (M2), under the "Base gaps" rule: base
+  `SceneEntityAiInfo` gains `monster_route` (`MonsterRoute`, 9, lock blessed), and v72 maps it to 9
+  (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
+  has no route field). Not read from the 7.2 client. Golden test
+  `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.

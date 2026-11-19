@@ -78,6 +78,7 @@ crates/open-shen-world-gadget/src/monster/
   affix.rs      affix list resolution
   alert.rs      MonsterAlert, HateList, MonsterAlertChangeNotify handler
   level.rs      SpawnLevelOverride, spawn level, world level scaling call, co-op scaling
+  route.rs      MonsterRoute, set_monster_route (official `Monster::setupMonsterRoute`)
   death.rs      death pipeline, MonsterDied
   hp_drop.rs    hp threshold drops
   env_animal.rs EnvAnimal, capture
@@ -217,8 +218,55 @@ weapon's `SceneWeaponInfo` sends `entity_id`, `gadget_id` and an empty `ability_
 `scene_monster_info` fills `monster_id`, `group_id`, `config_id`, `weapon_list` (048's
 `weapon_scene_info`), `authority_peer_id`, `affix_list`, `is_elite`, `owner_entity_id`
 (summoner), `pose_id`, `init_pose_id`, `born_type`, `block_id`, `title_id`, `special_name_id`,
-`ai_config_id`, `level_route_id`. `monster_route`, `summon_tag_map`, `fish_info` stay empty until
-their milestones.
+`ai_config_id`, `level_route_id`, and `monster_route` from the route section below.
+`summon_tag_map` and `fish_info` stay empty until their milestones.
+
+### Monster routes (`monster/route.rs`)
+
+Official 3.4 `Monster::setupMonsterRoute`: a script gives a monster a point array route through
+053's `SetPlatformPointArray`, the client walks it, and the server only holds and shows it.
+
+```rust
+/// On a monster that a script gave a point array route; official `Monster::route_ptr_`.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct MonsterRoute {
+    pub point_array_id: u32,
+    /// One per `route` point, a `Reciprocate` route's way back included.
+    pub point_ids: Vec<u32>,
+    pub route: game::MonsterRoute,
+}
+
+/// 048's `PointArraySetup` gains official `PlatformRouteParam`'s `speed_level: u32` and
+/// `arrive_range: f32`; only a monster route sends them, a gadget's ignores them.
+pub fn set_monster_route(world: &mut World, monster: Entity, setup: PointArraySetup)
+    -> Result<(), GadgetError>;
+```
+
+`set_monster_route`:
+
+1. The entity must carry `Monster`, a `Transform` and a scene, else `GadgetError::NotAMonster`.
+2. The points come from the scene's point array as in 048's `set_point_array` (shared lookup):
+   an empty list, more than 1000 ids, an unknown array or point, or a `Loop` or `Reciprocate`
+   route under two points is `UnknownRoute(point_array_id)`, and nothing changes.
+3. The route is 048's `build_route` at the monster's position (official `current_transform`, so
+   `turn_mode` puts every point there), then official `toMonsterRoutePoint`: each point also sends
+   `has_reach_event`, set from the point's `is_reach_event` or, on a `OneWay` route, for its last
+   point (official `is_trigger_one_way_end`, true by default); a `Reciprocate` route's mirrored
+   points copy their originals' flag. `speed_level`, `route_type` and `arrive_range` go on the
+   `game::MonsterRoute` (official `PlatformRoute::toClient(MonsterRoute*)`).
+4. The component is replaced, with the point ids laid out as the route points (official
+   `RoutePoint::point_id`, which `PLATFORM_ARRIVAL` reads by route index), then
+   `MonsterPointArrayRouteUpdateNotify { entity_id, monster_route }` goes to the monster's
+   viewers (official `notifyViewingPlayers`), on every call, an unchanged route included.
+
+`scene_monster_info` sends the held route twice: in `SceneMonsterInfo.monster_route`, as
+official 3.4, and in `SceneEntityAiInfo.monster_route`, where the 7.2 client reads it (field 9;
+7.2's `SceneMonsterInfo` has no route field). Base gains `SceneEntityAiInfo.monster_route` under
+009's base gap rule; v65 to v70 lack it and v72 lacks the other, so each client gets one copy.
+
+Not built: the route is not simulated or saved (official keeps neither), official's monster tide
+routes (`PoolMonsterTideComp`, 046's tides), and 046's `PLATFORM_ARRIVAL` from
+`ClientScriptEventNotify`, which reads this route but lives in world-group, below this crate.
 
 ### Level and scaling (`level.rs`)
 
@@ -489,6 +537,8 @@ visibility reads 040's `ActiveParentQuests`, which the seam's fact writer fills.
   monster's disappear, then, in event order, the group trigger effects and the world drop
   appears.
 - Capture uses 032's `GadgetInteractReq` handler and its order.
+- Sent: `MonsterPointArrayRouteUpdateNotify` to a monster's viewers when a script sets its
+  route (`route.rs`).
 
 ## Data
 
@@ -520,6 +570,12 @@ Unit tests:
   `a_script_spawn_raises_any_monster_live_from_script`, `a_script_vision_level_wins_over_the_row`,
   `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
   `affixes_merge_into_a_sorted_set_without_padding`.
+- `route.rs` (built): `a_monster_route_is_held_and_sent_with_its_speed_level_and_arrive_range`,
+  `a_one_way_route_reaches_at_its_end_and_at_reach_event_points`,
+  `a_reciprocate_route_mirrors_its_reach_flags_and_a_loop_has_no_end`,
+  `turn_mode_puts_every_point_at_the_monster`, `every_call_replaces_the_route_and_sends_it_again`,
+  `an_unknown_point_array_or_point_changes_nothing`, `a_gadget_is_not_a_monster`,
+  `the_route_rides_in_the_monster_info_and_the_ai_info`.
 - `level.rs` (built): `a_group_monster_spawns_at_the_world_level_adjusted_level`,
   `world_level_zero_keeps_the_script_level`,
   `a_group_ignoring_the_world_level_keeps_the_script_level`; with 050:
@@ -630,6 +686,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [ ] `hp_drop.rs` (M3).
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
+- [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
+  `SetPlatformPointArray` on a monster.
+- [ ] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
@@ -647,6 +706,13 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   Read `zoneBitType` as the OR of the list's `EnvZoneEventType` values (1, 2, 4, 8), or wait for
   files that carry the key? Recommended: the OR, since each official value is one bit and the
   only server readers test single bits.
+1. `SceneEntityAiInfo.monster_route = 9` for the 7.2 client rests on AstaPS alone: its 7.2 tree
+   types field 9 `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2
+   `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
+2. Where does `PLATFORM_ARRIVAL` for a routed monster live? World-group's
+   `ClientScriptEventNotify` handler cannot read `MonsterRoute`, which world-gadget holds above it.
+   Options: a hook world-gadget installs into that handler, or moving the handler up into
+   world-gadget. Not built either way.
 
 ## Progress
 
@@ -746,3 +812,14 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   (official `GroupMonsterBin.dropped_hp_percent`), the ban flags, and the
   `SPECIFIC_MONSTER_HP_CHANGE` group event (official raises it on a change of ten-percent band
   with the old and new percent, which needs the old HP the event does not carry).
+- [11-19-2026] (04:40:00) Monster routes built on `feat/world-gadget-monster-routes`: `route.rs`
+  (`MonsterRoute`, `set_monster_route`, official `Monster::setupMonsterRoute`), 048's
+  `PointArraySetup` with `speed_level` and `arrive_range`, `GadgetError::NotAMonster`, and the
+  route in both info fields. Protocol: base gains `SceneEntityAiInfo.monster_route` (9) under
+  009's base gap rule, and v72 maps it to 9 from AstaPS (the 7.2 `SceneMonsterInfo` has no route
+  field); not read from the 7.2 client itself. In-game check recorded unticked on `route.rs`; not
+  run. Not built: `PLATFORM_ARRIVAL` from a monster (046, Tasks) and tide monster routes.
+- [11-19-2026] (05:04:39) Review fixes: `MonsterRoute.point_ids` holds one point id per route point
+  (a `Reciprocate` route's way back included) for `PLATFORM_ARRIVAL`'s route index; the reciprocate
+  test mirrors a reach event point; 053's `speed_level` and `arrive_range` keep their default on a
+  wrong type, as official; the two decisions this build raised are under Open questions.

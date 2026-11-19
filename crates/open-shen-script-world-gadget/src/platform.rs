@@ -1,10 +1,10 @@
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{self, IntoLuaMulti, Lua, MultiValue, Table};
+use open_shen_lua::mlua::{self, FromLua, IntoLuaMulti, Lua, MultiValue, Table};
 use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, Vec3};
 use open_shen_world_gadget::{
-    GadgetError, PointArraySetup, RouteType, point_array_point, set_point_array, set_route,
-    start_platform, stop_platform,
+    GadgetError, PointArraySetup, RouteType, point_array_point, set_monster_route, set_point_array,
+    set_route, start_platform, stop_platform,
 };
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
@@ -43,39 +43,66 @@ fn set_platform_route_id(
     Ok(0)
 }
 
-/// A monster config id is -1: official gives it a monster route, which 049 has not built.
+/// Official `findEntityByConfigId`: a gadget takes a point array platform, a monster a route.
 fn set_platform_point_array(
     cx: &mut ScriptCx,
     (config_id, point_array_id, point_ids, params): (u32, u32, Table, Option<Table>),
 ) -> Result<i64, ScriptError> {
-    let gadget = own_gadget(cx, config_id)?;
+    let group = cx.group()?;
     let point_ids: Vec<u32> = point_ids
         .sequence_values()
         .collect::<mlua::Result<_>>()
         .map_err(|error| bad("point_id_list", &error))?;
-    let (route_type, turn_mode) = match params {
-        Some(params) => (
-            params.get::<Option<i64>>("route_type"),
-            params.get::<Option<bool>>("turn_mode"),
-        ),
-        None => (Ok(None), Ok(None)),
-    };
-    let route_type = route_type.map_err(|error| bad("route_type", &error))?;
-    let route_type =
-        RouteType::from_code(route_type.unwrap_or(0)).ok_or(ScriptError::BadArgument {
-            name: "route_type",
-            message: "not a `RouteType`".into(),
-        })?;
-    let turn_mode = turn_mode.map_err(|error| bad("turn_mode", &error))?;
+    let setup = point_array_setup(point_array_id, point_ids, params.as_ref())?;
 
-    let setup = PointArraySetup {
+    let config = ConfigId(config_id);
+    if let Some(gadget) = member(cx.world, group, MemberKind::Gadget, config) {
+        set_point_array(cx.world, gadget, setup).map_err(refused)?;
+    } else if let Some(monster) = member(cx.world, group, MemberKind::Monster, config) {
+        set_monster_route(cx.world, monster, setup).map_err(refused)?;
+    } else {
+        return Err(ScriptError::NoEntity {
+            group_id: cx.frame.group_id,
+            config_id: config,
+        });
+    }
+
+    Ok(0)
+}
+
+/// Official reads `record_mode` too, which only steers its simulation.
+fn point_array_setup(
+    point_array_id: u32,
+    point_ids: Vec<u32>,
+    params: Option<&Table>,
+) -> Result<PointArraySetup, ScriptError> {
+    let route_type = param::<i64>(params, "route_type")?.unwrap_or(0);
+    let route_type = RouteType::from_code(route_type).ok_or(ScriptError::BadArgument {
+        name: "route_type",
+        message: "not a `RouteType`".into(),
+    })?;
+    Ok(PointArraySetup {
         point_array_id,
         point_ids,
         route_type,
-        turn_mode: turn_mode.unwrap_or(false),
+        turn_mode: param(params, "turn_mode")?.unwrap_or(false),
+        speed_level: lenient_param(params, "speed_level").unwrap_or(0),
+        arrive_range: lenient_param(params, "arrive_range").unwrap_or(0.0),
+    })
+}
+
+/// Official ignores `getTableValue`'s result, so a wrong type keeps the default.
+fn lenient_param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Option<T> {
+    params?.get::<Option<T>>(name).ok().flatten()
+}
+
+fn param<T: FromLua>(params: Option<&Table>, name: &'static str) -> Result<Option<T>, ScriptError> {
+    let Some(params) = params else {
+        return Ok(None);
     };
-    set_point_array(cx.world, gadget, setup).map_err(refused)?;
-    Ok(0)
+    params
+        .get::<Option<T>>(name)
+        .map_err(|error| bad(name, &error))
 }
 
 /// Official `(retcode, pos, rot)`; the vectors are `{ x, y, z }` tables, zero on failure.
@@ -137,9 +164,9 @@ fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_world_gadget::{Platform, PlatformKind, PlatformRun};
+    use open_shen_world_gadget::{MonsterRoute, Platform, PlatformKind, PlatformRun};
 
-    use crate::testing::{Harness, PLAIN, PLATFORM, POINT_ARRAY};
+    use crate::testing::{HILI, Harness, PLAIN, PLATFORM, POINT_ARRAY};
 
     fn group(body: &str) -> String {
         format!(
@@ -150,10 +177,12 @@ mod tests {
                {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, level = 1, \
                   is_use_point_array = true }},\n\
              }}\n\
+             monsters = {{ {{ config_id = 4, monster_id = {HILI}, pos = {{ x = 153, y = 0, z = 150 }}, \
+                level = 1 }} }}\n\
              triggers = {{ {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
                source = \"\", action = \"action_call\", trigger_count = 0 }} }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, triggers = {{ \"call\" }}, rand_weight = 100 }} }}\n\
+             suites = {{ {{ gadgets = {{ 1, 2, 3 }}, monsters = {{ 4 }}, triggers = {{ \"call\" }}, rand_weight = 100 }} }}\n\
              function action_call(context, evt)\n{body}\nend\n"
         )
     }
@@ -227,6 +256,43 @@ mod tests {
             .map(|point| point.position.as_ref().unwrap().x)
             .collect();
         assert_eq!(xs, [170.0, 150.0]);
+    }
+
+    #[test]
+    fn set_platform_point_array_on_a_monster_gives_it_a_route() {
+        let (mut harness, own) = run(&format!(
+            "Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 3 }}, \
+               {{ route_type = RouteType.Loop, speed_level = 2, arrive_range = 1.5 }}))\n\
+             Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 9 }}))"
+        ));
+        assert_eq!(harness.log(), ["0", "-1"]);
+        let monster = harness.monster(own, 4).unwrap();
+        let held = harness.world.get::<MonsterRoute>(monster).unwrap();
+        assert_eq!(held.point_array_id, POINT_ARRAY);
+        let route = &held.route;
+        assert_eq!(
+            (route.route_type, route.speed_level, route.arrive_range),
+            (2, 2, 1.5)
+        );
+        let xs: Vec<f32> = route
+            .route_points
+            .iter()
+            .map(|point| point.position.as_ref().unwrap().x)
+            .collect();
+        assert_eq!(xs, [150.0, 170.0]);
+    }
+
+    #[test]
+    fn a_wrong_typed_speed_level_or_arrive_range_routes_the_monster_with_the_default() {
+        let (mut harness, own) = run(&format!(
+            "Record(context, ScriptLib.SetPlatformPointArray(context, 4, {POINT_ARRAY}, {{ 1, 3 }}, \
+               {{ speed_level = 'x', arrive_range = {{}} }}))"
+        ));
+        assert_eq!(harness.log(), ["0"]);
+        let monster = harness.monster(own, 4).unwrap();
+        let route = &harness.world.get::<MonsterRoute>(monster).unwrap().route;
+        assert_eq!((route.speed_level, route.arrive_range), (0, 0.0));
+        assert_eq!(route.route_points.len(), 2);
     }
 
     #[test]

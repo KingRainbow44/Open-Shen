@@ -937,16 +937,21 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 | `StartPlatform` | `(config_id)` | `start` | 0, -1 |
 | `StopPlatform` | `(config_id)` | `stop` | 0, -1 |
 | `SetPlatformRouteId` | `(config_id, route_id)` | `set_route` | 0, -1 |
-| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode})` | `set_point_array` | 0, -1 |
+| `SetPlatformPointArray` | `(config_id, point_array_id, {point_id, ...}, {route_type, turn_mode, speed_level, arrive_range})` | `set_point_array`, `set_monster_route` | 0, -1 |
 | `GetPlatformArrayInfoByPointId` | `(point_array_id, point_id)` | `point_array_point` | `(0, pos, rot)`, `(-1, zero, zero)` |
 
 - `SetPlatformPointArray` reads the point ids inside the binding, so an entry that is not an
   unsigned integer is -1, as official `getTableValueAsVector`; an empty list is -1 too. The
   parameter table is optional: `route_type` defaults to `OneWay`, `turn_mode` to false; a
-  `route_type` outside `RouteType` is -1 (agent). `record_mode`, `speed_level` and `arrive_range`
-  only steer official's simulation.
-- `SetPlatformPointArray` on a monster is -1: official calls `Monster::setupMonsterRoute`, which
-  needs 049's monster routes.
+  `route_type` outside `RouteType` is -1 (agent). A `speed_level` or `arrive_range` of the wrong
+  type keeps its default and the call goes on, as official ignores `getTableValue`'s result;
+  each field falls back on its own (agent: official reads them in one call and what follows a
+  failed read is not recoverable).
+  `speed_level` (0) and `arrive_range` (0) reach the client only on a monster;
+  `record_mode` only steers official's simulation and is not read.
+- `SetPlatformPointArray` finds the own group's member by config id as official
+  `findEntityByConfigId`: a gadget takes 048's `set_point_array`, a monster 049's
+  `set_monster_route` (official `Monster::setupMonsterRoute`), anything else is -1.
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
   are `{ x, y, z }` tables, as scripts read only their fields.
 - Not bound: `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` read and move the
@@ -956,6 +961,8 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `set_platform_point_array_starts_the_route_from_the_listed_points`,
 `a_point_array_route_defaults_to_one_way_without_turn_mode`,
+`set_platform_point_array_on_a_monster_gives_it_a_route`,
+`a_wrong_typed_speed_level_or_arrive_range_routes_the_monster_with_the_default`,
 `get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
 
 ### Client notifies and scene getters (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`)
@@ -1088,7 +1095,6 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
 | `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
-| `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
 | `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes | M2 |
@@ -1493,3 +1499,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   follows its group load and leave region triggers (nothing writes `RainState`, and no monster
   HP change is raised yet); the scene 1032 `unlock_input` check and a new task name the 050 or
   058 event it waits on. The `KeepRotType` pack count is 42, not 84.
+- [11-19-2026] (04:40:00) 049 knock-on: `SetPlatformPointArray` on a monster sets its route through
+  049's `set_monster_route` and reads `speed_level` and `arrive_range`; its blocker row is gone.

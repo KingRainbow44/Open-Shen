@@ -429,6 +429,7 @@ fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> 
         GadgetError::NotAWorktop(_)
         | GadgetError::NotAPlatform(_)
         | GadgetError::NotAGear(_)
+        | GadgetError::NotAMonster(_)
         | GadgetError::UnknownRoute(_)
         | GadgetError::FixedRoute(_) => ScriptError::BadArgument {
             name: "config_id",

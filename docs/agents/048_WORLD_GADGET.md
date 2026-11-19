@@ -2008,3 +2008,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   start their state clock at the spawn, as every official gadget does (new test seen failing
   first). Gears list the six `misc.gear` fields official `GearComp::initByConfig` copies and
   record why none is read here; 70900006's obfuscated `JDELNJFEIPI` is an open question.
+- [11-19-2026] (04:40:00) 049 knock-on: monsters now hold point array routes (049's
+  `MonsterRoute`), so the `PLATFORM_ARRIVAL` rule above has a route to read; 046's handler still
+  drops it, since world-group sits below this crate. `PointArraySetup` gains `speed_level` and
+  `arrive_range`, read only by a monster route, and the point lookup is `array_points`.
