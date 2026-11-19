@@ -20,6 +20,12 @@ unbound name.
 - `src/error.rs`: `ScriptError`.
 - `src/exec.rs`: `ExecuteGroupLua` and `ExecuteActiveGroupLua`, the nested call through
   `ENVS_REGISTRY` with a pushed `CallFrame`.
+- `src/fns/authority.rs`: `ForceRefreshAuthorityByConfigId` and `TryReallocateEntityAuthority`
+  over world-scene's `force_authority`, for a monster or gadget of the own group.
+  - [ ] **In-game:** in co-op, both players enter the Andrius arena of group 133002259 (scene 3,
+    near x 1990, z -262) and the guest picks option 2902 to start the fight; the guest then walks
+    out of region 259008 while the host stays, and the fight carries on for the host without
+    the arena freezing.
 - `src/fns/challenge.rs`: The 16 official challenge functions (`ActiveChallenge`,
   `StartChallenge`, `StopChallenge`, the father and child calls, progress, duration, marks and
   the started queries) over 047's `challenge` module.
@@ -104,7 +110,7 @@ unbound name.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
-  owner's avatar, a bare gadget, controller scripts, ticks and timers, the `Record` probe, `group_script`.
+  owner's and a guest's avatar, peers, a bare gadget, controller scripts, ticks and timers, the `Record` probe, `group_script`.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
   - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
     unimplemented `ScriptLib` function appears at most once in the log.

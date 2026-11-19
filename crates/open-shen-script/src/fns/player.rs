@@ -23,7 +23,7 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
 }
 
 /// Official `Scene::findPlayer`: an online player standing in the frame's scene.
-fn scene_player(cx: &ScriptCx, uid: u32) -> Option<Entity> {
+pub(super) fn scene_player(cx: &ScriptCx, uid: u32) -> Option<Entity> {
     let player = cx.world.resource::<PlayerIndex>().get(Uid(uid))?;
     let presence = cx.world.get::<ScenePresence>(player)?;
     (presence.scene == cx.frame.scene).then_some(player)
