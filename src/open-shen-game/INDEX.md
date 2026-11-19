@@ -26,9 +26,9 @@ The game server: world tasks, login and save, offline operations.
 - `src/console/`: Admin command specs, registry, argument parsing and the region's command
   table, indexed in `src/console/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
-  world preset, saver, tunnel listener, presence, accept loop, then the shutdown order: logins,
-  worlds, save flush with the audit `POST`s in flight up to the same deadline, readers),
-  `GameError`, `GameServer::commands`.
+  idle group script eviction timer, the world preset, saver, tunnel listener, presence, accept
+  loop, then the shutdown order: logins, worlds, save flush with the audit `POST`s in flight up
+  to the same deadline, readers), `GameError`, `GameServer::commands`.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
