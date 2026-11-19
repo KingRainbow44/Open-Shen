@@ -1040,6 +1040,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
     `AvatarPromoteReq` handler, `ProudSkillChangeNotify` through `WorldAvatarView`.
 - [ ] `skill.rs`, `talent_cfg.rs`: tests, then skill upgrade, talent unlock, extra levels.
+  - [x] M4: skill upgrade, talent unlock and extra levels in `skill.rs`; the open configs are
+    017's `OpenConfigTable`, so `talent_cfg.rs` holds nothing yet.
 - [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
   - [x] M4: all four and `equip_change_notify`; trial equipment and the react system on 055
     upgrades are still open.
@@ -1047,6 +1049,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `trial.rs`: tests, then grants and removal.
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
   the extra level keys; `skin.rs` and the extra level: tests, then code and handlers.
+  - [x] the weapon skin and trace effect messages; trace effects in `skin.rs`.
 - [ ] `mirror.rs`: tests, then `snapshot`, `mirror_of`, `remove_kind` (M5, with the first quest
   that lends one); hand 057 and 062 the contract.
 - [ ] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`.
@@ -1071,6 +1074,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   the two expedition requests). The 7.2 recovery task covered progression messages only, so
   whether they belong to it is not settled. Agent recommendation: recover each from the 7.2
   client with the `depot.rs` and `expedition.rs` task that handles it, golden test first.
+- The 7.2 `AvatarExtraLevelUpgradeReq` (levels 95 to 100) has no recovered cmd id. The 7.2
+  client sends a request at 6735 carrying a guid (9) and one uint32 (4) named like `AvatarInfo`
+  field 29, and receives one at 28743 with a guid, that uint32 and an entity id; AstaPS calls
+  field 29 the extra level tier and 30 the effective max level, and handles the upgrade inside
+  `AvatarPromoteReq`. Agent recommendation: confirm 6735 at runtime (send from the level 90 cap
+  screen, read the gate trace) before mapping it and the two `AvatarInfo` fields.
 
 ## Progress
 
@@ -1290,3 +1299,29 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `core_proud_skill_level` (the unlocked count, equal to the rule above while `prevTalent` holds
   the order) and `proud_skill_extra_level_map`. Unit tests: every check and effect above, the
   extra level sum, the talents round trip. In-game: raise a talent, unlock a constellation.
+- [11-19-2026] (06:10:00) M4 talents slice built test-first, as designed above, plus:
+  duplicates (`constellation_item`, `duplicate_item` from `CONST_VALUE_RARE_GROWTH_PARAM`: below
+  `[4]` the first talent's `mainCostItemId`, at `[4]` or more item `[2]` only when the quality's
+  stars equal `[0]`; granted with the obtain reason, then `AddNoGachaAvatarCardNotify` with the
+  grant's `is_new`, `item_id` 0 until `obtain` takes a card; `repeat_count` is not built, as
+  `RosterKind` is not); trace effects in `skin.rs` (`TraceEffectId`, `Wardrobe` with
+  `trace_effects` only, `AvatarFashion` with `trace_effect` only, `unlock_trace_effect`,
+  `check_trace`, `set_trace`, the `AvatarChangeTraceEffectReq` handler answering
+  `CAN_NOT_FIND_AVATAR` for an unknown guid (agent), `owned_trails_list`, `AvatarInfo` and
+  `SceneAvatarInfo.trace_effect_id`, `AvatarCompBin.trace_effects` 5 and
+  `AvatarBin.trace_effect_id` 19); 017's `AvatarTables.open_configs` and `.trace_effects`. Base
+  gained `AvatarChangeWeaponSkinReq` and `Rsp`, `WeaponSkinInfo`, `AvatarWeaponSkinDataNotify`,
+  `AvatarChangeTraceEffectReq`, `Rsp` and `Notify` and `AvatarGainTraceEffectNotify` (commands
+  1725 to 1731); v72 maps them at 25745, 9892, 26932, 23711, 25284, 1453 and 29672, recovered
+  from the 7.2 client's cmd id getters, readers and writers. `ProudSkillExtraLevelNotify` sends
+  `talent_type` 3 (Grasscutter; 3.4's enum value is not recovered) and v72 maps only
+  `extra_level` and `avatar_guid`. Not built, and why: levels 95 to 100 (the 7.2
+  `AvatarExtraLevelUpgradeReq` is not recovered; the client's candidate is a request with a
+  guid and one uint32 sharing `AvatarInfo` field 29's name, cmd id 6735, whose meaning static
+  analysis has not settled, and which of `AvatarInfo` 29 and 30 is the tier and which the max
+  level is AstaPS's guess only); weapon skins (`AvatarWeaponSkinExcelConfigData`'s skin id and
+  the group's skin list sit under obfuscated keys that 018's name map does not name yet);
+  world-scene's `AvatarChangeTraceEffectNotify` to `Recipient::World` on a changed scene info;
+  the vice talent cost (no 7.2 row has one); `isAvatarSwitchClosed` (142) on skill and talent
+  upgrades, never closed here. The multi-item `AvatarUpgradeReq` keeps the per-entry checks
+  (human: banked). In-game checks recorded unticked in `src/avatar/INDEX.md` and `v72/INDEX.md`.
