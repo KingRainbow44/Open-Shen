@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{ScenePoint, ScenePointKind, TransPointType};
+use open_shen_resources::{ScenePoint, TransPointType};
 use open_shen_types::{PlayerDieType, PointId, Retcode, SceneId, Vec3};
 use tracing::debug;
 
