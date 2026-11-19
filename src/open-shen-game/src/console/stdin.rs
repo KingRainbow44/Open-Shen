@@ -1,7 +1,5 @@
 //! The stdin frontend: one operator line at a time, replies printed to stdout.
 
-use std::io::IsTerminal;
-
 use open_shen_transport::Broker;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -44,12 +42,20 @@ pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
 
 /// A plain thread: tokio's stdin read can't be cancelled and would stall runtime shutdown.
 fn read_lines() -> mpsc::Receiver<String> {
+    ignore_sigttin();
+
     let (lines, received) = mpsc::channel(1);
     let reader = std::thread::Builder::new()
         .name("console-stdin".to_owned())
         .spawn(move || {
             for line in std::io::stdin().lines() {
-                let Ok(line) = line else { break };
+                let line = match line {
+                    Ok(line) => line,
+                    Err(error) => {
+                        info!("stdin console off: {error}");
+                        break;
+                    }
+                };
                 if lines.blocking_send(line).is_err() {
                     break;
                 }
@@ -69,8 +75,8 @@ pub async fn serve_with_stdin(
     shutdown: CancellationToken,
 ) -> Result<(), GameError> {
     let stop = shutdown.child_token();
-    let reader = (config.game.console.stdin && !backgrounded())
-        .then(|| tokio::spawn(run_stdin(game.console(), stop.clone())));
+    let stdin = config.game.console.stdin;
+    let reader = stdin.then(|| tokio::spawn(run_stdin(game.console(), stop.clone())));
 
     let served = game.run(config, broker, shutdown).await;
     stop.cancel();
@@ -83,45 +89,12 @@ pub async fn serve_with_stdin(
     served
 }
 
-/// A background job reading its terminal gets SIGTTIN, which stops the whole server.
-fn backgrounded() -> bool {
-    if !std::io::stdin().is_terminal() {
-        return false;
-    }
-    let Ok(stat) = std::fs::read_to_string("/proc/self/stat") else {
-        return false;
-    };
-
-    let background = in_background(&stat).unwrap_or(false);
-    if background {
-        info!("stdin console off: the server runs in its terminal's background");
-    }
-    background
+/// A read from a shell's background job then fails with EIO instead of stopping the server.
+#[cfg(unix)]
+fn ignore_sigttin() {
+    // SAFETY: `SIG_IGN` installs no handler, so nothing runs in signal context.
+    unsafe { libc::signal(libc::SIGTTIN, libc::SIG_IGN) };
 }
 
-/// From `/proc/self/stat`: the process group is not its terminal's foreground group (`tpgid`).
-fn in_background(stat: &str) -> Option<bool> {
-    let fields: Vec<&str> = stat.rsplit_once(')')?.1.split_whitespace().collect();
-    let (pgrp, tpgid) = (*fields.get(2)?, *fields.get(5)?);
-
-    Some(tpgid != "-1" && pgrp != tpgid)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_process_group_other_than_the_terminals_foreground_one_is_in_the_background() {
-        let stat =
-            |pgrp, tpgid| format!("4242 (open shen) S 1 {pgrp} 4000 34816 {tpgid} 4194560 0");
-        assert_eq!(in_background(&stat(4242, 4242)), Some(false));
-        assert_eq!(in_background(&stat(4242, 4300)), Some(true));
-        assert_eq!(in_background(&stat(4242, -1)), Some(false));
-        assert_eq!(
-            in_background("4242 (a) b) S 1 4242 4000 34816 4300 0"),
-            Some(true)
-        );
-        assert_eq!(in_background("4242 (open"), None);
-    }
-}
+#[cfg(not(unix))]
+fn ignore_sigttin() {}
