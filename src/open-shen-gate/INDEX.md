@@ -134,10 +134,12 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `0x89AB`), `FrameError`, golden bytes.
 - `src/session/inbound.rs`: `process_inbound`: size, rate, keys, `PacketHead` (kept as
   `ClientHead`: the seq and `sent_ms`), compressed and chunked drops, detection, decode,
-  `UnionCmdNotify` split.
+  `UnionCmdNotify` split, and with `log_packets` every undecodable frame or entry as hex.
   - [ ] **In-game:** with `log_packets = true` and the gate at `debug`, log in; every decoded
     message appears both ways with its direction, union entries marked, in the order the client
     saw them.
+  - [ ] **In-game:** with `log_packets = true`, press Ascend on an avatar at its level cap; each
+    press logs one `undecodable client packet` line with the same `cmd_id`.
   - [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
     compressed and chunked frame counters stay at 0, and the peak packet rate the gate logs at
     `debug!` stays under `packets_per_window`.
