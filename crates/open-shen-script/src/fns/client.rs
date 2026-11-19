@@ -26,6 +26,13 @@ use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
+    // Official binds the proto enum under its 3.4 names, not the base proto's `KEEP_ROT_TYPE_*`.
+    let keep_rot_type = lua.create_table_from([
+        ("KEEP_ROT_X", KeepRotType::X.0),
+        ("KEEP_ROT_XY", KeepRotType::XY.0),
+    ])?;
+    lua.globals().raw_set("KeepRotType", keep_rot_type)?;
+
     bind(lua, lib, "ShowReminder", show_reminder)?;
     bind(lua, lib, "ShowReminderRadius", show_reminder_radius)?;
     bind(lua, lib, "sendShowCommonTipsToClient", show_common_tips)?;
@@ -448,6 +455,7 @@ mod tests {
 
     use open_shen_ecs::prelude::*;
     use open_shen_proto::Packet;
+    use open_shen_proto::game::begin_camera_scene_look_notify::KeepRotType;
     use open_shen_proto::game::begin_camera_scene_look_with_template_notify::FollowType;
     use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
     use open_shen_proto::game::{
@@ -686,6 +694,32 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         };
         assert_eq!(log, ["7 0", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(look), outbound(scene, template)]);
+    }
+
+    #[test]
+    fn keep_rot_type_is_a_global_with_officials_two_members() {
+        let (_, log, sent) = sent(
+            "local pos = { x = 1, y = 2, z = 3 }\n\
+             Record(context, ScriptLib.BeginCameraSceneLook(context, { look_pos = pos, duration = 1, is_force = true, is_broadcast = false, keep_rot_type = KeepRotType.KEEP_ROT_X }))\n\
+             Record(context, ScriptLib.BeginCameraSceneLook(context, { look_pos = pos, duration = 1, is_force = true, is_broadcast = false, keep_rot_type = KeepRotType.KEEP_ROT_XY }))",
+        );
+        let look = |keep_rot_type| BeginCameraSceneLookNotify {
+            look_pos: Some(to_vector(Vec3::new(1.0, 2.0, 3.0))),
+            follow_pos: Some(to_vector(Vec3::ZERO)),
+            duration: 1.0,
+            is_force: true,
+            is_recover_keep_current: true,
+            keep_rot_type,
+            ..BeginCameraSceneLookNotify::default()
+        };
+        assert_eq!(log, ["7 0", "7 0"]);
+        assert_eq!(
+            sent,
+            [
+                to_owner(look(KeepRotType::X)),
+                to_owner(look(KeepRotType::XY))
+            ]
+        );
     }
 
     #[test]
