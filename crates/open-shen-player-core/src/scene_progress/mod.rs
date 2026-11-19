@@ -191,8 +191,9 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCo
     count
 }
 
-/// Official `getAllUnlockedPoint`; `rsp.scene_id` names the scene.
+/// Official `getAllUnlockedPoint` of `rsp.scene_id`; at `belong_uid` 0 the 7.2 client draws none.
 pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePointRsp) {
+    rsp.belong_uid = world.get::<PlayerUid>(player).map_or(0, |uid| uid.0.0);
     let Some(points) = scene_points(world, player, SceneId(rsp.scene_id)) else {
         return;
     };
@@ -306,7 +307,7 @@ pub(crate) mod tests {
     use open_shen_types::{GadgetId, Vec3};
 
     use super::*;
-    use crate::basic::testing::Harness;
+    use crate::basic::testing::{Harness, UID};
 
     pub(crate) const TEYVAT: SceneId = SceneId(3);
     pub(crate) const WAYPOINT: PointId = PointId(10);
@@ -597,6 +598,18 @@ pub(crate) mod tests {
         };
         fill_scene_area_rsp(&harness.world, player, &mut areas);
         assert_eq!(areas.area_id_list, [1]);
+    }
+
+    #[test]
+    fn the_point_answer_names_whose_points_it_lists() {
+        let harness = Harness::spawned();
+        let mut points = GetScenePointRsp {
+            scene_id: TEYVAT.0,
+            ..GetScenePointRsp::default()
+        };
+        fill_scene_point_rsp(&harness.world, harness.player, &mut points);
+        assert_eq!(points.belong_uid, UID.0);
+        assert!(points.unlocked_point_list.is_empty());
     }
 
     #[test]
