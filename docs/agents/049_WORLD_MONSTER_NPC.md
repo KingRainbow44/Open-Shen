@@ -317,16 +317,19 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   `InteractKind::EnvAnimal`, which answers interact type 0 (official monsters keep
   `Entity::getInteractType`). The seam checks it strictly with `check_grant` (official
   `checkAddItemBatch`) under `MONSTER_ENV_ANIMAL` and grants it.
-- Apply (`capture`): out of its group's members with `DeathKind::Removed` (no dead record and no
-  group event; official only changes the life state and calls `leaveScene`), then the monster and
-  its weapons leave with `VISION_PICKUP`. It comes back when its group loads again. `apply`
-  emits no `GadgetInteracted` for it.
+- Apply (`capture`): out of its group's members with `DeathKind::Removed` and into
+  `GroupRecords::dead`, with no group event and no one-off record (official `leaveScene` ends in
+  `Group::delEntity`, whose `addDeletedEntityRecord` keeps an init-suite member out of later
+  loads), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
+  group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
 - Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
   yet), `LifeStateChangeNotify` (042), and `checkAndDisappearOnTime` (despawn once every player is
   far away).
-- Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) use 048's interaction with
-  `EnvAnimalGatherExcelConfigData` (64 rows: `gatherItemList`, `escapeRadius`, `aliveTime`,
-  `excludeWeathers`).
+- Not built: catching gadget env animals (crystalflies, butterflies, fireflies: gadget type
+  `EnvAnimal`, the `AnimalEntity::Gadget` rows of `EnvAnimalGatherExcelConfigData`), official
+  `GadgetEnvAnimalComp`, which also leaves with `VISION_PICKUP`. A `GadgetInteractReq` on one still
+  answers `GADGET_INTERACT_COND_NOT_MEET`. Its `escapeRadius`, `aliveTime` and `excludeWeathers`
+  wait with it.
 - Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
   `EnvAnimalWeightExcelConfigData`, 15 rows by `envType`): the spawn points are not in any local
   data set, so this is blocked on data; M4 at the earliest.
@@ -468,9 +471,11 @@ Unit tests:
   `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
 - `hp_drop.rs`: `each_hp_threshold_drops_once`.
 - `env_animal.rs`: `catching_an_env_animal_plans_its_gather_items`,
-  `catching_an_env_animal_removes_it_with_a_pickup_and_no_death`,
+  `catching_an_env_animal_removes_it_with_a_pickup_and_records_no_kill`,
+  `a_caught_env_animal_stays_gone_through_a_reload_until_a_refresh`,
   `a_monster_that_is_not_an_env_animal_refuses_with_fail`,
-  `an_env_animal_without_a_gather_row_refuses_with_fail`.
+  `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
+  `an_env_animal_beyond_the_reject_distance_answers_distance_long`.
 - `equip_parts.rs`: `an_unknown_equip_part_does_nothing`.
 - `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
 
@@ -499,6 +504,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - `monster/env_animal.rs`:
   - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
+    is still gone.
 - `npc/scope.rs`:
   - [ ] **In-game:** start a quest whose step places an NPC in the world; the NPC appears only for
     the player who has the quest, also when a co-op partner stands beside them.
@@ -585,3 +592,6 @@ None.
   `MONSTER_ENV_ANIMAL`, no capture conditions, `VISION_PICKUP` (not `VISION_REMOVE`), no group
   event and no dead record, so the animal is back when its group loads again. Any other monster
   answers `FAIL`, official's -1. `MonsterCaptured` and official's player events are not built.
+- [11-18-2026] (22:30:00) Review fix: a caught env animal goes into `GroupRecords::dead` (official
+  `Group::delEntity` records it), so it stays gone through reloads until its group refreshes;
+  catching gadget env animals is listed as not built; the test list matches the file.
