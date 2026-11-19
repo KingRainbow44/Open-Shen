@@ -775,4 +775,6 @@ None.
 - [11-18-2026] (20:59:36) Pulled forward by 054 on `fix/player-core-cur-stamina`: player-core's
   `Spawned` hook inserts the shared `Stamina` at the stamina limit when the player has none, which
   is this plan's rule for a missing `world-combat/stamina` part. This crate's `load` runs before
-  `Spawned`, so a saved part still wins; the drain, recovery and limit clamp remain here.
+  `Spawned`, so a saved part still wins; the drain, recovery and limit clamp remain here. When
+  `stamina.rs` and the `world-combat/stamina` part land, the missing-part fill moves here and
+  `fill_missing_stamina` in player-core's `basic/mod.rs` is deleted.

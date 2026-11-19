@@ -872,3 +872,6 @@ None.
 - [11-18-2026] (19:34:41) From 030: the runtime seeds each world from
   `RandomState::new().hash_one(world key)` and logs the key and seed at `debug!`, as the design
   says; it used `rand::random()` until now.
+- [11-18-2026] (21:09:09) From 054 on `fix/player-core-cur-stamina`: player-core inserts a
+  missing `Stamina` at the stamina limit on `Spawned`, a temporary second writer of that seam
+  component until 042's `world-combat/stamina` part lands and takes the fill over.
