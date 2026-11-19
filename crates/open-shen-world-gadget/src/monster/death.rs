@@ -53,17 +53,16 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
         kind: state.kind,
     };
     emit(world, died);
-    let event = |param2: i64, param4: i64| ScriptEvent {
+    let event = |param2: i64| ScriptEvent {
         param1: from.map_or(0, |from| from.config_id.0.into()),
         param2,
-        param4,
+        param4: state.kind.code().into(),
         source_eid: Some(in_scene.id),
-        uid: killer,
         ..ScriptEvent::default()
     };
     let killer_uid = killer.map_or(0, |uid| uid.0.into());
     if let Some(from) = from {
-        let before = event(killer_uid, state.kind.code().into());
+        let before = event(killer_uid);
         let target = GroupTarget::Group(from.group);
         raise(
             world,
@@ -77,7 +76,10 @@ pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
     };
     on_member_died(world, monster, from, DeathKind::Killed);
     // `param2` is official `kill_self_type`, none outside 043's kill-self.
-    let died = event(0, 0);
+    let died = ScriptEvent {
+        uid: killer,
+        ..event(0)
+    };
     let target = GroupTarget::Group(from.group);
     raise(
         world,
@@ -113,9 +115,10 @@ mod tests {
              suites = {{ {{ monsters = {{ 1, 2 }}, triggers = {{ \"before\", \"died\" }}, \
                rand_weight = 100 }} }}\n\
              function action_before(context, evt) \
-               Record(context, \"before \" .. evt.param1 .. \" \" .. evt.param4) end\n\
+               Record(context, \"before \" .. evt.param1 .. \" \" .. evt.param4 .. \" \" .. evt.uid) end\n\
              function action_died(context, evt) \
-               Record(context, \"died \" .. evt.param1 .. \" \" .. evt.param2) end\n"
+               Record(context, \"died \" .. evt.param1 .. \" \" .. evt.param2 .. \" \" .. evt.param4 \
+                 .. \" \" .. evt.uid) end\n"
         )
     }
 
@@ -136,7 +139,7 @@ mod tests {
         let (mut harness, _, monster) = loaded(HILI);
         kill_monster(&mut harness.world, monster, None);
         harness.settle();
-        assert_eq!(harness.log(), ["7 before 1 1", "7 died 1 0"]);
+        assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 0 1 0"]);
     }
 
     #[test]
@@ -187,6 +190,11 @@ mod tests {
             (died[0].killer, died[0].owners.as_slice()),
             (Some(OWNER), &[OWNER][..])
         );
+        let owner = OWNER.0;
+        assert_eq!(
+            harness.log(),
+            ["7 before 1 1 0".to_owned(), format!("7 died 1 0 1 {owner}")]
+        );
     }
 
     #[test]
@@ -195,7 +203,7 @@ mod tests {
         remove_member(&mut harness.world, monster, RemoveMode::KillIfAlive);
         harness.settle();
         assert_eq!(harness.monster(group, 1), None);
-        assert_eq!(harness.log(), ["7 before 1 1", "7 died 1 0"]);
+        assert_eq!(harness.log(), ["7 before 1 1 0", "7 died 1 0 1 0"]);
         assert_eq!(harness.events::<MonsterDied>().len(), 1);
     }
 

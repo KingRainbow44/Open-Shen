@@ -214,8 +214,12 @@ pub(crate) fn build_member(
         script: Some(script),
     };
     let monster = spawn_monster(world, spawn)?;
+    let kind = world
+        .get::<Monster>(monster)
+        .map_or(0, |state| state.kind.code());
     let evt = ScriptEvent {
         param1: spec.config_id.0.into(),
+        param4: kind.into(),
         source_eid: world.get::<InScene>(monster).map(|in_scene| in_scene.id),
         ..ScriptEvent::default()
     };
@@ -315,7 +319,8 @@ mod tests {
                action = \"action_live\", trigger_count = 0 }} }}\n\
              init_config = {{ suite = 1 }}\n\
              suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"live\" }}, rand_weight = 100 }} }}\n\
-             function action_live(context, evt) Record(context, \"live \" .. evt.param1) end\n"
+             function action_live(context, evt) \
+               Record(context, \"live \" .. evt.param1 .. \" \" .. evt.param4) end\n"
         )
     }
 
@@ -405,7 +410,7 @@ mod tests {
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         harness.load(scene, 7);
-        assert_eq!(harness.log(), ["7 live 1"]);
+        assert_eq!(harness.log(), ["7 live 1 1"]);
     }
 
     #[test]
