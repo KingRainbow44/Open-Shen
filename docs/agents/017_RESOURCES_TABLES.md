@@ -460,7 +460,9 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
   that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` (4,352 rows): `id`,
   `main_prop_depot_id`, `append_prop_depot_id`, `append_prop_num` (0 when absent) (055).
-  `FurnitureRow` (`HomeWorldFurnitureExcelConfigData`, 2,541 rows): `id`, `stack_limit` (055).
+  `FurnitureRow` (`HomeWorldFurnitureExcelConfigData`, 2,541 rows): `id`, `stack_limit`,
+  `special_furniture_type` (`SpecialFurnitureType::Virtual` on the 46 `VirtualFurnitrue` rows,
+  `Other` for the rest) (055).
   `ReliquaryMainPropRow` (66 rows: `id`, `prop_depot_id`, `prop_type`) and `ReliquaryAffixRow`
   (350 rows: `id`, `depot_id`, `group_id`, `prop_type`) carry the weights of 055's optional
   `Server/ReliquaryMainStatWeight.json` (`weight`) and `Server/ReliquarySubStatWeight.json`
@@ -1012,3 +1014,6 @@ In-game checks:
   and passes against the 7.2.0 directory. The pack has no weight overlay yet (018). Not added:
   `ReliquaryLevelExcelConfigData` and `ReliquarySetExcelConfigData`, which only upgrade and set
   bonuses read.
+- [11-18-2026] (22:01:17) `FurnitureRow.special_furniture_type` for 055's virtual furniture
+  refusal; the parse test and the real-pack test (46 virtual rows, 376102 with no `stackLimit`)
+  pass against the 7.2.0 directory.

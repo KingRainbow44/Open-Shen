@@ -26,8 +26,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     it opens, Mora, the materials and a 1 or 2 star artifact reach the bag, and the artifact's
     detail shows a main stat and its sub stats. On the 7.2.0 pack, which lacks both overlays, the
     same chest refuses and stays closed.
-  - [ ] **In-game:** with the artifact bag at its soft limit (lower `[game.player.bag]`), open a
-    chest that can drop an artifact; the full-bag notice shows and nothing is picked up.
+  - [ ] **In-game:** with 2700 artifacts in the bag (the 7.2 soft limit; `[game.player.bag]` does
+    not reach `BagLimits` yet), open a chest that can drop an artifact; the full-bag notice shows
+    and nothing is picked up.
   - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
     by 1000 and the pickup popup lists it as converted.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the

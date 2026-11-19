@@ -226,16 +226,25 @@ pub enum EquipLock { #[default] Unlocked, Locked }
 #[derive(Component, Clone, Copy, Debug)]
 pub struct TrialEquip;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EquipInit {
     Weapon { level: u32, promote_level: u32, refinement: u32 },
-    Reliquary { level: u32, main_prop: MainProp, append_props: AppendInit },
+    /// Main and sub stats rolled from the row's depots.
+    Reliquary { level: u32 },
 }
-pub enum MainProp { Roll, Fixed(u32) }
-pub enum AppendInit { Roll, Fixed(Vec<u32>) }
+impl EquipInit {
+    pub const NEW_WEAPON: Self;      // level 1, promote 0, refinement 0
+    pub const NEW_RELIQUARY: Self;   // level 1
+}
 
-pub fn spawn_equipment(world: &mut World, player: Entity, item_id: ItemId, init: EquipInit)
-    -> Result<Entity, ItemError>;
+pub(super) fn spawn_equipment(world: &mut World, player: Entity, item_id: ItemId,
+    init: EquipInit) -> Result<Entity, ItemError>;
 ```
+
+Fixed main and sub stats (`Reliquary { level, main_prop: MainProp, append_props: AppendInit }`
+with `MainProp { Roll, Fixed(u32) }` and `AppendInit { Roll, Fixed(Vec<u32>) }`, for trials,
+admin and fixed-prop rewards) are not built: no caller exists before 056's trial gear (M4), which
+adds them with its first use.
 
 An equipment entity is `ChildOf(player)` through 020's `spawn_object` with a guid from
 `next_guid`, plus `Weapon` or `Reliquary`, `EquipLock`, and 020's `EquipSummary`. On first
@@ -245,14 +254,15 @@ the player's `IS_AUTO_UNLOCK_SPECIFIC_EQUIP` prop is 0 (its default). A react sy
 `Changed<Weapon>` or `Changed<Reliquary>`; `EquippedBy` and `Equipment` are written only by 056.
 
 ```rust
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, thiserror::Error)]
 pub enum ItemError {
-    #[error("item {0} is not in the pack")]
+    #[error("item {0} has no weapon or artifact row")]
     Unknown(ItemId),
-    #[error("item {0} is not equipment")]
-    NotEquipment(ItemId),
-    #[error("main prop depot {0} has no rolls with a weight")]
-    NoMainPropWeights(u32),
+    /// `classify` refuses these first, so only a direct `grant_equipment` reaches it.
+    #[error("artifact {0} cannot roll its stats from the pack's weights")]
+    Unrollable(ItemId),
+    #[error("no guid left")]
+    NoGuid,
     #[error(transparent)]
     Id(#[from] IdError),
 }
@@ -363,8 +373,11 @@ rewards). Each plan names its check at the call site; 032's transactions run the
    and only the checks read the limit (below). Genesis (203) is lost with a
    `warn!`, as official `addVirtualItem` refuses Mcoin, and `check_grant` refuses it first, so a
    reward holding it is mailed; recharge (064) adds it another way.
-6. `Material`, `Furniture`: added whole; a count past `stackLimit` is kept and logged, as the
-   official `Material::addCount` does. A new kind past the hard kind limit is lost.
+6. `Material`, `Furniture`: a material is added whole and a count past `stackLimit` is kept and
+   logged, as official `Material::addCount` does. Furniture added to a held stack is clipped at
+   `stackLimit` and the rest lost, as official `Furniture::merge` calls `addCount`, which sets
+   `min(held + count, stackLimit)`; a new furniture stack keeps its whole count, as official
+   `createItemBatch` sets it unclipped. A new kind past the hard kind limit is lost.
 7. `Weapon`, `Reliquary`: one entity per count (`EquipInit` defaults: level 1, promote 0,
    refinement 0, rolled main and append props); past the hard limit the rest is lost.
 8. Record the changes in the runtime `StoreBatch` component; emit `ItemsObtained { items, reason }`
@@ -379,8 +392,11 @@ official `checkAddVirtualItem` passes it up
 `MCOIN_EXCEED_LIMIT` 656, `HOME_COIN_EXCEED_LIMIT` 9724, `RESIN_EXCEED_LIMIT` 661,
 `LEGENDARY_KEY_EXCEED_LIMIT` 8002, and the 7.2 `GCG_COIN_EXCEED_LIMIT` 12101 for the card game
 coin, which 3.4 lacks); any other sum past the `u32` range refuses it with `ITEM_EXCEED_LIMIT`.
-An id with no item row, Genesis (203) and home exp (121) are `FAIL`, as
-official `checkAddItemBatch` ("findItemConfig failed") and `checkAddVirtualItem` answer -1; an
+An id with no item row, Genesis (203), home exp (121) and furniture whose `specialFurnitureType`
+is `VirtualFurnitrue` (46 rows in 7.2) are `FAIL`, as official `checkAddItemBatch`
+("findItemConfig failed", "virtual furniture cannot add to bag") and `checkAddVirtualItem` answer
+-1; `check_loose` does not ask, as official `checkFrontLooseAddItemBatch`, and refuses virtual
+furniture only through its `stackLimit` of 0; an
 item `classify` refuses (a `useOnGain` material, an artifact the pack cannot roll) answers the
 same, so a batch holding one is refused (a reward is mailed) rather than paid for and lost.
 `check_loose` refuses only when a needed store is already at its soft limit before the grant (a
@@ -574,14 +590,20 @@ pub fn apply_exp(required: &dyn Fn(u32) -> Option<u32>, add_prop_levels: &[u32],
 #[derive(Debug, PartialEq, Eq)]
 pub struct RelicExp { pub level: u32, pub exp: u32, pub append_rolls: u32 }
 
-/// Below four distinct stats: a new stat, weighted by `weight`, excluding the main stat's prop
-/// and stats already present. At four: one present stat upgraded, weighted by `upgradeWeight`
-/// over every affix row of a present stat.
-pub fn roll_append(depot: &[AffixRow], main_prop: FightProp, current: &[u32],
+/// Up to three held: a new group by `weight`, excluding the main prop's type and held groups.
+/// Past three: a held group's row by `upgradeWeight`. `None` when nothing qualifies.
+pub(super) fn roll_append(depot: &[&ReliquaryAffixRow], main_prop: FightProp, held: &[u32],
     below: &mut dyn FnMut(u32) -> u32) -> Option<u32>;
-pub fn roll_main(depot: &[MainPropRow], below: &mut dyn FnMut(u32) -> u32) -> Option<u32>;
-pub fn initial_appends(depot: &[AffixRow], main_prop: FightProp, count: u32,
-    below: &mut dyn FnMut(u32) -> u32) -> Vec<u32>;
+pub(super) fn roll_main(depot: &[&ReliquaryMainPropRow], below: &mut dyn FnMut(u32) -> u32)
+    -> Option<u32>;
+/// `count` rolls, each seeing the ones before; `None` when one fails.
+pub(super) fn initial_appends(depot: &[&ReliquaryAffixRow], main_prop: FightProp, count: u32,
+    below: &mut dyn FnMut(u32) -> u32) -> Option<Vec<u32>>;
+/// The main prop and the starting sub stats from the row's depots.
+pub(super) fn roll_new(pack: &ResourcePack, row: &ReliquaryRow,
+    below: &mut dyn FnMut(u32) -> u32) -> Option<(u32, Vec<u32>)>;
+/// True when `roll_new` succeeds whatever it draws; `classify` asks it.
+pub(super) fn rollable(pack: &ResourcePack, row: &ReliquaryRow) -> bool;
 ```
 
 A new artifact (official `Reliquary::init`, first create) rolls its main prop with `roll_main`
@@ -591,15 +613,20 @@ candidates are the rows of every group not yet held, in group order, the main pr
 `propType` excluded, weighted by `weight`; past three held, the held groups' rows by
 `upgradeWeight`). The 7.2 rows carry the count per id (a 5-star set piece has a 3 and a 4
 sub stat id), so there is no extra-affix chance. A failed roll fails the create, as official;
-`classify` answers `None` for an artifact whose main depot has no weight, or whose append depot
-has none while `appendPropNum` is above 0, so the bag checks refuse it and a chest that can drop
-it stays closed rather than losing it (agent, as for `useOnGain`). Official
+`classify` answers `None` for an artifact `rollable` refuses, so the bag checks refuse it and a
+chest that can drop it stays closed rather than losing it (agent, as for `useOnGain`).
+`rollable` takes the worst draw: the main depot has a weighted row, and for every weighted main
+prop the append depot has at least `min(appendPropNum, 4)` groups with a weighted row of another
+type; past four sub stats, fewer than four of those groups lack an `upgradeWeight` row of another
+type, so any four drawn can be upgraded. Official
 `PlayerItemComp::generateReliquaryMainPropId`'s per-set main prop guarantee reads server-only
 `ReliquaryMainPropGuaranteeExcelConfig` rows no source has, and is not built.
 
 `below(n)` returns a uniform value in `0..n`; the caller passes `|n| world_rng.below(n)`, as 017's
-`drop::roll` does, so tests script exact draws. A weighted pick walks rows in table order and
-subtracts weights from `below(total)` (agent; the same rule as 017). `roll_append` returns `None`
+`drop::roll` does, so tests script exact draws. A weighted pick walks main props in id order
+and affixes in group order, then id, subtracting weights from `below(total)` (agent; the same
+rule as 017). The excel file's order within a group is lost, so the odds match official but which
+draw maps to which row may not. `roll_append` returns `None`
 when no row qualifies (an exotic depot), and the level still rises. The algorithm is
 Grasscutter's `GameItem.addAppendProp`, which matches the official structure
 (`ReliquaryExcelConfigMgr::generateAppendPropId`, `randomPowerUpRate`); the official weights are
@@ -861,7 +888,8 @@ Rows for 017 (`excel/item.rs`, `excel/weapon.rs`), all named in the 7.2 dump unl
   `ReliquaryMainPropExcelConfigData` (`id`, `propDepotId`, `propType`),
   `ReliquaryAffixExcelConfigData` (`id`, `depotId`, `propType`, `propValue`).
 - `ReliquaryPowerupExcelConfigData`: multiples only.
-- `HomeWorldFurnitureExcelConfigData`: `id`, `itemType`, `stackLimit`.
+- `HomeWorldFurnitureExcelConfigData`: `id`, `itemType`, `stackLimit`, `specialFurnitureType`
+  (only `VirtualFurnitrue` is read).
 - `ConstValueExcelConfigData`: `CONST_VALUE_WEAPON_LEVELUP_COST`,
   `CONST_VALUE_RELIQUARY_LEVELUP_COST`, `CONST_VALUE_FOOD_WEAPON_EXP_DISCOUNT_PARAM`,
   `CONST_VALUE_FOOD_RELIQUARY_EXP_DISCOUNT_PARAM`, `CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID`,
@@ -1237,3 +1265,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   guarantee (server-only rows), `EquipSummary` for artifacts (nothing wears them yet), fixed main
   or sub stats in `EquipInit`, `ReliquaryLevelExcelConfigData` (upgrade only), level-up, set
   bonuses and locking. In-game checks recorded unticked in `src/item/INDEX.md`.
+- [11-18-2026] (22:01:17) Review fixes on `feat/player-core-reliquary-furniture-grant`,
+  test-first: furniture added to a held stack is clipped at `stackLimit` (official
+  `Furniture::addCount`), the rest reported lost; `check_grant` and `room_for` refuse virtual
+  furniture (`FAIL`, 0), and `check_loose` keeps official's `stackLimit` 0 refusal; `rollable`
+  takes the worst draw, so a partial weight overlay keeps a chest closed rather than losing the
+  artifact. The `equipment.rs`, `ItemError` and `relic.rs` blocks now match the built API; fixed
+  main and sub stats are listed as not built.
