@@ -10,6 +10,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{EntityId, ItemCount, ItemId, Uid, Vec3};
+use open_shen_world_combat::use_energy_item;
 use open_shen_world_gadget::chest::Chest;
 use open_shen_world_gadget::interact::{
     self, InteractKind, InteractOp, InteractPlan, InteractReward,
@@ -94,6 +95,9 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if !bag.is_empty() {
         grant(world, player, &bag, reason);
     }
+    if plan.kind == InteractKind::PickItem {
+        use_on_gain(world, player, &data, &drops);
+    }
     flush_item_notifies(world, player);
 
     let hint_at = world.get::<Transform>(plan.gadget).map(|at| at.pos);
@@ -151,21 +155,32 @@ fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCount> {
         .collect()
 }
 
-/// Less a picked `useOnGain` material: its trifle dies, its effect waits on 042's energy.
+/// Less a picked `useOnGain` material, which `use_on_gain` uses instead of granting.
 fn kept(data: &ResourcePack, kind: InteractKind, drops: &[Landed]) -> Vec<Landed> {
     let mut kept = drops.to_vec();
     if kind == InteractKind::PickItem {
-        kept.retain(|drop| {
-            let item = drop.item.item;
-            let on_gain = used_on_gain(data, item);
-            if on_gain {
-                debug!("picked item {item} is used on gain, which nothing applies yet");
-            }
-            !on_gain
-        });
+        kept.retain(|drop| !used_on_gain(data, drop.item.item));
     }
 
     kept
+}
+
+/// Official `addItem` uses a `useOnGain` material at once; only the energy ops do anything yet.
+fn use_on_gain(world: &mut World, player: Entity, data: &ResourcePack, drops: &[Landed]) {
+    for drop in drops {
+        let item = drop.item.item;
+        let Some(row) = data
+            .item()
+            .materials
+            .get(item)
+            .filter(|row| row.use_on_gain)
+        else {
+            continue;
+        };
+        if !use_energy_item(world, player, row, drop.item.count) {
+            debug!("picked item {item} is used on gain, which nothing applies yet");
+        }
+    }
 }
 
 /// Official `notifyDropHint` follows a chest's bag lines and a trifle's pickup, not gathering.
