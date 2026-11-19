@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, KillSelfType};
 use open_shen_types::LifeState;
 use open_shen_world_ability::{ExecCtx, ExecError};
-use open_shen_world_combat::{FightProps, HpChange, HpReason, Life, change_hp};
+use open_shen_world_combat::{FightProps, HpChange, HpOutcome, HpReason, Life, change_hp};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
 use open_shen_world_scene::entity::despawn_entities;
@@ -81,16 +81,16 @@ pub(crate) struct KillSelfLeave(Entity);
 
 impl Event for KillSelfLeave {}
 
-/// A living creature loses its HP, then the target leaves either way, as official.
+/// A living creature loses its HP; the target leaves at once, or behind `CreatureDied` if killed.
 fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType) {
     if world.get_entity(target).is_err() {
         return;
     }
 
-    if world
+    let alive = world
         .get::<Life>(target)
-        .is_some_and(|life| life.state == LifeState::Alive)
-    {
+        .is_some_and(|life| life.state == LifeState::Alive);
+    let outcome = alive.then(|| {
         let hp = world
             .get::<FightProps>(target)
             .map_or(0.0, FightProps::cur_hp);
@@ -98,15 +98,21 @@ fn kill_now(world: &mut World, target: Entity, kill_self_type: KillSelfType) {
             kill_self_type,
             ..HpChange::new(-hp, HpReason::SubKillSelf)
         };
-        change_hp(world, target, change);
-    }
+        change_hp(world, target, change)
+    });
 
-    emit(world, KillSelfLeave(target));
+    match outcome {
+        Some(HpOutcome::Killed { .. }) => emit(world, KillSelfLeave(target)),
+        _ => leave(world, target),
+    }
+}
+
+pub(crate) fn on_leave(world: &mut World, event: &KillSelfLeave) {
+    leave(world, event.0);
 }
 
 /// Official `leaveScene(VISION_DIE)`; a monster still here leaves as `Group::delEntity` does.
-pub(crate) fn on_leave(world: &mut World, leave: &KillSelfLeave) {
-    let target = leave.0;
+fn leave(world: &mut World, target: Entity) {
     if world.get::<InScene>(target).is_none() || world.get::<Avatar>(target).is_some() {
         return;
     }
@@ -172,6 +178,11 @@ mod tests {
     }
 
     fn run(harness: &mut Harness, target: Entity, params: KillSelfParams) {
+        act(harness, target, params);
+        harness.settle();
+    }
+
+    fn act(harness: &mut Harness, target: Entity, params: KillSelfParams) {
         let action = ConfigAction {
             kind: ActionKind::KillSelf,
             type_name: ConfigTypeName("KillSelf".into()),
@@ -187,7 +198,6 @@ mod tests {
             payload: &payload,
         };
         kill_self(&mut harness.world, &ctx, &action).unwrap();
-        harness.settle();
     }
 
     #[test]
@@ -283,5 +293,15 @@ mod tests {
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.entity_list, [id.raw()]);
         assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+    }
+
+    #[test]
+    fn kill_self_removes_an_hp_less_gadget_before_the_next_action() {
+        let (mut harness, group, _, gadget) = loaded();
+
+        act(&mut harness, gadget, KillSelfParams::default());
+
+        assert_eq!(harness.gadget(group, 2), None);
+        assert!(harness.world.get::<InScene>(gadget).is_none());
     }
 }
