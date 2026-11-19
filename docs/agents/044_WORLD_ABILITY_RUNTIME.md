@@ -966,3 +966,36 @@ None.
 - [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `kill(world, entity, HpReason,
   Option<Entity>) -> HpOutcome` takes 042's `HpReason`, so row 11 `MetaSetKilledSetate` calls
   `kill(.., HpReason::SubAbility, ..)`.
+- [11-19-2026] (04:25:05) M3 exit blockers, branch `feat/world-ability-m3-blockers`, design step,
+  all against official 3.4:
+  - Guards (E16): official `addAbilityState` and `removeAbilityState` set a slot of a
+    `PileBoolValue(OnceTrue)` when a state's count leaves or returns to 0: `Invincible` slot 1 of
+    `is_invincible`, `LockHP` slot 0 of `is_lock_hp` (the slot monster and gadget configs also
+    write), `NoHeal` slot 0 of `is_lock_heal_hp`. `Limbo` is read as a state by
+    `isSubHpLimbo`; here it sets slot 0 of 042's `limbo` pile. 042's `Pile` becomes a set of
+    slots (`PileSlot::Base` 0, `PileSlot::InvincibleState` 1) with `set(slot, on)`, replacing the
+    counting `push`/`pop`. Tests `an_invincible_modifier_pushes_and_pops_the_guard`,
+    `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
+    `removing_lock_hp_clears_the_config_lock_as_official`, `a_no_heal_state_locks_heals`.
+    Official `clearAllModifier` clears only the invincible and lock HP slots; `clear_abilities`
+    still pops each modifier, so a `NoHeal` or `Limbo` held when an avatar leaves its scene is
+    cleared too (agent pick: no stuck heal lock).
+  - Row 11 (E9): official `metaHandleSetKilledState` only stores `AbilityMetaSetKilledState.killed`
+    in `is_killed_`, which nothing in 3.4 reads; it never kills. The 02:47:38 line above is
+    obsolete. Nothing is built: the flag has no reader and its 7.2 field is not recovered.
+  - Creature abilities (E25): `init_monster_abilities` and `init_gadget_abilities` in `grant.rs`,
+    called by world-gadget before the spawn, in official `getAllCommonAbility` order. Monster:
+    pre-add affix abilities (`preAdd`), `nonHumanoidMoveAbilities` (every monster), the config
+    list without `lightWeightRemove` entries on a light config monster, the elite ability, the
+    other affixes; level entity `monsterAbilities` (E27, obfuscated) are left off the tail.
+    Gadget: `nonHumanoidMoveAbilities` when the excel row `hasMove` and the config `move` is a
+    `ConfigRigidbodyMove` or `ConfigAnimatorMove`, then the config list. 7.2 obfuscates the
+    `nonHumanoidMoveAbilities` key (one of `ECKEKIALKKH` or `DGMMHCBBEJK`, unrecovered), and
+    embryo ids are positional, so an entity that needs that list gets no `Abilities` while the
+    pack does not name it; until 018 names it, monsters and moving gadgets keep today's
+    behaviour. Resources load `BinOutput/Monster` (by pack path) and `BinOutput/Gadget` (by
+    name) into `AbilityTables`, `ConfigEntity` gains `combat.property` (`isLockHP`,
+    `isInvincible`), `move` and `lightWeightRemove`, `MonsterAffixRow` gains `preAdd`,
+    `GadgetRow` gains `jsonName` and `hasMove`, 019's `MonsterScript` gains `is_light_config`.
+    Unit tests for the embryo order of each kind and for the unnamed list; the invoke dispatch
+    is an in-game check.

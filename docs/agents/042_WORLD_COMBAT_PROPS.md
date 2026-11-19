@@ -870,3 +870,10 @@ None.
   `the_saved_view_shows_what_the_first_recalc_restores`,
   `an_avatar_without_a_saved_state_has_no_saved_view` and the seam's
   `an_avatar_not_yet_summed_carries_its_saved_hp_and_life_state`, seen failing first.
+- [11-19-2026] (04:25:05) M3 exit blockers on `feat/world-ability-m3-blockers`, design step:
+  `init_monster_props` sets slot 0 of `invincible` and `lock_hp` from the monster config's
+  `combat.property` `isInvincible` and `isLockHP`, as official `Monster::init`; the slots are
+  044's 04:25:05 `PileSlot`. The `InfoHooks::entity` hook adds `PROP_LEVEL` (4001) from
+  `CreatureLevel` to `prop_list`, as official `Creature::toClient`. Tests
+  `a_monster_config_lock_and_invincible_set_the_base_slots` and
+  `an_entity_with_a_creature_level_shows_it_as_prop_level`; the name plate is an in-game check.

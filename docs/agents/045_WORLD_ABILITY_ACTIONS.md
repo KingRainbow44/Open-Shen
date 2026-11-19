@@ -1253,3 +1253,14 @@ under `[game.ability] use_server_override_map`. `AddHPDebts`, `ReduceHPDebts` an
 `site.rs` numbers as actions, with an open question, and the `SetOverrideMapValue` row says the
 switch covers only its own keys until talents seed the server map. Rejected: seeding every special
 into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-changed specials.
+
+[11-19-2026] (04:25:05) `KillSelf` on `feat/world-ability-m3-blockers`, design step, official
+`killSelfHandler`: `ActionKind::KillSelf` with `duration` and `killSelfType` (`None` 0, `Normal`
+1, `Disappear` 2); 7.2 obfuscates `banDrop`, so it is not read. The executor lives in world-gadget
+(registered as `ChangeGadgetState` is), since an HP-less gadget leaves through 046's member
+removal. A `duration` above 0 that is at least 1 ms waits on a wall timer owned by the target;
+then an alive target dies through `change_hp(SubKillSelf)` with the `kill_self_type`, which rides
+`HpChange` and `CreatureDied` to `ANY_MONSTER_DIE` `param2`, and an HP-less target leaves with
+`VISION_DIE` (official `leaveScene`). Tests `kill_self_kills_a_monster_through_its_hp`,
+`kill_self_with_duration_waits_for_the_timer`, `kill_self_type_reaches_any_monster_die`,
+`kill_self_removes_an_hp_less_gadget`.
