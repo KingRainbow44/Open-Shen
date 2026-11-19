@@ -7,6 +7,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{AbilityKey, DynamicFloat};
 use open_shen_types::AbilityHash;
+use open_shen_world_combat::{ServerBuffUid, record_modifier_added};
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
@@ -347,7 +348,12 @@ fn modifier_change(
         duration,
         applied_at: world.resource::<WallClock>().now(),
     };
-    apply_modifier(world, entity, modifier)
+    apply_modifier(world, entity, modifier)?;
+    if head.server_buff_uid != 0 {
+        record_modifier_added(world, entity, ServerBuffUid(head.server_buff_uid));
+    }
+
+    Ok(())
 }
 
 /// Official `metaHandleAddNewAbility`: the client's id, or the next free one for 0.
@@ -396,12 +402,12 @@ mod tests {
     };
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
-    use open_shen_world_combat::HpGuards;
+    use open_shen_world_combat::{AvatarBuff, HpGuards, ServerBuffs, add_avatar_buff};
 
     use super::*;
     use crate::instance::add_ability;
     use crate::state::AbilityStates;
-    use crate::testing::{GUARDED, Harness, OWNER, SHIELD};
+    use crate::testing::{GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD};
     use crate::values::GlobalValues;
 
     struct Meta {
@@ -623,6 +629,64 @@ mod tests {
             again,
             Err(AbilityError::NoModifier(_, InstancedModifierId(7)))
         ));
+    }
+
+    /// The avatar with `HEAL_BUFF` added and still waiting on its modifier, and the buff's uid.
+    fn with_pending_heal(meta: &mut Meta) -> u32 {
+        let world = &mut meta.harness.world;
+        let now = world.resource::<WallClock>().now();
+        let player = world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        world
+            .entity_mut(player)
+            .insert(PausableClock::new(1_000_000, now));
+        add_avatar_buff(world, meta.avatar, HEAL_BUFF, 0).unwrap();
+
+        let buff = heal_buff(meta);
+        assert!(!buff.modifier_added);
+        buff.uid.0
+    }
+
+    fn heal_buff(meta: &Meta) -> AvatarBuff {
+        let buffs = meta.harness.world.get::<ServerBuffs>(meta.avatar).unwrap();
+        *buffs.iter().next().unwrap()
+    }
+
+    fn buff_change(uid: u32, modifier_id: u32) -> (AbilityInvokeEntryHead, AbilityData) {
+        let head = AbilityInvokeEntryHead {
+            instanced_modifier_id: modifier_id,
+            server_buff_uid: uid,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let change = AbilityMetaModifierChange {
+            parent_ability_name: Some(named("Test_Guarded")),
+            server_buff_uid: uid,
+            ..AbilityMetaModifierChange::default()
+        };
+        (head, AbilityData::AbilityMetaModifierChange(change))
+    }
+
+    #[test]
+    fn an_added_server_buff_modifier_records_the_buff_as_added() {
+        let mut meta = Meta::new();
+        let uid = with_pending_heal(&mut meta);
+        let (head, change) = buff_change(uid, 3);
+
+        meta.run(head, change).unwrap();
+
+        assert!(heal_buff(&meta).modifier_added);
+        assert_eq!(meta.modifier(3).unwrap().server_buff_uid, uid);
+    }
+
+    #[test]
+    fn a_server_buff_modifier_that_fails_to_apply_leaves_the_buff_pending() {
+        let mut meta = Meta::new();
+        let uid = with_pending_heal(&mut meta);
+        let (head, change) = buff_change(uid, 0);
+
+        let error = meta.run(head, change).unwrap_err();
+
+        assert!(matches!(error, AbilityError::ModifierIdRange(0)));
+        assert!(!heal_buff(&meta).modifier_added);
     }
 
     #[test]
