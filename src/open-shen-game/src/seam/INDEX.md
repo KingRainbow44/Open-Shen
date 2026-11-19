@@ -32,7 +32,8 @@ and info hooks, and the moderation callout.
   `check_grant` for a gather point, a caught env animal (monster or gadget) or a picked trifle,
   under `OPEN_CHEST`, `GATHER`, `MONSTER_ENV_ANIMAL`, `GADGET_ENV_ANIMAL` or the trifle's own
   reason; only then `pay`, `grant` of the bag lines with a `DropHintNotify` each (chests and
-  pickups), the chest's world drops, and world-gadget's `apply`, items first as official. An
+  pickups), player-core's `flush_item_notifies` (so the item notifies go out before the gadget's
+  packets, as official), the chest's world drops, and world-gadget's `apply`, items first. An
   auto-pick chest grants its whole roll instead when `check_grant` passes, with no drops and no
   hint. A failed roll answers `FAIL`, and a drop that can reach an item `classify` refuses answers
   `GADGET_INTERACT_COND_NOT_MEET`, unless it is a `useOnGain` material or coin 131 or 145 landing

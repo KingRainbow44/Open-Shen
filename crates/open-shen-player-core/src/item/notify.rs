@@ -250,32 +250,50 @@ fn item_hint(item: &ObtainedItem) -> ItemHint {
 
 /// React system, after the prop flush: one store change per player per round, then the hints.
 pub(crate) fn flush_store(world: &mut World) {
-    let mut batches = world.query::<(Entity, &PlayerUid, &mut StoreBatch)>();
-    let mut drained = Vec::new();
-    for (player, uid, mut batch) in batches.iter_mut(world) {
-        if !batch.changed.is_empty() || !batch.hints.is_empty() {
-            drained.push((player, uid.0, std::mem::take(&mut *batch)));
-        }
+    let mut batches = world.query::<(Entity, &StoreBatch)>();
+    let players: Vec<Entity> = batches
+        .iter(world)
+        .filter(|(_, batch)| !batch.changed.is_empty() || !batch.hints.is_empty())
+        .map(|(player, _)| player)
+        .collect();
+    for player in players {
+        flush_store_for(world, player);
     }
-    for (player, uid, StoreBatch { changed, hints }) in drained {
-        let item_list: Vec<Item> = changed
-            .into_iter()
-            .filter_map(|change| match change {
-                StoreChange::Equipment(entity) => item_proto(world, entity),
-                StoreChange::Stack(item_id) => stack_proto(world, player, item_id),
-            })
-            .collect();
-        if !item_list.is_empty() {
-            let change = StoreItemChangeNotify {
-                item_list,
-                store_type: StoreType::PACK,
-                ..Default::default()
-            };
-            send(world, Recipient::Player(uid), change);
-        }
-        for hint in hints {
-            send(world, Recipient::Player(uid), hint);
-        }
+}
+
+/// Sends one player's queued props, store change and hints now, as official `addItemBatch` does.
+pub fn flush_item_notifies(world: &mut World, player: Entity) {
+    crate::basic::props::flush_prop_notifies(world, player);
+    flush_store_for(world, player);
+}
+
+fn flush_store_for(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let Some(mut batch) = world.get_mut::<StoreBatch>(player) else {
+        return;
+    };
+    let StoreBatch { changed, hints } = std::mem::take(&mut *batch);
+
+    let item_list: Vec<Item> = changed
+        .into_iter()
+        .filter_map(|change| match change {
+            StoreChange::Equipment(entity) => item_proto(world, entity),
+            StoreChange::Stack(item_id) => stack_proto(world, player, item_id),
+        })
+        .collect();
+    if !item_list.is_empty() {
+        let change = StoreItemChangeNotify {
+            item_list,
+            store_type: StoreType::PACK,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), change);
+    }
+
+    for hint in hints {
+        send(world, Recipient::Player(uid), hint);
     }
 }
 
@@ -534,6 +552,24 @@ mod tests {
             hints,
             [(MORA.0, 120, true, false), (DULL_BLADE.0, 1, true, true)]
         );
+    }
+
+    #[test]
+    fn a_flushed_grant_sends_its_notifies_at_once_and_leaves_none_for_the_settle() {
+        let mut harness = Harness::spawned();
+        let reason = ActionReasonType::GATHER;
+        give(&mut harness, &[(MORA, 5), (ORE, 1)], reason);
+        let player = harness.player;
+        flush_item_notifies(&mut harness.world, player);
+
+        let expected = [
+            MessageKind::PlayerPropNotify,
+            MessageKind::StoreItemChangeNotify,
+            MessageKind::ItemAddHintNotify,
+        ];
+        assert_eq!(kinds(&harness.sent()), expected);
+        harness.settle();
+        assert_eq!(kinds(&harness.sent()), []);
     }
 
     #[test]

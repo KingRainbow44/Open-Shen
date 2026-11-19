@@ -625,11 +625,16 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   answers -1); a banned one-off loot record refuses the same way (not built in M2).
 - Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
   seam grants it through `check_grant` and `grant` (official `GatherComp` checks strictly).
-- Apply, in the official `GatherComp` order: record `gather_refresh[config] = now` in the group's
-  records; the gadget dies through `death.rs` with `DieCause::Gathered` (records, `ANY_GADGET_DIE`,
-  `VISION_DIE`, no drops; official `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`);
-  then raise `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both
-  events, `ANY_GADGET_DIE` first.
+- Apply, in the official `GatherComp` order: `DropHintNotify { item_id_list: [item], position }`
+  at the gadget to the gatherer alone (official `PlayerItemComp::notifyDropHint`, after the
+  grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
+  055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing
+  unanimated); record
+  `gather_refresh[config] = now` in the group's records; the gadget dies through `death.rs` with
+  `DieCause::Gathered` (records, `ANY_GADGET_DIE`, `VISION_DIE`, no drops; official
+  `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`); then raise
+  `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both events,
+  `ANY_GADGET_DIE` first.
 - Respawn: every `check_every` for active groups, a gathered point older than `respawn_after` is
   spawned again in the active suites and its record cleared; a one-off point never comes back.
   Official also respawns at group load (`refreshDeletedGatherInfo`); that needs a 046 hook between
@@ -657,8 +662,8 @@ Official 3.4 `GadgetEnvAnimalComp`, attached to every gadget of excel type `EnvA
 70590038, 70590039 and fireflies 70590008, 70590040, each with a `Gadget` row in
 `EnvAnimalGatherExcelConfigData`. No 7.2 group script places one; official spawns them through
 `SceneEnvAnimalComp` (049, blocked on data), so until then only a script or command spawn reaches
-this. Crystalflies are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather
-rows by `point_type`) and stay on the gather path.
+this. Oculi are not env animals: they are `GatherObject` gadgets (Anemoculus 70590004 and kin,
+gather rows by `point_type`) and stay on the gather path.
 
 ```rust
 /// Unix seconds, 0 for unset, as official compares them.
@@ -1055,7 +1060,8 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
 
 ## Packets
 
-- Sent: `GadgetStateNotify` (state change, interactability change), `LifeStateChangeNotify`
+- Sent: `DropHintNotify` (to the gatherer, before a gathered point dies), `GadgetStateNotify`
+  (state change, interactability change), `LifeStateChangeNotify`
   (dead, before a gathered point or opened chest leaves; 042's once built), `WorktopOptionNotify`,
   `PlatformStartRouteNotify`, `PlatformStopRouteNotify`, `PlatformChangeRouteNotify`,
   `AvatarEquipChangeNotify` (with the weapon respawn), forwarded `EvtCreateGadgetNotify` and
@@ -1247,8 +1253,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     back after its respawn time.
   - [ ] **In-game:** pick a gather point a group script watches with an `ANY_GADGET_DIE` trigger;
     the script reacts (both events raised).
-  - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
-    `point_type` 4001001); it vanishes and item 107001 is in the bag.
+  - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
+    `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
+    is in the bag.
+  - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
 - `env_animal.rs`:
   - [ ] **In-game:** spawn a butterfly (gadget 70590006; no 7.2 group places one) and catch it;
     it vanishes and item 100072 is in the bag.
@@ -1663,3 +1671,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `chest-drops.md` says where a script fix goes is still open (new open question). Chest counts
   are unchanged; output identical from the 7.2.0 directory and zip. The design text no longer
   calls `tests/pack.rs` ignored.
+- [11-19-2026] (01:07:47) Review fixes on `fix/world-gadget-oculus-pickup`: the seam now sends
+  the grant's `StoreItemChangeNotify` and `ItemAddHintNotify` at once through 055's new
+  `flush_item_notifies`, so a gathered point's drop hint and death follow the items as in
+  official `GatherComp::interact`; the `gather.rs` checklist names the Anemoculus at config 1826,
+  which the 00:07:27 line called a crystalfly (crystalflies are monster env animals, 28050101 and
+  kin). Tests seen failing on a `todo!()` stub; in-game checks recorded, not run.

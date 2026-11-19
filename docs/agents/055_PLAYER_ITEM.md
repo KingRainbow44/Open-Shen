@@ -80,7 +80,8 @@ src/item/equipment.rs  Weapon, Reliquary, EquipLock, TrialEquip, spawn_equipment
 src/item/grant.rs      grant, grant_or_mail, grant_with_stack_limit, check_grant, check_loose
 src/item/pay.rs        check_cost, check_equip_cost, CostToken, pay
 src/item/limits.rs     BagLimits, capacity checks
-src/item/notify.rs     StoreBatch, flush_store (react system), item_proto, notify_all
+src/item/notify.rs     StoreBatch, flush_store (react system), flush_item_notifies, item_proto,
+                       notify_all
 src/item/weapon.rs     weapon upgrade, promote, refine: pure math and handlers
 src/item/relic.rs      artifact upgrade and rolls: pure math and handler
 src/item/use_item.rs   UseTargets, UsePlan, check_use, consume, ItemEffect, UseOpClaims
@@ -508,6 +509,11 @@ A react system `flush_store`, in `Phase::Player` and ordered after 054's prop fl
    `overflow_transformed_item_list` with `is_new` false, and its count is also added to the
    `item_list` entry of the same id, or appended there with `is_new` false (official
    `triggerItemAddEvent`).
+
+`flush_item_notifies(world, player)` sends one player's queued props and batch at once, in the
+same order, for a caller whose next packets must follow the items, as official `addItemBatch`
+sends them before it returns: the 032 seam calls it after the interact grant, so a gathered
+point's drop hint and death come after the item notifies.
 
 `CheckAddItemExceedLimitNotify` is not batched: a refused check sends it at once, and the refusal
 grants nothing, so no store notify of the same batch follows it.

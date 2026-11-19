@@ -24,7 +24,7 @@ pub use grant::{
     grant_or_mail, room_for,
 };
 pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
-pub use notify::{item_proto, notify_all};
+pub use notify::{flush_item_notifies, item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};

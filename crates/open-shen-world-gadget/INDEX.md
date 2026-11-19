@@ -76,7 +76,8 @@ monster weapons and the monster death pipeline.
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
-  gadget replaces the script's placeholder), the gather check and pick, and the respawn timer.
+  gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
+  gatherer first, then dead and gone with `VISION_DIE`), and the respawn timer.
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
@@ -85,8 +86,10 @@ monster weapons and the monster death pipeline.
     script watching `ANY_GADGET_DIE` reacts.
   - [ ] **In-game:** pick a plant, wait past `respawn_after` and return to its group; the plant
     is back within `check_every` (60 s) of the group loading, not at once.
-  - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
-    `point_type` 4001001); it vanishes and item 107001 is in the bag.
+  - [ ] **In-game:** pick the Anemoculus at scene 3 group 133001801 config 1826 (gadget 70590004,
+    `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
+    is in the bag.
+  - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
