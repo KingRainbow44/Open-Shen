@@ -29,7 +29,7 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use error::{GadgetError, SpawnError};
-pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, spawn_gadget};
+pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
@@ -37,7 +37,9 @@ pub use platform::{
     Platform, PlatformKind, PlatformRun, PointArraySetup, RouteType, point_array_point,
     set_point_array, set_route, start as start_platform, stop as stop_platform,
 };
-pub use state::{GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state};
+pub use state::{
+    GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state, set_talk_state,
+};
 pub use worktop::{del_option, set_options};
 
 pub const PLUGIN: Plugin = Plugin {

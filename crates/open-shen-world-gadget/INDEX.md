@@ -61,10 +61,12 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** spawn a butterfly and step within 4 m of it; it flies off and is gone
     within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`.
-- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,
-  046's spawn and remove builders, `report_death`, `record_left`, `leave_dead` and
-  `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear) and
-  the `SceneGadgetInfo` hook.
+- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
+  `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
+  and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
+  and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
+  - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
+    (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
     and vanish once out of range.
   - [ ] **In-game:** a group script kills a gadget (after a worktop option, say); it vanishes at
@@ -125,8 +127,9 @@ monster weapons and the monster death pipeline.
 - `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
-- `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart`: persistent gadgets and chests
-  per group, saved from live members and applied once, to each member's first spawn after load.
+- `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
+  state, worktop options, platform): persistent gadgets and chests per group, saved from live
+  members and applied once, to each member's first spawn after load.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
   simulates the movement.
@@ -138,8 +141,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
-  the `GadgetStateNotify` send.
+- `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
+  a change), `revert_to_script`, `GadgetStateChanged` and the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,

@@ -6,7 +6,7 @@ use open_shen_types::ConfigId;
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
 
 use crate::chest::Chest;
-use crate::gadget::{GadgetStateComp, Interactable};
+use crate::gadget::{GadgetStateComp, Interactable, TalkState};
 use crate::platform::{Platform, PlatformPart, PlatformRun};
 use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
 use crate::worktop::Worktop;
@@ -29,6 +29,7 @@ pub struct SavedGadgets(pub BTreeMap<ConfigId, GadgetPart>);
 pub struct GadgetPart {
     pub state: u32,
     pub interact: Interactable,
+    pub talk_state: u32,
     pub worktop: Option<BTreeSet<u32>>,
     pub platform: Option<PlatformPart>,
 }
@@ -47,6 +48,7 @@ pub(crate) fn keep_part(world: &World, gadget: Entity) -> Option<(ConfigId, Gadg
     let part = GadgetPart {
         state: world.get::<GadgetStateComp>(gadget)?.0,
         interact: *world.get::<Interactable>(gadget)?,
+        talk_state: world.get::<TalkState>(gadget).map_or(0, |talk| talk.0),
         worktop: world
             .get::<Worktop>(gadget)
             .map(|worktop| worktop.options.clone()),
@@ -94,7 +96,8 @@ fn parts_changed(cx: &DirtyCx) -> bool {
     let interact = changed_on_entities::<Interactable>(cx, &members);
     let worktop = changed_on_entities::<Worktop>(cx, &members);
     let platform = changed_on_entities::<Platform>(cx, &members);
-    state | interact | worktop | platform
+    let talk = changed_on_entities::<TalkState>(cx, &members);
+    state | interact | worktop | platform | talk
 }
 
 /// Live members only, as official `toBin`.
@@ -127,6 +130,7 @@ fn part_bin(part: GadgetPart) -> GadgetPartBin {
     GadgetPartBin {
         state: part.state,
         interact_disabled: !part.interact.is_enabled(),
+        talk_state: part.talk_state,
         worktop: part.worktop.map(|options| WorktopPartBin {
             options: options.into_iter().collect(),
             ..WorktopPartBin::default()
@@ -145,6 +149,7 @@ fn from_bin(bin: GadgetPartBin) -> GadgetPart {
     GadgetPart {
         state: bin.state,
         interact: Interactable::from_enabled(!bin.interact_disabled),
+        talk_state: bin.talk_state,
         worktop: bin
             .worktop
             .map(|worktop| worktop.options.into_iter().collect()),
@@ -178,7 +183,7 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::interact::{InteractOp, apply, plan};
-    use crate::state::{set_interactable, set_state};
+    use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT, WORKTOP,
     };
@@ -222,6 +227,7 @@ mod tests {
         let worktop = harness.gadget(group, 2).unwrap();
         set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
         set_interactable(&mut harness.world, gear, Interactable::Disabled).unwrap();
+        set_talk_state(&mut harness.world, gear, 6800101).unwrap();
         crate::worktop::set_options(&mut harness.world, worktop, &[7, 3]).unwrap();
         let group = reload(&mut harness, scene, group);
         let gear = harness.gadget(group, 1).unwrap();
@@ -233,6 +239,10 @@ mod tests {
         assert_eq!(
             harness.world.get::<Interactable>(gear),
             Some(&Interactable::Disabled)
+        );
+        assert_eq!(
+            harness.world.get::<TalkState>(gear),
+            Some(&TalkState(6800101))
         );
         let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
         assert_eq!(options.iter().copied().collect::<Vec<_>>(), [3, 7]);
@@ -386,6 +396,7 @@ mod tests {
         let part = GadgetPart {
             state: GadgetState::GEAR_START,
             interact: Interactable::Disabled,
+            talk_state: 0,
             worktop: None,
             platform: None,
         };

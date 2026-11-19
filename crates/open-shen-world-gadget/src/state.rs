@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
-use open_shen_proto::game::GadgetStateNotify;
+use open_shen_proto::game::{GadgetStateNotify, GadgetTalkChangeNotify};
 use open_shen_types::{ConfigId, GadgetId, GroupId};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -13,7 +13,7 @@ use tracing::debug;
 
 use crate::chest::opened_start;
 use crate::error::GadgetError;
-use crate::gadget::{Gadget, GadgetStateComp, Interactable, script_start};
+use crate::gadget::{Gadget, GadgetStateComp, Interactable, TalkState, script_start};
 use crate::persist::forget_parts;
 use crate::worktop::{Worktop, reset_options};
 
@@ -86,6 +86,31 @@ pub fn set_interactable(
         write_interactable(world, gadget, value);
         notify_state(world, gadget);
     }
+    Ok(())
+}
+
+/// Official `setGadgetTalkState`: `GadgetTalkChangeNotify` to the viewers on a change only.
+pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<(), GadgetError> {
+    let Some(mut held) = world.get_mut::<TalkState>(gadget) else {
+        return Err(GadgetError::NotAGadget(gadget));
+    };
+    if !held.set_if_neq(TalkState(talk)) {
+        return Ok(());
+    }
+
+    let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
+        return Ok(());
+    };
+    let viewers = viewers_of(world, gadget);
+    if !viewers.is_empty() {
+        let notify = GadgetTalkChangeNotify {
+            gadget_entity_id: in_scene.id.raw(),
+            cur_gadget_talk_state: talk,
+            ..GadgetTalkChangeNotify::default()
+        };
+        send(world, Recipient::Players(viewers), notify);
+    }
+
     Ok(())
 }
 
@@ -227,6 +252,31 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.gadget_state, GadgetState::GEAR_STOP);
         assert!(!sent[0].1.is_enable_interact);
+    }
+
+    #[test]
+    fn a_talk_state_change_notifies_the_viewers_once() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_talk_state(&mut harness.world, gear, 0).unwrap();
+        set_talk_state(&mut harness.world, gear, 6800101).unwrap();
+        set_talk_state(&mut harness.world, gear, 6800101).unwrap();
+        let notify = GadgetTalkChangeNotify {
+            gadget_entity_id: harness.entity_id(gear).raw(),
+            cur_gadget_talk_state: 6800101,
+            ..GadgetTalkChangeNotify::default()
+        };
+        assert_eq!(
+            harness.sent::<GadgetTalkChangeNotify>(),
+            [(Recipient::Players(vec![OWNER]), notify)]
+        );
+        assert_eq!(
+            harness.world.get::<TalkState>(gear),
+            Some(&TalkState(6800101))
+        );
+        let stray = harness.world.spawn_empty().id();
+        let error = set_talk_state(&mut harness.world, stray, 1).unwrap_err();
+        assert!(matches!(error, GadgetError::NotAGadget(_)));
     }
 
     #[test]
