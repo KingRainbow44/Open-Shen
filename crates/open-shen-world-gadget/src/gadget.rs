@@ -338,8 +338,7 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{SceneEntityAppearNotify, scene_entity_info};
-    use open_shen_types::{ConfigId, Vec3};
-    use open_shen_world_group::group::MemberKind;
+    use open_shen_types::Vec3;
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
