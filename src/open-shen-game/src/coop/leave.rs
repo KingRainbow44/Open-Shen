@@ -139,9 +139,15 @@ mod tests {
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 
+    use open_shen_ecs::prelude::WallClock;
+    use open_shen_proto::game::PlayerLogoutReq;
+    use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
+    use open_shen_types::UnixMillis;
+
     use super::*;
     use crate::coop::PlayerLeftWorld;
-    use crate::coop::admit::big;
+    use crate::coop::admit::{AllowedGuests, big};
+    use crate::coop::judge::{Judgement, agree_slots, host_judges};
     use crate::coop::testing::{self, Coop, GUEST, HOST};
     use crate::runtime::testing::Sent;
 
@@ -257,6 +263,65 @@ mod tests {
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST));
         let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dissolve_sends_every_guest_home_before_the_host_leaves() {
+        let mut coop = Coop::joined().await;
+        let logout = PlayerLogoutReq::default().into();
+        coop.harness.gate.send_packet(7, logout, 10);
+        let mut quit = None;
+        loop {
+            match coop.harness.gate.next_sent().await {
+                Sent::Packet(9, Packet::PlayerQuitFromMpNotify(notify), _) => {
+                    quit = Some(notify.reason);
+                }
+                Sent::Closed(7, reason) => {
+                    assert_eq!(reason, CloseReason::ClientClose);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(quit, Some(QuitReason::KICK_BY_HOST_LOGOUT));
+        let (target, _, _) = coop.transferred(9, GUEST).await;
+        assert_eq!(target.target, home());
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnected_guest_keeps_its_slot_for_the_120_s_hold() {
+        let coop = Coop::joined().await;
+        let mut batch = OutboundBatch::default();
+        batch.session_close(coop.harness.gate.key(9).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(batch).unwrap();
+        coop.pass(110).await;
+        let held = coop.on(HOST, |world| {
+            let now = world.resource::<WallClock>().now();
+            let until = UnixMillis(now.0 + 60_000);
+            let mut allowed = world.get_resource_or_init::<AllowedGuests>();
+            allowed.allow(Uid(40001), until);
+            allowed.allow(Uid(40002), until);
+            let present = world.resource::<PlayerIndex>().get(GUEST).is_some();
+            (
+                present,
+                host_judges(world, HOST, now),
+                agree_slots(world, now),
+            )
+        });
+        let full = (
+            true,
+            Judgement::Refuse(Reason::MAX_PLAYER),
+            Err(Retcode::MP_ALLOW_ENTER_PLAYER_FULL),
+        );
+        assert_eq!(held.await, full);
+        coop.pass(11).await;
+        let gone = coop.on(HOST, |world| {
+            let present = world.resource::<PlayerIndex>().get(GUEST).is_some();
+            (present, world.resource::<WorldState>().mode)
+        });
+        assert_eq!(gone.await, (false, WorldMode::Single));
         coop.shutdown().await;
     }
 
