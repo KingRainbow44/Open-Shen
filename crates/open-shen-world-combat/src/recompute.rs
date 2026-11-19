@@ -179,18 +179,24 @@ pub fn server_damage(
     attack: &AttackResult,
     hit: &AcceptedHit,
 ) -> Option<Recomputed> {
-    let attacker = hit.attacker?;
+    let Some(attacker) = hit.attacker else {
+        return kept("a hit", "it has no attacker");
+    };
     let defender = hit.defender;
     let category = world.get::<EntityKind>(defender).map(|kind| kind.0);
     if matches!(
         category,
         Some(EntityCategory::Weapon | EntityCategory::MassiveEntity)
     ) {
-        return None;
+        return kept("a hit", "a weapon or massive entity defender");
     }
 
     let hooks = *world.resource::<DamageHooks>();
-    let config = (hooks.attack?)(world, attack, attacker)?;
+    let Some(site) = hooks.attack else {
+        return kept("a hit", "no crate resolves attack sites");
+    };
+    // The site hook logs its own reason.
+    let config = site(world, attack, attacker)?;
     let ability = config.ability.clone();
     let data = world.resource::<GameData>().0.clone();
     let tables = data.ability();
