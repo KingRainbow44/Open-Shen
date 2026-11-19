@@ -170,7 +170,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
   `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
-  `InfoHooks::joined` entry that starts a loaded satiation's decay).
+  `InfoHooks::joined` entry that starts a loaded satiation's decay), the game clock timer that
+  writes a satiation back once it has decayed.
   - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
     is refused, and after about thirty seconds plus the decay time eating works again.
   - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
