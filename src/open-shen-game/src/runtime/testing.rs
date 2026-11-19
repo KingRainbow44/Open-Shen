@@ -520,7 +520,7 @@ impl Harness {
         Self::start(registry, login_save, data, preset, OfflineOpTable::new()).await
     }
 
-    async fn start(
+    pub(crate) async fn start(
         registry: Registry,
         login_save: LoginSaveConfig,
         data: ResourcePack,

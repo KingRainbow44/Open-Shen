@@ -23,6 +23,7 @@ use tracing::{debug, warn};
 
 use super::queue::AfterAck;
 use crate::login::LoginError;
+use crate::login::born::AwaitingBornData;
 use crate::proto::OfflineOpCursorBin;
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, defer};
 
@@ -302,10 +303,14 @@ fn driver_mut(world: &mut World, player: Entity) -> Mut<'_, OfflineOpDriver> {
 }
 
 /// Applies the backlog until it empties or an op has to park; one park in flight per player.
-fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
+pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
     let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
+    // The born handler resumes after its burst, which the change notifies must not precede.
+    if cx.world.get::<AwaitingBornData>(player).is_some() {
+        return;
+    }
     let mut driver = driver_mut(cx.world, player);
     if driver.parking {
         return;
@@ -618,7 +623,7 @@ pub fn describe_metrics() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
@@ -637,9 +642,9 @@ mod tests {
     };
     use crate::save::{LeaveReason, leave_world, save_now};
 
-    const UID: u32 = 10001;
+    pub(crate) const UID: u32 = 10001;
     /// The test grant handler refuses a grant logged under this reason.
-    const REFUSED: u32 = 99;
+    pub(crate) const REFUSED: u32 = 99;
 
     fn op(seq: u64) -> OfflineOpRow {
         OfflineOpRow {
@@ -656,11 +661,11 @@ mod tests {
         }
     }
 
-    fn grant_op(count: u32, reason: u32) -> OfflineOp {
+    pub(crate) fn grant_op(count: u32, reason: u32) -> OfflineOp {
         grant_of(ItemId(202), count, reason)
     }
 
-    fn grant_of(item: ItemId, count: u32, reason: u32) -> OfflineOp {
+    pub(crate) fn grant_of(item: ItemId, count: u32, reason: u32) -> OfflineOp {
         let items = vec![ItemCount { item, count }.into()];
         let grant = GrantItems {
             items,
@@ -673,7 +678,7 @@ mod tests {
         }
     }
 
-    fn row(seq: u64, op: &OfflineOp) -> OfflineOpRow {
+    pub(crate) fn row(seq: u64, op: &OfflineOp) -> OfflineOpRow {
         let kind = op.op.as_ref().map_or(0, |op| OfflineOpKind::of(op) as u32);
         OfflineOpRow {
             seq: OfflineOpSeq(seq),
@@ -685,7 +690,7 @@ mod tests {
 
     /// Runtime only: the item counts the test grant handler added.
     #[derive(Component, Default)]
-    struct Granted(u32);
+    pub(crate) struct Granted(pub u32);
 
     fn test_grant(
         world: &mut World,
@@ -705,7 +710,7 @@ mod tests {
         Ok(())
     }
 
-    fn grant_table() -> OfflineOpTable {
+    pub(crate) fn grant_table() -> OfflineOpTable {
         OfflineOpTable::from([(OfflineOpKind::GrantItems, test_grant as OfflineOpHandler)])
     }
 
@@ -901,7 +906,7 @@ mod tests {
     }
 
     /// The test grant total and the cursor of the logged-in player.
-    async fn state(harness: &Harness) -> (u32, OfflineOpSeq) {
+    pub(crate) async fn state(harness: &Harness) -> (u32, OfflineOpSeq) {
         state_in(&harness.world(UID)).await
     }
 
@@ -977,7 +982,7 @@ mod tests {
         harness.shutdown().await;
     }
 
-    async fn answer_park(harness: &mut Harness, retcode: Retcode) -> ParkOfflineOpReq {
+    pub(crate) async fn answer_park(harness: &mut Harness, retcode: Retcode) -> ParkOfflineOpReq {
         let request = harness.dbgate.next_park().await;
         reply_park(request, retcode).await
     }

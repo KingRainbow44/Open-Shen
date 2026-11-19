@@ -11,7 +11,7 @@ use tracing::debug;
 
 use super::enter::{burst_and_enter, refuse_entry};
 use crate::runtime::defer;
-use crate::save::save_now;
+use crate::save::{offline, save_now};
 use crate::seam::audit::{AuditCallout, born_action};
 
 /// Runtime only: a player with no avatar, between `DoSetPlayerBornDataNotify` and its born data.
@@ -95,6 +95,7 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
         return answer(world, &ctx, Retcode(retcode.0));
     }
     answer(world, &ctx, Retcode::SUCC);
+    defer(world, move |cx| offline::resume(cx, uid));
 }
 
 fn answer(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
@@ -124,15 +125,18 @@ pub(crate) mod tests {
     pub(crate) const UID: u32 = 10001;
     /// The fixture pack's one hero entity.
     pub(crate) const HERO: u32 = 10000901;
+    /// The hero's `initialWeapon` in the fixture pack, its one weapon row.
+    pub(crate) const HERO_WEAPON: u32 = 11901;
 
     pub(crate) async fn stock_harness(extra: &str) -> Harness {
         stock_harness_on(scene_three_preset(extra)).await
     }
 
     pub(crate) async fn stock_harness_on(preset: WorldPreset) -> Harness {
-        let registry = crate::GameBuilder::stock().assemble().unwrap().registry;
+        let built = crate::GameBuilder::stock().assemble().unwrap();
+        let (registry, offline_ops) = (built.registry, built.offline_ops);
         let login_save = LoginSaveConfig::default();
-        Harness::with_world(registry, login_save, fixture_pack(), preset).await
+        Harness::start(registry, login_save, fixture_pack(), preset, offline_ops).await
     }
 
     /// Writes every save until the player is offline; the last blob and version stored.
@@ -265,6 +269,30 @@ pub(crate) mod tests {
         assert_eq!(retcode, Retcode::NOT_FOUND_CONFIG.0);
         assert!(!kinds.contains(&MessageKind::PlayerEnterSceneNotify));
         assert_eq!(harness.gate.closed(7).await, CloseReason::ServerKick);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn offline_ops_resumed_on_the_born_screen_wait_for_the_burst() {
+        use crate::save::offline::OfflineOpKind;
+        use crate::save::offline::tests::{answer_park, grant_of, grant_op, row, state};
+        let mut harness = stock_harness("").await;
+        let mut charge_back = row(1, &grant_op(1, 0));
+        charge_back.kind = OfflineOpKind::ChargeBack as u32;
+        let sword = row(2, &grant_of(open_shen_types::ItemId(HERO_WEAPON), 1, 0));
+        harness.dbgate.queue_offline_ops(&[charge_back, sword]);
+        to_the_born_screen(&mut harness).await;
+        answer_park(&mut harness, open_shen_types::Retcode::SUCC).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(state(&harness).await.1.0, 1);
+        let (kinds, retcode, _) = set_born(&mut harness, HERO, 2).await;
+        assert_eq!(retcode, Retcode::SUCC.0);
+        // The born data's own weapon only; the queued one follows the response.
+        let changes = MessageKind::StoreItemChangeNotify;
+        let before = kinds.iter().filter(|kind| **kind == changes).count();
+        assert_eq!(before, 1, "{kinds:?}");
+        harness.gate.kinds_until(7, changes).await;
+        assert_eq!(state(&harness).await.1.0, 2);
         harness.shutdown().await;
     }
 
