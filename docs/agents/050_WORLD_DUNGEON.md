@@ -845,3 +845,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (02:35:44) From 049: `group_spawn_level` now keeps the script level for every group
+  in a dungeon scene. A dungeon whose `DungeonExcelConfigData` row sets `isDynamicLevel` must
+  instead adjust its monsters by the scene's created world level (official
+  `DungeonScene::getGroupInitWorldLevel` returning `getCreatedWorldLevel`); this plan builds that.

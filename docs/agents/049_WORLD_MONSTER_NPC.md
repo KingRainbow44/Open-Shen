@@ -644,4 +644,6 @@ None.
   script level (`a_dungeon_group_monster_keeps_the_script_level`, seen failing first), as
   official `DungeonScene::getGroupInitWorldLevel` for a dungeon without `isDynamicLevel`; the
   level in-game check now compares a world level 0 account with one at 2 or higher.
-
+- [11-19-2026] (02:41:10) Second review fix on `fix/world-combat-login-props`: the
+  `group_spawn_level` summary names the dungeon exemption, and 050's progress now carries the
+  dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).
