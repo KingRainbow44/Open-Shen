@@ -1029,3 +1029,7 @@ In-game checks:
 - [11-18-2026] (22:01:17) `FurnitureRow.special_furniture_type` for 055's virtual furniture
   refusal; the parse test and the real-pack test (46 virtual rows, 376102 with no `stackLimit`)
   pass against the 7.2.0 directory.
+- [11-19-2026] (01:03:18) 056 agent: `AvatarLevelExcelConfigData`, `ReliquaryLevelExcelConfigData`,
+  `ReliquarySetExcelConfigData` and `EquipAffixExcelConfigData` loaded; promote cost and caps,
+  material type and item use, weapon type, artifact equip type, set and rank, and affix prop value
+  read; fixture and 7.2.0 real-pack tests pass.

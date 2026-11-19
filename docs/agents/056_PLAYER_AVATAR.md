@@ -1110,3 +1110,11 @@ None.
   the level, ascend, equip and stats checks in `INDEX.md`. The seam reads the response's fight
   prop maps from `props::fight_prop_map` until world-combat's `FightProps` is on main, and sends
   `AvatarEquipChangeNotify` itself (048's weapon gadget does not exist yet).
+- [11-19-2026] (01:03:18) M4 first slice built: the rows, level and exp books, promotion, wear and
+  take off for weapons and artifacts with their equip props and save links, and the seam's three
+  handlers; unit tests pass, every in-game check is unticked. Left for the next slice: skill
+  upgrades, constellations and duplicates (Masterless Stella Fortuna at C6), the promote rewards,
+  the 7.2 weapon skins, trace effects and levels 95 to 100, abilities and talents from equip
+  affixes (044). Gaps found: the 7.2 client sends `AvatarUpgradeReq` with an `item_param_list`
+  (AstaPS: cmd id 25279, the list at 8, `avatar_guid` at 2) that base lacks, and the 7.2
+  `AvatarPromoteReq` is unrecovered, so neither request decodes from the 7.2 client yet.
