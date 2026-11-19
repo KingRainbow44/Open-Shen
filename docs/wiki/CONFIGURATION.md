@@ -1,0 +1,98 @@
+# Configuration
+
+Every Open Shen server, and the all-in-one `open-shen` binary, reads one TOML document: a config
+file, with environment variables laid over it. `resources/open-shen.example.toml` is a complete
+example to start from.
+
+## Where the file comes from
+
+The server looks in three places and takes the first that applies:
+
+1. `--config <path>` on the command line.
+2. The `OPEN_SHEN_CONFIG` environment variable.
+3. `open-shen.toml` in the working directory.
+
+A file named by `--config` or `OPEN_SHEN_CONFIG` must exist; if it does not, the server stops
+with a read error. Only the default `./open-shen.toml` may be missing. The document then starts
+empty and every value comes from the environment, which suits a container configured entirely
+through its environment.
+
+The startup log says which case it hit: `config from <path>`, or `no config file, environment
+only`.
+
+## Environment overrides
+
+A variable named `OPEN_SHEN__<SECTION>__<KEY>` sets one key of the document, on top of the file:
+
+| Variable | Sets |
+|---|---|
+| `OPEN_SHEN__SERVER__ID=2` | `id = 2` in `[server]` |
+| `OPEN_SHEN__GAME__RUNTIME__TICK_HZ=20` | `tick_hz = 20` in `[game.runtime]` |
+| `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` | `listen = "0.0.0.0:9465"` in `[metrics]` |
+
+The rules:
+
+- The prefix is exactly `OPEN_SHEN__`, upper case, two underscores. `open_shen__server__id` is
+  ignored, and `OPEN_SHEN_CONFIG` (one underscore) is the file path, never an override.
+- The rest of the name splits on double underscores, and each part is lowercased. Single
+  underscores stay inside a key: `TICK_HZ` is `tick_hz`.
+- Tables that do not exist yet are created. A variable whose path runs through a key that holds
+  a plain value, not a table, is an error.
+- Variables apply in name order, so a longer path wins over a table a shorter one set:
+  `OPEN_SHEN__METRICS='{ enabled = true, listen = "0.0.0.0:9464" }'` together with
+  `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` listens on port 9465.
+- Two variables that differ only in case name the same key, and the server refuses to start. So
+  does a `.` inside a part (`OPEN_SHEN__DB.PORT__X`).
+- Values may be secrets, so they are never logged. The startup log lists only the keys the
+  environment set (`set from the environment: server.id, metrics.listen`), and a section that
+  fails to load because of an environment value is reported by its name alone.
+
+### Quoting values
+
+Each value is read as a TOML value, exactly as it would be written after `key = ` in the file:
+
+- `20` is an integer, `1.5` a float, `true` and `false` booleans, `2026-11-18` a date.
+- `["a", "b"]` is an array and `{ a = 1 }` an inline table.
+- `"text"`, with its quotes, is a string.
+
+Text that is not a valid TOML value is taken as a string as it stands, so
+`OPEN_SHEN__SERVER__REGION=dev` and `OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465` need no quotes.
+
+A string that looks like a number, a boolean or a date must carry its own quotes, because a value
+is never converted to the type the key expects. `OPEN_SHEN__SERVER__REGION=123` is the integer
+`123`, and `[server]` then fails to load; the region named `123` is written with the quotes inside
+the value:
+
+```sh
+OPEN_SHEN__SERVER__REGION='"123"'
+```
+
+The outer single quotes are for the shell, which strips them and leaves `"123"`. In a Compose
+`environment:` block the same value is `OPEN_SHEN__SERVER__REGION: '"123"'`.
+
+## Metrics (`[metrics]`)
+
+Every server process serves `GET /metrics` in the Prometheus text format.
+
+```toml
+[metrics]
+enabled = true            # the default
+listen = "0.0.0.0:9464"   # the default
+```
+
+- With no `[metrics]` section, both defaults apply, so metrics are on at `0.0.0.0:9464`.
+- `enabled = false` opens no metrics port at all.
+- If the port cannot be bound, the server stops at startup.
+- Every metric carries the labels `process` (the server kind, or `all-in-one`), `server_id` and,
+  for regional servers with `[server] region` set, `region`.
+- The all-in-one serves a single `/metrics` for every server it runs.
+
+Two servers on one host cannot share the port. When several of them start from the same file,
+give each process its own address through the environment:
+
+```sh
+OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9465 open-shen-gate --config open-shen.toml
+OPEN_SHEN__METRICS__LISTEN=0.0.0.0:9466 open-shen-game --config open-shen.toml
+```
+
+Under Compose each container has its own network, so the default port never collides there.

@@ -10,29 +10,41 @@ use axum::http::{Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_bootstrap::ConfigDoc;
-use open_shen_dispatch::{DispatchError, load_config, start};
+use open_shen_dispatch::{DispatchConfig, DispatchError, load_config, start};
 use open_shen_proto::Message;
+use open_shen_proto::game::query_curr_region_http_rsp::Detail;
 use open_shen_proto::game::{QueryCurrRegionHttpRsp, QueryRegionListHttpRsp};
-use open_shen_transport::catalogue::node;
+use open_shen_transport::catalogue::{node, sdk};
 use open_shen_transport::proto::{
-    Endpoint, ListServersReq, ListServersRsp, ServerInfo, ServerStatus,
+    Endpoint, HeartbeatResult, ListServersReq, ListServersRsp, ListSettingsReq, ListSettingsRsp,
+    RegisterServerReq, RegisterServerRsp, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerStatus, Setting, SettingChangedNotify, UnregisterServerNotify,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Delivery, FailStatus, Identity, InProcessBus, QueueGroup, Region, Scope,
-    ServerId, Service, ServiceKind,
+    Broker, BrokerConfig, Context, Delivery, FailStatus, Identity, InProcessBus, QueueGroup,
+    Region, Scope, ServerId, Service, ServiceKind, Subscription,
 };
+use open_shen_types::Retcode;
 use tokio::task::JoinSet;
+use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 const CUR_REGION: &str = "/query_cur_region/dev?version=OSRELWin7.2.0&key_id=99";
 
+const WAIT: Duration = Duration::from_secs(30);
+
 /// What the fake node lists for `dev`; `None` fails every list request.
 type Listed = Arc<Mutex<Option<Vec<ServerInfo>>>>;
+
+/// What the fake sdk lists under `maintenance/`; `None` fails every list request.
+type Settings = Arc<Mutex<Option<Vec<Setting>>>>;
 
 struct Harness {
     router: Router,
     node: Listed,
+    sdk: Settings,
+    sdk_broker: Broker,
     _background: JoinSet<Result<(), DispatchError>>,
     _shutdown: CancellationToken,
 }
@@ -41,39 +53,109 @@ fn broker_config() -> BrokerConfig {
     toml::from_str("kind = \"in_process\"").unwrap()
 }
 
+fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
+    let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
+    Broker::in_process(bus, identity, &broker_config())
+}
+
+fn region_scope(name: &str) -> Scope {
+    Scope::Region(Region::new(name).unwrap())
+}
+
 async fn harness() -> Harness {
-    harness_with("", "", "").await
+    harness_with("", "", "", Some(Vec::new())).await
 }
 
 /// Each key list lands in `[dispatch]`, `[dispatch.http]` and `[dispatch.regions.dev]`.
-async fn harness_with(dispatch: &str, http: &str, region: &str) -> Harness {
+fn config(dispatch: &str, http: &str, region: &str) -> DispatchConfig {
     let keys = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
     let text = format!(
         "[dispatch]\n{dispatch}\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{http}\n\
          [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n{region}\n\
-         [crypto]\nkeys_dir = {:?}\n",
+         [crypto]\nkeys_dir = {:?}\n[broker]\nkind = \"in_process\"\n",
         keys.display().to_string()
     );
-    let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+    load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap()
+}
+
+/// `settings` is what the fake sdk lists from the first request on.
+async fn harness_with(
+    dispatch: &str,
+    http: &str,
+    region: &str,
+    settings: Option<Vec<Setting>>,
+) -> Harness {
+    let config = config(dispatch, http, region);
     let bus = InProcessBus::new();
-    let id = ServerId::new(1).unwrap();
-    let identity = Identity::new(Scope::Global, ServiceKind::Dispatch, id).unwrap();
-    let dispatch = Broker::in_process(&bus, identity, &broker_config());
-    let dev = Scope::Region(Region::new("dev").unwrap());
-    let identity = Identity::new(dev, ServiceKind::Node, id).unwrap();
-    let node = Broker::in_process(&bus, identity, &broker_config());
+    let dispatch = broker(&bus, Scope::Global, ServiceKind::Dispatch);
+    let node = broker(&bus, region_scope("dev"), ServiceKind::Node);
     let listed = Listed::default();
     let route = node.route(&node::SERVER_LIST);
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
     let service = node.serve(&route, group).await.unwrap();
     tokio::spawn(fake_node(service, listed.clone()));
+    let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+    let sdk = Settings::new(Mutex::new(settings));
+    let route = sdk_broker.route(&sdk::SETTING_LIST);
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+    let service = sdk_broker.serve(&route, group).await.unwrap();
+    tokio::spawn(fake_sdk(service, sdk.clone()));
     let shutdown = CancellationToken::new();
     let service = start(config, dispatch, shutdown.clone()).await.unwrap();
     Harness {
         router: service.router.layer(MockConnectInfo(proxy())),
         node: listed,
+        sdk,
+        sdk_broker,
         _background: service.background,
         _shutdown: shutdown,
+    }
+}
+
+/// Answers `G.sdk.setting.list` from `listed`, as sdk's queue group would.
+async fn fake_sdk(mut service: Service<ListSettingsReq, ListSettingsRsp>, listed: Settings) {
+    while let Some(request) = service.next().await {
+        assert_eq!(request.message.prefix, "maintenance/");
+        let settings = listed.lock().unwrap().clone();
+        let answered = match settings {
+            Some(settings) => {
+                let reply = ListSettingsRsp {
+                    settings,
+                    ..ListSettingsRsp::default()
+                };
+                request.reply(&reply).await
+            }
+            None => request.fail(FailStatus::Unavailable, "sdk down").await,
+        };
+        answered.unwrap();
+    }
+}
+
+fn setting(key: &str, value_json: &str) -> Setting {
+    Setting {
+        key: key.into(),
+        value_json: value_json.into(),
+        ..Setting::default()
+    }
+}
+
+/// Publishes on `G.sdk.setting.changed` as sdk does after a put or a delete.
+async fn change(harness: &Harness, key: &str, value_json: &str) {
+    let route = harness.sdk_broker.topic(&sdk::SETTING_CHANGED);
+    let notify = SettingChangedNotify {
+        setting: Some(setting(key, value_json)),
+        ..SettingChangedNotify::default()
+    };
+    let context = Context::default();
+    let published = harness.sdk_broker.publish(&route, &notify, &context);
+    published.await.unwrap();
+    settle().await;
+}
+
+fn stop_message(rsp: &QueryCurrRegionHttpRsp) -> &str {
+    match &rsp.detail {
+        Some(Detail::StopServer(info)) => &info.content_msg,
+        other => panic!("expected a stop-server answer, got {other:?}"),
     }
 }
 
@@ -228,7 +310,7 @@ async fn the_region_list_names_the_region_on_the_request_host() {
 async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
     let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
                   allow_ips = [\"203.0.113.9\"]\n";
-    let trusted = harness_with("", "trusted_proxies = [\"10.0.0.0/8\"]", window).await;
+    let trusted = harness_with("", "trusted_proxies = [\"10.0.0.0/8\"]", window, None).await;
     list(&trusted, Some(vec![gate("10.0.0.1:22101")]));
     settle().await;
     assert_eq!(
@@ -244,7 +326,7 @@ async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
         11
     );
 
-    let direct = harness_with("", "", window).await;
+    let direct = harness_with("", "", window, None).await;
     list(&direct, Some(vec![gate("10.0.0.1:22101")]));
     settle().await;
     assert_eq!(
@@ -259,6 +341,7 @@ async fn query_cur_region_is_limited_per_client_address() {
         "cur_region_limit_per_minute = 2",
         "trusted_proxies = [\"10.0.0.0/8\"]",
         "",
+        None,
     )
     .await;
     for _ in 0..2 {
@@ -272,4 +355,175 @@ async fn query_cur_region_is_limited_per_client_address() {
     tokio::time::advance(Duration::from_secs(60)).await;
     let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.9").await;
     assert_eq!(status, StatusCode::OK);
+}
+
+const RUNTIME: &str = r#"{"begin": 0, "end": 4000000000, "message": "runtime"}"#;
+
+#[tokio::test(start_paused = true)]
+async fn a_window_sdk_lists_at_start_stops_the_region_until_a_change_clears_it() {
+    let listed = vec![setting("maintenance/dev", RUNTIME)];
+    let harness = harness_with("", "", "", Some(listed)).await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    let rsp = cur_region(&harness.router).await;
+    assert_eq!(rsp.retcode, Retcode::STOP_SERVER.0);
+    assert_eq!(stop_message(&rsp), "runtime");
+
+    change(&harness, "maintenance/dev", "").await;
+    assert_eq!(cur_region(&harness.router).await.retcode, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_sdk_publishes_stops_the_region_before_the_next_list() {
+    let harness = harness().await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    assert_eq!(cur_region(&harness.router).await.retcode, 0);
+
+    change(&harness, "maintenance/dev", RUNTIME).await;
+    let rsp = cur_region(&harness.router).await;
+    assert_eq!(rsp.retcode, Retcode::STOP_SERVER.0);
+    assert_eq!(stop_message(&rsp), "runtime");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_list_keeps_the_windows_sdk_listed_last() {
+    let listed = vec![setting("maintenance/dev", RUNTIME)];
+    let harness = harness_with("", "", "", Some(listed)).await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "runtime");
+
+    *harness.sdk.lock().unwrap() = None;
+    tokio::time::advance(Duration::from_secs(60)).await;
+    settle().await;
+    let rsp = cur_region(&harness.router).await;
+    assert_eq!(rsp.retcode, Retcode::STOP_SERVER.0);
+    assert_eq!(stop_message(&rsp), "runtime");
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_sdk_down_at_start_the_config_window_serves_until_sdk_lists_its_own() {
+    let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
+                  message = \"config\"\n";
+    let harness = harness_with("", "", window, None).await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "config");
+
+    *harness.sdk.lock().unwrap() = Some(vec![setting("maintenance/dev", RUNTIME)]);
+    tokio::time::advance(Duration::from_secs(59)).await;
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "config");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "runtime");
+
+    change(&harness, "maintenance/dev", "").await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "config");
+}
+
+struct FakeNode {
+    register: Service<RegisterServerReq, RegisterServerRsp>,
+    heartbeat: Service<ServerHeartbeatReq, ServerHeartbeatRsp>,
+    unregister: Subscription<UnregisterServerNotify>,
+}
+
+impl FakeNode {
+    async fn new(bus: &InProcessBus, region: &str) -> Self {
+        let node = broker(bus, region_scope(region), ServiceKind::Node);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let register = node.route(&node::SERVER_REGISTER);
+        let heartbeat = node.route(&node::SERVER_HEARTBEAT);
+        let unregister = node.topic(&node::SERVER_UNREGISTER);
+        Self {
+            register: node.serve(&register, group()).await.unwrap(),
+            heartbeat: node.serve(&heartbeat, group()).await.unwrap(),
+            unregister: node.subscribe(&unregister, group()).await.unwrap(),
+        }
+    }
+
+    /// The registering server's kind and scope, after checking it listed nothing.
+    async fn accept_register(&mut self) -> (ServiceKind, Scope) {
+        let request = timeout(WAIT, self.register.next()).await.unwrap().unwrap();
+        assert!(request.message.endpoints.is_empty() && request.message.commands.is_empty());
+        let sender = (request.sender.kind, request.sender.scope.clone());
+        let reply = RegisterServerRsp {
+            retcode: Retcode::SUCC.0,
+            node_incarnation: 7,
+            ..RegisterServerRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        sender
+    }
+
+    async fn answer_heartbeat(&mut self, result: HeartbeatResult) {
+        let request = timeout(WAIT, self.heartbeat.next()).await.unwrap().unwrap();
+        let reply = ServerHeartbeatRsp {
+            retcode: Retcode::SUCC.0,
+            result,
+            node_incarnation: 7,
+            ..ServerHeartbeatRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+    }
+}
+
+async fn start_in(
+    bus: &InProcessBus,
+    region: &str,
+) -> (JoinSet<Result<(), DispatchError>>, CancellationToken) {
+    let dispatch = broker(bus, Scope::Global, ServiceKind::Dispatch);
+    let shutdown = CancellationToken::new();
+    let service = start(config("", "", region), dispatch, shutdown.clone())
+        .await
+        .unwrap();
+    (service.background, shutdown)
+}
+
+#[tokio::test(start_paused = true)]
+async fn dispatch_registers_and_heartbeats_with_the_node_of_each_configured_region() {
+    let bus = InProcessBus::new();
+    let mut dev = FakeNode::new(&bus, "dev").await;
+    let mut eu = FakeNode::new(&bus, "eu").await;
+    let eu_region = "[dispatch.regions.eu]\ntitle = \"EU\"\naccept_versions = [\"7.2\"]\n";
+    let (mut background, shutdown) = start_in(&bus, eu_region).await;
+    for node in [&mut dev, &mut eu] {
+        let sender = node.accept_register().await;
+        assert_eq!(sender, (ServiceKind::Dispatch, Scope::Global));
+    }
+    for node in [&mut dev, &mut eu] {
+        node.answer_heartbeat(HeartbeatResult::KNOWN).await;
+    }
+    shutdown.cancel();
+    while let Some(joined) = background.join_next().await {
+        joined.unwrap().unwrap();
+    }
+    for node in [&mut dev, &mut eu] {
+        timeout(WAIT, node.unregister.next())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_superseded_heartbeat_unregisters_every_region_then_ends_dispatch() {
+    let bus = InProcessBus::new();
+    let mut dev = FakeNode::new(&bus, "dev").await;
+    let mut eu = FakeNode::new(&bus, "eu").await;
+    let eu_region = "[dispatch.regions.eu]\ntitle = \"EU\"\naccept_versions = [\"7.2\"]\n";
+    let (mut background, shutdown) = start_in(&bus, eu_region).await;
+    dev.accept_register().await;
+    eu.accept_register().await;
+    dev.answer_heartbeat(HeartbeatResult::SUPERSEDED).await;
+    let first = timeout(WAIT, background.join_next()).await.unwrap();
+    let first = first.unwrap().unwrap();
+    assert!(matches!(first, Err(DispatchError::Superseded(region)) if region == "dev"));
+    assert!(!shutdown.is_cancelled());
+    // Zero wait: a detached publish after dispatch ended would still pass with time to run.
+    timeout(Duration::ZERO, eu.unregister.next())
+        .await
+        .expect("eu unregistered before dispatch ended")
+        .unwrap();
 }

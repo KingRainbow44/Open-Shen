@@ -1188,3 +1188,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   and sends `R.node.player.hold` before it deletes, as the catalogue table's rows say, and
   registers with node through the presence helper, so the discovery list names dbgate too. No
   catalogue or proto change.
+- [11-18-2026] (19:30:21) From 025's branch: dispatch runs one presence client per configured
+  region with its `Scope::Global` identity, as Discovery describes, and consumes
+  `G.sdk.setting.list` and `G.sdk.setting.changed` per the subject table. Nothing in transport
+  changed.

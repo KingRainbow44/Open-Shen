@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError, CryptoConfig, HttpConfig};
 use open_shen_crypto::RsaKeys;
-use open_shen_transport::{HotfixConfig, Region, StopServerWindow, check_hotfix};
+use open_shen_transport::{BrokerConfig, HotfixConfig, Region, StopServerWindow, check_hotfix};
 use serde::Deserialize;
 
 use crate::version::{ClientVersion, is_major_minor};
@@ -29,6 +30,9 @@ pub struct DispatchConfig {
     pub regions: BTreeMap<String, RegionConfig>,
     #[serde(default)]
     pub hotfix: Vec<HotfixConfig>,
+    /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -49,11 +53,20 @@ pub struct RegionConfig {
     pub stop_server: Option<StopServerWindow>,
 }
 
-/// Reads `[dispatch]` and `[crypto]`; the keys are loaded here so a bad one fails startup.
+/// Reads `[dispatch]`, `[crypto]` and `[broker]`; the keys are loaded so a bad one fails startup.
 pub fn load_config(doc: &ConfigDoc) -> Result<DispatchConfig, ConfigError> {
     let mut config: DispatchConfig = doc.section("dispatch")?;
     let crypto: CryptoConfig = doc.section_or_default("crypto")?;
     config.keys_dir = crypto.keys_dir;
+    let broker: BrokerConfig = doc.section("broker")?;
+    if broker.heartbeat_interval_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "broker".into(),
+            key: "heartbeat_interval_ms",
+            detail: "must be above 0".into(),
+        });
+    }
+    config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
     validate(&config).map_err(|(path, key, detail)| ConfigError::Invalid { path, key, detail })?;
     Ok(config)
 }
@@ -138,8 +151,13 @@ mod tests {
 
     fn keys_section() -> String {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
-        format!("[crypto]\nkeys_dir = {:?}\n", dir.display().to_string())
+        format!(
+            "[crypto]\nkeys_dir = {:?}\n{BROKER}",
+            dir.display().to_string()
+        )
     }
+
+    const BROKER: &str = "[broker]\nkind = \"in_process\"\n";
 
     fn load(regions: &str, extra: &str) -> Result<DispatchConfig, ConfigError> {
         let text = format!(
@@ -231,10 +249,29 @@ mod tests {
     fn load_config_rejects_a_keys_dir_without_keys() {
         let text = format!(
             "[dispatch]\n[dispatch.http]\nlisten = \"127.0.0.1:8081\"\n{DEV}\
-             [crypto]\nkeys_dir = \"does/not/exist\"\n"
+             [crypto]\nkeys_dir = \"does/not/exist\"\n{BROKER}"
         );
         let result = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap());
         assert_eq!(rejected_key(result), "keys_dir");
+    }
+
+    #[test]
+    fn the_heartbeat_interval_comes_from_the_broker_section_and_must_be_above_zero() {
+        assert_eq!(
+            load(DEV, "").unwrap().heartbeat_interval,
+            Duration::from_secs(5)
+        );
+        let with = |broker: &str| {
+            let keys = keys_section().replace(BROKER, broker);
+            let text =
+                format!("[dispatch]\n[dispatch.http]\nlisten = \"127.0.0.1:8081\"\n{DEV}{keys}");
+            load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
+        };
+        let slow = with("[broker]\nkind = \"in_process\"\nheartbeat_interval_ms = 750\n");
+        assert_eq!(slow.unwrap().heartbeat_interval, Duration::from_millis(750));
+        let zero = with("[broker]\nkind = \"in_process\"\nheartbeat_interval_ms = 0\n");
+        assert_eq!(rejected_key(zero), "heartbeat_interval_ms");
+        assert!(matches!(with(""), Err(ConfigError::MissingSection(_))));
     }
 
     #[test]

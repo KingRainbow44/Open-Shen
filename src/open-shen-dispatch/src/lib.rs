@@ -6,11 +6,13 @@ mod gate_list;
 pub mod gates;
 mod http;
 pub mod maintenance;
+mod presence;
 pub mod region_list;
 pub mod seal;
 pub mod version;
 
 use std::collections::HashMap;
+use std::fmt::Display;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -18,11 +20,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_http};
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
-use open_shen_transport::{Broker, Region};
+use open_shen_transport::catalogue::sdk;
+use open_shen_transport::{Broker, BrokerError, Delivery, Region};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use tracing::{info, warn};
 
 pub use config::{DispatchConfig, RegionConfig, load_config};
 use cur_region::Now;
@@ -35,6 +39,10 @@ pub enum DispatchError {
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
     Proto(#[from] ProtoError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("another dispatch registered with this id in region {0}")]
+    Superseded(String),
     #[error("http: {0}")]
     Http(Box<HttpServeError<DispatchError>>),
 }
@@ -70,7 +78,7 @@ impl DispatchState {
     }
 }
 
-/// What the handlers and the gate list tasks share; neither lock is held across an await.
+/// What the handlers and the background tasks share; neither lock is held across an await.
 pub(crate) struct Shared {
     state: DispatchState,
     gates: Mutex<GateTable>,
@@ -125,23 +133,41 @@ impl Shared {
     }
 }
 
-/// The router, with one gate list poll per configured region as its background tasks.
+/// The router; per configured region a gate list poll and a node presence, then sdk's windows.
 pub async fn start(
     config: DispatchConfig,
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<HttpService<DispatchError>, DispatchError> {
     let listen = config.http.listen;
+    let heartbeat_interval = config.heartbeat_interval;
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
-    let mut background = JoinSet::new();
+    let changes = broker.topic(&sdk::SETTING_CHANGED);
+    let changes = broker.subscribe(&changes, Delivery::Fanout).await?;
+    let stopping = shutdown.child_token();
+    let mut tasks = JoinSet::new();
     for region in shared.state.regions.keys() {
-        background.spawn(gate_list::poll(
+        tasks.spawn(gate_list::poll(
             broker.clone(),
             region.clone(),
             shared.clone(),
-            shutdown.clone(),
+            stopping.clone(),
+        ));
+        tasks.spawn(presence::register_with_node(
+            broker.clone(),
+            region.clone(),
+            heartbeat_interval,
+            stopping.clone(),
         ));
     }
+    tasks.spawn(maintenance::follow(
+        broker,
+        changes,
+        shared.clone(),
+        stopping.clone(),
+    ));
+    let mut background = JoinSet::new();
+    background.spawn(join_all(tasks, stopping));
     Ok(HttpService {
         listen,
         router: http::router(shared),
@@ -163,6 +189,51 @@ pub async fn run(
         })
 }
 
+/// Ends once every task has, so a superseded region's error waits for the others' unregister.
+async fn join_all(
+    mut tasks: JoinSet<Result<(), DispatchError>>,
+    stopping: CancellationToken,
+) -> Result<(), DispatchError> {
+    let mut first = Ok(());
+    while let Some(joined) = tasks.join_next().await {
+        // Nothing aborts these tasks, so a join error is a panic.
+        let ended = joined.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()));
+        if let Err(error) = ended {
+            stopping.cancel();
+            if first.is_ok() {
+                first = Err(error);
+            }
+        }
+    }
+    first
+}
+
+/// Power-of-two warnings for one kind of failure, until it recovers.
+pub(crate) struct Failures {
+    label: &'static str,
+    count: u32,
+}
+
+impl Failures {
+    pub(crate) const fn new(label: &'static str) -> Self {
+        Self { label, count: 0 }
+    }
+
+    pub(crate) fn fail(&mut self, what: impl Display) {
+        self.count = self.count.saturating_add(1);
+        let (label, count) = (self.label, self.count);
+        if count == 1 || count.is_power_of_two() {
+            warn!("{label} ({count} so far): {what}");
+        }
+    }
+
+    pub(crate) fn recover(&mut self, what: impl Display) {
+        if std::mem::take(&mut self.count) > 0 {
+            info!("{}: {what}", self.label);
+        }
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     use std::path::Path;
@@ -179,7 +250,7 @@ pub(crate) mod testing {
         let keys = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
         let text = format!(
             "[dispatch]\n{extra}\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{regions}\n\
-             [crypto]\nkeys_dir = {:?}\n",
+             [crypto]\nkeys_dir = {:?}\n[broker]\nkind = \"in_process\"\n",
             keys.display().to_string()
         );
         let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();

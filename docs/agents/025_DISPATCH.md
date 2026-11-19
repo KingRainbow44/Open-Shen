@@ -101,7 +101,8 @@ src/open-shen-dispatch/src/
   lib.rs          DispatchConfig, DispatchError, load_config, start, run
   main.rs         three lines (022)
   config.rs       DispatchConfig, RegionConfig, KeyConfig
-  maintenance.rs  Maintenance: runtime windows from sdk's settings over the config's
+  maintenance.rs  Maintenance: runtime windows from sdk's settings over the config's; follow
+  presence.rs     register_with_node, one node Presence per configured region
   version.rs      ClientVersion
   gates.rs        GateTable, GateEntry, GateAddress, Chosen
   gate_list.rs    one R.node.server.list poll per configured region
@@ -169,6 +170,8 @@ pub struct DispatchConfig {
     pub regions: BTreeMap<String, RegionConfig>,
     #[serde(default)]
     pub hotfix: Vec<HotfixConfig>,
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,           // [broker] heartbeat_interval_ms, above 0
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -250,11 +253,22 @@ impl Maintenance {
     pub fn window<'a>(&'a self, region: &Region, config: &'a RegionConfig)
         -> Option<&'a StopServerWindow>;
     /// One `maintenance/<region>` setting; an empty value removes the region's entry.
-    pub fn apply(&mut self, setting: &Setting) -> Result<(), MaintenanceError>;
-    /// Replaces every entry from a full `G.sdk.setting.list` answer.
-    pub fn reload(&mut self, settings: &[Setting]);
+    pub fn apply(&mut self, key: &str, value_json: &str) -> Result<(), MaintenanceError>;
+    /// Replaces every entry from a full `G.sdk.setting.list` answer; bad values are skipped.
+    pub fn reload<'s>(&mut self, settings: impl IntoIterator<Item = (&'s str, &'s str)>)
+        -> Vec<MaintenanceError>;
 }
+
+/// Lists at once, then every 60 s, and applies each change between, until `shutdown`.
+pub(crate) async fn follow(broker: Broker, changes: Subscription<SettingChangedNotify>,
+    shared: Arc<Shared>, shutdown: CancellationToken) -> Result<(), DispatchError>;
 ```
+
+`start` subscribes `G.sdk.setting.changed` (`Delivery::Fanout`, every dispatch sees every change)
+before it returns, so a change published once `start` has returned is never missed; a failed
+subscribe is `DispatchError::Broker`. `follow` maps each `Setting` to its `(key, value_json)`.
+A list answer and a change are handled one at a time, so a change that arrives while a list is
+in flight is applied after it.
 
 - At start, and then every 60 s, dispatch asks `G.sdk.setting.list { prefix: "maintenance/" }`
   and reloads; between those it applies each `G.sdk.setting.changed` whose key has that prefix.
@@ -267,6 +281,22 @@ impl Maintenance {
 - A runtime window whose time is over is simply not active; admin clears it (035) to fall back to
   the config's.
 - `Maintenance` sits in a `std::sync::Mutex` beside the gate table, never held across an await.
+- Warnings are throttled per kind (sdk not answering, a bad listed value) with the gate list's
+  power-of-two `Failures`, and reset by the next good list. A list counts once however many bad
+  values it holds, and its warning names each of them; a bad value in a change is warned every
+  time, unthrottled, since each change is one put.
+- The change feed ending (broker closed) is warned once; the 60 s list keeps running.
+
+### Node presence (`presence.rs`)
+
+`start` spawns one `register_with_node` per key of `dispatch.regions`: a
+`Presence` with no endpoints, no commands and the default load, at `[broker]
+heartbeat_interval_ms`, as sdk's (023). It logs `Registered` and `NodeRestarted`, stops the
+presence on `shutdown` (node gets `R.node.server.unregister`), and on `Superseded` stops it and
+ends with `DispatchError::Superseded(region)`. As in sdk, the gate list polls, the presences and
+`follow` run under a `stopping` child token in one inner `JoinSet`, and `background` holds one
+`join_all` over it: the first error cancels `stopping`, waits for every task to end (each other
+region's node gets its unregister), then ends dispatch (`serve_http`'s first error).
 
 ### Client version (`version.rs`)
 
@@ -619,6 +649,10 @@ pub enum DispatchError {
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
     Proto(#[from] ProtoError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
+    #[error("another dispatch registered with this id in region {0}")]
+    Superseded(String),
     #[error("http: {0}")]
     Http(Box<HttpServeError<DispatchError>>),
 }
@@ -705,20 +739,28 @@ Unit tests:
   `load_config_rejects_a_region_named_global`,
   `load_config_rejects_an_accept_version_without_minor`,
   `load_config_rejects_custom_config_that_is_not_json`,
-  `default_custom_configs_carry_the_agreed_code_and_cover_switches`.
+  `default_custom_configs_carry_the_agreed_code_and_cover_switches`,
+  `the_heartbeat_interval_comes_from_the_broker_section_and_must_be_above_zero`.
 - Integration, `tests/dispatch.rs` on the in-process broker: a fake node lists a gate,
   `GET /query_cur_region/dev` returns it, node stops listing it, and after the next poll (paused
   time) the same request answers `FAIL`; a node that fails the list request keeps the last list
   for 15 s, then leaves the region without a gate; a stop window admits the address a trusted
   proxy forwards and refuses the same address sent straight; the third request a minute from one
-  address answers 429 under a limit of 2. A second test runs a fake sdk: a `maintenance/dev`
-  setting published on `G.sdk.setting.changed` turns the next answer into `STOP_SERVER`, and with
-  sdk not answering at start dispatch still serves on the config windows.
-  A third registers two regions and checks that each region's fake node receives one
-  `R.node.server.register` from dispatch.
+  address answers 429 under a limit of 2. A fake sdk serves `G.sdk.setting.list`: a
+  `maintenance/dev` window it lists at start turns the answer into `STOP_SERVER` with the
+  window's message, and an empty value published on `G.sdk.setting.changed` serves again; a
+  `maintenance/dev` setting published on `G.sdk.setting.changed` turns the next answer into
+  `STOP_SERVER` with no list between; a list sdk fails after one that held a window keeps that
+  window; with sdk
+  failing the list at start dispatch serves on the config window, takes sdk's window at the next
+  60 s list, and falls back to the config window on an empty change. Two regions' fake nodes each
+  receive `R.node.server.register` from dispatch's global identity with no endpoints, then a
+  heartbeat, then `R.node.server.unregister` on shutdown; a `SUPERSEDED` heartbeat answer in one
+  of two regions ends the background with `DispatchError::Superseded`, after the other region's
+  node got `R.node.server.unregister`.
 
 In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_region.rs`,
-`src/gates.rs` and `src/seal.rs`:
+`src/gates.rs`, `src/maintenance.rs` and `src/seal.rs`:
 
 - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
   region title, choosing it reaches the door screen, and the gate log shows the first packet
@@ -739,6 +781,10 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [ ] **In-game:** with no config window, set one through the admin CLI (`035_ADMIN`'s
   maintenance command) while dispatch runs; the next login shows the maintenance dialog without a
   dispatch restart. Clear it; login works again.
+- [ ] **In-game:** with sdk and dispatch running and no config window, insert a `maintenance/dev`
+  row covering now into sdk's `setting` table; within 60 s the 7.2 client shows the maintenance
+  prompt at the door screen with the row's message, with no dispatch restart; it is still shown
+  after a dispatch restart; deleting the row lets login through within 60 s.
 - [ ] **In-game:** set `accept_versions = ["7.1"]`; the 7.2 client shows the update required
   dialog.
 - [ ] **In-game:** run two gates, log in twice from two clients; each lands on a different gate
@@ -793,14 +839,14 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 - [x] `HotfixConfig`, `ResVersionConfigToml` and `hotfix_for` moved to `open-shen-transport`
   (human, 031), dispatch's use unchanged.
 - [x] `gates.rs`: table tests first, then `GateTable`.
-- [ ] `maintenance.rs`: tests first, then `Maintenance` and its reload task (after 023's settings
+- [x] `maintenance.rs`: tests first, then `Maintenance` and its reload task (after 023's settings
   subjects).
 - [x] `encrypt_to_server` in `open-shen-crypto` (with 004's owner); `seal.rs` with the test key
   fixtures, tests first.
 - [x] `region_list.rs` and `cur_region.rs`: decision and builder tests, the golden region list,
   then implementation (after `RegionInfo` and `QueryCurrRegionHttpRsp` are Base messages with
   `Version::encode_standalone`).
-- [ ] `gate_list.rs`, `http.rs`, `lib.rs` (`start` with one `Presence` per configured region,
+- [x] `gate_list.rs`, `http.rs`, `lib.rs` (`start` with one `Presence` per configured region,
   `run`); the integration test.
 - [x] Create `src/open-shen-dispatch/INDEX.md` with the in-game checks above.
 - [x] Full gate from `rust.md`.
@@ -816,10 +862,9 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
 
 ## Open questions
 
-1. The `G.sdk.setting.list` and `G.sdk.setting.changed` lines and their `Setting*` messages:
-   011 adds a catalogue line only with its owning plan, and names 023's `proto/sdk.proto` task
-   for them, while this plan's reload task needs them first. Should this plan add the four
-   `Setting*` messages and the two lines (023 then extends `sdk.proto`), or wait for 023?
+1. Settled by 023's build: the `G.sdk.setting.list` and `G.sdk.setting.changed` lines and the
+   `Setting*` messages are in `open-shen-transport` (`catalogue::sdk`, `proto/sdk.proto`), with
+   dispatch among `G.sdk.setting.list`'s callers; dispatch uses them as built.
 2. Answered (human): `serve_http` (022) serves with connect info, so every handler sees the
    peer, and the peer is the final client address fallback everywhere. Built on 023's branch.
 3. Answered (human): `open-shen-transport` may depend on `open-shen-crypto` (and `rsa`,
@@ -968,3 +1013,31 @@ In-game checks, recorded on `src/open-shen-dispatch/INDEX.md` under `src/cur_reg
   `open-shen-transport`'s `check_hotfix`, which the game shares; dispatch keeps its parse check
   and behaves as before. Covered by
   `load_config_rejects_an_inverted_stop_window_and_bad_hotfix_versions`.
+- [11-18-2026] (19:30:21) M1 audit gaps: node presence and runtime maintenance.
+  - `presence.rs`: `start` spawns `register_with_node` per configured region (no endpoints, no
+    commands, default load, `[broker] heartbeat_interval_ms`, read by `load_config` into
+    `DispatchConfig::heartbeat_interval` and refused at 0); `Superseded` stops the presence and
+    ends with the new `DispatchError::Superseded`, shutdown stops it with an unregister.
+  - `maintenance.rs`: `start` subscribes `G.sdk.setting.changed` (fan-out) before it returns, a
+    failed subscribe being the re-added `DispatchError::Broker`; `follow` lists
+    `maintenance/` at once and every 60 s, maps each `Setting` to its `(key, value_json)` for
+    `Maintenance::reload`, applies each change between, keeps the last list when sdk fails, and
+    warns through `Failures`, moved from `gate_list.rs` to `lib.rs` with a label.
+  - Tests seen failing on `todo!()` first: the heartbeat config test, two fake sdk tests and two
+    fake node tests in `tests/dispatch.rs`. Every dispatch test config now has a `[broker]`
+    section, which `load_config` requires, as gate's and sdk's do.
+  - In-game check added on `src/maintenance.rs` (a `maintenance/dev` row in sdk's `setting`
+    table), unticked; no admin command writes settings yet (035).
+- [11-18-2026] (19:54:27) Review fixes on the M1 audit gaps.
+  - `lib.rs`: the background tasks join under a `stopping` child token as in sdk, so a
+    superseded region ends dispatch only after every other region's presence unregistered.
+  - `maintenance.rs`: a list's bad values count once and are named in one warning; a bad change
+    is warned unthrottled, so the list's count cannot hide an operator's put.
+  - Tests added in `tests/dispatch.rs`:
+    `a_window_sdk_publishes_stops_the_region_before_the_next_list` and
+    `a_failed_list_keeps_the_windows_sdk_listed_last` (both seen failing against a broken
+    `follow`); the superseded test now runs two regions. The warning change gets no test
+    (log output, `testing.md`).
+- [11-18-2026] (19:59:15) Second review fix: the superseded test reads eu's unregister with a zero
+  timeout, so it fails when a first-error abort leaves that unregister to a detached publish
+  (seen failing against that regression).
