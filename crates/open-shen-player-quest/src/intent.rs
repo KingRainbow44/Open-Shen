@@ -15,7 +15,7 @@ pub struct RegisterQuestSceneRange {
 
 impl Intent for RegisterQuestSceneRange {}
 
-/// Official `clearQuestSceneRange`, on finish and fail.
+/// Official `clearQuestSceneRange`, on finish, fail and remove.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnregisterQuestSceneRange {
     pub uid: Uid,

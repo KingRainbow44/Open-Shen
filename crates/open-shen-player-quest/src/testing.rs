@@ -23,6 +23,7 @@ use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
+use crate::intent::UnregisterQuestSceneRange;
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 
@@ -360,6 +361,7 @@ static EXECS: &[ExecHandler] = &[ExecHandler {
 struct StateLog {
     quests: Vec<(QuestId, QuestState)>,
     parents: Vec<(MainQuestId, ParentQuestState)>,
+    cleared_ranges: Vec<QuestId>,
 }
 
 const TEST_PLUGIN: Plugin = Plugin {
@@ -374,6 +376,10 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event::<ParentQuestStateChanged>(|world, event| {
             let entry = (event.main_id, event.state);
             world.get_resource_or_init::<StateLog>().parents.push(entry);
+        });
+        registrar.on_intent::<UnregisterQuestSceneRange>(|world, intent| {
+            let cleared = &mut world.get_resource_or_init::<StateLog>().cleared_ranges;
+            cleared.push(intent.quest);
         });
     },
 };
@@ -549,6 +555,11 @@ impl Harness {
 
     pub fn parent_states(&self) -> Vec<(MainQuestId, ParentQuestState)> {
         self.world.resource::<StateLog>().parents.clone()
+    }
+
+    /// Every quest whose scene range an `UnregisterQuestSceneRange` cleared, in request order.
+    pub fn cleared_ranges(&self) -> Vec<QuestId> {
+        self.world.resource::<StateLog>().cleared_ranges.clone()
     }
 }
 

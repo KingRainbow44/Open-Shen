@@ -382,6 +382,9 @@ fn remove(
     book.quests
         .remove(&quest)
         .ok_or(QuestError::NotLive(quest))?;
+    if let Some(uid) = notify::uid(world, player) {
+        request(world, UnregisterQuestSceneRange { uid, quest });
+    }
 
     if kind != RemoveKind::Rollback {
         trigger_post(world, player, quest);
@@ -1136,6 +1139,21 @@ mod tests {
                 (REWIND, QuestState::Unfinished)
             ]
         );
+    }
+
+    #[test]
+    fn a_rolled_back_step_drops_its_scene_range() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(REWIND, AcceptSource::Cond));
+        harness.push(QuestOp::Finish { quest: REWIND });
+        harness.clear_events();
+
+        harness.push(QuestOp::RollbackParent {
+            main: REWIND_MAIN,
+            to: REWIND,
+        });
+
+        assert!(harness.cleared_ranges().contains(&REWIND_NEXT));
     }
 
     #[test]
