@@ -29,7 +29,7 @@ The game server: world tasks, login and save, offline operations.
   world preset, saver, tunnel listener, presence, accept loop, then the shutdown order: logins,
   worlds, save flush with the audit `POST`s in flight up to the same deadline, readers),
   `GameError`, `GameServer::commands`.
-  - [ ] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
+  - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
