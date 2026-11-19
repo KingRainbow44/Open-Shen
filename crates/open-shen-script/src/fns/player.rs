@@ -1,8 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
 use open_shen_player_core::item;
-use open_shen_types::{ItemId, Uid};
+use open_shen_types::{ItemId, LifeState, Uid};
+use open_shen_world_combat::Life;
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::team::OnField;
 use tracing::trace;
 
 use crate::bind::bind;
@@ -13,7 +15,35 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "MarkPlayerAction", mark_action)?;
     bind(lua, lib, "MarkGroupLuaAction", mark_action)?;
     bind(lua, lib, "GetPlayerItemNum", get_player_item_num)?;
-    bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)
+    bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)?;
+    bind(lua, lib, "IsPlayerAllAvatarDie", is_player_all_avatar_die)
+}
+
+/// Official `Scene::findPlayer`: an online player standing in the frame's scene.
+fn scene_player(cx: &ScriptCx, uid: u32) -> Option<Entity> {
+    let player = cx.world.resource::<PlayerIndex>().get(Uid(uid))?;
+    let presence = cx.world.get::<ScenePresence>(player)?;
+    (presence.scene == cx.frame.scene).then_some(player)
+}
+
+/// Official: true for a player not in the scene, else whether no scene team avatar lives.
+fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptError> {
+    let Some(player) = scene_player(cx, uid) else {
+        return Ok(true);
+    };
+    let world: &World = cx.world;
+    let Some(mut avatars) = world.try_query::<(Entity, &OnField)>() else {
+        return Ok(true);
+    };
+    // An avatar before its first react pass has no `Life` yet and counts as alive.
+    let alive = avatars.iter(world).any(|(avatar, _)| {
+        owner_of(world, avatar).is_some_and(|(owner, _)| owner == player)
+            && world
+                .get::<Life>(avatar)
+                .is_none_or(|life| life.state == LifeState::Alive)
+    });
+
+    Ok(!alive)
 }
 
 /// Official: the player is in the frame's scene and has no transfer under way.
@@ -64,6 +94,8 @@ fn mark_action(cx: &mut ScriptCx, args: MultiValue) -> Result<i64, ScriptError> 
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
+    use open_shen_types::{LifeState, Vec3};
+    use open_shen_world_combat::Life;
     use open_shen_world_scene::enter::LeavingWorld;
 
     use crate::testing::{Harness, OWNER, group_script};
@@ -116,5 +148,38 @@ mod tests {
         let group = harness.load(7);
         harness.notify(group);
         assert_eq!(harness.log(), ["7 0", "7 -1", "7 -1"]);
+    }
+
+    fn calls(body: &str) -> String {
+        group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!("function action_call(context, evt)\n{body}\nend"),
+        )
+    }
+
+    #[test]
+    fn all_avatars_are_dead_for_a_player_away_or_with_no_living_scene_avatar() {
+        let script = calls(&format!(
+            "Record(context, ScriptLib.IsPlayerAllAvatarDie(context, {owner}))\n\
+             Record(context, ScriptLib.IsPlayerAllAvatarDie(context, 99))",
+            owner = OWNER.0
+        ));
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.notify(group);
+        harness.enter_owner();
+        let avatar = harness.avatar(Vec3::new(10.0, 0.0, 10.0));
+        harness.notify(group);
+        harness.world.entity_mut(avatar).insert(Life {
+            state: LifeState::Dead,
+            ..Life::ALIVE
+        });
+        harness.notify(group);
+
+        assert_eq!(
+            harness.log(),
+            ["7 true", "7 true", "7 false", "7 true", "7 true", "7 true"]
+        );
     }
 }
