@@ -64,8 +64,25 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
     for hook in world.resource::<InfoHooks>().joined.clone() {
         hook(world, player);
     }
+    follow_current(world, player);
 
     Ok(scene)
+}
+
+/// A joined hook may change `ActiveTeam`'s current, as the entry revive does for a dead one.
+fn follow_current(world: &mut World, player: Entity) {
+    let Some(current) = world.get::<ActiveTeam>(player).map(|team| team.current) else {
+        return;
+    };
+    let field = on_field(world, player);
+    if !field.contains(&current) {
+        return;
+    }
+
+    for avatar in field {
+        world.entity_mut(avatar).remove::<CurrentAvatar>();
+    }
+    world.entity_mut(current).insert(CurrentAvatar);
 }
 
 /// `prev_*` going from a big world into anything else; a big-world entry clears the resume flag.
@@ -654,5 +671,31 @@ mod tests {
         harness.entered_owner();
 
         assert_eq!(harness.world.resource::<Seen>().0, [2]);
+    }
+
+    #[test]
+    fn a_joined_hook_that_changes_the_current_avatar_fields_it_before_the_burst() {
+        use open_shen_proto::game::PlayerEnterSceneInfoNotify;
+
+        fn second_leads(world: &mut World, player: Entity) {
+            let mut team = world.get_mut::<ActiveTeam>(player).unwrap();
+            team.current = team.avatars[1];
+        }
+
+        let mut harness = testing::harness();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .joined
+            .push(second_leads);
+
+        let owner = harness.initialized_owner();
+
+        let field = on_field(&harness.world, owner);
+        assert!(harness.world.get::<CurrentAvatar>(field[0]).is_none());
+        assert!(harness.world.get::<CurrentAvatar>(field[1]).is_some());
+        let info = harness.sent::<PlayerEnterSceneInfoNotify>();
+        let second_id = harness.world.get::<InScene>(field[1]).unwrap().id.raw();
+        assert_eq!(info[0].1.cur_avatar_entity_id, second_id);
     }
 }

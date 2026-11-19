@@ -91,7 +91,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joined` hooks run
-  last), `leave_scene`, `leave_world`, weapon id reservation.
+  last, then the field's current avatar follows any `ActiveTeam` change they made),
+  `leave_scene`, `leave_world`, weapon id reservation.
   - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
     the guest's avatar vanishes.
 - `src/enter/mod.rs`: Enter module list and re-exports.
