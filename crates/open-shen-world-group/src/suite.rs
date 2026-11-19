@@ -492,6 +492,21 @@ pub fn go_to_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), G
     Ok(())
 }
 
+/// Official `Group::rollback`: back to the init suite, chests forgotten; no suite history.
+pub fn go_back_suite(world: &mut World, group: Entity) -> Result<(), GroupError> {
+    let (script, _) = script_and_state(world, group)?;
+    let init = script.init_config;
+    if init.rand_suite || init.end_suite == 0 {
+        return Err(GroupError::NoGoingBack(script.id));
+    }
+    check_suite(&script, init.suite)?;
+    // Official returns 0 even when `setSuite` fails, and only logs it.
+    if let Err(error) = set_suite(world, group, init.suite, ChestRecords::Clear) {
+        warn!("{error}");
+    }
+    Ok(())
+}
+
 /// Official `goToFlowSuite` from a script: the current suite is refused.
 pub fn go_to_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<(), GroupError> {
     let (script, state) = script_and_state(world, group)?;
@@ -1085,6 +1100,27 @@ function action_refreshed(context, evt) Record(context, "refreshed") end
             .collect();
         assert_eq!(removed, [&format!("remove Silent {npc}")]);
     }
+
+    #[test]
+    fn go_back_suite_returns_to_the_init_suite_and_refuses_random_or_endless_groups() {
+        let (mut harness, group) = loaded();
+        let no_end = go_back_suite(&mut harness.world, group);
+        assert!(matches!(no_end, Err(GroupError::NoGoingBack(_))));
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ENDED)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        set_suite(&mut harness.world, group, 2, ChestRecords::Keep).unwrap();
+        go_back_suite(&mut harness.world, group).unwrap();
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
+    }
+
+    const ENDED: &str = "init_config = { suite = 1, end_suite = 2 }\n\
+                         suites = { { rand_weight = 100 }, { rand_weight = 100 } }";
 
     const FLOW: &str = r#"
 monsters = {
