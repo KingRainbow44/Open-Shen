@@ -917,12 +917,14 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `lifecycle.rs`: tests for accept, start, finish, fail, parent end, rollback; then the code,
   with 059's cond and exec calls stubbed by `todo!()` until 059 lands.
 - [x] `vars.rs`, `chapter.rs`: tests, then code.
-- [ ] `reward.rs`: tests, then code.
-- [ ] `random.rs`, `inference.rs`: resource rows for both table groups, tests, then code and the
-  three inference handlers.
-- [ ] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
-  binary (ask 022 or 030 for the subcommand slot); `report_live` with 059's counters, the
-  `quest-report --live` console command (034) and the `quest.report` admin op (035).
+- [x] `reward.rs`: tests, then code.
+- [x] `inference.rs`: resource rows, tests, then code and the three inference request handlers
+  (registered by `handlers.rs`).
+- [ ] `random.rs`: resource rows, tests, then code.
+- [x] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
+  binary and the all-in-one.
+- [ ] `report_live` with 059's counters, the `quest-report --live` console command (034) and the
+  `quest.report` admin op (035).
 - [x] `force_accept` with `Gate`.
 - [ ] Ask 034 for `--force` and the `command.quest.force` node.
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
@@ -1017,3 +1019,32 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   351 and 363 only, so the seed's fill of 13 excel quest 0 placeholders elsewhere is its own
   choice, now an open question with the fill kept as the default; the Data bullet on a missing
   excel `acceptCond` now says the `BinOutput/Quest/` list still seeds it.
+- [11-19-2026] (06:56:24) Built, test-first, each after official 3.4: `reward.rs`
+  (`ParentQuest::finish` grants `rewardIdList[reward_index]` after the finished parent update,
+  as `QUEST_REWARD`, through `reward::items`, which resources now has with the
+  `RewardExcelConfigData` rows); `inference.rs` with the inference page, word and conclusion rows;
+  `BlockReasonKind`, `report.rs` and the offline `quest-report` subcommand in the game binary and
+  the all-in-one, plus the startup `quest gate` line. The three inference requests had no v72
+  mapping; their ids and fields were recovered from the 7.2 client and pushed to the protocol
+  repository.
+- [11-19-2026] (06:56:24) Deviations from the text above, each official 3.4: inference state is
+  one word map per parent plus the unlocked conclusion set (`unlock_inference_word_map_`,
+  `unlock_inference_conclusion_set_`), not per page, and is saved as `inference_words = 14` and
+  `inference_conclusions = 15`; the page id of a request is ignored, the word's page names the
+  parent, which must be live and unfinished; only `defaultUnlock` opens a word at the first accept
+  (official never reads `unlockCond`); `associate` checks only the base word, which 7.2 lists with
+  its partners (the client's associate list) where 3.4 had one `associateWordId`, and a partner
+  outside it is 406; `submit` marks only the submitted word, a word without a conclusion is still
+  marked and answers 407, and no talk starts (official starts none); an unhandled action type is
+  skipped with a warning, not refused. `report` takes the pack (for its version) and counts every
+  main quest row. `NoRandomEntrance` and `TalkExec` are not built.
+- [11-19-2026] (06:56:24) Not built, by reason. `random.rs`: official random parent quests are
+  created only by scene encounters (`SceneEncounterRandQuest`), get run-time parent and quest ids
+  (`generateRandomParentQuestId`, `generateRandomQuestId`) and filter templates by entrance filter
+  objects whose 7.2 keys are scrambled, so the roll design above contradicts official and nothing
+  in this build would call it. Time vars: the 7.2 client has no `QuestUpdateQuestTimeVarNotify`,
+  so the timers have nothing to tell the client; they also need 059's refresh. The `Spawned`
+  hook: `QuestIndex` is 059's, dynamic group re-registration needs 059's intent, 032 and 046.
+  `scripts.rs`: the share configs hold avatar points, NPCs, monsters, gadgets, items, transmit
+  points and quest vars per sub quest, with point names resolved at load
+  (`rewriteQuestScript`); their types are not designed here and their readers are 032's and 060's.
