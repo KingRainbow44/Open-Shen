@@ -144,8 +144,11 @@ fn give(
         if offer.insert(ItemId(line.item_id), line.count).is_some() {
             return Err(Retcode::FAIL);
         }
+        if line.count == 0 {
+            return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
+        }
     }
-    if offer.is_empty() || offer.values().any(|&count| count == 0) {
+    if offer.is_empty() {
         return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
     }
     let givings = world.get::<Givings>(player);
@@ -575,6 +578,38 @@ mod tests {
         let rsp = on_item_giving(&mut harness.world, &ctx, req);
 
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn item_lines_are_checked_one_at_a_time_in_request_order() {
+        let mut harness = Harness::new();
+        ready(&mut harness, 5);
+        activate(&mut harness.world, harness.player, GIVE_EXACT).unwrap();
+        let mut offer = |lines: &[(u32, u32)]| {
+            let item_param_list = lines
+                .iter()
+                .map(|&(item_id, count)| wire::ItemParam {
+                    item_id,
+                    count,
+                    ..Default::default()
+                })
+                .collect();
+            let req = wire::ItemGivingReq {
+                giving_id: GIVE_EXACT,
+                item_param_list,
+                ..Default::default()
+            };
+            let ctx = harness.ctx();
+            on_item_giving(&mut harness.world, &ctx, req).retcode
+        };
+        let (a, b) = (MATERIAL.0, MATERIAL.0 + 1);
+
+        assert_eq!(offer(&[(a, 0), (a, 5)]), Retcode::ITEM_COUNT_NOT_ENOUGH.0);
+        assert_eq!(
+            offer(&[(a, 0), (b, 1), (b, 1)]),
+            Retcode::ITEM_COUNT_NOT_ENOUGH.0
+        );
+        assert_eq!(offer(&[(a, 1), (a, 0)]), Retcode::FAIL.0);
     }
 
     #[test]
