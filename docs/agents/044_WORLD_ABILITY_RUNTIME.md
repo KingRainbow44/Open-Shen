@@ -852,3 +852,32 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (00:24:00) M3 first slice, branch `feat/world-ability-runtime`, design step. 042 and
+  043 (`world-combat`) and 045 are not on main, so this slice builds the half that needs none of
+  them, in dependency order, and leaves every call into them out (listed below):
+  - Resources: `AbilityKey`, `key_hash`, `LocalId` with the packing tests above, `AbilityState`
+    (the 35 `state` names in the 7.2 configs, `Other` for the rest), `ConfigAbility` reduced to
+    `name`, `hash`, `is_dynamic` and the name-sorted `modifiers` (`ConfigModifier { name, state }`),
+    `AbilityConfigs` from every `BinOutput/Ability/**` file (a hash shared by two names fails the
+    load; the 63 names 7.2 defines twice, under `Temp/GadgetAbilities` and
+    `Temp/VehicleAbilities`, keep the first in path order with one `debug!`; entries keyed
+    other than `"Default"` are the two test overrides and are skipped), `ConfigEntity` with the
+    `abilities` list of every `BinOutput/Avatar` file keyed by pack path (an avatar finds its own
+    through `combatConfigHash` and `Index/PathHash.json`), and `DefaultAbilities` from
+    `ConfigGlobalCombat.json` under plain names. All in an `AbilityTables` area; a pack without
+    these files loads them empty.
+  - World-ability: `Abilities` and instances (embryo ids 1..n), `sync_granted_abilities` for
+    avatars (config, `defaultAvatarAbilities`, then `GrantedAbilities`; no level entity lists),
+    `init_server_entity_abilities` for the scene, team and mp level entities (no dungeon list:
+    neither 7.2 key is identified, so the 3.4 behaviour with no 7.2 list), values, modifiers with
+    `AbilityStates` and `AbilityStateChanged`, the invoke and init handlers with forwarding, the
+    meta rows below, the sync builders on 039's `InfoHooks`, and `SkillLock`.
+  - Meta rows built: 1, 3, 4, 5, 6, 7, 8, 13, 14, 15, 16, 18, 22. Left out: 9 and 19 (recompute
+    inputs with no reader until 045 S4), 11 (043 `kill`), 20 (043), 21 (045). Every
+    `local_id != 0` entry is forward-only until 045.
+  - Unit tests per the Tests list for each piece built; the rest of the list waits with its code.
+    In-game checks: the `invoke.rs`, `team.rs` (first item) and `sync.rs` items above, plus one
+    each for normal attacks, skills and gadget or monster ability sync.
