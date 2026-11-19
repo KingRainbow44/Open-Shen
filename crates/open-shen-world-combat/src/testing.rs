@@ -12,6 +12,7 @@ use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::{EntityIndex, InScene};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::peer::Peer;
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 use crate::config::CombatConfig;
 use crate::guard::HpGuards;
@@ -19,6 +20,7 @@ use crate::hit::{CombatLimits, PendingHits};
 use crate::kill::{DieInvincibleWindow, DieRecords};
 use crate::life::Life;
 use crate::props::FightProps;
+use crate::revive::ReviveRules;
 
 pub(crate) const OWNER: Uid = Uid(10001);
 pub(crate) const GUEST: Uid = Uid(10002);
@@ -38,6 +40,7 @@ pub(crate) fn world() -> World {
     world.init_resource::<DieRecords>();
     world.init_resource::<DieInvincibleWindow>();
     world.init_resource::<PendingHits>();
+    world.init_resource::<ReviveRules>();
     world.insert_resource(WallClock::new(START));
     // `viewers_of` and `players_in_scene` find nobody until `Peer` is registered.
     world.register_component::<Peer>();
@@ -113,6 +116,16 @@ impl Scene {
         self.world
             .spawn((props, alive(), guards, kind, in_scene))
             .id()
+    }
+
+    /// Puts the avatar on its owner's field at `slot`; the first one placed is the current one.
+    pub fn field(&mut self, avatar: Entity, slot: u8) {
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 1000 + u32::from(slot)).unwrap();
+        let mut avatar = self.world.entity_mut(avatar);
+        avatar.insert(OnField { slot, weapon_id });
+        if slot == 0 {
+            avatar.insert(CurrentAvatar);
+        }
     }
 
     /// Puts `entity` in the view of every player.

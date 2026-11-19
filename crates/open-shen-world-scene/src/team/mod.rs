@@ -70,7 +70,7 @@ pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
 }
 
 /// The player's avatars on the field, in slot order.
-pub(crate) fn on_field(world: &World, player: Entity) -> Vec<Entity> {
+pub fn on_field(world: &World, player: Entity) -> Vec<Entity> {
     let Some(mut fielded) = world.try_query::<(Entity, &OnField)>() else {
         return Vec::new();
     };

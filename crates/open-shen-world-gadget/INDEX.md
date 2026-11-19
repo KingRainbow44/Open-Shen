@@ -85,7 +85,7 @@ monster weapons and the monster death pipeline.
   `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (with world-ability's
   `init_gadget_abilities`), 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
   and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
-  and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
+  the `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` hook.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach

@@ -272,7 +272,10 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
 - **Scene points** (`BinOutput/Scene/Point/scene<N>_point.json`): `{ points: { "<id>": { "$type":
   ..., pos, rot, tranPos, ... } } }`. `$type` is a field, `kind: ScenePointKind`, with
   `#[serde(other)] Other` as its default, not `#[serde(tag = "$type")]`: a few 7.2 points carry
-  no `$type`. Vectors omit zero components, so `Vec3` deserializes with field defaults.
+  no `$type`. Vectors omit zero components, so `Vec3` deserializes with field defaults. The
+  `type` key is `point_type: ScenePointType` (`NORMAL`, `TOWER`, `PORTAL`, else `Other`, default
+  `NORMAL`) and `unlocked` is the official `SceneJsonConfig::unlocked_point_set` flag;
+  `ScenePointKind::is_trans_point` names the official `SceneTransPoint` classes.
 - **Scene point arrays** (`BinOutput/Scene/PointArray/scene<N>_point_array.json`, 018 step 5):
   the routes 041's point-array moves follow, the official `JsonConfigMgr::findScenePointArray`
   lookup by scene and array id. The file stem gives the scene.
@@ -1090,3 +1093,7 @@ In-game checks:
   `Scripts/Scene`), and `WeatherRow` reads `maxHeightStr` as `max_height` (empty is none, anything
   else not a number fails the load). Fixture and 7.2.0 real-pack tests: 85 scenes, 348 areas in
   scene 3, 151 of them `isAccurateBorder`.
+- [11-19-2026] (05:59:57) Scene point fields for the team revive (`feat/world-combat-revive`):
+  `ScenePoint` reads `type` as `point_type: ScenePointType` (`Normal`, `Tower`, `Portal`,
+  `Other`) and `unlocked`, and `ScenePointKind::is_trans_point` is true for `SceneTransPoint`,
+  `VirtualTransPoint` and `DungeonEntry`, for 041's official `getNearestUnlockedSceneTransPoint`.

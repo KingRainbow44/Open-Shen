@@ -78,7 +78,7 @@ crates/open-shen-world-combat/src/
                       apply_pending_hits, CreatureDamaged, AvatarBeaten
   recompute.rs        server_damage: the official onBeingHit formula, behind recompute_damage
   kill.rs             kill, on_killed, DieRecords, DieInvincible, start_die_invincible,
-                      LastDieType, team_death, CreatureDied, AvatarDied
+                      LastDeath, team_death, CreatureDied, AvatarDied
   fall.rs             FallHurt, 042's fall damage on every LAND_SPEED entry
   element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
   buff.rs             BuffId, ServerBuffUid, BuffKind, ServerBuffs, add_server_buff, del_server_buff
@@ -312,13 +312,23 @@ pub struct DieInvincible { pub until_ms: u64 }   // on the player, in its Pausab
 pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
-pub struct LastDieType(pub PlayerDieType);   // on the player entity, saved
+pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
+/// world-gadget fills `gadget_owner` from `Gadget::owner`, which this crate can't read.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>> }
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
 ```
 
-`team_death` reads `LastDieType`, written on every avatar death (the official
+An avatar's die type follows official `Avatar::onDie`: `SUB_FALL`, `SUB_DRAWN`, `SUB_ABYSS` and
+`SUB_GM` force `FALL`, `DRAWN`, `ABYSS` and `GM` with no murderer, whatever the preset or attacker.
+For any other reason `getDieInfoFromAttacker` wins when it names a type: a monster attacker gives
+`KILL_BY_MONSTER` and is the murderer, a gadget gives `KILL_BY_MONSTER` with its owner as murderer
+or `KILL_BY_GEAR` with none. Otherwise the preset die type stands, and an unset one comes from
+`SUB_MONSTER` or `SUB_GEAR`.
+
+`team_death` reads `LastDeath`, written on every avatar death (the official
 `PlayerAvatarComp::onAvatarDie` and `allAvatarDie` both set `die_type_`), and computes
 `revivable_after_all_dead` as the official `PlayerAvatarComp::isRevivableAfterAllDead`: true when
 any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, with `p` from
@@ -582,7 +592,7 @@ message ServerBuffBin {
   ShareCdBin entries = 1; }`, `ShareCdBin { uint32 id = 1; repeated uint64 start_ms = 2; }`.
 - Field 8 of `AvatarCombatBin`: `float cur_hp_debts = 8`, so a debt survives a relog like HP
   (agent).
-- Field 3 of `AvatarCombatStateCompBin`: `LastDieType`, as the official
+- Field 3 of `AvatarCombatStateCompBin`: `LastDeath`'s die type, as the official
   `PlayerAvatarCompBin.die_type`.
 - `DieRecords`, `DieInvincible`, `ElementAura`, `PendingHits`, `HpDebtLimit` are runtime only.
 
@@ -687,7 +697,10 @@ Unit tests:
   `a_dead_creature_is_recorded_with_its_hit_reason_and_owner`,
   `die_records_are_forgotten_a_second_after_the_death`,
   `die_invincible_lasts_the_const_window_in_player_time`,
-  `the_die_invincible_window_reads_the_const_table`; with `LastDieType`:
+  `the_die_invincible_window_reads_the_const_table`; with `LastDeath`:
+  `the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill`,
+  `any_kill_by_a_monster_or_gadget_takes_its_die_type_from_the_attacker`,
+  `a_fall_drown_abyss_or_gm_death_names_no_murderer`,
   `team_death_carries_the_last_avatar_die_type`,
   `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
   `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`.
@@ -735,7 +748,17 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
-    loading screen no monster hit lowers HP (waits on 032 calling `start_die_invincible`).
+    loading screen no monster hit lowers HP.
+- `revive.rs`:
+  - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the
+    avatar revives at a statue/waypoint.
+  - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
+    every avatar stands with about a third of its max HP.
+  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
+    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
+    the current avatar at or below a tenth of its max HP and another above; the living one loads
+    in as the current avatar.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -797,7 +820,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
   the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins, and
   `recompute_damage` as the third `CombatLimits` field.
-- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDieType`,
+- [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
 - [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
 - [x] `forward.rs`: one forwarding test per rule, then the handlers.
@@ -911,3 +934,23 @@ None.
   both base and the receiving version map, so a copy is not whole; the Design section lists the
   gaps, of which the 6.5 to 7.0 ones (AI sync and focus flags, rush targets, animator state hash,
   layer and force sync) wait on recovery in those clients.
+- [11-19-2026] (04:51:14) Revive built on `feat/world-combat-revive`, in `revive.rs`: `LastDeath` (die type and
+  murderer, official `die_type_` and `murderer_entity_id_`, the die type saved as field 3),
+  `ReviveRules` from the two HP percent constants, `is_all_dead`, `team_death`, the entry revive on
+  041's `InfoHooks::joined` (official `initEnterSceneAvatar`: the no-hurt cut, else every avatar at
+  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`, silent, marking `AllDiedEntry`), `take_all_died_entry` for
+  032's `start_die_invincible`, `ReviveAfterDie` with `mark_revive_after_die` (045's `ReviveAvatar`)
+  and `after_die_animation` (official `procAfterAvatarDie` up to its choice). Not built:
+  `clearAllModifier` (044), `isBanRevive` (roguelike), the drown and abyss `allAvatarDie` callers.
+  Not run in-game.
+- [11-19-2026] (05:43:04) Revive review fixes: an entry with no field avatars marks no
+  `AllDiedEntry` (official returns on a null appear avatar); `LastDeath.murderer` follows official
+  `getDieInfoFromAttacker` (a monster is itself, a gadget its owner through the new `KillHooks`
+  that world-gadget fills, anyone else none) and a gadget with an owner kills as `KillByMonster`.
+  Not built: `initEnterSceneAvatar`'s appear avatar swap (a dead current avatar after the entry
+  revive becomes the first living one), which needs 057's switch since `ActiveTeam` has one
+  writer; until then a multi-avatar team whose current avatar died keeps it dead on the field.
+- [11-19-2026] (05:58:48) Second revive review fixes: an avatar's die type follows official
+  `Avatar::onDie` for every reason, so a lethal `LoseHP` or other kill by a monster or gadget takes
+  `KILL_BY_MONSTER` or `KILL_BY_GEAR` from the attacker, and a fall, drown, abyss or GM death is
+  forced and names no murderer. The Design section now shows `KillHooks`.

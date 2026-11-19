@@ -45,6 +45,11 @@ pub struct Gadget {
     pub interact_id: Option<u32>,
 }
 
+/// 043's `KillHooks::gadget_owner`.
+pub(crate) fn owner(world: &World, gadget: Entity) -> Option<Entity> {
+    world.get::<Gadget>(gadget)?.owner
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 

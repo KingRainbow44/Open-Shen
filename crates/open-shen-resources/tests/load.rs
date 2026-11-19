@@ -1038,6 +1038,8 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("KillSelf", (5_399, 0)),
         ("LoseHP", (534, 0)),
         ("ReduceHPDebts", (1, 0)),
+        ("ReviveAvatar", (14, 0)),
+        ("ReviveDeadAvatar", (27, 0)),
         ("ReviveElemEnergy", (341, 0)),
         ("ReviveStamina", (73, 0)),
         ("ServerMonsterLog", (743, 0)),

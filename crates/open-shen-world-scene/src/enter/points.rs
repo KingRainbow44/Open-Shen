@@ -1,15 +1,21 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::{PointId, Retcode, SceneId};
+use open_shen_resources::{ScenePoint, ScenePointKind, TransPointType};
+use open_shen_types::{PlayerDieType, PointId, Retcode, SceneId, Vec3};
 use tracing::debug;
 
 use crate::config::WorldSceneConfig;
-use crate::enter::ScenePresence;
+use crate::enter::{ScenePresence, TransferDest};
 use crate::entity::Transform;
 use crate::events::TransPointUnlocked;
+use crate::location::PlayerLocation;
+use crate::scene::SceneLayouts;
 use crate::team::current_avatar;
 
 /// Unlock reach in metres; official reads it from server config.
 pub const POINT_REACH: f32 = 20.0;
+
+/// Metres; a last valid position closer than this to where the player stands is not used.
+const LAST_VALID_MIN_DISTANCE: f32 = 0.1;
 
 /// Any point with the current avatar within `POINT_REACH`; its scene only if strict.
 pub fn check_point_reach(
@@ -64,10 +70,123 @@ pub fn announce_point_unlock(
     );
 }
 
+/// On a scene entity, set by a higher crate (dungeon, play).
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct ReviveOverride {
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub slot: ReviveSlot,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReviveSlot {
+    /// Official transfer guard and multistage play positions: before the last valid position.
+    BeforeLastValid,
+    /// Official mp play, scene play and gallery reborn points: after it.
+    AfterLastValid,
+}
+
+/// How the team fell: the die type of the last avatar and whether the team may revive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TeamDeath {
+    pub die_type: PlayerDieType,
+    pub revivable_after_all_dead: bool,
+}
+
+/// Official `isNoHurtDie`: drowned or fell into the abyss, HP untouched.
+pub const fn is_no_hurt_die(die_type: PlayerDieType) -> bool {
+    matches!(die_type, PlayerDieType::Drawn | PlayerDieType::Abyss)
+}
+
+/// Nearest point by horizontal distance; ties go to the lower id.
+pub fn nearest_point(points: &[(PointId, Vec3)], from: Vec3) -> Option<PointId> {
+    points
+        .iter()
+        .map(|(id, pos)| (pos.xz().distance(from.xz()), *id))
+        .min_by(|(a, a_id), (b, b_id)| a.total_cmp(b).then(a_id.cmp(b_id)))
+        .map(|(_, id)| id)
+}
+
+/// Official `findRebornPositionRotation`; the quest rewind position is not read.
+pub fn revive_destination(
+    world: &World,
+    player: Entity,
+    death: TeamDeath,
+    unlocked: &dyn Fn(PointId) -> bool,
+) -> Result<TransferDest, Retcode> {
+    let presence = *world
+        .get::<ScenePresence>(player)
+        .ok_or(Retcode::CUR_SCENE_IS_NULL)?;
+    let scene_id = presence.scene_id;
+    let overridden = |slot| {
+        world
+            .get::<ReviveOverride>(presence.scene)
+            .filter(|over| over.slot == slot)
+            .map(|over| TransferDest::Pos {
+                scene_id,
+                pos: over.pos,
+                rot: Some(over.rot),
+            })
+    };
+    if let Some(dest) = overridden(ReviveSlot::BeforeLastValid) {
+        return Ok(dest);
+    }
+
+    let location = world
+        .get::<PlayerLocation>(player)
+        .copied()
+        .unwrap_or_default();
+    let in_layout = world
+        .resource::<SceneLayouts>()
+        .0
+        .get(&scene_id)
+        .is_none_or(|layout| layout.contains(location.last_valid_pos));
+    let moved = location.last_valid_pos.distance(location.pos) >= LAST_VALID_MIN_DISTANCE;
+    if is_no_hurt_die(death.die_type) && death.revivable_after_all_dead && in_layout && moved {
+        return Ok(TransferDest::Pos {
+            scene_id,
+            pos: location.last_valid_pos,
+            rot: Some(location.last_valid_rot),
+        });
+    }
+    if let Some(dest) = overridden(ReviveSlot::AfterLastValid) {
+        return Ok(dest);
+    }
+
+    match nearest_unlocked(world, scene_id, location.pos, unlocked) {
+        Some(point_id) => Ok(TransferDest::Point { scene_id, point_id }),
+        None => Ok(TransferDest::Born { scene_id }),
+    }
+}
+
+/// Official `getNearestUnlockedSceneTransPoint`.
+fn nearest_unlocked(
+    world: &World,
+    scene_id: SceneId,
+    from: Vec3,
+    unlocked: &dyn Fn(PointId) -> bool,
+) -> Option<PointId> {
+    let data = &world.resource::<GameData>().0;
+    let points = data.scene().points.get(&scene_id)?;
+    let candidates: Vec<(PointId, Vec3)> = points
+        .points
+        .iter()
+        .filter(|(id, point)| is_revive_point(point) && (point.unlocked || unlocked(**id)))
+        .map(|(id, point)| (*id, point.pos))
+        .collect();
+    nearest_point(&candidates, from)
+}
+
+fn is_revive_point(point: &ScenePoint) -> bool {
+    point.kind.is_trans_point()
+        && matches!(
+            point.trans_type,
+            TransPointType::Normal | TransPointType::Tower
+        )
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Vec3;
-
     use super::*;
     use crate::testing;
 
@@ -135,6 +254,183 @@ mod tests {
                 scene_id: SceneId(3),
                 point_id: testing::WAYPOINT,
             }]
+        );
+    }
+
+    fn hurt() -> TeamDeath {
+        TeamDeath {
+            die_type: PlayerDieType::Fall,
+            revivable_after_all_dead: false,
+        }
+    }
+
+    fn drowned() -> TeamDeath {
+        TeamDeath {
+            die_type: PlayerDieType::Drawn,
+            revivable_after_all_dead: true,
+        }
+    }
+
+    fn overriding(harness: &mut testing::Harness, owner: Entity, slot: ReviveSlot, x: f32) {
+        let scene = harness.world.get::<ScenePresence>(owner).unwrap().scene;
+        let over = ReviveOverride {
+            pos: Vec3::new(x, 0.0, 0.0),
+            rot: Vec3::ZERO,
+            slot,
+        };
+        harness.world.entity_mut(scene).insert(over);
+    }
+
+    fn at(x: f32) -> TransferDest {
+        TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: Vec3::new(x, 0.0, 0.0),
+            rot: Some(Vec3::ZERO),
+        }
+    }
+
+    #[test]
+    fn only_drowning_and_the_abyss_are_no_hurt_deaths() {
+        assert!(is_no_hurt_die(PlayerDieType::Drawn));
+        assert!(is_no_hurt_die(PlayerDieType::Abyss));
+        assert!(!is_no_hurt_die(PlayerDieType::Fall));
+        assert!(!is_no_hurt_die(PlayerDieType::KillByMonster));
+    }
+
+    #[test]
+    fn the_nearest_point_is_measured_flat_and_ties_go_to_the_lower_id() {
+        let points = [
+            (PointId(7), Vec3::new(3.0, 0.0, 0.0)),
+            (PointId(5), Vec3::new(0.0, 0.0, 3.0)),
+            (PointId(9), Vec3::new(1.0, 500.0, 1.0)),
+        ];
+        assert_eq!(nearest_point(&points, Vec3::ZERO), Some(PointId(9)));
+        assert_eq!(nearest_point(&points[..2], Vec3::ZERO), Some(PointId(5)));
+        assert_eq!(nearest_point(&[], Vec3::ZERO), None);
+    }
+
+    #[test]
+    fn a_hurt_death_revives_at_the_nearest_unlocked_trans_point() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        let unlocked = |point| point == testing::WAYPOINT;
+        let dest = revive_destination(&harness.world, owner, hurt(), &unlocked);
+
+        let waypoint = TransferDest::Point {
+            scene_id: SceneId(3),
+            point_id: testing::WAYPOINT,
+        };
+        assert_eq!(dest, Ok(waypoint));
+    }
+
+    #[test]
+    fn a_dungeon_entry_is_a_revive_point_and_a_portal_is_not() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        let dest = revive_destination(&harness.world, owner, hurt(), &|_| true);
+
+        let entry = TransferDest::Point {
+            scene_id: SceneId(3),
+            point_id: testing::DUNGEON_ENTRY,
+        };
+        assert_eq!(dest, Ok(entry));
+    }
+
+    #[test]
+    fn with_no_point_unlocked_the_team_revives_at_the_born_point() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        let dest = revive_destination(&harness.world, owner, hurt(), &|_| false);
+
+        assert_eq!(
+            dest,
+            Ok(TransferDest::Born {
+                scene_id: SceneId(3)
+            })
+        );
+    }
+
+    #[test]
+    fn a_dungeon_revives_at_a_point_its_config_unlocks() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let dungeon = TransferDest::Pos {
+            scene_id: testing::DUNGEON,
+            pos: Vec3::new(95.0, 200.0, 300.0),
+            rot: None,
+        };
+        harness.transfer(owner, dungeon, crate::enter::TransferReason::DungeonEnter);
+
+        let dest = revive_destination(&harness.world, owner, hurt(), &|_| false);
+
+        let waypoint = TransferDest::Point {
+            scene_id: testing::DUNGEON,
+            point_id: testing::DUNGEON_WAYPOINT,
+        };
+        assert_eq!(dest, Ok(waypoint));
+    }
+
+    #[test]
+    fn a_revivable_no_hurt_death_revives_at_the_last_valid_position() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let (valid, then) = (Vec3::new(30.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 0.0));
+        harness.walk_past_last_valid(harness.owner, avatar, valid, then);
+        let location = *harness.world.get::<PlayerLocation>(owner).unwrap();
+
+        let dest = revive_destination(&harness.world, owner, drowned(), &|_| true);
+
+        let last_valid = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos: valid,
+            rot: Some(location.last_valid_rot),
+        };
+        assert_eq!(dest, Ok(last_valid));
+        let unrevivable = TeamDeath {
+            revivable_after_all_dead: false,
+            ..drowned()
+        };
+        let dest = revive_destination(&harness.world, owner, unrevivable, &|_| false);
+        assert!(matches!(dest, Ok(TransferDest::Born { .. })));
+    }
+
+    #[test]
+    fn a_last_valid_position_where_the_player_stands_is_not_a_revive_spot() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let mut location = *harness.world.get::<PlayerLocation>(owner).unwrap();
+        location.last_valid_pos = location.pos + Vec3::new(0.05, 0.0, 0.0);
+        harness.world.entity_mut(owner).insert(location);
+
+        let dest = revive_destination(&harness.world, owner, drowned(), &|_| false);
+
+        assert!(matches!(dest, Ok(TransferDest::Born { .. })));
+    }
+
+    #[test]
+    fn a_before_override_beats_the_last_valid_position_and_an_after_one_does_not() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let (valid, then) = (Vec3::new(30.0, 0.0, 0.0), Vec3::new(40.0, 0.0, 0.0));
+        harness.walk_past_last_valid(harness.owner, avatar, valid, then);
+
+        overriding(&mut harness, owner, ReviveSlot::AfterLastValid, 7.0);
+        let drowned_dest = revive_destination(&harness.world, owner, drowned(), &|_| true);
+        assert!(matches!(drowned_dest, Ok(TransferDest::Pos { pos, .. }) if pos == valid));
+        assert_eq!(
+            revive_destination(&harness.world, owner, hurt(), &|_| true),
+            Ok(at(7.0))
+        );
+
+        overriding(&mut harness, owner, ReviveSlot::BeforeLastValid, 8.0);
+        assert_eq!(
+            revive_destination(&harness.world, owner, drowned(), &|_| true),
+            Ok(at(8.0))
         );
     }
 }

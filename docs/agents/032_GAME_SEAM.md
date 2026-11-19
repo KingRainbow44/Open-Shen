@@ -179,10 +179,9 @@ src/open-shen-game/src/seam/
   txn.rs        transact, Rejected (mechanism 5)
   facts.rs      fact cache writers (mechanism 6)
   drops.rs      drop route: roll with 017, spawn with 048
-  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport and revive
-                handlers
-  avatar.rs     crossing: avatar as creature, team handlers, AvatarDieAnimationEndReq,
-                AvatarUpgradeReq, the info hooks
+  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport handlers
+  avatar.rs     crossing: avatar as creature, team handlers, AvatarUpgradeReq, the info hooks
+  revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
   quest.rs      crossing: quest exec, cond, content
   activity.rs   crossing: activity scene halves
   dungeon_entry.rs  crossing: DungeonEntryInfoReq, PlayerEnterDungeonReq, tower intents
@@ -652,8 +651,8 @@ fn scene_trans_to_point(world: &mut World, ctx: &HandlerCtx, req: SceneTransToPo
   `is_point_unlocked` (already unlocked answers `POINT_ALREAY_UNLOCKED`); apply 041
   `announce_point_unlock`, whose `TransPointUnlocked` route calls `record_point`
   (`ScenePointUnlockNotify`); then the response.
-- `WorldPlayerReviveReq`: check 041 `revive_destination(world, player, team_death(world,
-  player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
+- `WorldPlayerReviveReq` (official `rebornTeam`): check 041 `revive_destination(world, player,
+  team_death(world, player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
   revivable_after_all_dead }` coming from 043's `team_death`; apply `begin_transfer(dest,
   Revival)`; HP restore and life state are 042's on arrival.
 
@@ -688,10 +687,11 @@ shared `PropSources`, `GrantedAbilities`, `AvatarSceneInfo`, `Equipment`.
   target (`CUR_AVATAR_NOT_ALIVE`); apply player-core `set_team`, `choose` or `switch_current`,
   which write `ActiveTeam`; world-scene's scene-team react system swaps the on-field entities and
   sends `SceneTeamUpdateNotify`, appear and disappear notifies; then the response.
-- `AvatarDieAnimationEndReq { die_guid, .. }` (043): the seam picks the first living avatar of the
-  active team after the dead one from world-combat's life states, then `check_switch` and
-  `switch_current` as above; with none alive it answers and leaves the revive to 043's
-  `AllAvatarsDead` path.
+- `AvatarDieAnimationEndReq { die_guid, .. }` (043, in `revive.rs`): 043's `after_die_animation`
+  first (official `procAfterAvatarDie`). A marked avatar revives in place. With others alive the
+  seam picks the first living avatar of the active team after the dead one, then `check_switch`
+  and `switch_current` as above (waits on 057). With the whole team dead outside a dungeon it
+  runs `rebornTeam` when `revivable_after_all_dead`, else sends `WorldPlayerDieNotify`.
 - `AvatarUpgradeReq`: read the old fight property map and level, then call 056's
   `upgrade_in_order` over the 3.4 `item_id` and `count` pair (when its count is above 0, or when
   the 7.2 `item_param_list` is empty) followed by each `item_param_list` entry. Each item is a
@@ -1153,15 +1153,17 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
-- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport, unlock and revive
-  handlers; record their in-game items.
+- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
+  record their in-game items.
 - [ ] `drops.rs`: the drop route tests, then per-owner rolls with the source's level and count,
   `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
   `spawn_world_drops`.
-- [ ] `avatar.rs`: team handlers, `AvatarDieAnimationEndReq`, `AvatarUpgradeReq` and the info
-  hooks, after 056 and 057.
+- [ ] `avatar.rs`: team handlers, `AvatarUpgradeReq` and the info hooks, after 056 and 057.
+  `AvatarDieAnimationEndReq` is in `revive.rs`.
   - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
     registered here with the entity id only.
+- [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq` and the die invincible
+  route; the switch and `is_point_unlocked` wait on 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
   - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
@@ -1427,4 +1429,16 @@ None.
   `a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst` check it).
   The `entity_id` half is not built. In-game check recorded unticked on `avatar.rs` in the seam
   index; not run.
-
+- [11-19-2026] (04:51:14) Revive crossing built on `feat/world-combat-revive` in `seam/revive.rs`:
+  `WorldPlayerReviveReq` (7.2 id 21369, recovered from the 7.2 client) through `rebornTeam`;
+  `AvatarDieAnimationEndReq` through 043's `after_die_animation`, then for a dead team outside a
+  dungeon the team revive when `revivable_after_all_dead`, else `WorldPlayerDieNotify` with the
+  murderer's monster or gadget id; a `TransferFinished` route calling `start_die_invincible` after
+  an all-dead entry. Waiting on 057: `is_point_unlocked` (the seam passes `|_| false`, so the team
+  revives at the born point) and `switch_current` (a death with others alive does not switch).
+  Not built: dungeon deaths (050), `TeamDeadEvent`. Not run in-game.
+- [11-19-2026] (05:43:31) Revive review fixes: `WorldPlayerDieNotify` names the murderer 043 now resolves as
+  official `getDieInfoFromAttacker` (a gadget's owner), and the revive point is any official trans
+  point class of type `NORMAL` or `TOWER` in every scene kind (041). Also waiting on 057: the
+  entry revive's appear avatar swap. Layout and the `AvatarDieAnimationEndReq` text now name
+  `revive.rs`.

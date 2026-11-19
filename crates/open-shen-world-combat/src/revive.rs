@@ -1,0 +1,445 @@
+//! Team death and revives: on entry, pending on death, at the die animation end.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::Retcode;
+use open_shen_resources::ConstValues;
+use open_shen_types::{FightProp, LifeState};
+use open_shen_world_scene::enter::{TeamDeath, is_no_hurt_die};
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::team::{current_avatar, on_field};
+use tracing::debug;
+
+use crate::error::CombatError;
+use crate::hp::HpReason;
+use crate::kill::LastDeath;
+use crate::life::{Life, ReviveHp, is_alive, revive};
+use crate::props::FightProps;
+use crate::props::formula::normalise_hp;
+
+const NO_HURT_DIE_SUB_HP: &str = "CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT";
+const HURT_REVIVE_HP: &str = "CONST_VALUE_HURT_REVIVE_HP_PERCENT";
+
+/// Official `isRevivableAfterAllDead` and `initEnterSceneAvatar` compare HP above this.
+const HP_LEFT: f32 = 0.01;
+
+/// Percent of max HP: lost on an entry after a no-hurt death, and given back after a hurt one.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct ReviveRules {
+    pub no_hurt_sub_hp_percent: f32,
+    pub hurt_revive_hp_percent: f32,
+}
+
+impl Default for ReviveRules {
+    fn default() -> Self {
+        Self {
+            no_hurt_sub_hp_percent: 10.0,
+            hurt_revive_hp_percent: 35.0,
+        }
+    }
+}
+
+impl ReviveRules {
+    pub fn from_consts(consts: &ConstValues) -> Option<Self> {
+        let percent = |name| consts.u32(name).map(|percent| percent as f32);
+        Some(Self {
+            no_hurt_sub_hp_percent: percent(NO_HURT_DIE_SUB_HP)?,
+            hurt_revive_hp_percent: percent(HURT_REVIVE_HP)?,
+        })
+    }
+}
+
+/// On the player: the last entry found every field avatar dead and revived them all.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct AllDiedEntry;
+
+/// On a dead avatar: an ability's `ReviveAvatar` revives it in place when its death ends.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct ReviveAfterDie {
+    pub hp: f32,
+    pub source: Option<Entity>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterDie {
+    RevivedInPlace,
+    OthersAlive,
+    AllDead,
+}
+
+/// Official `isAllAvatarDead` over the player's field avatars.
+pub fn is_all_dead(world: &World, player: Entity) -> bool {
+    !on_field(world, player)
+        .into_iter()
+        .any(|avatar| is_alive(world, avatar))
+}
+
+/// The die type of the last avatar death, and official `isRevivableAfterAllDead`.
+pub fn team_death(world: &World, player: Entity) -> TeamDeath {
+    let die_type = world
+        .get::<LastDeath>(player)
+        .map(|last| last.die_type)
+        .unwrap_or_default();
+    let cut = world.resource::<ReviveRules>().no_hurt_sub_hp_percent;
+    let revivable_after_all_dead = on_field(world, player).into_iter().any(|avatar| {
+        world
+            .get::<FightProps>(avatar)
+            .is_some_and(|props| props.cur_hp() - props.max_hp() * cut / 100.0 > HP_LEFT)
+    });
+
+    TeamDeath {
+        die_type,
+        revivable_after_all_dead,
+    }
+}
+
+/// Official `initEnterSceneAvatar` without its appear avatar swap (057's); silent, in the burst.
+pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
+    let avatars = on_field(world, player);
+    if avatars.is_empty() || avatars.iter().any(|avatar| is_alive(world, *avatar)) {
+        return;
+    }
+
+    let rules = *world.resource::<ReviveRules>();
+    for avatar in &avatars {
+        let left = set_hp_silently(world, *avatar, |cur, max| {
+            cur - max * rules.no_hurt_sub_hp_percent / 100.0
+        });
+        if left > HP_LEFT {
+            world.entity_mut(*avatar).insert(Life::ALIVE);
+        }
+    }
+    if avatars.iter().any(|avatar| is_alive(world, *avatar)) {
+        return;
+    }
+
+    for avatar in &avatars {
+        set_hp_silently(world, *avatar, |_, max| {
+            max * rules.hurt_revive_hp_percent / 100.0
+        });
+        world.entity_mut(*avatar).insert(Life::ALIVE);
+    }
+    world.entity_mut(player).insert(AllDiedEntry);
+}
+
+/// Official `changeCurHpPercent` and `setCurHpPercent` with `is_notify` false.
+fn set_hp_silently(world: &mut World, avatar: Entity, hp: impl Fn(f32, f32) -> f32) -> f32 {
+    let Some(mut props) = world.get_mut::<FightProps>(avatar) else {
+        return 0.0;
+    };
+    let max = props.max_hp();
+    let new = normalise_hp(hp(props.cur_hp(), max).clamp(0.0, max));
+    props.set_cur(FightProp::CurHp, new);
+    new
+}
+
+/// Official `getIsAllDieEnterScene` then `setIsAllDieEnterScene(false)`.
+pub fn take_all_died_entry(world: &mut World, player: Entity) -> bool {
+    world.entity_mut(player).take::<AllDiedEntry>().is_some()
+}
+
+/// Official `reviveAvatarHandler`: nothing is marked after a no-hurt death.
+pub fn mark_revive_after_die(
+    world: &mut World,
+    avatar: Entity,
+    hp: f32,
+    source: Option<Entity>,
+) -> Result<(), CombatError> {
+    let life = world
+        .get::<Life>(avatar)
+        .ok_or(CombatError::NotACreature(avatar))?;
+    if life.state != LifeState::Dead {
+        return Err(CombatError::NotDead(avatar));
+    }
+    let die_type = owner_of(world, avatar)
+        .and_then(|(player, _)| world.get::<LastDeath>(player))
+        .map(|last| last.die_type)
+        .unwrap_or_default();
+    if !is_no_hurt_die(die_type) {
+        world
+            .entity_mut(avatar)
+            .insert(ReviveAfterDie { hp, source });
+    }
+    Ok(())
+}
+
+/// Official `procAfterAvatarDie` up to its choice; switching and the team revive are the caller's.
+pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie, Retcode> {
+    let current = current_avatar(world, player).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    if world.get::<InScene>(current).is_none() {
+        return Err(Retcode::AVATAR_NOT_ON_SCENE);
+    }
+    if is_alive(world, current) {
+        debug!("{player}'s die animation ended with {current} alive");
+        return Err(Retcode::FAIL);
+    }
+
+    let die_type = team_death(world, player).die_type;
+    let pending = world.get::<ReviveAfterDie>(current).copied();
+    if let Some(pending) = pending.filter(|_| !is_no_hurt_die(die_type)) {
+        world.entity_mut(current).remove::<ReviveAfterDie>();
+        let hp = ReviveHp::Flat(pending.hp);
+        if let Err(error) = revive(world, current, hp, HpReason::AddRevive) {
+            debug!("{current} was marked to revive and could not: {error}");
+        }
+        return Ok(AfterDie::RevivedInPlace);
+    }
+
+    if is_all_dead(world, player) {
+        Ok(AfterDie::AllDead)
+    } else {
+        Ok(AfterDie::OthersAlive)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::ConstValueRow;
+    use open_shen_types::{FightProp, Guid, PlayerDieType};
+
+    use super::*;
+    use crate::kill::kill;
+    use crate::props::testing::with_base;
+    use crate::testing::{OWNER, Scene};
+
+    fn team(scene: &mut Scene) -> (Entity, Entity) {
+        let base = || with_base(&[(FightProp::BaseHp, 1000.0)]);
+        let first = scene.avatar(base());
+        let second = scene.avatar_with(Guid::new(OWNER, 8), base());
+        scene.field(first, 0);
+        scene.field(second, 1);
+        (first, second)
+    }
+
+    fn hp(scene: &Scene, avatar: Entity) -> f32 {
+        scene.world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    fn state(scene: &Scene, avatar: Entity) -> LifeState {
+        scene.world.get::<Life>(avatar).unwrap().state
+    }
+
+    fn die(scene: &mut Scene, avatar: Entity, reason: HpReason) {
+        kill(&mut scene.world, avatar, reason, None);
+    }
+
+    /// Official `allAvatarDie`: dead with HP untouched, as a drowning leaves the team.
+    fn drown(scene: &mut Scene, avatars: &[Entity], hp: f32) {
+        for avatar in avatars {
+            let mut props = scene.world.get_mut::<FightProps>(*avatar).unwrap();
+            props.set_cur(FightProp::CurHp, hp);
+            scene.world.entity_mut(*avatar).insert(Life {
+                state: LifeState::Dead,
+                die_type: PlayerDieType::Drawn,
+            });
+        }
+        let last = LastDeath {
+            die_type: PlayerDieType::Drawn,
+            murderer: None,
+        };
+        scene.world.entity_mut(scene.player).insert(last);
+    }
+
+    #[test]
+    fn the_revive_rules_read_the_const_table() {
+        let row = |name: &str, value: &str| ConstValueRow {
+            name: name.to_owned(),
+            value: vec![value.to_owned()],
+        };
+        let rows = vec![row(NO_HURT_DIE_SUB_HP, "10"), row(HURT_REVIVE_HP, "35")];
+        let consts = ConstValues::from_rows("consts", rows).unwrap();
+
+        assert_eq!(
+            ReviveRules::from_consts(&consts),
+            Some(ReviveRules::default())
+        );
+    }
+
+    #[test]
+    fn all_dead_needs_every_field_avatar_dead() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+
+        die(&mut scene, first, HpReason::SubFall);
+        assert!(!is_all_dead(&scene.world, scene.player));
+
+        die(&mut scene, second, HpReason::SubFall);
+        assert!(is_all_dead(&scene.world, scene.player));
+    }
+
+    #[test]
+    fn team_death_carries_the_last_avatar_die_type() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+
+        die(&mut scene, first, HpReason::SubMonster);
+        die(&mut scene, second, HpReason::SubFall);
+
+        let death = team_death(&scene.world, scene.player);
+        assert_eq!(death.die_type, PlayerDieType::Fall);
+        assert!(!death.revivable_after_all_dead);
+    }
+
+    #[test]
+    fn a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        drown(&mut scene, &[first], 0.0);
+        drown(&mut scene, &[second], 100.02);
+
+        let death = team_death(&scene.world, scene.player);
+
+        assert_eq!(death.die_type, PlayerDieType::Drawn);
+        assert!(death.revivable_after_all_dead);
+    }
+
+    #[test]
+    fn a_team_at_or_below_the_no_hurt_cut_is_not_revivable() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        drown(&mut scene, &[first, second], 100.0);
+
+        assert!(!team_death(&scene.world, scene.player).revivable_after_all_dead);
+    }
+
+    #[test]
+    fn an_entry_with_a_living_avatar_changes_nothing() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        die(&mut scene, first, HpReason::SubFall);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+
+        assert_eq!(state(&scene, first), LifeState::Dead);
+        assert_eq!(state(&scene, second), LifeState::Alive);
+        assert!(!take_all_died_entry(&mut scene.world, scene.player));
+    }
+
+    #[test]
+    fn an_entry_with_no_field_avatars_marks_no_all_died_entry() {
+        let mut scene = Scene::new();
+
+        revive_on_entry(&mut scene.world, scene.player);
+
+        assert!(!take_all_died_entry(&mut scene.world, scene.player));
+    }
+
+    #[test]
+    fn an_entry_after_a_no_hurt_death_takes_the_cut_and_revives_those_left_with_hp() {
+        let mut scene = Scene::new();
+        let (current, other) = team(&mut scene);
+        drown(&mut scene, &[current], 600.0);
+        drown(&mut scene, &[other], 50.0);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+
+        assert_eq!(
+            (hp(&scene, current), state(&scene, current)),
+            (500.0, LifeState::Alive)
+        );
+        assert_eq!(
+            (hp(&scene, other), state(&scene, other)),
+            (0.0, LifeState::Dead)
+        );
+        assert!(!take_all_died_entry(&mut scene.world, scene.player));
+        assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn an_entry_with_every_avatar_dead_revives_all_at_the_hurt_percent() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        die(&mut scene, first, HpReason::SubFall);
+        die(&mut scene, second, HpReason::SubFall);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+
+        for avatar in [first, second] {
+            assert_eq!(
+                (hp(&scene, avatar), state(&scene, avatar)),
+                (350.0, LifeState::Alive)
+            );
+        }
+        assert!(scene.kinds().is_empty());
+        assert!(take_all_died_entry(&mut scene.world, scene.player));
+        assert!(!take_all_died_entry(&mut scene.world, scene.player));
+    }
+
+    #[test]
+    fn a_revive_after_die_is_marked_only_on_a_dead_avatar_and_not_after_a_no_hurt_death() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        let source = Some(second);
+
+        let alive = mark_revive_after_die(&mut scene.world, first, 300.0, source);
+        assert!(matches!(alive, Err(CombatError::NotDead(_))));
+
+        die(&mut scene, first, HpReason::SubMonster);
+        mark_revive_after_die(&mut scene.world, first, 300.0, source).unwrap();
+        let marked = scene.world.get::<ReviveAfterDie>(first).copied();
+        assert_eq!(marked, Some(ReviveAfterDie { hp: 300.0, source }));
+
+        scene.world.entity_mut(first).remove::<ReviveAfterDie>();
+        drown(&mut scene, &[first], 0.0);
+        mark_revive_after_die(&mut scene.world, first, 300.0, source).unwrap();
+        assert!(scene.world.get::<ReviveAfterDie>(first).is_none());
+    }
+
+    #[test]
+    fn the_die_animation_end_revives_a_marked_avatar_in_place() {
+        let mut scene = Scene::new();
+        let (first, _) = team(&mut scene);
+        die(&mut scene, first, HpReason::SubMonster);
+        mark_revive_after_die(&mut scene.world, first, 300.0, None).unwrap();
+
+        let after = after_die_animation(&mut scene.world, scene.player);
+
+        assert_eq!(after, Ok(AfterDie::RevivedInPlace));
+        assert_eq!(
+            (hp(&scene, first), state(&scene, first)),
+            (300.0, LifeState::Alive)
+        );
+        assert!(scene.world.get::<ReviveAfterDie>(first).is_none());
+    }
+
+    #[test]
+    fn the_die_animation_end_tells_others_alive_from_all_dead() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+
+        assert_eq!(
+            after_die_animation(&mut scene.world, scene.player),
+            Err(Retcode::FAIL)
+        );
+
+        die(&mut scene, first, HpReason::SubFall);
+        assert_eq!(
+            after_die_animation(&mut scene.world, scene.player),
+            Ok(AfterDie::OthersAlive)
+        );
+
+        die(&mut scene, second, HpReason::SubFall);
+        assert_eq!(
+            after_die_animation(&mut scene.world, scene.player),
+            Ok(AfterDie::AllDead)
+        );
+    }
+
+    #[test]
+    fn the_die_animation_end_needs_a_current_avatar_on_the_scene() {
+        let mut scene = Scene::new();
+        assert_eq!(
+            after_die_animation(&mut scene.world, scene.player),
+            Err(Retcode::CAN_NOT_FIND_AVATAR)
+        );
+
+        let (first, _) = team(&mut scene);
+        scene.world.entity_mut(first).remove::<InScene>();
+        assert_eq!(
+            after_die_animation(&mut scene.world, scene.player),
+            Err(Retcode::AVATAR_NOT_ON_SCENE)
+        );
+    }
+}

@@ -1,7 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::{Guid, LifeState};
+use open_shen_types::{Guid, LifeState, PlayerDieType};
 
+use crate::kill::LastDeath;
 use crate::life::Life;
 use crate::props::FightProps;
 use crate::props::init::SavedCombat;
@@ -31,7 +32,8 @@ fn avatars_changed(cx: &DirtyCx) -> bool {
     let props = changed_on_objects::<FightProps>(cx);
     let life = changed_on_objects::<Life>(cx);
     let saved = changed_on_objects::<SavedCombat>(cx);
-    props | life | saved
+    let last_death = changed_on_root::<LastDeath>(cx);
+    props | life | saved | last_death
 }
 
 fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -40,6 +42,10 @@ fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .objects()
             .filter_map(|(guid, object)| avatar_bin(guid, object))
             .collect(),
+        die_type: cx
+            .root()
+            .get::<LastDeath>()
+            .map_or(0, |last| last.die_type.code()),
         ..AvatarCombatStateCompBin::default()
     }
     .encode(out);
@@ -91,6 +97,16 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         cx.world().entity_mut(entity).insert(saved);
     }
+    if let Some(die_type) =
+        PlayerDieType::from_code(bin.die_type).filter(|die| *die != PlayerDieType::None)
+    {
+        let root = cx.root();
+        let last = LastDeath {
+            die_type,
+            murderer: None,
+        };
+        cx.world().entity_mut(root).insert(last);
+    }
     Ok(())
 }
 
@@ -122,7 +138,7 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
-    use open_shen_types::{AvatarId, FightProp, Uid};
+    use open_shen_types::{AvatarId, FightProp, PlayerDieType, Uid};
 
     use super::*;
     use crate::props::testing::with_base;
@@ -306,5 +322,35 @@ mod tests {
 
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
         assert_eq!(world.get::<Stamina>(player), Some(&stamina));
+    }
+
+    #[test]
+    fn the_last_die_type_round_trips_on_the_player() {
+        let registry = registry();
+        let mut world = fresh();
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        let last = LastDeath {
+            die_type: PlayerDieType::Fall,
+            murderer: Some(player),
+        };
+        world.entity_mut(player).insert(last);
+        let envelope = registry
+            .snapshot_player(&mut world, player)
+            .unwrap()
+            .envelope;
+
+        let mut world = fresh();
+        registry
+            .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        let restored = LastDeath {
+            die_type: PlayerDieType::Fall,
+            murderer: None,
+        };
+        assert_eq!(world.get::<LastDeath>(player), Some(&restored));
     }
 }

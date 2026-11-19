@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::seam::Avatar;
-use open_shen_resources::{ActionParams, ConfigAction};
+use open_shen_resources::{ActionParams, ConfigAction, ConfigTypeName, HealHpParams};
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_combat::{FightProps, HpChange, HpGuards, HpReason, Life, change_hp};
 use tracing::debug;
@@ -20,20 +20,8 @@ pub(super) fn heal_hp(
     let ActionParams::HealHp(params) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    let kind = &action.type_name;
     let (caster, target) = (ctx.caster, ctx.target);
-    let mut amount = eval(world, ctx, kind, &params.amount)
-        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)
-        + prop(world, caster, FightProp::CurAttack)
-            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)
-        + max_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)
-        + cur_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio);
-    let bonus = if params.ignore_ability_property {
-        1.0
-    } else {
-        1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, target, FightProp::HealedAdd)
-    };
-    amount = (amount * params.heal_ratio * bonus).max(0.0);
+    let amount = heal_amount(world, ctx, &action.type_name, params, target);
 
     let dead = world
         .get::<Life>(target)
@@ -56,6 +44,29 @@ pub(super) fn heal_hp(
     };
     change_hp(world, target, change);
     Ok(())
+}
+
+/// Official `calcHealHpAmount` on `target`.
+pub(super) fn heal_amount(
+    world: &World,
+    ctx: &ExecCtx,
+    kind: &ConfigTypeName,
+    params: &HealHpParams,
+    target: Entity,
+) -> f32 {
+    let caster = ctx.caster;
+    let amount = eval(world, ctx, kind, &params.amount)
+        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)
+        + prop(world, caster, FightProp::CurAttack)
+            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)
+        + max_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)
+        + cur_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio);
+    let bonus = if params.ignore_ability_property {
+        1.0
+    } else {
+        1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, target, FightProp::HealedAdd)
+    };
+    (amount * params.heal_ratio * bonus).max(0.0)
 }
 
 /// Official `loseHPHandler` with `calcLoseHpAmount`; `disableWhenLoading` is not read.

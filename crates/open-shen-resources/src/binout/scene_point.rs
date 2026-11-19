@@ -46,6 +46,16 @@ pub enum ScenePointKind {
     Other,
 }
 
+impl ScenePointKind {
+    /// Official `SceneTransPoint` and the point classes deriving from it.
+    pub const fn is_trans_point(self) -> bool {
+        matches!(
+            self,
+            Self::SceneTransPoint | Self::VirtualTransPoint | Self::DungeonEntry
+        )
+    }
+}
+
 /// Official `TransPointType`; only `Normal` points unlock from `UnlockTransPointReq`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -74,6 +84,8 @@ mod tests {
                   "pos": {"x": 104.5, "y": 10.5, "z": 126.25}, "rot": {"y": 180.5},
                   "tranPos": {"x": 9617.5, "y": -323.0, "z": 4350.75}, "tranRot": {"y": 154.0},
                   "tranSceneId": 3, "unlocked": true},
+            "3": {"$type": "SceneTransPoint", "type": "TOWER"},
+            "5": {"$type": "DungeonEntry", "type": "PORTAL"},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
                   "type": "TOWER", "forbidSimpleUnlock": true},
@@ -119,6 +131,32 @@ mod tests {
         let jump = points.get(PointId(1)).unwrap();
         assert!(jump.unlocked);
         assert_eq!(jump.trans_type, TransPointType::Normal);
+    }
+
+    #[test]
+    fn the_trans_type_defaults_to_normal_and_unlocked_to_false() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+        let point = |id| points.get(PointId(id)).unwrap();
+
+        assert_eq!(
+            (point(1).trans_type, point(1).unlocked),
+            (TransPointType::Normal, true)
+        );
+        assert_eq!(
+            (point(3).trans_type, point(3).unlocked),
+            (TransPointType::Tower, false)
+        );
+        assert_eq!(point(5).trans_type, TransPointType::Portal);
+    }
+
+    #[test]
+    fn dungeon_entries_and_virtual_points_are_trans_points_and_jump_points_are_not() {
+        assert!(ScenePointKind::SceneTransPoint.is_trans_point());
+        assert!(ScenePointKind::VirtualTransPoint.is_trans_point());
+        assert!(ScenePointKind::DungeonEntry.is_trans_point());
+        assert!(!ScenePointKind::PersonalSceneJumpPoint.is_trans_point());
+        assert!(!ScenePointKind::DungeonExit.is_trans_point());
+        assert!(!ScenePointKind::Other.is_trans_point());
     }
 
     #[test]

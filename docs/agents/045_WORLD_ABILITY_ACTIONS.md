@@ -1154,9 +1154,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [ ] `exec/target.rs` and the server trigger path (`Trigger::ServerHook`, `run_predicates`).
 - [ ] `predicates.rs`: S1 predicate tests, then implementations.
 - [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
-  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`, and
-  `ChangeGadgetState` from world-gadget.
-- [ ] S1 actions left: `KillSelf`, `ReviveAvatar`, `ReviveDeadAvatar`, the buff actions,
+  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`,
+  `ReviveAvatar`, `ReviveDeadAvatar`, and `ChangeGadgetState` from world-gadget.
+- [ ] S1 actions left: `KillSelf`, the buff actions,
   `GenerateElemBall` (with 048's `SpawnTrifles` stubbed as an intent with no executor),
   `AvatarShareCDSkillStart`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, the other
   override and global value actions, `GetFightProperty`, `SetGlobalValueV2`.
@@ -1312,3 +1312,12 @@ from a second review: only a target the HP step killed waits for `KillSelfLeave`
 `CreatureDied`. A dead or HP-less target, or one whose HP change was refused, leaves inside the
 action as official `leaveScene` does, so a later action or invoke entry no longer finds it in its
 scene. Test `kill_self_removes_an_hp_less_gadget_before_the_next_action`.
+
+[11-19-2026] (04:51:14) `ReviveAvatar` and `ReviveDeadAvatar` built on `feat/world-combat-revive` in
+`actions/revive.rs`, both on the `HealHP` amount (`heal_amount`, pulled out of `heal_hp`):
+`ReviveAvatar` marks 043's `ReviveAfterDie` on a dead target; `ReviveDeadAvatar` revives every dead
+field avatar of the target's player with `ADD_REVIVE`. Not built: `skillID` with its CD and
+`onSkillStart` (no skill CD yet), `range` and the other-player switch (7.2 field `KGHOMBBGBDI`, not
+recovered), `EvtBeingHealedNotify` (no 7.2 mapping). Not run in-game.
+
+[11-19-2026] (05:43:42) Revive review fix: both actions are in the built S1 list above.

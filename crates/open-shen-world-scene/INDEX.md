@@ -90,14 +90,18 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     of the old avatar stays behind (ids kept, short burst).
   - [ ] **In-game:** log in and wait out the loading screen; the sky shows ordinary weather
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
-- `src/enter/membership.rs`: `ScenePresence`, `join_scene`, `leave_scene`, `leave_world`, weapon
-  id reservation.
+- `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joined` hooks run
+  last), `leave_scene`, `leave_world`, weapon id reservation.
   - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
     the guest's avatar vanishes.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
-- `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file),
-  `announce_point_unlock`.
+- `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
+  `TeamDeath`, `is_no_hurt_die`, `ReviveOverride` with `ReviveSlot`, `nearest_point` and
+  `revive_destination` (official `findRebornPositionRotation`, no quest rewind; any `NORMAL` or
+  `TOWER` trans point, `DungeonEntry` included, unlocked by its config or the player).
+  - [ ] **In-game:** once 057's `is_point_unlocked` is wired into the seam, let the whole team die
+    near an unlocked waypoint and press revive; the team revives on that waypoint.
   - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
     waypoint is usable from the map at once.
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
@@ -119,8 +123,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (official `SCENE_ENTITY_ID` names the scene root),
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left and scene
-  `despawning` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
+- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
+  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
@@ -159,8 +163,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
     scene reloads in night lighting.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
-- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `allowed_avatars`,
-  `field_avatars`, `sync_scene_team` (switches and member changes).
+- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
+  `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the

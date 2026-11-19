@@ -14,6 +14,7 @@ use crate::entity::{
 use crate::error::SceneError;
 use crate::events::LeftScene;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene};
+use crate::info::InfoHooks;
 use crate::kind::{SceneKind, SceneLifetime};
 use crate::location::{PlayerLocation, SavedPresence};
 use crate::movement::place_player;
@@ -60,6 +61,10 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         save_presence(world, player, &entering, before);
     }
     set_anchor(world, player, scene, dest.pos);
+    for hook in world.resource::<InfoHooks>().joined.clone() {
+        hook(world, player);
+    }
+
     Ok(scene)
 }
 
@@ -626,5 +631,28 @@ mod tests {
         assert_eq!(saved.prev_scene, Some(SceneId(3)));
         assert_eq!(saved.prev_pos, valid);
         assert_eq!(saved.prev_rot, valid_rot);
+    }
+
+    #[test]
+    fn the_joined_hooks_see_the_placed_field_avatars() {
+        #[derive(Resource, Default)]
+        struct Seen(Vec<usize>);
+
+        fn record(world: &mut World, player: Entity) {
+            let fielded = on_field(world, player).len();
+            world.resource_mut::<Seen>().0.push(fielded);
+        }
+
+        let mut harness = testing::harness();
+        harness.world.init_resource::<Seen>();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .joined
+            .push(record);
+
+        harness.entered_owner();
+
+        assert_eq!(harness.world.resource::<Seen>().0, [2]);
     }
 }

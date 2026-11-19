@@ -7,6 +7,8 @@ package open_shen.world_combat;
 message AvatarCombatStateCompBin {
   // Ascending guid.
   repeated AvatarCombatBin avatars = 1;
+  // `PlayerDieType` of the last avatar death, as official `PlayerAvatarCompBin.die_type`.
+  uint32 die_type = 3;
 }
 
 // Fields 5 and up are left for satiation, server buffs and HP debts.

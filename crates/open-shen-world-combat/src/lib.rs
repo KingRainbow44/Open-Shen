@@ -16,6 +16,7 @@ pub mod life;
 pub mod persist;
 pub mod props;
 pub mod proto;
+pub mod revive;
 pub mod stamina;
 
 #[cfg(test)]
@@ -48,8 +49,8 @@ pub use hit::{
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
 pub use kill::{
-    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords,
-    is_die_invincible, kill, original_player, start_die_invincible,
+    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
+    LastDeath, is_die_invincible, kill, original_player, start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::init::{
@@ -59,6 +60,10 @@ pub use props::init::{
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
+pub use revive::{
+    AfterDie, ReviveAfterDie, ReviveRules, after_die_animation, is_all_dead, mark_revive_after_die,
+    take_all_died_entry, team_death,
+};
 pub use stamina::{
     StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit, set_temporary_stamina,
 };
@@ -121,15 +126,23 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack has no usable CONST_VALUE_DIE_INVINCIBLE_CONFIG, using the 7.2 one");
         DieInvincibleWindow::default()
     });
+    let revive_rules = ReviveRules::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack lacks a revive HP percent constant, using the 7.2 ones");
+        ReviveRules::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
+    world.insert_resource(revive_rules);
     world.insert_resource(fall_hurt);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
+    world.init_resource::<KillHooks>();
     world.init_resource::<hit::PendingHits>();
 
-    world.resource_mut::<InfoHooks>().entity.push(entity_info);
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.entity.push(entity_info);
+    hooks.joined.push(revive::revive_on_entry);
     let mut routes = world.resource_mut::<CombatInvokeRoutes>();
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);

@@ -28,6 +28,8 @@ pub struct InfoHooks {
     pub avatar_left: Vec<fn(&mut World, Entity)>,
     /// Run by `despawn_scene` while the scene and its members still exist.
     pub despawning: Vec<fn(&mut World, Entity)>,
+    /// Run on the player at `SceneInitFinishReq` after its field avatars are placed.
+    pub joined: Vec<fn(&mut World, Entity)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
