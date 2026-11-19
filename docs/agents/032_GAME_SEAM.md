@@ -652,7 +652,8 @@ fn scene_trans_to_point(world: &mut World, ctx: &HandlerCtx, req: SceneTransToPo
   `announce_point_unlock`, whose `TransPointUnlocked` route calls `record_point`
   (`ScenePointUnlockNotify`); then the response.
 - `WorldPlayerReviveReq` (official `rebornTeam`): check 041 `revive_destination(world, player,
-  team_death(world, player), &|p| is_point_unlocked(world, player, scene_id, p))`, the `TeamDeath { die_type,
+  team_death(world, player), &|p| is_point_unlocked(world, owner, scene_id, p))`, `owner` the
+  world owner as official `Scene::isPointUnlocked`, the `TeamDeath { die_type,
   revivable_after_all_dead }` coming from 043's `team_death`; apply `begin_transfer(dest,
   Revival)`; HP restore and life state are 042's on arrival.
 
@@ -688,10 +689,11 @@ shared `PropSources`, `GrantedAbilities`, `AvatarSceneInfo`, `Equipment`.
   which write `ActiveTeam`; world-scene's scene-team react system swaps the on-field entities and
   sends `SceneTeamUpdateNotify`, appear and disappear notifies; then the response.
 - `AvatarDieAnimationEndReq { die_guid, .. }` (043, in `revive.rs`): 043's `after_die_animation`
-  first (official `procAfterAvatarDie`). A marked avatar revives in place. With others alive the
-  seam picks the first living avatar of the active team after the dead one, then `check_switch`
-  and `switch_current` as above (waits on 057). With the whole team dead outside a dungeon it
-  runs `rebornTeam` when `revivable_after_all_dead`, else sends `WorldPlayerDieNotify`.
+  first (official `procAfterAvatarDie`). A marked avatar revives in place. With others alive,
+  043's `AfterDie::OthersAlive` names the first living field avatar in slot order (official
+  `replaceWithAliveAvatar`) and 057's `replace_current` fields it, with no cooldown and no life
+  check. With the whole team dead outside a dungeon it runs `rebornTeam` when
+  `revivable_after_all_dead`, else sends `WorldPlayerDieNotify`.
 - `AvatarUpgradeReq`: read the old fight property map and level, then call 056's
   `upgrade_in_order` over the 3.4 `item_id` and `count` pair (when its count is above 0, or when
   the 7.2 `item_param_list` is empty) followed by each `item_param_list` entry. Each item is a
@@ -1161,8 +1163,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   `AvatarDieAnimationEndReq` is in `revive.rs`.
   - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
     registered here with the entity id only.
-- [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq` and the die invincible
-  route; the switch and `is_point_unlocked` wait on 057.
+- [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq`, the die invincible
+  route, the switch after a death and the entry revive's swap.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
 - [ ] `equip.rs`, `item.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
@@ -1451,3 +1453,12 @@ None.
   point class of type `NORMAL` or `TOWER` in every scene kind (041). Also waiting on 057: the
   entry revive's appear avatar swap. Layout and the `AvatarDieAnimationEndReq` text now name
   `revive.rs`.
+- [11-19-2026] (06:24:30) Revive and team wired on `fix/game-revive-team-switch`, against official
+  3.4. `AvatarDieAnimationEndReq` with others alive fields 043's `OthersAlive` avatar through
+  057's `replace_current` (a refusal answers its retcode, official -1). The seam fills 043's new
+  `ReviveHooks::set_current` with the same call, so the entry revive's swap writes `ActiveTeam`
+  through player-core. `rebornTeam` passes `is_point_unlocked` over the world owner's points in
+  the player's scene, so a team wipe revives at the nearest unlocked waypoint instead of the born
+  point. Not built: `reborn_pos` (official moves both avatars there when the scene accepts it;
+  ours appear where the dead one stood) and `VISION_REPLACE_DIE` (world-scene's switch sends
+  `VISION_REPLACE`). In-game checks recorded unticked in `seam/INDEX.md`.

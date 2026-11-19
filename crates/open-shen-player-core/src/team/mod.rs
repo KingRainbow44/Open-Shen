@@ -17,7 +17,8 @@ use tracing::warn;
 pub use active::{active_avatars, fill_avatar_data};
 pub use persist::TEAMS;
 pub use presets::{
-    LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, rename, set_up_team,
+    LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, rename, replace_current,
+    set_up_team,
 };
 
 const CHANGE_AVATAR_CD: &str = "CONST_VALUE_CHANGE_AVATAR_CD";

@@ -756,9 +756,10 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
     every avatar stands with about a third of its max HP.
   - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
     loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** once 057's switch is wired into the entry revive, drown the whole team with
-    the current avatar at or below a tenth of its max HP and another above; the living one loads
-    in as the current avatar.
+  - [ ] **In-game:** once drowning kills the whole team, drown it with the current avatar at or
+    below a tenth of its max HP and another above; the living one loads in as the current avatar.
+  - [ ] **In-game:** once drowning kills the whole team, swim until stamina runs out and drown;
+    after the loading screen the stamina wheel is about a third full, not empty.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -954,3 +955,23 @@ None.
   `Avatar::onDie` for every reason, so a lethal `LoseHP` or other kill by a monster or gadget takes
   `KILL_BY_MONSTER` or `KILL_BY_GEAR` from the attacker, and a fall, drown, abyss or GM death is
   forced and names no murderer. The Design section now shows `KillHooks`.
+- [11-19-2026] (06:24:30) Team death wired on `fix/game-revive-team-switch`, against official 3.4.
+  `AfterDie::OthersAlive` carries the first living field avatar in slot order (official
+  `replaceWithAliveAvatar`), which the seam fields. The entry revive now does
+  `initEnterSceneAvatar`'s appear avatar swap: a dead current avatar gives way to the first
+  living one straight away, or, when the no-hurt cut leaves the current one dead, to the last one
+  the cut left alive (official assigns in a loop with no break there); a team revived at the hurt
+  percent keeps its current avatar. The swap goes through the new `ReviveHooks::set_current`,
+  which the seam fills with 057's `replace_current`, and world-scene's `join_scene` moves the
+  field's current avatar to match before the burst. Not built: `last_avatar_die_time_`, which
+  nothing reads yet.
+- [11-19-2026] (06:41:21) Review fixes on `fix/game-revive-team-switch`: `is_all_dead` is removed,
+  since `after_die_animation` takes its answer from the first living field avatar and nothing else
+  called it. The in-game checks that waited on 057's switch and `is_point_unlocked` drop that
+  precondition, and the seam's whole-team revive check expects the nearest unlocked waypoint.
+- [11-19-2026] (07:10:11) Final review fixes on `fix/game-revive-team-switch`: the entry revive
+  now tops stamina up as official `initEnterSceneAvatar` does after any entry with a dead current
+  avatar, to `CONST_VALUE_HURT_REVIVE_HP_PERCENT` of `StaminaRecovery::limit` with temporary
+  stamina counted, through `change_stamina` and the new `StaminaReason::Revive`. The living pick
+  is now tested with the dead current avatar past slot 0, so the first living one before it wins.
+  Not run in-game.

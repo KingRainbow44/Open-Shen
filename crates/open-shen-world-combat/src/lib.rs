@@ -62,7 +62,7 @@ pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_a
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
 pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
 pub use revive::{
-    AfterDie, ReviveAfterDie, ReviveRules, after_die_animation, is_all_dead, mark_revive_after_die,
+    AfterDie, ReviveAfterDie, ReviveHooks, ReviveRules, after_die_animation, mark_revive_after_die,
     take_all_died_entry, team_death,
 };
 pub use stamina::{
@@ -139,6 +139,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
     world.init_resource::<KillHooks>();
+    world.init_resource::<ReviveHooks>();
     world.init_resource::<hit::PendingHits>();
 
     let mut hooks = world.resource_mut::<InfoHooks>();

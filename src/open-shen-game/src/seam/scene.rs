@@ -239,7 +239,7 @@ fn belong_player(world: &World, belong: Uid) -> Option<Entity> {
 }
 
 /// Points live on the world owner's save, so a guest teleports by the host's unlocks.
-fn owner_or(world: &World, player: Entity) -> Entity {
+pub(super) fn owner_or(world: &World, player: Entity) -> Entity {
     let owner = world.resource::<WorldState>().owner;
     world.resource::<PlayerIndex>().get(owner).unwrap_or(player)
 }

@@ -15,6 +15,7 @@ use crate::kill::LastDeath;
 use crate::life::{Life, ReviveHp, is_alive, revive};
 use crate::props::FightProps;
 use crate::props::formula::normalise_hp;
+use crate::stamina::{StaminaReason, StaminaRecovery, change_stamina};
 
 const NO_HURT_DIE_SUB_HP: &str = "CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT";
 const HURT_REVIVE_HP: &str = "CONST_VALUE_HURT_REVIVE_HP_PERCENT";
@@ -59,18 +60,18 @@ pub struct ReviveAfterDie {
     pub source: Option<Entity>,
 }
 
+/// The seam fills `set_current` with player-core's `replace_current`, which this crate can't call.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct ReviveHooks {
+    pub set_current: Option<fn(&mut World, Entity, Entity)>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterDie {
     RevivedInPlace,
-    OthersAlive,
+    /// The first living field avatar in slot order, for the dead current one.
+    OthersAlive(Entity),
     AllDead,
-}
-
-/// Official `isAllAvatarDead` over the player's field avatars.
-pub fn is_all_dead(world: &World, player: Entity) -> bool {
-    !on_field(world, player)
-        .into_iter()
-        .any(|avatar| is_alive(world, avatar))
 }
 
 /// The die type of the last avatar death, and official `isRevivableAfterAllDead`.
@@ -92,11 +93,51 @@ pub fn team_death(world: &World, player: Entity) -> TeamDeath {
     }
 }
 
-/// Official `initEnterSceneAvatar` without its appear avatar swap (057's); silent, in the burst.
+/// Official `initEnterSceneAvatar`: HP silent for the burst, stamina notified; the seam swaps.
 pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
-    let avatars = on_field(world, player);
-    if avatars.is_empty() || avatars.iter().any(|avatar| is_alive(world, *avatar)) {
+    let current = current_avatar(world, player);
+    if current.is_none_or(|current| is_alive(world, current)) {
         return;
+    }
+
+    let appear = revive_entry_team(world, player);
+    top_up_stamina(world, player);
+
+    let hook = world
+        .get_resource::<ReviveHooks>()
+        .and_then(|hooks| hooks.set_current);
+    if let (Some(set_current), Some(appear)) = (hook, appear) {
+        set_current(world, player, appear);
+    }
+}
+
+/// Official `changeCurStamina` up to the hurt revive percent of max, temporary stamina counted.
+fn top_up_stamina(world: &mut World, player: Entity) {
+    let Some(stamina) = world.get::<Stamina>(player) else {
+        return;
+    };
+    let cur = stamina.cur_persist.0 + stamina.cur_temporary.0;
+    let max = world
+        .get::<StaminaRecovery>(player)
+        .map_or(0, |recovery| recovery.limit.0);
+    let percent = world.resource::<ReviveRules>().hurt_revive_hp_percent;
+
+    let floor = (max as f32 * percent / 100.0) as u32;
+    if floor > cur {
+        change_stamina(world, player, (floor - cur) as i32, StaminaReason::Revive);
+    }
+}
+
+/// The avatar to field instead of a dead current one, after any revive the entry does.
+fn revive_entry_team(world: &mut World, player: Entity) -> Option<Entity> {
+    let current = current_avatar(world, player)?;
+    if is_alive(world, current) {
+        return None;
+    }
+
+    let avatars = on_field(world, player);
+    if let Some(first) = first_alive(world, &avatars) {
+        return Some(first);
     }
 
     let rules = *world.resource::<ReviveRules>();
@@ -108,8 +149,16 @@ pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
             world.entity_mut(*avatar).insert(Life::ALIVE);
         }
     }
-    if avatars.iter().any(|avatar| is_alive(world, *avatar)) {
-        return;
+    if is_alive(world, current) {
+        return None;
+    }
+    // Official takes the last one the cut left alive, where a plain entry takes the first.
+    if let Some(last) = avatars
+        .iter()
+        .rev()
+        .find(|avatar| is_alive(world, **avatar))
+    {
+        return Some(*last);
     }
 
     for avatar in &avatars {
@@ -119,6 +168,15 @@ pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
         world.entity_mut(*avatar).insert(Life::ALIVE);
     }
     world.entity_mut(player).insert(AllDiedEntry);
+
+    None
+}
+
+fn first_alive(world: &World, avatars: &[Entity]) -> Option<Entity> {
+    avatars
+        .iter()
+        .copied()
+        .find(|avatar| is_alive(world, *avatar))
 }
 
 /// Official `changeCurHpPercent` and `setCurHpPercent` with `is_notify` false.
@@ -184,10 +242,9 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
         return Ok(AfterDie::RevivedInPlace);
     }
 
-    if is_all_dead(world, player) {
-        Ok(AfterDie::AllDead)
-    } else {
-        Ok(AfterDie::OthersAlive)
+    match first_alive(world, &on_field(world, player)) {
+        Some(next) => Ok(AfterDie::OthersAlive(next)),
+        None => Ok(AfterDie::AllDead),
     }
 }
 
@@ -195,6 +252,7 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
 mod tests {
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{FightProp, Guid, PlayerDieType};
+    use open_shen_world_scene::team::CurrentAvatar;
 
     use super::*;
     use crate::kill::kill;
@@ -208,6 +266,19 @@ mod tests {
         scene.field(first, 0);
         scene.field(second, 1);
         (first, second)
+    }
+
+    fn three(scene: &mut Scene) -> (Entity, Entity, Entity) {
+        let (first, second) = team(scene);
+        let base = with_base(&[(FightProp::BaseHp, 1000.0)]);
+        let third = scene.avatar_with(Guid::new(OWNER, 9), base);
+        scene.field(third, 2);
+        (first, second, third)
+    }
+
+    fn make_current(scene: &mut Scene, from: Entity, to: Entity) {
+        scene.world.entity_mut(from).remove::<CurrentAvatar>();
+        scene.world.entity_mut(to).insert(CurrentAvatar);
     }
 
     fn hp(scene: &Scene, avatar: Entity) -> f32 {
@@ -252,18 +323,6 @@ mod tests {
             ReviveRules::from_consts(&consts),
             Some(ReviveRules::default())
         );
-    }
-
-    #[test]
-    fn all_dead_needs_every_field_avatar_dead() {
-        let mut scene = Scene::new();
-        let (first, second) = team(&mut scene);
-
-        die(&mut scene, first, HpReason::SubFall);
-        assert!(!is_all_dead(&scene.world, scene.player));
-
-        die(&mut scene, second, HpReason::SubFall);
-        assert!(is_all_dead(&scene.world, scene.player));
     }
 
     #[test]
@@ -417,7 +476,7 @@ mod tests {
         die(&mut scene, first, HpReason::SubFall);
         assert_eq!(
             after_die_animation(&mut scene.world, scene.player),
-            Ok(AfterDie::OthersAlive)
+            Ok(AfterDie::OthersAlive(second))
         );
 
         die(&mut scene, second, HpReason::SubFall);
@@ -425,6 +484,172 @@ mod tests {
             after_die_animation(&mut scene.world, scene.player),
             Ok(AfterDie::AllDead)
         );
+    }
+
+    #[test]
+    fn the_die_animation_end_picks_the_first_living_avatar_in_slot_order() {
+        let mut scene = Scene::new();
+        let (first, second, third) = three(&mut scene);
+        die(&mut scene, second, HpReason::SubFall);
+        die(&mut scene, first, HpReason::SubFall);
+
+        let after = after_die_animation(&mut scene.world, scene.player);
+
+        assert_eq!(after, Ok(AfterDie::OthersAlive(third)));
+
+        let mut scene = Scene::new();
+        let (first, second, _) = three(&mut scene);
+        make_current(&mut scene, first, second);
+        die(&mut scene, second, HpReason::SubFall);
+
+        let after = after_die_animation(&mut scene.world, scene.player);
+
+        assert_eq!(after, Ok(AfterDie::OthersAlive(first)));
+    }
+
+    #[test]
+    fn an_entry_with_a_dead_current_avatar_fields_the_first_living_one() {
+        let mut scene = Scene::new();
+        let (first, second, third) = three(&mut scene);
+        die(&mut scene, first, HpReason::SubFall);
+        scene.clear();
+
+        let appear = revive_entry_team(&mut scene.world, scene.player);
+
+        assert_eq!(appear, Some(second));
+        for (avatar, life) in [
+            (first, LifeState::Dead),
+            (second, LifeState::Alive),
+            (third, LifeState::Alive),
+        ] {
+            assert_eq!(state(&scene, avatar), life);
+        }
+        assert!(!take_all_died_entry(&mut scene.world, scene.player));
+
+        let mut scene = Scene::new();
+        let (first, second, _) = three(&mut scene);
+        make_current(&mut scene, first, second);
+        die(&mut scene, second, HpReason::SubFall);
+
+        assert_eq!(
+            revive_entry_team(&mut scene.world, scene.player),
+            Some(first)
+        );
+    }
+
+    #[test]
+    fn an_entry_after_the_no_hurt_cut_fields_the_last_avatar_left_alive() {
+        let mut scene = Scene::new();
+        let (first, second, third) = three(&mut scene);
+        drown(&mut scene, &[first], 50.0);
+        drown(&mut scene, &[second, third], 600.0);
+        scene.clear();
+
+        let appear = revive_entry_team(&mut scene.world, scene.player);
+
+        assert_eq!(appear, Some(third));
+        assert_eq!(state(&scene, first), LifeState::Dead);
+        assert_eq!(state(&scene, second), LifeState::Alive);
+    }
+
+    #[test]
+    fn an_entry_that_leaves_the_current_avatar_alive_swaps_nothing() {
+        let mut scene = Scene::new();
+        let (current, other) = team(&mut scene);
+        drown(&mut scene, &[current, other], 600.0);
+        assert_eq!(revive_entry_team(&mut scene.world, scene.player), None);
+
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        die(&mut scene, first, HpReason::SubFall);
+        die(&mut scene, second, HpReason::SubFall);
+        assert_eq!(revive_entry_team(&mut scene.world, scene.player), None);
+        assert_eq!(state(&scene, first), LifeState::Alive);
+    }
+
+    #[test]
+    fn the_entry_revive_hands_its_swap_to_the_revive_hook() {
+        #[derive(Resource, Default)]
+        struct Fielded(Vec<(Entity, Entity)>);
+
+        fn record(world: &mut World, player: Entity, avatar: Entity) {
+            world.resource_mut::<Fielded>().0.push((player, avatar));
+        }
+
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        scene.world.init_resource::<Fielded>();
+        scene.world.insert_resource(ReviveHooks {
+            set_current: Some(record),
+        });
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert!(scene.world.resource::<Fielded>().0.is_empty());
+
+        die(&mut scene, first, HpReason::SubFall);
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(
+            scene.world.resource::<Fielded>().0,
+            [(scene.player, second)]
+        );
+    }
+
+    fn with_stamina(scene: &mut Scene, persist: u32, temporary: u32) {
+        let stamina = Stamina {
+            cur_persist: StaminaValue(persist),
+            cur_temporary: StaminaValue(temporary),
+        };
+        let recovery = StaminaRecovery {
+            limit: StaminaValue(10_000),
+            ..StaminaRecovery::default()
+        };
+        scene
+            .world
+            .entity_mut(scene.player)
+            .insert((stamina, recovery));
+    }
+
+    fn stamina(scene: &Scene) -> (u32, u32) {
+        let stamina = scene.world.get::<Stamina>(scene.player).unwrap();
+        (stamina.cur_persist.0, stamina.cur_temporary.0)
+    }
+
+    #[test]
+    fn an_entry_with_a_dead_current_avatar_tops_stamina_up_to_the_hurt_revive_percent() {
+        let mut scene = Scene::new();
+        let (first, _) = team(&mut scene);
+        with_stamina(&mut scene, 1_000, 500);
+        die(&mut scene, first, HpReason::SubFall);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (3_000, 500));
+
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        with_stamina(&mut scene, 0, 0);
+        die(&mut scene, first, HpReason::SubFall);
+        die(&mut scene, second, HpReason::SubFall);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (3_500, 0));
+    }
+
+    #[test]
+    fn an_entry_leaves_stamina_above_the_floor_or_with_a_living_current_avatar() {
+        let mut scene = Scene::new();
+        let (first, _) = team(&mut scene);
+        with_stamina(&mut scene, 5_000, 0);
+        die(&mut scene, first, HpReason::SubFall);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (5_000, 0));
+
+        let mut scene = Scene::new();
+        team(&mut scene);
+        with_stamina(&mut scene, 0, 0);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (0, 0));
     }
 
     #[test]

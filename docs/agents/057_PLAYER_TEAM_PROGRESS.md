@@ -824,3 +824,9 @@ None.
     when co-op ends is undecided, so it waits for the co-op team.
   - `PointUnlocked` has no consumer, so the quest contents `QUEST_CONTENT_UNLOCK_TRANS_POINT` and
     `QUEST_CONTENT_UNLOCK_ANY_TRANS_POINT` never advance (player-quest).
+- [11-19-2026] (06:24:30) From 032 and 043 on `fix/game-revive-team-switch`: `replace_current`
+  in `team/presets.rs`, official `replaceWithAliveAvatar`'s switch. It sets the current preset's
+  `last_current` and rewrites `ActiveTeam` with no life check and no `LastAvatarChange`, since
+  official sets `cur_avatar_ptr_` without `last_change_avatar_time_`; an avatar off the active
+  team is `FAIL`. The seam uses it after a death with others alive and for the entry revive's
+  swap.

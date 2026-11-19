@@ -1,13 +1,16 @@
 //! Death and revive: the die animation end, the revive button, the entry invincibility.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_player_core::team::replace_current;
 use open_shen_proto::game::{
     AvatarDieAnimationEndReq, AvatarDieAnimationEndRsp, PlayerDieType, WorldPlayerDieNotify,
     WorldPlayerReviveReq, WorldPlayerReviveRsp, world_player_die_notify,
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_combat::{
-    AfterDie, LastDeath, after_die_animation, start_die_invincible, take_all_died_entry, team_death,
+    AfterDie, LastDeath, ReviveHooks, after_die_animation, start_die_invincible,
+    take_all_died_entry, team_death,
 };
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::monster::Monster;
@@ -18,13 +21,20 @@ use open_shen_world_scene::events::TransferFinished;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::debug;
 
+use super::scene::owner_or;
+
 pub(super) fn register(r: &mut Registrar) {
+    r.init_world(|world, _| {
+        world.insert_resource(ReviveHooks {
+            set_current: Some(field_on_entry),
+        });
+    });
     r.on_request(avatar_die_animation_end);
     r.on_request(world_player_revive);
     r.on_event(transfer_finished);
 }
 
-/// Official `PlayerAvatarComp::procAfterAvatarDie`; replacing the dead avatar waits on 057.
+/// Official `PlayerAvatarComp::procAfterAvatarDie`, the switch without `reborn_pos`.
 fn avatar_die_animation_end(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -38,10 +48,10 @@ fn avatar_die_animation_end(
     let player = ctx.player;
     rsp.retcode = match after_die_animation(world, player) {
         Ok(AfterDie::RevivedInPlace) => Retcode::SUCC.0,
-        Ok(AfterDie::OthersAlive) => {
-            debug!("{player}: switching to a living avatar is not built");
-            Retcode::SUCC.0
-        }
+        Ok(AfterDie::OthersAlive(next)) => match replace_current(world, player, next) {
+            Ok(()) => Retcode::SUCC.0,
+            Err(retcode) => retcode.0,
+        },
         Ok(AfterDie::AllDead) => all_dead(world, player, ctx.uid).0,
         Err(retcode) => retcode.0,
     };
@@ -100,12 +110,26 @@ fn world_player_revive(
     }
 }
 
-/// Official `rebornTeam`; no point counts as unlocked until 057's `is_point_unlocked` lands.
+/// Official `rebornTeam`, at the nearest point the world owner unlocked in this scene.
 fn reborn_team(world: &mut World, player: Entity) -> Result<(), Retcode> {
     let death = team_death(world, player);
-    let dest = revive_destination(world, player, death, &|_| false)?;
+    let owner = owner_or(world, player);
+    let scene = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene_id);
+    let unlocked = |point| scene.is_some_and(|scene| is_point_unlocked(world, owner, scene, point));
+
+    let dest = revive_destination(world, player, death, &unlocked)?;
     begin_transfer(world, player, dest, TransferReason::Revival)?;
+
     Ok(())
+}
+
+/// World-combat's `ReviveHooks::set_current`: the entry revive's living avatar takes the field.
+fn field_on_entry(world: &mut World, player: Entity, avatar: Entity) {
+    if let Err(retcode) = replace_current(world, player, avatar) {
+        debug!("{player} could not field {avatar} on entry: {retcode:?}");
+    }
 }
 
 /// Official `postEnterScene`'s `dieInvincible` after an entry that found the team all dead.
