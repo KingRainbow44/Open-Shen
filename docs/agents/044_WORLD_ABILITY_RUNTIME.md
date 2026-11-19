@@ -314,16 +314,23 @@ player side owns (056).
    it; it then shows in the forward stream only).
 3. Apply `ModifyAbility`, `UnlockTalentParam` and `ModifySkillCD` from each `GrantedTalent`'s open
    config (with its `params`) to the matching instances' override maps and to `TalentParams` on
-   the entity. Official `getAbilitySpecial`: each `ModifyAbility` resolves `paramDelta` and
-   `paramRatio` (a number, or `"%n"` and `"-%n"` for `params[n - 1]`, anything malformed 0,
-   official `evaluateParam`), the sums per (ability name, special) turn a listed special into
-   `(1 + ratios) * (value + deltas)`, and a special the config does not list is left alone. The
-   result goes into both override maps of every instance when all of an entity's abilities are
-   built anew (official `initOverrideMapByOwnerAvatar` from `initAllAbilities`: the first grant
-   sync and `clear_abilities`), into the server map of an instance added later (official
-   `ActorAbility::init` calls `refreshServerTalentOverrideMap`), and into the server map of
-   every held instance on a talent change (agent pick: official refreshes held instances only
-   on the client's `ReInitOverrideMap`, which reaches the same values).
+   the entity. The talent half of official `getAbilitySpecial`: each `ModifyAbility` resolves
+   `paramDelta` and `paramRatio` (a number, or `"%n"` and `"-%n"` for `params[n - 1]`, anything
+   malformed 0, official `evaluateParam`), the sums per (ability name, special) turn a listed
+   special into `(1 + ratios) * (value + deltas)`, and a special the config does not list is left
+   alone. The other half, `AbilityOverrideExcelConfigMgr::getParamOverrideValue` (7.2's
+   `AbilityOverrideExcelConfigData`), is not built: it needs an excel loader in resources. The
+   result goes only into the server map: of each new instance (official `ActorAbility::init`
+   calls `refreshServerTalentOverrideMap`), and of every held instance on a talent change (agent
+   pick: official refreshes held instances only on the client's `ReInitOverrideMap`, which
+   reaches the same values). The client map stays empty, as official `addNewAbility` leaves it:
+   `initAllAbilities` runs `initOverrideMapByOwnerAvatar` only when `Creature::getOwner<Avatar>`
+   is set, and `Creature::setOwner` is called for gadgets and monsters, never for an avatar, so it
+   belongs to the avatar-gadget talents left out below. Official builds every instance anew on
+   scene entry; here `clear_abilities` builds them anew on leave, so a talent change while the
+   avatar is off-scene clears each server map before reseeding it. A 7.2 `ModifyAbility` carrying
+   the unnamed `LFHPNLONGMK` field (80 entries, every one `"Hexenzirkel"`, 49 of them on
+   abilities outside the Hexenzirkel skills) is left out until what it gates is recovered.
 4. If the entity has `InScene` and its init is `Finished`, send `AbilityChangeNotify
    { entity_id, ability_control_block }` to `viewers_of` (the official refresh after
    `RefreshAbilityGuard`).
@@ -814,8 +821,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   - [ ] **In-game:** in co-op with two Pyro characters split across both players, the resonance
     applies once: ATK on each player's attributes page includes the 25% bonus a single time.
 - `grant.rs`:
-  - [ ] **In-game:** unlock a constellation that raises a skill level through admin commands; the
-    skill's level on the talents page rises by three.
+  - [ ] **In-game:** with `[game.ability] use_server_override_map = true`, unlock Bennett's second
+    constellation through admin commands and drop him below 70% HP; Energy Recharge on the
+    attributes page rises by 30%.
 - `sync.rs`:
   - [ ] **In-game:** in co-op, let the host cast a shield, then have the guest join; the guest sees
     the shield on the host's avatar without the host recasting it.
@@ -1079,3 +1087,14 @@ None.
     seeding, as `meta.rs` inserts them directly; each active skill's level proud skill is not a
     `GrantedTalent` (056 leaves its place open), so skill level `ModifyAbility` entries (the
     5,980 `%n` deltas) do not apply yet.
+- [11-19-2026] (10:46:49) Talent params review fixes on `feat/world-ability-talent-params`:
+  - Talent specials go into the server override map only; an avatar's own client map stays
+    empty, as official (grant step 3). Off-scene talent changes clear each server map first.
+  - `ModifyAbility` reads 7.2's unnamed `LFHPNLONGMK` condition, and entries carrying it are left
+    out. Tests `a_modify_ability_reads_its_unnamed_7_2_condition`,
+    `a_modify_ability_with_the_unnamed_condition_is_left_out`,
+    `a_talent_removed_off_scene_rebuilds_the_server_overrides`, each seen failing first.
+  - Not built: the `Hexenzirkel` condition (unrecovered); `AbilityOverrideExcelConfigData`
+    (official `getParamOverrideValue`, needs a resources excel loader).
+  - The `grant.rs` in-game check now exercises a constellation `ModifyAbility`; the skill level
+    check stays on player-core's `skill.rs`.
