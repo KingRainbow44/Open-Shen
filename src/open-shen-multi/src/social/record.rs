@@ -25,7 +25,7 @@ pub(crate) struct SocialLimits {
     pub(crate) friend_caps_at_ask: bool,
 }
 
-/// One record's part of a pair operation; idempotent by value, so a resend changes nothing.
+/// One record's part of a pair operation; a resend goes through `apply_resent`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Half {
     /// The asker: checks only.
@@ -162,6 +162,32 @@ impl SocialRecord {
             Half::Block => self.block(other, limits),
             Half::Blocked => Ok(self.drop_pair(other)),
             Half::ChatPeer => Ok(changed(self.chat_peers.insert(other))),
+        }
+    }
+
+    /// A resent half already in force answers as its applied first try did and edits nothing.
+    pub(crate) fn apply_resent(
+        &mut self,
+        other: Uid,
+        half: Half,
+        limits: &SocialLimits,
+    ) -> Result<Applied, SocialError> {
+        let in_force = match half {
+            Half::Asked { at } => self.asks_in.get(&other) == Some(&at),
+            Half::Accept { at } => self
+                .friends
+                .get(&other)
+                .is_some_and(|friendship| friendship.since == at),
+            Half::Reject => !self.asks_in.contains_key(&other),
+            Half::Delete => !self.friends.contains_key(&other),
+            Half::Block => self.blacklist.contains(&other),
+            _ => false,
+        };
+
+        match (in_force, half) {
+            (false, _) => self.apply(other, half, limits),
+            (true, Half::Delete) => Ok(Applied::Unfriended),
+            (true, _) => Ok(Applied::Changed),
         }
     }
 
@@ -512,6 +538,46 @@ mod tests {
             blocker.apply(Uid(5), Half::Block, &LIMITS),
             Err(SocialError::BlacklistFull)
         );
+    }
+
+    #[test]
+    fn a_resent_half_whose_first_try_applied_answers_as_that_try_did() {
+        let mut record = SocialRecord::default();
+        record.asks_in.insert(B, AT);
+        let halves = [
+            (A, Half::Asked { at: AT }),
+            (A, Half::Accept { at: AT }),
+            (A, Half::Delete),
+            (B, Half::Reject),
+            (B, Half::Block),
+        ];
+        for (other, half) in halves {
+            let first = record.apply(other, half, &LIMITS);
+            assert!(first.is_ok(), "{half:?} applies first");
+
+            let before = record.clone();
+            assert_eq!(record.apply_resent(other, half, &LIMITS), first);
+            assert_eq!(record, before, "a resent {half:?} edits nothing");
+        }
+    }
+
+    #[test]
+    fn a_resent_half_not_in_force_is_checked_as_a_first_try() {
+        let mut record = SocialRecord::default();
+        record.asks_in.insert(A, AT);
+        let later = Half::Asked {
+            at: UnixMillis(2000),
+        };
+        let asked = record.apply_resent(A, later, &LIMITS);
+        assert_eq!(asked, Err(SocialError::AlreadyAsked));
+
+        let accepted = record.apply_resent(A, Half::Accept { at: AT }, &LIMITS);
+        assert_eq!(accepted, Ok(Applied::Changed));
+        let stale = Half::Accept {
+            at: UnixMillis(2000),
+        };
+        let again = record.apply_resent(A, stale, &LIMITS);
+        assert_eq!(again, Err(SocialError::AlreadyFriends));
     }
 
     #[test]

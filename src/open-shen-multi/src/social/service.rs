@@ -38,6 +38,13 @@ const PEER_TRIES: u32 = 3;
 /// A refusal the client sees as a retcode, or a failure the caller sees as a reply status.
 type Outcome<T> = Result<Result<T, SocialError>, Fail>;
 
+/// A resend's first try may have applied, its reply lost to a timeout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Attempt {
+    First,
+    Resend,
+}
+
 /// A record kept in `multi_blob` and cached in slots.
 trait Stored: Clone + PartialEq {
     type Bin: Message + Default;
@@ -316,7 +323,15 @@ impl SocialService {
             )));
         };
 
-        let reply = match self.apply_local(uid, Uid(request.other), half).await? {
+        let attempt = match request.resend {
+            true => Attempt::Resend,
+            false => Attempt::First,
+        };
+
+        let reply = match self
+            .apply_local(uid, Uid(request.other), half, attempt)
+            .await?
+        {
             Ok(applied) => PeerEditRsp {
                 changed: applied != Applied::Unchanged,
                 unfriended: applied == Applied::Unfriended,
@@ -625,11 +640,11 @@ impl SocialService {
     ) -> Outcome<Applied> {
         let owner = self.partitions.of_uid(uid);
         if owner == partition {
-            return self.apply_local(uid, other, half).await;
+            return self.apply_local(uid, other, half, Attempt::First).await;
         }
 
         let (kind, at) = half.to_peer();
-        let request = PeerEditReq {
+        let mut request = PeerEditReq {
             uid: uid.0,
             other: other.0,
             kind,
@@ -639,10 +654,10 @@ impl SocialService {
         let route = self.broker.route_part(&multi::SOCIAL_PEER_APPLY, owner.0);
         let (context, mut left) = (Context::default(), PEER_TRIES);
         let reply = loop {
-            let reply = self.broker.request(&route, &request, &context);
+            let sent = self.broker.request(&route, &request, &context).await;
             left -= 1;
-            match reply.await {
-                Err(BrokerError::Timeout { .. }) if left > 0 => {}
+            match sent {
+                Err(BrokerError::Timeout { .. }) if left > 0 => request.resend = true,
                 Err(error) => return Err(unavailable(error)),
                 Ok(reply) => break reply,
             }
@@ -667,14 +682,24 @@ impl SocialService {
         }
     }
 
-    async fn apply_local(&self, uid: Uid, other: Uid, half: Half) -> Outcome<Applied> {
+    async fn apply_local(
+        &self,
+        uid: Uid,
+        other: Uid,
+        half: Half,
+        attempt: Attempt,
+    ) -> Outcome<Applied> {
         if matches!(half, Half::Asked { .. }) && self.stored_brief(uid).await?.is_none() {
             return Ok(Err(SocialError::NoSuchPlayer));
         }
 
         let mut guard = self.record(uid).await?;
         let mut record = loaded(&guard).clone();
-        let applied = match record.apply(other, half, &self.limits) {
+        let applied = match attempt {
+            Attempt::First => record.apply(other, half, &self.limits),
+            Attempt::Resend => record.apply_resent(other, half, &self.limits),
+        };
+        let applied = match applied {
             Ok(applied) => applied,
             Err(refused) => return Ok(Err(refused)),
         };
@@ -683,7 +708,7 @@ impl SocialService {
         Ok(Ok(applied))
     }
 
-    /// Pushes `FriendRemoved` to `other` when `uid`'s half ended a friendship.
+    /// Pushes `FriendRemoved` when either half ended a friendship; a resent `Block` cannot tell.
     async fn unfriended(
         &self,
         uid: Uid,
@@ -691,7 +716,7 @@ impl SocialService {
         outcome: Result<(Applied, Applied), SocialError>,
     ) -> Retcode {
         match outcome {
-            Ok((Applied::Unfriended, _)) => {
+            Ok((Applied::Unfriended, _) | (_, Applied::Unfriended)) => {
                 let push = FriendRemoved {
                     uid: uid.0,
                     ..FriendRemoved::default()
@@ -1249,6 +1274,75 @@ mod tests {
         let failed = service.deal(partition, request).await.unwrap_err();
         assert_eq!(failed.status, FailStatus::Unavailable);
         assert_eq!(fixture.stored_record(4), (3, accepter));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_half_applied_with_its_reply_lost_is_resent_and_kept() {
+        let fixture = Fixture::new(2, &[0]).await;
+        let drops = lossy_peer(&fixture, 1).await;
+        let mut accepter = SocialRecord::default();
+        accepter.asks_in.insert(Uid(4), UnixMillis(1));
+        fixture.put_record(7, &accepter);
+        fixture.go_online(4);
+        let mut inbox = fixture.inbox().await;
+
+        *drops.lock().unwrap() = 1;
+        assert_eq!(fixture.deal(7, 4, true).await, 0);
+        assert!(fixture.stored_record(4).1.friends.contains_key(&Uid(7)));
+        assert!(fixture.stored_record(7).1.friends.contains_key(&Uid(4)));
+        let added = inbox.next().await.unwrap().message;
+        assert!(matches!(
+            added.push,
+            Some(Push::Added(FriendAdded { uid: 7, .. }))
+        ));
+
+        *drops.lock().unwrap() = 1;
+        let (service, partition) = fixture.lower(7, 4);
+        let request = DeleteFriendReq {
+            uid: 7,
+            other: 4,
+            ..DeleteFriendReq::default()
+        };
+        assert_eq!(service.delete(partition, request).await.unwrap().retcode, 0);
+        assert!(fixture.stored_record(4).1.friends.is_empty());
+        assert!(fixture.stored_record(7).1.friends.is_empty());
+        let removed = inbox.next().await.unwrap().message;
+        assert!(matches!(
+            removed.push,
+            Some(Push::Removed(FriendRemoved { uid: 7, .. }))
+        ));
+    }
+
+    /// Serves `peer.apply` on `partition`; each request applies, the next `drops` go unanswered.
+    async fn lossy_peer(fixture: &Fixture, partition: u16) -> Arc<Mutex<u32>> {
+        let config = MultiConfig {
+            partitions: 2,
+            ..MultiConfig::default()
+        };
+        let peer = SocialService::new(broker(&fixture.bus, ServiceKind::Multi, 20), &config);
+        let multi = broker(&fixture.bus, ServiceKind::Multi, 21);
+        let route = multi.route_part(&multi::SOCIAL_PEER_APPLY, partition);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut requests = multi.serve(&route, group).await.unwrap();
+
+        let drops = Arc::new(Mutex::new(0_u32));
+        let dropping = Arc::clone(&drops);
+        tokio::spawn(async move {
+            while let Some(request) = requests.next().await {
+                let (message, _, _, responder) = request.into_parts();
+                let reply = peer.peer_apply(Partition(partition), message).await;
+                let lost = {
+                    let mut left = dropping.lock().unwrap();
+                    let lost = *left > 0;
+                    *left = left.saturating_sub(1);
+                    lost
+                };
+                if !lost {
+                    responder.reply(&reply.unwrap()).await.unwrap();
+                }
+            }
+        });
+        drops
     }
 
     #[tokio::test(start_paused = true)]
