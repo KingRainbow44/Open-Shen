@@ -12,6 +12,7 @@ use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::LegendaryKeyLimit;
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
+use open_shen_world_ability::AbilityConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_group::ScriptInputs;
@@ -46,6 +47,7 @@ pub struct WorldPreset {
     region: RegionId,
     legendary_keys: LegendaryKeyLimit,
     ping_checks: PingChecks,
+    ability: AbilityConfig,
 }
 
 /// The shared script cache and every scene's groups, built once at pack load.
@@ -95,6 +97,9 @@ impl WorldPreset {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
             },
+            ability: AbilityConfig {
+                max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
+            },
         }
     }
 
@@ -118,6 +123,7 @@ impl WorldPreset {
         world.insert_resource(self.region);
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.ping_checks);
+        world.insert_resource(self.ability);
     }
 }
 
@@ -446,6 +452,15 @@ mod tests {
             (log.interval, log.limit, log.min_count),
             (Duration::from_secs(2), 3, 1)
         );
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_ability_modifier_id_bound() {
+        let game = sections("[ability]\nmax_instanced_modifier_id = 2000\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+
+        let ability = resource::<AbilityConfig>(&preset);
+        assert_eq!(ability.max_instanced_modifier_id, Some(2000));
     }
 
     #[test]
