@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp, Lang, MaterialType,
-    NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode,
-    QualityType, QuestCondType, QuestContentType, ResourcePack, ResourcesConfig, ScenePointKind,
-    SpecialFurnitureType, TypeName, WorldAreaType,
+    AbilityState, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp, Lang, LogicType,
+    MaterialType, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
+    PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
+    ResourcePack, ResourcesConfig, ScenePointKind, SpecialFurnitureType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -951,6 +951,31 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         quest.chapter_ended_by(QuestId(31101)),
         Some(ChapterId(1001))
     );
+    assert_the_seeded_quest_accept_rows(quest);
+}
+
+fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
+    let accepted = quest.subs.iter().filter(|sub| sub.accept.is_some());
+    assert_eq!(accepted.count(), 28_288);
+    let accept = |id| quest.subs.get(QuestId(id)).unwrap().accept.as_ref();
+
+    let first = accept(35104).unwrap();
+    assert!(first.conds.is_empty());
+    assert_eq!(
+        first.begin_exec[0].kind,
+        TypeName::Known(QuestExecType::SetIsGameTimeLocked)
+    );
+    assert_eq!(first.source, OverlaySource::FanSeed);
+    let native = &accept(35101).unwrap().conds[0];
+    assert_eq!(native.kind, TypeName::Known(QuestCondType::StateEqual));
+    assert_eq!(native.params, [35100, 3, 0]);
+    assert_eq!(accept(35102).unwrap().cond_comb, LogicType::Or);
+    assert!(accept(7722201).is_none());
+
+    let sub = |id| quest.subs.get(QuestId(id)).unwrap();
+    assert_eq!(sub(35100).finish_cond_comb, LogicType::Or);
+    assert_eq!(sub(37602).fail_cond_comb, LogicType::Or);
+    assert_eq!(sub(35104).finish_cond_comb, LogicType::None);
 }
 
 #[test]
