@@ -164,6 +164,8 @@ pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
 pub(crate) const DAILY_REVISE_LEVEL: u32 = 7;
+/// The score talk; the test `PARAM` row issues 2 tasks a day, scores at 3, rewards up to 4.
+pub(crate) const DAILY_SCORE_TALK: TalkId = TalkId(93118);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -739,10 +741,13 @@ fn test_pack() -> ResourcePack {
         limit("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
         limit(
             "CONST_VALUE_DAILY_TASK_PARAM",
-            &["2", "2", "93118", "2", "5"],
+            &["2", "3", &DAILY_SCORE_TALK.0.to_string(), "4", "5"],
         ),
         limit("CONST_VALUE_DAILY_TASK_PARAM2", &["5"]),
-        limit("CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL", &["9101,9102"]),
+        limit(
+            "CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL",
+            &["9101,9102,9103"],
+        ),
         limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
     ];
     pack.set_item(ItemTables {

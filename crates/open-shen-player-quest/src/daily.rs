@@ -1058,6 +1058,7 @@ fn change_var(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_player_core::item::count;
     use open_shen_resources::TypeName;
     use open_shen_types::SceneId;
@@ -1067,8 +1068,8 @@ mod tests {
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
         DAILY_CITY_QUEST, DAILY_GROUP, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP,
-        DAILY_REVISE_LEVEL, DAILY_SCENE, Harness, MAIN, MATERIAL, QUEST, SCORE_PREVIEW, UID, kinds,
-        of, run_exec,
+        DAILY_REVISE_LEVEL, DAILY_SCENE, DAILY_SCORE_TALK, Harness, MAIN, MATERIAL, QUEST,
+        SCORE_PREVIEW, UID, kinds, of, run_exec,
     };
 
     /// The groups in scene 3, the city quest live.
@@ -1271,22 +1272,32 @@ mod tests {
         assert!(pending.unwrap().0.contains_key(&DAILY_SCENE));
     }
 
-    #[test]
-    fn a_reward_past_the_daily_max_is_withheld_with_a_message() {
+    /// The scene task finished after `before` others; whether its reward landed.
+    fn rewarded_after(before: u32) -> bool {
         let mut harness = refreshed();
         harness
             .world
             .get_mut::<DailyTasks>(harness.player)
             .unwrap()
-            .finished_num = 2;
+            .finished_num = before;
 
         kill(&mut harness, DAILY_GROUP);
         kill(&mut harness, DAILY_GROUP);
 
-        assert_eq!(tasks(&harness).finished_num, 3);
-        assert_eq!(count(&harness.world, harness.player, MATERIAL), 0);
-        let message = harness.last_sent::<wire::ShowMessageNotify>();
-        assert_eq!(message.msg_id, wire::SvrMsgId::DAILY_TASK_REWARD_MAX_NUM);
+        assert_eq!(tasks(&harness).finished_num, before + 1);
+        let messages = of::<wire::ShowMessageNotify>(&harness.sent());
+        let withheld = messages
+            .iter()
+            .any(|message| message.msg_id == wire::SvrMsgId::DAILY_TASK_REWARD_MAX_NUM);
+        let landed = count(&harness.world, harness.player, MATERIAL) == 1;
+        assert_eq!(withheld, !landed);
+        landed
+    }
+
+    #[test]
+    fn a_reward_past_the_daily_max_is_withheld_with_a_message() {
+        assert!(rewarded_after(3));
+        assert!(!rewarded_after(4));
     }
 
     #[test]
@@ -1309,12 +1320,17 @@ mod tests {
         let mut harness = refreshed();
         let player = harness.player;
 
+        let finished = |harness: &mut Harness, num| {
+            harness
+                .world
+                .get_mut::<DailyTasks>(player)
+                .unwrap()
+                .finished_num = num;
+        };
+
+        finished(&mut harness, 2);
         let early = take_score_reward(&mut harness.world, player);
-        harness
-            .world
-            .get_mut::<DailyTasks>(player)
-            .unwrap()
-            .finished_num = 2;
+        finished(&mut harness, 3);
         let taken = take_score_reward(&mut harness.world, player);
         let again = take_score_reward(&mut harness.world, player);
 
@@ -1420,6 +1436,112 @@ mod tests {
         let player = open.player;
         assert_eq!(filter_city(&mut open.world, player, 1), Ok(()));
         assert_eq!(tasks(&open).filter_city, 1);
+    }
+
+    /// `refreshed`, moved to the next day with the custom pool's first list due again.
+    fn next_day() -> (Harness, UnixMillis) {
+        let mut harness = refreshed();
+        let tomorrow = UnixMillis(harness.world.resource::<WallClock>().now().0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .refresh_times = 0;
+        harness.clear_events();
+        (harness, tomorrow)
+    }
+
+    #[test]
+    fn a_login_on_a_new_day_refreshes_and_sends_nothing_before_the_burst() {
+        let (mut harness, tomorrow) = next_day();
+
+        harness.login();
+
+        assert_eq!(tasks(&harness).last_refresh, tomorrow);
+        let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
+        assert_eq!(held, [DAILY_SCENE, DAILY_QUEST]);
+        let intents = harness.intents();
+        assert!(
+            intents
+                .iter()
+                .any(|intent| intent.starts_with("RegisterDailyTaskGroups")),
+            "{intents:?}"
+        );
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn the_daily_refresh_event_refreshes_and_tells_the_client() {
+        let (mut harness, tomorrow) = next_day();
+        let refresh = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::DailyRefresh { boundaries: 1 },
+        };
+
+        emit(&mut harness.world, refresh);
+        harness.settle();
+
+        assert_eq!(tasks(&harness).last_refresh, tomorrow);
+        let owner = of::<wire::WorldOwnerDailyTaskNotify>(&harness.sent());
+        assert_eq!(owner.len(), 1);
+        assert_eq!(owner[0].task_list.len(), 2);
+    }
+
+    #[test]
+    fn finishing_the_score_talk_takes_the_score_reward_once() {
+        let mut harness = refreshed();
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .finished_num = 3;
+        let talk = |talk_id| TalkFinished { uid: UID, talk_id };
+
+        emit(&mut harness.world, talk(TalkId(1)));
+        harness.settle();
+        let other = tasks(&harness).score_taken;
+        emit(&mut harness.world, talk(DAILY_SCORE_TALK));
+        harness.settle();
+        emit(&mut harness.world, talk(DAILY_SCORE_TALK));
+        harness.settle();
+
+        assert!(!other);
+        assert!(tasks(&harness).score_taken);
+        assert_eq!(count(&harness.world, harness.player, MATERIAL), 1);
+        let notifies = of::<wire::DailyTaskScoreRewardNotify>(&harness.sent());
+        assert_eq!(notifies.len(), 1);
+    }
+
+    #[test]
+    fn a_finished_task_s_groups_unregister_after_the_delay() {
+        let mut harness = refreshed();
+        kill(&mut harness, DAILY_GROUP);
+        kill(&mut harness, DAILY_GROUP);
+        harness.clear_events();
+        let now = harness.world.resource::<WallClock>().now();
+        let unregisters = |harness: &Harness| {
+            let intents = harness.intents();
+            let unregister = intents.iter();
+            unregister
+                .filter(|intent| intent.starts_with("UnregisterDailyTaskGroups"))
+                .count()
+        };
+
+        let early = UnixMillis(now.0 + UNREGISTER_DELAY.as_millis() as u64 - 1);
+        harness.world.resource_mut::<WallClock>().set(early);
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+        let before = unregisters(&harness);
+        let due = UnixMillis(now.0 + UNREGISTER_DELAY.as_millis() as u64);
+        harness.world.resource_mut::<WallClock>().set(due);
+        fire_due(&mut harness.world, &mut |_| {});
+        harness.settle();
+
+        assert_eq!((before, unregisters(&harness)), (0, 1));
+        let pending = harness.world.get::<PendingUnregister>(harness.player);
+        assert!(pending.unwrap().0.is_empty());
     }
 
     #[test]
