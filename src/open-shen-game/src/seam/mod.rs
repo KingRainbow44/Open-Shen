@@ -36,6 +36,7 @@ mod tests {
         let expected = [
             "world-scene",
             "player-core",
+            "world-combat",
             "world-group",
             "world-gadget",
             "script",

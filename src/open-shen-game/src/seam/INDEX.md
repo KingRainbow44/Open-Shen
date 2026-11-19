@@ -20,8 +20,8 @@ and info hooks, and the moderation callout.
     the profile page; the logger receives one `POST` with `queue_key` `hk4e_nickname` and the new
     name, and the profile shows the name as under review.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
-  multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair and player-core's
-  `fight_prop_map` totals.
+  multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
+  hook fills the fight props.
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
@@ -50,7 +50,8 @@ and info hooks, and the moderation callout.
     Return after `respawn_after`; it is back.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
-  `PauseChanged` to world-scene's `set_paused`.
+  `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
+  `set_limit`.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, walk, sprint, swim and glide for
     two minutes; the session stays open.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than

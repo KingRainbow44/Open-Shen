@@ -2191,6 +2191,7 @@ dependencies = [
  "open-shen-script-world-gadget",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-combat",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",
