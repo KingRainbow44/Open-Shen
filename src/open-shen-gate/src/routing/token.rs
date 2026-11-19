@@ -9,7 +9,7 @@ use open_shen_proto::game::{GetPlayerTokenReq, GetPlayerTokenRsp};
 use open_shen_transport::catalogue::{dbgate, sdk};
 use open_shen_transport::proto::{GetPlayerUidReq, VerifyTokenReq, VerifyTokenRsp};
 use open_shen_transport::{BrokerError, Context};
-use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid};
+use open_shen_types::{AccountId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
 use tokio::time::Instant;
 use tracing::{Span, debug, info, warn};
 
@@ -278,13 +278,13 @@ fn verified_account(response: VerifyTokenRsp, account: AccountId) -> Result<Acco
         if let Some(count) = REFUSED.hit() {
             info!("sdk refused account {account}: {retcode:?} ({count} so far)");
         }
-        return Err(refuse::sdk_refusal(&response));
+        return Err(refuse::sdk_refusal(&response, UnixMillis::now()));
     }
     match &response.account {
         Some(verified) if verified.account_id == account.0 => Ok(account),
         _ => {
             warn!("sdk verified account {account} but answered for another or none");
-            Err(refuse::sdk_refusal(&response))
+            Err(refuse::sdk_refusal(&response, UnixMillis::now()))
         }
     }
 }
@@ -307,7 +307,7 @@ async fn find_uid(deps: &RoutingDeps, account: AccountId) -> Result<Uid, Refusal
     let retcode = Retcode(response.retcode);
     if !retcode.is_success() {
         info!("dbgate refused account {account}: {retcode:?}");
-        return Err(refuse::uid_refusal(&response));
+        return Err(refuse::uid_refusal(&response, UnixMillis::now()));
     }
     match response.uid {
         0 => Err(Retcode::FAIL.into()),
@@ -506,12 +506,18 @@ mod tests {
 
     #[tokio::test]
     async fn banned_account_is_refused_with_black_uid_its_end_time_and_reason() {
+        let fifty_years = 50 * 31_557_600;
+        let before = UnixMillis::now().as_secs() + fifty_years;
         let refused = sdk_refused(Retcode::ACCOUNT_FREEZE, 7).await;
+        let after = UnixMillis::now().as_secs() + fifty_years;
         assert_eq!(Retcode(refused.retcode), Retcode::BLACK_UID);
-        assert_eq!(
-            (refused.black_uid_end_time, refused.msg.as_str()),
-            (i32::MAX.unsigned_abs(), "cheating")
+        assert_eq!(refused.msg, "cheating");
+        let end = u64::from(refused.black_uid_end_time);
+        assert!(
+            (before..=after).contains(&end),
+            "{end} outside {before}..={after}"
         );
+        assert!(end > i32::MAX.unsigned_abs().into());
     }
 
     #[tokio::test]

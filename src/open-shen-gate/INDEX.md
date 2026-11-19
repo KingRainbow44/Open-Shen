@@ -60,9 +60,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   incarnation for node's DOWN), `TunnelInput`, `Grant`; test harness.
 - `src/routing/refuse.rs`: `Refusal`; sdk's ban to `BLACK_UID` and its other refusals, failure
   and unreadable replies to `ACCOUNT_VEIRFY_ERROR`, a ban's end time and reason from sdk or dbgate
-  (`ban_end_time`), which broker errors are retried, dbgate's deleted player to
-  `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close causes to the
-  reason the game is told, metric labels.
+  (`ban_end_time`, a permanent ban 50 years out), which broker errors are retried, dbgate's
+  deleted player to `ACCOUNT_VEIRFY_ERROR`, node outcomes to `PlayerLoginRsp` retcodes, KCP close
+  causes to the reason the game is told, metric labels.
 - `src/routing/report.rs`: `follow_load` (session count and `Draining` into the presence load
   report), `watch_presence` (shut down when superseded), the `drain` hook (`GoAway`, presence
   stop) and the once a second encode drop counters.
@@ -86,12 +86,14 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** ban the account through the admin CLI with a reason and an end, and log in;
     the account login passes, the gate answers `BLACK_UID` and the client shows the black-uid
     prompt with the ban's end date and reason, then stays on the title screen.
+  - [ ] **In-game:** ban the account permanently through the admin CLI and log in; the gate's
+    `BLACK_UID` carries an end 50 years out, past 2038. Record the date the client's prompt shows.
   - [ ] **In-game:** delete the player through the admin CLI and log in with a still-valid combo
     token; the gate answers `ACCOUNT_VEIRFY_ERROR` and the client shows its prompt for it
     (record which) and stays on the title screen.
   - [ ] **In-game:** region-ban the uid through the admin CLI with a reason and log in; the client
     shows the black-uid prompt with the ban's end date and reason. Ban it permanently and record
-    what the prompt shows for the capped end (2038-01-19 UTC).
+    the date the prompt shows for the end 50 years out.
   - [ ] **In-game:** stop sdk, then log in with a still-valid combo token; the client waits on
     the title screen, the gate log shows the sdk request failing about once a second, and after
     about 29 s the client shows its prompt for `FAIL` (record which) instead of a timeout; with
