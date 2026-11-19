@@ -184,7 +184,7 @@ fn assign_player_show_template_reminder(
     Ok(0)
 }
 
-/// A missing key is an error; a value that is not a list of `T` reads as `None`.
+/// A missing key or an element that is not a `T` is an error; a non-table reads as `None`.
 fn list<T: FromLua>(params: &Table, key: &'static str) -> Result<Option<Vec<T>>, ScriptError> {
     let Some(value) = optional::<mlua::Value>(params, key) else {
         return Err(missing(key));
@@ -193,7 +193,11 @@ fn list<T: FromLua>(params: &Table, key: &'static str) -> Result<Option<Vec<T>>,
         return Ok(None);
     };
 
-    Ok(table.sequence_values().collect::<mlua::Result<_>>().ok())
+    table
+        .sequence_values()
+        .collect::<mlua::Result<_>>()
+        .map(Some)
+        .map_err(|error| bad(key, &error))
 }
 
 /// Official sends to the scene's own player only, and -1 while that player is offline.
@@ -816,13 +820,15 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
              Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
              { param_vec = {}, param_uid_vec = {}, uid_vec = { \"x\" } }))\n\
              Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
-             { param_vec = { \"x\" }, param_uid_vec = 5, uid_vec = { 1 } }))",
+             { param_vec = { \"x\" }, param_uid_vec = {}, uid_vec = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_vec = {}, param_uid_vec = 5, uid_vec = { 1 } }))",
         );
         let reminder = ShowTemplateReminderNotify {
             template_reminder_id: 191,
             ..ShowTemplateReminderNotify::default()
         };
-        assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
+        assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(reminder)]);
     }
 
