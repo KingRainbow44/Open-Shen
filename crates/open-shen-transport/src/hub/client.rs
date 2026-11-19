@@ -363,6 +363,9 @@ impl Task {
                 Some(Frame::Err { code, text }) => return Err(HubError::Refused { code, text }),
                 _ => return Err(io::Error::from(io::ErrorKind::InvalidData).into()),
             };
+            if hub_incarnation == 0 {
+                return Err(HubError::ZeroIncarnation);
+            }
             if let Some(secret) = &self.link.secret
                 && !verify(secret, &[HELLO_OK_LABEL, &client_nonce, &hub_nonce], &proof)
             {
@@ -642,6 +645,7 @@ mod tests {
     async fn answer_hello(
         server: DuplexStream,
         proof: Bytes,
+        hub_incarnation: u64,
     ) -> (Reader<DuplexStream>, WriteHalf<DuplexStream>) {
         let (reader, mut writer) = tokio::io::split(server);
         let mut reader = FrameReader::new(reader, max_frame(LIMIT));
@@ -651,7 +655,7 @@ mod tests {
         let _hello = reader.next().await;
         let hello_ok = Frame::HelloOk {
             version: 1,
-            hub_incarnation: 7,
+            hub_incarnation,
             max_payload: 1024,
             proof,
         };
@@ -662,6 +666,7 @@ mod tests {
     /// A hub that answers HELLO with `proof`, then never sends another frame.
     fn silent_hub(
         proof: Bytes,
+        hub_incarnation: u64,
         dials: Dials,
     ) -> impl FnMut() -> Ready<io::Result<DuplexStream>> + Send + 'static {
         move || {
@@ -669,7 +674,7 @@ mod tests {
             let (client, server) = tokio::io::duplex(64 * 1024);
             let proof = proof.clone();
             tokio::spawn(async move {
-                let (mut reader, _writer) = answer_hello(server, proof).await;
+                let (mut reader, _writer) = answer_hello(server, proof, hub_incarnation).await;
                 while let Ok(Some(_)) = reader.next().await {}
             });
             ready(Ok(client))
@@ -684,7 +689,7 @@ mod tests {
             lock(&dials).push(Instant::now());
             let (client, server) = tokio::io::duplex(4096);
             tokio::spawn(async move {
-                let _held = answer_hello(server, Bytes::new()).await;
+                let _held = answer_hello(server, Bytes::new(), 7).await;
                 std::future::pending::<()>().await;
             });
             ready(Ok(client))
@@ -799,7 +804,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn client_reconnects_after_twenty_seconds_of_silence() {
         let dials = Dials::default();
-        let client = HubClient::start(silent_hub(Bytes::new(), dials.clone()), link(None), 16);
+        let client = HubClient::start(silent_hub(Bytes::new(), 7, dials.clone()), link(None), 16);
         assert!(client.wait_connected(Duration::from_secs(5)).await);
 
         while lock(&dials).len() < 2 {
@@ -939,7 +944,7 @@ mod tests {
     async fn client_refuses_a_hello_ok_whose_proof_does_not_match() {
         let dials = Dials::default();
         let wrong = Bytes::from_static(&[0; 32]);
-        let client = HubClient::start(silent_hub(wrong, dials.clone()), link(Some(secret())), 16);
+        let client = HubClient::start(silent_hub(wrong, 7, dials.clone()), link(Some(secret())), 16);
 
         assert!(!client.wait_connected(Duration::from_secs(5)).await);
         assert!(lock(&dials).len() >= 2, "the client did not retry");
@@ -949,10 +954,19 @@ mod tests {
     async fn client_with_a_secret_refuses_a_hub_without_one() {
         let dials = Dials::default();
         let client = HubClient::start(
-            silent_hub(Bytes::new(), dials.clone()),
+            silent_hub(Bytes::new(), 7, dials.clone()),
             link(Some(secret())),
             16,
         );
+
+        assert!(!client.wait_connected(Duration::from_secs(5)).await);
+        assert!(lock(&dials).len() >= 2, "the client did not retry");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn client_refuses_a_hello_ok_whose_hub_incarnation_is_zero() {
+        let dials = Dials::default();
+        let client = HubClient::start(silent_hub(Bytes::new(), 0, dials.clone()), link(None), 16);
 
         assert!(!client.wait_connected(Duration::from_secs(5)).await);
         assert!(lock(&dials).len() >= 2, "the client did not retry");

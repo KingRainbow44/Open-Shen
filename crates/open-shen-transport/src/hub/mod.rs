@@ -36,6 +36,8 @@ pub enum HubError {
     WeakSecret(usize),
     #[error("hub could not prove it holds the shared secret")]
     HubUnauthenticated,
+    #[error("hub answered with incarnation 0")]
+    ZeroIncarnation,
     #[error("frame: {0}")]
     Frame(#[from] FrameError),
     #[error("hub refused the connection: {code:?}: {text}")]
