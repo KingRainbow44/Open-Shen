@@ -29,7 +29,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
-  hooks (level walk, then open states), `summary` and `ProfileSummary`.
+  hooks (level walk, then open states), a missing `Stamina` filled at the limit on `Spawned`,
+  `summary` and `ProfileSummary`.
+  - [ ] **In-game:** log in with an existing account whose stamina read 0; the stamina wheel is
+    full and the avatar can sprint.
 - `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
   - [ ] **In-game:** log in with an existing account; the paimon menu shows its nickname,
     adventure rank and world level.
