@@ -9,6 +9,7 @@ use open_shen_types::{EntityCategory, EntityId};
 use tracing::{error, warn};
 
 use crate::error::SceneError;
+use crate::scene::SceneRoot;
 
 /// On every scene entity: that scene's counter (official `Scene::next_entity_index_`).
 #[derive(Component, Clone, Debug)]
@@ -110,8 +111,14 @@ impl EntityIndex {
     }
 }
 
+/// Official `SceneEntity` id the client hard-codes; its category bits mean nothing.
+pub const SCENE_ENTITY_ID: EntityId = EntityId::from_raw(0x1380_0001);
+
 /// The entity for a client-sent id (already decoded by the gate), only if it is in `scene`.
 pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity> {
+    if id == SCENE_ENTITY_ID {
+        return world.get::<SceneRoot>(scene).map(|_| scene);
+    }
     world.resource::<EntityIndex>().get(scene, id)
 }
 
@@ -170,7 +177,10 @@ fn unindex_entity(mut world: DeferredWorld, context: HookContext) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::{SceneId, Uid};
+
     use super::*;
+    use crate::kind::SceneKind;
 
     fn world() -> World {
         let mut world = World::new();
@@ -308,6 +318,26 @@ mod tests {
 
         world.entity_mut(avatar).remove::<InScene>();
         assert!(world.resource::<EntityIndex>().is_empty());
+    }
+
+    #[test]
+    fn the_scene_entity_id_finds_the_scene_itself() {
+        let mut world = world();
+        let root = SceneRoot {
+            id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner: Uid(1),
+        };
+        let scene = world.spawn(root).id();
+        let not_a_scene = world.spawn_empty().id();
+
+        assert_eq!(entity_by_id(&world, scene, SCENE_ENTITY_ID), Some(scene));
+        assert_eq!(entity_by_id(&world, not_a_scene, SCENE_ENTITY_ID), None);
+    }
+
+    #[test]
+    fn no_allocated_id_can_be_the_scene_entity_id() {
+        assert!(open_shen_proto::ENTITY_MAX_INDEX < SCENE_ENTITY_ID.index());
     }
 
     #[test]

@@ -118,7 +118,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, and the enter and
   team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
-  `EntityIndex` hooks, `entity_by_id`, `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
+  `EntityIndex` hooks, `entity_by_id` (official `SCENE_ENTITY_ID` names the scene root),
+  `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left and scene
   `despawning` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
