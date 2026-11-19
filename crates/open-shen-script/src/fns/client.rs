@@ -43,6 +43,18 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ShowClientGuide", show_client_guide)?;
     bind(lua, lib, "ShowClientTutorial", show_client_tutorial)?;
     bind(lua, lib, "ShowTemplateReminder", show_template_reminder)?;
+    bind(
+        lua,
+        lib,
+        "AssignPlayerShowTemplateReminder",
+        assign_player_show_template_reminder,
+    )?;
+    bind(
+        lua,
+        lib,
+        "SendServerMessageByLuaKey",
+        send_server_message_by_lua_key,
+    )?;
     bind(lua, lib, "ScenePlaySound", scene_play_sound)?;
     bind(lua, lib, "ShowCommonPlayerTips", show_common_player_tips)?;
     bind(
@@ -147,6 +159,60 @@ fn show_template_reminder(
     };
     send(cx.world, whole_scene(cx), notify);
     Ok(0)
+}
+
+/// One send per `uid_vec` entry in the scene, duplicates too; the rest are skipped.
+fn assign_player_show_template_reminder(
+    cx: &mut ScriptCx,
+    (template_reminder_id, params): (u32, Table),
+) -> Result<i64, ScriptError> {
+    let param_list = list(&params, "param_vec")?.unwrap_or_default();
+    let param_uid_list = list(&params, "param_uid_vec")?.unwrap_or_default();
+    let uids: Vec<u32> = list(&params, "uid_vec")?.ok_or(missing("uid_vec"))?;
+    let is_need_cache = optional(&params, "is_need_cache").unwrap_or(false);
+    let notify = ShowTemplateReminderNotify {
+        template_reminder_id,
+        param_list,
+        param_uid_list,
+        is_need_cache,
+        ..ShowTemplateReminderNotify::default()
+    };
+
+    let scene = cx.frame.scene;
+    for uid in uids.into_iter().map(Uid) {
+        if in_scene(cx.world, scene, uid) {
+            send(cx.world, Recipient::Player(uid), notify.clone());
+        } else {
+            debug!("template reminder {template_reminder_id}: player {uid} is not in the scene");
+        }
+    }
+
+    Ok(0)
+}
+
+/// Always -1: official looks the key up in the reminder excel's lua keys, which 7.2 lacks.
+fn send_server_message_by_lua_key(
+    _cx: &mut ScriptCx,
+    (key_name, _uids): (String, BTreeSet<u32>),
+) -> Result<i64, ScriptError> {
+    debug!("server message: no lua key {key_name:?} in the reminder excel");
+    Ok(-1)
+}
+
+/// A missing key or an element that is not a `T` is an error; a non-table reads as `None`.
+fn list<T: FromLua>(params: &Table, key: &'static str) -> Result<Option<Vec<T>>, ScriptError> {
+    let Some(value) = optional::<mlua::Value>(params, key) else {
+        return Err(missing(key));
+    };
+    let Some(table) = value.as_table() else {
+        return Ok(None);
+    };
+
+    table
+        .sequence_values()
+        .collect::<mlua::Result<_>>()
+        .map(Some)
+        .map_err(|error| bad(key, &error))
 }
 
 /// Official sends to the scene's own player only, and -1 while that player is offline.
@@ -731,6 +797,64 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
             sent,
             [outbound(scene.clone(), guide), outbound(scene, reminder)]
         );
+    }
+
+    #[test]
+    fn an_assigned_template_reminder_goes_to_each_listed_uid_in_the_scene() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 212, \
+             { is_need_cache = true, param_vec = { 4, -5 }, param_uid_vec = { 9 }, \
+             uid_vec = { 2, 3, 1 } }))",
+        );
+        let reminder = ShowTemplateReminderNotify {
+            template_reminder_id: 212,
+            param_list: vec![4, -5],
+            param_uid_list: vec![9],
+            is_need_cache: true,
+            ..ShowTemplateReminderNotify::default()
+        };
+        assert_eq!(log, ["7 0"]);
+        assert_eq!(
+            sent,
+            [
+                outbound(Recipient::Player(GUEST), reminder.clone()),
+                to_owner(reminder),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_assigned_template_reminder_needs_its_three_lists_and_whole_uids() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_uid_vec = {}, uid_vec = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_vec = {}, uid_vec = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_vec = {}, param_uid_vec = {} }))\n\
+             Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_vec = {}, param_uid_vec = {}, uid_vec = { \"x\" } }))\n\
+             Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_vec = { \"x\" }, param_uid_vec = {}, uid_vec = { 1 } }))\n\
+             Record(context, ScriptLib.AssignPlayerShowTemplateReminder(context, 191, \
+             { param_vec = {}, param_uid_vec = 5, uid_vec = { 1 } }))",
+        );
+        let reminder = ShowTemplateReminderNotify {
+            template_reminder_id: 191,
+            ..ShowTemplateReminderNotify::default()
+        };
+        assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
+        assert_eq!(sent, [to_owner(reminder)]);
+    }
+
+    #[test]
+    fn a_server_message_by_lua_key_is_minus_1_and_sends_nothing() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.SendServerMessageByLuaKey(context, \
+             \"HOMEOWRLD_DUPLICATE_GALLERY\", { 1 }))",
+        );
+        assert_eq!(log, ["7 -1"]);
+        assert_eq!(sent, []);
     }
 
     #[test]

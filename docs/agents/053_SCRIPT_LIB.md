@@ -1142,6 +1142,8 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `ShowClientGuide` | `(guide_name)` | `ShowClientGuideNotify` to the scene | 0 |
 | `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
 | `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
+| `AssignPlayerShowTemplateReminder` | `(reminder_id, {param_vec, param_uid_vec, uid_vec, is_need_cache})` | `ShowTemplateReminderNotify { template_reminder_id, param_list, param_uid_list, is_need_cache }` to each `uid_vec` uid in the scene | 0, -1 |
+| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | nothing: the lua key map is empty, as the 7.2 `ReminderExcelConfigData` has no lua key column | -1 |
 | `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
 | `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
 | `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
@@ -1201,11 +1203,29 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 - `SetGroupReplaceable` is true, or false for a group it cannot find, as official's `bool`;
   group 0 is the own group, and a registered group is loaded first. 046's
   `set_group_replaceable` reruns replacement on a change.
+- `AssignPlayerShowTemplateReminder`, official 3.4 `script_lib.cpp`: `param_vec`,
+  `param_uid_vec` and `uid_vec` must all be present (-1 otherwise). An element of any of the
+  three lists that does not read as its integer type is -1 with nothing sent (official
+  `getTableValueAsVector` casts each element with luabind's throwing `object_cast`), while a
+  `param_vec` or `param_uid_vec` that is not a table is sent empty (official ignores that read's
+  result) and a `uid_vec` that is not a table is -1.
+  `is_need_cache` is optional, false by default. Each listed uid gets its own send, in list
+  order, duplicates included; a uid not in the frame's scene (official `Scene::findPlayer`) is
+  logged and skipped, and the call is still 0. The 7.2 notify has no `is_need_cache`, so the
+  flag is dropped on the 7.2 wire (two 7.1-era call sites set it).
 - Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
-  waits on 057's force record), `AssignPlayerShowTemplateReminder` and
-  `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
-  `ShowTemplateReminderNotify` has no `is_revoke`), and the other catalogue-M2 names listed
-  under Unbuilt names.
+  waits on 057's force record), `RevokePlayerShowTemplateReminder` (7.2's
+  `ShowTemplateReminderNotify` has no `is_revoke`, so a revoke would show the reminder), and the
+  other catalogue-M2 names listed under Unbuilt names. Until the revoke is built, an assigned
+  reminder with a long `showTime` stays up until it expires: 204, 212 and 214 run 3600 s, revoked
+  early as 214 by `Boss_Battle_Process_Scaramouche.lua` (scene 20154), 204 by
+  `Activity_CatchMushroomMonster.lua` and 212 by the `Activity_BattleMushroomMonster` battle and
+  quest groups.
+- `SendServerMessageByLuaKey`, official 3.4 `script_lib.cpp`: -1 for an unreadable uid set, a
+  set over 4 uids or a key missing from `ReminderExcelConfigMgr::key_to_message_map`, else
+  `ServerMessageNotify { index }` to each listed uid in the scene. Built with an empty map
+  (Open questions), so every call logs the key at debug and is -1 with nothing sent; the 7.2
+  pack's 5 call sites pass `HOMEOWRLD_DUPLICATE_GALLERY`.
 - Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
   tutorial with no uids goes to the owner and with uids to each one in the scene; a template
   reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
@@ -1217,7 +1237,10 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   table; `KeepRotType` members reach the notify; the player tips go to the owner; a perform
   operation of a bad type or a short vector is -1; the option and effect notifies reach the
   scene; a player is transmittable in the scene until a transfer starts; `GetSceneTimeSeconds`
-  and `GetTimeOffsetSec` read the scene clock and the reset hour.
+  and `GetTimeOffsetSec` read the scene clock and the reset hour; an assigned template reminder
+  reaches each listed uid in the scene with its params and cache flag, is -1 without one of
+  its three lists or with an element that does not read, and goes out with an empty list for a
+  `param_uid_vec` that is not a table; a server message by lua key is -1 and sends nothing.
   In-game: camera looks, the common tips, a sound, the rain effect and the interact option
   (`crates/open-shen-script/INDEX.md`).
 
@@ -1266,22 +1289,23 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
-| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map`, whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
+| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map` (the 3.4 decompile only reads it, in `findGatherPointVec`, and copies it), whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
 | `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
 | `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor (048's `state_begin_time` is built; official has only the context form) | M2 |
-| `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
 | `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
 | `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
-| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`); the 7.2 `ReminderExcelConfigData` has no lua key column; see Open questions | M2 |
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
 | `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
+| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built; 039 needs climate meters no earlier than M5 | M5 |
+| `RevokePlayerShowTemplateReminder` | a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks (official sets it and sends to `uid_vec`, or the whole scene without one); until then an assigned 3600 s reminder (204, 212, 214) stays up until it expires | M2 |
+| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
 | `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
@@ -1523,6 +1547,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   body is not recovered; official stores a uint only from a client entry typed `UINT`, while 044
   keeps floats only, as 7.2 drops `value_type`. Read 0, cast the float, or wait for the cast's
   body? Neither name is called by the 7.1-era scripts. Built: nothing (agent).
+  `ReminderExcelConfigData` has no lua key column)? Built: bound with an empty map, always -1
+  (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -1790,3 +1816,24 @@ unless a binding crate is named; they exercise 046 and 048 too):
   updates skip an authority player outside the frame's scene (test
   `creature_calls_skip_an_authority_player_standing_in_another_scene`). Official's ability string
   table refusal is recorded under Global value updates as a divergence, since 044 keeps no table.
+- [11-19-2026] (14:23:49) M2 calls sweep (`feat/script-m2-calls`), official 3.4 `script_lib.cpp`
+  read for each: `AssignPlayerShowTemplateReminder` bound in `fns/client.rs` as designed under
+  "Client notifies and scene getters"; tests
+  `an_assigned_template_reminder_goes_to_each_listed_uid_in_the_scene` and
+  `an_assigned_template_reminder_needs_its_three_lists_and_whole_uids`, each seen failing on a
+  `todo!()` stub. Already bound and skipped: `sendShowCommonTipsToClient`,
+  `sendCloseCommonTipsToClient`. Left unbound, with their rows under Unbuilt names:
+  `RevokePlayerShowTemplateReminder` (no 7.2 `is_revoke`), `StopReminder` and
+  `SetLimitOptimization` (no 7.2 message), `LockForce`, `UnlockForce` and
+  `SendServerMessageByLuaKey` (Open questions), `CloseClimateArea` and
+  `ModifyClimatePolygonParamTable` (no climate areas; catalogue moved to M5), `EnterCurve`
+  (`Unrecovered`), `CreateMonsterFaceAvatar` (049's question) and `GetGatherConfigIdList` (no
+  gather point list source; its stale second row dropped).
+- [11-19-2026] (14:42:07) Review fixes on `feat/script-m2-calls`: `SendServerMessageByLuaKey` is
+  bound in `fns/client.rs` with an empty lua key map (agent pick, see Open questions), always -1
+  with nothing sent; test `a_server_message_by_lua_key_is_minus_1_and_sends_nothing`, seen
+  failing on a `todo!()` stub. `AssignPlayerShowTemplateReminder` is now -1 for a list element
+  that does not read, as official's throwing cast; only a non-table `param_vec` or
+  `param_uid_vec` is sent empty
+  (`an_assigned_template_reminder_needs_its_three_lists_and_whole_uids` gained the case and
+  failed first). The revoke row names the 3600 s reminders that stay up.
