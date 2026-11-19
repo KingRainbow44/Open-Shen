@@ -92,12 +92,13 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 ### Crates
 
 The core `open-shen-script` depends on `open-shen-lua`, `open-shen-ecs`, `open-shen-world-scene`,
-`open-shen-world-combat`, `open-shen-world-ability`, `open-shen-world-group` and
-`open-shen-player-core`, which every build with group scripts has (001). It has no Cargo
-features. It holds the binding layer, the catalogue and stubs, the executors, `ExecuteGroupLua`,
-and the classes those crates provide: log, the stateless client notifies, group, region,
-challenge (046, 047), scene, player (the world-side player functions and `GetPlayerItemNum`) and
-entity. A dependency is added with the first binding that calls it: stage 1 needs `open-shen-lua`,
+`open-shen-world-combat`, `open-shen-world-group` and `open-shen-player-core`, which every build
+with group scripts has (001). It has no Cargo features. It holds the binding layer, the catalogue
+and stubs, the executors, `ExecuteGroupLua`, and the classes those crates provide: log, the
+stateless client notifies, group, region, challenge (046, 047), scene, player (the world-side
+player functions and `GetPlayerItemNum`) and entity. The skill lock and the server global value
+calls are world-ability's and live in `open-shen-script-world-ability`, below (human: abilities
+are not necessarily scripts), though `world-group` always brings world-ability. A dependency is added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 `open-shen-ecs`, `open-shen-proto`, `open-shen-types`, `open-shen-world-scene` and
 `open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
