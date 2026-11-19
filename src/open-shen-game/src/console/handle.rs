@@ -276,6 +276,7 @@ mod tests {
     fn give() -> AdminRequest {
         AdminRequest {
             caller: Caller::Console { server: GAME },
+            region: None,
             target: Some(Uid(100_000_001)),
             op: AdminOp {
                 op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),

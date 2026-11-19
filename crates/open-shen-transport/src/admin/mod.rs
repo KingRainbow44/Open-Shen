@@ -1,5 +1,6 @@
 //! Admin operations: who asked, the request, its outcome, and the router that sends it.
 
+mod nodes;
 mod router;
 
 use std::fmt;
@@ -7,13 +8,14 @@ use std::fmt;
 use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
-    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, CallerInfo, CustomOp, GodmodeOp,
-    GrantItemsOp, RunCommandReq, RunCommandRsp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp,
-    TeleportOp, admin_op, caller_info,
+    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, CustomOp,
+    GodmodeOp, GrantItemsOp, KickOp, OnlineCountOp, RunCommandReq, RunCommandRsp, SendMailOp,
+    ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op, caller_info,
 };
+pub use nodes::{AdminNode, check_grant, op_node, required_nodes};
 pub use router::AdminRouter;
 
-use crate::identity::ServerId;
+use crate::identity::{Region, ServerId};
 
 /// Who asked; `Display` is the audit form.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub enum Caller {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AdminRequest {
     pub caller: Caller,
+    /// `None`: the router's own region.
+    pub region: Option<Region>,
     pub target: Option<Uid>,
     pub op: AdminOp,
 }
@@ -41,6 +45,8 @@ pub enum AdminError {
     PermissionDenied(String),
     #[error("player {0} is offline")]
     PlayerOffline(Uid),
+    #[error("{0} not found")]
+    NotFound(String),
     #[error("{0}")]
     BadArgument(String),
     #[error("refused with retcode {}", .0.0)]
@@ -109,20 +115,18 @@ impl AdminError {
             Self::UnknownCommand(_) => AdminErrorCode::UNKNOWN_COMMAND,
             Self::NotHere => AdminErrorCode::NOT_HERE,
             Self::WrongServer => AdminErrorCode::WRONG_SERVER,
-            Self::Unavailable(_) | Self::Timeout(_) | Self::Internal(_) => AdminErrorCode::NONE,
+            Self::NotFound(_) | Self::Unavailable(_) | Self::Timeout(_) | Self::Internal(_) => {
+                AdminErrorCode::NONE
+            }
         }
     }
 
     /// What a game answers on `admin.command`; `message` carries the error's own text.
     pub fn to_command_rsp(&self) -> AdminCommandRsp {
-        let game_retcode = match self {
-            Self::Rejected(retcode) => retcode.0,
-            _ => 0,
-        };
         AdminCommandRsp {
             retcode: Retcode::FAIL.0,
             error: self.code(),
-            game_retcode,
+            game_retcode: self.game_retcode(),
             message: self.message(),
             ..AdminCommandRsp::default()
         }
@@ -132,8 +136,28 @@ impl AdminError {
         RunCommandRsp {
             retcode: Retcode::FAIL.0,
             error: self.code(),
-            message: self.to_string(),
+            message: self.message(),
+            game_retcode: self.game_retcode(),
             ..RunCommandRsp::default()
+        }
+    }
+
+    pub(crate) fn from_run_rsp(uid: Uid, rsp: RunCommandRsp) -> Result<Vec<String>, Self> {
+        let command = AdminCommandRsp {
+            retcode: rsp.retcode,
+            error: rsp.error,
+            game_retcode: rsp.game_retcode,
+            message: rsp.message,
+            output: rsp.output,
+            ..AdminCommandRsp::default()
+        };
+        Self::from_command_rsp(uid, command)
+    }
+
+    fn game_retcode(&self) -> i32 {
+        match self {
+            Self::Rejected(retcode) => retcode.0,
+            _ => 0,
         }
     }
 
@@ -227,6 +251,20 @@ mod tests {
         for error in errors {
             let rsp = error.to_command_rsp();
             assert_eq!(AdminError::from_command_rsp(UID, rsp), Err(error));
+        }
+    }
+
+    #[test]
+    fn a_game_error_round_trips_through_the_run_reply() {
+        let errors = [
+            AdminError::Rejected(Retcode(-1)),
+            AdminError::UnknownCommand("rain".to_owned()),
+            AdminError::PermissionDenied("command.give".to_owned()),
+            AdminError::PlayerOffline(UID),
+        ];
+        for error in errors {
+            let rsp = error.to_run_rsp();
+            assert_eq!(AdminError::from_run_rsp(UID, rsp), Err(error));
         }
     }
 
