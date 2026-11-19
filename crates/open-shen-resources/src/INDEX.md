@@ -13,6 +13,16 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
   `DropTables`) with their loaders, which collect every error of the area.
+- `binout/ability.rs`: `AbilityTables` (the ability area: configs, entity ability lists by pack
+  path, the global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
+  `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
+  path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
+  `ConfigModifier`s, `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official
+  `AbilityCommonLocalID` packing).
+- `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
+  monster or gadget config.
+- `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
+  names (`monterEliteAbilityName` as spelt).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.

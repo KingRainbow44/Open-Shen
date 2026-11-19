@@ -20,6 +20,12 @@ pub use area::{
     Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
     SceneTables, WeaponTables,
 };
+pub use binout::ability::{
+    AbilityConfigs, AbilityKey, AbilityState, AbilityTables, ConfigAbility, ConfigModifier,
+    LocalId, key_hash,
+};
+pub use binout::entity::{ConfigEntity, EntityAbility};
+pub use binout::global_combat::DefaultAbilities;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
