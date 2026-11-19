@@ -40,6 +40,9 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     and the server log shows the half-remote fallback warning once.
   - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
     gadgets react to the player as on the first try.
+  - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
+    `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away
+    and back; the server log shows it never loading while the world is in co-op.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`).
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`.
