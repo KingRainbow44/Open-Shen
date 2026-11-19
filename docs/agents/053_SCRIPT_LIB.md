@@ -1101,6 +1101,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `ShowClientGuide` | `(guide_name)` | `ShowClientGuideNotify` to the scene | 0 |
 | `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
 | `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
+| `AssignPlayerShowTemplateReminder` | `(reminder_id, {param_vec, param_uid_vec, uid_vec, is_need_cache})` | `ShowTemplateReminderNotify { template_reminder_id, param_list, param_uid_list, is_need_cache }` to each `uid_vec` uid in the scene | 0, -1 |
 | `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
 | `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
 | `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
@@ -1158,11 +1159,18 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 - `SetGroupReplaceable` is true, or false for a group it cannot find, as official's `bool`;
   group 0 is the own group, and a registered group is loaded first. 046's
   `set_group_replaceable` reruns replacement on a change.
+- `AssignPlayerShowTemplateReminder`, official 3.4 `script_lib.cpp`: `param_vec`,
+  `param_uid_vec` and `uid_vec` must all be present (-1 otherwise); `uid_vec` must read as
+  unsigned integers (-1 otherwise), while a `param_vec` or `param_uid_vec` that does not read is
+  sent empty (agent: official ignores that read's result, the partial content is not recovered).
+  `is_need_cache` is optional, false by default. Each listed uid gets its own send, in list
+  order, duplicates included; a uid not in the frame's scene (official `Scene::findPlayer`) is
+  logged and skipped, and the call is still 0. The 7.2 notify has no `is_need_cache`, so the
+  flag is dropped on the 7.2 wire (two 7.1-era call sites set it).
 - Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
-  waits on 057's force record), `AssignPlayerShowTemplateReminder` and
-  `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
-  `ShowTemplateReminderNotify` has no `is_revoke`), and the other catalogue-M2 names listed
-  under Unbuilt names.
+  waits on 057's force record), `RevokePlayerShowTemplateReminder` (7.2's
+  `ShowTemplateReminderNotify` has no `is_revoke`, so a revoke would show the reminder), and the
+  other catalogue-M2 names listed under Unbuilt names.
 - Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
   tutorial with no uids goes to the owner and with uids to each one in the scene; a template
   reminder carries its params to the scene; a sound without `is_broadcast` is -1 and one with
@@ -1174,7 +1182,9 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   table; `KeepRotType` members reach the notify; the player tips go to the owner; a perform
   operation of a bad type or a short vector is -1; the option and effect notifies reach the
   scene; a player is transmittable in the scene until a transfer starts; `GetSceneTimeSeconds`
-  and `GetTimeOffsetSec` read the scene clock and the reset hour.
+  and `GetTimeOffsetSec` read the scene clock and the reset hour; an assigned template reminder
+  reaches each listed uid in the scene with its params and cache flag, and is -1 without one of
+  its three lists or with a `uid_vec` that does not read.
   In-game: camera looks, the common tips, a sound, the rain effect and the interact option
   (`crates/open-shen-script/INDEX.md`).
 
@@ -1223,12 +1233,11 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
-| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map`, whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
+| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map` (the 3.4 decompile only reads it, in `findGatherPointVec`, and copies it), whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
 | `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
 | `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor (048's `state_begin_time` is built; official has only the context form) | M2 |
-| `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
 | `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
@@ -1236,8 +1245,8 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
 | `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`); the 7.2 `ReminderExcelConfigData` has no lua key column; see Open questions | M2 |
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
-| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
-| `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
+| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built; 039 needs climate meters no earlier than M5 | M5 |
+| `RevokePlayerShowTemplateReminder` | a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks (official sets it and sends to `uid_vec`, or the whole scene without one) | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
@@ -1712,3 +1721,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `the_skill_lock_skips_a_player_standing_in_another_scene` pin the scene filter. The setters
   read `set_server_global_value`'s refusal instead of a prefix check. The box count in-game
   check now looks for the skiff effect.
+- [11-19-2026] (14:23:49) M2 calls sweep (`feat/script-m2-calls`), official 3.4 `script_lib.cpp`
+  read for each: `AssignPlayerShowTemplateReminder` bound in `fns/client.rs` as designed under
+  "Client notifies and scene getters"; tests
+  `an_assigned_template_reminder_goes_to_each_listed_uid_in_the_scene` and
+  `an_assigned_template_reminder_needs_its_three_lists_and_whole_uids`, each seen failing on a
+  `todo!()` stub. Already bound and skipped: `sendShowCommonTipsToClient`,
+  `sendCloseCommonTipsToClient`. Left unbound, with their rows under Unbuilt names:
+  `RevokePlayerShowTemplateReminder` (no 7.2 `is_revoke`), `StopReminder` and
+  `SetLimitOptimization` (no 7.2 message), `LockForce`, `UnlockForce` and
+  `SendServerMessageByLuaKey` (Open questions), `CloseClimateArea` and
+  `ModifyClimatePolygonParamTable` (no climate areas; catalogue moved to M5), `EnterCurve`
+  (`Unrecovered`), `CreateMonsterFaceAvatar` (049's question) and `GetGatherConfigIdList` (no
+  gather point list source; its stale second row dropped).
