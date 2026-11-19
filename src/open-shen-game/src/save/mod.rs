@@ -1013,6 +1013,32 @@ mod tests {
         }
 
         #[tokio::test(start_paused = true)]
+        async fn a_new_player_saves_above_block_rows_left_without_a_player_row() {
+            let mut harness = born::stock_harness("").await;
+            let row = open_shen_transport::proto::BlockData {
+                block_id: BLOCK.0,
+                data_version: 3,
+                blob: envelope::seal_block(&picked()).unwrap().as_bytes().to_vec(),
+                ..open_shen_transport::proto::BlockData::default()
+            };
+            harness.dbgate.put_block(row);
+            harness.log_in_new(7, UID).await;
+            let world = harness.world(UID);
+            let (group, versions) = held(&world).await;
+            assert_eq!(group, None);
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(3))]));
+            dirty(&world).await;
+            log_out(&world).await;
+            born::saved_offline(&mut harness).await;
+            let rows = harness.dbgate.block_rows();
+            let saved: Vec<(u32, u32)> = rows
+                .iter()
+                .map(|row| (row.block_id, row.data_version))
+                .collect();
+            assert_eq!(saved, [(BLOCK.0, 4)]);
+        }
+
+        #[tokio::test(start_paused = true)]
         async fn a_shutdown_saves_the_owners_dirty_blocks() {
             let (mut harness, world) = logged_in().await;
             dirty(&world).await;

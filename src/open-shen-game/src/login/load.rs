@@ -77,20 +77,20 @@ async fn from_dbgate(broker: &Broker, uid: Uid) -> Result<LoadedPlayer, LoginErr
         return Err(LoginError::LoadRefused(rsp.retcode));
     }
     let created_at = UnixMillis(rsp.created_at_ms);
+    let rows = match rsp.next_block_id {
+        0 => rsp.blocks,
+        next => block_pages(broker, uid, rsp.blocks, next).await?,
+    };
     if !rsp.exists {
         return Ok(LoadedPlayer {
             envelope: Arc::default(),
             version: DataVersion(0),
-            blocks: BTreeMap::new(),
+            blocks: versions_only(rows),
             created_at,
             is_new: true,
             from_wait: None,
         });
     }
-    let rows = match rsp.next_block_id {
-        0 => rsp.blocks,
-        next => block_pages(broker, uid, rsp.blocks, next).await?,
-    };
     let blocks = open_blocks(uid, rows).await?;
     let blob = SealedBlob::from_stored(rsp.blob);
     let opened = tokio::task::spawn_blocking(move || open_player(uid, &blob)).await;
@@ -152,6 +152,19 @@ async fn open_blocks(
         Ok::<_, EnvelopeError>(blocks)
     });
     Ok(opened.await.map_err(|_| LoginError::DecodeTask)??)
+}
+
+/// Rows a lost player save left behind: a new player starts them empty, saving above them.
+fn versions_only(rows: Vec<BlockData>) -> BTreeMap<BlockId, LoadedBlock> {
+    let mut blocks = BTreeMap::new();
+    for row in rows {
+        let emptied = LoadedBlock {
+            version: DataVersion(row.data_version),
+            groups: BlockGroups::new(),
+        };
+        blocks.insert(BlockId(row.block_id), emptied);
+    }
+    blocks
 }
 
 /// Waiting saves are newer than the rows dbgate answered with.
