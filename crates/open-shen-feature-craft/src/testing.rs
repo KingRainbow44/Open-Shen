@@ -5,7 +5,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::avatar::{self, AddNotify, AvatarDepots, ProudSkillId};
-use open_shen_player_core::basic::open_state::OpenStateId;
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::item::{self, ActionReason};
@@ -136,7 +136,11 @@ fn avatar_tables() -> AvatarTables {
         id: id.0,
         ..OpenStateRow::default()
     };
-    let open_states = vec![closed(OPEN_STATE_COMBINE), closed(OPEN_STATE_FORGE)];
+    let open_states = vec![
+        closed(crate::cook::OPEN_STATE),
+        closed(OPEN_STATE_COMBINE),
+        closed(OPEN_STATE_FORGE),
+    ];
     AvatarTables {
         avatars: Table::from_rows(
             "avatars",
@@ -353,7 +357,7 @@ pub(crate) struct Harness {
 }
 
 impl Harness {
-    /// A first login with an empty save at level 1, three avatars obtained, packets dropped.
+    /// A first login with an empty save at level 1, cooking open, three avatars, packets dropped.
     pub fn new() -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
@@ -382,6 +386,8 @@ impl Harness {
             )
             .unwrap();
         harness.set_level(1);
+        let cook = crate::cook::OPEN_STATE;
+        open_state::set(&mut harness.world, harness.player, cook, 1);
         for (avatar, skill) in [(COOK, None), (NO_COOK, Some(1)), (DOUBLER, Some(2))] {
             harness.obtain(avatar, skill);
         }

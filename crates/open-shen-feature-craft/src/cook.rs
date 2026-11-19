@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar;
+use open_shen_player_core::basic::{self, open_state::OpenStateId};
 use open_shen_player_core::item::{self, ActionReason, Cost};
 use open_shen_proto::game::{
     ActionReasonType, CookDataNotify, CookRecipeData, ItemParam, PlayerCookArgsReq,
@@ -17,6 +18,7 @@ use tracing::{error, warn};
 use crate::life::{EffectTarget, LifeEffect};
 use crate::roll;
 
+pub const OPEN_STATE: OpenStateId = OpenStateId(9);
 /// Official `CookExcelConfigMgr::max_quality`.
 const MAX_QUALITY: u32 = 3;
 const PERFECT: u32 = 3;
@@ -57,6 +59,9 @@ pub fn is_unlocked(world: &World, player: Entity, recipe: &CookRecipeRow) -> boo
 
 /// Official `onPlayerCookReq`, check order and retcodes included.
 pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<CookResult, Retcode> {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
     let count = req.cook_count.max(1);
     let assist_id = AvatarId(req.assist_avatar);
     let Some(assist) = avatar::by_id(world, player, assist_id) else {
@@ -508,6 +513,8 @@ pub fn ability_cook(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::open_state;
+
     use super::*;
     use crate::testing::*;
 
@@ -542,6 +549,18 @@ mod tests {
         let result = cook(&mut harness.world, harness.player, &request);
 
         assert_eq!(result, Err(Retcode::CAN_NOT_FIND_AVATAR));
+    }
+
+    #[test]
+    fn a_closed_cook_state_is_refused_before_any_payment() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        open_state::set(&mut harness.world, harness.player, OPEN_STATE, 0);
+
+        let result = cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1));
+
+        assert_eq!(result, Err(Retcode::OPEN_STATE_NOT_OPEN));
+        assert_eq!(harness.count(RICE), 10);
     }
 
     #[test]

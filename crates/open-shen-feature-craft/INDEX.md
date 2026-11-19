@@ -22,8 +22,9 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   - [ ] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect;
     the processed items arrive and the queue empties. While one item waits and one is ready, the
     pot shows one ready and one waiting, not the reverse.
-- `src/cook.rs`: `Cooking`, `PlayerCookReq` (auto quality, specialty replacement, extra dishes,
-  proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which answers `FAIL`.
+- `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
+  extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
+  answers `FAIL`.
   - [ ] **In-game:** cook a Sweet Madame at a cooking pot and hit the perfect zone; the dish
     arrives, the proficiency bar rises by one, and the ingredients drop by the recipe amounts.
   - [ ] **In-game:** on a recipe at full proficiency, auto-cook five; five dishes arrive with no
