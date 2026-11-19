@@ -10,6 +10,7 @@ use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
+use open_shen_player_quest::QuestExecFailures;
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
@@ -55,6 +56,7 @@ pub struct WorldPreset {
     ability: AbilityConfig,
     combat: CombatConfig,
     limits: CombatLimits,
+    quest_exec_failures: QuestExecFailures,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -123,6 +125,7 @@ impl WorldPreset {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
                 use_server_override_map: game.ability.use_server_override_map,
             },
+            quest_exec_failures: QuestExecFailures::default(),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
@@ -157,6 +160,7 @@ impl WorldPreset {
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);
         world.insert_resource(self.ability);
+        world.insert_resource(self.quest_exec_failures.clone());
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]

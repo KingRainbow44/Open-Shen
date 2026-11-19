@@ -31,7 +31,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
-  `AoiStats`), their descriptions and `throttle`.
+  `AoiStats`), their descriptions (player-quest's exec failure counter too) and `throttle`.
   - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's
     `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 - `task.rs`: `WorldTask`: the world seed, the select loop, running and sleeping, idle unload, tick
