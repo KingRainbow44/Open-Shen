@@ -141,7 +141,7 @@ pub(crate) fn on_enter_world_area(
     echo(&req)
 }
 
-/// The player's scene, then official `checkPointInLevel1Area`, where a missing polygon fails.
+/// The player's scene, then the polygon; a missing one fails, as in `checkPointInLevel1Area`.
 fn stands_in(tables: &SceneTables, scene: SceneId, area: &CurrentArea, pos: Option<Vec3>) -> bool {
     let polygon = tables
         .world_area_shapes
