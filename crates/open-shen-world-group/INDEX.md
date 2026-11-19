@@ -47,11 +47,12 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away
     and back; the server log shows it never loading while the world is in co-op.
-  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, `weathers = { 0 }`, no
-    weather area there); the server log shows it loading on suite 1, which is empty, so nothing
-    appears. Scene 1 is a `NotUse` test scene; whether the 7.2 client can enter it is unverified.
-  - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the server log never shows group
-    133217118 (`weathers = { 0 }`) loading, as weather area 3118 is sunny there.
+  - [ ] **In-game:** `tp 2510 264 -1569 1` to group 111101113 (scene 1, no weather area there);
+    the debug log shows `group 111101113 weathers [0] at climate 0: passes`, and nothing appears
+    as its suite 1 is empty. Whether the 7.2 client can enter scene 1, a `NotUse` test scene, is
+    unverified.
+  - [ ] **In-game:** walk to (-4364, 224, -3816) in scene 3; the debug log shows
+    `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
   dropped until monsters follow routes).
