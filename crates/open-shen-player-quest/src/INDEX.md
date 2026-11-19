@@ -52,5 +52,5 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ParentQuest` (five quest vars), `Chapter`, `Notified`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond, content and
   exec handlers.
-- `vars.rs`: `write_quest_vars`, `quest_var`, `quest_global_var`, `set_global_var`, the var
-  notifies and `QuestUpdateQuestVarReq`.
+- `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `quest_global_var`,
+  `set_global_var`, the var notifies and `QuestUpdateQuestVarReq` (no bump, no notify).

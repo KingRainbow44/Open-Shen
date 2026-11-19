@@ -23,33 +23,34 @@ pub enum VarOp {
     Add,
 }
 
-/// Applies every write or none; each bumps the sequence, one notify follows.
+/// Official `updateQuestVarByServer`: every write or none, then one sequence bump and a notify.
 pub fn write_quest_vars(
     world: &mut World,
     player: Entity,
     main: MainQuestId,
     writes: &[VarWrite],
 ) -> Result<(), Retcode> {
+    let mut book = world.get_mut::<QuestBook>(player).ok_or(Retcode::FAIL)?;
+    let parent = book.parents.get_mut(&main).ok_or(Retcode::FAIL)?;
+    apply(&mut parent.quest_vars, writes)?;
+    parent.quest_var_seq = parent.quest_var_seq.wrapping_add(1);
+
+    send_quest_vars(world, player, main);
+    Ok(())
+}
+
+/// `+=` wraps like the official `int32_t` sum.
+fn apply(vars: &mut [i32; QUEST_VAR_COUNT], writes: &[VarWrite]) -> Result<(), Retcode> {
     if writes.iter().any(|write| write.index >= QUEST_VAR_COUNT) {
         return Err(Retcode::FAIL);
     }
-    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
-        return Err(Retcode::QUEST_NOT_EXIST);
-    };
-    let Some(parent) = book.parents.get_mut(&main) else {
-        return Err(Retcode::QUEST_NOT_EXIST);
-    };
-
     for write in writes {
-        let var = &mut parent.quest_vars[write.index];
+        let var = &mut vars[write.index];
         *var = match write.op {
             VarOp::Set => write.value,
-            VarOp::Add => var.saturating_add(write.value),
+            VarOp::Add => var.wrapping_add(write.value),
         };
-        parent.quest_var_seq = parent.quest_var_seq.wrapping_add(1);
     }
-
-    send_quest_vars(world, player, main);
     Ok(())
 }
 
@@ -143,7 +144,7 @@ fn send_quest_vars(world: &mut World, player: Entity, main: MainQuestId) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `onQuestUpdateQuestVarReq`: a `quest_id` names its parent, a stale sequence is refused.
+/// Official `onQuestUpdateQuestVarReq`: a `quest_id` names its parent, a stale sequence fails.
 pub(crate) fn on_update_quest_var(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -157,32 +158,32 @@ pub(crate) fn on_update_quest_var(
             .get(QuestId(quest))
             .map(|row| row.main),
     };
-    let retcode = match main {
-        Some(main) => update_by_client(world, ctx.player, main, &req),
-        None => Retcode::QUEST_NOT_EXIST,
+    let retcode = match main.map(|main| update_by_client(world, ctx.player, main, &req)) {
+        Some(Ok(())) => Retcode::SUCC,
+        Some(Err(retcode)) => retcode,
+        None => Retcode::FAIL,
     };
 
     wire::QuestUpdateQuestVarRsp {
         retcode: retcode.0,
         quest_id: req.quest_id,
-        parent_quest_id: main.map_or(req.parent_quest_id, |main| main.0),
+        parent_quest_id: req.parent_quest_id,
         parent_quest_var_seq: req.parent_quest_var_seq,
         ..Default::default()
     }
 }
 
+/// Official `updateQuestVarByClient`: the client already shows its write, so no seq and no notify.
 fn update_by_client(
     world: &mut World,
     player: Entity,
     main: MainQuestId,
     req: &wire::QuestUpdateQuestVarReq,
-) -> Retcode {
-    let seq = world
-        .get::<QuestBook>(player)
-        .and_then(|book| book.parent(main))
-        .map(|parent| parent.quest_var_seq);
-    if seq != Some(req.parent_quest_var_seq) {
-        return Retcode::QUEST_NOT_EXIST;
+) -> Result<(), Retcode> {
+    let mut book = world.get_mut::<QuestBook>(player).ok_or(Retcode::FAIL)?;
+    let parent = book.parents.get_mut(&main).ok_or(Retcode::FAIL)?;
+    if parent.quest_var_seq != req.parent_quest_var_seq {
+        return Err(Retcode::FAIL);
     }
 
     let writes: Vec<VarWrite> = req
@@ -194,10 +195,7 @@ fn update_by_client(
             op: if op.is_add { VarOp::Add } else { VarOp::Set },
         })
         .collect();
-    match write_quest_vars(world, player, main, &writes) {
-        Ok(()) => Retcode::SUCC,
-        Err(retcode) => retcode,
-    }
+    apply(&mut parent.quest_vars, &writes)
 }
 
 #[cfg(test)]
@@ -213,64 +211,97 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_quest_var_write_bumps_the_sequence() {
-        let mut harness = Harness::with_live_quest();
-
-        let add = VarWrite {
+    fn add(index: usize, value: i32) -> VarWrite {
+        VarWrite {
             op: VarOp::Add,
-            ..set(1, 3)
-        };
-        write_quest_vars(&mut harness.world, harness.player, MAIN, &[set(1, 4), add]).unwrap();
-
-        let parent = harness.book().parent(MAIN).unwrap().clone();
-        assert_eq!(parent.quest_vars, [0, 7, 0, 0, 0]);
-        assert_eq!(parent.quest_var_seq, 2);
-        let notify: wire::QuestUpdateQuestVarNotify = harness.only_sent();
-        assert_eq!(notify.quest_var, [0, 7, 0, 0, 0]);
-        assert_eq!(notify.parent_quest_var_seq, 2);
+            ..set(index, value)
+        }
     }
 
     #[test]
-    fn a_write_past_the_last_var_changes_nothing() {
+    fn a_server_var_write_bumps_the_sequence_once() {
         let mut harness = Harness::with_live_quest();
 
-        let result = write_quest_vars(
+        write_quest_vars(
             &mut harness.world,
             harness.player,
             MAIN,
-            &[set(0, 1), set(QUEST_VAR_COUNT, 1)],
-        );
+            &[set(1, 4), add(1, 3)],
+        )
+        .unwrap();
 
-        assert_eq!(result, Err(Retcode::FAIL));
+        let parent = harness.book().parent(MAIN).unwrap().clone();
+        assert_eq!(parent.quest_vars, [0, 7, 0, 0, 0]);
+        assert_eq!(parent.quest_var_seq, 1);
+        let notify: wire::QuestUpdateQuestVarNotify = harness.only_sent();
+        assert_eq!(notify.quest_var, [0, 7, 0, 0, 0]);
+        assert_eq!(notify.parent_quest_var_seq, 1);
+    }
+
+    #[test]
+    fn an_add_past_the_largest_value_wraps() {
+        let mut harness = Harness::with_live_quest();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        write_quest_vars(world, player, MAIN, &[set(0, i32::MAX), add(0, 1)]).unwrap();
+
+        assert_eq!(quest_var(&harness.world, player, MAIN, 0), Some(i32::MIN));
+    }
+
+    #[test]
+    fn a_write_past_the_last_var_or_to_no_parent_changes_nothing() {
+        let mut harness = Harness::with_live_quest();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        let past = write_quest_vars(world, player, MAIN, &[set(0, 1), set(QUEST_VAR_COUNT, 1)]);
+        let orphan = write_quest_vars(world, player, MainQuestId(1), &[set(0, 1)]);
+
+        assert_eq!((past, orphan), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
         assert_eq!(harness.book().parent(MAIN).unwrap().quest_var_seq, 0);
         assert!(harness.sent().is_empty());
     }
 
     #[test]
-    fn a_client_var_request_with_a_stale_sequence_changes_nothing() {
+    fn a_client_var_request_moves_neither_the_sequence_nor_the_client() {
         let mut harness = Harness::with_live_quest();
-        let op = wire::QuestVarOp {
+        let op = |value| wire::QuestVarOp {
             index: 0,
-            value: 9,
+            value,
             ..Default::default()
         };
-        let req = |seq| wire::QuestUpdateQuestVarReq {
+        let req = |seq, value| wire::QuestUpdateQuestVarReq {
             quest_id: QUEST.0,
             parent_quest_var_seq: seq,
-            quest_var_op_list: vec![op.clone()],
+            quest_var_op_list: vec![op(value)],
             ..Default::default()
         };
-
         let ctx = harness.ctx();
-        let stale = on_update_quest_var(&mut harness.world, &ctx, req(5));
-        assert_eq!(stale.retcode, Retcode::QUEST_NOT_EXIST.0);
+
+        let stale = on_update_quest_var(&mut harness.world, &ctx, req(5, 1));
+        assert_eq!(stale.retcode, Retcode::FAIL.0);
         assert_eq!(harness.book().parent(MAIN).unwrap().quest_vars[0], 0);
 
-        let fresh = on_update_quest_var(&mut harness.world, &ctx, req(0));
-        assert_eq!(fresh.retcode, 0);
-        assert_eq!(fresh.parent_quest_id, MAIN.0);
-        assert_eq!(harness.book().parent(MAIN).unwrap().quest_vars[0], 9);
+        let first = on_update_quest_var(&mut harness.world, &ctx, req(0, 9));
+        let second = on_update_quest_var(&mut harness.world, &ctx, req(0, 8));
+        assert_eq!((first.retcode, second.retcode), (0, 0));
+        assert_eq!(first.parent_quest_id, 0);
+        let parent = harness.book().parent(MAIN).unwrap();
+        assert_eq!((parent.quest_vars[0], parent.quest_var_seq), (8, 0));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_client_var_request_for_an_unknown_quest_fails() {
+        let mut harness = Harness::with_live_quest();
+        let req = wire::QuestUpdateQuestVarReq {
+            quest_id: 1,
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+
+        let rsp = on_update_quest_var(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
     }
 
     #[test]
