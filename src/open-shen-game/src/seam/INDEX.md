@@ -117,7 +117,8 @@ and info hooks, and the moderation callout.
   level tags in the player's scene, a group gadget's state, the game clock), `EnteredScene`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
-  to the killer, `MonsterDie` to the owner), `GadgetStateChanged`, `GroupMonstersCleared`,
+  to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
+  `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s, the
   scene range intents to world-scene, and `raise` for the other seam files.
   - [ ] **In-game:** accept a quest that asks to enter a region and walk into it; the objective
