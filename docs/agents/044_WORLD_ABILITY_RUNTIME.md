@@ -1143,3 +1143,9 @@ None.
   parent ability even when its holder has an instance with the same id; the game seam's
   `AvatarInfo` fill uses `appear_map`, so a buffed avatar in a scene no longer sends its buffs;
   the co-op check reads the attributes page; the tests list names only real tests.
+- [11-19-2026] (10:56:40) Modifier step 5 built: an applied `META_MODIFIER_CHANGE` with a nonzero
+  head `server_buff_uid` calls world-combat's `record_modifier_added` on the modifier's holder, as
+  official `metaHandlerModifierChange` calls `BuffComp::tryRecordModifierAdded` after
+  `addModifierOnIndex` (a holder with no `ServerBuffs`, not an avatar, is left alone). Tests
+  `an_added_server_buff_modifier_records_the_buff_as_added`,
+  `a_server_buff_modifier_that_fails_to_apply_leaves_the_buff_pending`.
