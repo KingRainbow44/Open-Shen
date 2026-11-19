@@ -101,7 +101,8 @@ crates/open-shen-world-group/src/
   load.rs         GroupReload, reload on eye coordinate change, validity, vision type gate,
                   load_group, unload_group, residual timers
   suite.rs        SuiteState, RefreshRequest, refresh, set_suite, extra suites, go_to_suite
-  spawn.rs        SpawnSpec, MemberBuilders, spawn_member, remove_member, kill_member
+  spawn.rs        SpawnSpec, MemberBuilders, spawn_member, spawn_member_with_values,
+                  remove_member, kill_member
   trigger.rs      TriggerTable, TriggerSlot, matches_source, evaluate
   variable.rs     Variables, get, set, change
   timer.rs        ScriptTimers, TimeAxes, create_timer, cancel_timer, time axis calls
@@ -775,13 +776,19 @@ pub enum RemoveMode { Silent, Kill, KillIfAlive }
 /// Takes the parts, not a `SpawnSpec`, since it allocates the entity the spec names.
 pub fn spawn_member(world: &mut World, scene: Entity, group: Entity, group_id: GroupId,
     level: u32, vision_type: u32, source: SpawnSource) -> Result<Entity, GroupError>;
+/// Reads the scene and vision type off the group, seeding `values` before the builder runs.
+pub fn spawn_member_with_values(world: &mut World, group: Entity, level: u32,
+    source: SpawnSource, values: &BTreeMap<String, f32>) -> Result<Entity, GroupError>;
 pub fn remove_member(world: &mut World, member: Entity, mode: RemoveMode);
 ```
 
 `init_world` inserts no `MemberBuilders`; 048's `init_world` does. Without it (a server built with
 no gadget plugin) groups load with triggers and regions only, and one `warn!` is logged. Regions
 are built here. `spawn_member` inserts `FromGroup`, records the entity in `GroupMembers`, and the
-builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`). `level` is the script
+builder emits the kind's create event (`GADGET_CREATE`, `ANY_MONSTER_LIVE`).
+`spawn_member_with_values` (053's global value creates) first puts 044's
+`seed_server_global_values` on that entity, so the appear carries the values, as official's create
+param `server_global_value_map`. `level` is the script
 level; world-level adjustment is the builder's (049). A non-zero `vision_type` is inserted by the
 builder as 040's `GroupVisionType` before the entity is placed, so only players whose vision type
 set holds it ever see the member (official `Group` passes its `vision_type` into every entity's
@@ -931,6 +938,22 @@ index, param1: config id }`. A tide member's death raises `MONSTER_TIDE_DIE { so
 param1: killed }` and refills; when `killed == total` the tide finishes and raises
 `MONSTER_TIDE_OVER { source_name: index }`. Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
 (M7+, activity content).
+
+A tide is "held" until it is finished with no member alive (official deletes it then, through
+`delMonsterTide`). For 053's `EndMonsterTide` and `KillMonsterTide`:
+
+```rust
+/// Official `finishMonsterTide`: false for no held tide or one already finished.
+pub fn finish_tide(world: &mut World, group: Entity, index: u32, end_type: i32) -> bool;
+/// Official `delMonsterTide`: false for no held tide; live members leave with `VISION_MISS`.
+pub fn kill_tide(world: &mut World, group: Entity, index: u32) -> bool;
+```
+
+`finish_tide` marks the tide finished and raises `MONSTER_TIDE_OVER { source_name: index,
+param1: end_type, param2: created - alive }`; its members stay, die as usual (`MONSTER_TIDE_DIE`)
+and refill nothing. A finished tide never finishes again, so no second `MONSTER_TIDE_OVER` comes
+from its last kills. `kill_tide` drops the tide, then removes each live member with
+`RemoveMode::Silent` (official's `VISION_MISS` virtual call): no death, no die events.
 
 ### Regions (`region.rs`)
 
@@ -1207,9 +1230,10 @@ for a `rand_suite` group or `end_suite = 0`, else `set_suite(init, Clear)`. `is_
 
 `refresh`, `set_suite`, `add_extra_suite`, `remove_extra_suite`, `kill_extra_suite`, `go_to_suite`,
 `variable`, `set_variable`, `change_variable`, `create_timer`, `cancel_timer`, the four time axis
-calls, `start_tide`, `pause_tide`, `resume_tide`, `register_dynamic_group`,
-`unregister_dynamic_group`, `register_daily_task_groups`, `unregister_daily_task_groups`,
-`create_pattern_group`, `remove_pattern_group`, `set_group_dead(world, scene, group) -> bool`,
+calls, `start_tide`, `pause_tide`, `resume_tide`, `finish_tide`, `kill_tide`,
+`register_dynamic_group`, `unregister_dynamic_group`, `register_daily_task_groups`,
+`unregister_daily_task_groups`, `create_pattern_group`, `remove_pattern_group`,
+`set_group_dead(world, scene, group) -> bool`,
 `is_group_dead`, `recover_dead_group`, `is_group_registered`, `find_or_load_group`,
 `add_default_trigger`, `create_variable`, the temp value calls, `end_all_time_axes`,
 `find_group(world, scene, GroupId) -> Option<Entity>`, `member(world, group, MemberKind,
@@ -1375,6 +1399,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_paused_time_axis_keeps_its_remaining_delay`,
   `end_all_time_axes_ends_every_axis_and_leaves_the_timers`,
   `unloading_a_group_cancels_its_timers`.
+- `spawn.rs`: `values_spawn_on_the_member_and_reach_its_appear_without_a_change_notify`,
+  `a_failed_build_despawns_the_seeded_placeholder`.
 - `tide.rs`: `tide_spawn_plan_fills_up_to_max_alive_when_below_min`,
   `tide_spawn_plan_skips_config_ids_already_alive`, `tide_spawn_plan_stops_at_the_total`,
   `a_tide_finishes_when_every_monster_is_killed`.
@@ -1867,3 +1893,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `close_weather_area`). `load::weather_cell` is installed as 039's `WeatherCells` hook by
   `PLUGIN`'s init, which every player's position weather needs, and the `weathers` gate passes
   `scene_weather_areas` to `climate_at`.
+- [11-19-2026] (12:31:29) `finish_tide` (official `finishMonsterTide`: finished, then
+  `MONSTER_TIDE_OVER` with `end_type` as `param1` and `created - alive` as `param2`) and
+  `kill_tide` (official `delMonsterTide`: live members removed with `RemoveMode::Silent`, no
+  death) for 053's `EndMonsterTide` and `KillMonsterTide`. A finished tide no longer finishes a
+  second time when its last members die. Tests
+  `a_finished_tide_raises_its_end_type_and_never_finishes_again` and
+  `a_killed_tide_removes_its_members_without_a_death`, each seen failing on a `todo!()` stub.

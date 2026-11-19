@@ -15,7 +15,15 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `CreateGadgetByConfigIdByPos`, `SetWorktopOptions`, `DelWorktopOption`, `GetGadgetConfigId`,
   `GetNpcConfigId`, `GetGadgetIdByEntityId`, `ResetGadgetStateByConfigId` (restarts the state
   begin time), `CreateGather`, `ChangeGroupGadget`'s gear maxima and last times,
-  `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`).
+  `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`),
+  `CreateGadgetWithGlobalValue` and `CreateGadgetByParamTable` (server global values seeded
+  before the appear through world-group's `spawn_member_with_values`; every table key required,
+  at most 100 values).
+  - [ ] **In-game:** walk into sandworm region 293002 of group 133307293 (scene 3, near x -1462,
+    y 60, z 5149), outside region 293003, and stay until the alert fills; `SandwormToolkit.lua`
+    calls `CreateGadgetByParamTable` with `SGV_Attack_Times`, and move sandworm 293001 surfaces
+    at a point of point array 330700006 and roams. Step into 293003 and it attacks the avatar
+    (`SGV_Shoot_Sandworm`, also passed to the create when the sandworm is gone).
   - [ ] **In-game:** with quest 7330510 finished, load group 133307259 (scene 3, near x -1497,
     y 45, z 5614); `GROUP_LOAD_259005` calls `SetGadgetTalkByConfigId` with talk state 1 on 259001
     and 259003, and both offer their changed talk. Waits on 058's host quest state.
@@ -50,17 +58,45 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
     turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
     on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
+- `src/hp.rs`: `SetGadgetHp`, `SetMonsterHp` (world-combat's `change_hp` by `ByLua`, -1 below
+  `FLT_EPSILON`), `GetGadgetHpPercent` (float, -1.0 on a miss), `GetMonsterHpPercent`,
+  `GetMonsterHp` (both ceiled), `LockMonsterHp` and `UnlockMonsterHp` (the `Base` slot of
+  `HpGuards::invincible`, own group).
+  - [ ] **In-game:** walk to group 133303431 (scene 3, near x -1400, y 182, z 3472); when its
+    monster 431003 appears, `ANY_MONSTER_LIVE_431004` calls `SetMonsterHp` at 51 %, so its HP
+    bar shows just over half before it is hit.
+  - [ ] **In-game:** with suite 4 of group 133003504 up (scene 3, near x 2758, y 195, z -1734),
+    start the fight; `MONSTER_BATTLE_504010` locks 504004 and 504005, which take no damage
+    until 504006 dies (`UnlockMonsterHp` on 504005), and 504004 none until 504005 dies. Waits on
+    058's quest state, whose quest adds suite 4.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
   `VmInstallers` after the core's, the request handler, the ability action and the gear tick.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
   `GetMonsterAffixListByConfigId`, `GetMonsterConfigId`, `GetMonsterIdByEntityId`,
-  `SetMonsterBattleByGroup`, `AutoMonsterTide` (world-group's `start_tide`; official refuses an
-  empty list or a `max_monster_count` above the list's length).
+  `SetMonsterBattleByGroup`, `CreateMonsterWithGlobalValue` (and `CreateMonster`'s
+  `server_global_value`, seeded before the appear), `AutoMonsterTide` (world-group's
+  `start_tide`; official refuses an empty list or a `max_monster_count` above the list's
+  length), `PauseAutoMonsterTide`, `ContinueAutoMonster`, `EndMonsterTide` and
+  `KillMonsterTide` (group id 0 is the own group only for the kill).
+  - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437,
+    y 231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time.
+    When the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away
+    without death animations and none follows.
   - [ ] **In-game:** in scene 40021, pick option 186 on worktop 9001 of group 240021009; group
     240021019's two `AutoMonsterTide` calls spawn two monsters of tide 17 and one of tide 18, and
     each one killed is replaced by the next of its list.
+  - [ ] **In-game:** in dungeon 3033 (scene 35813), step into region 2116 and pick option 30110
+    on worktop 2021 of group 235813002 (`FightingStage_ByTime.lua`); tide 1 keeps five alive.
+    15 s in an elite spawns and pauses it (`PauseAutoMonsterTide`), killing the elite resumes it
+    (`ContinueAutoMonster`) and the next elite comes 15 s later; at 60 s `EndMonsterTide` stops
+    tide 1 refilling. Waits on 050's dungeon entry, 062's sumo activity and the gallery calls.
+  - [ ] **In-game:** with group 133220388's hunting suite 4 up (scene 3, near x -2869, y 200,
+    z -4275), walk into region 388050; its four 50-monster tides start. Kill the hunted boss;
+    `HUNTING_FINISH_FINAL_388056` sets `IS_BOSS_DEAD`, `VARIABLE_CHANGE_388057` calls
+    `EndMonsterTide` on tides 1 to 4, and no more monsters come. Waits on the hunting calls
+    (`RefreshHuntingClueGroup`, M8).
   - [ ] **In-game:** kill the five hilichurls of group 133001021 (scene 3, near x 1749, y 252,
     z -1157); after the last one its `ANY_MONSTER_DIE` condition sees `GetGroupMonsterCount` at 0
     and the locked chest 21001 unlocks. Waits on 034's kill command or 043's damage.

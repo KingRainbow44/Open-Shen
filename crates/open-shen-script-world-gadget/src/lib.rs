@@ -3,6 +3,7 @@
 mod context;
 mod controller;
 mod gadget;
+mod hp;
 mod monster;
 mod platform;
 #[cfg(test)]
@@ -48,6 +49,7 @@ fn install(vm: &mut Vm) -> Result<(), LuaError> {
             context::install(lua, &lib)?;
             controller::install(lua, &lib)?;
             gadget::install(lua, &lib)?;
+            hp::install(lua, &lib)?;
             monster::install(lua, &lib)?;
             platform::install(lua, &lib)
         })

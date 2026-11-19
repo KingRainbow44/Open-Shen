@@ -1,20 +1,22 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::MonsterScript;
-use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_proto::game::MonsterBornType;
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::spawn::{SpawnSource, spawn_member};
-use open_shen_world_group::{GroupError, member, start_tide};
+use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
+use open_shen_world_group::{
+    GroupError, finish_tide, kill_tide, member, pause_tide, resume_tide, start_tide,
+};
 use tracing::debug;
 
-use crate::gadget::{bad, missing, own_config_id, vector};
+use crate::gadget::{bad, global_values, missing, own_config_id, vector};
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateMonster", create_monster)?;
@@ -62,7 +64,17 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "SetMonsterBattleByGroup",
         set_monster_battle_by_group,
     )?;
-    bind(lua, lib, "AutoMonsterTide", auto_monster_tide)
+    bind(
+        lua,
+        lib,
+        "CreateMonsterWithGlobalValue",
+        create_monster_with_global_value,
+    )?;
+    bind(lua, lib, "AutoMonsterTide", auto_monster_tide)?;
+    bind(lua, lib, "PauseAutoMonsterTide", pause_auto_monster_tide)?;
+    bind(lua, lib, "ContinueAutoMonster", continue_auto_monster)?;
+    bind(lua, lib, "EndMonsterTide", end_monster_tide)?;
+    bind(lua, lib, "KillMonsterTide", kill_monster_tide)
 }
 
 /// Official `GroupEntityParam` for a monster: what a script may change about its entry.
@@ -77,6 +89,8 @@ struct MonsterParam {
     rot: Option<Vec3>,
     /// NONE keeps the default, as official copies only a non-zero born type.
     born: MonsterBornType,
+    /// Server global values set on the spawned monster.
+    values: BTreeMap<String, f32>,
 }
 
 /// Spawns waiting on `CreateMonster`'s `delay_time`, keyed by the timer payload.
@@ -115,13 +129,11 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
         pos: optional_vector(&params, "pos")?,
         rot: optional_vector(&params, "rot")?,
         born: MonsterBornType::NONE,
+        values: params
+            .get::<Option<BTreeMap<String, f32>>>("server_global_value")
+            .map_err(|error| bad("server_global_value", &error))?
+            .unwrap_or_default(),
     };
-    let values: Option<HashMap<String, f32>> = params
-        .get("server_global_value")
-        .map_err(|error| bad("server_global_value", &error))?;
-    if let Some(values) = values {
-        debug!("CreateMonster {config_id}: server global values {values:?} are not kept yet");
-    }
 
     if dead_oneoff(cx.world, group, param.config_id) {
         return Ok(0);
@@ -132,6 +144,30 @@ fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> 
         schedule_spawn(cx.world, group, param, Duration::from_secs(delay_s))?;
     }
 
+    Ok(0)
+}
+
+/// `(config_id, {key = value})`; a dead one-off is 0 before the values are read, as official.
+fn create_monster_with_global_value(
+    cx: &mut ScriptCx,
+    (config_id, values): (u32, Value),
+) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let config_id = ConfigId(config_id);
+    if dead_oneoff(cx.world, group, config_id) {
+        return Ok(0);
+    }
+
+    let param = MonsterParam {
+        config_id,
+        level: 0,
+        affixes: Vec::new(),
+        pos: None,
+        rot: None,
+        born: MonsterBornType::NONE,
+        values: global_values(values)?,
+    };
+    spawn(cx.world, group, &param)?;
     Ok(0)
 }
 
@@ -158,6 +194,7 @@ fn create_monster_by_config_id_by_pos_by_born_type(
         pos: Some(vector("pos", pos.as_ref())?),
         rot: Some(vector("rot", rot.as_ref())?),
         born: MonsterBornType(born_type as i32),
+        values: BTreeMap::new(),
     };
     if member(cx.world, group, MemberKind::Monster, param.config_id).is_some() {
         return Ok(-2);
@@ -246,7 +283,7 @@ fn monster_count(world: &World, group: Entity) -> i64 {
     })
 }
 
-fn find_monster(
+pub(crate) fn find_monster(
     cx: &mut ScriptCx,
     group_id: GroupId,
     config_id: ConfigId,
@@ -286,8 +323,6 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
     let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
-    let (scene, group_id) = (held.key.scene, held.key.group);
-    let vision_type = held.entry.vision_type.unwrap_or_default();
     let mut script: MonsterScript = held
         .script
         .monsters
@@ -295,7 +330,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         .find(|monster| monster.config_id == param.config_id)
         .cloned()
         .ok_or(GroupError::NoSuchConfig {
-            group: group_id,
+            group: held.key.group,
             config: param.config_id,
         })?;
     script.pos = param.pos.unwrap_or(script.pos);
@@ -313,15 +348,8 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         script: &script,
         born: param.born,
     };
-    Ok(spawn_member(
-        world,
-        scene,
-        group,
-        group_id,
-        level,
-        vision_type,
-        source,
-    )?)
+    let monster = spawn_member_with_values(world, group, level, source, &param.values)?;
+    Ok(monster)
 }
 
 /// Official `createMonsterDelay`: a timer on the scene's game clock, owned by the group.
@@ -406,7 +434,10 @@ fn forget_unloaded(world: &mut World) {
     }
 }
 
-fn required<T: mlua::FromLua>(params: &Table, name: &'static str) -> Result<T, ScriptError> {
+pub(crate) fn required<T: mlua::FromLua>(
+    params: &Table,
+    name: &'static str,
+) -> Result<T, ScriptError> {
     let value: Option<T> = params.get(name).map_err(|error| bad(name, &error))?;
     value.ok_or_else(|| missing(name))
 }
@@ -442,14 +473,63 @@ fn auto_monster_tide(
     Ok(0)
 }
 
+/// `(group_id, tide_index)`; group id 0 finds nothing.
+fn pause_auto_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    tide_status(pause_tide(cx.world, group, index), index)
+}
+
+/// `(group_id, tide_index)`; refills at once, as official `resumeMonsterTide`.
+fn continue_auto_monster(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    tide_status(resume_tide(cx.world, group, index), index)
+}
+
+/// `(group_id, tide_index, end_type)`; `end_type` is `MONSTER_TIDE_OVER`'s `param1`.
+fn end_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index, end_type): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    // Official passes the `uint32_t` on as `int32_t`.
+    let end_type = end_type as i32;
+    tide_status(finish_tide(cx.world, group, index, end_type), index)
+}
+
+/// `(group_id, tide_index)`; group id 0 is the own group here, unlike the other tide calls.
+fn kill_monster_tide(cx: &mut ScriptCx, (group_id, index): (u32, u32)) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    tide_status(kill_tide(cx.world, group, index), index)
+}
+
+fn tide_status(done: bool, index: u32) -> Result<i64, ScriptError> {
+    if !done {
+        return Err(ScriptError::BadArgument {
+            name: "tide_index",
+            message: format!("no tide {index} in that state"),
+        });
+    }
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
-    use open_shen_proto::game::{MonsterBornType, scene_entity_info};
+    use open_shen_proto::game::{
+        MonsterBornType, ServerGlobalValueChangeNotify, scene_entity_info,
+    };
+    use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, Vec3};
+    use open_shen_world_ability::dynamic_value;
     use open_shen_world_gadget::Monster;
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
@@ -543,6 +623,58 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_tide_refills_only_once_continued() {
+        let (mut harness, own, _) = harness(
+            "step = (step or 0) + 1\n\
+             if step == 1 then\n\
+               ScriptLib.AutoMonsterTide(context, 1, 7, { 11, 13 }, 0, 1, 1)\n\
+               Record(context, ScriptLib.PauseAutoMonsterTide(context, 7, 1))\n\
+               Record(context, ScriptLib.PauseAutoMonsterTide(context, 7, 1))\n\
+               Record(context, ScriptLib.PauseAutoMonsterTide(context, 0, 1))\n\
+               ScriptLib.KillEntityByConfigId(context, { config_id = 11, \
+                 entity_type = EntityType.MONSTER })\n\
+             else\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 7, 1))\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 7, 1))\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 7, 2))\n\
+               Record(context, ScriptLib.ContinueAutoMonster(context, 0, 1))\n\
+             end",
+        );
+
+        harness.notify(own);
+        let paused = harness.monster(own, 13);
+        harness.notify(own);
+
+        assert!(paused.is_none());
+        assert!(harness.monster(own, 13).is_some());
+        let log = harness.log();
+        let calls: Vec<&String> = log
+            .iter()
+            .filter(|line| !line.starts_with("died"))
+            .collect();
+        assert_eq!(calls, ["0", "-1", "-1", "0", "-1", "-1", "-1"]);
+    }
+
+    #[test]
+    fn an_ended_tide_stops_and_a_killed_one_takes_its_monsters_without_a_death() {
+        let (mut harness, own, _) = harness(
+            "ScriptLib.AutoMonsterTide(context, 1, 7, { 11, 13 }, 0, 2, 2)\n\
+             Record(context, ScriptLib.EndMonsterTide(context, 7, 1, 3))\n\
+             Record(context, ScriptLib.EndMonsterTide(context, 7, 1, 3))\n\
+             Record(context, ScriptLib.EndMonsterTide(context, 0, 1, 3))\n\
+             Record(context, ScriptLib.KillMonsterTide(context, 0, 1))\n\
+             Record(context, ScriptLib.KillMonsterTide(context, 7, 1))\n\
+             Record(context, ScriptLib.KillMonsterTide(context, 9, 1))",
+        );
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "-1", "0", "-1", "-1"]);
+        assert!(harness.monster(own, 11).is_none());
+        assert!(harness.monster(own, 13).is_none());
+    }
+
+    #[test]
     fn create_monster_spawns_once_and_skips_a_dead_one_off() {
         let (mut harness, own, _) = harness(
             "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0 }))\n\
@@ -605,6 +737,36 @@ mod tests {
         let plain = harness.monster(own, 14).unwrap();
         let state = harness.world.get::<Monster>(plain).unwrap();
         assert_eq!((state.level, state.affixes.as_slice()), (5, &[9009][..]));
+        assert!(harness.monster(own, 13).is_none());
+        let alert = dynamic_value(&harness.world, plain, key_hash("SGV_Alert"));
+        assert_eq!(alert, Some(1.0));
+        assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
+    }
+
+    #[test]
+    fn create_monster_with_global_value_sets_them_on_the_new_monster() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 11, { SGV_Stage = 2 }))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 11, {}))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 12, 5))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 13, 5))\n\
+             Record(context, ScriptLib.CreateMonsterWithGlobalValue(context, 99, {}))",
+        );
+        harness
+            .world
+            .get_mut::<GroupRecords>(own)
+            .unwrap()
+            .oneoff_dead
+            .insert((MemberKind::Monster, ConfigId(12)), 0);
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1"]);
+        let monster = harness.monster(own, 11).unwrap();
+        let stage = dynamic_value(&harness.world, monster, key_hash("SGV_Stage"));
+        assert_eq!(stage, Some(2.0));
+        assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
+        assert!(harness.monster(own, 12).is_none());
         assert!(harness.monster(own, 13).is_none());
     }
 

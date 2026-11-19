@@ -141,7 +141,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "AttachGalleryAbilityGroup" Play PLAY Official M8 Zero;
     "AttachGalleryTeamAbilityGroup" Play PLAY Official M8 Zero;
     "AutoMonsterTide" Monster GADGET Official M3 Zero;
-    "AutoPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "AutoPoolMonsterTide" Monster GADGET Official M7 Zero;
     "BeginCameraSceneLook" Scene CORE Official M2 Zero;
     "BeginCameraSceneLookWithTemplate" Scene CORE Official M2 Zero;
     "CancelGroupTimerEvent" Group CORE Official M2 Zero;
@@ -164,7 +164,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ClearExhibitionReplaceableDataById" Activity STUB Official M8 Zero;
     "ClearPermanentSeriesExhibitionData" Activity STUB Official M8 Zero;
     "ClearPlayerEyePoint" Player CORE Official M6 Zero;
-    "ClearPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "ClearPoolMonsterTide" Monster GADGET Official M7 Zero;
     "CloseClimateArea" Scene CORE Official M5 Zero;
     "ContinueAutoMonster" Monster GADGET Official M3 Zero;
     "ContinueTimeAxis" Group CORE Official M2 Zero;
@@ -213,7 +213,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "EndAllTimeAxis" Group CORE Official M2 Zero;
     "EndFatherChallenge" Challenge CORE Official M2 Zero;
     "EndMonsterTide" Monster GADGET Official M3 Zero;
-    "EndPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "EndPoolMonsterTide" Monster GADGET Official M7 Zero;
     "EndSceneMultiStagePlay" Play PLAY Official M8 Zero;
     "EndSceneMultiStagePlayStage" Play PLAY Official M8 Zero;
     "EndTimeAxis" Group CORE Official M2 Zero;
@@ -428,7 +428,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "NotifyAllPlayerPerformOperation" Player CORE Official M2 Zero;
     "NotifyQuestWorktopSelection" Quest QUEST Official M5 Zero;
     "PauseAutoMonsterTide" Monster GADGET Official M3 Zero;
-    "PauseAutoPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "PauseAutoPoolMonsterTide" Monster GADGET Official M7 Zero;
     "PauseChallenge" Challenge CORE Official M2 Zero;
     "PauseTimeAxis" Group CORE Official M2 Zero;
     "PlayCutScene" Scene CORE Official M5 Zero;
@@ -448,7 +448,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "RemoveExtraGroupSuite" Group CORE Official M2 Zero;
     "ResetGadgetState" Gadget GADGET Official M2 Zero;
     "ResetGadgetStateByConfigId" Gadget GADGET Official M2 Zero;
-    "ResumeAutoPoolMonsterTide" Monster GADGET Official M3 Zero;
+    "ResumeAutoPoolMonsterTide" Monster GADGET Official M7 Zero;
     "RevertPlayerRegionVision" Player CORE Official M6 Zero;
     "RevokePlayerShowTemplateReminder" Scene CORE Official M2 Zero;
     "ScenePlayBattleUidOp" Play PLAY Official M8 Zero;

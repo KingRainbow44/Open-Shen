@@ -49,7 +49,7 @@ pub use suite::{
     kill_extra_flow_suite, kill_extra_suite, refresh, remove_extra_flow_suite, remove_extra_suite,
     set_flow_suite, set_suite,
 };
-pub use tide::{pause_tide, resume_tide, start_tide};
+pub use tide::{finish_tide, kill_tide, pause_tide, resume_tide, start_tide};
 pub use timer::{
     cancel_timer, continue_time_axis, create_timer, end_all_time_axes, end_time_axis,
     init_time_axis, pause_time_axis,

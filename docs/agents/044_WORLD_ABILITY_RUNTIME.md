@@ -509,6 +509,7 @@ pub struct GlobalValues(BTreeMap<AbilityKey, f32>);  // per entity, client-repor
 pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);   // SGV_*, server-owned
 
 pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) -> bool;
+pub fn seed_server_global_values(world: &mut World, entity: Entity, values: &BTreeMap<String, f32>);
 pub fn eval(value: &DynamicFloat, scope: &EvalScope) -> f32;
 pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a GlobalValues,
     pub sgv: &'a ServerGlobalValues, pub props: Option<&'a FightProps> }
@@ -540,7 +541,10 @@ as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiver
 client write to a key starting `SGV_` is ignored (the official
 `isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` refuses a
 key without that prefix and sends `ServerGlobalValueChangeNotify { entity_id, key_hash, value }`
-to every player in the entity's scene.
+to every player in the entity's scene. `seed_server_global_values` is official's create param
+`server_global_value_map` (`setServerGlobalValue` with no notify before the entity enters the
+scene): 046's `spawn_member_with_values` writes the `SGV_` keys onto the entity before its appear,
+which then carries them in `sgv_dynamic_value_map`, and logs any other key as refused.
 
 ### Invoke stream (`invoke.rs`, `meta.rs`)
 

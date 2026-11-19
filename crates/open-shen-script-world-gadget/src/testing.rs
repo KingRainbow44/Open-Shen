@@ -8,15 +8,17 @@ use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
+use open_shen_proto::Command;
 use open_shen_resources::{
     AbilityTables, GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow,
     MonsterTables, PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint,
     ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, EntityId, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid, UnixMillis,
-    Vec2, Vec3,
+    ConfigId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::consts::EventType;
@@ -398,6 +400,27 @@ impl Harness {
 
     pub fn entity_id(&self, entity: Entity) -> EntityId {
         self.world.get::<InScene>(entity).unwrap().id
+    }
+
+    /// World-combat's props and life with `hp` max HP, as a row with curves would give.
+    pub fn give_hp(&mut self, entity: Entity, hp: f32) {
+        let mut entry = self.world.entity_mut(entity);
+        let mut props = FightProps::default();
+        {
+            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+            let base = PropMap(vec![(FightProp::BaseHp, hp)]);
+            PropSources::set(&mut sources, PropSource::Base, base);
+            refresh(&mut props, &sources);
+        }
+        entry.insert((props, Life::ALIVE, HpGuards::default()));
+    }
+
+    /// Drains the outbox, counting the packets of `M`.
+    pub fn sent_count<M: Command>(&mut self) -> usize {
+        let sent = self.world.resource_mut::<Outbox>().take();
+        sent.iter()
+            .filter(|entry| entry.packet.kind() == M::KIND)
+            .count()
     }
 
     pub fn log(&mut self) -> Vec<String> {
