@@ -57,6 +57,12 @@ pub enum StoreError {
         key: u32,
         source: DecodeError,
     },
+    #[error("{kind:?}/{owner}/{key} is at the last data version")]
+    VersionExhausted {
+        kind: BlobKind,
+        owner: u32,
+        key: u32,
+    },
     #[error("{kind:?}/{owner}/{key}: dbgate answered retcode {retcode}, save result {result}")]
     Refused {
         kind: BlobKind,
@@ -130,7 +136,9 @@ impl BlobStore {
             });
         }
 
-        let next = DataVersion(versioned.version.0 + 1);
+        let Some(next) = versioned.version.0.checked_add(1).map(DataVersion) else {
+            return Err(StoreError::VersionExhausted { kind, owner, key });
+        };
         let blob = MultiBlob {
             kind: u32::from(kind as u16),
             owner,
@@ -433,6 +441,29 @@ mod tests {
             matches!(saved, Err(StoreError::TooLarge { size, .. }) if size > MAX_BLOB),
             "{saved:?}"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_save_at_the_last_version_is_refused_before_sending() {
+        let bus = InProcessBus::new();
+        let store = BlobStore::new(broker(&bus, ServiceKind::Multi));
+        let mut versioned = Versioned {
+            value: text(b"full"),
+            version: DataVersion(u32::MAX),
+        };
+        let saved = store.save(BlobKind::Mailbox, 7, 0, &mut versioned).await;
+        assert!(
+            matches!(
+                saved,
+                Err(StoreError::VersionExhausted {
+                    kind: BlobKind::Mailbox,
+                    owner: 7,
+                    key: 0
+                })
+            ),
+            "{saved:?}"
+        );
+        assert_eq!(versioned.version, DataVersion(u32::MAX));
     }
 
     #[tokio::test(start_paused = true)]
