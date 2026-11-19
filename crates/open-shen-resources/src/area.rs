@@ -6,6 +6,7 @@ use tracing::{debug, warn};
 
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
+use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
@@ -122,6 +123,8 @@ const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcel
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
+const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
+const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -207,6 +210,8 @@ pub struct SceneTables {
     pub vision: VisionRows,
     /// Keyed by world level.
     pub world_levels: Table<WorldLevelRow>,
+    /// Empty when the pack has no `BinOutput/Scene/WorldArea`.
+    pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -542,6 +547,7 @@ impl SceneTables {
             warn!("{SCENE_POINT_DIR}: {skipped} files not named scene<N>_point.json, skipped");
         }
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
+        let world_area_shapes = world_area_shapes(&mut load);
         load.finish(Self {
             scenes,
             points,
@@ -551,11 +557,17 @@ impl SceneTables {
             weathers,
             vision: vision_rows,
             world_levels,
+            world_area_shapes,
         })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         let points = self.points.values().map(|file| file.points.len()).sum();
+        let shapes = self
+            .world_area_shapes
+            .values()
+            .map(|file| file.level1.len())
+            .sum();
         vec![
             self.scenes.len(),
             points,
@@ -565,8 +577,30 @@ impl SceneTables {
             self.weathers.len(),
             self.vision.len(),
             self.world_levels.len(),
+            shapes,
         ]
     }
+}
+
+fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
+    if !load.pack.exists(WORLD_AREA_DIR) {
+        debug!("{WORLD_AREA_DIR}: not in the pack, no area polygons");
+        return HashMap::new();
+    }
+    let files = read_dir::<WorldAreaShapes>(load.pack, WORLD_AREA_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+    let mut shapes = HashMap::with_capacity(files.len());
+    for (name, file) in files {
+        match scene_of_file(&name, WORLD_AREA_SUFFIX) {
+            Some(scene) => {
+                shapes.insert(scene, file);
+            }
+            None => warn!("{WORLD_AREA_DIR}/{name}: not scene<N>_worldArea.json, skipped"),
+        }
+    }
+    shapes
 }
 
 #[cfg(test)]

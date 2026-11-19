@@ -1,6 +1,7 @@
 use open_shen_types::SceneId;
 
 pub(crate) mod scene_point;
+pub(crate) mod world_area;
 
 /// The scene of `scene<N><suffix>`; `N` must be canonical, or two files could name one scene.
 pub(crate) fn scene_of_file(name: &str, suffix: &str) -> Option<SceneId> {

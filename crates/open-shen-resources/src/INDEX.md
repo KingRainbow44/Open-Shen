@@ -16,6 +16,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
   for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
+- `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
+  and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z) from
+  `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`, read into `SceneTables` when present.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
