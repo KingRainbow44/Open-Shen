@@ -70,8 +70,11 @@ pipeline.
     stays empty until its refresh time.
 - `src/monster/env_animal.rs`: Official `MonsterEnvAnimalComp`: an env animal's plan (its
   `EnvAnimalGatherExcelConfigData` items, `FAIL` for any other monster or a missing row) and
-  `capture`, out of its group without a death, then gone with `VISION_PICKUP`.
+  `capture`, recorded dead without a kill event, then gone with `VISION_PICKUP`.
   - [ ] **In-game:** catch a lizard; it vanishes and a Lizard Tail is in the bag.
+  - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
+  - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
+    is still gone.
 - `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons, `affix_list`, the group builder raising `ANY_MONSTER_LIVE`
   and the `SceneMonsterInfo` hook.

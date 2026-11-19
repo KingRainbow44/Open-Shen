@@ -5,7 +5,7 @@ use open_shen_proto::game::{Retcode, VisionType};
 use open_shen_resources::AnimalEntity;
 use open_shen_types::{GadgetId, Uid};
 use open_shen_world_group::group::FromGroup;
-use open_shen_world_group::records::{DeathKind, on_member_died};
+use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
 use crate::interact::{
@@ -67,10 +67,13 @@ pub(crate) fn plan(
     Ok(plan)
 }
 
-/// No death and no group event: official only changes the life state and leaves the scene.
+/// Dead until a refresh, as official `Group::delEntity`, but no kill event.
 pub(crate) fn capture(world: &mut World, monster: Entity) {
     if let Some(from) = world.get::<FromGroup>(monster).copied() {
         on_member_died(world, monster, from, DeathKind::Removed);
+        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+            records.dead.insert((from.kind, from.config_id));
+        }
     }
     let leaving = with_weapons(world, monster);
     despawn_entities(world, &leaving, PICKUP);
@@ -80,8 +83,9 @@ pub(crate) fn capture(world: &mut World, monster: Entity) {
 mod tests {
     use open_shen_proto::game::SceneEntityDisappearNotify;
     use open_shen_types::{ConfigId, GadgetId, ItemCount, MonsterId, Vec3};
-    use open_shen_world_group::group::MemberKind;
-    use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_group::group::{Group, MemberKind};
+    use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
     use crate::interact::{
@@ -150,7 +154,7 @@ mod tests {
     }
 
     #[test]
-    fn catching_an_env_animal_removes_it_with_a_pickup_and_no_death() {
+    fn catching_an_env_animal_removes_it_with_a_pickup_and_records_no_kill() {
         let (mut harness, group, lizard) = loaded(LIZARD);
         let id = harness.entity_id(lizard);
         let planned = try_catch(&harness, lizard, InteractOp::Finish).unwrap();
@@ -164,10 +168,29 @@ mod tests {
         harness.settle();
         assert!(harness.log().is_empty());
         let records = harness.world.get::<GroupRecords>(group).unwrap();
-        assert!(!records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
         assert!(records.oneoff_dead.is_empty());
         assert!(harness.events::<MonsterDied>().is_empty());
         assert!(harness.events::<GadgetInteracted>().is_empty());
+    }
+
+    #[test]
+    fn a_caught_env_animal_stays_gone_through_a_reload_until_a_refresh() {
+        let (mut harness, group, lizard) = loaded(LIZARD);
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        let planned = try_catch(&harness, lizard, InteractOp::Finish).unwrap();
+        interact::apply(&mut harness.world, planned);
+        harness.settle();
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        let group = match harness.group(scene, 7) {
+            Some(group) => group,
+            None => harness.load(scene, 7),
+        };
+        assert!(harness.monster(group, 1).is_none());
+        set_suite(&mut harness.world, group, 1, ChestRecords::Keep).unwrap();
+        harness.tick();
+        assert!(harness.monster(group, 1).is_some());
     }
 
     #[test]
