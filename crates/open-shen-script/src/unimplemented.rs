@@ -47,7 +47,7 @@ pub(crate) fn first_stub(name: &str) -> bool {
 
 impl Fallback {
     /// A fresh table on every call: scripts write into what they get back.
-    fn value(self, lua: &Lua) -> mlua::Result<Value> {
+    pub(crate) fn value(self, lua: &Lua) -> mlua::Result<Value> {
         Ok(match self {
             Self::Zero => Value::Integer(0),
             Self::MinusOne => Value::Integer(-1),
