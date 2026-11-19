@@ -361,16 +361,43 @@ In-game checks, on `crates/open-shen-feature-mail/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: the executor table for 036's glue; for 015 and 031, `OpOutcome::Handoff`
+- [x] Report to the lead: the executor table for 036's glue; for 015 and 031, `OpOutcome::Handoff`
   for `SendMail` rows, which the game hands to multi, waiting for the reply before the cursor
   passes them.
-- [ ] `cache.rs`: tests with `todo!()` bodies, then implementation.
-- [ ] `intent.rs`, `reply.rs`; handler tests on an in-process world, then `handlers.rs`.
-- [ ] `system.rs`: tests, then first-login and overflow mails.
-- [ ] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
+- [x] `cache.rs`: tests with `todo!()` bodies, then implementation.
+- [x] `intent.rs`, `reply.rs`; handler tests on an in-process world, then `handlers.rs`.
+- [x] `system.rs`: tests, then first-login and overflow mails.
+- [x] `SendMail` in `offline_op.proto` with its golden test; the durable path in the glue and
   the `SendMail` handoff in the run, tests first.
-- [ ] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
+- [x] Create `crates/open-shen-feature-mail/INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (16:34:05) Built `crates/open-shen-feature-mail` (cache, intents, replies,
+  handlers, first-login and overflow mails, 23 tests), `SendMail send_mail = 4` with its lock lines
+  and golden test, retcodes `MAIL_ITEM_NOT_GET` (616), `ITEM_EXCEED_LIMIT` (617) and
+  `MAIL_EXPIRED` (628), and the game's sending glue in `src/open-shen-game/src/multi/`: the
+  `SendMail` and `SendOverflowMail` executors, the durable append to dbgate and the offline op
+  relay (`OpOutcome::Handoff`, `OfflineOpKind::is_handoff`, `RunStop::Relay`), with `[game.mail]`
+  read into `MailSettings`. Glue tests were seen failing on `todo!()` first; the two run tests in
+  `save/offline.rs` were written with the code.
+  - Picks the plan left open: multi's update answer is `reply::Updated { ids, mails }`;
+    `on_mails_claimed` takes the asked ids so `claiming` clears whatever multi answers; an empty
+    claim answers `MAIL_ITEM_NOT_GET`; the badge after a fetch is sent only when a count is
+    nonzero, as official `sendClientNewMailNotify`; the default overflow text is "Bag full" from
+    "System"; transactions are a decimal counter, pages hold 100 mails.
+  - Addressing: no `ServerCalls` yet, so each send asks node's `server.list` for the partition
+    (`multi::partition_of`). The append to dbgate tries three times a second apart, then logs the
+    lost items at `error`.
+  - `[game.mail]`: `overflow_expire_days`, `overflow` (text), `overflow_by_reason` (reason name to
+    template id), `[[game.mail.first_login]]` with `text` or `template`, `items` and
+    `expire_days`; unknown reason names and more than 50 item lines fail the config check.
+  - Not built (036's glue task): `ServerCalls`, the `FetchMailbox`, `UpdateMails` and `ClaimMails`
+    executors, the `MailBin` to `MailData` conversion and the `push.mail` and `mail.global`
+    subscriptions. Until then a mailbox stays loading and the client gets no mailbox answers. A
+    recipient on another game gets an appended `SendMail` op at its next login, not at once.
+  - In-game checks recorded unticked in the crate's `INDEX.md`; none run.

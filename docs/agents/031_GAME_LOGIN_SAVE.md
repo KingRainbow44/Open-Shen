@@ -1807,3 +1807,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_zero_tick_time_leaves_no_pivot_to_save` passed from the start; it pins the moved-only write.
   In-game check recorded unticked in `login/INDEX.md`: the pivot tracked with checks off passes
   once they are turned on. Not run.
+- [11-19-2026] (16:34:05) 065 built the `SendMail` relay in the offline op driver; its two tests
+  live in the game's `multi/mail.rs` as `a_send_mail_op_waits_for_multi_before_the_cursor_moves`
+  and `a_full_mailbox_parks_the_op_with_its_retcode`. The partition comes from node's
+  `server.list` on each relay, since `ServerCalls` (036) is not built.

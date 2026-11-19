@@ -1509,3 +1509,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `MAIL_MAX_NUM`; a global mail no empty mailbox can hold is refused before it is stored. The
   `Collected` claim rule is written down for when collectible mails are built. New tests were
   seen failing first. One in-game check added for the read mark after a claim, unrun.
+- [11-19-2026] (16:34:05) 065 built the mail part of the game glue that sends: the `SendMail` and
+  `SendOverflowMail` executors and the offline `SendMail` relay in
+  `src/open-shen-game/src/multi/mail.rs`, addressed with `partition_of` (`multi/mod.rs`, node's
+  `server.list` per call). Still open in the glue task: `ServerCalls`, the `FetchMailbox`,
+  `UpdateMails` and `ClaimMails` executors (with `apply_through` before `on_mails_claimed`), the
+  `MailBin` to `MailData` conversion and the `push.mail` and `mail.global` subscriptions, so the
+  client's mailbox is not served yet.

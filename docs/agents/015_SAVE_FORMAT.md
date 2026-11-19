@@ -719,3 +719,11 @@ None.
   `BlockGroups`, `encode_block`, `decode_block`, `seal_block`, `open_block` and
   `EnvelopeError::NewerBlockFormat`, with a golden, a sealed round trip, a newer format refusal and
   a player blob refused as a block. Home functions still wait on 052.
+- [11-19-2026] (16:34:05) 065 built the handoff: `SendMail send_mail = 4` (065's name for
+  `SendMailOp` above) with its lock lines and a golden test, `OfflineOpKind::is_handoff`,
+  `OpOutcome::Handoff`, `RunStop::Relay` and the driver's relay (`save/offline.rs`, the multi call
+  in the game's `multi/mail.rs`). A relayed op answered `SUCC` counts as applied; a refusal parks
+  with the retcode's name; any other failure holds under the `relay` step and retries on the 60 s
+  timer. Tests: `a_handoff_outcome_stops_the_run_before_the_op_for_relay`,
+  `a_handoff_kind_without_a_handler_is_not_parked` (written with the code, not before it), and
+  065's glue tests for the relay, which were seen failing on `todo!()` first.
