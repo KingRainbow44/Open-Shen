@@ -23,6 +23,8 @@ in `src/`.
   script cache, one `Vm` per world task.
 - `open-shen-player-core/`: The player side's core logic: profile, props, audits, open states,
   the daily reset, `PlayerEvent` and the shared player intents.
+- `open-shen-player-quest/`: Player quests: sub and parent quests, chapters, quest and global
+  vars, the op queue, the startability gate, quest notifies and the quest save part.
 - `open-shen-proto/`: The client protocol submodule: facade, base crate and one crate per client
   version.
 - `open-shen-protobuf-compiler/`: Build-script code generator over protox: base, version, facade

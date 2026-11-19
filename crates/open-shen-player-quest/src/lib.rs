@@ -1,0 +1,103 @@
+//! Per-player quest state: sub and parent quests, chapters, quest and global vars.
+
+pub mod api;
+mod chapter;
+pub mod cond;
+pub mod content;
+pub mod error;
+pub mod event;
+pub mod exec;
+pub mod gate;
+mod handler;
+mod lifecycle;
+pub mod notify;
+mod ops;
+mod persist;
+pub mod proto;
+pub mod state;
+#[cfg(test)]
+mod testing;
+pub mod vars;
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::cond::{CondKind, register_cond};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_resources::ResourcePack;
+
+pub use api::{
+    accept, cancel_parent, check_state, force_accept, force_fail, force_finish, is_quest_finished,
+    parent_state, rollback_parent, state,
+};
+pub use error::QuestError;
+pub use gate::{BlockReason, Gate, HandlerKind, Startability, startability};
+pub use handler::{Needs, Provenance};
+pub use ops::AcceptSource;
+pub use persist::QUEST_BOOK;
+pub use vars::{quest_global_var, quest_var, set_global_var};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "player-quest",
+    api: 1,
+    build,
+};
+
+/// The game's `RANK_QUEST`; a test pins it to the game's burst table.
+const BURST_RANK: LoginRank = LoginRank(700);
+
+fn build(registrar: &mut Registrar) {
+    registrar.add(open_shen_player_core::PLUGIN);
+    registrar.init_world(init_world);
+    registrar.persist(QUEST_BOOK);
+    registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
+    registrar.login_notify(BURST_RANK, notify::notify_all);
+    registrar.on_event::<PlayerEvent>(on_player_event);
+    registrar.on_request(vars::on_update_quest_var);
+}
+
+fn init_world(world: &mut World, _: &WorldInit) {
+    register_cond(world, CondKind::QuestFinished, api::quest_finished_cond);
+    register_cond(
+        world,
+        CondKind::MainQuestFinished,
+        api::main_quest_finished_cond,
+    );
+}
+
+/// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
+fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
+        return;
+    }
+    if let Some(mut book) = world.get_mut::<state::QuestBook>(event.player) {
+        for parent in book.parents.values_mut() {
+            parent.today_finish_count = 0;
+        }
+    }
+}
+
+pub(crate) fn tables(world: &World) -> Arc<ResourcePack> {
+    world.resource::<GameData>().0.clone()
+}
+
+/// The registry's plugin names, empty in a world built without one.
+pub(crate) fn plugins(world: &World) -> Vec<&'static str> {
+    world
+        .get_resource::<RegistryRef>()
+        .map(|registry| registry.0.plugins().to_vec())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_s_quest_rank() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+        assert!(burst.contains("pub const RANK_QUEST: LoginRank = LoginRank(700);"));
+        assert_eq!(BURST_RANK, LoginRank(700));
+    }
+}

@@ -1,0 +1,29 @@
+# open_shen.player_quest; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message ChapterBin
+  field 1 chapter_id uint32 implicit
+  field 2 state uint32 implicit
+  field 3 notified bool implicit
+message ParentQuestBin
+  field 1 main_id uint32 implicit
+  field 2 state uint32 implicit
+  field 3 children map<uint32,uint32> repeated
+  field 4 quest_vars sint32 repeated
+  field 5 quest_var_seq uint32 implicit
+  field 7 reward_index uint32 implicit
+  field 8 total_finish_count uint32 implicit
+  field 9 today_finish_count uint32 implicit
+  field 10 last_finish_time_secs uint32 implicit
+  field 11 accept_time_secs uint32 implicit
+message QuestCompBin
+  field 1 quests SubQuestBin repeated
+  field 2 parents ParentQuestBin repeated
+  field 3 chapters ChapterBin repeated
+  field 4 global_vars map<uint32,sint32> repeated
+message SubQuestBin
+  field 1 quest_id uint32 implicit
+  field 2 state uint32 implicit
+  field 3 finish_progress uint32 repeated
+  field 4 fail_progress uint32 repeated
+  field 5 accept_time_secs uint32 implicit
+  field 6 start_time_secs uint32 implicit
+  field 7 start_game_minutes uint32 implicit

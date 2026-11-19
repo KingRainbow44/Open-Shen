@@ -1,0 +1,17 @@
+# Index of `open-shen-player-quest/`
+
+The player quest crate: sub and parent quests, chapters, quest and global vars, the operation
+queue, the startability gate, the quest notifies and the quest save part.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_quest`.
+- `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
+  `ChapterBin`; pinned by `proto/schema.lock`.
+- `src/`: The crate source, indexed in `src/INDEX.md`.
+- `tests/quest_flow.rs`: A GM walks a two step main quest to its end past the gate, the player is
+  extracted and restored, and the login notifies carry the finished parent.
