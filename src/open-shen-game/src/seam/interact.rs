@@ -282,7 +282,7 @@ mod tests {
     /// Used on gain, so `classify` refuses it; it drops on the ground.
     const PARTICLE: ItemId = ItemId(2024);
     /// `autoEnterBag`, so it skips the ground.
-    const SIGIL: ItemId = ItemId(221_001);
+    const SIGIL: ItemId = ItemId(305);
     /// `autoEnterBag` and used on gain: the bag cannot take it, and it never lies on the ground.
     const UNKNOWN_BAG_ITEM: ItemId = ItemId(9_100);
     const RARELY_A_PARTICLE: DropId = DropId(9_000_004);
