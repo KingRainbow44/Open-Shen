@@ -1,9 +1,8 @@
-use std::fs;
-use std::path::Path;
 use std::sync::Arc;
 
 use open_shen_lua::mlua::Function;
 use open_shen_lua::{ChunkKey, ConstTable, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits};
+use open_shen_resources::{PackDir, ResourcesConfig};
 use open_shen_types::{BlockId, GroupId, SceneId};
 
 /// The values belong to 046 and 048, so each stand-in hands out the next unused number.
@@ -54,20 +53,6 @@ fn scene_file_kind(scene: SceneId, name: &str) -> Option<SceneFile> {
     group.parse().ok().map(|id| SceneFile::Group(GroupId(id)))
 }
 
-/// Every `.lua` under `dir`, keyed by the `/`-separated path relative to `root`.
-fn read_scripts(root: &Path, dir: &Path, sources: &mut Vec<(String, Vec<u8>)>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            read_scripts(root, &path, sources);
-        } else if path.extension().is_some_and(|extension| extension == "lua") {
-            let relative = path.strip_prefix(root).unwrap();
-            let parts: Vec<_> = relative.iter().map(|part| part.to_str().unwrap()).collect();
-            sources.push((parts.join("/"), fs::read(&path).unwrap()));
-        }
-    }
-}
-
 fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
     match file {
         SceneFile::Meta => vm.load_scene(scene).map(drop),
@@ -82,14 +67,15 @@ fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
 
 /// Unset `OPEN_SHEN_TEST_PACK` is `None`, and the calling test passes without running.
 fn preload_pack() -> Option<(Arc<ScriptCache>, Vec<String>)> {
-    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+    let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
         eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
         return None;
     };
-    let scripts = Path::new(&pack).join("Scripts");
-    let mut sources = Vec::new();
-    read_scripts(&scripts, &scripts, &mut sources);
+
+    let pack = PackDir::open(&ResourcesConfig { path: path.into() }).unwrap();
+    let sources = pack.read_scripts().unwrap();
     let paths = sources.iter().map(|(path, _)| path.clone()).collect();
+
     Some((ScriptCache::preload(sources), paths))
 }
 

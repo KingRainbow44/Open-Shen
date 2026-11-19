@@ -10,6 +10,6 @@ cache, one `Vm` per world task, and extraction of script tables into Rust struct
 ---
 
 - `src/`: The crate source, indexed in `src/INDEX.md`.
-- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: compiles every script under
-  its `Scripts/` and loads every scene, block and group. A second test loads with empty constant
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack, a directory or a zip:
+  compiles every script `PackDir::read_scripts` reads and loads every scene, block and group. A second test loads with empty constant
   tables and allows no failure.

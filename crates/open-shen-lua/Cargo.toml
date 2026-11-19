@@ -11,3 +11,6 @@ open-shen-types = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+open-shen-resources = { workspace = true }
