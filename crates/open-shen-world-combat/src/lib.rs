@@ -50,6 +50,7 @@ pub use kill::{
     is_die_invincible, kill, original_player, start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
+pub use props::gadget::{GadgetCombat, gadget_combat, init_gadget_props};
 pub use props::init::{
     CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
     refresh_mp_props, saved_view,
