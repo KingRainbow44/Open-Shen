@@ -218,7 +218,7 @@ fn read_list<T>(
     key: &str,
     read: fn(&TableReader) -> Result<T, LuaError>,
 ) -> Result<Vec<T>, LuaError> {
-    root.list(key)?.iter().map(read).collect()
+    root.members(key)?.iter().map(read).collect()
 }
 
 fn unique<T>(group: GroupId, kind: &str, items: Vec<T>, id: fn(&T) -> ConfigId) -> Vec<T> {
@@ -765,6 +765,100 @@ init_config = { suite = 1 }
         assert_eq!(group.suites[0].triggers, ["KNOWN"]);
         assert_eq!(group.suites[0].gadgets, [ConfigId(1)]);
         assert_eq!(group.suites[0].rand_weight, 100);
+    }
+
+    #[test]
+    fn members_written_as_a_keyed_table_load_in_key_order() {
+        let group = load(
+            r#"
+monsters = {
+	[94009] = { config_id = 94009, monster_id = 21020101, pos = { x = 0, y = 0, z = 0 } },
+	[94006] = { config_id = 94006, monster_id = 21010701, pos = { x = 0, y = 0, z = 0 } }
+}
+gadgets = {
+	[7] = { config_id = 7, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+}
+suites = { { monsters = { 94009, 94006 }, gadgets = { 7 } } }
+"#,
+        )
+        .unwrap();
+        let monsters: Vec<_> = group.monsters.iter().map(|m| m.config_id).collect();
+        assert_eq!(monsters, [ConfigId(94006), ConfigId(94009)]);
+        assert_eq!(group.suites[0].monsters, [ConfigId(94009), ConfigId(94006)]);
+        assert_eq!(group.suites[0].gadgets, [ConfigId(7)]);
+    }
+
+    #[test]
+    fn a_variable_added_under_its_name_loads_after_the_listed_ones() {
+        let group = load(
+            r#"
+variables = { { config_id = 1, name = "listed", value = 0 } }
+variables["added"] = { config_id = 2, name = "added", value = 1 }
+variables["also"] = { config_id = 3, name = "also", value = 2 }
+"#,
+        )
+        .unwrap();
+        let names: Vec<_> = group.variables.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["listed", "added", "also"]);
+    }
+
+    #[test]
+    fn a_member_that_is_not_a_table_names_its_key_in_the_path() {
+        let error = load(r#"gadgets = { [5] = 70210101 }"#).err().unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: gadgets[5]: expected a table, got integer"
+        );
+    }
+
+    #[test]
+    fn listed_and_later_keyed_members_load_in_integer_key_order() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 2, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 9, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+}
+gadgets[3001] = { config_id = 3001, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+gadgets[0] = { config_id = 7, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+"#,
+        )
+        .unwrap();
+        let ids: Vec<_> = group.gadgets.iter().map(|g| g.config_id).collect();
+        assert_eq!(
+            ids,
+            [
+                ConfigId(7),
+                ConfigId(1),
+                ConfigId(2),
+                ConfigId(9),
+                ConfigId(3001)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_member_under_a_boolean_key_fails_naming_the_table() {
+        let error = load(r#"gadgets = { [true] = { config_id = 1 } }"#)
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: gadgets: unexpected boolean key Boolean(true)"
+        );
+    }
+
+    #[test]
+    fn a_keyed_member_missing_a_field_names_its_key_in_the_path() {
+        let error =
+            load(r#"gadgets = { [94023] = { config_id = 94023, pos = { x = 0, y = 0, z = 0 } } }"#)
+                .err()
+                .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: gadgets[94023].gadget_id: missing"
+        );
     }
 
     #[test]

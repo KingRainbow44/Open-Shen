@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::sync::Arc;
 
-use mlua::{FromLua, Table};
+use mlua::{FromLua, Table, Value};
 use open_shen_types::{Vec2, Vec3};
 
 use crate::error::LuaError;
@@ -70,6 +70,43 @@ impl TableReader {
             });
         }
         Ok(items)
+    }
+
+    /// Every entry, integer keys then string keys: `[94009] = {..}` and `variables[name] = v`.
+    pub fn members(&self, key: &str) -> Result<Vec<TableReader>, LuaError> {
+        let Some(map) = self.child(key)? else {
+            return Ok(Vec::new());
+        };
+        let mut entries = Vec::new();
+        for pair in map.table.pairs::<Value, Value>() {
+            let (key, value) = pair.map_err(|cause| map.error_at(&map.field, cause))?;
+            let key = match key {
+                Value::Integer(index) => MemberKey::Index(index),
+                Value::String(name) => MemberKey::Name(name.to_string_lossy()),
+                other => {
+                    let message = format!("unexpected {} key {other:?}", other.type_name());
+                    return Err(map.error_at(&map.field, message));
+                }
+            };
+            let field = match &key {
+                MemberKey::Index(index) => format!("{}[{index}]", map.field),
+                MemberKey::Name(name) => format!("{}[\"{name}\"]", map.field),
+            };
+            let Value::Table(table) = value else {
+                let message = format!("expected a table, got {}", value.type_name());
+                return Err(map.error_at(&field, message));
+            };
+            entries.push((key, table, field));
+        }
+        entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        Ok(entries
+            .into_iter()
+            .map(|(_, table, field)| Self {
+                table,
+                chunk: self.chunk.clone(),
+                field,
+            })
+            .collect())
     }
 
     /// Absent is empty.
@@ -144,4 +181,10 @@ impl TableReader {
     fn item_path(&self, index: usize) -> String {
         format!("{}[{index}]", self.field)
     }
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum MemberKey {
+    Index(i64),
+    Name(String),
 }
