@@ -9,7 +9,9 @@ use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::{Group, GroupIndex, GroupKey, GroupMembers, GroupOrigin, MemberKind};
-use crate::load::{UnloadReason, is_dead, load_group, scene_groups, unload_group};
+use crate::load::{
+    UnloadReason, is_dead, load_group, load_strategy_allows, scene_groups, unload_group,
+};
 use crate::persist::DeadGroups;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
@@ -168,6 +170,10 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
         return None;
     }
 
+    if !load_strategy_allows(world, entry.load_strategy) {
+        return None;
+    }
+
     let registered = world.resource::<DynamicGroups>().holds(scene_id, group);
     if entry.dynamic_load && !registered {
         return None;
@@ -201,6 +207,7 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;
+    use open_shen_world_scene::world::{WorldMode, WorldState};
 
     use super::*;
     use crate::dynamic::register_dynamic_group;
@@ -283,6 +290,14 @@ end
         set_group_dead(&mut harness.world, scene, GroupId(9));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(9)).is_none());
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(99)).is_none());
+    }
+
+    #[test]
+    fn find_or_load_refuses_a_group_of_the_other_mode() {
+        let (mut harness, scene) = harness(&[(7, POS, PLAIN)], &[(7, "load_strategy = 2")]);
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(7)).is_none());
+        harness.world.resource_mut::<WorldState>().mode = WorldMode::Multi;
+        assert!(find_or_load_group(&mut harness.world, scene, GroupId(7)).is_some());
     }
 
     #[test]
