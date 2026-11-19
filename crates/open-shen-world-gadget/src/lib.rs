@@ -114,9 +114,9 @@ fn init(world: &mut World, _: &WorldInit) {
 fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpawnError> {
     match spec.source {
         SpawnSource::Gadget(script) => gadget::build_member(world, spec, script),
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
-            monster::build_member(world, spec, script)
-        }
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => monster::build_member(world, spec, script),
         SpawnSource::Npc(script) => npc::build_member(world, spec, script),
         SpawnSource::Region(_) => Err(GroupSpawnError::NoBuilders),
     }

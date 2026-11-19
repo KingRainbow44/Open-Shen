@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, MonsterScript, NpcScript, RegionScript};
-use open_shen_proto::game::VisionType;
+use open_shen_proto::game::{MonsterBornType, VisionType};
 use open_shen_types::{ConfigId, EntityCategory, GroupId};
 use open_shen_world_scene::aoi::Visibility;
 use open_shen_world_scene::authority::AuthorityRule;
@@ -32,6 +32,11 @@ pub struct SpawnSpec<'a> {
 
 pub enum SpawnSource<'a> {
     Monster(&'a MonsterScript),
+    /// A `ScriptLib` create (official `is_from_script`); `born` NONE keeps the default.
+    ScriptMonster {
+        script: &'a MonsterScript,
+        born: MonsterBornType,
+    },
     Gadget(&'a GadgetScript),
     Npc(&'a NpcScript),
     TideMonster {
@@ -44,7 +49,9 @@ pub enum SpawnSource<'a> {
 impl SpawnSource<'_> {
     pub fn kind(&self) -> MemberKind {
         match self {
-            Self::Monster(_) | Self::TideMonster { .. } => MemberKind::Monster,
+            Self::Monster(_) | Self::ScriptMonster { .. } | Self::TideMonster { .. } => {
+                MemberKind::Monster
+            }
             Self::Gadget(_) => MemberKind::Gadget,
             Self::Npc(_) => MemberKind::Npc,
             Self::Region(_) => MemberKind::Region,
@@ -213,7 +220,9 @@ fn spawn_region(
 
 fn config_of(source: &SpawnSource) -> ConfigId {
     match source {
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => script.config_id,
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => script.config_id,
         SpawnSource::Gadget(script) => script.config_id,
         SpawnSource::Npc(script) => script.config_id,
         SpawnSource::Region(script) => script.config_id,
