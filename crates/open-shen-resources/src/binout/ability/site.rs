@@ -220,6 +220,17 @@ impl Sites {
     }
 }
 
+impl FromIterator<(LocalId, Site)> for Sites {
+    fn from_iter<I: IntoIterator<Item = (LocalId, Site)>>(sites: I) -> Self {
+        Self(
+            sites
+                .into_iter()
+                .map(|(id, site)| (id.encode(), site))
+                .collect(),
+        )
+    }
+}
+
 /// One `Arc<str>` per distinct `$type` across a load.
 #[derive(Default)]
 pub(crate) struct TypeNames(HashMap<String, TypeName>);
