@@ -243,6 +243,8 @@ pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome;
 pub fn check_upgrade(world: &World, player: Entity, guid: Guid, item: ItemId, count: u32)
     -> Result<UpgradePlan, Retcode>;
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome;
+pub fn upgrade_in_order(world: &mut World, player: Entity, guid: Guid, items: &[(ItemId, u32)])
+    -> (Option<u32>, Retcode);
 pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode>;
 pub fn promote(world: &mut World, plan: PromotePlan);
 pub fn max_level(tables: &AvatarTables, avatar_id: AvatarId, promote_level: u32) -> Option<u32>;
@@ -267,11 +269,13 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   (`getTotalExpToLevel(cap) + book_exp <= total_exp + gain`). The plan carries a `CostToken`;
   `upgrade` pays then applies.
 - The seam handles `AvatarUpgradeReq` (`seam/equip.rs`): `CAN_NOT_FIND_AVATAR` for an unknown
-  guid, then the old level and fight prop map, then `check_upgrade` and `upgrade` once per item
-  in order: the 3.4 `item_id` and `count` when the count is above 0, then each entry of the 7.2
-  `item_param_list` (base keeps both, human answer). The first refusal answers its retcode and
-  stops the rest; a request with neither checks the 0 pair, so it answers `ITEM_COUNT_IS_ZERO`.
-  The new level and map are filled when at least one item was applied (agent). The maps come from
+  guid, then the old level and fight prop map, then `upgrade_in_order`: `check_upgrade` and
+  `upgrade` once per item in order, the 3.4 `item_id` and `count` when the count is above 0, then
+  each entry of the 7.2 `item_param_list` (base keeps both, human answer). The first refusal
+  answers its retcode and stops the rest, the earlier items staying applied; a request with
+  neither checks the 0 pair, so it answers `ITEM_COUNT_IS_ZERO`. The new level and map are filled
+  when at least one item was applied (agent). Each entry's waste and at-cap checks see only that
+  entry, so the result depends on list order (Open questions). The maps come from
   `props::fight_prop_map` until world-combat's `FightProps` is on main. The 7.2
   `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen depends on 042 sending
   `AvatarFightPropNotify` before the response.
@@ -872,10 +876,20 @@ Unit tests, in the file they cover:
   `the_top_promote_row_is_the_max_break_level`,
   `promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level`,
   `the_proud_skill_change_carries_the_entity_id_the_world_view_reads`,
-  `the_promote_handler_answers_the_check_retcode`; still to write:
+  `the_promote_handler_answers_the_check_retcode`,
+  `a_refused_item_stops_the_rest_and_keeps_what_was_applied`,
+  `a_refused_first_item_applies_nothing_and_reports_no_level`,
+  `every_item_applied_answers_succ_with_the_last_level`; still to write:
   `a_promote_reward_is_listed_until_taken_and_granted_once`,
   `extra_level_takes_a_level_ninety_avatar_to_ninety_five_for_one_stella`,
   `extra_level_needs_promote_six_and_a_row_for_the_level`.
+- `seam/equip.rs` (032's seam): `the_single_pair_goes_first_then_every_list_entry_in_order`,
+  `a_7_2_request_feeds_only_its_list`,
+  `an_empty_request_keeps_the_zero_count_pair_for_its_retcode`,
+  `a_zero_count_list_entry_is_kept_so_it_refuses_the_rest`.
+- Protocol `v72/tests/golden.rs` (009): `v72_avatar_upgrade_req_reads_the_books_as_a_list_at_8`,
+  `v72_avatar_promote_req_reads_the_guid_at_3`,
+  `v72_avatar_skill_upgrade_req_takes_the_client_numbering`.
 - `skin.rs`: `a_weapon_skin_goes_only_on_its_weapon_type`,
   `one_skin_is_worn_by_several_avatars`, `skin_id_zero_takes_the_skin_off`,
   `a_trace_effect_goes_only_on_its_avatar`, `unlocking_a_trace_effect_adds_it_to_the_wardrobe`.
@@ -1038,7 +1052,21 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 
 ## Open questions
 
-None.
+- A multi-item 7.2 `AvatarUpgradeReq` runs official `checkAvatarUpgrade` on each entry alone,
+  after the earlier entries are paid (human answer), so a mix the client accepts can be refused
+  halfway: with 22000 exp to the cap, Hero's Wit then two Adventurer's Experience fails at the
+  second entry (`FAIL`), while the reverse order applies all three; an entry that reaches the cap
+  exactly makes every later one `FAIL`. The order in which the 7.2 client fills
+  `item_param_list` and its own waste rule are not recovered. The alternative is one check over
+  the merged selection (`cap_exp + smallest book <= total + summed gain`, one `check_cost` for
+  every book and the summed Mora), then each entry applied without the per-entry waste and
+  at-cap refusals. Agent recommendation: recover the client's fill order and selection rule
+  first; until then keep the answered per-entry rule.
+- `AvatarChangeElementTypeRsp`, `AvatarExpeditionAllDataReq` and `AvatarExpeditionCallBackReq`
+  are in base and in this plan's packets but have no v72 mapping (AstaPS gives 8434 and 6802 for
+  the two expedition requests). The 7.2 recovery task covered progression messages only, so
+  whether they belong to it is not settled. Agent recommendation: recover each from the 7.2
+  client with the `depot.rs` and `expedition.rs` task that handles it, golden test first.
 
 ## Progress
 
@@ -1211,3 +1239,7 @@ None.
   `AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq` and `AvatarExtraLevelUpgradeReq`,
   which base does not have yet. In-game checks recorded unticked in `v72/INDEX.md` and
   `seam/INDEX.md`.
+- [11-19-2026] (03:08:11) Review fixes on the 7.2 upgrade: the per-item loop moved into
+  player-core's `upgrade_in_order`, with three tests for its stop and keep rules; the seam and
+  v72 golden tests are listed under Tests; the list-order dependence and the three unmapped
+  messages are recorded under Open questions instead of being settled.
