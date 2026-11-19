@@ -73,13 +73,6 @@ pub enum AfterDie {
     AllDead,
 }
 
-/// Official `isAllAvatarDead` over the player's field avatars.
-pub fn is_all_dead(world: &World, player: Entity) -> bool {
-    !on_field(world, player)
-        .into_iter()
-        .any(|avatar| is_alive(world, avatar))
-}
-
 /// The die type of the last avatar death, and official `isRevivableAfterAllDead`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath {
     let die_type = world
@@ -301,18 +294,6 @@ mod tests {
             ReviveRules::from_consts(&consts),
             Some(ReviveRules::default())
         );
-    }
-
-    #[test]
-    fn all_dead_needs_every_field_avatar_dead() {
-        let mut scene = Scene::new();
-        let (first, second) = team(&mut scene);
-
-        die(&mut scene, first, HpReason::SubFall);
-        assert!(!is_all_dead(&scene.world, scene.player));
-
-        die(&mut scene, second, HpReason::SubFall);
-        assert!(is_all_dead(&scene.world, scene.player));
     }
 
     #[test]

@@ -142,7 +142,7 @@ elemental energy and in-scene stamina.
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
 - `src/revive.rs`: `ReviveRules` (`CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT`,
-  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `is_all_dead`, `team_death`, the `InfoHooks::joined`
+  `CONST_VALUE_HURT_REVIVE_HP_PERCENT`), `team_death`, the `InfoHooks::joined`
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first
   living one, or after the no-hurt cut to the last one left alive, through the seam's
   `ReviveHooks::set_current`) with `AllDiedEntry` and `take_all_died_entry`, `ReviveAfterDie` with
