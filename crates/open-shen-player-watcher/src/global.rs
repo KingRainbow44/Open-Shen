@@ -10,7 +10,7 @@ use crate::client::announce;
 use crate::push_tips;
 use crate::state::{WatcherConfig, WatcherId, WatcherKind, Watchers};
 
-/// Official `onLogin`, before the burst: drop what no longer holds, add what newly does.
+/// Official `onLogin` global pass, first in the burst: drop rows that stopped holding.
 pub(crate) fn login_pass(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.watcher().globals.iter() {
