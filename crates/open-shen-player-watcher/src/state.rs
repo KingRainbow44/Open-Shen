@@ -83,17 +83,6 @@ impl WatcherConfig {
     pub fn param(&self, slot: usize) -> Option<u32> {
         self.params.get(slot)?.trim().parse().ok()
     }
-
-    /// The slot read as a comma list of ids, the form of the `_AND` and `_OR` kinds.
-    pub fn param_list(&self, slot: usize) -> Vec<u32> {
-        let Some(param) = self.params.get(slot) else {
-            return Vec::new();
-        };
-        param
-            .split(',')
-            .filter_map(|id| id.trim().parse().ok())
-            .collect()
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,10 +175,10 @@ mod tests {
     }
 
     #[test]
-    fn params_read_as_ids_and_comma_lists() {
+    fn params_read_as_ids() {
         let config = config(["35101,35102", "7", "", "x", ""]);
 
-        assert_eq!(config.param_list(0), [35101, 35102]);
+        assert_eq!(config.param(0), None);
         assert_eq!(config.param(1), Some(7));
         assert_eq!(config.param(2), None);
         assert_eq!(config.param(3), None);
