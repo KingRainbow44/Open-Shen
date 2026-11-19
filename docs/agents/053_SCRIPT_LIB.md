@@ -856,6 +856,38 @@ scene's owning player (`Scene::getOwnPlayer`, the frame's `owner_uid`) with a `L
 event for `key`, through 058's `lua_notify`. An empty `key`, or an owner not in this world,
 returns -1 with a log line. Other players in the scene get nothing.
 
+### Quest bindings (`open-shen-script-player-quest`, `quest.rs`)
+
+Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestState` code):
+
+- `GetQuestState(context, entity_id, quest_id)`: official `Scene::findEntity<Avatar>` in the
+  frame's scene, then the avatar's player (020's `owner_of`). A missing avatar or player is 0,
+  official's `QUEST_STATE_NONE`, so the binding returns `OrZero`.
+- `GetQuestStateByUid(context, uid, quest_id)`: official `Scene::findPlayer`, a player whose
+  `ScenePresence` is the frame's scene; -1 when none.
+- `GetHostQuestState(context, quest_id)`: the frame's scene must be a player scene (official
+  `isPlayerScene`: the big world or a room), else -1; then the scene owner (`Scene::getOwnPlayer`,
+  the frame's `owner_uid`) in this world, else -1. Official also passes a dungeon whose involve
+  type is `INVOLVE_ONLY_SINGLE`; no dungeon row carries it yet (050), so every dungeon is -1.
+- `AddQuestProgress(context, key)`: the owner first, then the empty key, as official; then
+  player-quest's `lua_notify(world, owner, key)` and 0. `lua_notify` is official
+  `onLuaNotifyQuest`'s content half: `ContentEvent::LuaNotify { key }`, which moves a
+  `LUA_NOTIFY` content whose `param_str` is `key` by 1. Its accept half (the `LUA_NOTIFY` cond,
+  no 7.2 accept use) is not built. `ContentEvent` and `QuestOp` lose `Copy` for the key.
+
+Not bound: `ActiveGadgetItemGiving` (060's gadget givings, with their saved group, config and
+take-back materials, are not built), `NotifyQuestWorktopSelection` (official checks the gadget's
+`WorktopComp`, which is world-gadget's and outside this crate's dependencies; no 7.2 script calls
+it and no 7.2 quest uses `WORKTOP_SELECT`), `FinishRandTask` (060's `rand_task::on_finished`).
+
+Tests (`quest.rs`, through Lua on a world from the real plugins):
+`get_quest_state_reads_the_avatar_player_and_0_without_an_avatar`,
+`get_quest_state_by_uid_needs_the_player_in_the_frame_scene`,
+`get_host_quest_state_reads_the_owner_in_a_player_scene_only`,
+`add_quest_progress_notifies_only_the_scene_owner`,
+`add_quest_progress_with_an_empty_key_returns_minus_one`; player-quest's `content/group.rs`:
+`lua_notify_matches_its_param_str_key`.
+
 ### Stage 1 gadget bindings (`open-shen-script-world-gadget`, `gadget.rs`)
 
 Each finds its gadget with 046's `member(.., MemberKind::Gadget, config_id)` in the group
