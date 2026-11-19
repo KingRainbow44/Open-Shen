@@ -304,7 +304,6 @@ fn material_rows() -> Vec<MaterialRow> {
         ..material(id, 99_999, false)
     };
     let weapon_ore = |id, exp: &str| MaterialRow {
-        material_type: MaterialType::WeaponExpStone,
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddWeaponExp,
             use_param: vec![exp.to_owned()],
@@ -312,7 +311,6 @@ fn material_rows() -> Vec<MaterialRow> {
         ..material(id, 99_999, false)
     };
     let relic_exp = |id, exp: &str| MaterialRow {
-        material_type: MaterialType::Other,
         item_use: vec![ItemUse {
             use_op: ItemUseOp::AddReliquaryExp,
             use_param: vec![exp.to_owned()],

@@ -35,8 +35,6 @@ pub enum MaterialType {
     Wood,
     #[serde(rename = "MATERIAL_EXP_FRUIT")]
     ExpFruit,
-    #[serde(rename = "MATERIAL_WEAPON_EXP_STONE")]
-    WeaponExpStone,
     #[default]
     #[serde(other)]
     Other,
@@ -386,7 +384,6 @@ mod tests {
         assert_eq!(rows[0].key(), ItemId(104013));
         assert_eq!(rows[0].item_type, ItemType::Material);
         assert_eq!((rows[0].stack_limit, rows[0].use_on_gain), (99999, false));
-        assert_eq!(rows[0].material_type, MaterialType::WeaponExpStone);
         assert_eq!(
             (rows[1].item_type, rows[1].stack_limit),
             (ItemType::Virtual, 0)

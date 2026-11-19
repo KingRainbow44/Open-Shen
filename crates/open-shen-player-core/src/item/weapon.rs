@@ -5,9 +5,7 @@ use open_shen_proto::game::{
     ActionReasonType, CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, ItemParam,
     Retcode, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
 };
-use open_shen_resources::{
-    ConstValues, ItemUseOp, MaterialRow, MaterialType, ResourcePack, WeaponPromoteRow,
-};
+use open_shen_resources::{ConstValues, ItemUseOp, MaterialRow, ResourcePack, WeaponPromoteRow};
 use open_shen_types::{Guid, ItemCount, ItemId};
 
 use super::equipment::summary;
@@ -183,14 +181,12 @@ fn level_exp(pack: &ResourcePack, rank_level: u32) -> impl Fn(u32) -> Option<u32
     }
 }
 
-/// The exp of one weapon ore: one `MATERIAL_WEAPON_EXP_STONE` use, `ITEM_USE_ADD_WEAPON_EXP`.
+/// One `ITEM_USE_ADD_WEAPON_EXP` use; official also checks the type, which every 7.2 ore passes.
 fn ore_exp(row: &MaterialRow) -> Option<u32> {
     let [item_use] = row.item_use.as_slice() else {
         return None;
     };
-    if row.material_type != MaterialType::WeaponExpStone
-        || item_use.use_op != ItemUseOp::AddWeaponExp
-    {
+    if item_use.use_op != ItemUseOp::AddWeaponExp {
         return None;
     }
     item_use.use_param.first()?.parse().ok()
