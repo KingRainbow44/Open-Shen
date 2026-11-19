@@ -324,13 +324,12 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
   path), then the monster and its weapons leave with `VISION_PICKUP`. It stays gone through
   group reloads and relogs until its group refreshes. `apply` emits no `GadgetInteracted` for it.
 - Not built: the player `EnvAnimalEvent` and `MonsterDieEvent` official notifies (no consumer
-  yet), `LifeStateChangeNotify` (042), and `checkAndDisappearOnTime` (despawn once every player is
-  far away).
-- Not built: catching gadget env animals (crystalflies, butterflies, fireflies: gadget type
-  `EnvAnimal`, the `AnimalEntity::Gadget` rows of `EnvAnimalGatherExcelConfigData`), official
-  `GadgetEnvAnimalComp`, which also leaves with `VISION_PICKUP`. A `GadgetInteractReq` on one still
-  answers `GADGET_INTERACT_COND_NOT_MEET`. Its `escapeRadius`, `aliveTime` and `excludeWeathers`
-  wait with it.
+  yet) and `LifeStateChangeNotify` (042).
+- `checkAndDisappearOnTime` (death once every player is far away) runs officially only from
+  `SceneEnvAnimalComp::refreshEnvAnimal`, over the animals that scene component spawned; a group
+  monster env animal never times out, so it waits with the scene env animals below.
+- Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) are 048's `env_animal.rs`,
+  official `GadgetEnvAnimalComp`. Crystalflies are gather points, not env animals.
 - Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
   `EnvAnimalWeightExcelConfigData`, 15 rows by `envType`): the spawn points are not in any local
   data set, so this is blocked on data; M4 at the earliest.
@@ -598,3 +597,7 @@ None.
   catching gadget env animals is listed as not built; the test list matches the file.
 - [11-18-2026] (22:03:19) Plan fix: the caught env animal's dead record covers any script member,
   not only init-suite ones as official; plan 046 now names `capture` as its one recording removal.
+- [11-19-2026] (00:07:27) Gadget env animals built in 048's `env_animal.rs`; `capture` now records
+  through the shared `gadget::record_left`. The monster timed disappear is not built: official
+  `MonsterEnvAnimalComp::checkAndDisappearOnTime` has one caller, `SceneEnvAnimalComp`, for the
+  scene-spawned animals only (blocked on data), so group monster env animals never time out.

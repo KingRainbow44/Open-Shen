@@ -922,7 +922,9 @@ Free chests go through the same handler with `cost: None`.
    takes player-core `item::check_loose`, 055's check for world pickups, and a gather point the
    strict `item::check_grant`, as official `GatherComp::interact`. A caught env animal (049's
    `InteractKind::EnvAnimal`) takes `check_grant` under `MONSTER_ENV_ANIMAL`, as official
-   `MonsterEnvAnimalComp::interact`. A refused check answers the
+   `MonsterEnvAnimalComp::interact`; a caught gadget env animal (048's
+   `InteractKind::GadgetEnvAnimal`) takes it under `GADGET_ENV_ANIMAL`, as official
+   `GadgetEnvAnimalComp::interact`. A refused check answers the
    request before `apply`, so a chest with a full bag stays closed and opens again once there is
    room (human, 048).
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
