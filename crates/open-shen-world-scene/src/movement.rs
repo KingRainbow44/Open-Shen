@@ -166,7 +166,7 @@ pub fn place_player(world: &mut World, player: Entity, scene: Entity, pos: Vec3,
     player.remove::<SpeedSamples>();
 }
 
-/// Official script `UpdatePlayerValidPos`: inside the scene's layout and a valid rotation, else false.
+/// Official script `UpdatePlayerValidPos`: false outside the scene layout or for a bad rotation.
 pub fn set_last_valid(
     world: &mut World,
     player: Entity,
