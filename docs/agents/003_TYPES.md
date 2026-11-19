@@ -370,6 +370,9 @@ retcodes! {
     MP_PLAYER_IN_BLACKLIST = 1224, MP_QUIT_MP_INVALID = 1230, MP_PLAYER_IN_DUNGEON = 1236,
     TOWER_NOT_OPEN = 1521, NOT_IN_TOWER_LEVEL = 1530, TOWER_PREV_FLOOR_NOT_FINISH = 1532,
     TOWER_STAR_NOT_ENOUGH = 1533, MATCH_ALREADY_IN_MATCH = 1562,
+    RPIVATE_CHAT_INVALID_CONTENT_TYPE = 8901, PRIVATE_CHAT_TARGET_IS_NOT_FRIEND = 8902,
+    PRIVATE_CHAT_CONTENT_NOT_SUPPORTED = 8903, PRIVATE_CHAT_CONTENT_TOO_LONG = 8904,
+    PRIVATE_CHAT_READ_NOT_FRIEND = 8907,
     HOME_TARGE_PLAYER_HAS_NO_HOME = 9703, HOME_HOME_REFUSE_GUEST_ENTER = 9717,
     HOME_OWNER_OFFLINE = 9719, UGC_NOT_OPEN = 11158, GCG_MATCH_IN_PUNISH = 12115,
     GCG_BAN_MATCH = 12147,
@@ -386,7 +389,7 @@ Source (human: a hand-kept subset pinned by a test): the 1 809 values live in th
 `open_shen_proto::game::Retcode` constants, typos included (`ACCOUNT_VEIRFY_ERROR`). Each plan adds
 the codes it uses to this list in its first task; the pin test catches a misspelling.
 `CLIENT_FORCE_UPDATE` is listed now because 025 needs it at M1. The codes 027 (`TOKEN_PARAM_ERROR`),
-033 (`MP_*`, `HOME_*`) and 068 to 074 name are listed too; every other plan adds its codes in its
+033 (`MP_*`, `HOME_*`), 066 (the private chat codes) and 068 to 074 name are listed too; every other plan adds its codes in its
 first task. Numbers are Starlight-Protocol `retcode.proto`'s.
 `tests/retcode_matches_protocol.rs` asserts, for every `KNOWN` entry,
 `game::Retcode(code.0).name() == Some(name)`. A newtype rather than an enum because the client
