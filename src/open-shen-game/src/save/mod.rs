@@ -121,6 +121,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     if reason == LeaveReason::ForeignWrite {
         return published_offline(cx, uid, online);
     }
+    // The `Leaving` hooks only queue: daily tasks' unregister has to clear its groups first.
+    cx.settle();
     submit_dirty_blocks(cx, uid, &mut versions);
     match extracted {
         Ok(envelope) => cx.env().saves.submit(SaveJob {
@@ -908,7 +910,7 @@ mod tests {
     }
 
     mod blocks {
-        use open_shen_ecs::prelude::{SaveEnvelope, SchemaVersion, StoredBlob};
+        use open_shen_ecs::prelude::{Intent, SaveEnvelope, SchemaVersion, StoredBlob, request};
         use open_shen_transport::proto::{BlockSaveResult, SaveBlocksReq, SaveBlocksRsp};
         use open_shen_types::GroupId;
         use open_shen_world_group::persist::{insert_loaded_blocks, mark_block_dirty};
@@ -1010,6 +1012,37 @@ mod tests {
             };
             request.reply(&reply).await.unwrap();
             until(|| harness.env.login.waits.get(Uid(UID)).is_none()).await;
+        }
+
+        /// What daily tasks' `Leaving` hook queues: an intent that changes a block.
+        #[derive(Debug)]
+        struct ChangeBlock;
+
+        impl Intent for ChangeBlock {}
+
+        #[tokio::test(start_paused = true)]
+        async fn a_logout_saves_the_blocks_its_leaving_hooks_queued_changes_to() {
+            let mut registrar = Registrar::new();
+            registrar.add(crate::login::plugin());
+            registrar.persist(LEVEL);
+            registrar.on_player(PlayerPhase::Leaving, |world, _| request(world, ChangeBlock));
+            registrar.on_intent(|world, ChangeBlock| mark_block_dirty(world, BLOCK));
+            let config = LoginSaveConfig::default();
+            let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
+            harness.log_in_new(7, UID).await;
+            let world = harness.world(UID);
+            let loaded = |cx: &mut WorldCx<'_>| {
+                cx.world.init_resource::<BlockStore>();
+                insert_loaded_blocks(cx.world, vec![(BLOCK, picked())]);
+            };
+            world.run(loaded).await.unwrap();
+            harness.dbgate.hold_block_saves();
+
+            log_out(&world).await;
+            written(harness.dbgate.next_save().await).await;
+
+            let request = harness.dbgate.next_block_save().await;
+            assert_eq!(block_written(request).await, 1);
         }
 
         #[tokio::test(start_paused = true)]

@@ -97,7 +97,8 @@ impl WorldTask {
             world: &mut self.parts.world,
             registry: &self.env.registry,
             sessions: &mut self.sessions,
-            stats: &self.stats,
+            stats: &mut self.stats,
+            react: &mut self.parts.react,
             key: self.key,
             id: self.id,
             env: &self.env,
@@ -298,10 +299,7 @@ impl WorldTask {
     }
 
     pub(super) fn settle(&mut self) {
-        let limits = self.env.config.settle_limits();
-        let routes = self.env.registry.routes();
-        let report = settle(&mut self.parts.world, routes, &mut self.parts.react, limits);
-        record_settle(&mut self.stats, report);
+        self.cx().settle();
     }
 
     /// Runs `body`, or recovers from its panic and counts it toward the limit.
@@ -427,7 +425,7 @@ impl WorldTask {
     }
 }
 
-fn record_settle(stats: &mut WorldStats, report: SettleReport) {
+pub(super) fn record_settle(stats: &mut WorldStats, report: SettleReport) {
     stats.signals(report.signals);
     if let Some(trip) = report.tripped {
         stats.guard_trip();

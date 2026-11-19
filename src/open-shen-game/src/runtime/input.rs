@@ -2,12 +2,13 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
 use bytes::Bytes;
-use open_shen_ecs::prelude::{PlayerIndex, Registry, Resource, World};
+use open_shen_ecs::prelude::{PlayerIndex, Registry, Resource, Schedule, World, settle};
 use open_shen_proto::MessageKind;
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::{ClientSeq, Uid, UnixMillis};
 use tokio::time::Instant;
 
+use super::task::record_settle;
 use super::{RuntimeEnv, SessionRef, WorldKey, WorldStats, WorldTaskId};
 
 pub type WorldCall = Box<dyn FnOnce(&mut WorldCx<'_>) + Send>;
@@ -33,7 +34,8 @@ pub struct WorldCx<'a> {
     pub world: &'a mut World,
     pub registry: &'a Registry,
     pub(super) sessions: &'a mut HashMap<Uid, SessionRef>,
-    pub(super) stats: &'a WorldStats,
+    pub(super) stats: &'a mut WorldStats,
+    pub(super) react: &'a mut Schedule,
     pub(super) key: WorldKey,
     pub(super) id: WorldTaskId,
     pub(super) env: &'a RuntimeEnv,
@@ -54,6 +56,13 @@ impl WorldCx<'_> {
 
     pub fn stats(&self) -> &WorldStats {
         self.stats
+    }
+
+    /// Delivers what this call queued so far, as the settle after it would.
+    pub fn settle(&mut self) {
+        let limits = self.env.config.settle_limits();
+        let report = settle(self.world, self.registry.routes(), self.react, limits);
+        record_settle(self.stats, report);
     }
 
     pub fn attach(&mut self, uid: Uid, session: SessionRef) {

@@ -16,7 +16,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `open_block`, `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `save_blocks`,
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
-  and leave, `enter_save_wait` (every block of the owner's big world in the entry), the reconnect hold, the aborted leave (peer back and scene re-entry, held
+  and leave (a leave settles what its `Leaving` hooks queued first), `enter_save_wait` (every block of the owner's big world in the entry), the reconnect hold, the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
   retry in a stopping world, the `PlayerLogoutReq` handler.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
