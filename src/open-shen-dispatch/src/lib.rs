@@ -11,6 +11,7 @@ pub mod seal;
 pub mod version;
 
 use std::collections::HashMap;
+use std::fmt::Display;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -23,6 +24,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+use tracing::{info, warn};
 
 pub use config::{DispatchConfig, RegionConfig, load_config};
 use cur_region::Now;
@@ -161,6 +163,32 @@ pub async fn run(
             HttpServeError::Background(error) => error,
             other => DispatchError::Http(Box::new(other)),
         })
+}
+
+/// Power-of-two warnings for one kind of failure, until it recovers.
+pub(crate) struct Failures {
+    label: &'static str,
+    count: u32,
+}
+
+impl Failures {
+    pub(crate) const fn new(label: &'static str) -> Self {
+        Self { label, count: 0 }
+    }
+
+    pub(crate) fn fail(&mut self, what: impl Display) {
+        self.count = self.count.saturating_add(1);
+        let (label, count) = (self.label, self.count);
+        if count == 1 || count.is_power_of_two() {
+            warn!("{label} ({count} so far): {what}");
+        }
+    }
+
+    pub(crate) fn recover(&mut self, what: impl Display) {
+        if std::mem::take(&mut self.count) > 0 {
+            info!("{}: {what}", self.label);
+        }
+    }
 }
 
 #[cfg(test)]

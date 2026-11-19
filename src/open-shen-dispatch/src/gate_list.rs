@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,9 +7,8 @@ use open_shen_transport::{Broker, Context, Region, Scope, ServiceKind};
 use open_shen_types::Retcode;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
-use tracing::{info, warn};
 
-use crate::{DispatchError, Shared};
+use crate::{DispatchError, Failures, Shared};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -35,8 +33,8 @@ pub(crate) async fn poll(
     let mut interval = tokio::time::interval(POLL_INTERVAL);
     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let name = region.as_str();
-    let mut node_failures = Failures::default();
-    let mut gate_skips = Failures::default();
+    let mut node_failures = Failures::new("gate list");
+    let mut gate_skips = Failures::new("gate list");
     let mut listed_at = None;
     loop {
         tokio::select! {
@@ -66,26 +64,6 @@ pub(crate) async fn poll(
         node_failures.fail(failure);
         if listed_at.is_none_or(|at| at.elapsed() >= NODE_SERVER_TTL) {
             shared.gates().clear(&region);
-        }
-    }
-}
-
-/// Power-of-two warnings for one kind of failure in one region, until it recovers.
-#[derive(Default)]
-struct Failures(u32);
-
-impl Failures {
-    fn fail(&mut self, what: impl Display) {
-        self.0 = self.0.saturating_add(1);
-        let count = self.0;
-        if count == 1 || count.is_power_of_two() {
-            warn!("gate list ({count} so far): {what}");
-        }
-    }
-
-    fn recover(&mut self, what: impl Display) {
-        if std::mem::take(&mut self.0) > 0 {
-            info!("gate list: {what}");
         }
     }
 }
