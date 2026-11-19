@@ -279,7 +279,11 @@ pub fn check_upgrade(
 }
 
 /// Official `checkGrantWeaponUpgradeReturnItems`: a full bag is no refusal and shows nothing.
-fn check_returns(world: &mut World, player: Entity, returns: &[ItemCount]) -> Result<bool, Retcode> {
+fn check_returns(
+    world: &mut World,
+    player: Entity,
+    returns: &[ItemCount],
+) -> Result<bool, Retcode> {
     let reason = ActionReason {
         is_show_check_add_item_exceed_limit_notify: false,
         ..ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL.into()
@@ -438,8 +442,7 @@ pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<Prom
     if weapon.level < current.unlock_max_level {
         return Err(Retcode::FAIL);
     }
-    let next =
-        promote_row(&data, weapon.item_id, weapon.promote_level + 1).ok_or(Retcode::FAIL)?;
+    let next = promote_row(&data, weapon.item_id, weapon.promote_level + 1).ok_or(Retcode::FAIL)?;
     if crate::basic::level(world, player) < next.required_player_level {
         return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
     }
