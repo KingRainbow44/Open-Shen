@@ -88,7 +88,7 @@ pub struct ModifyDamageParams {
     pub defense_ignore_ratio: Option<DynamicFloat>,
     pub defense_ignore_delta: Option<DynamicFloat>,
     pub true_damage: bool,
-    /// An unnamed key may be a renamed 3.4 field, so the mixin stays inert.
+    /// An unnamed key may be a renamed 3.4 field and the `actor*` deltas are not modelled.
     #[serde(skip)]
     pub unread: bool,
 }
@@ -136,7 +136,7 @@ pub enum DamageClampType {
 
 pub(crate) fn modify_damage(object: &Value) -> Option<ModifyDamageParams> {
     let mut params = ModifyDamageParams::deserialize(object).ok()?;
-    params.unread = object.as_object().is_some_and(has_unnamed_key);
+    params.unread = object.as_object().is_some_and(has_unread_key);
     Some(params)
 }
 
@@ -145,8 +145,11 @@ pub fn is_unnamed(name: &str) -> bool {
     name.len() == 11 && name.bytes().all(|byte| (b'A'..=b'P').contains(&byte))
 }
 
-fn has_unnamed_key(object: &Map<String, Value>) -> bool {
-    object.keys().any(|key| is_unnamed(key))
+/// 3.4 names the deltas `Actor_FireSubHurtDelta`, 7.2 `actorElementReactionCriticalDelta`.
+fn has_unread_key(object: &Map<String, Value>) -> bool {
+    object
+        .keys()
+        .any(|key| is_unnamed(key) || key.to_ascii_lowercase().starts_with("actor"))
 }
 
 #[cfg(test)]
@@ -189,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn damage_mixins_read_their_fields_and_mark_unnamed_keys() {
+    fn damage_mixins_read_their_fields_and_mark_unread_keys() {
         let named = modify_damage(&object(
             r#"{ "$type": "ModifyDamageMixin", "attackTags": ["Normal"],
                  "damagePercentageRatio": 0.3, "ignoreEventInfo": true, "predicates": [] }"#,
@@ -209,6 +212,11 @@ mod tests {
         ))
         .unwrap();
         assert!(unnamed.unread);
+        let delta = modify_damage(&object(
+            r#"{ "$type": "ModifyBeHitDamageMixin", "actorElementReactionCriticalDelta": 0.2 }"#,
+        ))
+        .unwrap();
+        assert!(delta.unread);
 
         let clamp = ClampDamageParams::deserialize(&object(
             r#"{ "$type": "ClampDamageReceivedMixin", "maxValue": 0.2, "minValue": 0.0 }"#,
