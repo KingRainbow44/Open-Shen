@@ -592,7 +592,7 @@ pub async fn deliver_offline_ops(env: RuntimeEnv, uid: Uid, seq: OfflineOpSeq) {
     }
 }
 
-/// Lists past the cursor once attached: a push before the attach found no player and was dropped.
+/// Lists past the cursor for ops no push delivered, like one pushed before the attach.
 pub(crate) fn catch_up(cx: &WorldCx<'_>, uid: Uid) {
     // No push carries seq MAX, so this always reports a gap and lists.
     let delivery = deliver_offline_ops(cx.env().clone(), uid, OfflineOpSeq(u64::MAX));
