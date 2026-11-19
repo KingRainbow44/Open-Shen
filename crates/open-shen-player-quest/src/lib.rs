@@ -66,12 +66,18 @@ fn init_world(world: &mut World, _: &WorldInit) {
     );
 }
 
-/// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
+/// Official `onPlayerLevelup` starts what waits on a chapter level; the level cond accept is 059.
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
-    if !matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
-        return;
+    match event.kind {
+        PlayerEventKind::DailyRefresh { .. } => refresh_today_finish_count(world, event.player),
+        PlayerEventKind::LevelUp { .. } => lifecycle::start_all(world, event.player),
+        _ => {}
     }
-    if let Some(mut book) = world.get_mut::<state::QuestBook>(event.player) {
+}
+
+/// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
+fn refresh_today_finish_count(world: &mut World, player: Entity) {
+    if let Some(mut book) = world.get_mut::<state::QuestBook>(player) {
         for parent in book.parents.values_mut() {
             parent.today_finish_count = 0;
         }

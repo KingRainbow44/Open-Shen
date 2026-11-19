@@ -29,16 +29,17 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them) and
   the sorted table lookup.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
-  `today_finish_count`, `QuestUpdateQuestVarReq`.
+  `today_finish_count`, the level-up start pass, `QuestUpdateQuestVarReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level), finish and fail with post quests and the chapter end,
   remove, parent finish with the child states recorded, parent fail and cancel that drop the
   parent, rollback of a rewind step, `settle` (official `checkAndUpdateState`), and the `Login`
-  refresh that accepts entrances and children whose conds hold.
+  refresh that accepts entrances and children whose conds hold, and `start_all` (official
+  `tryStartAllQuest`, at login and on every level-up).
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
-  - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; the chapter
-    card shows the rank lock and the quest waits; reach the rank and relog, and the quest starts.
+  - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; it waits
+    in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
     once, and after a relog it can be accepted again.
 - `notify.rs`: `quest_proto`, `parent_proto`, the `Refreshing` marker that silences every quest

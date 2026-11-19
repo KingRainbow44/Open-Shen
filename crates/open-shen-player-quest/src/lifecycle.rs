@@ -587,6 +587,13 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(Refreshing);
 
     accept_by_cond(world, player);
+    start_all(world, player);
+
+    world.entity_mut(player).remove::<Refreshing>();
+}
+
+/// Official `tryStartAllQuest`, at login and on every level-up: each `Unstarted` quest tries again.
+pub(crate) fn start_all(world: &mut World, player: Entity) {
     let unstarted: Vec<QuestId> = world
         .get::<QuestBook>(player)
         .map(|book| {
@@ -598,11 +605,9 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
         .unwrap_or_default();
     for quest in unstarted {
         if let Err(error) = start(world, player, quest) {
-            debug!("quest {quest} did not start at login: {error}");
+            debug!("quest {quest} did not start: {error}");
         }
     }
-
-    world.entity_mut(player).remove::<Refreshing>();
 }
 
 /// Official `tryAcceptQuestByCond(QUEST_COND_NONE)`: every check runs before any accept.
@@ -682,6 +687,7 @@ fn players(world: &World, player: Entity) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
 
@@ -689,7 +695,7 @@ mod tests {
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST,
         Harness, MAIN, MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN,
-        REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, kinds, of,
+        REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -811,6 +817,36 @@ mod tests {
             book.chapter(HIGH_CHAPTER).unwrap().state,
             ChapterState::Begin
         );
+    }
+
+    #[test]
+    fn a_level_up_starts_a_waiting_quest_without_a_login() {
+        let mut harness = Harness::new();
+        harness.push(accept_op(HIGH_QUEST, AcceptSource::Cond));
+        harness.sent();
+
+        harness.set_level(HIGH_LEVEL);
+        let level_up = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::LevelUp {
+                old: 1,
+                new: HIGH_LEVEL,
+            },
+        };
+        emit(&mut harness.world, level_up);
+        harness.settle();
+
+        let quest = harness.book().quest(HIGH_QUEST).unwrap().state;
+        assert_eq!(quest, QuestState::Unfinished);
+        let sent = harness.sent();
+        assert_eq!(updates(&sent), [(HIGH_QUEST.0, 2)]);
+        let chapters: Vec<wire::ChapterStateNotify> = of(&sent);
+        let told: Vec<(u32, i32)> = chapters
+            .iter()
+            .map(|notify| (notify.chapter_id, notify.chapter_state.0))
+            .collect();
+        assert_eq!(told, [(HIGH_CHAPTER.0, ChapterState::Begin.code() as i32)]);
     }
 
     #[test]
