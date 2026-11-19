@@ -17,7 +17,9 @@ pub enum LoggingError {
 
 /// Logs to stdout only; a non-empty `RUST_LOG` replaces `level` entirely.
 pub fn init_logging(config: &LoggingConfig) -> Result<(), LoggingError> {
-    let directives = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
+    let chosen = directives(std::env::var(EnvFilter::DEFAULT_ENV), &config.level)?;
+    // async-nats logs every event at info, one line per dropped message; later directives win.
+    let directives = format!("async_nats=warn,{chosen}");
     let filter = EnvFilter::try_new(&directives)
         .map_err(|error| LoggingError::Filter(directives, error.to_string()))?;
     let registry = tracing_subscriber::registry().with(filter);
