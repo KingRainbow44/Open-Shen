@@ -10,38 +10,9 @@ import "open_shen/common.proto";
 message ServiceAliveReq {}
 message ServiceAliveRsp { int32 retcode = 1; }
 
-message MailAttachment {
-  open_shen.common.ItemCount item = 1;
-  uint32 level = 2;
-  uint32 promote_level = 3;
-}
-
-message MailTemplate {
-  uint32 config_id = 1;            // a MailExcelConfigData row
-  repeated string arguments = 2;
-}
-
-message MailText { string title = 1; string content = 2; string sender = 3; }
-
-enum MailImportance {
-  MAIL_IMPORTANCE_NONE = 0;
-  MAIL_IMPORTANCE_NORMAL = 1;
-  MAIL_IMPORTANCE_STARRED = 2;
-}
-
-message MailBody {
-  oneof content {
-    MailTemplate template = 1;
-    MailText text = 2;
-  }
-  repeated MailAttachment items = 3; // at most 50
-  uint32 expire_days = 4;            // 0: the template's expireDays or mail.default_expire_days
-  MailImportance importance = 5;
-}
-
 message SendMailReq {
   uint32 to_uid = 1;
-  MailBody mail = 2;
+  open_shen.common.MailBody mail = 2;
   uint64 from_offline_op_seq = 3;  // 0: a plain send; else the SendMail op it applies
 }
 message SendMailRsp {
@@ -52,7 +23,7 @@ message SendMailRsp {
 
 // Partition 0 only.
 message SendGlobalMailReq {
-  MailBody mail = 1;
+  open_shen.common.MailBody mail = 1;
   uint64 begin_at_ms = 2;
   uint64 end_at_ms = 3;
   uint64 created_before_ms = 4;    // accounts created at or after it never receive the mail
@@ -68,21 +39,8 @@ message AddOfflineOpReq {
 }
 message AddOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; bool duplicate = 3; }
 
-message EntryConditionBin { uint32 kind = 1; repeated uint32 params = 2; }
-
-message CalendarEntryBin {
-  uint32 kind = 1;
-  uint32 id = 2;
-  uint32 ref_id = 3;
-  uint64 begin_ms = 4;
-  uint64 end_ms = 5;
-  repeated EntryConditionBin conditions = 6;
-  bytes payload = 7;               // the owner's message; multi never decodes it
-  uint32 origin = 8;               // 1 pack, 2 operator
-}
-
 // Partition 0 only; multi sets each entry's origin to operator.
-message SetCalendarEntriesReq { repeated CalendarEntryBin entries = 1; }
+message SetCalendarEntriesReq { repeated open_shen.common.CalendarEntryBin entries = 1; }
 message SetCalendarEntriesRsp { int32 retcode = 1; uint64 revision = 2; }
 message CalendarKeyBin { uint32 kind = 1; uint32 id = 2; }
 message RemoveCalendarEntriesReq { repeated CalendarKeyBin keys = 1; }
@@ -91,5 +49,5 @@ message GetGlobalActivityReq {}
 message GetGlobalActivityRsp {
   int32 retcode = 1;
   uint64 revision = 2;
-  repeated CalendarEntryBin entries = 3;
+  repeated open_shen.common.CalendarEntryBin entries = 3;
 }

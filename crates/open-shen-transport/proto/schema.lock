@@ -94,15 +94,6 @@ message BlockSaveResult
   field 1 block_id uint32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
-message CalendarEntryBin
-  field 1 kind uint32 implicit
-  field 2 id uint32 implicit
-  field 3 ref_id uint32 implicit
-  field 4 begin_ms uint64 implicit
-  field 5 end_ms uint64 implicit
-  field 6 conditions EntryConditionBin repeated
-  field 7 payload bytes implicit
-  field 8 origin uint32 implicit
 message CalendarKeyBin
   field 1 kind uint32 implicit
   field 2 id uint32 implicit
@@ -182,9 +173,6 @@ message DropHomeNotify
 message Endpoint
   field 1 name string implicit
   field 2 address string implicit
-message EntryConditionBin
-  field 1 kind uint32 implicit
-  field 2 params uint32 repeated
 message Envelope
   field 1 sender_kind uint32 implicit
   field 2 sender_id uint32 implicit
@@ -225,7 +213,7 @@ message GetGlobalActivityReq
 message GetGlobalActivityRsp
   field 1 retcode int32 implicit
   field 2 revision uint64 implicit
-  field 3 entries CalendarEntryBin repeated
+  field 3 entries open_shen.common.CalendarEntryBin repeated
 message GetPlayerUidReq
   field 1 account_id uint32 implicit
 message GetPlayerUidRsp
@@ -388,23 +376,6 @@ message LoginCommitRsp
   field 1 retcode int32 implicit
   field 2 outcome CommitOutcome implicit
   field 3 current_epoch fixed64 implicit
-message MailAttachment
-  field 1 item open_shen.common.ItemCount implicit
-  field 2 level uint32 implicit
-  field 3 promote_level uint32 implicit
-message MailBody
-  field 1 template MailTemplate implicit oneof content
-  field 2 text MailText implicit oneof content
-  field 3 items MailAttachment repeated
-  field 4 expire_days uint32 implicit
-  field 5 importance MailImportance implicit
-message MailTemplate
-  field 1 config_id uint32 implicit
-  field 2 arguments string repeated
-message MailText
-  field 1 title string implicit
-  field 2 content string implicit
-  field 3 sender string implicit
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit
@@ -564,7 +535,7 @@ message SavePlayerRsp
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
 message SendGlobalMailReq
-  field 1 mail MailBody implicit
+  field 1 mail open_shen.common.MailBody implicit
   field 2 begin_at_ms uint64 implicit
   field 3 end_at_ms uint64 implicit
   field 4 created_before_ms uint64 implicit
@@ -573,7 +544,7 @@ message SendGlobalMailRsp
   field 2 id uint32 implicit
 message SendMailReq
   field 1 to_uid uint32 implicit
-  field 2 mail MailBody implicit
+  field 2 mail open_shen.common.MailBody implicit
   field 3 from_offline_op_seq uint64 implicit
 message SendMailRsp
   field 1 retcode int32 implicit
@@ -611,7 +582,7 @@ message ServiceAliveReq
 message ServiceAliveRsp
   field 1 retcode int32 implicit
 message SetCalendarEntriesReq
-  field 1 entries CalendarEntryBin repeated
+  field 1 entries open_shen.common.CalendarEntryBin repeated
 message SetCalendarEntriesRsp
   field 1 retcode int32 implicit
   field 2 revision uint64 implicit
@@ -758,10 +729,6 @@ enum LoginOutcome
   value 4 LOGIN_OUTCOME_TARGET_OFFLINE
   value 5 LOGIN_OUTCOME_STILL_ONLINE_ELSEWHERE
   value 6 LOGIN_OUTCOME_HELD
-enum MailImportance
-  value 0 MAIL_IMPORTANCE_NONE
-  value 1 MAIL_IMPORTANCE_NORMAL
-  value 2 MAIL_IMPORTANCE_STARRED
 enum PlayerPresence
   value 0 PLAYER_PRESENCE_NONE
   value 1 PLAYER_PRESENCE_ONLINE

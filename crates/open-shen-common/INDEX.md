@@ -11,8 +11,9 @@ conversions to `open-shen-types`.
 
 - `build.rs`: `InternalBuild` over `proto/`; hands the directory to dependents through `links`
   metadata (`DEP_OPEN_SHEN_COMMON_PROTO_DIR`).
-- `proto/common.proto`: `VecBin`, `CountBin`, `ItemCount`, and `PingReq` and `PingRsp` for the
-  broker's `server.ping`; none of them ever changes shape.
+- `proto/common.proto`: `VecBin`, `CountBin`, `ItemCount`, `PingReq` and `PingRsp` for the
+  broker's `server.ping`, multi's `MailBody` (with `MailAttachment`, `MailTemplate`, `MailText`,
+  `MailImportance`) and `CalendarEntryBin` (with `EntryConditionBin`); none ever changes shape.
 - `src/lib.rs`: `From` between `VecBin` and `Vec3`, and between the proto and types `ItemCount`;
   lock, conversion and golden-byte tests.
 - `src/proto.rs`: Includes the generated `open_shen.common.rs`.
