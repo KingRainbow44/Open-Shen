@@ -1,0 +1,4 @@
+[
+  {"id": 1, "itemId": 100496, "expectedValue": [15000, 20000], "randomMood": [85, 95],
+   "space": 6000, "moodLowLimit": 1, "deleteItem": true, "CGPPAACMLLK": 30, "GNCHFFNAKOO": 30}
+]

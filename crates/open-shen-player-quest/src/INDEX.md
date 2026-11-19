@@ -11,6 +11,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
   player-core evaluators for `QuestFinished` and `MainQuestFinished`.
+- `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
+  and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
+  `BargainOfferPriceReq` (404, 405, the item paid on a win, content `BARGAIN_SUCC` or
+  `BARGAIN_FAIL`, `BargainFinished`), `GetBargainDataReq`, `GetAllActivatedBargainDataReq`, and the
+  `START_BARGAIN` and `STOP_BARGAIN` execs.
+  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
+    `BargainOfferPriceReq`; then haggle in a bargain quest, offer under and then at the asked
+    price; the mood drops on the low offer and the deal closes the quest step on the fair one.
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
@@ -23,6 +31,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`.
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
+- `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
+  back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
+  accepts and at login, `ServerCondMeetQuestListUpdateNotify` deltas and the whole set in the
+  quest burst.
+  - [ ] **In-game:** with a quest that a talk accepts and whose other conds hold, walk up to its
+    NPC; the NPC offers the quest's talk, and finishing the talk accepts the quest.
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
   official 3.4 `CONTENTS` table, `apply_update` (official `internalUpdateQuestContentProgress`:
   guests and single-mode quests in multiplayer skipped, no cap, notify before the finish check)
@@ -50,7 +64,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     rolls back to its checkpoint marker.
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
-  `ChapterStateChanged`.
+  `ChapterStateChanged`, `TalkFinished`, `ItemGivingFinished`, `BargainFinished`.
 - `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
   `splitToList`), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
   failing or unsupported exec is skipped), `QuestExecFailures` and the
@@ -63,14 +77,25 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   world lock intent).
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
-  execs, `RANDOM_QUEST_VAR` (max excluded) and `RANDOM_CLOSED_QUEST_VAR`.
+  execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
+  `RANDOM_CLOSED_QUEST_VAR`.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
-  non-zero state opens), `SET_GAME_TIME`.
+  non-zero state opens), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
+  hour is midnight).
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point.
+  needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point; a talk the main
+  owns counts its finish execs.
+- `giving.rs`: Quest givings after official `PlayerGivingComp`: `Givings`, `activate`,
+  `deactivate`, pure `check_offer` (exact, group and vague group), `ItemGivingReq` in official
+  order (each item line checked for a repeat, then a zero count), the `ITEM_GIVING_ACTIVED` and
+  `ITEM_GIVING_FINISHED` conds, the `FINISH_ITEM_GIVING` content, the `ACTIVE_ITEM_GIVING` and
+  `DEACTIVE_ITEM_GIVING` execs and `GivingRecordNotify`.
+  - [ ] **In-game:** blocked until the maintainer-supplied 7.2 version dump maps
+    `ItemGivingReq`; then hand an NPC the items a giving step asks for; the items leave the bag,
+    the step finishes, and after a relog the giving stays done.
 - `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
@@ -88,7 +113,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`.
-- `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
+- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, the daily reset of
   `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
@@ -111,13 +136,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     with its current step, and still does after a relog.
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
     completed tab.
-- `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`, `QuestOps`, `push` and `push_all`,
-  the official `QuestOperator` queue and guard with its 2000 op drain cap.
+- `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
+  `QuestOps`, `push` and `push_all`, `is_queued`, the official `QuestOperator` queue and guard
+  with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
   dropped, progress counters are fitted to the row.
+- `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`) and
+  `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped).
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
-- `reads.rs`: `WorldReads`, the location, level tag, gadget state and game clock reads the seam
-  installs.
+- `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
+  current avatar on scene and group reach reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.
@@ -131,6 +159,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
   `ParentQuest` (five quest vars, the unlocked deduction words and conclusions), `WordState`,
   `Done`, `Chapter`, `Notified`.
+- `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
+  the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
+  contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
+  and `NOTIFY_GROUP_LUA` and `SET_GAME_TIME` as world intents), `NpcTalkReq` (no scene `FAIL`,
+  the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
+  `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
+  - [ ] **In-game:** finish a talk whose finish execs notify a group (the 7.2 data has 38) or set
+    the game time; the group's quest gadgets change, or the sky jumps to the new hour.
+  - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
+    plays to its end and the objective moves to the next step.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, the world intents it logs, and `run_exec`.
 - `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `accept_by_cond` (official

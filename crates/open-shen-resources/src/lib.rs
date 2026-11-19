@@ -55,6 +55,7 @@ pub use excel::avatar::{
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, CurveInfo,
     InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType,
 };
+pub use excel::bargain::BargainRow;
 pub use excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow, CookBonusType,
     CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUpdateRow, RecipeType,
@@ -64,6 +65,7 @@ pub use excel::gadget::{
     GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
     InteractAction, InteractCond,
 };
+pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,
@@ -93,6 +95,7 @@ pub use excel::scene::{
     LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, TriggerRow,
     WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
+pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::watcher::{
     GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
     WatcherPredicateType,

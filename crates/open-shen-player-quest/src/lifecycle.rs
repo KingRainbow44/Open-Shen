@@ -55,6 +55,10 @@ pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
             drop_parent(world, player, main, ParentQuestState::Canceled)
         }
         QuestOp::RollbackParent { main, to } => rollback_parent(world, player, main, to),
+        QuestOp::CondMeet => {
+            crate::cond_meet::flush(world, player);
+            Ok(())
+        }
     };
     if let Err(error) = result {
         debug!("quest op {op:?} refused: {error}");
@@ -122,7 +126,7 @@ pub(crate) fn check_accept(
     }
 }
 
-fn finished_once(book: &QuestBook, main: MainQuestId) -> bool {
+pub(crate) fn finished_once(book: &QuestBook, main: MainQuestId) -> bool {
     book.parent(main)
         .is_some_and(|parent| parent.total_finish_count > 0)
 }
@@ -315,6 +319,7 @@ fn trigger_post(world: &mut World, player: Entity, quest: QuestId) {
             gate: Gate::Honour,
         });
     push_all(world, player, accepts);
+    crate::cond_meet::check(world, player, data.quest().post_quests(quest));
 }
 
 /// Official `Quest::finish` and `Quest::fail` with `internalFinishQuest` and `internalFailQuest`.
@@ -640,6 +645,7 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
 
     refresh_all(world, player);
     accept_by_cond(world, player);
+    crate::cond_meet::check_all(world, player);
     start_all(world, player);
 
     world.entity_mut(player).remove::<Refreshing>();

@@ -15,6 +15,10 @@ use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::handler::{Handlers, Needs, Provenance};
+use crate::{bargain, giving};
+
+pub(crate) use quest::change_global_var;
+pub(crate) use world::request_game_time;
 
 pub struct ExecCx<'w> {
     pub world: &'w mut World,
@@ -45,6 +49,11 @@ pub struct ExecParams<'a>(&'a [Box<str>]);
 impl<'a> ExecParams<'a> {
     pub fn of(exec: &'a QuestExec) -> Self {
         Self(&exec.params)
+    }
+
+    /// For params outside a `QuestExec`, such as a talk exec's.
+    pub fn new(params: &'a [Box<str>]) -> Self {
+        Self(params)
     }
 
     pub fn u32(&self, index: usize) -> Result<u32, ExecError> {
@@ -164,6 +173,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::RefreshGroupSuiteRandom,
         world::refresh_group_suite_random,
     ),
+    official(QuestExecType::ActiveItemGiving, giving::active_item_giving),
     official(
         QuestExecType::DelAllSpecificPackItem,
         items::del_all_specific_pack_item,
@@ -176,6 +186,8 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::UpdateParentQuestRewardIndex,
         quest::update_parent_quest_reward_index,
     ),
+    official(QuestExecType::StartBargain, bargain::start_bargain),
+    official(QuestExecType::StopBargain, bargain::stop_bargain),
     official(
         QuestExecType::SetQuestGlobalVar,
         quest::set_quest_global_var,
@@ -194,6 +206,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::RandomQuestVar, quest::random_quest_var),
     official(QuestExecType::AddSceneTag, world::add_scene_tag),
     official(QuestExecType::DelSceneTag, world::del_scene_tag),
+    official(
+        QuestExecType::DeactiveItemGiving,
+        giving::deactive_item_giving,
+    ),
     official(
         QuestExecType::ChangeSceneLevelTag,
         world::change_scene_level_tag,
@@ -398,6 +414,19 @@ mod tests {
         assert!(matches!(
             read.list(3, &[',']),
             Err(ExecError::BadParam { index: 3, .. })
+        ));
+    }
+
+    #[test]
+    fn params_read_from_a_bare_slice_as_from_an_exec() {
+        let raw: Vec<Box<str>> = vec!["7".into(), "".into()];
+        let read = ExecParams::new(&raw);
+
+        assert_eq!(read.u32(0).unwrap(), 7);
+        assert_eq!(read.u32(1).unwrap(), 0);
+        assert!(matches!(
+            read.u32(2),
+            Err(ExecError::MissingParam { index: 2 })
         ));
     }
 

@@ -10,6 +10,7 @@ use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_group::api::{find_group, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupTarget;
+use open_shen_world_group::group::GroupIndex;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
@@ -77,6 +78,12 @@ fn group_of(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Op
     }
 
     find_group(world, scene_entity(world, scene_id)?, group_id)
+}
+
+/// For the talk `NOTIFY_GROUP_LUA`, which fails the talk where this file ignores the intent.
+pub(super) fn reaches_group(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> bool {
+    // Installed even without the world-group plugin, whose index `find_group` reads.
+    world.contains_resource::<GroupIndex>() && group_of(world, uid, scene_id, group_id).is_some()
 }
 
 fn refresh_group_suite(world: &mut World, intent: RefreshGroupSuite) {

@@ -1,0 +1,5 @@
+[
+  {"id": 90101, "questId": 901, "npcId": [1], "beginCond": [{"param": ["", ""]}],
+   "finishExec": [{"type": "TALK_EXEC_SAVE_TALK_ID", "param": ["90101", ""]}, {"param": ["", ""]}]},
+  {"id": 1, "npcId": [1], "finishExec": [{"param": ["", ""]}]}
+]

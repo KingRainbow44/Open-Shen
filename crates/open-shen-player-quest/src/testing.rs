@@ -32,6 +32,10 @@ use crate::intent::{
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
+use open_shen_resources::{
+    BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
+};
+use open_shen_types::TalkId;
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -92,6 +96,41 @@ pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
+/// Accepted only by a GM: `TALK_STEP` finishes on `TALK_FINISH`, `TALK_NEXT` on `TALK_ANY`.
+const TALK_MAIN: MainQuestId = MainQuestId(931);
+pub(crate) const TALK_STEP: QuestId = QuestId(93101);
+pub(crate) const TALK_NEXT: QuestId = QuestId(93102);
+/// Offered on `TALK_WAITED`; `TALK_UNOFFERED` also waits on a cond that never holds.
+const TALKED_MAIN: MainQuestId = MainQuestId(932);
+pub(crate) const TALKED_INTO: QuestId = QuestId(93201);
+pub(crate) const TALK_UNOFFERED: QuestId = QuestId(93202);
+/// Accepted only by a GM, finished by `GIVE_EXACT`.
+const GIVE_MAIN: MainQuestId = MainQuestId(933);
+pub(crate) const GIVE_QUEST: QuestId = QuestId(93301);
+/// Accepted only by a GM, finished or failed by `BARGAIN`.
+const BARGAIN_MAIN: MainQuestId = MainQuestId(934);
+pub(crate) const BARGAIN_QUEST: QuestId = QuestId(93401);
+/// Owns `TALK_SKIP`, whose execs block it.
+pub(crate) const TALK_BLOCKED_MAIN: MainQuestId = MainQuestId(935);
+/// Saves itself, then sets global var 9001 to 1 and adds 2.
+pub(crate) const TALK_SAVE: TalkId = TalkId(93111);
+/// Sets `MAIN`'s quest var 1 to 5 and adds 2.
+pub(crate) const TALK_QUEST_VAR: TalkId = TalkId(93112);
+/// Sets global var 9001 to 4, fails on `REWIND_MAIN`, which is not live, then would set it to 9.
+pub(crate) const TALK_BAD: TalkId = TalkId(93113);
+/// A `TRANSFER` and a name this build cannot parse, both skipped, then global var 9001 to 6.
+pub(crate) const TALK_SKIP: TalkId = TalkId(93114);
+pub(crate) const TALK_FINISH: TalkId = TalkId(93115);
+pub(crate) const TALK_ANY: TalkId = TalkId(93116);
+pub(crate) const TALK_WAITED: TalkId = TalkId(93117);
+/// Two `MATERIAL`, taken.
+pub(crate) const GIVE_EXACT: u32 = 9301;
+/// One `MATERIAL`, taken; repeatable and restarted once given.
+pub(crate) const GIVE_RESET: u32 = 9302;
+/// One `MATERIAL`, kept, yet repeatable: official refuses it.
+pub(crate) const GIVE_KEEP: u32 = 9303;
+/// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
+pub(crate) const BARGAIN: u32 = 93;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -267,6 +306,7 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
     subs.push(progress);
+    subs.extend(task_subs(&state, &level));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -282,6 +322,11 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(VAR_MAIN, PlayMode::All),
         main_row(TAG_MAIN, PlayMode::All),
         main_row(HISTORY_MAIN, PlayMode::All),
+        main_row(TALK_MAIN, PlayMode::All),
+        main_row(TALKED_MAIN, PlayMode::All),
+        main_row(GIVE_MAIN, PlayMode::All),
+        main_row(BARGAIN_MAIN, PlayMode::All),
+        main_row(TALK_BLOCKED_MAIN, PlayMode::All),
         main_row(PROGRESS_MAIN, PlayMode::All),
     ];
     let chapters = vec![
@@ -315,7 +360,152 @@ pub(crate) fn test_tables() -> QuestTables {
         Table::from_rows("global vars", global_vars).unwrap(),
     );
     tables.inference = test_inference();
+    tables.talk = test_talks();
+    tables.giving = test_givings();
+    tables.bargains = Table::from_rows("bargains", vec![test_bargain()]).unwrap();
     tables
+}
+
+/// The talk, giving and bargain quests; none accepts on a fresh account.
+fn task_subs(
+    state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>,
+    level: &dyn Fn() -> Vec<QuestCond>,
+) -> Vec<SubQuestRow> {
+    let by_gm = || state(QuestId(4242), QuestState::Finished);
+    let talk = |talk: TalkId| i64::from(talk.0);
+
+    let mut step = sub(TALK_STEP, TALK_MAIN, 1, by_gm());
+    step.finish_cond = vec![content(
+        QuestContentType::CompleteTalk,
+        &[talk(TALK_FINISH)],
+    )];
+    let mut next = sub(
+        TALK_NEXT,
+        TALK_MAIN,
+        2,
+        state(TALK_STEP, QuestState::Finished),
+    );
+    next.finish_cond = vec![QuestContent {
+        param_str: format!("7,{}", TALK_ANY.0).into(),
+        ..content(QuestContentType::CompleteAnyTalk, &[])
+    }];
+    let waited = cond(QuestCondType::CompleteTalk, &[talk(TALK_WAITED)]);
+    let into = sub(
+        TALKED_INTO,
+        TALKED_MAIN,
+        1,
+        [level(), vec![waited.clone()]].concat(),
+    );
+    let unoffered = sub(
+        TALK_UNOFFERED,
+        TALKED_MAIN,
+        2,
+        [by_gm(), vec![waited]].concat(),
+    );
+    let mut give = sub(GIVE_QUEST, GIVE_MAIN, 1, by_gm());
+    give.finish_cond = vec![content(
+        QuestContentType::FinishItemGiving,
+        &[i64::from(GIVE_EXACT)],
+    )];
+    let bargain = [i64::from(BARGAIN)];
+    let mut haggle = sub(BARGAIN_QUEST, BARGAIN_MAIN, 1, by_gm());
+    haggle.finish_cond = vec![content(QuestContentType::BargainSucc, &bargain)];
+    haggle.fail_cond = vec![content(QuestContentType::BargainFail, &bargain)];
+    let blocked = sub(QuestId(93501), TALK_BLOCKED_MAIN, 1, level());
+
+    vec![step, next, into, unoffered, give, haggle, blocked]
+}
+
+fn test_talks() -> TalkTables {
+    let exec = |kind, params: &[&str]| TalkExec {
+        kind: TypeName::Known(kind),
+        params: params.iter().map(|param| (*param).into()).collect(),
+    };
+    let talk = |id: TalkId, main: MainQuestId, finish_exec| TalkRow {
+        id,
+        quest_id: main,
+        finish_exec,
+    };
+    let unowned = MainQuestId(0);
+    let set_global = |value| exec(TalkExecType::SetQuestGlobalVar, &["9001", value]);
+    let later = TalkExec {
+        kind: TypeName::Unknown("TALK_EXEC_LATER".into()),
+        params: Vec::new(),
+    };
+    let talks = vec![
+        talk(
+            TALK_SAVE,
+            MAIN,
+            vec![
+                exec(TalkExecType::SaveTalkId, &["93111"]),
+                set_global("1"),
+                exec(TalkExecType::IncQuestGlobalVar, &["9001", "2"]),
+            ],
+        ),
+        talk(
+            TALK_QUEST_VAR,
+            unowned,
+            vec![
+                exec(TalkExecType::SetQuestVar, &["1", "5", "901"]),
+                exec(TalkExecType::IncQuestVar, &["1", "2", "901"]),
+            ],
+        ),
+        talk(
+            TALK_BAD,
+            unowned,
+            vec![
+                set_global("4"),
+                exec(TalkExecType::SetQuestVar, &["0", "1", "905"]),
+                set_global("9"),
+            ],
+        ),
+        talk(
+            TALK_SKIP,
+            TALK_BLOCKED_MAIN,
+            vec![exec(TalkExecType::Transfer, &["3"]), later, set_global("6")],
+        ),
+        talk(TALK_FINISH, TALK_MAIN, Vec::new()),
+        talk(TALK_ANY, TALK_MAIN, Vec::new()),
+        talk(TALK_WAITED, unowned, Vec::new()),
+    ];
+    TalkTables::new(Table::from_rows("talks", talks).unwrap())
+}
+
+fn test_givings() -> GivingTables {
+    let giving = |id, count, is_remove_item, is_repeatable| GivingRow {
+        id,
+        giving_method: GivingMethod::Exact,
+        exact_items: vec![ItemCount {
+            item: MATERIAL,
+            count,
+        }],
+        is_remove_item,
+        is_repeatable,
+        is_reset: is_repeatable,
+        ..GivingRow::default()
+    };
+    let givings = vec![
+        giving(GIVE_EXACT, 2, true, false),
+        giving(GIVE_RESET, 1, true, true),
+        giving(GIVE_KEEP, 1, false, true),
+    ];
+    GivingTables {
+        givings: Table::from_rows("givings", givings).unwrap(),
+        groups: Table::default(),
+    }
+}
+
+fn test_bargain() -> BargainRow {
+    BargainRow {
+        id: BARGAIN,
+        item_id: MATERIAL,
+        expected_value: vec![100, 200],
+        random_mood: vec![80, 90],
+        space: 50,
+        mood_low_limit: 30,
+        single_fail_mood_deduction: 30,
+        delete_item: true,
+    }
 }
 
 fn test_inference() -> InferenceTables {

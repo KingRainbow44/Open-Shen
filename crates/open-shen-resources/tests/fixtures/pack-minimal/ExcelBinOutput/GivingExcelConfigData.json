@@ -1,0 +1,4 @@
+[
+  {"id": 9011, "givingMethod": "GIVING_METHOD_EXACT", "givingType": "GIVING_TYPE_QUEST",
+   "exactItems": [{"count": 5, "id": 100001}, {}, {}], "isRemoveItem": true, "tab": "TAB_QUEST"}
+]

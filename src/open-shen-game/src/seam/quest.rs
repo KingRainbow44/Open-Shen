@@ -11,6 +11,7 @@ use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
 use open_shen_world_group::api::member;
 use open_shen_world_group::event::{GroupMonstersCleared, GroupTriggerFired};
 use open_shen_world_group::group::{Group, MemberKind};
+use open_shen_world_group::scripts::SceneScripts;
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
 use open_shen_world_scene::events::{
     EnteredScene, GameHourPassed, GameTimeChanged, LeftQuestSceneRange, LevelTagChanged,
@@ -44,7 +45,18 @@ fn world_reads() -> WorldReads {
         level_tags,
         gadget_state: group_gadget_state,
         game_minutes: |world| Some(game_minutes(world)),
+        group_scene,
+        cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
+        reaches_group: super::quest_exec::reaches_group,
     }
+}
+
+/// Every scene's scripts are loaded at startup, so this answers for unloaded groups too.
+fn group_scene(world: &World, group_id: GroupId) -> Option<SceneId> {
+    let scripts = world.get_resource::<SceneScripts>()?;
+    let mut scenes = scripts.0.iter();
+    let (&scene_id, _) = scenes.find(|(_, groups)| groups.entries.contains_key(&group_id))?;
+    Some(scene_id)
 }
 
 /// For seam code outside this file; a world without the quest plugin has no `WorldReads`.

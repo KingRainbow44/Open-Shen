@@ -1158,3 +1158,7 @@ None.
 - [11-19-2026] (11:56:35) 039 now takes players' weather from position (pick: official, banked), so
   the weather exec's in-game item no longer waits; the seam executor passes the row's scene to
   `open_weather_area` and `close_weather_area`.
+- [11-19-2026] (12:33:39) From plan 060's review on `feat/player-quest-talk`: quest
+  `SET_GAME_TIME` reads a bad hour as 0 and fails only a missing one, as official, through
+  `exec::request_game_time`, which the talk exec shares; the global var execs' body is
+  `exec::change_global_var`, also called by the talk execs.

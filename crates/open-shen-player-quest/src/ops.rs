@@ -74,6 +74,8 @@ pub(crate) enum QuestOp {
         main: MainQuestId,
         to: QuestId,
     },
+    /// Official `updateServerCondMeetStatus` over the quests checked since the last one.
+    CondMeet,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -99,6 +101,13 @@ pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
 /// Official `QuestOperatorGuard`: every op is queued before the first one runs.
 pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
     push_with(world, player, ops, crate::lifecycle::run);
+}
+
+/// Whether `op` still waits in the queue of the drain now running.
+pub(crate) fn is_queued(world: &World, player: Entity, op: QuestOp) -> bool {
+    world
+        .get::<QuestOps>(player)
+        .is_some_and(|ops| ops.queue.contains(&op))
 }
 
 /// [`push_all`] with the op runner passed in, so the queue is tested on its own.

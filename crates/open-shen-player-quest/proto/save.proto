@@ -51,3 +51,20 @@ message ChapterBin {
   uint32 state = 2;
   bool notified = 3;
 }
+
+// The `player-quest/talks` part: talks saved by `SAVE_TALK_ID` and first-met NPC ids.
+message TalkCompBin {
+  repeated uint32 finished_talks = 1;
+  repeated uint32 met_npcs = 2;
+}
+
+// The `player-quest/givings` part.
+message GivingCompBin {
+  repeated GivingRecordBin records = 1;
+}
+
+message GivingRecordBin {
+  uint32 giving_id = 1;
+  bool finished = 2;
+  uint32 last_group = 3;
+}

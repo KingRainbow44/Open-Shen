@@ -115,7 +115,8 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
-  level tags in the player's scene, a group gadget's state, the game clock), `EnteredScene`,
+  level tags in the player's scene, a group gadget's state, the game clock, the scene whose
+  scripts hold a group, the current avatar on scene, a group in reach), `EnteredScene`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
@@ -130,7 +131,7 @@ and info hooks, and the moderation callout.
   only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
-  set.
+  set; `reaches_group` gives the talk exec the same group lookup.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
     gadgets or monsters appear around the step's marker.
   - [ ] **In-game:** finish a quest step whose script waits on `EVENT_QUEST_FINISH`; the group's

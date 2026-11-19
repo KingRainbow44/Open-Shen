@@ -143,6 +143,7 @@ pub fn notify_all(world: &mut World, player: Entity) {
 
     send(world, to.clone(), parents);
     send(world, to, quests);
+    crate::cond_meet::notify_all(world, player);
     crate::vars::send_all_global_vars(world, player);
     crate::chapter::notify_unsent(world, player);
 }

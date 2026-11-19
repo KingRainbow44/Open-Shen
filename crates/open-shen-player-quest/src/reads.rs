@@ -1,9 +1,9 @@
-//! World state some conds and content refreshes read, through functions the game seam installs.
+//! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, GroupId, SceneId, Vec3};
+use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
 
-/// Each read answers "unknown" until the seam installs the world's; this crate names no world type.
+/// Reads answer "unknown" (the two checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
 pub struct WorldReads {
     /// The player's scene and current avatar position; `None` with no scene or mid-transfer.
@@ -13,6 +13,12 @@ pub struct WorldReads {
     /// The state of a loaded group gadget, in whichever scene holds the group.
     pub gadget_state: fn(&World, GroupId, ConfigId) -> Option<u32>,
     pub game_minutes: fn(&World) -> Option<u64>,
+    /// Official `getSceneIdByGroupId`: the scene whose scripts hold the group.
+    pub group_scene: fn(&World, GroupId) -> Option<SceneId>,
+    /// Official `isCurAvatarOnScene`; answers yes until the seam installs the world's.
+    pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
+    /// The group is loaded in a scene the player's group execs reach; yes until installed.
+    pub reaches_group: fn(&World, Uid, SceneId, GroupId) -> bool,
 }
 
 impl Default for WorldReads {
@@ -22,6 +28,9 @@ impl Default for WorldReads {
             level_tags: |_, _| Vec::new(),
             gadget_state: |_, _, _| None,
             game_minutes: |_| None,
+            group_scene: |_, _| None,
+            cur_avatar_on_scene: |_, _| true,
+            reaches_group: |_, _, _, _| true,
         }
     }
 }

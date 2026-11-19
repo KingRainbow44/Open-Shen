@@ -6,9 +6,12 @@ use tracing::warn;
 
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
+use crate::excel::bargain::BargainRow;
+use crate::excel::giving::GivingTables;
 use crate::excel::inference::InferenceTables;
 use crate::excel::quest::{ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow};
 use crate::excel::quest_type::QuestCondType;
+use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::quest_accept::QuestAcceptRow;
@@ -20,6 +23,10 @@ const GLOBAL_VAR_EXCEL: &str = "ExcelBinOutput/QuestGlobalVarConfigData.json";
 const INFERENCE_PAGE_EXCEL: &str = "ExcelBinOutput/InferencePageExcelConfigData.json";
 const INFERENCE_WORD_EXCEL: &str = "ExcelBinOutput/InferenceWordExcelConfigData.json";
 const INFERENCE_CONCLUSION_EXCEL: &str = "ExcelBinOutput/InferenceConclusionExcelConfigData.json";
+const TALK_EXCEL: &str = "ExcelBinOutput/TalkExcelConfigData.json";
+const GIVING_EXCEL: &str = "ExcelBinOutput/GivingExcelConfigData.json";
+const GIVING_GROUP_EXCEL: &str = "ExcelBinOutput/GivingGroupExcelConfigData.json";
+const BARGAIN_EXCEL: &str = "ExcelBinOutput/BargainExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 
@@ -31,6 +38,9 @@ pub struct QuestTables {
     pub chapters: Table<ChapterRow>,
     pub global_vars: Table<QuestGlobalVarRow>,
     pub inference: InferenceTables,
+    pub talk: TalkTables,
+    pub giving: GivingTables,
+    pub bargains: Table<BargainRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -209,6 +219,12 @@ impl QuestTables {
             read_table(pack, INFERENCE_WORD_EXCEL, &mut errors),
             read_table(pack, INFERENCE_CONCLUSION_EXCEL, &mut errors),
         );
+        let talk = TalkTables::new(read_table(pack, TALK_EXCEL, &mut errors));
+        let giving = GivingTables {
+            givings: read_table(pack, GIVING_EXCEL, &mut errors),
+            groups: read_table(pack, GIVING_GROUP_EXCEL, &mut errors),
+        };
+        let bargains = read_table(pack, BARGAIN_EXCEL, &mut errors);
 
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
@@ -231,6 +247,9 @@ impl QuestTables {
         if errors.is_empty() {
             Ok(Self {
                 inference,
+                talk,
+                giving,
+                bargains,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -247,6 +266,10 @@ impl QuestTables {
             self.inference.pages.len(),
             self.inference.words.len(),
             self.inference.conclusions.len(),
+            self.talk.talks.len(),
+            self.giving.givings.len(),
+            self.giving.groups.len(),
+            self.bargains.len(),
         ]
     }
 }

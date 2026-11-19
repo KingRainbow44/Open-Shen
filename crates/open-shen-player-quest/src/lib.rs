@@ -1,13 +1,16 @@
 //! Per-player quest state: sub and parent quests, chapters, quest and global vars.
 
 pub mod api;
+pub mod bargain;
 mod chapter;
 pub mod cond;
+mod cond_meet;
 pub mod content;
 pub mod error;
 pub mod event;
 pub mod exec;
 pub mod gate;
+pub mod giving;
 mod handler;
 mod handlers;
 pub mod inference;
@@ -16,11 +19,13 @@ mod lifecycle;
 pub mod notify;
 mod ops;
 mod persist;
+mod persist_tasks;
 pub mod proto;
 pub mod reads;
 pub mod report;
 mod reward;
 pub mod state;
+pub mod talk;
 #[cfg(test)]
 mod testing;
 pub mod trigger;
@@ -44,6 +49,7 @@ pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, st
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
+pub use persist_tasks::{GIVINGS, TALKS};
 pub use reads::WorldReads;
 pub use trigger::{Entered, QuestTrigger, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
@@ -56,19 +62,31 @@ pub const PLUGIN: Plugin = Plugin {
 
 /// The game's `RANK_QUEST`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(700);
+/// The game's `RANK_TALK` and `RANK_GIVING`; the same test pins them.
+const TALK_RANK: LoginRank = LoginRank(800);
+const GIVING_RANK: LoginRank = LoginRank(2000);
 
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
     registrar.init_world(init_world);
     registrar.persist(QUEST_BOOK);
+    registrar.persist(TALKS);
+    registrar.persist(GIVINGS);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.login_notify(BURST_RANK, notify::notify_all);
+    registrar.login_notify(TALK_RANK, talk::notify_all);
+    registrar.login_notify(GIVING_RANK, giving::notify_all);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_request(vars::on_update_quest_var);
     registrar.on_request(handlers::on_add_content_progress);
     registrar.on_request(inference::on_interpret);
     registrar.on_request(inference::on_associate);
     registrar.on_request(inference::on_submit);
+    registrar.on_request(talk::on_npc_talk);
+    registrar.on_request(giving::on_item_giving);
+    registrar.on_request(bargain::on_offer_price);
+    registrar.on_request(bargain::on_get_data);
+    registrar.on_request(bargain::on_get_all_activated);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
@@ -117,5 +135,8 @@ mod tests {
         let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
         assert!(burst.contains("pub const RANK_QUEST: LoginRank = LoginRank(700);"));
         assert_eq!(BURST_RANK, LoginRank(700));
+        assert!(burst.contains("pub const RANK_TALK: LoginRank = LoginRank(800);"));
+        assert!(burst.contains("pub const RANK_GIVING: LoginRank = LoginRank(2000);"));
+        assert_eq!((TALK_RANK, GIVING_RANK), (LoginRank(800), LoginRank(2000)));
     }
 }

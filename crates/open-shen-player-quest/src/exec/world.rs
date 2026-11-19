@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
-use open_shen_types::{GroupId, Retcode, SceneId};
+use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
@@ -138,18 +138,24 @@ pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
     Ok(())
 }
 
-/// `params[0]` is an hour of day, fractions allowed.
 pub(super) fn set_game_time(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let hour = ExecParams::of(exec).f32(0)?;
+    request_game_time(cx.world, cx.uid, ExecParams::of(exec))
+}
+
+/// Hours in `params[0]`, the quest and talk execs alike; a bad number is midnight, as official.
+pub(crate) fn request_game_time(
+    world: &mut World,
+    uid: Uid,
+    params: ExecParams,
+) -> Result<(), ExecError> {
+    // Official's unseen `strToNum<float>` may keep a prefix like "7.5x"; this reads it as 0.
+    let hour = match params.f32(0) {
+        Err(ExecError::BadParam { .. }) => 0.0,
+        hour => hour?,
+    };
     let minute_of_day = (60.0 * hour) as u32;
 
-    request(
-        cx.world,
-        SetGameTime {
-            uid: cx.uid,
-            minute_of_day,
-        },
-    );
+    request(world, SetGameTime { uid, minute_of_day });
     Ok(())
 }
 
@@ -383,5 +389,20 @@ mod tests {
             minute_of_day: 870,
         };
         assert_eq!(harness.intents(), [format!("{time:?}")]);
+    }
+
+    #[test]
+    fn set_game_time_reads_a_bad_hour_as_midnight_and_fails_only_a_missing_one() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, set_game_time, &["x"]).unwrap();
+        let missing = run_exec(&mut harness, QUEST, MAIN, set_game_time, &[]);
+
+        let midnight = SetGameTime {
+            uid: UID,
+            minute_of_day: 0,
+        };
+        assert_eq!(harness.intents(), [format!("{midnight:?}")]);
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 }

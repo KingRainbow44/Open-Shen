@@ -486,11 +486,11 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 ## Tasks
 
 - [ ] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
-- [ ] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; seam handler task
-  for 032.
-- [ ] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
-- [ ] `giving.rs`: `check_offer` tests, then the request handlers.
-- [ ] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
+- [x] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; the `NpcTalkReq`
+  handler (in this crate, no 032 seam handler).
+- [x] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
+- [x] `giving.rs`: `check_offer` tests, then the request handlers.
+- [x] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
 - [ ] `daily/refresh.rs`: `generate` tests, then code; `daily/mod.rs` progress and finish.
 - [ ] `coop.rs`: state machine tests, then handlers.
 - [ ] `personal_line.rs`, `rand_task.rs`: tests, then code.
@@ -500,3 +500,125 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (11:15:00) Slice A design, each official 3.4 (`PlayerTalkComp`, `Bargain`,
+  `PlayerGivingComp`, `NpcHandler`, `PlayerQuestComp`) where it disagrees with the text above:
+  - Resources: `TalkRow { id, quest_id: MainQuestId, finish_exec: Vec<TalkExec> }` with
+    `TalkExecType` (3.4's 17 names and the five 7.2 adds the data uses) and `TalkTables::talks_of`;
+    `GivingRow`, `GivingGroupRow`, `GivingMethod`; `BargainRow`. All in `QuestTables`. The 7.2
+    giving keys `PHEBMEIHLID` and `LNHJCHKAFID` are 3.4's `isMpEnable` (AstaPS-Resource names it,
+    all 801 shared rows agree) and `isReset` (the one 3.4 field left); the bargain keys
+    `CGPPAACMLLK` and `GNCHFFNAKOO` are `singleFailMoodDeduction` and `moodAlertLimit`, equal on
+    all 11 rows, so either serves.
+  - `NpcTalkReq` is this crate's request handler, no seam: official checks no NPC entity and no
+    distance; no scene (`WorldReads::location` empty) is `FAIL`, then the current avatar off the
+    scene (`WorldReads::cur_avatar_on_scene`) is `AVATAR_NOT_ON_SCENE` (103). `on_talk`: unknown
+    talk `FAIL`; `current = talk`; finish execs in data order, a type with no handler skipped
+    (official `default:`), a failing one stops the talk with `FAIL` and leaves `current` set
+    (official); then the accept check for `COMPLETE_TALK` (cond: `params[0] == current`), contents
+    `COMPLETE_TALK` (`params[0]`) and `COMPLETE_ANY_TALK` (`param_str` list), event `TalkFinished`,
+    `current` cleared. The response echoes `entity_id`, `talk_id` as `cur_talk_id` and
+    `npc_entity_id`.
+  - Talk execs built: `SET/INC/DEC_QUEST_VAR` (index, value, parent id; the parent must be live, the
+    write result is ignored as official), `SET/INC/DEC_QUEST_GLOBAL_VAR` (key, value),
+    `SAVE_TALK_ID` (a known talk id; a new one sends the full `FinishedTalkIdListNotify`). Not built:
+    `NOTIFY_GROUP_LUA` and `SET_GAME_TIME` (their intents are 059 slice B's, not on main),
+    `SET_GADGET_STATE` (no gadget talk state), `TRANS_SCENE_DUMMY_POINT` (no dummy point table), the
+    daily task var execs (slice B). The gate blocks a main whose talks (`questId`) name a talk exec
+    with no handler.
+  - Met NPCs are first-met ids, added only by `MeetNpcReq` (`NpcExcelConfigData.firstMetId`), which
+    the maintainer-supplied 7.2 version dump does not map, so it is not built; the set is saved and
+    sent at login. Official adds no NPC on talk.
+  - Talk-accepted quests (official `updateServerCondMeetStatus`): runtime set; a quest with a
+    `COMPLETE_TALK` accept cond is in it when not live, its main repeatable or never finished, and
+    its accept conds hold with `COMPLETE_TALK` read true but not as they are. Run after the accept
+    checks by cond, the quest var accepts and the post quests, silently at login; the notify lists
+    each checked talk quest as added or deleted. Official sends it even with nothing checked; this
+    build sends only when a talk quest was checked (agent). The full set follows `QuestListNotify`
+    in the quest burst.
+  - Giving: `Givings` (id to `finished`, `last_group`), saved. `activate` (official
+    `activeItemGiving`: refused for an unknown row or a finished non-repeatable record, else the
+    record restarts unfinished; `GivingRecordChangeNotify`; accepts for `ITEM_GIVING_ACTIVED`),
+    `deactivate` (drops it with an `is_deactive` notify). `ItemGivingReq` in order: each item line a
+    repeat `FAIL`, then a zero count `ITEM_COUNT_NOT_ENOUGH`; no items `ITEM_COUNT_NOT_ENOUGH`; no
+    record `GIVING_NOT_ACTIVED`, finished `GIVING_IS_FINISHED`, no row `NOT_FOUND_CONFIG`, no scene
+    `FAIL`, not held `ITEM_COUNT_NOT_ENOUGH`, then pure `check_offer`: `EXACT` the exact item map,
+    `GROUP` every item in one of the groups and the total equal to `givingGroupCount`, `VAGUE_GROUP`
+    one item line of `givingGroupCount` whose group is answered, anything else (7.2's `FAST`)
+    `FAIL`; wrong items `GIVING_ITEM_WRONG`. Then pay (`ITEM_GIVING`) when `isRemoveItem`, a
+    repeatable giving that removes nothing `FAIL`, record finished, notify, accepts for
+    `ITEM_GIVING_FINISHED`, content `FINISH_ITEM_GIVING` set to 1, event `ItemGivingFinished`, and a
+    repeatable `isReset` quest giving restarts. Not built: gadget givings and
+    `TakeBackGivingItemReq` (only gadget givings take back, and the `ActiveGadgetItemGiving` binding
+    is unbuilt), the `FAST` method (post-3.4).
+  - Bargain: runtime `Bargains`. `start` (exec `START_BARGAIN`): an unknown row refuses; a started
+    bargain is left alone; otherwise expected price and mood are drawn evenly from the two-entry
+    `expectedValue` and `randomMood`, low limit `expected - space` (wrapping `u32`),
+    `BargainStartNotify`. `stop` (exec `STOP_BARGAIN`): `BargainTerminateNotify` if started, back
+    to unstarted. Pure `offer`: below the low limit the mood drops by the deduction, under
+    `moodLowLimit` it is `COMPLETE_FAIL`, else `SINGLE_FAIL` with param 1 when `(price - low) /
+    space >= -0.3`; at or above it `COMPLETE_SUCC` with param 0 past the expected price, 2 when
+    `(price - low) / space <= 0.3`, else 1; unstarted, finished or `space` 0 refuse. Success pays
+    `price` of `itemId` (`BARGAIN_DEDUCT`) when `deleteItem` and held. `BargainOfferPriceReq`: not
+    in the map 404, finished 405, a refused offer `FAIL`; a complete result runs `BARGAIN_SUCC` or
+    `BARGAIN_FAIL` set to 1 and emits `BargainFinished`. `GetBargainDataReq` (404, 405, snapshot)
+    and `GetAllActivatedBargainDataReq` (started ones). Official holds no item check before an
+    offer; `ITEM_LESS_THAN_BARGAIN` is not built.
+  - The maintainer-supplied 7.2 version dump maps none of `MeetNpcReq`, `ItemGivingReq`,
+    `BargainOfferPriceReq`, `GetAllActivatedBargainDataReq`; the handlers are registered and wait on
+    their recovery.
+  - Post-3.4 talk execs: none recovered. Talk finish execs run on the server, so the 7.2 client holds
+    only their names; `NOTIFY_GROUP_LUA_TALK_FINISH` (55 uses, a group list) needs a group event
+    3.4 lacks and none of the 18 of its 41 groups the pack ships handles one; `UNLOCK_EVENTS_ITEM`
+    (`4001` or `4004`, an entry) names a table and state 3.4 lacks; `CHANGE_WEAPON_MODE` (an id and
+    0 or 1) names client weapon state with no server field. Also left: `FINISH_ANECDOTE` (44) and
+    `CHANGE_OPENSTATE` (2), 7.2 names the plan missed.
+  - Saves: `player-quest/talks` (`TalkCompBin`), `player-quest/givings` (`GivingCompBin`, a giving
+    the pack lacks dropped with `warn!`). Bursts: rank 800 `MetNpcIdListNotify` then
+    `FinishedTalkIdListNotify`, rank 2000 `GivingRecordNotify`.
+  - Tests: talk exec order, failure and skip, the cond and contents, the cond-meet difference;
+    `check_offer` per method; activate and deactivate; one `offer` test per branch; save round
+    trips. In-game: talk finishing a step, a talk-offered quest, giving and bargain (blocked on the
+    unmapped requests).
+- [11-19-2026] (11:44:47) Slice A built on `feat/player-quest-talk`, as designed above except:
+  - `talk.rs`, `cond_meet.rs`, `giving.rs`, `bargain.rs` and `persist_tasks.rs` in
+    `open-shen-player-quest`; the talk, giving and bargain rows in `QuestTables`; retcodes 404, 405,
+    609, 631, 632, 633 in `open-shen-types`; `RANK_TALK` (800) and `RANK_GIVING` (2000) in the
+    game's burst table.
+  - The cond-meet check is `QuestOp::CondMeet`, queued after the accepts it follows so it reads
+    their result. Accepting a talk quest can send two deletes (the talk's accept round, then the
+    new parent's quest var round); official runs both rounds too.
+  - The cond-meet set also skips a quest whose main the gate blocks, as the plan text asks; official
+    has no gate.
+  - The post-3.4 talk execs: none recovered; the evidence is the design entry above.
+  - The recovery of the three execs is ticked as done with that outcome; no in-game item follows.
+  - 059 slice B reached main during this build and is not merged here. The merge must: move
+    `ActiveItemGiving`, `DeactiveItemGiving`, `StartBargain` and `StopBargain` into main's sorted
+    `EXECS`; swap `talk::param` for `ExecParams` (it needs a constructor from a param slice, as
+    `TalkExec` is not a `QuestExec`); keep `QuestId(91301)`/`MainQuestId(913)` for 059's
+    `PROGRESS_*` (this branch uses 931 to 935); and rebuild `cond.rs`'s M5 lists from both sides.
+  - Then, as follow-ups: the talk `NOTIFY_GROUP_LUA` (quest id, then groups; event by that quest's
+    state) and `SET_GAME_TIME` (float hours) onto 059's `NotifyGroupLua` and `SetGameTime` intents.
+  - Left for slice B: daily commissions, rand tasks, coop and personal lines, with their resources,
+    saves and burst hooks.
+- [11-19-2026] (11:52:05) Main merged into `feat/player-quest-talk`, with the merge follow-ups above done:
+  - The giving and bargain execs sit in main's sorted `EXECS`; `cond.rs` lists them as
+    `TALK_EXECS` beside 059's M5 lists, and `COMPLETE_TALK` and `COMPLETE_ANY_TALK` count as built.
+  - Talk exec params read through `ExecParams::new`; `talk::param` is gone.
+  - Talk `SET_GAME_TIME` is official's quest version: hours as a float, a missing param fails, a
+    bad number reads 0. Both execs now share `exec::request_game_time`.
+  - Talk `NOTIFY_GROUP_LUA` differs from the quest exec: param 0 is a quest id, param 1 a trimmed
+    group list, and each group's scene comes from the scripts (`WorldReads::group_scene`, official
+    `getSceneIdByGroupId`). A quest the player lacks is skipped; a quest neither unfinished,
+    finished nor failed, a group in no scene, or a group out of reach
+    (`WorldReads::reaches_group`: not loaded, or in a scene neither the player's dungeon nor their
+    own world) fails the talk, as official.
+- [11-19-2026] (12:33:39) Review fixes on `feat/player-quest-talk`: `NpcTalkReq` answers 103 with
+  the current avatar off the scene; quest `SET_GAME_TIME` reads a bad hour as 0 like the talk one,
+  both through `request_game_time`, and the talk global var execs call the quest ones'
+  `change_global_var` (official's unseen `strToNum<float>` may keep a prefix such as `7.5x`, which
+  reads 0 here; the 7.2 data has only clean hours); giving lines are checked one at a time; a talk
+  `NOTIFY_GROUP_LUA` group out of reach fails the talk; the cond-meet flush waits for the last
+  queued `QuestOp::CondMeet`, so a quest checked again in one drain is judged after its accepts.

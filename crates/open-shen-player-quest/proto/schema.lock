@@ -3,6 +3,12 @@ message ChapterBin
   field 1 chapter_id uint32 implicit
   field 2 state uint32 implicit
   field 3 notified bool implicit
+message GivingCompBin
+  field 1 records GivingRecordBin repeated
+message GivingRecordBin
+  field 1 giving_id uint32 implicit
+  field 2 finished bool implicit
+  field 3 last_group uint32 implicit
 message InferenceWordBin
   field 1 word_id uint32 implicit
   field 2 unlocked_by uint32 implicit
@@ -36,3 +42,6 @@ message SubQuestBin
   field 5 accept_time_secs uint32 implicit
   field 6 start_time_secs uint32 implicit
   field 7 start_game_minutes uint32 implicit
+message TalkCompBin
+  field 1 finished_talks uint32 repeated
+  field 2 met_npcs uint32 repeated

@@ -1,8 +1,10 @@
 pub(crate) mod ability_prop;
 pub(crate) mod avatar;
+pub(crate) mod bargain;
 pub(crate) mod craft;
 pub(crate) mod dungeon;
 pub(crate) mod gadget;
+pub(crate) mod giving;
 pub(crate) mod inference;
 pub(crate) mod item;
 pub(crate) mod monster;
@@ -12,6 +14,7 @@ pub(crate) mod quest;
 pub(crate) mod quest_type;
 pub(crate) mod reward;
 pub(crate) mod scene;
+pub(crate) mod talk;
 pub(crate) mod watcher;
 pub(crate) mod watcher_type;
 pub(crate) mod weapon;

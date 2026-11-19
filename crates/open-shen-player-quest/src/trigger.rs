@@ -110,12 +110,14 @@ pub(crate) fn quest_var_changed(world: &mut World, player: Entity, main: MainQue
 }
 
 fn accept_all(world: &mut World, player: Entity, quests: Vec<QuestId>) {
+    let checked = quests.clone();
     let accepts = quests.into_iter().map(|quest| QuestOp::Accept {
         quest,
         source: AcceptSource::Cond,
         gate: Gate::Honour,
     });
     push_all(world, player, accepts);
+    crate::cond_meet::check(world, player, &checked);
 }
 
 /// The player-core events official `PlayerQuestComp` handles, in its handlers' order.

@@ -94,15 +94,15 @@ pub(super) fn dec_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
 }
 
 pub(super) fn set_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    write_global(cx, exec, |_, value| value)
+    change_global_var(cx.world, cx.player, ExecParams::of(exec), |_, value| value)
 }
 
 pub(super) fn inc_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    write_global(cx, exec, i32::wrapping_add)
+    change_global_var(cx.world, cx.player, ExecParams::of(exec), i32::wrapping_add)
 }
 
 pub(super) fn dec_quest_global_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    write_global(cx, exec, i32::wrapping_sub)
+    change_global_var(cx.world, cx.player, ExecParams::of(exec), i32::wrapping_sub)
 }
 
 /// Official `rand(min, max - 1)`: the max is never drawn.
@@ -149,16 +149,17 @@ fn set_var(cx: &mut ExecCx, index: u32, value: i32) -> Result<(), ExecError> {
     write_quest_vars(cx.world, cx.player, cx.main, &[write]).map_err(ExecError::Refused)
 }
 
-fn write_global(
-    cx: &mut ExecCx,
-    exec: &QuestExec,
+/// Key, then value; the quest and talk execs alike.
+pub(crate) fn change_global_var(
+    world: &mut World,
+    player: Entity,
+    params: ExecParams,
     compute: fn(i32, i32) -> i32,
 ) -> Result<(), ExecError> {
-    let params = ExecParams::of(exec);
     let (key, value) = (params.u32(0)?, params.i32(1)?);
 
-    let current = quest_global_var(cx.world, cx.player, key);
-    set_global_var(cx.world, cx.player, key, compute(current, value));
+    let current = quest_global_var(world, player, key);
+    set_global_var(world, player, key, compute(current, value));
     Ok(())
 }
 
