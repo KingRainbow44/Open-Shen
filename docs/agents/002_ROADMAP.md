@@ -170,3 +170,6 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
   "Unbuilt names by milestone": M2 also names 018's `ConfigEnvironmentZone` lookup, 046's
   `persistent_extra`, 048's route simulation, `GearComp` start and stop values, `TalkState` notify
   and state begin time, and 049's born type input and monster routes.
+- [11-19-2026] (14:42:07) 053's `CloseClimateArea` and `ModifyClimatePolygonParamTable` move
+  from M2 to M5 in the catalogue: they need 039's climate areas and meters, which come no earlier
+  than M5 (053's "Unbuilt names by milestone").
