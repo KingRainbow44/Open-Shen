@@ -14,7 +14,7 @@ use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
 use crate::gadget::{DIE, Gadget, record_left};
-use crate::monster::{Monster, with_weapons};
+use crate::monster::{Monster, leaving_with};
 
 /// Official `killSelfHandler`: at once, or after `duration` on a wall timer owned by the target.
 pub(crate) fn kill_self(
@@ -119,7 +119,7 @@ fn leave(world: &mut World, target: Entity) {
 
     if world.get::<Monster>(target).is_some() {
         record_left(world, target);
-        let leaving = with_weapons(world, target);
+        let leaving = leaving_with(world, target);
         despawn_entities(world, &leaving, DIE);
     } else if world.get::<FromGroup>(target).is_some() {
         remove_member(world, target, RemoveMode::Kill);

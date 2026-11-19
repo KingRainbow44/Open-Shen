@@ -17,7 +17,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::gadget::DIE;
 use crate::monster::hate::{engaged_players, in_monster_scene};
-use crate::monster::{Monster, MonsterKind, Summoned, with_weapons};
+use crate::monster::{Monster, MonsterKind, Summoned, leaving_with};
 
 /// The kill event quests (`KillMonster`) and the watcher read; ids are 0 outside any group.
 #[derive(Clone, Debug, PartialEq)]
@@ -144,7 +144,7 @@ fn kill_monster_as(world: &mut World, monster: Entity, death: Death) {
     if let Some(from) = from {
         challenge::on_monster_died(world, from);
     }
-    let leaving = with_weapons(world, monster);
+    let leaving = leaving_with(world, monster);
     despawn_entities(world, &leaving, DIE);
     let Some(from) = from else {
         return;

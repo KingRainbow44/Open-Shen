@@ -295,7 +295,7 @@ pub(crate) fn build_member(
 pub(crate) fn remove_member(world: &mut World, monster: Entity, mode: RemoveMode) {
     match mode {
         RemoveMode::Silent => {
-            let leaving = with_weapons(world, monster);
+            let leaving = leaving_with(world, monster);
             despawn_entities(world, &leaving, MISS);
         }
         RemoveMode::Kill | RemoveMode::KillIfAlive => death::kill_monster(world, monster, None),
@@ -325,7 +325,7 @@ pub fn force_alert(world: &mut World, monster: Entity) {
 }
 
 /// The monster and its weapons, in that order.
-pub(crate) fn with_weapons(world: &World, monster: Entity) -> Vec<Entity> {
+pub(crate) fn leaving_with(world: &World, monster: Entity) -> Vec<Entity> {
     let mut entities = vec![monster];
     if let Some(state) = world.get::<Monster>(monster) {
         entities.extend(&state.weapons);
