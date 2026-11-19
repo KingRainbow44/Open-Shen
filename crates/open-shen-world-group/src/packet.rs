@@ -71,7 +71,7 @@ pub(crate) fn on_client_script_event(
 
     let kind = EventType::from_code(notify.event_type.into());
     let Some(kind @ (EventType::ClientExecute | EventType::AvatarNearPlatform)) = kind else {
-        // Official needs a monster on a point array route for `PLATFORM_ARRIVAL`; none exist yet.
+        // Official `PLATFORM_ARRIVAL` reads the monster's route, held by world-gadget above us.
         debug!(
             "{}: client script event type {} dropped",
             ctx.uid, notify.event_type
