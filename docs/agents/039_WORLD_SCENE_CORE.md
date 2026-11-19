@@ -515,6 +515,9 @@ pub enum AuthorityRule { Owner(Uid), Viewer, Host }
 
 /// Picks Authority for entities whose rule needs it; sends EntityAuthorityChangeNotify.
 pub fn refresh_authority(world: &mut World);
+
+/// Gives a `Viewer` entity to `peer` at once; false for any other rule (053's authority calls).
+pub fn force_authority(world: &mut World, entity: Entity, peer: PeerId) -> bool;
 ```
 
 - `Owner(uid)`: the owner's peer, never moves (avatars, team entities, client gadgets).
@@ -531,6 +534,9 @@ pub fn refresh_authority(world: &mut World);
   When no peer may hold an entity any more (its owner left, no viewer and no host in its scene),
   `Authority` is removed and announced as peer 0 (official `refreshAuthority` with no candidate),
   so a later holder of the departed player's peer does not inherit it.
+- `force_authority` is official `batchRefreshAuthority` to one player, for script calls: a
+  `Viewer` entity in a scene takes `peer`, announced like a refresh when it changes; the `Viewer`
+  rule then keeps it while that player sees it.
 - The authority picked at spawn is not announced: official `beforeEnterPlayerView` sends no notify
   for a first assignment. Kind crates put `authority_peer_id` in their own appear info from
   `Authority` (official `SceneMonsterInfo` and `SceneGadgetInfo`).
