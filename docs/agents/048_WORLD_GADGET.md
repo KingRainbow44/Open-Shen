@@ -475,36 +475,102 @@ pub enum ChestKind { Common, Boss, Blossom }
 ### World drops and pickup (`trifle.rs`)
 
 ```rust
-#[derive(Component, Clone, Debug)]
-pub struct Trifle { pub item: ItemCount, pub expires_ms: u64 }
+/// `[game.world.drop]`; `max_split_count` stands in for the unrecovered `MAX_SPLIT_COUNT`.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DropConfig { pub max_split_count: u32 }                  // default 10 (agent)
 
-pub fn spawn_world_drops(world: &mut World, scene: Entity, pos: Vec3, owners: &[Uid],
-    items: &[ItemCount], born: GadgetBornType) -> Vec<Entity>;
-pub fn split_drops(pack: &ResourcePack, items: Vec<ItemCount>) -> DropSplit;   // pure, tested
-pub struct DropSplit { pub direct: Vec<ItemCount>, pub world: Vec<ItemCount> }
+pub const TRIFLE_LIFETIME: Duration = Duration::from_secs(600);     // agent, see expiry
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landing { Bag, Ground, ShownInBag }  // ShownInBag: bag plus official's fake trifle
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Landed { pub item: ItemCount, pub landing: Landing }
+
+pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing;                      // pure, tested
+pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u32)
+    -> Vec<Landed>;                                                                // pure, tested
+pub fn bag_items(drops: &[Landed]) -> Vec<ItemCount>;          // Bag and ShownInBag, in order
+
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Trifle { pub item: ItemCount, pub source: EntityId, pub reason: ActionReasonType,
+                    pub fake: bool }
+
+pub struct DropOrigin { pub scene: Entity, pub pos: Vec3, pub rot: Vec3, pub source: EntityId,
+                        pub born: GadgetBornType, pub owner: Uid, pub reason: ActionReasonType }
+
+pub fn drop_origin(world: &World, source: Entity, owner: Uid, reason: ActionReasonType)
+    -> Option<DropOrigin>;
+pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed]) -> Vec<Entity>;
 ```
 
-- Official chests and monsters split a roll, and `split_drops` copies it
-  (`DropUtils::dropAndSplitItems`, then `Scene::dropItems` and `Scene::checkIsDirectAddDropItem`):
-  - A material whose row sets `isSplitDrop` (7.2: 287 rows) becomes single-count drops, at most
-    the official `MAX_SPLIT_COUNT` of them, and the rest one more drop. The constant's value is not
-    in the decompiled code; `[game.world.drop] max_split_count` holds it, 10 until it is recovered
-    (agent).
-  - Direct to the bag: items 101, 102 and 105 always (hard-coded in official), and materials whose
-    row sets `autoEnterBag`. That field is hidden in 7.2 (no key by that name in the 7.2 or 7.1
-    data); 018's name map locates it through the 3.4 name, and until then the fan-made
-    `Server/DropMaterial` overlay's `autoPick` (seeded from AstaPS-Resource, as AstaPS uses it)
-    stands in, verified in-game.
-  - Everything else drops in the world, items without a material row (weapons, artifacts)
-    included.
-- Each owner gets its own trifle per world item (official `getDropSurroundPlayers`): one entity
-  per (owner, item), `Visibility::OwnerOnly { uid: owner, level }` (040), gadget id from the
-  item's `MaterialRow.gadget_id`
-  (a material without one goes direct), scattered within 1.5 m of `pos` by `WorldRng` (agent).
-- Pickup is `GadgetInteractReq` with kind `PickItem`: check the owner is the player; plan
-  `Items([item])` with limit `ItemLimit::None` (limits were applied at roll); apply despawns the
-  trifle (`VisionContext { kind: VISION_REMOVE, .. }`).
-- Expiry: 600 s on the wall clock (agent), then despawn.
+Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dropItems`,
+`Scene::dropItem`, `Scene::checkIsDirectAddDropItem`, `Scene::randDropItemPoint`,
+`EntityMgr::createTrifle`, `EntityMgr::getBornTypeFromSourceEntity`, `TrifleComp`):
+
+- Split (`split_drops`): each rolled line in order. A material whose row sets `isSplitDrop`
+  (7.2: 287 rows) becomes `min(count, max_split_count)` single-count lines, then one line with the
+  rest when the cap is short; any other line stays whole, items without a material row included.
+  The value of official `MAX_SPLIT_COUNT` is not in the decompiled code, so
+  `[game.world.drop] max_split_count` holds it, 10 until it is recovered (agent).
+- Landing (`landing`, official `checkIsDirectAddDropItem`): items 101, 102 and 105 always go to
+  the bag (hard-coded in official), and so does a material whose row sets `autoEnterBag`. That
+  field is hidden in 7.2 (no key by that name in the 7.2 or 7.1 data, and no obfuscated material
+  key matches it), so 017 reads it from the 3.4 name, which 018's name map would give it, or from
+  the optional `Server/DropMaterial` overlay's `autoPick` (seeded from AstaPS-Resource, as AstaPS
+  uses it), verified in-game. A bag item whose material type is `MATERIAL_FAKE_ABSORBATE` or
+  `MATERIAL_WOOD` is `ShownInBag`: official adds it and also spawns a fake trifle, which only plays
+  the pickup. Everything else lies on the `Ground`, weapons and artifacts included.
+- Spawn (`spawn_world_drops`), one trifle per `Ground` or `ShownInBag` line, for `origin.owner`
+  only (official: the opener outside dungeons, `getDropSurroundPlayers` in dungeons, 050):
+  - Gadget id: the item's `gadgetId` (material, weapon or reliquary row), else
+    `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (7.2 value 70600065). A gadget id
+    `GadgetExcelConfigData` lacks is skipped with a warning, as official `createTrifle` fails.
+  - Position: official `randDropItemPoint(pos, index)`, with `index` the line's place among all
+    landed lines: an angle uniform in `[0, 2pi)` and a distance uniform in
+    `[0.1, 6 - 5 / (index + 1))` m around `origin.pos`, same height; rotation `origin.rot`.
+  - `Visibility::OwnerOnly { uid: owner, level }` (official `only_vision_uid`), the level from
+    the gadget row; born type from the source entity (a gadget gives `GADGET`, a monster
+    `MONSTER_DIE`, an avatar `PLAYER`, else `NONE`); state 0, interact enabled; no `FromGroup`.
+    Appear with `VISION_MEET` (official `meet_context`).
+  - No kind component (a drop gadget's excel type may be `GatherObject` or `EnergyBall`): only
+    `Gadget`, `GadgetStateComp`, `Interactable` and `Trifle`.
+  - `SceneGadgetInfo`: `owner_entity_id` is `Trifle.source` (official `source_entity_id`), and the
+    content is `trifle_gadget { item }` (base field 67, `TrifleGadget.item` 1). The 7.2 protocol
+    has no `trifle_item` (base 12): v72's `SceneGadgetInfo`, generated from the
+    maintainer-supplied 7.2 version dump, has no `Item` field, nor has AstaPS's 7.2 proto, whose
+    drop entity puts the item in `trifle_gadget.item`; `TrifleGadget` is a shared message. `Item` holds
+    `item_id`, guid 0, and `material { count }`, or `equip` with a level 1 `weapon` or `reliquary`
+    for those rows, or `furniture { count }` (agent: official sends the created item's guid and
+    rolled stats; an artifact is rolled at pickup here).
+- Pickup is `GadgetInteractReq` with kind `PickItem` (`INTERACT_TYPE_PICK_ITEM`, 1). `plan` skips
+  the distance check and `record_distance` skips the logs (official skips both for type 1); a
+  non-owner never sees the trifle, so answers `ENTITY_NOT_EXIST` (official checks
+  `only_vision_uid` for 802 after the entity lookup; agent: the visibility check covers it). The
+  plan is `Items([item])` with `ItemLimit::None` and effect `PickUp`, or no reward for a fake
+  trifle. The seam checks it with `check_grant` (official `TrifleComp::interactCheck` is
+  `checkAddItem`), grants it under the trifle's `reason` (official keeps the drop's
+  `ACTION_REASON_OPEN_CHEST`), sends `DropHintNotify { position, item_id_list }`, then `apply`
+  kills it: `LifeStateChangeNotify` dead and the `VISION_DIE` disappear (official
+  `changeLifeState(LIFE_DEAD)`, `leaveScene(VISION_DIE)`). A refused check keeps the trifle.
+  A `useOnGain` material (energy particles 2024 and 2025, `ITEM_USE_ADD_ALL_ENERGY`) is picked
+  and dies, as official, but grants nothing: applying it waits for 042's energy (official
+  `addItem` runs the item use). Official also raises `TrifleEvent` (watcher); not built.
+- Expiry: `TRIFLE_LIFETIME` on the wall clock, then dead and `VISION_DIE`, as official's timer
+  callback. Official reads the lifetime from the gadget config's `timer.life_time` and keeps a
+  trifle with none; gadget configs are not read yet, so 600 s stands in (agent).
+- Runtime only: trifles are never saved (official `TrifleComp` has no bin), so a relog or a
+  world unload drops them.
+
+The seam (032) for a chest, in official order: roll, `split_drops`, then `check_loose` on every
+landed line `classify` knows (a line it does not know only lies on the ground, where its pickup
+refuses or applies it, or is a fake-shown bag item official's closed activity drops), `pay`,
+`grant` of `bag_items` under `OPEN_CHEST` with one `DropHintNotify` per bag line at the chest,
+`spawn_world_drops` from `drop_origin` read before `apply`, then `apply` (die event, state 102,
+`VISION_DIE`). The seam's pre-roll refusal (agent) now refuses only a drop that can reach an
+unclassified item landing in the `Bag`. Official grants bag lines through
+`addItemBatchWithStackLimit`; `grant` stands in until 055 has it. Gathering and env animals keep
+the whole reward in the bag (official `GatherComp` and `MonsterEnvAnimalComp` call `addItem`).
 
 ### Gather points (`gather.rs`)
 
@@ -847,15 +913,19 @@ All present in animegamedata2 at 7.2 unless stated:
 - `ConstValueExcelConfigData` through 017's `ConstValues`:
   `CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE` (`[5]`) and `CONST_VALUE_DISTANCE_CHECK`
   (`[50, 900]`) for `InteractDistance` (017 needs both rows listed).
-- `MaterialExcelConfigData`: `gadget_id` for drop appearance and `isSplitDrop` (017 M4 table,
-  needed at M3); `autoEnterBag` is hidden in 7.2 (see world drops).
+- `MaterialExcelConfigData`: `gadgetId` for drop appearance, `isSplitDrop` and `materialType`
+  (`MATERIAL_FAKE_ABSORBATE`, `MATERIAL_WOOD`); `autoEnterBag` is hidden in 7.2 (see world
+  drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
+- `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
+  gadget of an item without one.
 - `BinOutput/Gadget` configs (704 hashed files) through 018's path index: HP presence, controller
   script name.
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
   AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
   `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
   carries no tags) and `Server/DropMaterial` (only its `autoPick`, standing in for
-  `autoEnterBag`, seeded from `DropMaterialExcelConfigData`); all fan-made.
+  `autoEnterBag`, seeded from `DropMaterialExcelConfigData`; row `{"itemId": 221001, "autoPick":
+  true}`, agent; optional, and the 7.2.0 pack does not carry it yet); all fan-made.
 - Blocked: scene route data for platform reach points (hash-named, needs 018's name map).
 - Scripts: `Scripts/Gadget/*.lua` controller scripts (7.1-era) for M3 gadget controllers.
 
@@ -896,11 +966,20 @@ Unit tests:
   `a_drop_tag_chest_plans_the_tag_row_at_the_highest_min_level_not_above_its_level`,
   `a_chest_drop_id_wins_over_the_drop_tag`,
   `a_drop_tag_below_its_lowest_min_level_refuses_with_fail`.
-- `trifle.rs`: `split_drops_sends_101_102_105_and_auto_enter_bag_items_direct`,
-  `split_drops_sends_items_without_a_material_row_to_the_world`,
-  `a_split_drop_material_becomes_single_count_drops_up_to_the_cap`,
-  `each_owner_gets_its_own_world_drop`, `only_the_owner_can_pick_up_a_drop`,
-  `an_expired_drop_despawns`.
+- `trifle.rs`: `items_101_102_and_105_and_auto_enter_bag_materials_land_in_the_bag`,
+  `a_fake_absorbate_or_wood_bag_item_is_shown_in_the_bag`,
+  `weapons_artifacts_and_plain_materials_land_on_the_ground`,
+  `a_split_drop_material_becomes_single_count_lines_up_to_the_cap_then_the_rest`,
+  `lines_without_is_split_drop_stay_whole`, `bag_items_keep_bag_and_shown_lines_in_order`,
+  `each_ground_line_spawns_a_trifle_only_its_owner_sees`,
+  `a_trifle_takes_its_items_gadget_or_the_default_material_gadget`,
+  `a_trifle_lands_inside_the_official_scatter_ring`,
+  `a_trifle_appears_with_its_item_and_source_in_the_gadget_info`,
+  `a_trifle_whose_gadget_the_excel_lacks_is_skipped`,
+  `a_bag_line_spawns_nothing_and_a_shown_line_spawns_a_fake_trifle`,
+  `a_trifle_far_away_plans_its_pickup_without_a_distance_check`,
+  `picking_up_a_trifle_kills_it_for_its_owner`, `a_fake_trifle_plans_no_reward`,
+  `a_trifle_dies_and_leaves_once_its_lifetime_ends`.
 - `gather.rs`: `a_forbid_guest_gather_point_refuses_guests`,
   `gathering_records_the_time_and_despawns_the_point`,
   `a_gathered_point_dies_for_its_viewers_before_it_disappears`,
@@ -967,11 +1046,17 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
     animates as in the official game (the recovered or fallback state values).
 - `trifle.rs`:
-  - [ ] **In-game:** kill a slime that drops mora; the mora drop appears on the ground and walking
-    over it adds the mora.
-  - [ ] **In-game:** open a chest whose loot holds character exp, ores and a weapon; exp and every
-    item the client auto-collects reach the bag at once, the rest lie on the ground, and an ore
-    stack lies as single pieces (direct and split rules).
+  - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and other
+    drops fall around it, only adventure and character exp reach the bag at once, and walking to
+    each drop picks it into the bag.
+  - [ ] **In-game:** on a pack carrying `Server/DropMaterial.json`, open a Mondstadt chest that
+    drops Anemo Sigils (221001); the sigils go straight to the bag while the rest falls.
+  - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
+    `max_split_count`, plus one piece holding the rest.
+  - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
+  - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
+    particle lies on the ground and touching it removes it (no energy until 042).
+  - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
 - `worktop.rs`:
   - [ ] **In-game:** use a worktop option on a puzzle pedestal (talk option on a gadget); the
     option disappears and the puzzle reacts.
