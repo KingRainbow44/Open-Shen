@@ -50,6 +50,10 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `update_regions` for
   avatars and the entity types a group's region triggers name, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
+  - [ ] **In-game:** in scene 3 near x 2384, z -1749, lure a monster into region 279 of group
+    133003345 (source `"2"` triggers); its action runs and the server log shows its
+    `SetMonsterBattleByGroup` call, which waits on that binding to set monster 567 of group
+    133003098 fighting.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh), `MemberLevels`, `load_scene_scripts` on the startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam), `spawn_member`,

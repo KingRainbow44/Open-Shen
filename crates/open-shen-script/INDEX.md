@@ -48,9 +48,9 @@ unbound name.
     and refreshes to a reward suite (`SetGroupVariableValue`, `RefreshGroup`); the chest appears
     when the last step is done.
 - `src/fns/region.rs`: `GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`.
-  - [ ] **In-game:** walk into region 49012 of group 133001049 (scene 3, near x 1888, z -1463);
+  - [ ] **In-game:** walk into region 350004 of group 133002350 (scene 3, near x 1900, z -316);
     its condition counts the avatars with `GetRegionEntityCount`, its action adds suite 2 and
-    the suite 2 monsters appear.
+    the four suite 2 hilichurls appear.
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`).

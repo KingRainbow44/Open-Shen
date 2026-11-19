@@ -592,11 +592,15 @@ pub struct VmInstallers(pub Vec<fn(&mut Vm) -> Result<(), LuaError>>);
 /// Builds `ScriptVm` on first use; nested use while a call holds it is `LuaRunning`.
 pub(crate) fn ensure_vm(world: &mut World) -> Result<(), GroupError>;
 
+/// One trigger's condition or action: the trigger it belongs to and the Lua function.
+#[derive(Clone, Copy)]
+pub(crate) struct TriggerCall<'a> { pub trigger: &'a str, pub function: &'a str }
+
 /// Both return `GroupError` (agent: a call also fails on `NoScriptInputs` or `NotAGroup`).
-pub(crate) fn call_condition(world: &mut World, group: Entity, trigger: &TriggerScript,
-    function: &str, evt: &ScriptEvent) -> Result<bool, GroupError>;
-pub(crate) fn call_action(world: &mut World, group: Entity, trigger: &TriggerScript,
-    function: &str, evt: &ScriptEvent) -> Result<i64, GroupError>;
+pub(crate) fn call_condition(world: &mut World, group: Entity, target: TriggerCall,
+    evt: &ScriptEvent) -> Result<bool, GroupError>;
+pub(crate) fn call_action(world: &mut World, group: Entity, target: TriggerCall,
+    evt: &ScriptEvent) -> Result<i64, GroupError>;
 pub fn lua_running(world: &World) -> bool;   // a call holds ScriptVm (CurrentCall present)
 ```
 
@@ -919,7 +923,9 @@ pub fn update_regions(world: &mut World);   // tick system, Phase::World
 ```
 
 `update_regions` tests every avatar whose `Transform` changed against the regions of its scene,
-plus other entity kinds only for regions whose triggers name a non-avatar source (agent): a
+plus monsters, NPCs and gadgets only for regions whose triggers name a non-avatar source
+(agent; weapons, team and level entities never count, as they stand on their owner or the
+origin): a
 region's group holding an `ENTER_REGION` or `LEAVE_REGION` trigger with source `"0"` tracks every
 kind, a numeric source that entity type (the same rule as `matches_source`); the empty source
 tracks avatars only. Enter
@@ -1110,6 +1116,10 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
   `recover_dead_group` is false for a group that is not dead and only drops it from the set, as
   official; the next reload loads it if valid. Official `is_scene_group_all_dead_` is not
   modelled.
+- A default trigger is held by suite 0, which no suite change names, and is removed by name as
+  official `Group::delTrigger` does: dropping a suite that lists the name removes it, and going
+  to the current main suite (official `clearTriggers(keep = trigger_set)`) removes it unless that
+  suite lists it.
 
 Flow groups (`init_config.io_type = 1`, 377 groups in the 7.1-era scripts) are not built: 019
 extracts neither `io_type` nor `suite_disk`. Official design for when they are (`group.cpp`):
@@ -1559,3 +1569,7 @@ None.
   axis stalls, as official) and carry the loop count and owner uid; `end_all_time_axes`;
   `CurrentCall.trigger`. Regions track the entity types their triggers name, and an
   `is_trigger_reload_group` enter requests a reload. Flow groups wait on 019.
+- [11-19-2026] (00:13:58) Slice B review fixes: regions track only avatars, monsters, NPCs and
+  gadgets, so a source `"0"` region skips weapons and team entities; a default trigger goes by
+  name with a dropped suite that lists it, and with a go to the main suite that does not; the
+  sight-cell reload test moves the avatar's eye; the call signatures take `TriggerCall`.

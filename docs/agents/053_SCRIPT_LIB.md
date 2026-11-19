@@ -493,10 +493,13 @@ Conventions, matching the official functions' observed returns (agent where unob
   `RemoveEntityByConfigId`, `KillGroupEntity`, `GetGroupSuite`, temp values, `ExecuteGroupLua`)
   goes through 046's `find_or_load_group` (`ScriptCx::load_group_or_own`), which loads a
   registered group first. `CheckIsInGroup` and `ExecuteActiveGroupLua` use `getActiveGroup` and
-  never load. A group loaded by the call gets its chunk only after the call, so
+  never load. The gadget crate's `SetGroupGadgetStateByConfigId` and `DelWorktopOptionByGroupId`
+  are official `Scene::findGroup` calls too but still look up loaded groups only. A group loaded by the call gets its chunk only after the call, so
   `ExecuteGroupLua` on it returns -1 that once, where official runs it.
 - `InitTimeAxis`: each point becomes `(int)(float)(1000 * t)` milliseconds, equal points are
   allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
+- Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
+  `RecoverDeadGroup`, which official passes on unchanged, so `RecoverDeadGroup(context, 0)` is -1.
 - A Lua argument of the wrong type raises a conversion error before the binding runs, so
   `InitTimeAxis(context, 'a', { 'x' }, false)` stops the action where official returns -1.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
@@ -1029,3 +1032,7 @@ None.
   return type of official `uint32_t` getters. Left for this slice: flow suites (019),
   `GadgetLuaNotifyGroup` (`GadgetLuaCall`), logic state, `SetGroupReplaceable`,
   `UnfreezeGroupLimit`, `GoBackGroupSuite` and the challenge class (047).
+- [11-19-2026] (00:13:58) Slice B review fixes: `RecoverDeadGroup` passes group id 0 on as
+  official, so it is -1; the nested `GetCurTriggerCount` test calls into its own group, so a
+  leaked trigger name would show; the gadget crate's two `Scene::findGroup` calls are recorded as
+  loaded-only until they switch to `load_group_or_own`.
