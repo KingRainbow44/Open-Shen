@@ -93,6 +93,14 @@ fn try_trans_to_point(
     if presence.kind == SceneKind::Dungeon || !current_avatar_alive(world, player) {
         return Err(Retcode::FAIL);
     }
+    let dest_type = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(scene)
+        .map(|row| row.scene_type);
+    check_dest_scene(presence.scene_id, scene, dest_type)?;
     let dest = if point == PointId(0) {
         TransferDest::Born { scene_id: scene }
     } else {
@@ -111,6 +119,18 @@ fn try_trans_to_point(
 
     begin_transfer(world, player, dest, TransferReason::TransPoint).map_err(proto_retcode)?;
     Ok(())
+}
+
+/// Official `jumpToScene`: another scene must be a world or a room.
+fn check_dest_scene(
+    here: SceneId,
+    dest: SceneId,
+    dest_type: Option<SceneType>,
+) -> Result<(), Retcode> {
+    if dest == here || matches!(dest_type, Some(SceneType::World | SceneType::Room)) {
+        return Ok(());
+    }
+    Err(Retcode::FAIL)
 }
 
 fn personal_scene_jump(
@@ -247,5 +267,21 @@ pub(super) fn retcode(result: Result<(), Retcode>) -> i32 {
     match result {
         Ok(()) => Retcode::SUCC.0,
         Err(retcode) => retcode.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_teleport_to_another_scene_needs_a_world_or_a_room() {
+        let here = SceneId(3);
+        let check = |dest, dest_type| check_dest_scene(here, SceneId(dest), dest_type);
+        assert_eq!(check(3, Some(SceneType::Dungeon)), Ok(()));
+        assert_eq!(check(5, Some(SceneType::World)), Ok(()));
+        assert_eq!(check(1001, Some(SceneType::Room)), Ok(()));
+        assert_eq!(check(4001, Some(SceneType::Dungeon)), Err(Retcode::FAIL));
+        assert_eq!(check(404, None), Err(Retcode::FAIL));
     }
 }
