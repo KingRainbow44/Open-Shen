@@ -1,0 +1,426 @@
+//! A world from the real scene and ability plugins with a small ability pack.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::prelude::*;
+use open_shen_proto::Command;
+use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
+use open_shen_resources::{
+    AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarTables, ConfigAbility,
+    ConfigEntity, ConfigModifier, DefaultAbilities, EntityAbility, ItemTables, PathHash,
+    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Table,
+};
+use open_shen_types::{
+    AbilityHash, AvatarId, ClientSeq, EntityCategory, Guid, PeerId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
+};
+use open_shen_world_scene::aoi::{Visibility, activate_view};
+use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{
+    PlayerOwned, SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+};
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::peer::Peer;
+use open_shen_world_scene::scene::{
+    SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+};
+use open_shen_world_scene::team::entities::TeamEntity;
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+use crate::ids::{InstancedAbilityId, InstancedModifierId};
+use crate::instance::DEFAULT_OVERRIDE;
+use crate::modifier::{AppliedModifier, ModifierScope};
+use crate::state::AbilityStateChanged;
+
+pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const GUEST: Uid = Uid(2);
+const BIG_WORLD: SceneId = SceneId(3);
+const START: UnixMillis = UnixMillis(1_700_000_000_000);
+const AVATAR: AvatarId = AvatarId(10000007);
+const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
+
+pub(crate) const SWORD: AbilityHash = AbilityHash::of("Test_Sword");
+pub(crate) const SHIELD: AbilityHash = AbilityHash::of("Test_Shield");
+pub(crate) const GRANTED: AbilityHash = AbilityHash::of("Test_Granted");
+/// Modifiers `A_Plain` (local id 0) and `B_Guard` (1, `Invincible`).
+pub(crate) const GUARDED: AbilityHash = AbilityHash::of("Test_Guarded");
+pub(crate) const AVATAR_CONFIG_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Config");
+pub(crate) const DEFAULT_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Default");
+pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
+pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
+/// Element, default, item and server buff lists, one each, in that order.
+pub(crate) const LEVEL_ABILITIES: [AbilityHash; 4] = [
+    AbilityHash::of("Level_Element"),
+    AbilityHash::of("Level_Default"),
+    AbilityHash::of("Level_Item"),
+    AbilityHash::of("Level_SBuff"),
+];
+
+const NAMES: [&str; 11] = [
+    "Test_Sword",
+    "Test_Shield",
+    "Test_Granted",
+    "Avatar_Test_Config",
+    "Avatar_Test_Default",
+    "TeamAbility_Test",
+    "SceneAbility_Test",
+    "Level_Element",
+    "Level_Default",
+    "Level_Item",
+    "Level_SBuff",
+];
+
+fn ability_tables() -> AbilityTables {
+    let mut configs: Vec<ConfigAbility> = NAMES
+        .iter()
+        .map(|name| ConfigAbility {
+            name: (*name).to_owned(),
+            hash: AbilityHash::of(name),
+            is_dynamic: false,
+            modifiers: Vec::new(),
+        })
+        .collect();
+    configs.push(ConfigAbility {
+        name: "Test_Guarded".to_owned(),
+        hash: GUARDED,
+        is_dynamic: false,
+        modifiers: vec![
+            ConfigModifier {
+                name: "A_Plain".to_owned(),
+                state: None,
+            },
+            ConfigModifier {
+                name: "B_Guard".to_owned(),
+                state: Some(AbilityState::Invincible),
+            },
+        ],
+    });
+    let avatar = ConfigEntity {
+        abilities: vec![EntityAbility {
+            ability_name: "Avatar_Test_Config".to_owned(),
+            ability_override: String::new(),
+        }],
+    };
+    let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    AbilityTables {
+        configs: AbilityConfigs::from_configs("test", configs).unwrap(),
+        entities: HashMap::from([(AVATAR_CONFIG.to_owned(), avatar)]),
+        defaults: DefaultAbilities {
+            default_avatar_abilities: names(&["Avatar_Test_Default"]),
+            default_team_abilities: names(&["TeamAbility_Test"]),
+            default_mp_level_abilities: names(&["SceneAbility_Test"]),
+            level_element_abilities: names(&["Level_Element"]),
+            level_default_abilities: names(&["Level_Default"]),
+            level_item_abilities: names(&["Level_Item"]),
+            level_sbuff_abilities: names(&["Level_SBuff"]),
+            monster_elite_ability_name: String::new(),
+        },
+    }
+}
+
+fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    let scene = SceneRow {
+        id: BIG_WORLD,
+        scene_type: SceneType::World,
+        ..SceneRow::default()
+    };
+    pack.set_scene(SceneTables {
+        scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        ..SceneTables::default()
+    });
+    pack.set_item(ItemTables::default());
+    let avatar = AvatarRow {
+        id: AVATAR,
+        combat_config_hash: PathHash(1),
+        ..AvatarRow::default()
+    };
+    pack.set_avatar(AvatarTables {
+        avatars: Table::from_rows("AvatarExcelConfigData.json", vec![avatar]).unwrap(),
+        ..AvatarTables::default()
+    });
+    let path = PathHashRow {
+        hash: PathHash(1),
+        path: AVATAR_CONFIG.to_owned(),
+    };
+    pack.set_path_hashes(PathHashIndex::from_rows(vec![path]).unwrap());
+    pack.set_ability(ability_tables());
+    pack
+}
+
+pub(crate) fn config(name: AbilityHash) -> Arc<ConfigAbility> {
+    let tables = ability_tables();
+    tables.configs.by_hash(name).unwrap().clone()
+}
+
+/// A plain modifier of `SWORD` owned by `owner`.
+pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> AppliedModifier {
+    AppliedModifier {
+        id: InstancedModifierId(id),
+        scope: ModifierScope::Ability,
+        parent_entity: owner,
+        parent_ability: parent,
+        parent_name: SWORD,
+        parent_override: DEFAULT_OVERRIDE,
+        config_index: 0,
+        state: None,
+        apply_entity_id: 0,
+        attached: None,
+        is_attached_parent_ability: false,
+        durability: None,
+        is_durability_zero: false,
+        server_buff_uid: 0,
+        properties: Vec::new(),
+        applied_at: START,
+    }
+}
+
+#[derive(Resource)]
+struct Recorded<E: Send + Sync + 'static>(Vec<E>);
+
+fn record<E: Event + Clone>(world: &mut World, event: &E) {
+    if !world.contains_resource::<Recorded<E>>() {
+        world.insert_resource(Recorded::<E>(Vec::new()));
+    }
+    world.resource_mut::<Recorded<E>>().0.push(event.clone());
+}
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-world-ability",
+    api: 1,
+    build: |r| {
+        r.add(crate::PLUGIN);
+        r.on_event(record::<AbilityStateChanged>);
+    },
+};
+
+pub(crate) struct Harness {
+    pub world: World,
+    registry: Arc<Registry>,
+    tick: Schedule,
+    react: Schedule,
+    unread: Vec<Outbound>,
+    next_guid: u32,
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(TEST_PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 7,
+            data: Arc::new(pack()),
+            now: START,
+        };
+        let layout = SceneLayout {
+            begin: Vec2::new(-1000.0, -1000.0),
+            size: Vec2::new(2000.0, 2000.0),
+            born_pos: Vec3::ZERO,
+            born_rot: Vec3::ZERO,
+            die_y: -500.0,
+        };
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+        });
+        let mut harness = Self {
+            world: parts.world,
+            registry,
+            tick: parts.tick,
+            react: parts.react,
+            unread: Vec::new(),
+            next_guid: 1,
+        };
+        harness.player(OWNER);
+        harness
+    }
+
+    /// Restores the player on first use: `OWNER` owns the world, anyone else is a guest.
+    pub fn player(&mut self, uid: Uid) -> Entity {
+        if let Some(player) = self.world.resource::<PlayerIndex>().get(uid) {
+            return player;
+        }
+        let role = if uid == OWNER {
+            WorldRole::Owner
+        } else {
+            WorldRole::Guest
+        };
+        self.registry
+            .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
+            .unwrap();
+        self.settle();
+        self.world.resource::<PlayerIndex>().get(uid).unwrap()
+    }
+
+    pub fn big_world(&mut self) -> Entity {
+        let scene =
+            get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+        self.settle();
+        scene
+    }
+
+    /// A roster avatar of `uid`, outside any scene.
+    pub fn avatar(&mut self, uid: Uid) -> Entity {
+        let player = self.player(uid);
+        let guid = Guid::new(uid, self.next_guid);
+        self.next_guid += 1;
+        let avatar = spawn_object(&mut self.world, player, guid).unwrap();
+        self.world
+            .entity_mut(avatar)
+            .insert(Avatar { avatar_id: AVATAR });
+        self.settle();
+        avatar
+    }
+
+    /// Turns a bare entity into a roster avatar of `uid`.
+    pub fn make_avatar(&mut self, entity: Entity, uid: Uid) {
+        let player = self.player(uid);
+        self.world
+            .entity_mut(entity)
+            .insert((Avatar { avatar_id: AVATAR }, ChildOf(player)));
+        self.settle();
+    }
+
+    /// In the scene with an active view and a current avatar at `pos`.
+    pub fn enter(&mut self, uid: Uid, scene: Entity, pos: Vec3) -> Entity {
+        let player = self.player(uid);
+        let root = *self.world.get::<SceneRoot>(scene).unwrap();
+        self.world.entity_mut(player).insert(ScenePresence {
+            scene,
+            scene_id: root.id,
+            kind: root.kind,
+        });
+        let avatar = self.avatar(uid);
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform {
+                pos,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let avatar =
+            spawn_entities(&mut self.world, vec![(Some(avatar), spec)], meet()).unwrap()[0];
+        let weapon_id = open_shen_types::EntityId::new(EntityCategory::Weapon, uid.0).unwrap();
+        self.world
+            .entity_mut(avatar)
+            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+        activate_view(&mut self.world, player, None);
+        self.tick();
+        avatar
+    }
+
+    /// A monster seen by everyone in the scene, whose authority is `uid`'s peer.
+    pub fn monster(&mut self, scene: Entity, uid: Uid) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform::default(),
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let monster = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
+        self.tick();
+        monster
+    }
+
+    pub fn team_entity(&mut self, uid: Uid, scene: Entity) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Team,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(uid),
+            id: SpawnId::Allocate,
+        };
+        let team = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
+        self.world
+            .entity_mut(team)
+            .insert((TeamEntity { owner: uid }, PlayerOwned(uid)));
+        self.settle();
+        team
+    }
+
+    pub fn entity_id(&self, entity: Entity) -> u32 {
+        self.world.get::<InScene>(entity).unwrap().id.raw()
+    }
+
+    pub fn peer(&mut self, uid: Uid) -> PeerId {
+        let player = self.player(uid);
+        self.world.get::<Peer>(player).unwrap().0
+    }
+
+    pub fn ctx(&mut self, uid: Uid) -> HandlerCtx {
+        HandlerCtx {
+            uid,
+            player: self.player(uid),
+            client_seq: ClientSeq::NONE,
+            sent_ms: None,
+        }
+    }
+
+    pub fn ability_invoke(&mut self, uid: Uid, msg: AbilityInvocationsNotify) {
+        let ctx = self.ctx(uid);
+        crate::invoke::on_ability_invocations(&mut self.world, &ctx, msg);
+        self.settle();
+    }
+
+    pub fn events<E: Event + Clone>(&self) -> Vec<E> {
+        self.world
+            .get_resource::<Recorded<E>>()
+            .map(|recorded| recorded.0.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+    }
+
+    pub fn clear_sent(&mut self) {
+        self.world.resource_mut::<Outbox>().take();
+        self.unread.clear();
+    }
+
+    pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {
+        let pushed = self.world.resource_mut::<Outbox>().take();
+        self.unread.extend(pushed);
+        let (wanted, rest) = std::mem::take(&mut self.unread)
+            .into_iter()
+            .partition(|entry| entry.packet.kind() == M::KIND);
+        self.unread = rest;
+        wanted
+            .into_iter()
+            .map(|entry: Outbound| {
+                let message = M::try_from(entry.packet).unwrap_or_else(|_| unreachable!());
+                (entry.to, message)
+            })
+            .collect()
+    }
+}
+
+fn meet() -> VisionContext {
+    VisionContext {
+        kind: VisionType::MEET,
+        param: 0,
+    }
+}

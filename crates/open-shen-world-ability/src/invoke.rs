@@ -1,0 +1,472 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    AbilityInvocationFailNotify, AbilityInvocationFixedNotify, AbilityInvocationsNotify,
+    AbilityInvokeEntry,
+};
+use open_shen_types::{EntityCategory, EntityId, PeerId, Uid};
+use open_shen_world_scene::authority::Authority;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::PlayerOwned;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::invoke::{InvokeCtx, group_receivers, recipients};
+use open_shen_world_scene::peer::Peer;
+use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::entities::{MpLevelEntity, TeamEntity};
+use tracing::{debug, trace, warn};
+
+use crate::meta;
+
+/// Official `onAbilityInvocationsNotify` refuses a notify of more entries, whole.
+pub(crate) const MAX_INVOKES: usize = 49;
+
+pub(crate) fn on_ability_invocations(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    msg: AbilityInvocationsNotify,
+) {
+    handle_invokes(world, ctx, msg.invokes);
+}
+
+/// The six named entries in field order, forwarded as one `AbilityInvocationsNotify`.
+pub(crate) fn on_ability_invocation_fixed(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    msg: AbilityInvocationFixedNotify,
+) {
+    let invokes = [
+        msg.invoke1st,
+        msg.invoke2nd,
+        msg.invoke3rd,
+        msg.invoke4th,
+        msg.invoke5th,
+        msg.invoke6th,
+    ];
+    handle_invokes(world, ctx, invokes.into_iter().flatten().collect());
+}
+
+fn handle_invokes(world: &mut World, ctx: &HandlerCtx, invokes: Vec<AbilityInvokeEntry>) {
+    let Some(sender) = invoke_ctx(world, ctx) else {
+        trace!(
+            "ability invocations from {} outside any scene, dropped",
+            ctx.uid
+        );
+        return;
+    };
+    if invokes.len() > MAX_INVOKES {
+        static TOO_MANY: AtomicU32 = AtomicU32::new(0);
+        let count = TOO_MANY.fetch_add(1, Ordering::Relaxed) + 1;
+        if count == 1 || count.is_power_of_two() {
+            warn!(
+                "{} sent {} ability invokes in one notify, dropped ({count} so far)",
+                ctx.uid,
+                invokes.len()
+            );
+        }
+        return;
+    }
+
+    let targets: Vec<Option<Entity>> = invokes
+        .iter()
+        .map(|entry| resolve(world, sender.scene, entry.entity_id))
+        .collect();
+    forward(world, &sender, &invokes, &targets);
+    for (entry, target) in invokes.iter().zip(targets) {
+        let Some(entity) = target else {
+            continue;
+        };
+        if entry.is_ignore_auth || can_handle(world, &sender, entity) {
+            dispatch(world, &sender, entity, entry);
+        }
+    }
+}
+
+pub(crate) fn invoke_ctx(world: &World, ctx: &HandlerCtx) -> Option<InvokeCtx> {
+    let presence = world.get::<ScenePresence>(ctx.player)?;
+    let Peer(peer) = *world.get::<Peer>(ctx.player)?;
+    Some(InvokeCtx {
+        uid: ctx.uid,
+        player: ctx.player,
+        scene: presence.scene,
+        peer,
+    })
+}
+
+pub(crate) fn resolve(world: &World, scene: Entity, raw: u32) -> Option<Entity> {
+    entity_by_id(world, scene, EntityId::from_raw(raw))
+}
+
+/// One `AbilityInvocationsNotify` per group of receivers owed the same entries, before dispatch.
+fn forward(
+    world: &mut World,
+    sender: &InvokeCtx,
+    invokes: &[AbilityInvokeEntry],
+    targets: &[Option<Entity>],
+) {
+    let lists: Vec<Vec<Uid>> = invokes
+        .iter()
+        .zip(targets)
+        .map(|(entry, target)| {
+            let peers: Vec<PeerId> = (entry.forward_peer != 0)
+                .then_some(PeerId(entry.forward_peer))
+                .into_iter()
+                .collect();
+            recipients(world, sender.uid, *target, entry.forward_type, &peers)
+        })
+        .collect();
+    for (receivers, indexes) in group_receivers(&lists) {
+        let notify = AbilityInvocationsNotify {
+            invokes: indexes
+                .iter()
+                .map(|index| invokes[*index].clone())
+                .collect(),
+            ..AbilityInvocationsNotify::default()
+        };
+        send(world, Recipient::Players(receivers), notify);
+    }
+}
+
+/// Official `canHandleAbilityInvoke`: server entities for anyone, others for owner or authority.
+pub(crate) fn can_handle(world: &World, sender: &InvokeCtx, entity: Entity) -> bool {
+    let entity_ref = world.entity(entity);
+    if entity_ref.contains::<TeamEntity>()
+        || entity_ref.contains::<MpLevelEntity>()
+        || entity_ref.contains::<SceneRoot>()
+    {
+        return true;
+    }
+    let category = entity_ref
+        .get::<InScene>()
+        .and_then(|in_scene| in_scene.id.category());
+    if category == Some(EntityCategory::Weather) {
+        return true;
+    }
+    if owner_of(world, entity).is_some_and(|(_, uid)| uid == sender.uid)
+        || entity_ref.get::<PlayerOwned>() == Some(&PlayerOwned(sender.uid))
+    {
+        return true;
+    }
+    entity_ref.get::<Authority>() == Some(&Authority(sender.peer))
+}
+
+/// Official `dispatchSingleAbilityInvoke`; a failure answers `AbilityInvocationFailNotify`.
+pub(crate) fn dispatch(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    entry: &AbilityInvokeEntry,
+) {
+    let local_id = entry.head.as_ref().map_or(0, |head| head.local_id);
+    // A config site; every one is relayed only, until 045 registers executors.
+    if local_id != 0 {
+        return;
+    }
+    let Err(error) = meta::handle(world, sender, entity, entry) else {
+        return;
+    };
+
+    debug!(
+        "{:?} from {} on {entity} failed: {error}",
+        entry.ability_data.argument(),
+        sender.uid
+    );
+    let notify = AbilityInvocationFailNotify {
+        invoke: Some(entry.clone()),
+        reason: error.to_string(),
+        entity_id: entry.entity_id,
+        ..AbilityInvocationFailNotify::default()
+    };
+    send(world, Recipient::Player(sender.uid), notify);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString,
+        ForwardType, ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
+    };
+    use open_shen_resources::key_hash;
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::testing::{GUEST, Harness, OWNER};
+    use crate::values::GlobalValues;
+
+    fn global(entity_id: u32, name: &str, forward: ForwardType) -> AbilityInvokeEntry {
+        let value = AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str(name.to_owned())),
+                ..AbilityString::default()
+            }),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(1.0)),
+            ..AbilityScalarValueEntry::default()
+        };
+        AbilityInvokeEntry {
+            entity_id,
+            forward_type: forward,
+            ability_data: AbilityData::AbilityMetaGlobalFloatValue(value),
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    fn raw(entity_id: u32, argument: AbilityInvokeArgument) -> AbilityInvokeEntry {
+        AbilityInvokeEntry {
+            entity_id,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ability_data: AbilityData::Raw {
+                argument,
+                origin: 72,
+                bytes: vec![8, 1],
+            },
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    fn notify(invokes: Vec<AbilityInvokeEntry>) -> AbilityInvocationsNotify {
+        AbilityInvocationsNotify {
+            invokes,
+            ..AbilityInvocationsNotify::default()
+        }
+    }
+
+    fn has_global(harness: &Harness, entity: Entity, name: &str) -> bool {
+        harness
+            .world
+            .get::<GlobalValues>(entity)
+            .is_some_and(|values| values.get(key_hash(name)).is_some())
+    }
+
+    #[test]
+    fn a_notify_of_more_than_49_entries_is_dropped_whole() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let id = harness.entity_id(avatar);
+        harness.clear_sent();
+
+        let entries = |count| {
+            (0..count)
+                .map(|_| global(id, "Charge", ForwardType::TO_ALL))
+                .collect()
+        };
+        harness.ability_invoke(OWNER, notify(entries(50)));
+        assert!(harness.sent::<AbilityInvocationsNotify>().is_empty());
+        assert!(!has_global(&harness, avatar, "Charge"));
+
+        harness.ability_invoke(OWNER, notify(entries(49)));
+        assert_eq!(
+            harness.sent::<AbilityInvocationsNotify>()[0]
+                .1
+                .invokes
+                .len(),
+            49
+        );
+        assert!(has_global(&harness, avatar, "Charge"));
+    }
+
+    #[test]
+    fn a_non_authority_invoke_is_forwarded_not_dispatched() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let monster = harness.monster(scene, OWNER);
+        let id = harness.entity_id(monster);
+        harness.clear_sent();
+
+        harness.ability_invoke(
+            GUEST,
+            notify(vec![global(id, "Guest", ForwardType::TO_ALL_EXCEPT_CUR)]),
+        );
+        let sent = harness.sent::<AbilityInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert!(!has_global(&harness, monster, "Guest"));
+
+        harness.ability_invoke(
+            OWNER,
+            notify(vec![global(id, "Owner", ForwardType::TO_ALL_EXCEPT_CUR)]),
+        );
+        assert!(has_global(&harness, monster, "Owner"));
+    }
+
+    #[test]
+    fn an_ignore_auth_invoke_is_dispatched_for_any_sender() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let monster = harness.monster(scene, OWNER);
+        let mut entry = global(harness.entity_id(monster), "Guest", ForwardType::TO_ALL);
+        entry.is_ignore_auth = true;
+
+        harness.ability_invoke(GUEST, notify(vec![entry]));
+
+        assert!(has_global(&harness, monster, "Guest"));
+    }
+
+    #[test]
+    fn team_entity_invokes_are_dispatched_for_any_sender() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+
+        let entry = global(harness.entity_id(team), "Team", ForwardType::TO_ALL);
+        harness.ability_invoke(GUEST, notify(vec![entry]));
+
+        assert!(has_global(&harness, team, "Team"));
+    }
+
+    #[test]
+    fn forward_peer_reaches_that_peer() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let guest_peer = harness.peer(GUEST);
+
+        let mut entry = raw(
+            harness.entity_id(avatar),
+            AbilityInvokeArgument::ABILITY_MIXIN_COST_STAMINA,
+        );
+        entry.forward_type = ForwardType::TO_PEER;
+        entry.forward_peer = guest_peer.0;
+        harness.ability_invoke(OWNER, notify(vec![entry]));
+
+        let sent = harness.sent::<AbilityInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![GUEST]));
+    }
+
+    #[test]
+    fn entries_are_grouped_per_receiver_and_forwarded_unchanged() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let id = harness.entity_id(avatar);
+        harness.clear_sent();
+        let all = raw(id, AbilityInvokeArgument::ABILITY_ACTION_TRIGGER_ABILITY);
+        let mut others = raw(id, AbilityInvokeArgument::ABILITY_ACTION_EFFECT);
+        others.head = Some(AbilityInvokeEntryHead {
+            local_id: 513,
+            ..AbilityInvokeEntryHead::default()
+        });
+        let mut everyone = all.clone();
+        everyone.forward_type = ForwardType::TO_ALL;
+
+        harness.ability_invoke(OWNER, notify(vec![everyone.clone(), others.clone()]));
+
+        let sent = harness.sent::<AbilityInvocationsNotify>();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(
+            sent[0],
+            (
+                Recipient::Players(vec![OWNER]),
+                notify(vec![everyone.clone()])
+            )
+        );
+        assert_eq!(
+            sent[1],
+            (
+                Recipient::Players(vec![GUEST]),
+                notify(vec![everyone, others])
+            )
+        );
+    }
+
+    #[test]
+    fn a_failed_meta_sends_an_invocation_fail_notify_to_the_sender() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let mut entry = raw(
+            harness.entity_id(avatar),
+            AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY,
+        );
+        entry.head = Some(AbilityInvokeEntryHead {
+            instanced_ability_id: 99,
+            ..AbilityInvokeEntryHead::default()
+        });
+
+        harness.ability_invoke(OWNER, notify(vec![entry.clone()]));
+
+        let failed = harness.sent::<AbilityInvocationFailNotify>();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, Recipient::Player(OWNER));
+        assert_eq!(failed[0].1.invoke, Some(entry));
+        assert_eq!(failed[0].1.entity_id, harness.entity_id(avatar));
+        assert!(
+            failed[0].1.reason.contains("no ability instance"),
+            "{}",
+            failed[0].1.reason
+        );
+    }
+
+    #[test]
+    fn forward_only_arguments_change_no_state() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let before = crate::sync::ability_sync_state(&harness.world, avatar);
+        harness.clear_sent();
+        let entries = [
+            AbilityInvokeArgument::ABILITY_META_ADD_OR_GET_ABILITY_AND_TRIGGER,
+            AbilityInvokeArgument::ABILITY_ACTION_TRIGGER_ABILITY,
+            AbilityInvokeArgument::ABILITY_MIXIN_COST_STAMINA,
+        ]
+        .map(|argument| raw(harness.entity_id(avatar), argument));
+
+        harness.ability_invoke(OWNER, notify(entries.to_vec()));
+
+        assert_eq!(
+            crate::sync::ability_sync_state(&harness.world, avatar),
+            before
+        );
+        assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
+    }
+
+    #[test]
+    fn the_fixed_notify_is_handled_in_field_order() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let id = harness.entity_id(avatar);
+        harness.clear_sent();
+        let fixed = AbilityInvocationFixedNotify {
+            invoke1st: Some(global(id, "First", ForwardType::TO_ALL_EXCEPT_CUR)),
+            invoke6th: Some(global(id, "Sixth", ForwardType::TO_ALL_EXCEPT_CUR)),
+            invoke2nd: Some(global(id, "Second", ForwardType::TO_ALL_EXCEPT_CUR)),
+            ..AbilityInvocationFixedNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_ability_invocation_fixed(&mut harness.world, &ctx, fixed);
+
+        let sent = harness.sent::<AbilityInvocationsNotify>();
+        let names: Vec<_> = sent[0]
+            .1
+            .invokes
+            .iter()
+            .map(|entry| match &entry.ability_data {
+                AbilityData::AbilityMetaGlobalFloatValue(value) => value.key.clone().unwrap(),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let expected: Vec<_> = ["First", "Second", "Sixth"]
+            .map(|name| AbilityString {
+                r#type: Some(ability_string::Type::Str(name.to_owned())),
+                ..AbilityString::default()
+            })
+            .to_vec();
+        assert_eq!(names, expected);
+        assert!(has_global(&harness, avatar, "Sixth"));
+    }
+}

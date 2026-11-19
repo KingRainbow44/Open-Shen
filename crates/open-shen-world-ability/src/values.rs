@@ -1,0 +1,273 @@
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    AbilityScalarType, AbilityScalarValueEntry, AbilityString, ServerGlobalValueChangeNotify,
+    ability_scalar_value_entry, ability_string,
+};
+use open_shen_resources::{AbilityKey, key_hash};
+use open_shen_types::AbilityHash;
+use open_shen_world_scene::aoi::viewers_of;
+use open_shen_world_scene::ids::InScene;
+use tracing::debug;
+
+use crate::error::AbilityError;
+
+/// Official `isServerGlobalValueKey`: the client never writes these.
+const SERVER_GLOBAL_PREFIX: &str = "SGV_";
+
+/// Per instance: what the client and talents set over the config's specials.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OverrideMap(BTreeMap<AbilityKey, f32>);
+
+impl OverrideMap {
+    pub fn get(&self, key: AbilityKey) -> Option<f32> {
+        self.0.get(&key).copied()
+    }
+
+    pub fn set(&mut self, key: AbilityKey, value: f32) {
+        self.0.insert(key, value);
+    }
+
+    pub fn remove(&mut self, key: AbilityKey) -> Option<f32> {
+        self.0.remove(&key)
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (AbilityKey, f32)> + '_ {
+        self.0.iter().map(|(key, value)| (*key, *value))
+    }
+}
+
+/// Per entity, client-reported.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct GlobalValues(BTreeMap<AbilityKey, f32>);
+
+impl GlobalValues {
+    pub fn get(&self, key: AbilityKey) -> Option<f32> {
+        self.0.get(&key).copied()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (AbilityKey, f32)> + '_ {
+        self.0.iter().map(|(key, value)| (*key, *value))
+    }
+}
+
+/// Per entity, `SGV_*`, server-owned.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ServerGlobalValues(BTreeMap<AbilityKey, f32>);
+
+impl ServerGlobalValues {
+    pub fn get(&self, key: AbilityKey) -> Option<f32> {
+        self.0.get(&key).copied()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (AbilityKey, f32)> + '_ {
+        self.0.iter().map(|(key, value)| (*key, *value))
+    }
+}
+
+/// A client key: its hash, and its text when sent as a string.
+pub(crate) fn key_of(
+    key: Option<&AbilityString>,
+) -> Result<(AbilityKey, Option<&str>), AbilityError> {
+    match key.and_then(|key| key.r#type.as_ref()) {
+        Some(ability_string::Type::Str(text)) => Ok((key_hash(text), Some(text.as_str()))),
+        Some(ability_string::Type::Hash(hash)) => Ok((AbilityKey(AbilityHash(*hash)), None)),
+        None => Err(AbilityError::EmptyKey),
+    }
+}
+
+/// The float a client scalar carries; 7.2 drops `value_type`, so the member decides.
+pub(crate) fn float_of(entry: &AbilityScalarValueEntry) -> Option<f32> {
+    match entry.value {
+        Some(ability_scalar_value_entry::Value::FloatValue(value)) if value.is_finite() => {
+            Some(value)
+        }
+        _ => None,
+    }
+}
+
+/// Drops an `SGV_` key and a value that is not a finite float, returning whether it landed.
+pub(crate) fn set_global_value(
+    world: &mut World,
+    entity: Entity,
+    entry: &AbilityScalarValueEntry,
+) -> Result<bool, AbilityError> {
+    let (key, text) = key_of(entry.key.as_ref())?;
+    if text.is_some_and(|text| text.starts_with(SERVER_GLOBAL_PREFIX)) {
+        debug!("{entity}: client write to server global value {text:?} ignored");
+        return Ok(false);
+    }
+    let Some(value) = float_of(entry) else {
+        debug!("{entity}: global value {key:?} without a finite float, dropped");
+        return Ok(false);
+    };
+
+    let mut entity = world.entity_mut(entity);
+    let mut values = entity.entry::<GlobalValues>().or_default().into_mut();
+    values.0.insert(key, value);
+    Ok(true)
+}
+
+pub(crate) fn clear_global_value(
+    world: &mut World,
+    entity: Entity,
+    key: &AbilityString,
+) -> Result<(), AbilityError> {
+    let (key, _) = key_of(Some(key))?;
+    if let Some(mut values) = world.get_mut::<GlobalValues>(entity) {
+        values.0.remove(&key);
+    }
+    Ok(())
+}
+
+/// Sends `ServerGlobalValueChangeNotify` to the entity's viewers.
+pub fn set_server_global_value(world: &mut World, entity: Entity, key: &str, value: f32) {
+    let key = key_hash(key);
+    world
+        .entity_mut(entity)
+        .entry::<ServerGlobalValues>()
+        .or_default()
+        .into_mut()
+        .0
+        .insert(key, value);
+
+    let entity_id = world
+        .get::<InScene>(entity)
+        .map_or(0, |in_scene| in_scene.id.raw());
+    let notify = ServerGlobalValueChangeNotify {
+        entity_id,
+        key_hash: key.0.0,
+        value,
+        ..ServerGlobalValueChangeNotify::default()
+    };
+    let viewers = viewers_of(world, entity);
+    send(world, Recipient::Players(viewers), notify);
+}
+
+/// A float entry as sync messages carry it, keys sorted by hash.
+pub(crate) fn scalar_entries(
+    values: impl Iterator<Item = (AbilityKey, f32)>,
+) -> Vec<AbilityScalarValueEntry> {
+    values
+        .map(|(key, value)| AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Hash(key.0.0)),
+                ..AbilityString::default()
+            }),
+            value_type: AbilityScalarType::FLOAT,
+            value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+            ..AbilityScalarValueEntry::default()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::testing::{Harness, OWNER};
+
+    fn entry(key: ability_string::Type, value: f32) -> AbilityScalarValueEntry {
+        AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(key),
+                ..AbilityString::default()
+            }),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(value)),
+            ..AbilityScalarValueEntry::default()
+        }
+    }
+
+    fn named(name: &str, value: f32) -> AbilityScalarValueEntry {
+        entry(ability_string::Type::Str(name.to_owned()), value)
+    }
+
+    #[test]
+    fn a_client_write_to_an_sgv_key_is_ignored() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+
+        assert!(!set_global_value(&mut world, entity, &named("SGV_Shield", 1.0)).unwrap());
+        assert!(set_global_value(&mut world, entity, &named("Charge", 2.0)).unwrap());
+
+        let values = world.get::<GlobalValues>(entity).unwrap();
+        assert_eq!(values.get(key_hash("SGV_Shield")), None);
+        assert_eq!(values.get(key_hash("Charge")), Some(2.0));
+    }
+
+    #[test]
+    fn a_non_finite_global_value_is_dropped() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+
+        for value in [f32::NAN, f32::INFINITY] {
+            assert!(!set_global_value(&mut world, entity, &named("Charge", value)).unwrap());
+        }
+        assert!(world.get::<GlobalValues>(entity).is_none());
+    }
+
+    #[test]
+    fn a_hashed_key_writes_under_its_hash() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+        let hash = key_hash("Charge").0.0;
+
+        set_global_value(
+            &mut world,
+            entity,
+            &entry(ability_string::Type::Hash(hash), 3.0),
+        )
+        .unwrap();
+        clear_global_value(
+            &mut world,
+            entity,
+            &AbilityString {
+                r#type: Some(ability_string::Type::Str("Other".into())),
+                ..AbilityString::default()
+            },
+        )
+        .unwrap();
+
+        let values = world.get::<GlobalValues>(entity).unwrap();
+        assert_eq!(values.get(key_hash("Charge")), Some(3.0));
+    }
+
+    #[test]
+    fn a_key_without_str_or_hash_fails() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+        let keyless = AbilityScalarValueEntry::default();
+
+        let error = set_global_value(&mut world, entity, &keyless).unwrap_err();
+        assert!(matches!(error, AbilityError::EmptyKey));
+    }
+
+    #[test]
+    fn a_server_global_value_reaches_the_viewers() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.clear_sent();
+
+        set_server_global_value(&mut harness.world, avatar, "SGV_Shield", 4.0);
+
+        let sent = harness.sent::<ServerGlobalValueChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
+        assert_eq!(sent[0].1.key_hash, key_hash("SGV_Shield").0.0);
+        assert_eq!(sent[0].1.value, 4.0);
+        assert_eq!(sent[0].1.entity_id, harness.entity_id(avatar));
+        let values = harness.world.get::<ServerGlobalValues>(avatar).unwrap();
+        assert_eq!(values.get(key_hash("SGV_Shield")), Some(4.0));
+    }
+}

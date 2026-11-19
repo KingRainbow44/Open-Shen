@@ -1,0 +1,71 @@
+//! Ability runtime: instances, modifiers, values, the invoke stream and ability sync.
+
+pub mod error;
+pub mod grant;
+pub mod group;
+pub mod ids;
+mod init;
+pub mod instance;
+pub mod invoke;
+mod meta;
+pub mod modifier;
+pub mod state;
+pub mod sync;
+pub mod team;
+pub mod values;
+
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    AbilityInvocationFixedNotify, AbilityInvocationsNotify, ClientAbilitiesInitFinishCombineNotify,
+    ClientAbilityChangeNotify, ClientAbilityInitFinishNotify,
+};
+use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
+
+pub use error::AbilityError;
+pub use group::{SkillLock, set_allow_use_skill};
+pub use ids::{InstancedAbilityId, InstancedModifierId};
+pub use instance::{
+    Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState, Origin, add_ability, find_by_hash,
+    remove_ability,
+};
+pub use modifier::{
+    AbilityConfig, AppliedModifier, ModifierScope, Modifiers, apply_modifier, remove_modifier,
+};
+pub use open_shen_resources::{AbilityKey, key_hash};
+pub use state::{AbilityStateChanged, AbilityStates, StateChange};
+pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_ability_change};
+pub use team::init_server_entity_abilities;
+pub use values::{GlobalValues, OverrideMap, ServerGlobalValues, set_server_global_value};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-ability",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_scene::PLUGIN);
+    r.init_world(init_world);
+    r.react(|schedule| {
+        schedule.add_systems(grant::sync_granted_abilities.in_set(Phase::World));
+    });
+    r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
+    r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
+    r.on_notify::<ClientAbilityInitFinishNotify>(init::on_init_finish);
+    r.on_notify::<ClientAbilitiesInitFinishCombineNotify>(init::on_init_finish_combine);
+    r.on_notify::<ClientAbilityChangeNotify>(init::on_ability_change);
+}
+
+fn init_world(world: &mut World, _: &WorldInit) {
+    world.init_resource::<AbilityConfig>();
+    world.init_resource::<grant::MissingConfigs>();
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.entity.push(sync::entity_info as EntityInfoFn);
+    hooks.avatar_enter.push(sync::avatar_enter);
+    hooks.team_avatar.push(sync::team_avatar);
+    hooks.team_enter.push(sync::team_enter);
+    hooks.spawned.push(team::init_server_entity_abilities);
+}
