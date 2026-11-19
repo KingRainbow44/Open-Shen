@@ -15,6 +15,8 @@ pub enum ScriptError {
     NoFunction { group_id: GroupId, function: String },
     #[error("bad argument {name}: {message}")]
     BadArgument { name: &'static str, message: String },
+    #[error("wrong arguments: {0}")]
+    WrongArguments(String),
     #[error("call depth over {0}")]
     TooDeep(usize),
     #[error("nested call: {0}")]
