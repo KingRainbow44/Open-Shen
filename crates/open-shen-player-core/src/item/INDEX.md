@@ -62,11 +62,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `stack_kinds`, the material or furniture stacks a kind limit counts, and the weapon and artifact
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
-  `ItemClass`,
-  `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and artifacts the pack's
-  weights can roll), `stack_limit` (material or furniture row),
-  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits`
-  (the pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
+  `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and
+  artifacts the pack's weights can roll), `stack_limit` (material or furniture row),
+  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` (the
+  pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
@@ -89,6 +88,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     log in; the bag shows the same artifact with the same stats.
   - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
     Mora count.
+- `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
+  the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
+  three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
+  every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
 - `relic_upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
   `apply_exp` (levels, and one sub stat roll per `addPropLevels` entry crossed), `check_upgrade`
   (food artifacts and `ITEM_USE_ADD_RELIQUARY_EXP` materials, the target, a repeat or a
@@ -100,10 +103,18 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     shows +4 and one sub stat added or raised, never the main stat, and the Mora shown is spent.
   - [ ] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
     level bar rises.
-- `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
-  the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
-  three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
-  every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
+- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, and `Currency` with
+  its item ids, props, debt props, and not-enough and exceed-limit retcodes.
+- `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `check_use` (count, use limit,
+  use level, cooldown, held count, then each op's own check), `consume` (pays, runs `ADD_ITEM`
+  and `OPEN_RANDOM_CHEST`, returns `ItemEffect`s for the energy and stamina ops, emits `ItemUsed`,
+  starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other op, a satiation
+  dish or a single avatar target answers `ITEM_NOT_USABLE` and is kept.
+  - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034);
+    the wheel rises by 40 and the dish shows a five minute cooldown.
+  - [ ] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
+  - [ ] **In-game:** try to eat a Sweet Madame; it is refused and stays in the bag until server
+    buffs exist.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
@@ -124,15 +135,3 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** ascend a weapon at its level cap with the materials; the cap shown rises, the
     materials and Mora leave the bag, and the worn weapon's base ATK on the attributes page
     rises.
-- `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `check_use` (count, use limit,
-  use level, cooldown, held count, then each op's own check), `consume` (pays, runs `ADD_ITEM`
-  and `OPEN_RANDOM_CHEST`, returns `ItemEffect`s for the energy and stamina ops, emits `ItemUsed`,
-  starts the cooldown), `UseOpClaims` and `claim_use_op`. An item with any other op, a satiation
-  dish or a single avatar target answers `ITEM_NOT_USABLE` and is kept.
-  - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034);
-    the wheel rises by 40 and the dish shows a five minute cooldown.
-  - [ ] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
-  - [ ] **In-game:** try to eat a Sweet Madame; it is refused and stays in the bag until server
-    buffs exist.
-- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, and `Currency` with
-  its item ids, props, debt props, and not-enough and exceed-limit retcodes.
