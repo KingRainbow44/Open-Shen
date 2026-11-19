@@ -82,8 +82,7 @@ src/avatar/skin.rs       WeaponSkins, weapon skins, trace effects
 src/avatar/mirror.rs     SnapshotKind, snapshot, remove_kind
 src/avatar/fetter.rs     AvatarFetter, add_exp, fetter list, level reward
 src/avatar/expedition.rs AvatarExpedition, start, call back, take reward, timers
-src/avatar/props.rs      PropSources and GrantedAbilities writers, pure prop math
-src/avatar/talent_cfg.rs open config resolution: abilities, mixins, extra levels
+src/avatar/props.rs      PropSources, GrantedAbilities and GrantedTalents writers, prop math
 src/avatar/trial.rs      trial grants and removal
 src/avatar/info.rs       AvatarInfo builder, WorldAvatarView, notifies
 src/avatar/persist.rs    AVATARS entry
@@ -286,10 +285,11 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   shortfall in `costItems` or `scoinCost` is `ITEM_COUNT_NOT_ENOUGH`. `promote` pays, raises the
   promote level, opens the inherent proud skills now reached, rebuilds `Base` and the scene info,
   sends `AvatarPropNotify`, then `ProudSkillChangeNotify` when the inherent list changed (entity
-  id through `WorldAvatarView`), and emits `AvatarPromoted`. Rebuilding `Talent` waits for
-  talents. Not built: current HP goes to full while alive on promotion and on level-up alike
-  (official `internalUpgradePromoteLevel` and `upgradeLevel`, 042's current HP), while equip
-  changes alone keep the HP ratio (`wearEquipKeepHpRate`, `takeOffEquipKeepHpRate`);
+  id through `WorldAvatarView`), and emits `AvatarPromoted`; `Talent` is rebuilt with the base,
+  as the new inherent proud skills join it. Not built: current HP goes to full while alive on
+  promotion and on level-up alike (official `internalUpgradePromoteLevel` and `upgradeLevel`,
+  042's current HP), while equip changes alone keep the HP ratio (`wearEquipKeepHpRate`,
+  `takeOffEquipKeepHpRate`);
   `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade and promotion both
   check, is never closed here.
 - Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
@@ -327,58 +327,83 @@ pub fn extra_level(world: &mut World, plan: ExtraLevelPlan) -> AvatarExpOutcome;
 ```rust
 pub fn check_skill_upgrade(world: &World, player: Entity, guid: Guid, skill: SkillId,
     old_level: u32) -> Result<SkillPlan, Retcode>;
-pub fn upgrade_skill(world: &mut World, plan: SkillPlan);
+/// The new level.
+pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32;
 pub fn check_unlock_talent(world: &World, player: Entity, guid: Guid, talent: TalentId)
     -> Result<TalentPlan, Retcode>;
 pub fn unlock_talent(world: &mut World, plan: TalentPlan);
 /// Pure: `proud_skill_extra_level_map` (proud skill group to bonus) for a depot's talents.
-pub fn extra_levels(depot: &DepotRow, skills: &AvatarSkillTable, talents: &BTreeSet<TalentId>,
-    configs: &OpenConfigTable) -> BTreeMap<u32, u32>;
+pub fn extra_levels(depot: &AvatarSkillDepotRow, tables: &AvatarTables,
+    talents: &BTreeSet<TalentId>) -> BTreeMap<u32, u32>;
 ```
 
-- Skill upgrade: the skill is one of the current depot's `skills` or its `energySkill`
-  (`SKILL_DEPOT_NOT_FOUND`); `old_level` matches; the next `ProudSkillExcelConfigData` row of the
-  skill's `proudSkillGroupId` exists and is at most `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL` (10);
-  `breakLevel <= promote_level` (`AVATAR_BREAK_LEVEL_LESS_THAN`); `costItems` and `coinCost`.
-  Sends `AvatarSkillChangeNotify { avatar_guid, entity_id, skill_depot_id, avatar_skill_id,
-  old_level, cur_level }`, emits `SkillUpgraded`.
-- Talent unlock: the talent is in the depot's `talents`, its `prevTalent` (if any) is unlocked,
-  not already unlocked (`TALENT_ALREAY_UNLOCKED`), pays `mainCostItemId` times
-  `mainCostItemCount`. Sends `AvatarUnlockTalentNotify`, then `ProudSkillExtraLevelNotify` when
-  `extra_levels` changed (the constellations that add three skill levels), rebuilds `Talent`,
-  emits `TalentUnlocked`.
+- Skill upgrade (official `SkillComp::upgradeAvatarSkill`): a skill not in the current depot's
+  `skill_levels`, a missing skill row, a level other than `old_level` and a missing next
+  `ProudSkillExcelConfigData` row of the skill's `proudSkillGroupId` are `FAIL`; a level at
+  `CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL` (10) is `PROUD_SKILL_MAX_LEVEL`; `breakLevel` above the
+  promote level is `AVATAR_BREAK_LEVEL_LESS_THAN`; `coinCost` then `costItems`. Sends
+  `AvatarSkillChangeNotify { avatar_guid, entity_id, skill_depot_id, avatar_skill_id,
+  old_level, cur_level }`, emits `SkillUpgraded`. The handler answers `CAN_NOT_FIND_AVATAR`
+  with `cur_level` 0 for an unknown guid, as official sets `cur_level` only once the avatar is
+  found; otherwise `cur_level` is the new level, or `old_level` on a refused check.
+- Talent unlock (official `TalentComp::unlockTalent` and `internalAddTalent`): open state 4 shut
+  is `OPEN_STATE_NOT_OPEN`; a talent outside the depot's non-zero `talents` is `FAIL`;
+  `TALENT_ALREAY_UNLOCKED`; `PREV_TALENT_NOT_UNLOCKED`; pays `mainCostItemId` times
+  `mainCostItemCount`. Sends `AvatarUnlockTalentNotify` to the world, rebuilds `Talent`
+  (`props.rs`), then walks the new talent's mixins in config order as official
+  `BaseTalent::enable` does: an `AddTalentExtraLevel` whose skill's total moved sends
+  `ProudSkillExtraLevelNotify { avatar_guid, talent_type: 3, talent_index, extra_level }` to
+  the world, a `ModifySkillPoint` sends `AvatarSkillMaxChargeCountNotify { avatar_guid,
+  skill_id, max_charge_count }` to the owner (official `Skill::modifyMaxChargeCount`). Emits
+  `TalentUnlocked`. `talent_type` 3 is official `data::TalentType::AvatarSkill`.
 - `entity_id` in these notifies comes from `WorldAvatarView::entity_id` as a version-neutral
   `EntityId` (absent, so 0 on the wire, when off field); the gate's serializer shifts it to the
   receiving client's layout (003).
-- `extra_levels`: the config's `talentIndex` 9 is the energy skill, 1 the depot's `skills[0]`, 2
-  its `skills[1]`; each bonus is capped at the proud group's max level minus the skill's current
-  level (Starlight (kitkat-multiverse) `Game/Starlight.Game.Player/Avatar.cs`).
+- `extra_levels` (official `TalentComp::findTalent` and `getProtoProudSkillExtraLevels`): an
+  `AvatarSkill` mixin's `talentIndex` 0 or past the depot's `skills` length names the energy
+  skill, any other index `skills[index - 1]`; an empty slot adds nothing. Bonuses are summed per
+  proud skill group, uncapped.
 
-### Open configs (`talent_cfg.rs`)
+### Open configs and the `Talent` source (`props.rs`)
 
 Talents, proud skills, weapon refinements and artifact sets name an `openConfig`, a list of
 talent mixins in `BinOutput/Talent` (`AvatarTalents`, `EquipTalents`, `RelicTalents`,
-`TeamTalents`). player-core resolves them; the world executes them:
+`TeamTalents`), read by 017 as `AvatarTables.open_configs`. player-core resolves them; the world
+executes them:
 
 ```rust
 pub struct OpenConfigTable { /* 017: name to Vec<TalentMixin> */ }
 pub enum TalentMixin {
-    AddAbility { ability: AbilityHash },
-    AddTalentExtraLevel { talent_type: SkillSlot, extra_level: u32 },
+    AddAbility { ability_name: String },
+    AddTalentExtraLevel { talent_type: TalentType, talent_index: u32, extra_level: u32 },
     ModifySkillPoint { skill_id: SkillId, point_delta: i32 },
-    Other { type_name: String },   // ModifyAbility, ModifySkillCD, ... executed by 044
+    Other,   // ModifyAbility, ModifySkillCD, ... executed by 044
 }
+
+pub struct TalentSources { pub props: PropMap, pub abilities: Vec<AbilityHash>,
+    pub talents: Vec<GrantedTalent> }
+/// Unlocked talents in id order, then inherent proud skills in id order.
+pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSources;
+/// `ModifySkillPoint` deltas of the same talents and proud skills, by skill.
+pub fn charge_deltas(tables: &AvatarTables, depot: &DepotState) -> BTreeMap<SkillId, i32>;
+pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
 ```
 
 020 defines the shared `GrantedTalents(BTreeMap<AbilitySource, Vec<GrantedTalent>>)` and
 `GrantedTalent { open_config, params }`; player-core writes them (this plan and 057), 044 reads
 them. `GrantedAbilities` stays hash-only.
 
-`AddAbility` entries go to `GrantedAbilities`, `AddTalentExtraLevel` to `extra_levels`,
-`ModifySkillPoint` to the skill's `max_charge_count` in `info.rs`, and the whole entry with its
-`paramList` to `GrantedTalents`, which world-ability reads for the parameter mixins (`ModifyAbility`
-with `%1` style deltas). Four of the six top-level Talent files are hash-named in 7.2 and need 018's
-name map; the four subfolders are named.
+`rebuild_talent` runs on obtain, on `Spawned`, on promotion and on talent unlock. It writes
+`PropSources::Talent` (the talents' and proud skills' `addProps`, official
+`BaseTalent::getProp`; 7.2 talent 72 gives `CHARGE_EFFICIENCY` 0.16),
+`GrantedAbilities[Talent]` (each `AddAbility`'s `AbilityHash::of(abilityName)` in mixin order,
+official `getTargetAbilitiesFromTalent`) and `GrantedTalents[Talent]` (each non-empty
+`openConfig` with its `paramList`, which world-ability reads for the parameter mixins such as
+`ModifyAbility`). `AddTalentExtraLevel` goes to `extra_levels`, `ModifySkillPoint` to
+`charge_deltas`. Four of the six top-level Talent files are hash-named in 7.2; the open config
+names inside them are not, so no name map is needed. The current level's proud skill of each
+active skill is also a talent in official `foreachTalent` (`skill_talent_map`); its abilities
+and parameters are not in this source until the plan says where they go.
 
 ### Traveler elements (`depot.rs`)
 
@@ -612,13 +637,13 @@ pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reli
 /// Set bonuses: affix `equipAffixId * 10 + i` is active when the set count reaches
 /// `setNeedNum[i]`.
 pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &Table<ReliquarySetRow>) -> Vec<u32>;
-pub fn talent_props(pack: &ResourcePack, depot: &DepotState) -> PropMap;
+pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSources;
 pub fn extra_props(pack: &ResourcePack, extra: &AvatarExtraProps) -> PropMap;
 
 pub fn rebuild_all(world: &mut World, avatar: Entity);
 pub fn rebuild_base(world: &mut World, avatar: Entity);
 pub fn rebuild_equip(world: &mut World, avatar: Entity);
-pub fn rebuild_talent(world: &mut World, avatar: Entity);
+pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
 ```
 
 - Weapon affix ids are `skillAffix[i] * 10 + refinement` (7.2: 1155020 to 1155024 for 115502).
@@ -627,7 +652,7 @@ pub fn rebuild_talent(world: &mut World, avatar: Entity);
 - `SkillDepot` abilities: first the depot's `abilityGroup` `targetAbilities` (044's
   `BinOutput/AbilityGroup` table), then the depot's skills' `abilityName`, `extraAbilities`, and
   the leader talent; `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
-  proud skill `openConfig` abilities (level 1, by proud skill id); `EquipAffix`: affix open
+  the inherent proud skills' (level 1, by proud skill id), as above; `EquipAffix`: affix open
   configs; `Trial`: none beyond the avatar's own. Embryo ids are positional, so 044 relies on
   this order.
 - Writes go through 020's `PropSources::set` and `GrantedAbilities::set`, so an unchanged rebuild
@@ -902,13 +927,18 @@ Unit tests, in the file they cover:
   `a_mirror_refuses_upgrades`, `remove_kind_despawns_mirrors_and_their_gear`.
 - `skill.rs`: `a_skill_upgrade_charges_the_next_proud_skill_row`,
   `a_skill_needs_the_break_level_of_its_row`, `talents_unlock_only_after_their_previous_one`,
-  `the_third_constellation_adds_three_levels_to_its_skill_group`,
-  `extra_level_index_9_targets_the_energy_skill`.
+  `the_second_constellation_adds_three_levels_to_its_skill_group`,
+  `extra_level_index_9_targets_the_energy_skill`,
+  `extra_level_index_0_or_past_the_skills_targets_the_energy_skill`,
+  `a_constellation_s_skill_point_sends_the_new_max_charge_count`,
+  `the_skill_handler_echoes_the_request_and_reports_the_new_level` (an unknown guid answers 0).
+- `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
+  `unlocking_a_talent_rebuilds_the_talent_source`.
 - `info.rs`: `avatar_info_carries_the_level_props_and_the_starting_glider`,
   `the_burst_sends_one_avatar_data_notify_with_the_roster`,
   `an_avatar_missing_from_the_pack_is_kept_and_hidden`,
   `modify_skill_point_raises_max_charge_count`,
-  `core_proud_level_is_six_with_every_constellation`.
+  `core_proud_level_counts_the_unlocked_constellations` (the fixture avatar has three).
 - `depot.rs`: `an_area_element_picks_the_matching_traveler_depot`,
   `each_traveler_depot_keeps_its_own_skill_levels`, `switching_to_the_same_depot_is_refused`.
 - `fetter.rs`: `fetter_exp_crosses_each_level_of_the_7_2_table`,
@@ -1039,9 +1069,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
     `AvatarPromoteReq` handler, `ProudSkillChangeNotify` through `WorldAvatarView`.
-- [ ] `skill.rs`, `talent_cfg.rs`: tests, then skill upgrade, talent unlock, extra levels.
+- [ ] `skill.rs`: tests, then skill upgrade, talent unlock, extra levels.
   - [x] M4: skill upgrade, talent unlock and extra levels in `skill.rs`; the open configs are
-    017's `OpenConfigTable`, so `talent_cfg.rs` holds nothing yet.
+    017's `OpenConfigTable`, resolved into the `Talent` source by `props.rs`.
 - [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
   - [x] M4: all four and `equip_change_notify`; trial equipment and the react system on 055
     upgrades are still open.
@@ -1080,6 +1110,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   field 29 the extra level tier and 30 the effective max level, and handles the upgrade inside
   `AvatarPromoteReq`. Agent recommendation: confirm 6735 at runtime (send from the level 90 cap
   screen, read the gate trace) before mapping it and the two `AvatarInfo` fields.
+- Official `foreachTalent` also covers each active skill's proud skill at its current level
+  (`skill_talent_map`), whose open configs carry the level's `ModifyAbility` parameters and, in
+  7.2, 255 `AddAbility` entries. The `Talent` order above names only the unlocked talents and the
+  inherent proud skills, so where these go is not settled. Agent recommendation: append them after
+  the inherent proud skills in skill id order, rebuilt on skill upgrade as well.
 
 ## Progress
 
@@ -1299,29 +1334,41 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `core_proud_skill_level` (the unlocked count, equal to the rule above while `prevTalent` holds
   the order) and `proud_skill_extra_level_map`. Unit tests: every check and effect above, the
   extra level sum, the talents round trip. In-game: raise a talent, unlock a constellation.
-- [11-19-2026] (06:10:00) M4 talents slice built test-first, as designed above, plus:
-  duplicates (`constellation_item`, `duplicate_item` from `CONST_VALUE_RARE_GROWTH_PARAM`: below
-  `[4]` the first talent's `mainCostItemId`, at `[4]` or more item `[2]` only when the quality's
-  stars equal `[0]`; granted with the obtain reason, then `AddNoGachaAvatarCardNotify` with the
-  grant's `is_new`, `item_id` 0 until `obtain` takes a card; `repeat_count` is not built, as
-  `RosterKind` is not); trace effects in `skin.rs` (`TraceEffectId`, `Wardrobe` with
-  `trace_effects` only, `AvatarFashion` with `trace_effect` only, `unlock_trace_effect`,
-  `check_trace`, `set_trace`, the `AvatarChangeTraceEffectReq` handler answering
-  `CAN_NOT_FIND_AVATAR` for an unknown guid (agent), `owned_trails_list`, `AvatarInfo` and
-  `SceneAvatarInfo.trace_effect_id`, `AvatarCompBin.trace_effects` 5 and
-  `AvatarBin.trace_effect_id` 19); 017's `AvatarTables.open_configs` and `.trace_effects`. Base
-  gained `AvatarChangeWeaponSkinReq` and `Rsp`, `WeaponSkinInfo`, `AvatarWeaponSkinDataNotify`,
-  `AvatarChangeTraceEffectReq`, `Rsp` and `Notify` and `AvatarGainTraceEffectNotify` (commands
-  1725 to 1731); v72 maps them at 25745, 9892, 26932, 23711, 25284, 1453 and 29672, recovered
-  from the 7.2 client's cmd id getters, readers and writers. `ProudSkillExtraLevelNotify` sends
-  `talent_type` 3 (Grasscutter; 3.4's enum value is not recovered) and v72 maps only
-  `extra_level` and `avatar_guid`. Not built, and why: levels 95 to 100 (the 7.2
-  `AvatarExtraLevelUpgradeReq` is not recovered; the client's candidate is a request with a
-  guid and one uint32 sharing `AvatarInfo` field 29's name, cmd id 6735, whose meaning static
-  analysis has not settled, and which of `AvatarInfo` 29 and 30 is the tier and which the max
-  level is AstaPS's guess only); weapon skins (`AvatarWeaponSkinExcelConfigData`'s skin id and
-  the group's skin list sit under obfuscated keys that 018's name map does not name yet);
-  world-scene's `AvatarChangeTraceEffectNotify` to `Recipient::World` on a changed scene info;
-  the vice talent cost (no 7.2 row has one); `isAvatarSwitchClosed` (142) on skill and talent
-  upgrades, never closed here. The multi-item `AvatarUpgradeReq` keeps the per-entry checks
-  (human: banked). In-game checks recorded unticked in `src/avatar/INDEX.md` and `v72/INDEX.md`.
+- [11-19-2026] (06:10:00) M4 talents slice built test-first, as designed above, plus: duplicates
+  (`constellation_item`, `duplicate_item` from `CONST_VALUE_RARE_GROWTH_PARAM`: below `[4]` the
+  first talent's `mainCostItemId`, at `[4]` or more item `[2]` only when the quality's stars equal
+  `[0]`; granted with the obtain reason, then `AddNoGachaAvatarCardNotify` with the grant's
+  `is_new`, `item_id` 0 until `obtain` takes a card; `repeat_count` is not built, as `RosterKind` is
+  not); trace effects in `skin.rs` (`TraceEffectId`, `Wardrobe` with `trace_effects` only,
+  `AvatarFashion` with `trace_effect` only, `unlock_trace_effect`, `check_trace`, `set_trace`, the
+  `AvatarChangeTraceEffectReq` handler answering `CAN_NOT_FIND_AVATAR` for an unknown guid (agent),
+  `owned_trails_list`, `AvatarInfo` and `SceneAvatarInfo.trace_effect_id`,
+  `AvatarCompBin.trace_effects` 5 and `AvatarBin.trace_effect_id` 19); 017's
+  `AvatarTables.open_configs` and `.trace_effects`. Base gained `AvatarChangeWeaponSkinReq` and
+  `Rsp`, `WeaponSkinInfo`, `AvatarWeaponSkinDataNotify`, `AvatarChangeTraceEffectReq`, `Rsp` and
+  `Notify` and `AvatarGainTraceEffectNotify` (commands 1725 to 1731); v72 maps them at 25745, 9892,
+  26932, 23711, 25284, 1453 and 29672, recovered from the 7.2 client's cmd id getters, readers and
+  writers. `ProudSkillExtraLevelNotify` sends `talent_type` 3 (official
+  `data::TalentType::AvatarSkill`, recorded at first as an agent pick) and v72 mapped only
+  `extra_level` and `avatar_guid` until the fix below. Not built, and why: levels 95 to 100 (the 7.2
+  `AvatarExtraLevelUpgradeReq` is not recovered; the client's candidate is a request with a guid and
+  one uint32 sharing `AvatarInfo` field 29's name, cmd id 6735, whose meaning static analysis has
+  not settled, and which of `AvatarInfo` 29 and 30 is the tier and which the max level is AstaPS's
+  guess only); weapon skins (`AvatarWeaponSkinExcelConfigData`'s skin id and the group's skin list
+  sit under obfuscated keys that 018's name map does not name yet); world-scene's
+  `AvatarChangeTraceEffectNotify` to `Recipient::World` on a changed scene info; the vice talent
+  cost (no 7.2 row has one); `isAvatarSwitchClosed` (142) on skill and talent upgrades, never closed
+  here. The multi-item `AvatarUpgradeReq` keeps the per-entry checks (human: banked). In-game checks
+  recorded unticked in `src/avatar/INDEX.md` and `v72/INDEX.md`.
+- [11-19-2026] (07:40:00) M4 review fixes: the `Talent` sources are built (design above):
+  017's `TalentMixin` gains `AddAbility` and `ModifySkillPoint` and `AvatarTalentRow` its
+  `addProps`; `props.rs` writes `PropSources::Talent`, `GrantedAbilities[Talent]` and
+  `GrantedTalents[Talent]` from the unlocked talents then the inherent proud skills on obtain,
+  `Spawned`, promotion and unlock; `ModifySkillPoint` raises `skill_map.max_charge_count` and
+  sends `AvatarSkillMaxChargeCountNotify` on unlock; `extra_levels` follows official
+  `findTalent` (index 0 or past `skills` is the energy skill); an unknown guid's skill upgrade
+  answers `cur_level` 0. v72 now maps `ProudSkillExtraLevelNotify.talent_type` at 10 and
+  `talent_index` at 13, recovered from the 7.2 client's handler for cmd 4283 (it switches on the
+  first and maps the second to the energy skill at 9). `talent_count_counts_only_the_current_depot`
+  is in `mod.rs`, where `talent_count` lives. Not built: the current level's proud skill of each
+  active skill as a `Talent` entry (official `skill_talent_map`), which no plan places yet.
