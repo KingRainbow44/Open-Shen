@@ -27,9 +27,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   parsers into `AdminOp`.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
   spawn, prop, custom), `ExecError` and its `AdminError` mapping.
-  - [ ] **In-game:** log in, type `give 202 1000 @<uid>` on the game's stdin; the reply says
+  - [x] **In-game:** log in, type `give 202 1000 @<uid>` on the game's stdin; the reply says
     `gave 1000 x 202` and the Mora count in the open bag rises by 1000 without a relog.
-  - [ ] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and
+  - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and
     the avatar stands at that spot in Teyvat.
   - [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear
     at the avatar.
