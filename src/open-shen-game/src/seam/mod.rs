@@ -41,6 +41,7 @@ mod tests {
             "script",
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
+            "player-quest",
             "game-login",
             "game-seam",
         ];

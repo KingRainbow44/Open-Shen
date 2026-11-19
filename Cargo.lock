@@ -2183,6 +2183,7 @@ dependencies = [
  "open-shen-ecs",
  "open-shen-lua",
  "open-shen-player-core",
+ "open-shen-player-quest",
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",

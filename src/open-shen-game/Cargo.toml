@@ -20,6 +20,7 @@ open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-lua = { workspace = true }
 open-shen-player-core = { workspace = true }
+open-shen-player-quest = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
