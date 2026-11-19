@@ -107,7 +107,7 @@ fn send_equip_change(world: &mut World, avatar: Entity, slot: EquipSlot) {
     send(world, Recipient::World { except: None }, notify);
 }
 
-/// Official `onAvatarUpgradeReq`: fight prop maps read before and after the upgrade.
+/// Official `onAvatarUpgradeReq` per item, maps read around them all; a refusal stops the rest.
 fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) -> AvatarUpgradeRsp {
     let mut rsp = AvatarUpgradeRsp {
         avatar_guid: req.avatar_guid,
@@ -121,16 +121,35 @@ fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) ->
     rsp.old_fight_prop_map = fight_props(world, avatar);
     rsp.old_level = world.get::<AvatarCore>(avatar).map_or(0, |core| core.level);
 
-    let item = ItemId(req.item_id);
-    match check_upgrade(world, ctx.player, guid, item, req.count) {
-        Ok(plan) => {
-            let outcome = upgrade(world, plan);
-            rsp.cur_fight_prop_map = fight_props(world, avatar);
-            rsp.cur_level = outcome.new_level;
+    let mut cur_level = None;
+    for (item, count) in upgrade_items(&req) {
+        match check_upgrade(world, ctx.player, guid, item, count) {
+            Ok(plan) => cur_level = Some(upgrade(world, plan).new_level),
+            Err(retcode) => {
+                rsp.retcode = retcode.0;
+                break;
+            }
         }
-        Err(retcode) => rsp.retcode = retcode.0,
     }
+    if let Some(cur_level) = cur_level {
+        rsp.cur_fight_prop_map = fight_props(world, avatar);
+        rsp.cur_level = cur_level;
+    }
+
     rsp
+}
+
+/// The 3.4 pair when its count is set, then the 7.2 list; an empty request keeps the 0 pair.
+fn upgrade_items(req: &AvatarUpgradeReq) -> Vec<(ItemId, u32)> {
+    let mut items: Vec<_> = req
+        .item_param_list
+        .iter()
+        .map(|book| (ItemId(book.item_id), book.count))
+        .collect();
+    if req.count > 0 || items.is_empty() {
+        items.insert(0, (ItemId(req.item_id), req.count));
+    }
+    items
 }
 
 /// The prop sources' totals until world-combat's fight props can be read here.
@@ -139,4 +158,63 @@ fn fight_props(world: &World, avatar: Entity) -> std::collections::BTreeMap<u32,
         .get::<PropSources>(avatar)
         .map(fight_prop_map)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ItemParam;
+
+    use super::*;
+
+    fn book(item_id: u32, count: u32) -> ItemParam {
+        ItemParam {
+            item_id,
+            count,
+            ..ItemParam::default()
+        }
+    }
+
+    #[test]
+    fn the_single_pair_goes_first_then_every_list_entry_in_order() {
+        let req = AvatarUpgradeReq {
+            item_id: 104001,
+            count: 2,
+            item_param_list: vec![book(104003, 3), book(104002, 1)],
+            ..AvatarUpgradeReq::default()
+        };
+        let items = vec![
+            (ItemId(104001), 2),
+            (ItemId(104003), 3),
+            (ItemId(104002), 1),
+        ];
+        assert_eq!(upgrade_items(&req), items);
+    }
+
+    #[test]
+    fn a_7_2_request_feeds_only_its_list() {
+        let req = AvatarUpgradeReq {
+            item_param_list: vec![book(104003, 3)],
+            ..AvatarUpgradeReq::default()
+        };
+        assert_eq!(upgrade_items(&req), vec![(ItemId(104003), 3)]);
+    }
+
+    #[test]
+    fn an_empty_request_keeps_the_zero_count_pair_for_its_retcode() {
+        let req = AvatarUpgradeReq {
+            item_id: 104003,
+            ..AvatarUpgradeReq::default()
+        };
+        assert_eq!(upgrade_items(&req), vec![(ItemId(104003), 0)]);
+    }
+
+    #[test]
+    fn a_zero_count_list_entry_is_kept_so_it_refuses_the_rest() {
+        let req = AvatarUpgradeReq {
+            item_param_list: vec![book(104003, 0), book(104002, 1)],
+            ..AvatarUpgradeReq::default()
+        };
+        let items = vec![(ItemId(104003), 0), (ItemId(104002), 1)];
+        assert_eq!(upgrade_items(&req), items);
+    }
 }
