@@ -197,6 +197,17 @@ pub(crate) fn run_site(
             let hooks = executors.mixins[mixin.kind as usize];
             let slot = invoke_slot(world, &config, &ctx, head.local_id)
                 .ok_or(ExecError::NoMixin(config.hash, head.local_id))?;
+            // An ability mixin found through a modifier belongs to the caster, not the holder.
+            let ctx = match slot.source {
+                MixinSource::Ability(_) if ctx.modifier.is_some() => ExecCtx {
+                    entity: caster,
+                    target: if head.target_id == 0 { caster } else { target },
+                    modifier: None,
+                    ..ctx
+                },
+                _ => ctx,
+            };
+
             match hooks.on_invoke {
                 Some(run) => run(world, &ctx, mixin, slot),
                 None if hooks.is_unset() => {
@@ -1276,6 +1287,55 @@ mod tests {
 
         let stats = stage.harness.world.resource::<UnimplementedStats>();
         assert!(stats.0.is_empty());
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn an_ability_mixin_reached_through_a_modifier_runs_on_the_caster() {
+        use open_shen_proto::game::AbilityMixinAvatarCombat;
+
+        use crate::exec::mixins::{MixinSlot, MixinSource, MixinState, MixinStates};
+
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let site = LocalId::AbilityMixin {
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let combat = mixin(MixinKind::AvatarCombat, MixinParams::None);
+        let id = stage.ability_with(avatar, vec![(site, combat)], &[], 1);
+        let applied = AppliedModifier {
+            parent_name: TESTED,
+            ..modifier(avatar, id, 7)
+        };
+        apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 7,
+            local_id: site.encode(),
+            ..AbilityInvokeEntryHead::default()
+        };
+        let entering = AbilityData::AbilityMixinAvatarCombat(AbilityMixinAvatarCombat {
+            is_enter_combat: true,
+            ..AbilityMixinAvatarCombat::default()
+        });
+
+        stage.invoke_head(monster, head, entering);
+
+        let world = &stage.harness.world;
+        let held = world.get::<MixinStates>(avatar).unwrap();
+        let slot = MixinSlot {
+            source: MixinSource::Ability(id),
+            local_id: site.encode(),
+        };
+        let states = held.iter().map(|(slot, _, state)| (slot, state));
+        assert_eq!(
+            states.collect::<Vec<_>>(),
+            [(slot, MixinState::InCombat(true))]
+        );
+        let on_monster = world.get::<MixinStates>(monster);
+        assert!(on_monster.is_none_or(|states| states.iter().next().is_none()));
         assert!(fails(&mut stage).is_empty());
     }
 }
