@@ -108,13 +108,15 @@ fn ability_tables() -> AbilityTables {
     let avatar = ConfigEntity {
         abilities: vec![EntityAbility {
             ability_name: "Avatar_Test_Config".to_owned(),
-            ability_override: String::new(),
+            ..EntityAbility::default()
         }],
+        ..ConfigEntity::default()
     };
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
     AbilityTables {
         configs: AbilityConfigs::from_configs("test", configs).unwrap(),
         entities: HashMap::from([(AVATAR_CONFIG.to_owned(), avatar)]),
+        gadgets: HashMap::new(),
         defaults: DefaultAbilities {
             default_avatar_abilities: names(&["Avatar_Test_Default"]),
             default_team_abilities: names(&["TeamAbility_Test"]),
@@ -123,7 +125,7 @@ fn ability_tables() -> AbilityTables {
             level_default_abilities: names(&["Level_Default"]),
             level_item_abilities: names(&["Level_Item"]),
             level_sbuff_abilities: names(&["Level_SBuff"]),
-            monster_elite_ability_name: String::new(),
+            ..DefaultAbilities::default()
         },
     }
 }

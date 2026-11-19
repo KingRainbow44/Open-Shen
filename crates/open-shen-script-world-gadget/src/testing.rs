@@ -115,7 +115,7 @@ fn pack() -> ResourcePack {
     let row = |id, gadget_type: &str| GadgetRow {
         id,
         gadget_type: gadget_type.to_owned(),
-        vision_level: String::new(),
+        ..GadgetRow::default()
     };
     let gadgets = vec![
         row(PLAIN, "Gadget"),

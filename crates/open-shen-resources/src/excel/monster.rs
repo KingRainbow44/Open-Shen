@@ -110,6 +110,8 @@ pub struct MonsterDescribeRow {
 pub struct MonsterAffixRow {
     pub id: u32,
     pub ability_name: Vec<String>,
+    /// Its abilities come before the config's, as official `getAllPreDynamicConfigAbilities`.
+    pub pre_add: bool,
 }
 
 /// Keyed by `Id`; each `PropValue` list holds one value per extra player.

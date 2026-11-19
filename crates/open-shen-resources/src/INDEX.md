@@ -13,8 +13,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
   `DungeonTables`, `DropTables`) with their loaders, which collect every error of the area.
-- `binout/ability.rs`: `AbilityTables` (the ability area: configs, entity ability lists by pack
-  path, the global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
+- `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
+  pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
+  global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
   `BinOutput/Ability/**` file (`"Default"` entries only; a name defined twice keeps the first in
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
   `ConfigModifier`s, `abilitySpecials` defaults and invoke `Sites`, `AbilityState`, `AbilityKey`,
@@ -29,9 +30,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   id: official 3.4 list orders, every 3.4 action-holding member (absent or empty ones keep their
   config id), 7.2's `onBeingHealed`, key order for types and fields 3.4 lacks.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
-  monster or gadget config.
+  monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
+  (`CombatProperty`) and its `move` type (`ConfigMove`).
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
-  names (`monterEliteAbilityName` as spelt).
+  names (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` is `None` while the pack
+  lacks the key).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
@@ -56,7 +59,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
-- `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
+- `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
@@ -69,7 +72,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `MonsterAffixRow`, `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

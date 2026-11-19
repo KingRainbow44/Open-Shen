@@ -20,13 +20,17 @@ use crate::pack::{Depth, PackDir, join};
 
 const ABILITY_DIR: &str = "BinOutput/Ability";
 const AVATAR_CONFIG_DIR: &str = "BinOutput/Avatar";
+const MONSTER_CONFIG_DIR: &str = "BinOutput/Monster";
+const GADGET_CONFIG_DIR: &str = "BinOutput/Gadget";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
 pub struct AbilityTables {
     pub configs: AbilityConfigs,
-    /// By pack path, as `Index/PathHash.json` names them; avatars only for now.
+    /// Avatars and monsters by pack path, as `Index/PathHash.json` names them.
     pub entities: HashMap<String, ConfigEntity>,
+    /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
+    pub gadgets: HashMap<String, ConfigEntity>,
     pub defaults: DefaultAbilities,
 }
 
@@ -50,6 +54,16 @@ impl AbilityTables {
                 Err(mut failed) => errors.append(&mut failed),
             }
         }
+        match read_tree::<ConfigEntity>(pack, MONSTER_CONFIG_DIR) {
+            Ok(files) => entities.extend(files),
+            Err(mut failed) => errors.append(&mut failed),
+        }
+        let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
+            .map(by_gadget_name)
+            .unwrap_or_else(|mut failed| {
+                errors.append(&mut failed);
+                HashMap::new()
+            });
 
         let defaults = if pack.exists(GLOBAL_COMBAT) {
             match read_json::<GlobalCombatFile>(pack, GLOBAL_COMBAT) {
@@ -69,13 +83,55 @@ impl AbilityTables {
         Ok(Self {
             configs,
             entities,
+            gadgets,
             defaults,
         })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.configs.len(), self.entities.len()]
+        vec![self.configs.len(), self.entities.len(), self.gadgets.len()]
     }
+}
+
+/// Every `.json` under `dir`, in path order, by pack path; a missing folder reads empty.
+fn read_tree<T: serde::de::DeserializeOwned>(
+    pack: &PackDir,
+    dir: &str,
+) -> Result<Vec<(String, T)>, Vec<PackError>> {
+    if !pack.exists(dir) {
+        return Ok(Vec::new());
+    }
+    let mut names = pack
+        .list(dir, ".json", Depth::All)
+        .map_err(|error| vec![error])?;
+    names.sort();
+
+    let mut files = Vec::with_capacity(names.len());
+    let mut errors = Vec::new();
+    for name in names {
+        let path = join(dir, &name);
+        match read_json(pack, &path) {
+            Ok(value) => files.push((path, value)),
+            Err(error) => errors.push(error),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    Ok(files)
+}
+
+fn by_gadget_name(
+    files: Vec<(String, HashMap<String, ConfigEntity>)>,
+) -> HashMap<String, ConfigEntity> {
+    let mut gadgets = HashMap::new();
+    for (_, configs) in files {
+        for (name, config) in configs {
+            gadgets.entry(name).or_insert(config);
+        }
+    }
+    gadgets
 }
 
 /// Key as the client sends it: an `AbilityString` is a hash or a string, hashed on arrival.

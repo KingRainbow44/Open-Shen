@@ -211,6 +211,7 @@ fn gadget_row(id: GadgetId, gadget_type: &str, vision_level: &str) -> GadgetRow 
         id,
         gadget_type: gadget_type.to_owned(),
         vision_level: vision_level.to_owned(),
+        ..GadgetRow::default()
     }
 }
 
