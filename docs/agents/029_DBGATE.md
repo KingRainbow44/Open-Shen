@@ -640,7 +640,7 @@ id store 0 and are never deduplicated.
 | Operation | Retried with the same body | Why it is safe |
 |---|---|---|
 | uid | same uid | `allocate_uid` returns the existing row |
-| loads, find | same data | reads |
+| loads, find, multi load | same data | reads |
 | player, home, block save | `WRITTEN` again | equal `data_version` overwrites with equal bytes (014) |
 | append with a request id | `DUPLICATE`, original seq | unique `(uid, request_id)` |
 | append without one | a second row | nothing; 036 decides whether to send an id |
@@ -648,6 +648,8 @@ id store 0 and are never deduplicated.
 | reactivate | `SUCC` with the standing again | a player no longer deleted is not refused |
 | block delete | deletes 0 the second time | delete by id; the hold is only extended |
 | park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
+| multi save | `WRITTEN` again | equal `data_version` overwrites (036, the `save_player` rule) |
+| multi delete | `SUCC` again, nothing deleted | delete by key |
 | dead delete | `deleted = false` the second time | delete by key |
 | import | `STALE` the second time | `expected_data_version` no longer matches |
 
@@ -727,7 +729,7 @@ pub enum DbgateError {
 Metrics, through the `metrics` facade and the bootstrap's `/metrics` (022), named under 022's
 rules and with no unbounded label (no uid, account or block id):
 `open_shen_dbgate_jobs_total{operation, outcome}`, `open_shen_dbgate_saves_total{aggregate,
-result}` (`SaveResult` per player, home and block), `open_shen_dbgate_lane_full_total`,
+result}` (`SaveResult` per player, home, block and multi blob), `open_shen_dbgate_lane_full_total`,
 `open_shen_dbgate_job_seconds{operation}` (histogram), `open_shen_dbgate_login_block_pages`
 (histogram), `open_shen_dbgate_offline_ops_parked_total{via}` (`park` or `trim`).
 

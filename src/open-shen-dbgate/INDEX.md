@@ -16,8 +16,8 @@ queue-group rpcs.
   `max_node_hold_ms`, as `node_hold_timeout`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
   ways, the uid lookup reply with a ban's end and reason, the multi blob key and record.
-- `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey` (one per
-  multi blob owner), `Job`, `SupersedeTable`.
+- `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey` (player,
+  home, account, multi blob `(kind, owner)`, unkeyed), `Job`, `SupersedeTable`.
 - `src/lib.rs`: `run` (node presence once every subject is served), `DbgateError` and the
   `load_config` re-export.
   - [ ] **In-game:** start the region and log in; node's `/metrics` reads
