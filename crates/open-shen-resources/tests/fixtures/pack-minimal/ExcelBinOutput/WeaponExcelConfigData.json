@@ -2,6 +2,7 @@
   {
     "id": 11901,
     "gadgetId": 50900001,
+    "weaponType": "WEAPON_CLAYMORE",
     "rankLevel": 4,
     "weaponBaseExp": 700,
     "weaponPromoteId": 11901,

@@ -1,6 +1,8 @@
 [
   {
     "avatarPromoteId": 901,
+    "unlockMaxLevel": 20,
+    "costItems": [{}, {}],
     "addProps": [
       { "propType": "FIGHT_PROP_BASE_HP" },
       { "propType": "FIGHT_PROP_BASE_DEFENSE" },
@@ -10,6 +12,10 @@
   {
     "avatarPromoteId": 901,
     "promoteLevel": 1,
+    "unlockMaxLevel": 40,
+    "requiredPlayerLevel": 15,
+    "scoinCost": 20000,
+    "costItems": [{ "id": 104161, "count": 1 }, {}],
     "addProps": [
       { "propType": "FIGHT_PROP_BASE_HP", "value": 500.0 },
       { "propType": "FIGHT_PROP_BASE_DEFENSE", "value": 30.0 },

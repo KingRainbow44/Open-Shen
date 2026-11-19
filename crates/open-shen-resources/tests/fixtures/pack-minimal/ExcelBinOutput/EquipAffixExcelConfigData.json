@@ -1,0 +1,7 @@
+[
+  { "affixId": 1190110, "id": 119011, "openConfig": "Fixture_Weapon_Refine",
+    "addProps": [{ "propType": "FIGHT_PROP_ATTACK_PERCENT", "value": 0.2 }, {}, {}],
+    "paramList": [0.2, 0.0] },
+  { "affixId": 2900010, "id": 290001, "openConfig": "Fixture_Set_Two",
+    "addProps": [{ "propType": "FIGHT_PROP_HP_PERCENT", "value": 0.18 }, {}] }
+]

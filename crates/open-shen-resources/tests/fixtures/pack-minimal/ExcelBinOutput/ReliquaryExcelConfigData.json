@@ -1,4 +1,4 @@
 [
   { "id": 90001, "itemType": "ITEM_RELIQUARY", "equipType": "EQUIP_BRACER", "rankLevel": 1,
-    "mainPropDepotId": 9000, "appendPropDepotId": 901, "appendPropNum": 1 }
+    "mainPropDepotId": 9000, "appendPropDepotId": 901, "appendPropNum": 1, "setId": 90001 }
 ]

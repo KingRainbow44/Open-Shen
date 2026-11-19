@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
-use open_shen_types::{FightProp, ItemId, ItemType};
-use serde::Deserialize;
+use open_shen_types::{EquipType, FightProp, ItemId, ItemType};
+use serde::{Deserialize, Deserializer};
 
 use crate::error::PackError;
+use crate::excel::avatar::{AddProp, add_props};
 use crate::table::Row;
 
 /// `MaterialExcelConfigData`, which also holds the virtual items (`ITEM_VIRTUAL`).
@@ -15,6 +16,46 @@ pub struct MaterialRow {
     /// 0 on the few 7.2 rows that omit it.
     pub stack_limit: u32,
     pub use_on_gain: bool,
+    pub material_type: MaterialType,
+    #[serde(deserialize_with = "item_uses")]
+    pub item_use: Vec<ItemUse>,
+}
+
+/// Only the kinds a server rule names; the rest are `Other`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum MaterialType {
+    #[serde(rename = "MATERIAL_EXP_FRUIT")]
+    ExpFruit,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+/// `{"useOp": "ITEM_USE_ADD_EXP", "useParam": ["1000", "", "", "", ""]}`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ItemUse {
+    pub use_op: ItemUseOp,
+    pub use_param: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ItemUseOp {
+    /// The dump's padding entries carry no `useOp`.
+    #[default]
+    #[serde(rename = "ITEM_USE_NONE")]
+    None,
+    #[serde(rename = "ITEM_USE_ADD_EXP")]
+    AddExp,
+    #[serde(other)]
+    Other,
+}
+
+/// An `itemUse` column without its padding entries.
+fn item_uses<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ItemUse>, D::Error> {
+    let mut uses = Vec::<ItemUse>::deserialize(deserializer)?;
+    uses.retain(|item_use| item_use.use_op != ItemUseOp::None);
+    Ok(uses)
 }
 
 /// `ReliquaryExcelConfigData`: the depots a new artifact rolls its main and sub stats from.
@@ -26,6 +67,44 @@ pub struct ReliquaryRow {
     pub append_prop_depot_id: u32,
     /// The sub stats it is created with; absent means none.
     pub append_prop_num: u32,
+    pub equip_type: EquipType,
+    /// Star rarity, 1 to 5, the `rank` of its level rows.
+    pub rank_level: u32,
+    /// 0 for an artifact in no set.
+    pub set_id: u32,
+}
+
+/// `ReliquaryLevelExcelConfigData`: main stat values by prop type at one rank and level.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquaryLevelRow {
+    pub rank: u32,
+    pub level: u32,
+    pub exp: u32,
+    #[serde(deserialize_with = "add_props")]
+    pub add_props: Vec<AddProp>,
+}
+
+/// `ReliquarySetExcelConfigData`: bonus `i` is affix `equipAffixId * 10 + i` at `setNeedNum[i]`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReliquarySetRow {
+    pub set_id: u32,
+    pub set_need_num: Vec<u32>,
+    pub equip_affix_id: u32,
+}
+
+/// `EquipAffixExcelConfigData`, keyed by `affixId`: `id * 10` plus the refinement or set bonus.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EquipAffixRow {
+    pub affix_id: u32,
+    pub id: u32,
+    pub level: u32,
+    #[serde(deserialize_with = "add_props")]
+    pub add_props: Vec<AddProp>,
+    pub open_config: String,
+    pub param_list: Vec<f32>,
 }
 
 /// `HomeWorldFurnitureExcelConfigData`.
@@ -67,6 +146,7 @@ pub struct ReliquaryAffixRow {
     pub depot_id: u32,
     pub group_id: u32,
     pub prop_type: FightProp,
+    pub prop_value: f32,
     /// This and `upgrade_weight` come from the server overlay, 0 without a row.
     #[serde(skip)]
     pub weight: u32,
@@ -85,6 +165,27 @@ impl Row for ReliquaryRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
         self.id
+    }
+}
+
+impl Row for ReliquaryLevelRow {
+    type Key = (u32, u32);
+    fn key(&self) -> (u32, u32) {
+        (self.rank, self.level)
+    }
+}
+
+impl Row for ReliquarySetRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.set_id
+    }
+}
+
+impl Row for EquipAffixRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.affix_id
     }
 }
 
@@ -354,5 +455,68 @@ mod tests {
             error.to_string(),
             "ConstValueExcelConfigData.json: row 1: duplicate key A"
         );
+    }
+
+    #[test]
+    fn an_exp_book_reads_its_one_use_and_drops_the_padding_uses() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 104003, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_EXP_FRUIT",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_EXP", "useParam": ["20000", "", "", "", ""]},
+                            {"useParam": ["", "", ""]}, {"useParam": ["", ""]}]}"#,
+        )
+        .unwrap();
+        let ore: MaterialRow = serde_json::from_str(
+            r#"{"id": 104300, "materialType": "MATERIAL_RARE_GROWTH_MATERIAL",
+                "itemUse": [{"useOp": "ITEM_USE_GAIN_FLYCLOAK", "useParam": ["1"]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.material_type, MaterialType::ExpFruit);
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddExp);
+        assert_eq!(row.item_use[0].use_param[0], "20000");
+        assert_eq!(ore.material_type, MaterialType::Other);
+        assert_eq!(ore.item_use[0].use_op, ItemUseOp::Other);
+    }
+
+    #[test]
+    fn an_artifact_row_reads_its_slot_set_and_rank() {
+        let row: ReliquaryRow = serde_json::from_str(
+            r#"{"id": 51110, "equipType": "EQUIP_RING", "rankLevel": 1, "setId": 10001,
+                "mainPropDepotId": 5000}"#,
+        )
+        .unwrap();
+        let level: ReliquaryLevelRow = serde_json::from_str(
+            r#"{"rank": 5, "level": 21, "exp": 40675,
+                "addProps": [{"propType": "FIGHT_PROP_HP", "value": 4780.0}, {}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.equip_type, EquipType::Ring);
+        assert_eq!((row.rank_level, row.set_id), (1, 10001));
+        assert_eq!(level.key(), (5, 21));
+        assert_eq!(level.add_props.len(), 1);
+        assert_eq!(level.add_props[0].value, 4780.0);
+    }
+
+    #[test]
+    fn an_equip_affix_keys_on_its_affix_id_and_drops_padding_props() {
+        let row: EquipAffixRow = serde_json::from_str(
+            r#"{"affixId": 1115010, "id": 111501, "openConfig": "Weapon_Sword_Legend_Falcon",
+                "addProps": [{"propType": "FIGHT_PROP_ATTACK_PERCENT", "value": 0.2}, {}, {}],
+                "paramList": [0.2, 1.0]}"#,
+        )
+        .unwrap();
+        let set: ReliquarySetRow = serde_json::from_str(
+            r#"{"setId": 10001, "setNeedNum": [2, 4], "equipAffixId": 210001,
+                "DMGCKAOCJLD": 4}"#,
+        )
+        .unwrap();
+
+        assert_eq!((row.key(), row.level), (1115010, 0));
+        assert_eq!(row.add_props.len(), 1);
+        assert_eq!(row.add_props[0].prop_type, FightProp::AttackPercent);
+        assert_eq!(set.set_need_num, [2, 4]);
+        assert_eq!(set.equip_affix_id, 210001);
     }
 }

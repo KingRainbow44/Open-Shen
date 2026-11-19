@@ -156,12 +156,14 @@ mod tests {
             item_type: ItemType::Material,
             stack_limit: 99_999,
             use_on_gain: false,
+            ..MaterialRow::default()
         };
         let one_per_stack = MaterialRow {
             id: ONE_PER_STACK,
             item_type: ItemType::Material,
             stack_limit: 1,
             use_on_gain: false,
+            ..MaterialRow::default()
         };
         let relic = |id, main_prop_depot_id| ReliquaryRow {
             id,

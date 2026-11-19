@@ -146,6 +146,7 @@ fn test_pack() -> ResourcePack {
         furniture: Table::from_rows("furniture", vec![chair, virtual_chair]).unwrap(),
         reliquary_main_props: Table::from_rows("main props", main_prop_rows()).unwrap(),
         reliquary_affixes: Table::from_rows("affixes", affix_rows()).unwrap(),
+        ..ItemTables::default()
     });
     pack
 }
@@ -156,6 +157,7 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         main_prop_depot_id,
         append_prop_depot_id: 901,
         append_prop_num: 2,
+        ..ReliquaryRow::default()
     };
     vec![relic(RELIC, 9000), relic(UNWEIGHTED_RELIC, 9001)]
 }
@@ -182,6 +184,7 @@ fn affix_rows() -> Vec<ReliquaryAffixRow> {
         prop_type,
         weight: 1,
         upgrade_weight: 1,
+        ..ReliquaryAffixRow::default()
     };
     vec![
         affix(901021, 2, FightProp::Hp),
@@ -196,6 +199,7 @@ fn material_rows() -> Vec<MaterialRow> {
         item_type: ItemType::Material,
         stack_limit,
         use_on_gain,
+        ..MaterialRow::default()
     };
     vec![
         material(ORE, 99_999, false),

@@ -197,6 +197,7 @@ mod tests {
                 add(FightProp::BaseAttack, 109.33523),
                 add(FightProp::CriticalHurt, 0.384),
             ],
+            ..AvatarPromoteRow::default()
         };
         let curve = |grow_curve: &str| CurveInfo {
             grow_curve: grow_curve.to_owned(),
