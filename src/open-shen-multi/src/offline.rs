@@ -1,5 +1,5 @@
 use std::num::{NonZeroU16, NonZeroU64};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use open_shen_data::OfflineOpRequestId;
@@ -22,6 +22,9 @@ use crate::service::{Fail, MultiService, serve_rpc};
 
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 
+/// Under the callers' 5 s request timeout, so an unsettled answer still reaches them.
+const ADD_APPEND_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// What dbgate's queue holds after an append.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Appended {
@@ -38,6 +41,7 @@ pub(crate) struct OfflineService {
     broker: Broker,
     pusher: Pusher,
     partitions: PartitionMap,
+    pushes: Mutex<JoinSet<()>>,
 }
 
 impl OfflineService {
@@ -48,6 +52,7 @@ impl OfflineService {
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
+            pushes: Mutex::new(JoinSet::new()),
         }
     }
 
@@ -72,8 +77,16 @@ impl OfflineService {
         };
         let request_id =
             NonZeroU64::new(request.request_id).map_or_else(random_request, OfflineOpRequestId);
-        // One try, so the answer lands inside the caller's own request timeout.
-        let reply = send(&self.broker, uid, request_id, &op, 1).await;
+        // One short try, so the answer lands inside the caller's own request timeout.
+        let reply = send(
+            &self.broker,
+            uid,
+            request_id,
+            &op,
+            1,
+            Some(ADD_APPEND_TIMEOUT),
+        )
+        .await;
 
         let answer = answer(reply)?;
         if Retcode(answer.retcode) == Retcode::SUCC {
@@ -83,7 +96,7 @@ impl OfflineService {
         Ok(answer)
     }
 
-    /// Detached, so a slow node locate never holds the reply.
+    /// Off the reply path, so a slow node locate never holds it; dropping the service aborts it.
     fn push(&self, uid: Uid, seq: u64) {
         let pusher = self.pusher.clone();
         let notify = OfflineOpNotify {
@@ -92,7 +105,9 @@ impl OfflineService {
             ..OfflineOpNotify::default()
         };
 
-        tokio::spawn(async move {
+        let mut pushes = self.pushes.lock().expect("push set lock poisoned");
+        while pushes.try_join_next().is_some() {}
+        pushes.spawn(async move {
             if let Err(error) = pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
                 debug!("offline op push to uid {} failed: {error}", uid.0);
             }
@@ -179,7 +194,7 @@ pub(crate) async fn append(
     op: &OfflineOp,
     tries: u32,
 ) -> Appended {
-    match send(broker, uid, request, op, tries).await {
+    match send(broker, uid, request, op, tries, None).await {
         Err(error) => judge_failure(&error),
         Ok(reply) if Retcode(reply.retcode) != Retcode::SUCC => {
             Appended::Unsettled(format!("dbgate answered retcode {}", reply.retcode))
@@ -195,6 +210,7 @@ async fn send(
     request: OfflineOpRequestId,
     op: &OfflineOp,
     tries: u32,
+    timeout: Option<Duration>,
 ) -> Result<AppendOfflineOpRsp, BrokerError> {
     let message = AppendOfflineOpReq {
         uid: uid.0,
@@ -206,7 +222,15 @@ async fn send(
     let route = broker.route(&dbgate::OFFLINE_OP_APPEND);
     let mut left = tries.max(1);
     loop {
-        let reply = broker.request(&route, &message, &Context::default()).await;
+        let context = Context::default();
+        let reply = match timeout {
+            Some(timeout) => {
+                broker
+                    .request_with_timeout(&route, &message, &context, timeout)
+                    .await
+            }
+            None => broker.request(&route, &message, &context).await,
+        };
         left -= 1;
         match reply {
             Err(BrokerError::Timeout { .. }) if left > 0 => tokio::time::sleep(RETRY_PAUSE).await,
@@ -419,11 +443,13 @@ mod tests {
         fixture.db().drop_appends = 1;
 
         let service = offline(&fixture, 1);
+        let started = tokio::time::Instant::now();
         let unsettled = service
             .add(Partition(0), add_request(7, 5))
             .await
             .unwrap_err();
         assert_eq!(unsettled.status, FailStatus::Unavailable);
+        assert!(started.elapsed() < Duration::from_secs(5));
         assert_eq!(fixture.db().append_requests(), [5]);
     }
 
