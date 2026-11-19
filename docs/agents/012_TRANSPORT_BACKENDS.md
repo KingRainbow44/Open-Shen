@@ -721,7 +721,7 @@ In-game checks, recorded on the `nats.rs` and `in_process.rs` entries of
 
 ## Tasks
 
-- [ ] Add `async-nats`, `tokio-util`, `futures-util` to workspace dependencies in sorted position;
+- [x] Add `async-nats`, `tokio-util`, `futures-util` to workspace dependencies in sorted position;
   confirm the reduced `async-nats` feature set compiles, or fall back to its defaults.
 - [x] `config.rs`: TOML tests first, then `BrokerConfig`, `BackendConfig`, `HubAddress`.
 - [x] `router.rs`: router tests with `todo!()` bodies, watch them fail, implement.
@@ -736,13 +736,13 @@ In-game checks, recorded on the `nats.rs` and `in_process.rs` entries of
 - [x] `hub/server.rs`: server tests, then `serve_hub`.
 - [x] `hub/client.rs`: reconnect tests on paused time, then the client; add the hub factory to the
   conformance suite.
-- [ ] `nats.rs` behind the `nats` feature; add the NATS factory gated on
+- [x] `nats.rs` behind the `nats` feature; add the NATS factory gated on
   `OPEN_SHEN_TEST_NATS_URL`; run the suite once against a local NATS server and note the result
   in the progress log.
-- [ ] Record the in-game checks above in `crates/open-shen-transport/src/INDEX.md` and
+- [x] Record the in-game checks above in `crates/open-shen-transport/src/INDEX.md` and
   `crates/open-shen-transport/src/hub/INDEX.md`.
 - [x] Metrics above, recorded where the drops, reconnects and refusals happen.
-- [ ] Run the full gate from `rust.md`.
+- [x] Run the full gate from `rust.md`.
 
 ## Open questions
 
@@ -831,3 +831,38 @@ None.
 - [11-18-2026] (19:51:45) From 011: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0
   with `HubError::ZeroIncarnation` and retries, before checking the proof;
   `client_refuses_a_hello_ok_whose_hub_incarnation_is_zero` was seen failing first.
+- [11-19-2026] (16:19:36) M6 slice: the NATS backend. Built `nats.rs` (`NatsBackend`, its event
+  log and the request error mapping), the `nats` Cargo feature (on by default), `async-nats` 0.52.0
+  and `futures-util` in the workspace (`tokio-util` was already there), the `Nats` variants of
+  `BackendConfig`, `BackendError`, `RawSubscription` and `Backend`, `NatsConfig`, the `nats`
+  metrics label and the NATS conformance factory. The config and error mapping tests and the
+  NATS rules were seen failing on `todo!()` first; `a_misspelled_nats_key_is_refused_at_load`
+  passed from the start, since `deny_unknown_fields` came with the stub's struct.
+  - The reduced `async-nats` feature set (`ring`, `nuid`, `nkeys`) compiles, and no-responders
+    works without the `server_2_*` features (S6 green).
+  - Run against `nats:2.15` (server 2.15.3) in Docker with `OPEN_SHEN_TEST_NATS_URL`: S1 to S10
+    in `conformance.rs` and S11 in `nats.rs` all green, then 60 more runs of the NATS rules, four
+    processes at a time on one server, all green.
+  - Deviations:
+    - `NatsBackend::connect` returns `BrokerError`, like `HubClient::connect`; a credentials file
+      that fails to load is `BrokerError::Connect`, since `BackendError` has no io variant.
+    - `NatsConfig` refuses at load an empty `urls`, `token` together with `credentials_file`, and
+      unknown keys; its `Debug` prints `token` as `<redacted>`.
+    - `RawSubscription` is `Nats(Subscriber)` or `Channel(ChannelSubscription)`. A NATS message
+      whose subject does not parse as a `Subject` is skipped with a `warn!`.
+    - S11 on NATS is `s11_subscriptions_survive_a_reconnect` in `nats.rs`, which forces a
+      reconnect with `Client::force_reconnect`; `conformance.rs` sees only the public API and
+      cannot restart the server. The NATS rules there run in real time, each harness in a region
+      of its own so parallel rules on one server never cross.
+    - The rules follow each `subscribe` and `serve` with a request to an unserved subject
+      (`settle`): NATS and the hub return from subscribe before the server holds the
+      subscription, so another connection's publish could overtake it. Seen as flakes of S2, S3
+      and S8 on NATS before it.
+    - `close` is `drain` and returns before the library closes the connection. A connect that
+      times out leaves the library's own retry task running; the bootstrap exits on that error.
+    - The bootstrap's standalone check refuses only `in_process`, so a `nats` config passes it.
+  - Not built: the facade's `nats` feature (022 lists `nats = ["open-shen-transport/nats"]` in
+    `full`). Every binary already gets NATS through the workspace dependency's default features;
+    turning it off is 022's.
+  - Gate passed on the whole workspace (`fmt --check`, `clippy -D warnings`, `test` with the 7.2
+    pack and the NATS server), and `clippy -D warnings` on this crate without default features.
