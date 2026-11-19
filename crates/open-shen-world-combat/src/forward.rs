@@ -5,10 +5,10 @@ use open_shen_proto::Command;
 use open_shen_proto::game::{
     AnimatorForceSetAirMoveNotify, EntityAiSyncNotify, EvtAnimatorParameterNotify,
     EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify, EvtAvatarExitFocusNotify,
-    EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify,
-    EvtDoSkillSuccNotify, EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify,
-    EvtFaceToDirNotify, EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify,
-    ForwardType, Vector,
+    EvtAvatarSitDownNotify, EvtAvatarStandUpNotify, EvtAvatarUpdateFocusNotify,
+    EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify, EvtDoSkillSuccNotify,
+    EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify, EvtFaceToDirNotify,
+    EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify, ForwardType, Vector,
 };
 use open_shen_types::{EntityCategory, EntityId, PeerId};
 use open_shen_world_scene::enter::ScenePresence;
@@ -42,6 +42,8 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
     r.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
     r.on_notify(on_forwarded::<EvtAvatarExitFocusNotify>);
+    r.on_notify(on_to_whole_scene::<EvtAvatarSitDownNotify>);
+    r.on_notify(on_to_whole_scene::<EvtAvatarStandUpNotify>);
     r.on_notify(on_forwarded::<EvtAvatarUpdateFocusNotify>);
     r.on_notify(on_forwarded::<EvtBulletDeactiveNotify>);
     r.on_notify(on_forwarded::<EvtBulletHitNotify>);
@@ -108,6 +110,16 @@ fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotif
     if !others.is_empty() {
         send(world, Recipient::Players(others), msg);
     }
+}
+
+/// Official sit down and stand up: `Scene::notifyAllPlayer` excluding nobody, so the sender too.
+fn on_to_whole_scene<M: Command>(world: &mut World, ctx: &HandlerCtx, msg: M) {
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let everyone = players_in_scene(world, scene);
+
+    send(world, Recipient::Players(everyone), msg);
 }
 
 /// Official `forwardSendPacket` with `should_be_authority` false.
@@ -487,6 +499,28 @@ mod tests {
     }
 
     #[test]
+    fn a_sit_down_and_a_stand_up_go_to_the_whole_scene_sender_included() {
+        let (mut scene, ctx) = setup();
+        let sit = EvtAvatarSitDownNotify {
+            chair_id: 3,
+            ..EvtAvatarSitDownNotify::default()
+        };
+        let stand = EvtAvatarStandUpNotify {
+            chair_id: 3,
+            ..EvtAvatarStandUpNotify::default()
+        };
+
+        on_to_whole_scene(&mut scene.world, &ctx, sit.clone());
+        on_to_whole_scene(&mut scene.world, &ctx, stand.clone());
+
+        let everyone = Recipient::Players(vec![OWNER, GUEST]);
+        let sat = scene.sent::<EvtAvatarSitDownNotify>();
+        assert_eq!(sat, vec![(everyone.clone(), sit)]);
+        let stood = scene.sent::<EvtAvatarStandUpNotify>();
+        assert_eq!(stood, vec![(everyone, stand)]);
+    }
+
+    #[test]
     fn a_forwarded_notify_from_a_player_outside_any_scene_is_dropped() {
         let (mut scene, ctx) = setup();
         let player = scene.player;
@@ -498,8 +532,10 @@ mod tests {
 
         on_forwarded(&mut scene.world, &ctx, die);
         on_entity_ai_sync(&mut scene.world, &ctx, EntityAiSyncNotify::default());
+        on_to_whole_scene(&mut scene.world, &ctx, EvtAvatarSitDownNotify::default());
 
         assert!(scene.sent::<EvtEntityStartDieEndNotify>().is_empty());
         assert!(scene.sent::<EntityAiSyncNotify>().is_empty());
+        assert!(scene.sent::<EvtAvatarSitDownNotify>().is_empty());
     }
 }

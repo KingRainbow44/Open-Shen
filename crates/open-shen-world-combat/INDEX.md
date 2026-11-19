@@ -43,7 +43,8 @@ elemental energy and in-scene stamina.
   focus, rush move, animator, forced air move, renderers, attack target, die end,
   `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite vector, else sent to
   the viewers of the entity named with the fields base knows. `EntityAiSyncNotify` goes to the
-  rest of the sender's scene.
+  rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the whole
+  scene, sender included.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
     skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.
   - [ ] **In-game:** in co-op, let a monster the host controls turn on the guest and die; the
@@ -52,6 +53,8 @@ elemental energy and in-scene stamina.
     the guest sees it path and give up as the host does, which needs `EntityAiSyncNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill that hides or shows the avatar's model (a
     stealth or dive skill); the guest sees the model hide and return with the host's.
+  - [ ] **In-game:** in co-op, the host sits on a bench, then stands up; the guest sees the host
+    sit down and stand up, and the host's own avatar does both as before.
 - `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
   `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
