@@ -2020,6 +2020,7 @@ dependencies = [
  "open-shen-dispatch",
  "open-shen-ecs",
  "open-shen-feature-craft",
+ "open-shen-feature-mail",
  "open-shen-feature-social",
  "open-shen-game",
  "open-shen-gate",
