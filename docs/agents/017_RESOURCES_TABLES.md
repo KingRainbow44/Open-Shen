@@ -306,10 +306,16 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   pub struct WorldAreaShapes { pub level1: BTreeMap<u32 /* areaID1 */, AreaPolygon> }
   pub struct AreaPolygon { pub road_points: Vec<Vec3> }
   impl AreaPolygon {
-      /// Official `isInSimplePolygon` on the x and z axes; height is ignored.
+      /// Official `isInSimplePolygon` on x and z, not the 0.001-slack strip test of area checks.
       pub fn contains(&self, pos: Vec3) -> bool;
   }
   ```
+
+  `contains` is the even-odd test of official `isInSimplePolygon`. Official
+  `checkPointInLevel1Area` instead runs `InteriorCheckablePolygon::isPointInsidePolygon`, a strip
+  search with a 0.001 tolerance, over polygons `initByPointVec` builds at load (a failed build
+  fails official's load). The two agree away from edges and vertices; neither the strip test nor
+  that load check is ported.
 
   The directory is optional (agent): a pack without it loads the map empty, since only 039's
   `area_polygon_check`, off by default, reads it. The map is loaded with the rest of the `Scene`
@@ -669,6 +675,7 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `vectors_with_omitted_components_default_them_to_zero`
 - `world_area_shapes_read_each_level_one_polygon_by_id`
 - `an_empty_list_file_holds_no_shapes`
+- `a_level_one_id_twice_in_one_file_fails_its_read`
 - `a_polygon_contains_a_point_inside_it_and_not_one_outside`
 - `a_concave_polygon_leaves_out_the_points_in_its_notch`
 - `the_scene_of_a_world_area_file_comes_from_its_name`
@@ -956,8 +963,9 @@ In-game checks:
   independent row failed the roll on it. The fixture row is made up; the 7.2 golden is 2,541 rows.
 - [11-18-2026] (20:36:09) M1 audit gaps on `feat/resources-name-lookup-area-polygon`.
   `NameIndex::name`: each language keeps `by_id`, its entries' indexes sorted by kind, id and name,
-  built in `from_rows`, so an id with several names gives the least in plain string order whatever the input order, and
-  an unknown id, kind or language gives `None`; tests seen failing against a `todo!()` first.
+  built in `from_rows`, so an id with several names gives the least in plain string order
+  whatever the input order, and an unknown id, kind or language gives `None`; tests seen failing
+  against a `todo!()` first.
   `WorldAreaShapes` (level 1 polygons by `areaID1`) and `AreaPolygon::contains` (official
   `isInSimplePolygon` on x and z) from `BinOutput/Scene/WorldArea`, read into
   `SceneTables::world_area_shapes` with the `Scene` area; an `id1` twice in one file fails the
@@ -965,3 +973,9 @@ In-game checks:
   see 039's switch; the 7.2.0 pack's 16 files load (golden: scene 3's 49 shapes, area 1 holds
   `(2500, -1500)` and not `(2400, -2550)`, inside its bounding box). `scene_of_file` moves to
   `binout/mod.rs` with the suffix as a parameter. Gate passes.
+- [11-18-2026] (20:51:58) Review fixes on `feat/resources-name-lookup-area-polygon`.
+  `AreaPolygon::contains` is documented as official `isInSimplePolygon`, not the 0.001-tolerant
+  `InteriorCheckablePolygon` strip test official's level 1 area check runs, whose load-time build
+  is not ported either. `the_scene_of_a_world_area_file_comes_from_its_name` tests the
+  `_worldArea.json` suffix the loader uses (seen failing with `_WorldArea.json`); the test list
+  now names `a_level_one_id_twice_in_one_file_fails_its_read`.

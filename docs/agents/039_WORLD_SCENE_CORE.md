@@ -781,7 +781,8 @@ Then `CurrentArea` is recorded, `WorldAreaEntered` emitted and the request echoe
 checks the row's scene. With `[game.world] area_polygon_check = true` (off by default; stricter
 than official) the row must be of the player's current scene, and the current avatar's
 `PlayerLocation.pos` inside the level 1 area's polygon (017's `WorldAreaShapes` from
-`BinOutput/Scene/WorldArea`, official `checkPointInLevel1Area` on x and z), else
+`BinOutput/Scene/WorldArea`, tested with official `isInSimplePolygon` on x and z, which agrees
+with `checkPointInLevel1Area`'s 0.001-tolerant strip test away from edges), else
 `AREA_NOT_IN_SCENE`. As in official `checkPointInLevel1Area`, an area without a polygon fails the
 check: with the switch on, the 18 scene 3 `LEVEL_1` areas the 7.2 pack has no shape for are
 refused.
@@ -1175,6 +1176,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
     Liyue; the banner shows on crossing and the debug log shows no "from outside it" line.
+  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
+    Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
+    outside it" line.
 
 ## References
 
@@ -1246,6 +1250,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   the target's series (`getLevelTagSeriesGroupPair`) and applies the target's lists with no undo.
   The 7.2 `LevelTagGroupsExcelConfigData` has obfuscated keys but readable ids and member lists.
   Recommended: once 017 loads it, limit the removal to the target's series and drop the undo.
+- With `area_polygon_check` on, the polygon test reads `PlayerLocation.pos`, which only the
+  batched avatar moves update, while the client sends `EnterWorldAreaReq` as soon as its own
+  position crosses. An honest player sprinting or gliding over a border can still be a few metres
+  back on the old side and be refused, left with no `CurrentArea`. Official makes no polygon check
+  on area entry, so it has no answer. Recommended: also pass a point within a fixed margin of the
+  polygon (`AreaPolygon::distance_xz`, about 10 m), once the in-game check shows the lag.
 
 ## Progress
 
@@ -1391,3 +1401,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `an_avatar_outside_the_area_polygon_is_refused_only_with_the_check_on` and
   `an_area_without_a_polygon_is_refused_with_the_check_on` were seen failing first. Still not
   built: official's city check on area entry, since no 017 row carries `CityConfigData`.
+- [11-18-2026] (20:51:58) Review fixes on `feat/resources-name-lookup-area-polygon`. Corrected:
+  the polygon test is official `isInSimplePolygon`, not `checkPointInLevel1Area`, whose
+  `InteriorCheckablePolygon` strip test has a 0.001 tolerance; only the missing-polygon refusal is
+  taken from it. The testing pack shapes `LOCKED_WORLD_AREA` around the born point, so
+  `an_area_of_another_scene_is_refused_only_with_the_check_on` refuses only on the scene (seen
+  failing with the scene half removed). The refusal of a player whose synced position lags the
+  border is under Open questions, with a new in-game check for sprinting and gliding over it.

@@ -50,6 +50,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     server log shows no unanswered `EnterWorldAreaReq`.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
     Liyue; the banner shows on crossing and the debug log shows no "from outside it" line.
+  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
+    Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
+    outside it" line.
   - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging
     (`GetScenePointRsp` and `GetSceneAreaRsp` answered, listing nothing yet).
   - [ ] **In-game:** with an unlocked airflow force of the current scene relocked through the scene
