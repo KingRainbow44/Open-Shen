@@ -428,9 +428,10 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 5. A `life_cycle` window contains the scene's game hour, `from <= hour < to` with no wrap
    (official).
 6. `weathers`, when set, contains the climate at the group's `pos` (official
-   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none). 039 has
-   no weather area by position nor per area climate yet, so a group with `weathers` does not load
-   until it does (agent: the wrong weather's content would show).
+   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none). Each
+   area's default climate is already in 039 (`WeatherExcelConfigData.default_climate`, as
+   `set_weather_area` maps it), but 039 has no weather area by position yet, so a group with
+   `weathers` does not load until it does (agent: the wrong weather's content would show).
 7. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
@@ -482,12 +483,15 @@ stays empty.
    nothing else reruns the reload while the players stand still). `register_dynamic_group` treats
    an `Unloading` group as not loaded.
 
-A group whose scene entity is gone (world-scene's `despawn_scene` after the last player leaves a
-dungeon or room) is dropped on 039's `SceneDespawned` event: timers cancelled, entity
-despawned, no will-unload Lua and no notify, and the scene's `GroupReload` record goes
-(agent: its members went with the scene). A group of a room scene is saved into `BlockStore` first, from its
-`Group.scene_kind`, as official saves block scene groups before they go; a dungeon or home
-group stores nothing, its seeds went with the scene.
+A scene's groups are dropped from 039's `InfoHooks::despawning`, which world-scene's
+`despawn_scene` runs before it despawns the members (after the last player leaves a dungeon or
+room): timers cancelled, entity despawned, no will-unload Lua and no notify, and the scene's
+`GroupReload` record goes (agent: its members go with the scene). A group of a room scene is
+saved into `BlockStore` first, from its `Group.scene_kind`, while its members still exist, as
+official saves block scene groups before they go; a dungeon or home group stores nothing, its
+seeds go with the scene. A group already `Unloading` is dropped the same way and its queued
+`FinishUnload` finds nothing. The unload pass still drops any group whose scene root is gone
+without `despawn_scene`, as a backstop.
 
 ### The event queue (`event.rs`)
 
@@ -1489,7 +1493,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [ ] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
   non-zero `vision_type` with `is_load_by_vision_type` never loads.
 - [ ] `weathers` load gate against the climate at the group's `pos` (waits on 039's weather area
-  by position and per area climate).
+  by position; the default climate per area is already there).
 - [x] Region sources other than avatars, for regions whose triggers name one.
 - [x] Script support for 053's group and region classes: `find_or_load_group` with the deferred
   chunk, dead group calls, `is_group_registered`, `add_default_trigger`, temp values,
@@ -1504,8 +1508,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `isGroupLoadStrategyValid` in `isGroupValid` and `findGroup`, against `WorldState.mode`.
 - [ ] Recover the 7.2 cmd id of `ExecuteGroupTriggerRsp`, then answer `ExecuteGroupTriggerReq`
   with a retcode through `on_request`, as official.
-- [x] 039's `SceneDespawned`, so a despawned scene's groups drop at once instead of on the next
-  unload pass.
+- [x] 039's `InfoHooks::despawning`, so a despawned scene's groups are saved while their members
+  exist and drop at once instead of on the next unload pass.
 - [x] Suite `clean` runs `clean_for_refresh` before its member loop, tested by 048's
   `a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again`.
 - [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
@@ -1628,10 +1632,21 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     default past them, and no server grid width or range is in the client. `half_remote_level`
     stays until a width and range are recovered from another source.
   - `weathers`: official checks the climate of the weather area holding the group's `pos`
-    (`Scene::findWeatherByPosition`, 0 with no area). 039 lacks both halves: the weather area by
-    position (official `findWeatherAreaByPosition`, from the scene's weather grid and areas with
-    height areas; the pack's `Scripts/Scene/<s>/scene<s>_weather_areas.json`, `area_id` plus an
-    xz polygon, 348 areas in scene 3, which no table reads yet) and each area's climate (official
-    `WeatherArea::refreshWeatherArea`: `defaultClimate` when `isDefaultValid` or first refresh,
-    then `randWeather` over `WeatherTemplateExcelConfigData` on the weather change interval).
+    (`Scene::findWeatherByPosition`, 0 with no area). Each area's default climate is already in
+    039 (`WeatherExcelConfigData.default_climate`, as `set_weather_area` maps it), which is what
+    official `WeatherArea::refreshWeatherArea` takes on the first refresh. The gate waits only on
+    the weather area by position: a table for the pack's
+    `Scripts/Scene/<s>/scene<s>_weather_areas.json` (`area_id` plus an xz polygon, 348 areas in
+    scene 3) and official `findWeatherAreaByPosition` (weather grid, height areas). The later
+    `randWeather` refresh over `WeatherTemplateExcelConfigData` is a refinement, not a blocker.
     The 7.1-era scripts set `weathers = { 0 }` on 5 groups only, so the gate stays closed.
+- [11-19-2026] (01:19:01) Review fixes: the `SceneDespawned` event is replaced by 039's
+  `InfoHooks::despawning`, run by `despawn_scene` before its member loop, so a room group's
+  gadget parts are saved while the gadgets still exist (an opened chest stays opened after the
+  room despawns, also when the group was already unloading); tests
+  `a_room_group_keeps_its_chest_state_after_the_room_despawns`,
+  `a_room_group_unloading_when_the_room_despawns_keeps_its_chest_state` and
+  `despawning_hooks_run_while_the_scene_members_exist`. The unload pass sweeps orphans again as a
+  backstop (`the_unload_pass_drops_groups_of_a_scene_root_despawned_directly`). The `weathers`
+  findings now say each area's default climate is already in 039; only the weather area by
+  position is missing.

@@ -300,8 +300,10 @@ pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid>;   // 030's fl
   inserts `SceneRoot`, the kind marker, the 040 sight component, the scene's `EntityIdAlloc` and a
   running `PausableClock` at 0, creates the `OwnedScene` entry if missing, then runs
   `InfoHooks::spawned` with `ServerEntity::Scene`.
-- `despawn_scene` despawns every entity whose `InScene.scene` is this scene except avatars (they
-  belong to a player tree and only lose `InScene`), then the scene. `WhileOccupied` scenes are
+- `despawn_scene` runs `InfoHooks::despawning` on a copy of the list, then despawns every entity
+  whose `InScene.scene` is this scene except avatars (they belong to a player tree and only lose
+  `InScene`), then the scene. 046 saves and drops the scene's groups in that hook, while their
+  members still exist. `WhileOccupied` scenes are
   despawned by 041 when their last player leaves.
 - `players_in_scene` returns uids of players whose `ScenePresence.scene` (041) is the scene,
   sorted by peer id. A world holds at most four players, so it is a linear query.
@@ -440,6 +442,8 @@ pub struct InfoHooks {
     pub team_enter: Vec<fn(&World, Entity, &mut TeamEnterSceneInfo)>,       // 044
     /// Run on a copy of the list right after a server-owned entity spawns.
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,                  // 044
+    /// Run by `despawn_scene` while the scene and its members still exist.
+    pub despawning: Vec<fn(&mut World, Entity)>,                             // 046
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1413,10 +1417,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   and `SavedPresence.cur_scene` is set on every own-world join). The stale spawn came from 041's
   `Resume`, which now reads `last_valid_pos` live (official `getPlayerLocation`). New test: a walked
   owner saved and restored resumes at its last valid position.
-- [11-19-2026] (00:58:24) From 046's sweep: `despawn_scene` emits `SceneDespawned { scene,
-  scene_id }` after the scene entity is gone, so world-group drops its groups at once. The weather
-  note above is out of date on data: the 7.2 pack holds
-  `Scripts/Scene/<s>/scene<s>_weather_areas.json` (`area_id` plus an xz polygon; 348 areas in
-  scene 3). Weather by position still needs a table for them, official
-  `findWeatherAreaByPosition` (weather grid, height areas) and each area's climate from
-  `WeatherArea::refreshWeatherArea`; 046's `weathers` gate waits on both.
+- [11-19-2026] (00:58:24) From 046's sweep: `despawn_scene` runs the new
+  `InfoHooks::despawning` before its member loop, so world-group saves and drops the scene's groups
+  at once, while their members still exist. The weather note above is out of date on data: the
+  7.2 pack holds `Scripts/Scene/<s>/scene<s>_weather_areas.json` (`area_id` plus an xz polygon;
+  348 areas in scene 3). Each area's default climate is already here
+  (`WeatherExcelConfigData.default_climate`, as `set_weather_area` maps it), which official
+  `WeatherArea::refreshWeatherArea` uses on the first refresh. Weather by position still needs a
+  table for the areas file and official `findWeatherAreaByPosition` (weather grid, height
+  areas); 046's `weathers` gate waits only on that. The later `randWeather` refresh over
+  `WeatherTemplateExcelConfigData` is a refinement, not a blocker.
