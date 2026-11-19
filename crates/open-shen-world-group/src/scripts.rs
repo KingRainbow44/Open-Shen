@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::{iter, panic, thread};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{BlockGroupEntry, ChunkKey, GroupScript, RegionScript, SceneScript, Vm};
@@ -119,10 +121,16 @@ impl GroupLoadMesh {
 
     /// Official `Mesh::getGrid`: `ceil(size / width)` cells per axis from the origin.
     fn in_map(&self, mesh: usize, cell: Cell) -> bool {
-        let width = self.widths[mesh] as f32;
-        let columns = (self.size.x / width).ceil() as i32;
-        let rows = (self.size.y / width).ceil() as i32;
+        let (columns, rows) = self.grid(mesh);
         (0..columns).contains(&cell.x) && (0..rows).contains(&cell.z)
+    }
+
+    fn grid(&self, mesh: usize) -> (i32, i32) {
+        let width = self.widths[mesh] as f32;
+        (
+            (self.size.x / width).ceil() as i32,
+            (self.size.y / width).ceil() as i32,
+        )
     }
 
     /// Official `fillGroupToLoadMesh`; every scripted group sits in the Normal mesh (no pools).
@@ -136,8 +144,8 @@ impl GroupLoadMesh {
     ) {
         const MESH: usize = 0;
         let width = self.widths[MESH];
-        let mut cells = BTreeSet::new();
-        self.square(MESH, plane(entry.pos), 1, &mut cells);
+        let mut rects = Vec::new();
+        rects.extend(self.square(MESH, plane(entry.pos), 1));
         let normal = load_range(table, VisionLevel::Normal, width) + 1;
         let members_filled = (|| {
             for monster in &script.monsters {
@@ -146,10 +154,10 @@ impl GroupLoadMesh {
                     None => resolve(*levels.monsters.get(&monster.monster_id)?, config),
                 };
                 let radius = load_range(table, level, width) + 1;
-                self.square(MESH, plane(monster.pos), radius, &mut cells);
+                rects.extend(self.square(MESH, plane(monster.pos), radius));
             }
             for npc in &script.npcs {
-                self.square(MESH, plane(npc.pos), normal, &mut cells);
+                rects.extend(self.square(MESH, plane(npc.pos), normal));
             }
             for gadget in &script.gadgets {
                 let level = match gadget.vision_level.and_then(VisionLevel::from_code) {
@@ -157,30 +165,26 @@ impl GroupLoadMesh {
                     None => resolve(*levels.gadgets.get(&gadget.gadget_id)?, config),
                 };
                 let radius = load_range(table, level, width) + 1;
-                self.square(MESH, plane(gadget.pos), radius, &mut cells);
+                rects.extend(self.square(MESH, plane(gadget.pos), radius));
             }
             Some(())
         })();
         if members_filled.is_some() {
             for region in &script.regions {
-                self.region_cells(MESH, region, &mut cells);
+                rects.extend(self.region_cells(MESH, region));
             }
         }
-        for cell in cells {
-            self.cells[MESH].entry(cell).or_default().push(entry.id);
-        }
+        self.push_union(MESH, &rects, entry.id);
     }
 
-    fn square(&self, mesh: usize, pos: Vec2, radius: i32, cells: &mut BTreeSet<Cell>) {
+    fn square(&self, mesh: usize, pos: Vec2, radius: i32) -> Option<CellRect> {
         let center = self.coordinate(mesh, pos);
-        self.rect(mesh, center, center, radius, cells);
+        self.rect(mesh, center, center, radius)
     }
 
     /// Official `calGroupLoadGrid` for a region: its bounds plus 1 m, then one cell around.
-    fn region_cells(&self, mesh: usize, region: &RegionScript, cells: &mut BTreeSet<Cell>) {
-        let Some((center, half)) = region_bounds(region) else {
-            return;
-        };
+    fn region_cells(&self, mesh: usize, region: &RegionScript) -> Option<CellRect> {
+        let (center, half) = region_bounds(region)?;
         let min = self.coordinate(
             mesh,
             Vec2::new(center.x - half.x - 1.0, center.y - half.y - 1.0),
@@ -189,19 +193,59 @@ impl GroupLoadMesh {
             mesh,
             Vec2::new(center.x + half.x + 1.0, center.y + half.y + 1.0),
         );
-        self.rect(mesh, min, max, 1, cells);
+        self.rect(mesh, min, max, 1)
     }
 
-    fn rect(&self, mesh: usize, min: Cell, max: Cell, radius: i32, cells: &mut BTreeSet<Cell>) {
-        for x in min.x.saturating_sub(radius)..=max.x.saturating_add(radius) {
-            for z in min.z.saturating_sub(radius)..=max.z.saturating_add(radius) {
-                let cell = Cell { x, z };
-                if self.in_map(mesh, cell) {
-                    cells.insert(cell);
+    /// The cells from `min` to `max` grown by `radius`, clipped to the map.
+    fn rect(&self, mesh: usize, min: Cell, max: Cell, radius: i32) -> Option<CellRect> {
+        let (columns, rows) = self.grid(mesh);
+        let min = Cell {
+            x: min.x.saturating_sub(radius).max(0),
+            z: min.z.saturating_sub(radius).max(0),
+        };
+        let max = Cell {
+            x: max.x.saturating_add(radius).min(columns - 1),
+            z: max.z.saturating_add(radius).min(rows - 1),
+        };
+        (min.x <= max.x && min.z <= max.z).then_some(CellRect { min, max })
+    }
+
+    /// Pushes `group` once into every cell the rects cover, as official's `back()` check does.
+    fn push_union(&mut self, mesh: usize, rects: &[CellRect], group: GroupId) {
+        let first = rects.iter().map(|rect| rect.min.x).min();
+        let last = rects.iter().map(|rect| rect.max.x).max();
+        let (Some(first), Some(last)) = (first, last) else {
+            return;
+        };
+        let mut spans = Vec::new();
+        for x in first..=last {
+            spans.clear();
+            for rect in rects
+                .iter()
+                .filter(|rect| (rect.min.x..=rect.max.x).contains(&x))
+            {
+                spans.push((rect.min.z, rect.max.z));
+            }
+            spans.sort_unstable();
+            let mut next_z = i32::MIN;
+            for &(low, high) in &spans {
+                for z in low.max(next_z)..=high {
+                    self.cells[mesh]
+                        .entry(Cell { x, z })
+                        .or_default()
+                        .push(group);
                 }
+                next_z = next_z.max(high + 1);
             }
         }
     }
+}
+
+/// Inclusive cell bounds inside the map.
+#[derive(Clone, Copy, Debug)]
+struct CellRect {
+    min: Cell,
+    max: Cell,
 }
 
 /// Official `rewriteGridMapBeginPosAndSize` on one axis.
@@ -220,7 +264,7 @@ fn load_range(table: &VisionTable, level: VisionLevel, mesh_width: u32) -> i32 {
     i32::try_from(range).unwrap_or(i32::MAX).max(1)
 }
 
-/// The startup `Vm` loads every scene, block and group script once; failures skip that part.
+/// Loads scenes and blocks on `vm`, groups on it and its forks; a failure skips that part.
 pub fn load_scene_scripts(
     vm: &mut Vm,
     scenes: &[SceneId],
@@ -229,37 +273,153 @@ pub fn load_scene_scripts(
     config: &GroupLoadConfig,
 ) -> SceneScripts {
     let replacements = vm.load_replacements().unwrap_or_default();
+    let found: Vec<FoundScene> = scenes
+        .iter()
+        .filter_map(|scene| find_groups(vm, *scene))
+        .collect();
+    let mut scripts = load_groups(vm, &found).into_iter();
+    let scenes: Vec<_> = found
+        .into_iter()
+        .map(|found| {
+            let groups: Vec<_> = found
+                .listed
+                .iter()
+                .zip(scripts.by_ref())
+                .filter_map(|(entry, script)| Some((entry.clone(), script?)))
+                .collect();
+            (found, groups)
+        })
+        .collect();
+    let mut idle = vec![(); worker_count(scenes.len())];
+    let built = run_parallel(&mut idle, &scenes, |(), (found, groups)| {
+        let load_mesh = GroupLoadMesh::build(&found.scene, groups, levels, table, config);
+        (load_mesh, replacement_edges(&replacements, &found.entries))
+    });
     let mut loaded = HashMap::new();
-    for scene_id in scenes {
-        let Ok(scene) = vm.load_scene(*scene_id) else {
-            continue;
-        };
-        let mut entries = HashMap::new();
-        let mut groups = Vec::new();
-        for block in &scene.blocks {
-            let Ok(block_script) = vm.load_block(*scene_id, *block) else {
-                continue;
-            };
-            for entry in block_script.groups {
-                if let Ok(script) = vm.load_group(*scene_id, entry.id) {
-                    vm.unload(&ChunkKey::Group(entry.id));
-                    groups.push((entry.clone(), script));
-                }
-                entries.insert(entry.id, (*block, entry));
-            }
-        }
-        let load_mesh = GroupLoadMesh::build(&scene, &groups, levels, table, config);
-        let (replaces, replaced_by) = replacement_edges(&replacements, &entries);
+    for ((found, _), (load_mesh, (replaces, replaced_by))) in scenes.into_iter().zip(built) {
         let scene_groups = SceneGroups {
-            scene,
-            entries,
+            scene: found.scene,
+            entries: found.entries,
             load_mesh,
             replaces,
             replaced_by,
         };
-        loaded.insert(*scene_id, Arc::new(scene_groups));
+        loaded.insert(found.id, Arc::new(scene_groups));
     }
     SceneScripts(Arc::new(loaded))
+}
+
+struct FoundScene {
+    id: SceneId,
+    scene: SceneScript,
+    entries: HashMap<GroupId, (BlockId, BlockGroupEntry)>,
+    /// Every block's entries in block order, an id listed twice kept twice.
+    listed: Vec<BlockGroupEntry>,
+}
+
+fn find_groups(vm: &mut Vm, id: SceneId) -> Option<FoundScene> {
+    let scene = vm.load_scene(id).ok()?;
+    let mut entries = HashMap::new();
+    let mut listed = Vec::new();
+    for block in &scene.blocks {
+        let Ok(block_script) = vm.load_block(id, *block) else {
+            continue;
+        };
+        for entry in block_script.groups {
+            listed.push(entry.clone());
+            entries.insert(entry.id, (*block, entry));
+        }
+    }
+    Some(FoundScene {
+        id,
+        scene,
+        entries,
+        listed,
+    })
+}
+
+/// Every listed group of every scene, in listing order; a fork that fails only costs a thread.
+fn load_groups(vm: &mut Vm, found: &[FoundScene]) -> Vec<Option<Arc<GroupScript>>> {
+    let jobs: Vec<(SceneId, GroupId)> = found
+        .iter()
+        .flat_map(|scene| scene.listed.iter().map(|entry| (scene.id, entry.id)))
+        .collect();
+    let mut forks = Vec::new();
+    for _ in 1..worker_count(jobs.len()) {
+        match vm.fork() {
+            Ok(fork) => forks.push(fork),
+            Err(error) => {
+                warn!(
+                    "startup group loads run on {} threads: {error}",
+                    forks.len() + 1
+                );
+                break;
+            }
+        }
+    }
+    let mut vms: Vec<&mut Vm> = iter::once(vm).chain(forks.iter_mut()).collect();
+    run_parallel(&mut vms, &jobs, |vm, &(scene, group)| {
+        let script = vm.load_group(scene, group).ok();
+        vm.unload(&ChunkKey::Group(group));
+        script
+    })
+}
+
+fn worker_count(jobs: usize) -> usize {
+    thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(jobs)
+        .max(1)
+}
+
+/// Runs `work` on every job, the first worker on this thread; results keep the jobs' order.
+fn run_parallel<W: Send, J: Sync, R: Send>(
+    workers: &mut [W],
+    jobs: &[J],
+    work: impl Fn(&mut W, &J) -> R + Sync,
+) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let drain = |worker: &mut W| {
+        let mut done = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(job) = jobs.get(index) else {
+                return done;
+            };
+            done.push((index, work(worker, job)));
+        }
+    };
+    let drain = &drain;
+    let mut results: Vec<Option<R>> = iter::repeat_with(|| None).take(jobs.len()).collect();
+    let (first, rest) = workers.split_first_mut().expect("at least one worker");
+    thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for worker in rest {
+            match thread::Builder::new().spawn_scoped(scope, move || drain(worker)) {
+                Ok(handle) => handles.push(handle),
+                Err(error) => {
+                    warn!(
+                        "startup work runs on {} threads: {error}",
+                        handles.len() + 1
+                    );
+                    break;
+                }
+            }
+        }
+        let here = drain(first);
+        let joined = handles.into_iter().map(|handle| {
+            handle
+                .join()
+                .unwrap_or_else(|panic| panic::resume_unwind(panic))
+        });
+        for (index, result) in iter::once(here).chain(joined).flatten() {
+            results[index] = Some(result);
+        }
+    });
+    results
+        .into_iter()
+        .map(|result| result.expect("every job ran on one worker"))
+        .collect()
 }
 
 type Edges = HashMap<GroupId, Vec<GroupId>>;
@@ -540,6 +700,18 @@ mod tests {
     }
 
     #[test]
+    fn run_parallel_runs_each_job_once_and_keeps_their_order() {
+        let jobs: Vec<u32> = (0..200).collect();
+        let mut workers = vec![0usize; 4];
+        let results = run_parallel(&mut workers, &jobs, |count, job| {
+            *count += 1;
+            job * 2
+        });
+        assert_eq!(results, jobs.iter().map(|job| job * 2).collect::<Vec<_>>());
+        assert_eq!(workers.iter().sum::<usize>(), jobs.len());
+    }
+
+    #[test]
     fn the_mesh_origin_snaps_to_the_vision_anchor_in_1000_m_steps() {
         let scene = scene(
             Vec2::new(-4300.0, 2700.0),
@@ -654,6 +826,26 @@ mod tests {
             &levels_none(),
         );
         assert_eq!(cells_of(&mesh, 1), square(1, 1, 1));
+    }
+
+    #[test]
+    fn overlapping_members_list_their_group_once_per_cell() {
+        let mut script = empty_group(1);
+        for config in [1, 2] {
+            script
+                .gadgets
+                .push(gadget(config, 70, Vec3::new(160.0, 0.0, 160.0)));
+        }
+        let mut levels = MemberLevels::default();
+        levels
+            .gadgets
+            .insert(GadgetId(70), RowLevel::Level(VisionLevel::Normal));
+        let mesh = mesh(
+            vec![(entry(1, Vec3::new(150.0, 0.0, 150.0)), script)],
+            &levels,
+        );
+        assert_eq!(cells_of(&mesh, 1), square(1, 1, 3));
+        assert!(mesh.cells[0].values().all(|ids| ids == &[GroupId(1)]));
     }
 
     #[test]

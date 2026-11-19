@@ -1,11 +1,15 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroUsize;
+use std::panic;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use mlua::chunk::ChunkMode;
 use mlua::{Function, Lua, Table};
-use tracing::error;
+use tracing::{error, warn};
 
 use crate::config::group::GroupScript;
 use crate::error::LuaError;
@@ -57,16 +61,14 @@ impl ScriptCache {
                 (path, source)
             })
             .collect();
-        let lua = Lua::new();
         let mut scripts = HashMap::new();
         let mut reported = HashSet::new();
-        for (path, source) in &sources {
-            let entry = compile_one(&lua, path, source, &sources).map(Arc::new);
+        for (path, entry) in compile_all(&sources) {
             if let Err(failure) = &entry {
-                error!("{}", failure.error(path));
+                error!("{}", failure.error(&path));
                 reported.insert(path.clone());
             }
-            scripts.insert(path.clone(), entry);
+            scripts.insert(path, entry);
         }
         Self {
             scripts,
@@ -155,6 +157,52 @@ impl CompileFailure {
             },
         }
     }
+}
+
+type Compiled = (String, Result<Arc<CompiledScript>, CompileFailure>);
+
+/// One compiler state per thread, this one included, each taking the next unclaimed path.
+fn compile_all(sources: &HashMap<String, Vec<u8>>) -> Vec<Compiled> {
+    let paths: Vec<&String> = sources.keys().collect();
+    let next = AtomicUsize::new(0);
+    let workers = thread::available_parallelism()
+        .map_or(1, NonZeroUsize::get)
+        .min(paths.len())
+        .max(1);
+    let (paths, next) = (&paths, &next);
+    let drain = move || {
+        let lua = Lua::new();
+        let mut compiled = Vec::new();
+        while let Some(path) = paths.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let entry = compile_one(&lua, path, &sources[*path], sources);
+            compiled.push(((*path).clone(), entry.map(Arc::new)));
+        }
+        compiled
+    };
+    thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for _ in 1..workers {
+            match thread::Builder::new().spawn_scoped(scope, drain) {
+                Ok(handle) => handles.push(handle),
+                Err(error) => {
+                    warn!(
+                        "script compile runs on {} threads: {error}",
+                        handles.len() + 1
+                    );
+                    break;
+                }
+            }
+        }
+        let mut compiled = drain();
+        for handle in handles {
+            compiled.extend(
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| panic::resume_unwind(panic)),
+            );
+        }
+        compiled
+    })
 }
 
 fn compile_one(

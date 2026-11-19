@@ -62,6 +62,7 @@ pub struct Vm {
     env_meta: Table,
     budget: Arc<AtomicI64>,
     limits: VmLimits,
+    sandbox: SandboxSpec,
 }
 
 impl Vm {
@@ -101,6 +102,7 @@ impl Vm {
             env_meta,
             budget,
             limits,
+            sandbox: sandbox.clone(),
         })
     }
 
@@ -114,6 +116,11 @@ impl Vm {
 
     pub fn lua(&self) -> &Lua {
         &self.lua
+    }
+
+    /// A fresh `Vm` on the same cache, sandbox and limits; `install_global` values stay behind.
+    pub fn fork(&self) -> Result<Self, LuaError> {
+        Self::new(self.cache.clone(), &self.sandbox, self.limits)
     }
 
     pub fn load_scene(&mut self, scene: SceneId) -> Result<SceneScript, LuaError> {
@@ -494,6 +501,24 @@ end";
         fn assert_sync<T: Send + Sync>() {}
         assert_send::<Vm>();
         assert_sync::<ScriptCache>();
+    }
+
+    #[test]
+    fn a_fork_shares_the_cache_and_knows_the_same_constants() {
+        let source = "gadgets = { { config_id = 1, gadget_id = 2, pos = { x = 0, y = 0, z = 0 }, \
+                      state = GadgetState.ChestLocked } }";
+        let parent = test_vm(&[(PATH, source)]);
+        parent
+            .install_global("only_here", Value::Boolean(true))
+            .unwrap();
+        let mut fork = parent.fork().unwrap();
+        let script = fork.load_group(SceneId(1), GroupId(7)).unwrap();
+        assert_eq!(script.gadgets[0].state, Some(101));
+        assert!(Arc::ptr_eq(&parent.cache, &fork.cache));
+        assert!(matches!(
+            fork.lua().globals().raw_get::<Value>("only_here"),
+            Ok(Value::Nil)
+        ));
     }
 
     #[test]

@@ -1117,3 +1117,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   milestones (M6 co-op, M2 `ShowReminder`).
 - [11-18-2026] (19:46:26) Review fix: the `flush.rs` check names its preconditions, an unsolved seelie
   puzzle and the guest present before region 4018's one-shot trigger first fires.
+- [11-18-2026] (21:08:21) `load_pack` with the 7.2.0 pack fits the all-in-one's world ready wait
+  again (`WORLD_READY_TIMEOUT` unchanged): 046's mesh fill and parallel group loads plus 019's
+  parallel compile; `group_scripts` is unchanged. In-game check on `src/lib.rs` in the index.
