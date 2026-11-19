@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World,
+    Component, Entity, HandlerCtx, PersistError, PlayerIndex, WallClock, World, WorldKind,
 };
 use open_shen_proto::game::PlayerLogoutReq;
 use open_shen_transport::proto::{PlayerPresence, PlayerStatus};
@@ -29,7 +29,7 @@ pub use state::Backoff;
 
 use crate::login::OnlineEntry;
 use crate::login::node::{publish_status, status};
-use crate::runtime::{RuntimeEnv, WorldCx, defer};
+use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
 use cadence::LastSave;
 use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
 use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
@@ -255,13 +255,17 @@ fn wait_entry(
     })
 }
 
-/// Every block the owner's world holds, at its version; `None` in a world it does not own.
+/// Every block the owner's big world holds, at its version; `None` in any other world.
 fn owner_blocks(
     cx: &WorldCx<'_>,
     uid: Uid,
     versions: &SaveVersions,
 ) -> Option<BTreeMap<BlockId, WaitingBlock>> {
-    if cx.key().owner != uid {
+    let big = WorldKey {
+        kind: WorldKind::Big,
+        owner: uid,
+    };
+    if cx.key() != big {
         return None;
     }
     let store = cx.world.get_resource::<BlockStore>()?;
@@ -1095,6 +1099,22 @@ mod tests {
             let (group, versions) = held(&harness.world(UID)).await;
             assert_eq!(group, None);
             assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(4))]));
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_leave_from_the_owners_home_holds_no_block_snapshot() {
+            let harness = born::stock_harness("").await;
+            let home = WorldKey {
+                kind: WorldKind::Home,
+                owner: Uid(UID),
+            };
+            let world = harness.env.directory.get_or_start(home, &harness.env);
+            let held = |cx: &mut WorldCx<'_>| {
+                let store = cx.world.contains_resource::<BlockStore>();
+                let held = owner_blocks(cx, Uid(UID), &SaveVersions::default());
+                (store, held.is_some())
+            };
+            assert_eq!(world.run(held).await.unwrap(), (true, false));
         }
 
         fn saved_versions(harness: &Harness) -> Vec<(u32, u32)> {
