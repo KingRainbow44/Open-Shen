@@ -451,9 +451,9 @@ and the fight props official defines with `defineAbilityClampFightProp` (crit, c
 crit, charge efficiency, element and physical add and sub hurt, skill CD and shield cost) clamp
 that sum to their prop's row. Only the 3.4 prop names count. It is written through 020's
 `PropSources::set`, so an unchanged sum costs nothing downstream. Player-core's `fight_prop_map`
-(`AvatarInfo` and `AvatarUpgradeRsp`) follows official `getFightPropValueMap(is_include_ability =
-false)`: the `Ability` source reaches only max HP and the max energy props, as world-combat's
-`appear_map`.
+(`AvatarInfo` and `AvatarUpgradeRsp`) and the game seam's `AvatarInfo` fill for an avatar in a
+scene follow official `getFightPropValueMap(is_include_ability = false)`: the `Ability` source
+reaches only max HP and the max energy props, as world-combat's `appear_map`.
 
 ### Values (`values.rs`)
 
@@ -760,7 +760,7 @@ Unit tests:
   `a_predicated_action_local_id_matches_the_capture` (golden id from a captured session),
   `invoke_site_finds_a_nested_action`, `a_modifier_reads_its_duration_and_properties`.
 - `binout/ability/dynamic.rs` (resources): `a_percent_string_is_the_key_without_its_prefix`,
-  `a_numeric_string_is_a_constant_as_official`.
+  `a_numeric_string_is_a_constant_as_official`, `an_array_parses_as_a_postfix_expression`.
 - `excel/ability_prop.rs` (resources): `ability_prop_rows_load_by_name`,
   `a_repeated_ability_prop_name_fails_the_table`.
 - `tests/load.rs` (resources): `ability_prop_rows_load_with_the_ability_area`,
@@ -793,13 +793,15 @@ Unit tests:
   `removing_a_modifier_takes_its_properties_back`,
   `a_max_hp_property_refills_a_monster_but_not_an_avatar`.
 - `avatar/props.rs` (player-core): `ability_props_reach_only_max_hp_and_max_energy`.
-- `values.rs`: `eval_resolves_overrides_before_globals`, `eval_computes_a_postfix_expression`,
-  `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`,
-  `ability_specials_are_the_last_fallback`.
-- `exec/mod.rs`: `a_server_global_value_is_read_only_under_the_switch`,
+- `seam/avatar.rs` (game): `avatar_info_leaves_ability_buffs_out_of_the_attack`.
+- `values.rs`: `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`.
+- `exec/mod.rs`: `a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop`,
+  `a_malformed_expression_evaluates_to_zero_and_fails_nothing`,
+  `a_server_global_value_is_read_only_under_the_switch`,
   `a_key_held_only_as_a_server_global_value_reads_zero_by_default`,
   `lose_hp_runs_the_lose_hp_site_of_the_modifier`,
   `lose_hp_without_a_parent_instance_runs_the_named_config_on_fixed_values`,
+  `lose_hp_without_a_parent_ignores_a_same_id_instance_on_the_holder`,
   `lose_hp_with_no_parent_instance_and_an_unknown_config_fails`,
   `lose_hp_without_the_modifier_fails`, `lose_hp_at_a_site_that_is_not_lose_hp_fails`.
 - `invoke.rs`: `only_fifty_entries_are_handled`,
@@ -1137,3 +1139,7 @@ None.
   claim that it repeats `Actor_MaxHPRatio` was wrong); the real pack test pins the 63 prop rows and
   one limited modifier. The `SUFFIX_REACTION_DAMAGE` rule under `use_server_dynamic_value` is not
   built: its suffix is not in the 7.2 pack and keys are held as hashes.
+- [11-19-2026] (10:45:19) Second review fixes: `LoseHP` treats an unparented modifier as having no
+  parent ability even when its holder has an instance with the same id; the game seam's
+  `AvatarInfo` fill uses `appear_map`, so a buffed avatar in a scene no longer sends its buffs;
+  the co-op check reads the attributes page; the tests list names only real tests.
