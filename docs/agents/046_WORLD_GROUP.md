@@ -925,22 +925,32 @@ pub struct ScriptRegion { pub shape: RegionShape, pub center: Vec3, pub radius: 
 #[derive(Component, Default)]
 pub struct RegionMembers(BTreeSet<Entity>);
 impl RegionMembers { pub fn iter(&self) -> impl Iterator<Item = Entity>; }   // 053's counts
+/// A non-avatar entity a player drives; it enters regions as itself, with the player's uid.
+#[derive(Component, Clone, Copy)]
+pub struct PlayerControlled(pub Uid);
 
 impl ScriptRegion { pub fn contains(&self, pos: Vec3) -> bool; }   // pure, tested per shape
 pub fn update_regions(world: &mut World);   // tick system, Phase::World
 ```
 
-`update_regions` tests every avatar whose `Transform` changed against the regions of its scene.
-Official 3.4 stops there: `Entity::canEnterRegion` is false except in `Avatar`, so only avatars
-enter. Monsters, NPCs and gadgets are a post-3.4 agent extension for the 7.2 scripts' non-avatar
-sources, pending open question 1, tracked only for regions whose triggers name such a source
-(weapons, team and level entities never count, as they stand on their owner or the origin): a
-region's group holding an `ENTER_REGION` or `LEAVE_REGION` trigger with source `"0"` tracks every
-kind, a numeric source that entity type (the same rule as `matches_source`); the empty source
-tracks avatars only. Enter raises `ENTER_REGION { param1: region config id, param2: entity
+`update_regions` tests each player's current avatar (world-scene's `CurrentAvatar`) and every
+`PlayerControlled` entity whose `Transform` changed against the regions of its scene; the hidden
+off-field avatars of a team never enter. Official 3.4 lets only avatars enter (`Entity::canEnterRegion`
+is false except in `Avatar`); post-3.4 players can also drive non-avatar entities (possession,
+transform), and those enter too (human, 2026-11-19: "Avatars + player-controlled only"). Plain
+monsters, NPCs and gadgets never enter, whatever a trigger's source names, so a source `"2"`
+trigger fires only for a monster a player controls. Nothing inserts `PlayerControlled` yet: it is
+the hook for the transform and possession state no plan builds so far. A `PlayerControlled`
+entity enters as its own entity type (`param2` is its category, so a source `""` trigger skips
+it), carries the controlling player's uid and never requests a group reload; a member that loses
+its `PlayerControlled` leaves silently, as a despawned one does (agent, open question 2). An avatar
+switch hands the old avatar's regions to the new current avatar with no LEAVE or ENTER, as official
+`VISION_REPLACE` (`Region::isTriggerEnterLeaveEvtByVisionType`), also when a team change takes the
+old avatar off the field (and out of the scene) in the same step, so one player counts once in
+`GetRegionEntityCount`. Enter raises `ENTER_REGION { param1: region config id, param2: entity
 type, source_eid: region entity, target_eid: entity, uid }`, leave raises `LEAVE_REGION` the same
-way, and for avatars it also emits this crate's `PlayerEnteredRegion` (quest facts). A despawned
-entity leaves silently.
+way, with the avatar's owner or the `PlayerControlled` uid, and for both it also emits this
+crate's `PlayerEnteredRegion` (quest facts).
 
 A region whose script has a `vision_type_list` (019) adds it to the vision type set of the player
 whose avatar enters, through 040's `add_region_group_vision_types(world, player, region,
@@ -1183,7 +1193,7 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  reserved 12;   // persistent_extra: members created outside suites, not built in M2
+  reserved 12;   // persistent_extra: members created outside suites, M2 (002), not built yet
 }
 message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
 message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
@@ -1317,8 +1327,12 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_tide_finishes_when_every_monster_is_killed`.
 - `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
   `entering_and_leaving_a_region_raise_one_event_each`,
-  `a_region_whose_trigger_names_monsters_tracks_monsters`,
-  `a_region_with_only_avatar_sources_ignores_monsters`,
+  `a_monster_entering_a_source_2_region_raises_no_enter`,
+  `an_avatar_entering_a_source_2_region_raises_enter`,
+  `a_player_controlled_monster_enters_regions_and_leaves_them_when_released`,
+  `a_source_0_region_ignores_monsters_gadgets_weapons_and_team_entities`,
+  `switching_avatars_inside_a_region_moves_membership_without_an_event`,
+  `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
   `a_region_vision_type_list_applies_only_while_inside`,
   `an_avatar_leaving_the_big_region_clears_the_eye_point`.
 - `vm.rs`: `current_call_is_removed_after_a_failing_action`,
@@ -1523,9 +1537,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
 ## Open questions
 
-1. Official 3.4 lets only avatars enter regions (`Entity::canEnterRegion`), but 7.2 scripts such
-   as group 133003345 name source `"2"`. Monsters, NPCs and gadgets enter here for such triggers
-   (agent). Keep them on by default, or put them behind a switch that is off by default?
+1. Answered 2026-11-19, see Progress: avatars and player-controlled entities only.
+2. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, does
+   it request the reload of a `reload_groups` region, and does its release raise `LEAVE_REGION`
+   or leave silently? It depends on post-3.4 behaviour not recovered from the 7.2 client. Built:
+   its own category, no reload, silent (agent).
 
 ## Progress
 
@@ -1664,3 +1680,24 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   position is missing.
 - [11-19-2026] (01:30:09) The design test lists now name the four tests the review fixes
   added, in 046 (`load.rs`, the game integration line) and 039 (`info.rs`).
+- [11-19-2026] (01:12:37) Open question 1 answered by the human: "Avatars + player-controlled
+  only" (post-3.4 players can become non-avatars, such as possession or transform entities, and
+  those enter regions; plain monsters and gadgets do not). `update_regions` now takes avatars and
+  entities carrying the new `PlayerControlled(Uid)` hook, and drops the per-trigger source
+  tracking (`RegionSources`), so a monster in a source `"2"` region raises no `ENTER_REGION`.
+  Missing for the non-avatar part: no transform or possession state exists in world-scene or any
+  plan, so nothing inserts `PlayerControlled` yet; the plan that builds that state inserts it on
+  the driven entity and removes it on release. `Authority` is not it: it names the simulating
+  client of every monster too.
+- [11-19-2026] (01:36:40) Review fixes: regions take each player's current avatar
+  (`CurrentAvatar`), not every avatar entity, so a team's hidden avatars never enter and a switch
+  hands the old avatar's regions to the new one silently, as official `VISION_REPLACE`; test
+  `switching_avatars_inside_a_region_moves_membership_without_an_event`, seen failing first. The
+  `PlayerControlled` text now says what the code does (its own `param2`, no reload, silent
+  release), and those three choices are open question 2.
+- [11-19-2026] (01:36:40) "Catalogue wins" (002): `persistent_extra` is now in this plan's M2
+  slice, for 053's persistent `CreateMonster`.
+- [11-19-2026] (01:43:15) Review fix: the switch hand-off no longer needs the old avatar in the
+  scene, so a team change that drops the current avatar (`take_off` strips its `InScene`) moves
+  membership silently instead of raising a second ENTER; test
+  `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`, seen failing first.

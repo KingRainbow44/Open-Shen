@@ -256,4 +256,14 @@ mod tests {
             ["0 160.0 150.0 90.0", "-1 0.0 0.0", "-1 0.0"]
         );
     }
+
+    #[test]
+    fn a_wrong_argument_type_returns_the_fallback_and_the_action_continues() {
+        let (mut harness, _) = run(
+            "local ret, pos = ScriptLib.GetPlatformArrayInfoByPointId(context, 'a', {})\n\
+             Record(context, tostring(ret) .. ' ' .. tostring(pos))\n\
+             Record(context, ScriptLib.StartPlatform(context))",
+        );
+        assert_eq!(harness.log(), ["nil nil", "0"]);
+    }
 }

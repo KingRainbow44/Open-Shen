@@ -915,3 +915,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-18-2026] (23:10:54) Review fix: the `overlay/README.md` `DropTable` row now says only the
   common `1000100` chests open with nothing (220 in scene 3) while boss and blossom chests stay
   shut, and the design text and drop fill entry above are rewrapped. Pack README only, no rebuild.
+- [11-19-2026] (01:36:40) "Catalogue wins" (human, 2026-11-19): 002's M2 now names a
+  `ConfigEnvironmentZone` lookup (zone type 8) from this pack, which 053's
+  `CreateMonsterFaceAvatar` reads. Not designed here yet.

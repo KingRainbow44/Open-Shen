@@ -566,3 +566,14 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (01:15:23) Human answer, "Catalogue wins": 053's catalogue tags the challenge
+  functions M2, so this plan's slice for them moves into M2 (002): `DungeonChallengeRow`,
+  `kind.rs`, the lifecycle in `mod.rs` and `timer.rs`, `father.rs`, `notify.rs`, `record.rs`, the
+  trigger hook, 049's monster deaths and the conditions with M2 inputs (`InTime`, `AllTime`,
+  `KillCount`, `KillMonster`, `KillFast`, `TimeInc`, `TimeDec`, `Trigger`, `ChildSucc`,
+  `ChildFail`, `Unnatural`, `Lua`). M3 keeps the conditions fed by 042, 043 and 044 (`Survive`,
+  `DownLess`, `BeatenLess`, `DieLess`, `FrozenLess`, `GuardHp`, the damage, reaction and shield
+  counters), the 043 subscription and `teamAbilityGroupList`.

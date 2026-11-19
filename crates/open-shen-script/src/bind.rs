@@ -1,12 +1,15 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::host;
-use open_shen_lua::mlua::{self, FromLuaMulti, Function, IntoLua, IntoLuaMulti, Lua, Table, Value};
+use open_shen_lua::mlua::{
+    self, FromLuaMulti, Function, IntoLua, IntoLuaMulti, Lua, MultiValue, Table, Value,
+};
 use open_shen_types::GroupId;
 use tracing::{debug, error, trace_span, warn};
 
-use crate::catalogue;
+use crate::catalogue::{self, Fallback};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 use crate::frame::current_frame;
@@ -52,7 +55,7 @@ impl IntoLua for OrZero {
     }
 }
 
-/// Registers `f` as `ScriptLib.<name>`; the first Lua argument is always `context`.
+/// Registers `f` as `ScriptLib.<name>`; a bad `context` or argument gets the catalogue fallback.
 pub fn bind<A, R>(
     lua: &Lua,
     lib: &Table,
@@ -63,10 +66,57 @@ where
     A: FromLuaMulti + 'static,
     R: Ret + IntoLuaMulti + 'static,
 {
-    let function = lua.create_function(move |_, (context, args): (Table, A)| {
-        host(&context, |world: &mut World| call(world, name, f, args))
+    let function = lua.create_function(move |lua, (context, args): (Value, MultiValue)| {
+        let Some(context) = context_table(name, context) else {
+            return fallback(lua, name);
+        };
+
+        let args = match arguments(lua, args) {
+            Ok(args) => args,
+            Err(error) => {
+                hosted(name, &context, |world| refuse(world, name, &error));
+                return fallback(lua, name);
+            }
+        };
+
+        match hosted(name, &context, |world| call(world, name, f, args)) {
+            Some(value) => value.into_lua_multi(lua),
+            None => fallback(lua, name),
+        }
     })?;
     bind_function(lib, name, function)
+}
+
+/// Never a Lua error: one would stop the rest of the action.
+pub(crate) fn arguments<A: FromLuaMulti>(lua: &Lua, args: MultiValue) -> Result<A, ScriptError> {
+    A::from_lua_multi(args, lua).map_err(|error| ScriptError::WrongArguments(error.to_string()))
+}
+
+pub(crate) fn context_table(name: &'static str, context: Value) -> Option<Table> {
+    match context {
+        Value::Table(context) => Some(context),
+        other => {
+            log_without_context(name, &format!("context is a {}", other.type_name()));
+            None
+        }
+    }
+}
+
+/// Lends the world to `f`; a context kept past its call lends none.
+pub(crate) fn hosted<R>(
+    name: &'static str,
+    context: &Table,
+    f: impl FnOnce(&mut World) -> R,
+) -> Option<R> {
+    host(context, f)
+        .inspect_err(|error| log_without_context(name, &error.to_string()))
+        .ok()
+}
+
+/// What a bad argument or context gets: the value an unbound `name` would return.
+pub(crate) fn fallback(lua: &Lua, name: &'static str) -> mlua::Result<MultiValue> {
+    let fallback = catalogue::entry(name).map_or(Fallback::Zero, |entry| entry.fallback);
+    fallback.value(lua)?.into_lua_multi(lua)
 }
 
 /// Two crates claiming one name, or a name the catalogue lacks, is a wiring bug.
@@ -103,15 +153,23 @@ pub(crate) fn call<A, R: Ret>(
     match f(&mut cx, args) {
         Ok(value) => value,
         Err(error) => {
-            log_failure(cx.world, name, group, &error);
+            log_failure(name, group, &error);
             R::failure()
         }
     }
 }
 
+/// Logs `error` against the calling group, for a failure found before `call` runs.
+pub(crate) fn refuse(world: &World, name: &'static str, error: &ScriptError) {
+    match current_frame(world) {
+        Some(frame) => log_failure(name, frame.group_id, error),
+        None => error!("ScriptLib.{name} called outside a script call"),
+    }
+}
+
 /// The power-of-two throttle of `rust.md`, per function name.
-#[derive(Resource, Default)]
-pub(crate) struct BindingFailures(HashMap<&'static str, u32>);
+#[derive(Default)]
+pub(crate) struct BindingFailures(BTreeMap<&'static str, u32>);
 
 impl BindingFailures {
     /// The count so far when this failure should be logged.
@@ -122,14 +180,18 @@ impl BindingFailures {
     }
 }
 
+static FAILURES: Mutex<BindingFailures> = Mutex::new(BindingFailures(BTreeMap::new()));
+
+fn throttled(name: &'static str) -> Option<u32> {
+    FAILURES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .hit(name)
+}
+
 /// `NoEntity` and `NoGroup` are `debug!`: scripts probe for members an earlier trigger removed.
-pub(crate) fn log_failure(
-    world: &mut World,
-    name: &'static str,
-    group: GroupId,
-    error: &ScriptError,
-) {
-    let Some(count) = world.get_resource_or_init::<BindingFailures>().hit(name) else {
+pub(crate) fn log_failure(name: &'static str, group: GroupId, error: &ScriptError) {
+    let Some(count) = throttled(name) else {
         return;
     };
     match error {
@@ -137,6 +199,12 @@ pub(crate) fn log_failure(
             debug!("ScriptLib.{name} in group {group}: {error} ({count} so far)");
         }
         _ => warn!("ScriptLib.{name} in group {group}: {error} ({count} so far)"),
+    }
+}
+
+pub(crate) fn log_without_context(name: &'static str, reason: &str) {
+    if let Some(count) = throttled(name) {
+        warn!("ScriptLib.{name} without a live context: {reason} ({count} so far)");
     }
 }
 
@@ -249,25 +317,54 @@ mod tests {
         assert_eq!(harness.log(), ["7 -1"]);
     }
 
-    #[test]
-    fn a_wrong_argument_type_raises_a_lua_error() {
+    fn run_action(body: &str) -> (Harness, Entity) {
         let script = group_script(
             &[("x", 0)],
             &[("EVENT_LUA_NOTIFY", "action_bad")],
-            "function action_bad(context, evt)\n\
-                 local ok = pcall(ScriptLib.SetGroupVariableValue, context, 'x', {})\n\
-                 Record(context, ok)\n\
-             end",
+            &format!("function action_bad(context, evt)\n{body}\nRecord(context, 'after')\nend"),
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
-        assert_eq!(harness.log(), ["7 false"]);
+        (harness, group)
+    }
+
+    #[test]
+    fn a_wrong_argument_type_returns_the_fallback_and_the_action_continues() {
+        let (mut harness, group) = run_action(
+            "Record(context, ScriptLib.SetGroupVariableValue(context, 'x', {}))\n\
+             Record(context, ScriptLib.IsGroupDead(context, 'seven'))\n\
+             Record(context, ScriptLib.GetRegionEntityCount(context, 5))\n\
+             Record(context, ScriptLib.GetPosByEntityId(context, {}).x == 0)",
+        );
+        assert_eq!(
+            harness.log(),
+            ["7 0", "7 false", "7 -1", "7 true", "7 after"]
+        );
         assert_eq!(variable(&harness.world, group, "x"), Some(0));
     }
 
     #[test]
-    fn a_context_kept_past_its_call_fails_in_a_binding() {
+    fn a_missing_argument_returns_the_fallback_and_the_action_continues() {
+        let (mut harness, _) = run_action(
+            "Record(context, ScriptLib.GetGroupVariableValue(context))\n\
+             Record(context, ScriptLib.ExecuteGroupLua(context, 8))",
+        );
+        assert_eq!(harness.log(), ["7 -1", "7 0", "7 after"]);
+    }
+
+    #[test]
+    fn a_context_that_is_not_a_table_returns_the_fallback() {
+        let (mut harness, _) = run_action(
+            "Record(context, ScriptLib.GetGroupSuite(nil, 7))\n\
+             Record(context, ScriptLib.IsGroupDead(5, 7))\n\
+             Record(context, ScriptLib.ExecuteGroupLua('x', 8, 'Sum', {}))",
+        );
+        assert_eq!(harness.log(), ["7 -1", "7 false", "7 0", "7 after"]);
+    }
+
+    #[test]
+    fn a_context_kept_past_its_call_returns_the_fallback_and_the_action_continues() {
         let script = group_script(
             &[("x", 0)],
             &[
@@ -275,15 +372,18 @@ mod tests {
                 ("EVENT_TIMER_EVENT", "action_reuse"),
             ],
             "function action_keep(context, evt) kept = context end\n\
-             function action_reuse(context, evt) ScriptLib.SetGroupVariableValue(kept, 'x', 5) end",
+             function action_reuse(context, evt)\n\
+                 Record(context, ScriptLib.SetGroupVariableValue(kept, 'x', 5))\n\
+             end",
         );
         let mut harness = Harness::new(&[(7, &script)]);
         let group = harness.load(7);
         harness.notify(group);
         let timer = open_shen_world_group::consts::EventType::TimerEvent;
         harness.raise(group, timer, Default::default());
+        assert_eq!(harness.log(), ["7 0"]);
         assert_eq!(variable(&harness.world, group, "x"), Some(0));
         let table = harness.world.get::<TriggerTable>(group).unwrap();
-        assert_eq!(table.slot("action_reuse").unwrap().count, 0);
+        assert_eq!(table.slot("action_reuse").unwrap().count, 1);
     }
 }

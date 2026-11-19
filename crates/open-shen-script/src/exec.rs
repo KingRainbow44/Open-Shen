@@ -1,14 +1,19 @@
 use std::panic::{self, AssertUnwindSafe};
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
+use open_shen_lua::mlua::{
+    self, AnyUserData, IntoLuaMulti, Lua, MultiValue, Table, Value, Variadic,
+};
 use open_shen_lua::{ChunkKey, ENVS_REGISTRY, HOST_KEY};
 use open_shen_types::GroupId;
 use open_shen_world_group::group::{Group, GroupLife};
 use open_shen_world_group::{find_group, find_or_load_group};
 use tracing::error;
 
-use crate::bind::{bind_function, log_failure};
+use crate::bind::{
+    arguments, bind_function, context_table, fallback, hosted, log_failure, log_without_context,
+    refuse,
+};
 use crate::error::ScriptError;
 use crate::frame::{CallFrame, CallStack, FrameSource, current_frame};
 
@@ -23,8 +28,8 @@ enum Target {
     Active,
 }
 
-/// `(context, group_id, func_name, {params})`.
-type Args = (Table, u32, String, Option<Table>);
+/// `(group_id, func_name, {params})` after `context`.
+type Args = (u32, String, Option<Table>);
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     for (name, target) in [
@@ -32,10 +37,27 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         ("ExecuteActiveGroupLua", Target::Active),
     ] {
         let call = Call { name, target };
-        let function =
-            lua.create_function(move |lua, (context, group_id, function, params): Args| {
-                execute(lua, &context, call, GroupId(group_id), &function, params)
-            })?;
+        let function = lua.create_function(move |lua, (context, args): (Value, MultiValue)| {
+            let Some(context) = context_table(name, context) else {
+                return fallback(lua, name);
+            };
+
+            let (group_id, function, params) = match arguments::<Args>(lua, args) {
+                Ok(args) => args,
+                Err(error) => {
+                    hosted(name, &context, |world| refuse(world, name, &error));
+                    return fallback(lua, name);
+                }
+            };
+
+            match execute(lua, &context, call, GroupId(group_id), &function, params) {
+                Ok(value) => value.into_lua_multi(lua),
+                Err(error) => {
+                    log_without_context(name, &error.to_string());
+                    fallback(lua, name)
+                }
+            }
+        })?;
         bind_function(lib, name, function)?;
     }
     Ok(())
@@ -71,7 +93,7 @@ fn execute(
         world.resource_mut::<CallStack>().pop();
         let called = called.unwrap_or_else(|payload| panic::resume_unwind(payload));
         called.unwrap_or_else(|error| {
-            log_failure(world, call.name, caller, &error);
+            log_failure(call.name, caller, &error);
             -1
         })
     })
@@ -106,7 +128,7 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
         None
     };
     if let Some(error) = refused {
-        log_failure(world, call.name, caller.group_id, &error);
+        log_failure(call.name, caller.group_id, &error);
         return Entered::Refused(-1);
     }
     let frame = CallFrame {

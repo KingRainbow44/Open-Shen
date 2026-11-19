@@ -111,29 +111,6 @@ impl TriggerTable {
         self.slots.clear();
     }
 
-    /// The entity types its region triggers listen for, by `matches_source`'s rule.
-    pub(crate) fn region_sources(&self) -> RegionSources {
-        let mut sources = RegionSources::default();
-        let region_events = [EventType::EnterRegion, EventType::LeaveRegion];
-        let names = region_events
-            .iter()
-            .filter_map(|kind| self.by_event.get(kind))
-            .flatten();
-        for name in names {
-            let Some(slot) = self.slots.get(name) else {
-                continue;
-            };
-            let source = slot.script.source.as_str();
-            if source == "0" {
-                sources.any = true;
-            } else if let Ok(kind) = source.parse::<u8>() {
-                sources.kinds.insert(kind);
-            }
-        }
-
-        sources
-    }
-
     /// Live counts by trigger config id, for the save.
     pub(crate) fn counts(&self) -> BTreeMap<ConfigId, u32> {
         self.slots
@@ -188,19 +165,6 @@ pub fn add_default_trigger(world: &mut World, group: Entity, name: &str) -> Resu
 
 /// The suite a default trigger is held by: none, so it goes only by name (`drop_defaults`).
 const NO_SUITE: u32 = 0;
-
-/// Entity types a group's region triggers name; avatars are always tracked besides.
-#[derive(Debug, Default)]
-pub(crate) struct RegionSources {
-    pub any: bool,
-    pub kinds: BTreeSet<u8>,
-}
-
-impl RegionSources {
-    pub(crate) fn tracks(&self, kind: EntityCategory) -> bool {
-        kind == EntityCategory::Avatar || self.any || self.kinds.contains(&kind.code())
-    }
-}
 
 /// Official `isTriggerEventMatch` and `isRegionEventMatch`.
 pub(crate) fn matches_source(kind: EventType, source: &str, evt: &ScriptEvent) -> bool {
