@@ -73,6 +73,8 @@ fn set_platform_point_array(
         point_ids,
         route_type,
         turn_mode: turn_mode.unwrap_or(false),
+        speed_level: 0,
+        arrive_range: 0.0,
     };
     set_point_array(cx.world, gadget, setup).map_err(refused)?;
     Ok(0)

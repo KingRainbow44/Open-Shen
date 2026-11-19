@@ -37,6 +37,7 @@ pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
+pub use monster::route::{MonsterRoute, set_monster_route};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{

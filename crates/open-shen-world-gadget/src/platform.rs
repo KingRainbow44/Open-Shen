@@ -101,6 +101,9 @@ pub struct PointArraySetup {
     pub point_ids: Vec<u32>,
     pub route_type: RouteType,
     pub turn_mode: bool,
+    /// Sent with a monster route only; a platform's route has no field for it.
+    pub speed_level: u32,
+    pub arrive_range: f32,
 }
 
 /// A saved route id platform, official `GadgetPlatformBin`; on the entity only until its spawn.
@@ -820,6 +823,8 @@ mod tests {
             point_ids: point_ids.to_vec(),
             route_type,
             turn_mode: false,
+            speed_level: 0,
+            arrive_range: 0.0,
         }
     }
 

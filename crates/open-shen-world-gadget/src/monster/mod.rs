@@ -4,6 +4,7 @@ pub mod death;
 pub(crate) mod env_animal;
 pub mod hate;
 mod level;
+pub mod route;
 
 use std::collections::BTreeSet;
 
@@ -311,6 +312,9 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
             })
         })
         .collect();
+    let route = world
+        .get::<route::MonsterRoute>(entity)
+        .map(|held| held.route.clone());
     let monster_info = SceneMonsterInfo {
         monster_id: monster.monster_id.0,
         group_id: from.map_or(0, |from| from.group_id.0),
@@ -325,14 +329,17 @@ pub(crate) fn scene_monster_info(world: &World, entity: Entity, info: &mut Scene
         title_id: monster.title_id,
         special_name_id: monster.special_name_id,
         init_pose_id: monster.init_pose_id,
+        monster_route: route.clone(),
         ..SceneMonsterInfo::default()
     };
     info.entity = Some(scene_entity_info::Entity::Monster(monster_info));
     // Official `Entity::toClient` sends every entity with its AI open.
     if let Some(authority) = info.entity_authority_info.as_mut() {
+        // The 7.2 client reads the route here, its `SceneMonsterInfo` has no field for it.
         authority.ai_info = Some(SceneEntityAiInfo {
             is_ai_open: true,
             born_pos: authority.born_pos.clone(),
+            monster_route: route,
             ..SceneEntityAiInfo::default()
         });
     }
