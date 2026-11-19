@@ -51,14 +51,16 @@ pub(crate) fn on_pull_private_chat(
     ctx: &HandlerCtx,
     req: PullPrivateChatReq,
 ) -> PullPrivateChatRsp {
+    if req.target_uid != SERVER_CONTACT_UID.0 {
+        return PullPrivateChatRsp {
+            retcode: Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND.0,
+            ..PullPrivateChatRsp::default()
+        };
+    }
+
     let count = req.pull_num.min(MAX_PULL) as usize;
-    let lines = if req.target_uid == SERVER_CONTACT_UID.0 {
-        contact_lines(world, ctx.player, count)
-    } else {
-        Vec::new()
-    };
     PullPrivateChatRsp {
-        chat_info: lines,
+        chat_info: contact_lines(world, ctx.player, count),
         ..PullPrivateChatRsp::default()
     }
 }
@@ -276,8 +278,9 @@ mod tests {
         let other = on_pull_private_chat(&mut world, &ctx(player), pull(Uid(100_000_002), 3));
 
         let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
-        assert_eq!(texts, ["3", "4", "5"]);
-        assert!(other.chat_info.is_empty());
+        assert_eq!((rsp.retcode, texts), (Retcode::SUCC.0, vec!["3", "4", "5"]));
+        let not_friend = Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND.0;
+        assert_eq!((other.retcode, other.chat_info.len()), (not_friend, 0));
     }
 
     #[test]
