@@ -68,11 +68,11 @@ pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
 pub(crate) const GEM: ItemId = ItemId(104_161);
 /// A made-up constellation material, the cost of each of `OTHER_AVATAR`'s talents.
 pub(crate) const CONSTELLATION: ItemId = ItemId(900_301);
-/// `OTHER_AVATAR`'s talents: the first adds an ability and recharge, the second 3 levels to
-/// `skills[1]`, the third 3 levels to the energy skill and a charge to `skills[1]`.
+/// `OTHER_AVATAR`'s talents: ability and recharge, +3 to `skills[1]`, +3 burst and a charge.
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
-/// The ability `TALENTS[0]` adds, and the one of `OTHER_AVATAR`'s promote 0 passive.
+/// The ability and open config of `TALENTS[0]`.
 pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
+/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive.
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
