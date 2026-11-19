@@ -165,7 +165,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "ClearPermanentSeriesExhibitionData" Activity STUB Official M8 Zero;
     "ClearPlayerEyePoint" Player CORE Official M6 Zero;
     "ClearPoolMonsterTide" Monster GADGET Official M3 Zero;
-    "CloseClimateArea" Scene CORE Official M2 Zero;
+    "CloseClimateArea" Scene CORE Official M5 Zero;
     "ContinueAutoMonster" Monster GADGET Official M3 Zero;
     "ContinueTimeAxis" Group CORE Official M2 Zero;
     "CreateAsterMidGeneralRewardGadget" Activity STUB Official M8 Zero;
@@ -420,7 +420,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "LockMonsterHp" Entity GADGET Official M3 Zero;
     "MarkGroupLuaAction" Player CORE Official M2 Zero;
     "MarkPlayerAction" Player CORE Official M2 Zero;
-    "ModifyClimatePolygonParamTable" Scene CORE Official M2 Zero;
+    "ModifyClimatePolygonParamTable" Scene CORE Official M5 Zero;
     "ModifyFatherChallengeProperty" Challenge CORE Official M2 Zero;
     "MoveAvatarByPointArray" Player CORE Official M5 Zero;
     "MoveAvatarByPointArrayWithTemplate" Player CORE Official M5 Zero;
