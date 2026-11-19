@@ -20,15 +20,18 @@ pub(super) const ACCOUNT_TIMEOUT: Duration = Duration::from_secs(5);
 const SDK_REFUSALS: [Retcode; 2] = [Retcode::ACCOUNT_NOT_EXIST, Retcode::ACCOUNT_FREEZE];
 
 /// sdk's own retcode for refusing `account`; `None` logs in, also when sdk cannot say.
-pub(super) async fn check(env: &RuntimeEnv, account: AccountId) -> Option<Retcode> {
+pub(super) async fn check(
+    env: &RuntimeEnv,
+    account: AccountId,
+    context: &Context,
+) -> Option<Retcode> {
     let request = GetAccountReq {
         key: Some(Key::AccountId(account.0)),
         ..GetAccountReq::default()
     };
     let broker = &env.broker;
     let route = broker.route(&sdk::ACCOUNT_GET);
-    let context = Context::new_trace();
-    let reply = broker.request_with_timeout(&route, &request, &context, ACCOUNT_TIMEOUT);
+    let reply = broker.request_with_timeout(&route, &request, context, ACCOUNT_TIMEOUT);
     match reply.await {
         Ok(GetAccountRsp {
             retcode,

@@ -86,6 +86,8 @@ pub(crate) struct Attempt {
     pub env: RuntimeEnv,
     pub session: SessionRef,
     pub opened: Opened,
+    /// One trace for the login's broker messages, the gate session's when it sent one.
+    pub context: Context,
     pub hotfix: Option<HotfixConfig>,
     pub frames: mpsc::Receiver<(ClientSeq, Packet)>,
     pub closed: CancellationToken,
@@ -115,6 +117,7 @@ enum Commit {
 
 pub(crate) async fn drive(attempt: Attempt) {
     let (env, session, opened) = (attempt.env.clone(), attempt.session.clone(), attempt.opened);
+    let context = attempt.context.clone();
     let result = run(attempt).await;
     env.login.forget_attempt(&session);
     let label = match &result {
@@ -125,7 +128,7 @@ pub(crate) async fn drive(attempt: Attempt) {
     counter!("open_shen_game_logins_total", "result" => label).increment(1);
     match result {
         Ok(entered) => info!("player {} logged in ({entered:?})", opened.uid.0),
-        Err(failure) => fail(&env, &session, opened, failure),
+        Err(failure) => fail(&env, &session, opened, &context, failure),
     }
 }
 
@@ -134,6 +137,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         env,
         session,
         opened,
+        context,
         hotfix,
         mut frames,
         closed,
@@ -153,7 +157,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let (req_seq, req) = before_commit(request, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
-    let checked = Box::pin(async { Ok(account::check(&env, opened.account).await) });
+    let checked = Box::pin(async { Ok(account::check(&env, opened.account, &context).await) });
     let refused = before_commit(checked, &closed, &reason, deadline)
         .await
         .map_err(uncommitted)?;
@@ -173,7 +177,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         return Err(uncommitted(closed_error(&reason)));
     }
     // Not raced against a close: node's answer, not the session, says which epoch is current.
-    commit(&env, uid, opened.epoch, deadline)
+    commit(&env, uid, opened.epoch, deadline, &context)
         .await
         .map_err(|error| Failure {
             error,
@@ -223,7 +227,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             Err(error) => return Err(committed(error.into())),
         }
     }
-    let loaded = load(&env.broker, &env.login.waits, uid)
+    let loaded = load(&env.broker, &env.login.waits, uid, &context)
         .await
         .map_err(committed)?;
     let cursor = offline::cursor_in(&loaded.envelope);
@@ -302,9 +306,10 @@ async fn commit(
     uid: Uid,
     epoch: LoginEpoch,
     deadline: Instant,
+    context: &Context,
 ) -> Result<(), LoginError> {
     loop {
-        match ask_commit(env, uid, epoch).await {
+        match ask_commit(env, uid, epoch, context).await {
             Err(LoginError::Broker(BrokerError::Timeout { .. }))
                 if Instant::now() + COMMIT_TIMEOUT <= deadline =>
             {
@@ -315,17 +320,21 @@ async fn commit(
     }
 }
 
-async fn ask_commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(), LoginError> {
+async fn ask_commit(
+    env: &RuntimeEnv,
+    uid: Uid,
+    epoch: LoginEpoch,
+    context: &Context,
+) -> Result<(), LoginError> {
     let request = LoginCommitReq {
         uid: uid.0,
         login_epoch: epoch.get(),
         ..LoginCommitReq::default()
     };
     let route = env.broker.route(&node::LOGIN_COMMIT);
-    let context = Context::for_player(uid);
     let rsp = env
         .broker
-        .request_with_timeout(&route, &request, &context, COMMIT_TIMEOUT)
+        .request_with_timeout(&route, &request, context, COMMIT_TIMEOUT)
         .await?;
     match rsp.outcome {
         CommitOutcome::COMMITTED => Ok(()),
@@ -334,7 +343,13 @@ async fn ask_commit(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) -> Result<(),
 }
 
 /// Answers and closes the session, then tells node: an abort before the commit, else a status.
-fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure) {
+fn fail(
+    env: &RuntimeEnv,
+    session: &SessionRef,
+    opened: Opened,
+    context: &Context,
+    failure: Failure,
+) {
     let Failure {
         error,
         commit,
@@ -368,7 +383,7 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
     }
     if commit == Commit::Before {
         if !matches!(error, LoginError::Superseded(_)) {
-            publish_abort(env, uid, opened.epoch);
+            publish_abort(env, uid, opened.epoch, context);
         }
         return;
     }
@@ -387,7 +402,10 @@ fn fail(env: &RuntimeEnv, session: &SessionRef, opened: Opened, failure: Failure
 mod tests {
     use open_shen_data::SealedBlob;
     use open_shen_ecs::prelude::PlayerIndex;
-    use open_shen_transport::proto::{AccountInfo, LoadPlayerRsp, LoginCommitRsp};
+    use open_shen_transport::TraceId;
+    use open_shen_transport::proto::{
+        AccountInfo, LoadPlayerRsp, LoginCommitRsp, TunnelSessionOpen,
+    };
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -877,6 +895,55 @@ mod tests {
         );
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "a rebind loads nothing");
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_commit_and_load_carry_the_gate_sessions_trace() {
+        let mut harness = harness().await;
+        let open = TunnelSessionOpen {
+            uid: 10001,
+            account_id: 10001,
+            login_epoch: 7,
+            trace_id: 0x0A0B_0C0D,
+            ..TunnelSessionOpen::default()
+        };
+        harness.gate.open_with(7, &open);
+        harness
+            .gate
+            .send_packet(7, PlayerLoginReq::default().into(), 1);
+
+        let commit = harness.node.next_commit().await;
+        let trace = (commit.context.trace, commit.context.uid);
+        assert_eq!(trace, (TraceId::new(0x0A0B_0C0D), Some(Uid(10001))));
+        let committed = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: 7,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&committed).await.unwrap();
+
+        let load = harness.dbgate.next_load().await;
+        assert_eq!(load.context.trace, TraceId::new(0x0A0B_0C0D));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_login_without_a_gate_trace_keeps_one_trace_of_its_own() {
+        let mut harness = harness().await;
+        harness.start_login(7, 10001);
+
+        let commit = harness.node.next_commit().await;
+        let trace = commit.context.trace;
+        assert!(trace.is_some());
+        let committed = LoginCommitRsp {
+            outcome: CommitOutcome::COMMITTED,
+            current_epoch: 7,
+            ..LoginCommitRsp::default()
+        };
+        commit.reply(&committed).await.unwrap();
+
+        assert_eq!(harness.dbgate.next_load().await.context.trace, trace);
         harness.shutdown().await;
     }
 

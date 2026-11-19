@@ -28,6 +28,7 @@ pub(crate) async fn load(
     broker: &Broker,
     waits: &SaveWaitCache,
     uid: Uid,
+    context: &Context,
 ) -> Result<LoadedPlayer, LoginError> {
     if let Some(entry) = waits.get(uid) {
         return Ok(LoadedPlayer {
@@ -43,9 +44,7 @@ pub(crate) async fn load(
         ..LoadPlayerReq::default()
     };
     let route = broker.route(&dbgate::PLAYER_LOAD);
-    let rsp = broker
-        .request(&route, &request, &Context::for_player(uid))
-        .await?;
+    let rsp = broker.request(&route, &request, context).await?;
     if rsp.retcode != Retcode::SUCC.0 {
         return Err(LoginError::LoadRefused(rsp.retcode));
     }

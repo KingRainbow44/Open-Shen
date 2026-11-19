@@ -696,8 +696,12 @@ impl Gate {
             login_epoch: epoch,
             ..TunnelSessionOpen::default()
         };
+        self.open_with(session, &open);
+    }
+
+    pub(crate) fn open_with(&self, session: u32, open: &TunnelSessionOpen) {
         let mut batch = OutboundBatch::default();
-        batch.session_open(SessionId::new(session).unwrap(), &open);
+        batch.session_open(SessionId::new(session).unwrap(), open);
         self.tx.send(batch).unwrap();
     }
 

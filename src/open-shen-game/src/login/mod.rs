@@ -22,13 +22,13 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
 use open_shen_transport::proto::{TunnelSessionOpen, transfer_target};
 use open_shen_transport::tunnel::{ClientSeq, CloseReason, SessionKey};
-use open_shen_transport::{HotfixConfig, hotfix_for};
+use open_shen_transport::{Context, HotfixConfig, TraceId, hotfix_for};
 use open_shen_types::{AccountId, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tracing::{Instrument, debug, info_span, warn};
+use tracing::{Instrument, debug, field, info_span, warn};
 
 pub use driver::LoginError;
 pub use enter::{ClientToken, LoginInfo, LoginKind};
@@ -362,6 +362,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         account: AccountId(open.account_id),
         epoch,
     };
+    let context = login_context(open.trace_id, opened.uid);
     let refusal = match open.transfer.and_then(|transfer| transfer.target) {
         Some(transfer_target::Target::PlayerUid(_) | transfer_target::Target::HomeOwnerUid(_)) => {
             warn!(
@@ -375,7 +376,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
     };
     if let Some(reason) = refusal {
         env.sessions.kick_session(&session, reason);
-        node::publish_abort(env, opened.uid, epoch);
+        node::publish_abort(env, opened.uid, epoch, &context);
         return;
     }
     let hotfix = hotfix_for(&open.client_version, &env.login.hotfix);
@@ -397,10 +398,16 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         reason: Arc::default(),
         kick: Arc::default(),
     };
+    let span = info_span!(
+        "login",
+        uid = opened.uid.0,
+        trace = context.trace.map(field::display)
+    );
     let driven = driver::Attempt {
         env: env.clone(),
         session,
         opened,
+        context,
         hotfix,
         frames: received,
         closed: attempt.closed.clone(),
@@ -416,8 +423,18 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         stale.closed.cancel();
     }
     attempts.push(attempt);
-    let span = info_span!("login", uid = opened.uid.0);
     env.login.spawn(driver::drive(driven).instrument(span));
+}
+
+/// The gate session's trace, so the login reads as one trace from gate to dbgate; else a new one.
+fn login_context(trace_id: u64, uid: Uid) -> Context {
+    match TraceId::new(trace_id) {
+        Some(trace) => Context {
+            trace: Some(trace),
+            uid: Some(uid),
+        },
+        None => Context::for_player(uid),
+    }
 }
 
 /// Called for frames of a session whose route is `Login`; never awaits.
