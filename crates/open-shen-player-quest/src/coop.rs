@@ -97,17 +97,11 @@ fn unlocked_proto(world: &World, id: u32, chapter: &CoopChapter) -> wire::CoopCh
     }
 }
 
+/// Never `COND_MEET`: with no point graph an unlock can't succeed, so the client offers none.
 fn opening_proto(world: &World, row: &CoopChapterRow, reasons: Vec<u32>) -> wire::CoopChapter {
-    use wire::coop_chapter::State;
-
-    let state = if reasons.is_empty() {
-        State::COND_MEET
-    } else {
-        State::COND_NOT_MEET
-    };
     wire::CoopChapter {
         id: row.id,
-        state,
+        state: wire::coop_chapter::State::COND_NOT_MEET,
         lock_reason_list: reasons,
         total_end_count: tables(world).quest().coop.end_count(row.id),
         ..Default::default()
@@ -525,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn a_met_chapter_is_resent_once_its_reasons_change() {
+    fn a_chapter_is_resent_when_its_reasons_change_and_stays_unmet_without_a_graph() {
         use wire::coop_chapter::State;
 
         let mut harness = Harness::with_live_quest();
@@ -543,7 +537,7 @@ mod tests {
         let chapter = &after_level.chapter_list[0];
         assert_eq!(
             (chapter.id, chapter.state),
-            (COOP_CHAPTER, State::COND_MEET)
+            (COOP_CHAPTER, State::COND_NOT_MEET)
         );
         assert!(chapter.lock_reason_list.is_empty());
         assert!(harness.sent().is_empty());
