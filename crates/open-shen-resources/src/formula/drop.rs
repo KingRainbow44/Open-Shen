@@ -16,6 +16,23 @@ const RANDOM_BY_WEIGHT: u32 = 0;
 const RANDOM_EACH: u32 = 1;
 const EACH_WEIGHT_TOTAL: u32 = 10_000;
 
+/// Official `processDropNode`'s -1 cases; the whole roll is lost, as official drops nothing.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum DropError {
+    #[error("drop {drop}: count {count} is outside 1 to {MAX_ROLL_COUNT}")]
+    RootCount { drop: DropId, count: u32 },
+    #[error("drop {drop}: {id} is neither an item nor a drop row")]
+    Unknown { drop: DropId, id: u32 },
+    #[error("drop {drop}: node {id} count {count} is outside 1 to {MAX_NODE_COUNT}")]
+    NodeCount { drop: DropId, id: u32, count: u32 },
+    #[error("drop {drop}: node {id} has random type {random_type}")]
+    RandomType {
+        drop: DropId,
+        id: u32,
+        random_type: u32,
+    },
+}
+
 /// Items in id order; `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
 pub fn roll(
     pack: &ResourcePack,
@@ -23,10 +40,9 @@ pub fn roll(
     count: u32,
     player_level: u32,
     below: &mut dyn FnMut(u32) -> u32,
-) -> Vec<ItemCount> {
+) -> Result<Vec<ItemCount>, DropError> {
     if !(1..=MAX_ROLL_COUNT).contains(&count) {
-        warn!("drop {drop}: count {count} is outside 1 to {MAX_ROLL_COUNT}, nothing dropped");
-        return Vec::new();
+        return Err(DropError::RootCount { drop, count });
     }
     let mut dropped: BTreeMap<ItemId, u32> = BTreeMap::new();
     let mut queue = VecDeque::from([(drop.0, count)]);
@@ -43,12 +59,10 @@ pub fn roll(
             continue;
         }
         let Some(row) = pack.drops().drops.get(DropId(id)) else {
-            warn!("drop {drop}: {id} is neither an item nor a drop row, nothing dropped");
-            return Vec::new();
+            return Err(DropError::Unknown { drop, id });
         };
         if !(1..=MAX_NODE_COUNT).contains(&count) {
-            warn!("drop {drop}: node {id} count {count} is outside 1 to {MAX_NODE_COUNT}");
-            return Vec::new();
+            return Err(DropError::NodeCount { drop, id, count });
         }
         if !holds_level(row, player_level) {
             continue;
@@ -65,9 +79,12 @@ pub fn roll(
                 .iter()
                 .filter(|entry| below(EACH_WEIGHT_TOTAL) < entry.weight)
                 .collect(),
-            other => {
-                warn!("drop {drop}: node {id} has random type {other}, nothing dropped");
-                return Vec::new();
+            random_type => {
+                return Err(DropError::RandomType {
+                    drop,
+                    id,
+                    random_type,
+                });
             }
         };
         for entry in kept {
@@ -77,10 +94,10 @@ pub fn roll(
             }
         }
     }
-    dropped
+    Ok(dropped
         .into_iter()
         .map(|(item, count)| ItemCount { item, count })
-        .collect()
+        .collect())
 }
 
 fn is_item(pack: &ResourcePack, id: u32) -> bool {
@@ -242,7 +259,7 @@ mod tests {
             drop: u32,
             count: u32,
             level: u32,
-        ) -> Vec<ItemCount> {
+        ) -> Result<Vec<ItemCount>, DropError> {
             let mut below = |n: u32| {
                 self.asked.push(n);
                 let draw = self.draws.pop_front().expect("a scripted draw left");
@@ -253,13 +270,14 @@ mod tests {
         }
     }
 
-    fn items(list: &[(u32, u32)]) -> Vec<ItemCount> {
-        list.iter()
+    fn items(list: &[(u32, u32)]) -> Result<Vec<ItemCount>, DropError> {
+        Ok(list
+            .iter()
             .map(|&(item, count)| ItemCount {
                 item: ItemId(item),
                 count,
             })
-            .collect()
+            .collect())
     }
 
     #[test]
@@ -307,7 +325,7 @@ mod tests {
             ..row(1, RANDOM_EACH, vec![fixed(ORE, 1, EACH_WEIGHT_TOTAL)])
         };
         let pack = pack(vec![capped]);
-        assert!(Script::new(&[]).roll(&pack, 1, 1, 11).is_empty());
+        assert_eq!(Script::new(&[]).roll(&pack, 1, 1, 11), items(&[]));
         assert_eq!(Script::new(&[0]).roll(&pack, 1, 1, 10), items(&[(ORE, 1)]));
     }
 
@@ -365,25 +383,52 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_drop_id_drops_nothing() {
+    fn an_unknown_drop_id_ends_the_roll_with_an_error() {
         let pack = pack(vec![row(
             1,
             RANDOM_EACH,
             vec![fixed(MORA, 1, 10_000), fixed(9, 1, 10_000)],
         )]);
-        assert!(Script::new(&[]).roll(&pack, 404, 1, 1).is_empty());
-        assert!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1).is_empty());
+        let missing = DropError::Unknown {
+            drop: DropId(404),
+            id: 404,
+        };
+        assert_eq!(Script::new(&[]).roll(&pack, 404, 1, 1), Err(missing));
+        let dangling = DropError::Unknown {
+            drop: DropId(1),
+            id: 9,
+        };
+        assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(dangling));
     }
 
     #[test]
-    fn a_count_outside_one_to_one_hundred_drops_nothing() {
+    fn a_count_outside_one_to_one_hundred_ends_the_roll_with_an_error() {
         let pack = pack(vec![row(1, RANDOM_EACH, vec![fixed(MORA, 1, 10_000)])]);
-        assert!(Script::new(&[]).roll(&pack, 1, 0, 1).is_empty());
-        assert!(Script::new(&[]).roll(&pack, 1, 101, 1).is_empty());
+        for count in [0, 101] {
+            let error = DropError::RootCount {
+                drop: DropId(1),
+                count,
+            };
+            assert_eq!(Script::new(&[]).roll(&pack, 1, count, 1), Err(error));
+        }
     }
 
     #[test]
-    fn an_unknown_random_type_drops_nothing() {
+    fn a_node_count_outside_one_to_ninety_nine_ends_the_roll_with_an_error() {
+        let pack = pack(vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 100, 10_000)]),
+            row(2, RANDOM_EACH, vec![fixed(ORE, 1, 10_000)]),
+        ]);
+        let error = DropError::NodeCount {
+            drop: DropId(1),
+            id: 2,
+            count: 100,
+        };
+        assert_eq!(Script::new(&[0]).roll(&pack, 1, 1, 1), Err(error));
+    }
+
+    #[test]
+    fn an_unknown_random_type_ends_the_roll_with_an_error() {
         let pack = pack(vec![
             row(
                 1,
@@ -392,7 +437,12 @@ mod tests {
             ),
             row(2, 7, vec![fixed(ORE, 1, 10_000)]),
         ]);
-        assert!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1).is_empty());
+        let error = DropError::RandomType {
+            drop: DropId(1),
+            id: 2,
+            random_type: 7,
+        };
+        assert_eq!(Script::new(&[0, 0]).roll(&pack, 1, 1, 1), Err(error));
     }
 
     #[test]
@@ -432,7 +482,7 @@ mod tests {
     #[test]
     fn a_zero_count_queues_nothing() {
         let pack = pack(vec![row(1, RANDOM_EACH, vec![fixed(MORA, 0, 10_000)])]);
-        assert!(Script::new(&[0]).roll(&pack, 1, 1, 1).is_empty());
+        assert_eq!(Script::new(&[0]).roll(&pack, 1, 1, 1), items(&[]));
     }
 
     #[test]
@@ -443,7 +493,7 @@ mod tests {
             vec![fixed(MORA, 1, 10_000), fixed(1, 1, 10_000)],
         )]);
         let mut below = |_| 0;
-        let rolled = roll(&pack, DropId(1), 1, 1, &mut below);
+        let rolled = roll(&pack, DropId(1), 1, 1, &mut below).unwrap();
         assert_eq!(rolled.len(), 1);
         assert_eq!(rolled[0].item, ItemId(MORA));
         assert!((400..=NODE_BUDGET as u32).contains(&rolled[0].count));

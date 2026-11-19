@@ -8,6 +8,7 @@ use open_shen_proto::game::{
 use open_shen_resources::drop;
 use open_shen_types::{EntityId, ItemCount};
 use open_shen_world_gadget::interact::{self, InteractOp, InteractPlan, InteractReward};
+use tracing::warn;
 
 const REASON: ActionReasonType = ActionReasonType::GADGET_INTERACT;
 
@@ -64,7 +65,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     Ok(())
 }
 
-/// Rolled at the interacting player's level; a drop the pack lacks refuses, as opening is final.
+/// Rolled at the interacting player's level; a failed roll answers `FAIL`, as official.
 fn reward_items(
     world: &mut World,
     player: Entity,
@@ -76,14 +77,12 @@ fn reward_items(
         InteractReward::Drop { drop, count, .. } => (*drop, *count),
     };
     let data = world.resource::<GameData>().0.clone();
-    if !data.drops().drops.contains(drop) {
-        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
-    }
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut rng = world.resource_mut::<WorldRng>();
-    Ok(drop::roll(&data, drop, count, level, &mut |bound| {
-        rng.below(bound)
-    }))
+    drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound)).map_err(|error| {
+        warn!("{error}, the interaction is refused");
+        Retcode::FAIL
+    })
 }
 
 #[cfg(test)]
@@ -162,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_the_pack_lacks_refuses_instead_of_opening_empty() {
+    fn a_failed_roll_refuses_with_fail_instead_of_opening_empty() {
         let (mut world, player) = world_at(30);
         let missing = InteractReward::Drop {
             drop: DropId(404),
@@ -171,7 +170,7 @@ mod tests {
         };
         assert_eq!(
             reward_items(&mut world, player, &missing),
-            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
+            Err(Retcode::FAIL)
         );
     }
 
