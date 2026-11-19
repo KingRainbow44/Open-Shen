@@ -1,3 +1,1412 @@
-//! Daily commissions after official `PlayerDailyTaskComp`.
+//! Daily commissions after official `PlayerDailyTaskComp`: refresh, progress, rewards and vars.
 
 mod refresh;
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
+use open_shen_player_core::basic::props::level;
+use open_shen_player_core::item::{ActionReason, check_grant, grant};
+use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_proto::game::{self as wire, ActionReasonType};
+use open_shen_resources::formula::drop;
+use open_shen_resources::{
+    DailyFinishType, DailyTaskRow, DailyTaskType, QuestCond, QuestCondType, QuestExec,
+    ResourcePack, TalkExec,
+};
+use open_shen_types::{
+    ConfigId, DropId, GadgetId, GroupId, MonsterId, QuestId, Retcode, RewardId, TalkId, Uid,
+    UnixMillis,
+};
+use tracing::{debug, warn};
+
+use crate::api::{is_quest_finished, state};
+use crate::cond::CondCx;
+use crate::event::{DailyTaskFinished, DailyTaskVarChanged, TalkFinished};
+use crate::exec::{ExecCx, ExecError, ExecParams};
+use crate::intent::{RegisterDailyTaskGroups, UnregisterDailyTaskGroups};
+use crate::lifecycle::start_all;
+use crate::notify::{Refreshing, audience, uid};
+use crate::ops::{QuestOp, push};
+use crate::reads::WorldReads;
+use crate::state::QuestState;
+use crate::tables;
+use crate::talk::TalkCx;
+use crate::trigger::accept_by_cond;
+
+use refresh::{CommonPool, GenerateInput, generate, open_cities};
+
+const DAILY_TASK_PARAM: &str = "CONST_VALUE_DAILY_TASK_PARAM";
+const DAILY_TASK_PARAM2: &str = "CONST_VALUE_DAILY_TASK_PARAM2";
+const OPEN_CUSTOM_POOL: &str = "CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL";
+/// Official `clearGroupOnFinish`: a finished task's monsters stay this long for the loot.
+const UNREGISTER_DELAY: Duration = Duration::from_secs(1800);
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DailyTasks {
+    pub(crate) tasks: BTreeMap<u32, DailyTask>,
+    /// Task id to its vars; kept across refreshes, as official.
+    pub(crate) vars: BTreeMap<u32, Vec<i32>>,
+    /// Set only by a refresh that issued a task, so an empty one retries.
+    pub(crate) last_refresh: UnixMillis,
+    pub(crate) refresh_times: u32,
+    pub(crate) total_reward_num: u32,
+    pub(crate) score_level: u32,
+    pub(crate) score_taken: bool,
+    pub(crate) finished_num: u32,
+    pub(crate) filter_city: u32,
+    pub(crate) random_city: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DailyTask {
+    pub progress: u32,
+    pub finished: bool,
+    /// The band of the player's level when the task was issued.
+    pub drop_id: DropId,
+    pub preview_reward_id: RewardId,
+}
+
+/// Runtime only: finished scene tasks whose groups wait for `UNREGISTER_DELAY`.
+#[derive(Component, Debug, Default)]
+pub(crate) struct PendingUnregister(BTreeMap<u32, TimerId>);
+
+/// A world event a scene task may count, routed by the seam to the world owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DailyEvent {
+    Monster {
+        monster_id: MonsterId,
+        config_id: ConfigId,
+        group_id: GroupId,
+    },
+    Gadget {
+        gadget_id: GadgetId,
+        config_id: ConfigId,
+        group_id: GroupId,
+    },
+    Chest {
+        config_id: ConfigId,
+        group_id: GroupId,
+    },
+    /// A successful challenge only.
+    Challenge {
+        challenge_id: u32,
+        group_id: GroupId,
+    },
+}
+
+/// Whether a refresh tells the client; the `Login` one leaves it to the burst.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tell {
+    Client,
+    Nobody,
+}
+
+/// `CONST_VALUE_DAILY_TASK_PARAM` slots 0 to 3, `PARAM2` slot 0, and the custom pools.
+struct DailyConsts {
+    count: usize,
+    finish_num: u32,
+    reward_talk: TalkId,
+    reward_max: u32,
+    var_num: u32,
+    custom: Vec<Vec<u32>>,
+}
+
+impl DailyConsts {
+    fn of(data: &ResourcePack) -> Self {
+        let consts = &data.item().const_values;
+        let param = |slot| consts.u32_at(DAILY_TASK_PARAM, slot).unwrap_or(0);
+        let custom = consts.get(OPEN_CUSTOM_POOL).unwrap_or_default();
+        let lists = custom.iter().filter(|slot| !slot.is_empty());
+        Self {
+            count: param(0) as usize,
+            finish_num: param(1),
+            reward_talk: TalkId(param(2)),
+            reward_max: param(3),
+            var_num: consts.u32(DAILY_TASK_PARAM2).unwrap_or(0),
+            custom: lists.map(|slot| split_ids(slot)).collect(),
+        }
+    }
+}
+
+/// `"10106,10107,10204,21700"`; a piece that is not a number is dropped.
+fn split_ids(slot: &str) -> Vec<u32> {
+    slot.split(',')
+        .filter_map(|piece| piece.trim().parse().ok())
+        .collect()
+}
+
+/// Official `tryRefresh`: `false` when a refresh already ran today.
+pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool {
+    let Some(last) = world
+        .get::<DailyTasks>(player)
+        .map(|tasks| tasks.last_refresh)
+    else {
+        return false;
+    };
+    let now = world.resource::<WallClock>().now();
+    let rules = world
+        .get_resource::<DailyRules>()
+        .copied()
+        .unwrap_or_default();
+    if last != UnixMillis(0) && boundaries_crossed(last, now, rules) == 0 {
+        return false;
+    }
+
+    do_refresh(world, player, now, tell);
+    true
+}
+
+/// Official `doRefresh`: the clear runs whether or not a city is open.
+fn do_refresh(world: &mut World, player: Entity, now: UnixMillis, tell: Tell) {
+    clear(world, player);
+    if !is_open(world, player) {
+        return;
+    }
+
+    let issued = generate_tasks(world, player);
+    if !issued {
+        debug!("{player}: no daily task generated");
+        return;
+    }
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
+        tasks.last_refresh = now;
+        tasks.refresh_times += 1;
+    }
+    start(world, player);
+    if tell == Tell::Client {
+        broadcast(world, player);
+    }
+}
+
+/// Official `clear`: scene groups go, quest tasks' parents are cancelled, vars stay.
+fn clear(world: &mut World, player: Entity) {
+    let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
+        return;
+    };
+    let old = std::mem::take(&mut tasks.tasks);
+    tasks.score_level = 0;
+    tasks.score_taken = false;
+    tasks.finished_num = 0;
+    tasks.random_city = 0;
+
+    let data = tables(world);
+    for id in old.keys() {
+        let Some(row) = data.quest().daily.tasks.get(*id) else {
+            continue;
+        };
+        match row.task_type {
+            DailyTaskType::Scene => unregister_groups(world, player, row),
+            DailyTaskType::Quest => cancel_quest_task(world, player, row),
+        }
+    }
+    let pending = world
+        .get_mut::<PendingUnregister>(player)
+        .map(|mut pending| std::mem::take(&mut pending.0));
+    for timer in pending.unwrap_or_default().into_values() {
+        cancel(world, timer);
+    }
+}
+
+fn cancel_quest_task(world: &mut World, player: Entity, row: &DailyTaskRow) {
+    let data = tables(world);
+    let Some(main) = data.quest().subs.get(row.quest_id).map(|sub| sub.main) else {
+        return;
+    };
+    push(world, player, QuestOp::CancelParent { main });
+}
+
+/// Official `isOpen`: some city's open quest is finished.
+fn is_open(world: &World, player: Entity) -> bool {
+    let data = tables(world);
+    let cities = &data.quest().daily.cities;
+    cities
+        .iter()
+        .any(|city| is_quest_finished(world, player, city.quest_id))
+}
+
+/// Official `generateDailyTask` and `addOneTask`; `false` when nothing was issued.
+fn generate_tasks(world: &mut World, player: Entity) -> bool {
+    let data = tables(world);
+    let daily = &data.quest().daily;
+    let consts = DailyConsts::of(&data);
+    let Some(held) = world.get::<DailyTasks>(player) else {
+        return false;
+    };
+    let (refresh_times, filter) = (held.refresh_times, held.filter_city);
+    let finished = |quest| is_quest_finished(world, player, quest);
+    let cities = open_cities(&daily.cities, filter, &finished);
+    // 7.2 strips the task weights, so the common pool has nothing to draw by.
+    let common: Option<CommonPool> = None;
+    debug!(
+        "{player}: {} open cities, common pool blocked",
+        cities.len()
+    );
+    let input = GenerateInput {
+        count: consts.count,
+        rows: &daily.tasks,
+        refresh_times,
+        custom: &consts.custom,
+        common,
+    };
+    let mut rng = world.resource_mut::<WorldRng>();
+    let generated = generate(&input, &mut |bound| rng.below(bound));
+
+    let player_level = level(world, player);
+    let Some(mut held) = world.get_mut::<DailyTasks>(player) else {
+        return false;
+    };
+    for id in &generated.tasks {
+        let reward = daily.task_reward(*id, player_level).unwrap_or_default();
+        let task = DailyTask {
+            drop_id: reward.drop_id,
+            preview_reward_id: reward.preview_reward_id,
+            ..DailyTask::default()
+        };
+        held.tasks.insert(*id, task);
+    }
+    held.random_city = generated.random_city;
+    held.score_level = player_level;
+    held.score_taken = false;
+    !held.tasks.is_empty()
+}
+
+/// Official `startDailyTask`: unfinished scene tasks register, quest tasks accept by cond.
+fn start(world: &mut World, player: Entity) {
+    let data = tables(world);
+    let ids: Vec<u32> = world
+        .get::<DailyTasks>(player)
+        .map(|tasks| tasks.tasks.keys().copied().collect())
+        .unwrap_or_default();
+
+    let mut accept = false;
+    for id in ids {
+        let Some(row) = data.quest().daily.tasks.get(id) else {
+            continue;
+        };
+        match row.task_type {
+            DailyTaskType::Quest => accept = true,
+            DailyTaskType::Scene if !task_finished(world, player, id) => {
+                register_groups(world, player, row);
+            }
+            DailyTaskType::Scene => {}
+        }
+    }
+    if accept {
+        accept_by_cond(world, player, QuestCondType::DailyTaskStart, None);
+    }
+}
+
+fn task_finished(world: &World, player: Entity, id: u32) -> bool {
+    let tasks = world.get::<DailyTasks>(player);
+    let task = tasks.and_then(|tasks| tasks.tasks.get(&id));
+    task.is_some_and(|task| task.finished)
+}
+
+/// Official `isDailyTaskStarted`: held and unfinished.
+fn is_started(world: &World, player: Entity, id: u32) -> bool {
+    let tasks = world.get::<DailyTasks>(player);
+    let task = tasks.and_then(|tasks| tasks.tasks.get(&id));
+    task.is_some_and(|task| !task.finished)
+}
+
+/// Official `registerTaskGroups`: every group goes to the scene of the first.
+fn register_groups(world: &mut World, player: Entity, row: &DailyTaskRow) {
+    let Some(intent) = group_intent(world, player, row) else {
+        return;
+    };
+
+    request(
+        world,
+        RegisterDailyTaskGroups {
+            uid: intent.0,
+            task_id: row.id,
+            scene_id: intent.1,
+            groups: row.new_group_vec.clone(),
+        },
+    );
+}
+
+fn unregister_groups(world: &mut World, player: Entity, row: &DailyTaskRow) {
+    let Some(intent) = group_intent(world, player, row) else {
+        return;
+    };
+
+    request(
+        world,
+        UnregisterDailyTaskGroups {
+            uid: intent.0,
+            task_id: row.id,
+            scene_id: intent.1,
+            groups: row.new_group_vec.clone(),
+        },
+    );
+}
+
+fn group_intent(
+    world: &World,
+    player: Entity,
+    row: &DailyTaskRow,
+) -> Option<(Uid, open_shen_types::SceneId)> {
+    let uid = uid(world, player)?;
+    let first = *row.new_group_vec.first()?;
+    let Some(scene_id) = (WorldReads::of(world).group_scene)(world, first) else {
+        warn!("daily task {}: group {first} is in no scene", row.id);
+        return None;
+    };
+    Some((uid, scene_id))
+}
+
+/// Official `onMonsterDie` and its siblings: the owner's own world, no refresh this call.
+pub fn on_event(world: &mut World, player: Entity, event: DailyEvent) {
+    if !WorldFacts::of(world, player).in_own_world {
+        return;
+    }
+    let Some(ids) = world
+        .get::<DailyTasks>(player)
+        .map(|tasks| tasks.tasks.keys().copied().collect::<Vec<u32>>())
+    else {
+        return;
+    };
+    if ids.is_empty() || try_refresh(world, player, Tell::Client) {
+        return;
+    }
+
+    let data = tables(world);
+    for id in ids {
+        let Some(row) = data.quest().daily.tasks.get(id) else {
+            continue;
+        };
+        if is_started(world, player, id) && counts(row, &event) {
+            add_progress(world, player, row);
+        }
+    }
+}
+
+/// Official `getAndCheckCondValid` and each finish type's match.
+fn counts(row: &DailyTaskRow, event: &DailyEvent) -> bool {
+    let group = match *event {
+        DailyEvent::Monster { group_id, .. }
+        | DailyEvent::Gadget { group_id, .. }
+        | DailyEvent::Chest { group_id, .. }
+        | DailyEvent::Challenge { group_id, .. } => group_id,
+    };
+    if !row.new_group_vec.contains(&group) {
+        return false;
+    }
+
+    let param = row.finish_param1;
+    match (row.finish_type, *event) {
+        (DailyFinishType::MonsterNum, DailyEvent::Monster { .. }) => true,
+        (DailyFinishType::MonsterIdNum, DailyEvent::Monster { monster_id, .. }) => {
+            param == 0 || param == monster_id.0
+        }
+        (DailyFinishType::MonsterConfigNum, DailyEvent::Monster { config_id, .. }) => {
+            param == 0 || param == config_id.0
+        }
+        (DailyFinishType::GadgetIdNum, DailyEvent::Gadget { gadget_id, .. }) => {
+            param == gadget_id.0
+        }
+        (DailyFinishType::GadgetConfigNum, DailyEvent::Gadget { config_id, .. })
+        | (DailyFinishType::ChestConfig, DailyEvent::Chest { config_id, .. }) => {
+            param == config_id.0
+        }
+        (
+            DailyFinishType::Challenge,
+            DailyEvent::Challenge {
+                challenge_id,
+                group_id,
+            },
+        ) => param == challenge_id && row.finish_param2 == group_id.0,
+        _ => false,
+    }
+}
+
+/// Official `addDailyTaskProgress`: one step; the notify goes out before the reward.
+fn add_progress(world: &mut World, player: Entity, row: &DailyTaskRow) {
+    let finish = row.finish_progress();
+    let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
+        return;
+    };
+    let Some(task) = tasks.tasks.get_mut(&row.id) else {
+        return;
+    };
+    if task.finished {
+        return;
+    }
+    task.progress += 1;
+    task.finished = finish <= task.progress;
+    let notify = wire::DailyTaskProgressNotify {
+        info: Some(info_proto(row.id, task, finish)),
+        ..Default::default()
+    };
+    let task = *task;
+
+    if let Some(uid) = audience(world, player) {
+        send(world, Recipient::Player(uid), notify.clone());
+    }
+    if task.finished {
+        if let Some(mut tasks) = world.get_mut::<DailyTasks>(player)
+            && let Some(held) = tasks.tasks.get_mut(&row.id)
+        {
+            held.progress = finish;
+        }
+        take_task_reward(world, player, row.id, task.drop_id);
+        delay_unregister(world, player, row);
+    }
+    for guest in guests(world, player) {
+        send(world, Recipient::Player(guest), notify.clone());
+    }
+}
+
+fn info_proto(id: u32, task: &DailyTask, finish: u32) -> wire::DailyTaskInfo {
+    wire::DailyTaskInfo {
+        daily_task_id: id,
+        reward_id: task.preview_reward_id.0,
+        progress: task.progress,
+        finish_progress: finish,
+        is_finished: task.finished,
+        ..Default::default()
+    }
+}
+
+/// Every other player in the owner's world.
+fn guests(world: &World, player: Entity) -> Vec<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    let others = index.iter().filter(|&(_, entity)| entity != player);
+    others.map(|(uid, _)| uid).collect()
+}
+
+/// Official `takeDailyTaskReward`: the host, then each guest, with the host's drop.
+fn take_task_reward(world: &mut World, player: Entity, task: u32, drop_id: DropId) {
+    reward_one(
+        world,
+        player,
+        task,
+        drop_id,
+        ActionReasonType::DAILY_TASK_HOST,
+    );
+    let guests: Vec<Entity> = {
+        let index = world.resource::<PlayerIndex>();
+        let others = index.iter().filter(|&(_, entity)| entity != player);
+        others.map(|(_, entity)| entity).collect()
+    };
+    for guest in guests {
+        reward_one(
+            world,
+            guest,
+            task,
+            drop_id,
+            ActionReasonType::DAILY_TASK_GUEST,
+        );
+    }
+}
+
+/// Official's grant lambda: counted even when the reward is withheld.
+fn reward_one(
+    world: &mut World,
+    player: Entity,
+    task: u32,
+    drop_id: DropId,
+    reason: ActionReasonType,
+) {
+    let reward_max = DailyConsts::of(&tables(world)).reward_max;
+    let Some(mut tasks) = world.get_mut::<DailyTasks>(player) else {
+        return;
+    };
+    tasks.finished_num += 1;
+    tasks.total_reward_num += 1;
+    let under_max = tasks.finished_num <= reward_max;
+    let Some(uid) = uid(world, player) else {
+        return;
+    };
+
+    let rewarded = under_max && is_open(world, player);
+    if rewarded {
+        grant_drop(world, player, drop_id, reason);
+    } else {
+        let message = wire::ShowMessageNotify {
+            msg_id: wire::SvrMsgId::DAILY_TASK_REWARD_MAX_NUM,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), message);
+    }
+    emit(
+        world,
+        DailyTaskFinished {
+            uid,
+            task_id: task,
+            rewarded,
+        },
+    );
+}
+
+/// Official `grantDropItems`, unchecked; a failed roll gives nothing.
+fn grant_drop(world: &mut World, player: Entity, drop_id: DropId, reason: ActionReasonType) {
+    let Some(items) = roll(world, player, drop_id) else {
+        return;
+    };
+
+    grant(world, player, &items, ActionReason::new(reason));
+}
+
+fn roll(
+    world: &mut World,
+    player: Entity,
+    drop_id: DropId,
+) -> Option<Vec<open_shen_types::ItemCount>> {
+    let data = world.resource::<GameData>().0.clone();
+    let player_level = level(world, player);
+    let mut rng = world.resource_mut::<WorldRng>();
+    match drop::roll(&data, drop_id, 1, player_level, &mut |bound| {
+        rng.below(bound)
+    }) {
+        Ok(items) => Some(items),
+        Err(error) => {
+            warn!("{error}; the daily task drop gives nothing");
+            None
+        }
+    }
+}
+
+/// Official `clearGroupOnFinish`, then `tryUnregisterGroups` once the delay passed.
+fn delay_unregister(world: &mut World, player: Entity, row: &DailyTaskRow) {
+    if row.task_type != DailyTaskType::Scene {
+        return;
+    }
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: UNREGISTER_DELAY,
+        repeat: Repeat::Once,
+        owner: player,
+        callback: on_unregister_due,
+        payload: u64::from(row.id),
+    };
+    let timer = match schedule(world, spec) {
+        Ok(timer) => timer,
+        Err(error) => {
+            warn!("daily task {}: no unregister timer: {error}", row.id);
+            return;
+        }
+    };
+
+    let mut entity = world.entity_mut(player);
+    let mut pending = entity.entry::<PendingUnregister>().or_default();
+    pending.get_mut().0.insert(row.id, timer);
+}
+
+fn on_unregister_due(world: &mut World, fired: Fired) {
+    let task = fired.payload as u32;
+    if let Some(mut pending) = world.get_mut::<PendingUnregister>(fired.owner) {
+        pending.0.remove(&task);
+    }
+    let data = tables(world);
+    if let Some(row) = data.quest().daily.tasks.get(task) {
+        unregister_groups(world, fired.owner, row);
+    }
+}
+
+/// Official `onLogout`'s `tryUnregisterGroups(false)`: every finished task's groups go now.
+pub(crate) fn on_leaving(world: &mut World, player: Entity) {
+    let pending = world
+        .get_mut::<PendingUnregister>(player)
+        .map(|mut pending| std::mem::take(&mut pending.0))
+        .unwrap_or_default();
+    let data = tables(world);
+
+    for (task, timer) in pending {
+        cancel(world, timer);
+        if let Some(row) = data.quest().daily.tasks.get(task) {
+            unregister_groups(world, player, row);
+        }
+    }
+}
+
+/// Official `onLogin`: a silent refresh, then every task starts again.
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    if world.get::<DailyTasks>(player).is_none() {
+        return;
+    }
+    world.entity_mut(player).insert(Refreshing);
+
+    try_refresh(world, player, Tell::Nobody);
+    start(world, player);
+
+    world.entity_mut(player).remove::<Refreshing>();
+}
+
+/// Official `onFinishQuest`: a city's open quest tells the cities and refreshes an empty day.
+pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestId) {
+    let data = tables(world);
+    let opens_city = data
+        .quest()
+        .daily
+        .cities
+        .iter()
+        .any(|city| city.quest_id == quest);
+    if !opens_city {
+        return;
+    }
+
+    notify_cities(world, player);
+    let empty = world
+        .get::<DailyTasks>(player)
+        .is_some_and(|tasks| tasks.tasks.is_empty());
+    if empty && WorldFacts::of(world, player).in_own_world {
+        try_refresh(world, player, Tell::Client);
+    }
+}
+
+/// Official `onFinishTalk`: the score talk refreshes first, then takes the score reward.
+pub(crate) fn on_talk_finished(world: &mut World, event: &TalkFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if event.talk_id != DailyConsts::of(&tables(world)).reward_talk {
+        return;
+    }
+
+    try_refresh(world, player, Tell::Client);
+    if let Err(code) = take_score_reward(world, player) {
+        debug!("{player}: daily score reward not taken: {code:?}");
+    }
+}
+
+/// Official `takeScoreReward`: marked taken before the bag check, as official.
+pub(crate) fn take_score_reward(world: &mut World, player: Entity) -> Result<(), Retcode> {
+    if !WorldFacts::of(world, player).in_own_world {
+        return Err(Retcode::FAIL);
+    }
+    let finish_num = DailyConsts::of(&tables(world)).finish_num;
+    let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
+    if tasks.finished_num < finish_num {
+        return Err(Retcode::DAILY_TASK_NOT_FINISH);
+    }
+    if tasks.score_taken {
+        return Err(Retcode::DAILY_TAKS_HAS_TAKEN);
+    }
+    tasks.score_taken = true;
+    let score_level = tasks.score_level;
+
+    let data = tables(world);
+    let row = data.quest().daily.score_level(score_level);
+    let (drop_id, preview) = row.map_or((DropId(0), RewardId(0)), |row| {
+        (row.score_drop_id, row.score_preview_reward_id)
+    });
+    if drop_id.0 != 0 {
+        let items = roll(world, player, drop_id).unwrap_or_default();
+        let reason = ActionReason::new(ActionReasonType::DAILY_TASK_SCORE);
+        check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+        grant(world, player, &items, reason);
+    }
+    let notify = wire::DailyTaskScoreRewardNotify {
+        reward_id: preview.0,
+        ..Default::default()
+    };
+    if let Some(uid) = uid(world, player) {
+        send(world, Recipient::Player(uid), notify);
+    }
+    Ok(())
+}
+
+/// Official `getDailyTaskVar`: a task or index never set reads 0.
+pub(crate) fn var(world: &World, player: Entity, task: u32, index: u32) -> i32 {
+    let tasks = world.get::<DailyTasks>(player);
+    let vars = tasks.and_then(|tasks| tasks.vars.get(&task));
+    let value = vars.and_then(|vars| vars.get(index as usize));
+    value.copied().unwrap_or(0)
+}
+
+/// Official `setDailyTaskVar`: any task the pack has, not only today's.
+pub(crate) fn set_var(
+    world: &mut World,
+    player: Entity,
+    task: u32,
+    index: u32,
+    value: i32,
+) -> Result<(), Retcode> {
+    let data = tables(world);
+    if index + 1 > DailyConsts::of(&data).var_num || !data.quest().daily.tasks.contains(task) {
+        return Err(Retcode::FAIL);
+    }
+    let mut tasks = world.get_mut::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
+    let vars = tasks.vars.entry(task).or_default();
+    if vars.len() < index as usize + 1 {
+        vars.resize(index as usize + 1, 0);
+    }
+    vars[index as usize] = value;
+
+    notify_vars(world, player, &[task]);
+    if let Some(uid) = uid(world, player) {
+        emit(
+            world,
+            DailyTaskVarChanged {
+                uid,
+                task_id: task,
+                index,
+                value,
+            },
+        );
+    }
+    accept_by_cond(world, player, QuestCondType::DailyTaskVarEq, None);
+    accept_by_cond(world, player, QuestCondType::DailyTaskVarGt, None);
+    accept_by_cond(world, player, QuestCondType::DailyTaskVarLt, None);
+    start_all(world, player);
+    Ok(())
+}
+
+/// Official `onDailyTaskFilterCityReq`; unregistered until the protocol gives the req a command id.
+pub fn on_filter_city(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: wire::DailyTaskFilterCityReq,
+) -> wire::DailyTaskFilterCityRsp {
+    let filtered = filter_city(world, ctx.player, req.city_id);
+
+    wire::DailyTaskFilterCityRsp {
+        retcode: filtered.err().unwrap_or(Retcode::SUCC).0,
+        city_id: req.city_id,
+        ..Default::default()
+    }
+}
+
+/// It applies from the next refresh.
+pub fn filter_city(world: &mut World, player: Entity, city: u32) -> Result<(), Retcode> {
+    let held = world.get::<DailyTasks>(player).ok_or(Retcode::FAIL)?;
+    if held.filter_city == city {
+        return Ok(());
+    }
+    if city != 0 {
+        let data = tables(world);
+        let row = data
+            .quest()
+            .daily
+            .city(city)
+            .ok_or(Retcode::NOT_FOUND_CONFIG)?;
+        if !is_quest_finished(world, player, row.quest_id) {
+            return Err(Retcode::DAILY_TASK_FILTER_CITY_NOT_OPEN);
+        }
+    }
+
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
+        tasks.filter_city = city;
+    }
+    Ok(())
+}
+
+/// Official `checkAndRepair`: a filter on a city no longer open is dropped.
+fn repair_filter(world: &mut World, player: Entity) {
+    let Some(filter) = world
+        .get::<DailyTasks>(player)
+        .map(|tasks| tasks.filter_city)
+    else {
+        return;
+    };
+    if filter == 0 {
+        return;
+    }
+    let data = tables(world);
+    let city = data.quest().daily.city(filter);
+    if city.is_some_and(|city| is_quest_finished(world, player, city.quest_id)) {
+        return;
+    }
+
+    if let Some(mut tasks) = world.get_mut::<DailyTasks>(player) {
+        tasks.filter_city = 0;
+    }
+}
+
+/// The burst: unlocked cities, the score state and vars, then the task list to the owner.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    repair_filter(world, player);
+    let Some(uid) = uid(world, player) else {
+        return;
+    };
+
+    notify_cities(world, player);
+    send_data(world, player, uid);
+    if let Some(owner) = owner_notify(world, player) {
+        send(world, Recipient::Player(uid), owner);
+    }
+}
+
+/// Official `broadcastDailyTask`: the owner's data, then the task list to the whole world.
+fn broadcast(world: &mut World, player: Entity) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    send_data(world, player, uid);
+    let Some(owner) = owner_notify(world, player) else {
+        return;
+    };
+
+    send(world, Recipient::Player(uid), owner.clone());
+    for guest in guests(world, player) {
+        send(world, Recipient::Player(guest), owner.clone());
+    }
+}
+
+/// Official `notifyAllData`: `DailyTaskDataNotify`, then every var.
+fn send_data(world: &mut World, player: Entity, uid: Uid) {
+    let Some(tasks) = world.get::<DailyTasks>(player) else {
+        return;
+    };
+    let data = tables(world);
+    let score = data.quest().daily.score_level(tasks.score_level);
+    let notify = wire::DailyTaskDataNotify {
+        score_reward_id: score.map_or(0, |row| row.score_preview_reward_id.0),
+        is_taken_score_reward: tasks.score_taken,
+        finished_num: tasks.finished_num,
+        ..Default::default()
+    };
+    let keys: Vec<u32> = tasks.vars.keys().copied().collect();
+
+    send(world, Recipient::Player(uid), notify);
+    notify_vars(world, player, &keys);
+}
+
+/// Official `fillOwnerDailyTaskNotify`.
+fn owner_notify(world: &World, player: Entity) -> Option<wire::WorldOwnerDailyTaskNotify> {
+    let tasks = world.get::<DailyTasks>(player)?;
+    let data = tables(world);
+    let rows = &data.quest().daily.tasks;
+    let task_list = tasks.tasks.iter().filter_map(|(&id, task)| {
+        let row = rows.get(id)?;
+        Some(info_proto(id, task, row.finish_progress()))
+    });
+    Some(wire::WorldOwnerDailyTaskNotify {
+        task_list: task_list.collect(),
+        finished_daily_task_num: tasks.finished_num,
+        filter_city_id: tasks.filter_city,
+        ..Default::default()
+    })
+}
+
+/// Official `notifyTaskVar`, sent even when no listed task has vars.
+fn notify_vars(world: &mut World, player: Entity, keys: &[u32]) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let Some(tasks) = world.get::<DailyTasks>(player) else {
+        return;
+    };
+    let task_var_list = keys.iter().filter_map(|key| {
+        let values = tasks.vars.get(key)?;
+        Some(wire::TaskVar {
+            key: *key,
+            value_list: values.clone(),
+            ..Default::default()
+        })
+    });
+    let notify = wire::TaskVarNotify {
+        task_var_list: task_var_list.collect(),
+        ..Default::default()
+    };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyUnlockedCities`: cities in file order whose open quest is finished.
+fn notify_cities(world: &mut World, player: Entity) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let data = tables(world);
+    let cities = data.quest().daily.cities.iter();
+    let unlocked = cities.filter(|city| is_quest_finished(world, player, city.quest_id));
+    let notify = wire::DailyTaskUnlockedCitiesNotify {
+        unlocked_city_list: unlocked.map(|city| city.city_id).collect(),
+        ..Default::default()
+    };
+
+    send(world, Recipient::Player(uid), notify);
+}
+
+pub(crate) fn daily_task_start(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(task) = cond.params.first().and_then(|&id| u32::try_from(id).ok()) else {
+        return false;
+    };
+    is_started(cx.world, cx.player, task)
+}
+
+fn var_cond(cx: &CondCx, cond: &QuestCond, holds: fn(i64, i64) -> bool) -> bool {
+    let [task, index, value, ..] = cond.params[..] else {
+        return false;
+    };
+    let (Ok(task), Ok(index)) = (u32::try_from(task), u32::try_from(index)) else {
+        return false;
+    };
+    holds(i64::from(var(cx.world, cx.player, task, index)), value)
+}
+
+pub(crate) fn daily_task_var_gt(cx: &CondCx, cond: &QuestCond) -> bool {
+    var_cond(cx, cond, |var, value| var > value)
+}
+
+pub(crate) fn daily_task_var_eq(cx: &CondCx, cond: &QuestCond) -> bool {
+    var_cond(cx, cond, |var, value| var == value)
+}
+
+pub(crate) fn daily_task_var_lt(cx: &CondCx, cond: &QuestCond) -> bool {
+    var_cond(cx, cond, |var, value| var < value)
+}
+
+/// Official `onQuestNotify`: the running quest must be finished and no refresh may run first.
+pub(crate) fn notify_daily_task(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let task = ExecParams::of(exec).u32(0)?;
+    let data = tables(cx.world);
+    let Some(row) = data.quest().daily.tasks.get(task) else {
+        return Ok(());
+    };
+    let finished = state(cx.world, cx.player, cx.quest) == QuestState::Finished;
+    if row.task_type != DailyTaskType::Quest || !finished {
+        return Ok(());
+    }
+    let held = world_holds(cx.world, cx.player, task);
+    if !WorldFacts::of(cx.world, cx.player).in_own_world || !held {
+        return Ok(());
+    }
+
+    if !try_refresh(cx.world, cx.player, Tell::Client) {
+        add_progress(cx.world, cx.player, row);
+    }
+    Ok(())
+}
+
+fn world_holds(world: &World, player: Entity, task: u32) -> bool {
+    let tasks = world.get::<DailyTasks>(player);
+    tasks.is_some_and(|tasks| tasks.tasks.contains_key(&task))
+}
+
+pub(crate) fn set_daily_task_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    change_var(cx.world, cx.player, ExecParams::of(exec), VarStep::Set)
+}
+
+pub(crate) fn inc_daily_task_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    change_var(cx.world, cx.player, ExecParams::of(exec), VarStep::Inc)
+}
+
+pub(crate) fn dec_daily_task_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    change_var(cx.world, cx.player, ExecParams::of(exec), VarStep::Dec)
+}
+
+pub(crate) fn talk_set_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    change_var(
+        cx.world,
+        cx.player,
+        ExecParams::new(&exec.params),
+        VarStep::Set,
+    )
+}
+
+pub(crate) fn talk_inc_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    change_var(
+        cx.world,
+        cx.player,
+        ExecParams::new(&exec.params),
+        VarStep::Inc,
+    )
+}
+
+pub(crate) fn talk_dec_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
+    change_var(
+        cx.world,
+        cx.player,
+        ExecParams::new(&exec.params),
+        VarStep::Dec,
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VarStep {
+    /// Task, index, value.
+    Set,
+    /// Task and index; a third param is ignored, as official.
+    Inc,
+    Dec,
+}
+
+/// Official `execSetDailyTaskVar` and its inc and dec; a refused write only logs.
+fn change_var(
+    world: &mut World,
+    player: Entity,
+    params: ExecParams,
+    step: VarStep,
+) -> Result<(), ExecError> {
+    let (task, index) = (params.u32(0)?, params.u32(1)?);
+    let held = var(world, player, task, index);
+    let value = match step {
+        VarStep::Set => params.i32(2)?,
+        VarStep::Inc => held.wrapping_add(1),
+        VarStep::Dec => held.wrapping_sub(1),
+    };
+
+    if let Err(code) = set_var(world, player, task, index, value) {
+        debug!("daily task {task}: var {index} not set: {code:?}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::item::count;
+    use open_shen_resources::TypeName;
+    use open_shen_types::SceneId;
+
+    use super::*;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::testing::{
+        DAILY_CITY_QUEST, DAILY_GROUP, DAILY_PREVIEW, DAILY_QUEST, DAILY_QUEST_STEP, DAILY_SCENE,
+        Harness, MAIN, MATERIAL, QUEST, SCORE_PREVIEW, UID, kinds, of, run_exec,
+    };
+
+    /// The groups in scene 3, the city quest live.
+    fn city_harness() -> Harness {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, _| Some(SceneId(3)),
+            ..WorldReads::default()
+        });
+        harness.push(QuestOp::Accept {
+            quest: DAILY_CITY_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+        harness.sent();
+        harness.clear_events();
+        harness
+    }
+
+    /// City 1 open, which issued the day's tasks.
+    fn refreshed() -> Harness {
+        let mut harness = city_harness();
+        harness.push(QuestOp::Finish {
+            quest: DAILY_CITY_QUEST,
+        });
+        harness.sent();
+        harness.clear_events();
+        harness
+    }
+
+    fn tasks(harness: &Harness) -> &DailyTasks {
+        harness.world.get::<DailyTasks>(harness.player).unwrap()
+    }
+
+    fn kill(harness: &mut Harness, group: GroupId) {
+        let event = DailyEvent::Monster {
+            monster_id: MonsterId(21010101),
+            config_id: ConfigId(1),
+            group_id: group,
+        };
+        on_event(&mut harness.world, harness.player, event);
+        harness.settle();
+    }
+
+    fn cond(params: &[i64]) -> QuestCond {
+        QuestCond {
+            kind: TypeName::Known(QuestCondType::DailyTaskVarEq),
+            params: params.to_vec(),
+            ..QuestCond::default()
+        }
+    }
+
+    #[test]
+    fn a_refresh_with_no_open_city_issues_nothing_and_retries() {
+        let mut harness = Harness::new();
+
+        try_refresh(&mut harness.world, harness.player, Tell::Client);
+        harness.settle();
+
+        assert!(tasks(&harness).tasks.is_empty());
+        assert_eq!(tasks(&harness).last_refresh, UnixMillis(0));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn opening_the_first_city_issues_the_custom_pool_and_starts_each_task() {
+        let mut harness = city_harness();
+
+        harness.push(QuestOp::Finish {
+            quest: DAILY_CITY_QUEST,
+        });
+
+        let held: Vec<u32> = tasks(&harness).tasks.keys().copied().collect();
+        assert_eq!(held, [DAILY_SCENE, DAILY_QUEST]);
+        assert_eq!(tasks(&harness).refresh_times, 1);
+        let task = tasks(&harness).tasks[&DAILY_SCENE];
+        assert_eq!(
+            (task.drop_id, task.preview_reward_id),
+            (DropId(MATERIAL.0), DAILY_PREVIEW)
+        );
+        let register = format!(
+            "{:?}",
+            RegisterDailyTaskGroups {
+                uid: UID,
+                task_id: DAILY_SCENE,
+                scene_id: SceneId(3),
+                groups: vec![DAILY_GROUP],
+            }
+        );
+        assert_eq!(harness.intents(), [register]);
+        let accepted = harness.quest_states();
+        assert_eq!(
+            tasks(&harness).last_refresh,
+            harness.world.resource::<WallClock>().now()
+        );
+        assert!(accepted.contains(&(DAILY_QUEST_STEP, QuestState::Unfinished)));
+        let sent = harness.sent();
+        let owner = of::<wire::WorldOwnerDailyTaskNotify>(&sent);
+        assert_eq!(owner[0].task_list.len(), 2);
+        let cities = of::<wire::DailyTaskUnlockedCitiesNotify>(&sent);
+        assert_eq!(cities[0].unlocked_city_list, [1]);
+        assert_eq!(
+            of::<wire::DailyTaskDataNotify>(&sent)[0].score_reward_id,
+            SCORE_PREVIEW.0
+        );
+    }
+
+    #[test]
+    fn a_second_refresh_the_same_day_does_nothing() {
+        let mut harness = refreshed();
+
+        assert!(!try_refresh(
+            &mut harness.world,
+            harness.player,
+            Tell::Client
+        ));
+        assert_eq!(tasks(&harness).refresh_times, 1);
+    }
+
+    #[test]
+    fn a_refresh_the_next_day_cancels_the_quest_task_and_unregisters_scene_groups() {
+        let mut harness = refreshed();
+        let tomorrow = UnixMillis(harness.world.resource::<WallClock>().now().0 + 86_400_000);
+        harness.world.resource_mut::<WallClock>().set(tomorrow);
+
+        assert!(try_refresh(
+            &mut harness.world,
+            harness.player,
+            Tell::Client
+        ));
+        harness.settle();
+
+        let intents = harness.intents();
+        assert!(
+            intents[0].starts_with("UnregisterDailyTaskGroups"),
+            "{intents:?}"
+        );
+        assert!(harness.book().quest(DAILY_QUEST_STEP).is_none());
+        // The second custom list is absent and 7.2 has no weights, so the day stays empty.
+        assert!(tasks(&harness).tasks.is_empty());
+        assert_eq!(tasks(&harness).last_refresh.0 + 86_400_000, tomorrow.0);
+    }
+
+    #[test]
+    fn a_kill_outside_the_task_groups_never_counts() {
+        let mut harness = refreshed();
+
+        kill(&mut harness, GroupId(1));
+
+        assert_eq!(tasks(&harness).tasks[&DAILY_SCENE].progress, 0);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn kills_in_another_world_never_count() {
+        let mut harness = refreshed();
+        let mut facts = WorldFacts::of(&harness.world, harness.player);
+        facts.in_own_world = false;
+        harness.world.entity_mut(harness.player).insert(facts);
+
+        kill(&mut harness, DAILY_GROUP);
+
+        assert_eq!(tasks(&harness).tasks[&DAILY_SCENE].progress, 0);
+    }
+
+    #[test]
+    fn finishing_a_task_notifies_progress_before_the_reward() {
+        let mut harness = refreshed();
+
+        kill(&mut harness, DAILY_GROUP);
+        let first = harness.only_sent::<wire::DailyTaskProgressNotify>();
+        kill(&mut harness, DAILY_GROUP);
+
+        assert_eq!(first.info.unwrap().progress, 1);
+        let sent = harness.sent();
+        let done = wire::DailyTaskProgressNotify::try_from(sent[0].clone()).unwrap();
+        let info = done.info.unwrap();
+        assert!(info.is_finished);
+        assert_eq!((info.progress, info.finish_progress), (2, 2));
+        assert_eq!(tasks(&harness).finished_num, 1);
+        assert_eq!(count(&harness.world, harness.player, MATERIAL), 1);
+        assert!(of::<wire::ShowMessageNotify>(&sent).is_empty());
+        let pending = harness.world.get::<PendingUnregister>(harness.player);
+        assert!(pending.unwrap().0.contains_key(&DAILY_SCENE));
+    }
+
+    #[test]
+    fn a_reward_past_the_daily_max_is_withheld_with_a_message() {
+        let mut harness = refreshed();
+        harness
+            .world
+            .get_mut::<DailyTasks>(harness.player)
+            .unwrap()
+            .finished_num = 2;
+
+        kill(&mut harness, DAILY_GROUP);
+        kill(&mut harness, DAILY_GROUP);
+
+        assert_eq!(tasks(&harness).finished_num, 3);
+        assert_eq!(count(&harness.world, harness.player, MATERIAL), 0);
+        let message = harness.last_sent::<wire::ShowMessageNotify>();
+        assert_eq!(message.msg_id, wire::SvrMsgId::DAILY_TASK_REWARD_MAX_NUM);
+    }
+
+    #[test]
+    fn leaving_unregisters_a_finished_task_s_groups_at_once() {
+        let mut harness = refreshed();
+        kill(&mut harness, DAILY_GROUP);
+        kill(&mut harness, DAILY_GROUP);
+        harness.clear_events();
+
+        on_leaving(&mut harness.world, harness.player);
+        harness.settle();
+
+        let intents = harness.intents();
+        assert_eq!(intents.len(), 1);
+        assert!(intents[0].starts_with("UnregisterDailyTaskGroups"));
+    }
+
+    #[test]
+    fn the_score_reward_needs_enough_finished_tasks_and_is_taken_once() {
+        let mut harness = refreshed();
+        let player = harness.player;
+
+        let early = take_score_reward(&mut harness.world, player);
+        harness
+            .world
+            .get_mut::<DailyTasks>(player)
+            .unwrap()
+            .finished_num = 2;
+        let taken = take_score_reward(&mut harness.world, player);
+        let again = take_score_reward(&mut harness.world, player);
+
+        assert_eq!(early, Err(Retcode::DAILY_TASK_NOT_FINISH));
+        assert_eq!(taken, Ok(()));
+        assert_eq!(again, Err(Retcode::DAILY_TAKS_HAS_TAKEN));
+        assert_eq!(count(&harness.world, player, MATERIAL), 1);
+        let notify = harness.last_sent::<wire::DailyTaskScoreRewardNotify>();
+        assert_eq!(notify.reward_id, SCORE_PREVIEW.0);
+    }
+
+    #[test]
+    fn a_var_write_past_the_var_count_or_on_an_unknown_task_is_refused() {
+        let mut harness = refreshed();
+        let player = harness.player;
+
+        let past = set_var(&mut harness.world, player, DAILY_SCENE, 5, 1);
+        let unknown = set_var(&mut harness.world, player, 4242, 0, 1);
+
+        assert_eq!((past, unknown), (Err(Retcode::FAIL), Err(Retcode::FAIL)));
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_var_write_pads_the_list_and_tells_the_client() {
+        let mut harness = refreshed();
+        let player = harness.player;
+
+        set_var(&mut harness.world, player, DAILY_SCENE, 2, 7).unwrap();
+        harness.settle();
+
+        let notify = harness.only_sent::<wire::TaskVarNotify>();
+        assert_eq!(notify.task_var_list[0].key, DAILY_SCENE);
+        assert_eq!(notify.task_var_list[0].value_list, [0, 0, 7]);
+        let cx = CondCx {
+            world: &harness.world,
+            player,
+            main: MAIN,
+        };
+        let scene = i64::from(DAILY_SCENE);
+        assert!(daily_task_var_eq(&cx, &cond(&[scene, 2, 7])));
+        assert!(daily_task_var_eq(&cx, &cond(&[scene, 4, 0])));
+        assert!(daily_task_var_gt(&cx, &cond(&[scene, 2, -1])));
+        assert!(!daily_task_var_lt(&cx, &cond(&[scene, 2, 7])));
+        assert!(!daily_task_var_eq(&cx, &cond(&[scene, 2])));
+    }
+
+    #[test]
+    fn the_inc_exec_adds_one_to_a_var_never_set() {
+        let mut harness = refreshed();
+        let task = DAILY_SCENE.to_string();
+
+        run_exec(&mut harness, QUEST, MAIN, inc_daily_task_var, &[&task, "1"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, inc_daily_task_var, &[&task, "1"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, dec_daily_task_var, &[&task, "0"]).unwrap();
+
+        assert_eq!(var(&harness.world, harness.player, DAILY_SCENE, 1), 2);
+        assert_eq!(var(&harness.world, harness.player, DAILY_SCENE, 0), -1);
+    }
+
+    #[test]
+    fn the_notify_exec_finishes_a_quest_task_only_from_a_finished_quest() {
+        let mut harness = refreshed();
+        let task = DAILY_QUEST.to_string();
+
+        run_exec(
+            &mut harness,
+            DAILY_QUEST_STEP,
+            MAIN,
+            notify_daily_task,
+            &[&task],
+        )
+        .unwrap();
+        assert!(!tasks(&harness).tasks[&DAILY_QUEST].finished);
+        run_exec(
+            &mut harness,
+            DAILY_CITY_QUEST,
+            MAIN,
+            notify_daily_task,
+            &[&task],
+        )
+        .unwrap();
+
+        assert!(tasks(&harness).tasks[&DAILY_QUEST].finished);
+        assert_eq!(tasks(&harness).finished_num, 1);
+    }
+
+    #[test]
+    fn the_filter_city_must_exist_and_be_open() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+
+        let missing = filter_city(&mut harness.world, player, 9);
+        let closed = filter_city(&mut harness.world, player, 1);
+        let cleared = filter_city(&mut harness.world, player, 0);
+
+        assert_eq!(missing, Err(Retcode::NOT_FOUND_CONFIG));
+        assert_eq!(closed, Err(Retcode::DAILY_TASK_FILTER_CITY_NOT_OPEN));
+        assert_eq!(cleared, Ok(()));
+        let mut open = refreshed();
+        let player = open.player;
+        assert_eq!(filter_city(&mut open.world, player, 1), Ok(()));
+        assert_eq!(tasks(&open).filter_city, 1);
+    }
+
+    #[test]
+    fn the_burst_sends_cities_data_vars_then_the_task_list() {
+        let mut harness = refreshed();
+
+        notify_all(&mut harness.world, harness.player);
+
+        let sent = harness.sent();
+        let cities = of::<wire::DailyTaskUnlockedCitiesNotify>(&sent);
+        assert_eq!(cities[0].unlocked_city_list, [1]);
+        let kinds = kinds(&sent);
+        assert_eq!(kinds.len(), 4, "{kinds:?}");
+        assert!(wire::WorldOwnerDailyTaskNotify::try_from(sent[3].clone()).is_ok());
+    }
+}

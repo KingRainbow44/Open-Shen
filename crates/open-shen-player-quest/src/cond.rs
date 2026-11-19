@@ -10,7 +10,7 @@ use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::MainQuestId;
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{giving, talk};
+use crate::{daily, giving, talk};
 
 pub struct CondCx<'w> {
     pub world: &'w World,
@@ -41,6 +41,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateNotEqual, state::state_not_equal),
     official(QuestCondType::PackHaveItem, items::pack_have_item),
     official(QuestCondType::ItemNumLessThan, items::item_num_less_than),
+    official(QuestCondType::DailyTaskStart, daily::daily_task_start),
     official(QuestCondType::OpenStateEqual, player::open_state_equal),
     official(
         QuestCondType::PlayerLevelEqualGreater,
@@ -57,6 +58,9 @@ pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::QuestVarEqual, vars::quest_var_equal),
     official(QuestCondType::QuestVarGreater, vars::quest_var_greater),
     official(QuestCondType::QuestVarLess, vars::quest_var_less),
+    official(QuestCondType::DailyTaskVarGt, daily::daily_task_var_gt),
+    official(QuestCondType::DailyTaskVarEq, daily::daily_task_var_eq),
+    official(QuestCondType::DailyTaskVarLt, daily::daily_task_var_lt),
     official(QuestCondType::CompleteTalk, talk::complete_talk_cond),
     official(QuestCondType::QuestGlobalVarEqual, vars::global_var_equal),
     official(
@@ -205,6 +209,21 @@ mod tests {
         QuestExecType::DeactiveItemGiving,
     ];
 
+    /// Plan 060's slice B rows.
+    const TASK_CONDS: [QuestCondType; 4] = [
+        QuestCondType::DailyTaskStart,
+        QuestCondType::DailyTaskVarGt,
+        QuestCondType::DailyTaskVarEq,
+        QuestCondType::DailyTaskVarLt,
+    ];
+
+    const TASK_EXECS: [QuestExecType; 4] = [
+        QuestExecType::NotifyDailyTask,
+        QuestExecType::SetDailyTaskVar,
+        QuestExecType::IncDailyTaskVar,
+        QuestExecType::DecDailyTaskVar,
+    ];
+
     /// Plan 059's M5 exec rows whose effect is built on main.
     const M5_EXECS: [QuestExecType; 31] = [
         QuestExecType::DelPackItem,
@@ -311,7 +330,13 @@ mod tests {
         for kind in TALK_CONDS {
             assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
         }
-        assert_eq!(CONDS.len(), M5_CONDS.len() + TALK_CONDS.len());
+        for kind in TASK_CONDS {
+            assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
+        }
+        assert_eq!(
+            CONDS.len(),
+            M5_CONDS.len() + TALK_CONDS.len() + TASK_CONDS.len()
+        );
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
@@ -334,7 +359,13 @@ mod tests {
         for kind in TALK_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
         }
-        assert_eq!(EXECS.len(), M5_EXECS.len() + TALK_EXECS.len());
+        for kind in TASK_EXECS {
+            assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
+        }
+        assert_eq!(
+            EXECS.len(),
+            M5_EXECS.len() + TALK_EXECS.len() + TASK_EXECS.len()
+        );
     }
 
     #[test]

@@ -68,3 +68,63 @@ message GivingRecordBin {
   bool finished = 2;
   uint32 last_group = 3;
 }
+
+// The `player-quest/daily-tasks` part.
+message DailyTaskCompBin {
+  repeated DailyTaskBin tasks = 1;
+  repeated DailyTaskVarBin vars = 2;
+  uint64 last_refresh_ms = 3;
+  uint32 refresh_times = 4;
+  uint32 total_reward_num = 5;
+  uint32 score_level = 6;
+  bool score_taken = 7;
+  uint32 finished_num = 8;
+  uint32 filter_city = 9;
+  uint32 random_city = 10;
+}
+
+message DailyTaskBin {
+  uint32 task_id = 1;
+  uint32 progress = 2;
+  bool finished = 3;
+  uint32 drop_id = 4;
+  uint32 preview_reward_id = 5;
+}
+
+message DailyTaskVarBin {
+  uint32 task_id = 1;
+  repeated sint32 values = 2;
+}
+
+// The `player-quest/rand-tasks` part.
+message RandTaskCompBin {
+  uint32 reward_num = 1;
+  uint64 last_reward_ms = 2;
+}
+
+// The `player-quest/personal-lines` part.
+message PersonalLineCompBin {
+  repeated uint32 unlocked = 1;
+  uint32 finished_daily_tasks = 2;
+}
+
+// The `player-quest/coop` part; `main` is official's live coop, key 0.
+message CoopCompBin {
+  repeated CoopChapterBin chapters = 1;
+  repeated uint32 viewed = 2;
+  uint32 point = 3;
+  MainCoopBin main = 4;
+}
+
+message CoopChapterBin {
+  uint32 chapter_id = 1;
+  uint32 state = 2;
+  repeated uint32 finished_ends = 3;
+  repeated uint32 taken_rewards = 4;
+}
+
+message MainCoopBin {
+  uint32 id = 1;
+  uint32 status = 2;
+  repeated uint32 save_points = 3;
+}

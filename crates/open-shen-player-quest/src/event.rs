@@ -50,6 +50,23 @@ pub struct BargainFinished {
     pub succeeded: bool,
 }
 
+/// Official `DailyTaskRewardEvent`, once per player a finished task rewarded or withheld.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DailyTaskFinished {
+    pub uid: Uid,
+    pub task_id: u32,
+    pub rewarded: bool,
+}
+
+/// Official `DailyTaskVarUpdateEvent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DailyTaskVarChanged {
+    pub uid: Uid,
+    pub task_id: u32,
+    pub index: u32,
+    pub value: i32,
+}
+
 impl Event for QuestStateChanged {}
 impl Event for ParentQuestStateChanged {}
 impl Event for QuestGlobalVarChanged {}
@@ -57,3 +74,5 @@ impl Event for ChapterStateChanged {}
 impl Event for TalkFinished {}
 impl Event for ItemGivingFinished {}
 impl Event for BargainFinished {}
+impl Event for DailyTaskFinished {}
+impl Event for DailyTaskVarChanged {}

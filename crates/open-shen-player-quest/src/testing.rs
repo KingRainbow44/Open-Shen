@@ -9,12 +9,13 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, ConstValueRow, ConstValues, DropTables, InferenceAction,
-    InferenceActionType, InferenceConclusionRow, InferencePageRow, InferenceTables,
-    InferenceWordRow, ItemTables, LogicType, MainQuestRow, MaterialRow, OverlaySource, PlayMode,
-    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table, TypeName,
-    WeaponTables,
+    AcceptData, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
+    DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
+    DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LogicType, MainQuestRow, MaterialRow, OverlaySource, PlayMode, QuestCond, QuestCondType,
+    QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables,
+    ResourcePack, RewardRow, SubQuestRow, Table, TypeName, WeaponTables,
 };
 use open_shen_types::{
     ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
@@ -27,15 +28,16 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite, SetGameTime,
-    SetSceneTag, SetWeatherArea, UnregisterQuestSceneRange,
+    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite,
+    RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, UnregisterDailyTaskGroups,
+    UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
 };
-use open_shen_types::TalkId;
+use open_shen_types::{DropId, GroupId, TalkId};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -131,6 +133,19 @@ pub(crate) const GIVE_RESET: u32 = 9302;
 pub(crate) const GIVE_KEEP: u32 = 9303;
 /// Sells `MATERIAL` for 100 to 200, mood 80 to 90, space 50, failed under mood 30.
 pub(crate) const BARGAIN: u32 = 93;
+/// City 1 opens on `DAILY_CITY_QUEST`, GM-only; the first refresh issues `DAILY_SCENE` and
+/// `DAILY_QUEST`.
+pub(crate) const DAILY_SCENE: u32 = 9101;
+pub(crate) const DAILY_QUEST: u32 = 9102;
+pub(crate) const DAILY_GROUP: GroupId = GroupId(133000101);
+/// Accepted by `DAILY_TASK_START` of `DAILY_QUEST`.
+pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
+const DAILY_MAIN: MainQuestId = MainQuestId(936);
+pub(crate) const DAILY_CITY_QUEST: QuestId = QuestId(93701);
+const DAILY_CITY_MAIN: MainQuestId = MainQuestId(937);
+/// Each task drops one `MATERIAL` and shows this reward.
+pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
+pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -328,6 +343,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BARGAIN_MAIN, PlayMode::All),
         main_row(TALK_BLOCKED_MAIN, PlayMode::All),
         main_row(PROGRESS_MAIN, PlayMode::All),
+        main_row(DAILY_MAIN, PlayMode::All),
+        main_row(DAILY_CITY_MAIN, PlayMode::All),
     ];
     let chapters = vec![
         ChapterRow {
@@ -363,7 +380,63 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.talk = test_talks();
     tables.giving = test_givings();
     tables.bargains = Table::from_rows("bargains", vec![test_bargain()]).unwrap();
+    tables.daily = test_daily();
     tables
+}
+
+/// Two kills in `DAILY_GROUP` finish `DAILY_SCENE`; `DAILY_QUEST` finishes on its notify.
+fn test_daily() -> DailyTaskTables {
+    let task = |id, task_type, finish_type, finish_progress| DailyTaskRow {
+        id,
+        city_id: 1,
+        pool_id: 1,
+        task_type,
+        new_group_vec: vec![DAILY_GROUP],
+        finish_type,
+        finish_progress,
+        task_reward_id: 1,
+        ..DailyTaskRow::default()
+    };
+    let quest_task = DailyTaskRow {
+        quest_id: DAILY_QUEST_STEP,
+        ..task(DAILY_QUEST, DailyTaskType::Quest, DailyFinishType::None, 0)
+    };
+    let tasks = vec![
+        task(
+            DAILY_SCENE,
+            DailyTaskType::Scene,
+            DailyFinishType::MonsterNum,
+            2,
+        ),
+        quest_task,
+        task(9103, DailyTaskType::Scene, DailyFinishType::MonsterNum, 1),
+    ];
+    let drop = DailyTaskDrop {
+        drop_id: DropId(MATERIAL.0),
+        preview_reward_id: DAILY_PREVIEW,
+    };
+    let reward = DailyTaskRewardRow {
+        id: 1,
+        drop_vec: vec![drop],
+    };
+    let level = DailyTaskLevelRow {
+        id: 1,
+        min_player_level: 1,
+        max_player_level: 60,
+        score_drop_id: DropId(MATERIAL.0),
+        score_preview_reward_id: SCORE_PREVIEW,
+    };
+    let city = CityTaskOpenRow {
+        city_id: 1,
+        quest_id: DAILY_CITY_QUEST,
+        backup_vec: vec![9103],
+    };
+    DailyTaskTables {
+        tasks: Table::from_rows("daily tasks", tasks).unwrap(),
+        levels: Table::from_rows("daily levels", vec![level]).unwrap(),
+        rewards: Table::from_rows("daily rewards", vec![reward]).unwrap(),
+        cities: vec![city],
+    }
 }
 
 /// The talk, giving and bargain quests; none accepts on a fresh account.
@@ -412,8 +485,13 @@ fn task_subs(
     haggle.finish_cond = vec![content(QuestContentType::BargainSucc, &bargain)];
     haggle.fail_cond = vec![content(QuestContentType::BargainFail, &bargain)];
     let blocked = sub(QuestId(93501), TALK_BLOCKED_MAIN, 1, level());
+    let daily_start = cond(QuestCondType::DailyTaskStart, &[i64::from(DAILY_QUEST)]);
+    let daily = sub(DAILY_QUEST_STEP, DAILY_MAIN, 1, vec![daily_start]);
+    let city = sub(DAILY_CITY_QUEST, DAILY_CITY_MAIN, 1, by_gm());
 
-    vec![step, next, into, unoffered, give, haggle, blocked]
+    vec![
+        step, next, into, unoffered, give, haggle, blocked, daily, city,
+    ]
 }
 
 fn test_talks() -> TalkTables {
@@ -564,6 +642,12 @@ fn test_pack() -> ResourcePack {
         limit("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
         limit("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
         limit("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+        limit(
+            "CONST_VALUE_DAILY_TASK_PARAM",
+            &["2", "2", "93118", "2", "5"],
+        ),
+        limit("CONST_VALUE_DAILY_TASK_PARAM2", &["5"]),
+        limit("CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL", &["9101,9102"]),
     ];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
@@ -624,6 +708,10 @@ const fn cond_entry(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) 
 static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::StateEqual, state_equal),
     cond_entry(QuestCondType::StateNotEqual, state_not_equal),
+    cond_entry(
+        QuestCondType::DailyTaskStart,
+        crate::daily::daily_task_start,
+    ),
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_holds),
 ];
 
@@ -681,6 +769,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<LockWeather>);
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);
+        registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
+        registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
     },
 };
 

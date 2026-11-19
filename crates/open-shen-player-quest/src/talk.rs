@@ -10,6 +10,7 @@ use tracing::{debug, warn};
 
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
+use crate::daily;
 use crate::event::TalkFinished;
 use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time};
 use crate::handler::{Needs, Provenance};
@@ -60,6 +61,9 @@ const fn official(
 pub(crate) static TALK_EXECS: &[TalkExecHandler] = &[
     official(TalkExecType::SetGameTime, set_game_time),
     official(TalkExecType::NotifyGroupLua, notify_group_lua),
+    official(TalkExecType::SetDailyTaskVar, daily::talk_set_var),
+    official(TalkExecType::IncDailyTaskVar, daily::talk_inc_var),
+    official(TalkExecType::DecDailyTaskVar, daily::talk_dec_var),
     official(TalkExecType::SetQuestVar, set_quest_var),
     official(TalkExecType::IncQuestVar, inc_quest_var),
     official(TalkExecType::DecQuestVar, dec_quest_var),

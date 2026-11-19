@@ -50,7 +50,7 @@ pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, st
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
-pub use persist_tasks::{GIVINGS, TALKS};
+pub use persist_tasks::{DAILY_TASKS, GIVINGS, TALKS};
 pub use reads::WorldReads;
 pub use trigger::{Entered, QuestTrigger, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
@@ -66,6 +66,8 @@ const BURST_RANK: LoginRank = LoginRank(700);
 /// The game's `RANK_TALK` and `RANK_GIVING`; the same test pins them.
 const TALK_RANK: LoginRank = LoginRank(800);
 const GIVING_RANK: LoginRank = LoginRank(2000);
+/// The game's `RANK_DAILY_TASK`, pinned by the same test.
+const DAILY_TASK_RANK: LoginRank = LoginRank(1700);
 
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
@@ -73,10 +75,16 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(QUEST_BOOK);
     registrar.persist(TALKS);
     registrar.persist(GIVINGS);
+    registrar.persist(DAILY_TASKS);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
+    registrar.on_player(PlayerPhase::Login, daily::on_login);
+    registrar.on_player(PlayerPhase::Leaving, daily::on_leaving);
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.login_notify(TALK_RANK, talk::notify_all);
+    registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);
+    registrar.on_event::<event::TalkFinished>(daily::on_talk_finished);
+    registrar.on_event::<event::QuestStateChanged>(on_quest_state_changed);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_request(vars::on_update_quest_var);
     registrar.on_request(handlers::on_add_content_progress);
@@ -101,9 +109,22 @@ fn init_world(world: &mut World, _: &WorldInit) {
 
 fn on_player_event(world: &mut World, event: &PlayerEvent) {
     match event.kind {
-        PlayerEventKind::DailyRefresh { .. } => refresh_today_finish_count(world, event.player),
+        PlayerEventKind::DailyRefresh { .. } => {
+            refresh_today_finish_count(world, event.player);
+            daily::try_refresh(world, event.player, daily::Tell::Client);
+        }
         _ => trigger::on_player_event(world, event),
     }
+}
+
+fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
+    if event.state != state::QuestState::Finished {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    daily::on_quest_finished(world, player, event.quest_id);
 }
 
 /// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
@@ -139,5 +160,7 @@ mod tests {
         assert!(burst.contains("pub const RANK_TALK: LoginRank = LoginRank(800);"));
         assert!(burst.contains("pub const RANK_GIVING: LoginRank = LoginRank(2000);"));
         assert_eq!((TALK_RANK, GIVING_RANK), (LoginRank(800), LoginRank(2000)));
+        assert!(burst.contains("pub const RANK_DAILY_TASK: LoginRank = LoginRank(1700);"));
+        assert_eq!(DAILY_TASK_RANK, LoginRank(1700));
     }
 }

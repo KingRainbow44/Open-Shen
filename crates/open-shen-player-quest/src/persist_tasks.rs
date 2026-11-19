@@ -1,15 +1,18 @@
-//! The `player-quest/talks` and `player-quest/givings` save parts.
+//! The task save parts: talks, givings, daily tasks, rand tasks, personal lines and coop.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_resources::GivingTables;
-use open_shen_types::TalkId;
+use open_shen_resources::{DailyTaskTables, GivingTables};
+use open_shen_types::{DropId, RewardId, TalkId, UnixMillis};
 use tracing::warn;
 
 use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
+use crate::daily::{DailyTask, DailyTasks};
 use crate::giving::{GivingRecord, Givings};
-use crate::proto::{GivingCompBin, GivingRecordBin, TalkCompBin};
+use crate::proto::{
+    DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin, GivingRecordBin, TalkCompBin,
+};
 use crate::tables;
 use crate::talk::TalkBook;
 
@@ -32,6 +35,16 @@ pub const GIVINGS: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<Givings>(cx),
     save: save_givings,
     load: load_givings,
+};
+
+pub const DAILY_TASKS: PersistEntry = PersistEntry {
+    tag: "player-quest/daily-tasks",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<DailyTasks>(cx),
+    save: save_daily,
+    load: load_daily,
 };
 
 fn save_talks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -61,6 +74,85 @@ fn load_givings(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let givings = givings_from_bin(GivingCompBin::decode(bytes)?, &data.quest().giving);
     world.entity_mut(root).insert(givings);
     Ok(())
+}
+
+fn save_daily(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let tasks = cx.root().get::<DailyTasks>().cloned().unwrap_or_default();
+    daily_to_bin(&tasks).encode(out);
+    Ok(())
+}
+
+fn load_daily(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let world = cx.world();
+    let data = tables(world);
+    let tasks = daily_from_bin(DailyTaskCompBin::decode(bytes)?, &data.quest().daily);
+    world.entity_mut(root).insert(tasks);
+    Ok(())
+}
+
+pub(crate) fn daily_to_bin(daily: &DailyTasks) -> DailyTaskCompBin {
+    let tasks = daily.tasks.iter().map(|(&task_id, task)| DailyTaskBin {
+        task_id,
+        progress: task.progress,
+        finished: task.finished,
+        drop_id: task.drop_id.0,
+        preview_reward_id: task.preview_reward_id.0,
+        ..Default::default()
+    });
+    let vars = daily.vars.iter().map(|(&task_id, values)| DailyTaskVarBin {
+        task_id,
+        values: values.clone(),
+        ..Default::default()
+    });
+    DailyTaskCompBin {
+        tasks: tasks.collect(),
+        vars: vars.collect(),
+        last_refresh_ms: daily.last_refresh.0,
+        refresh_times: daily.refresh_times,
+        total_reward_num: daily.total_reward_num,
+        score_level: daily.score_level,
+        score_taken: daily.score_taken,
+        finished_num: daily.finished_num,
+        filter_city: daily.filter_city,
+        random_city: daily.random_city,
+        ..Default::default()
+    }
+}
+
+/// A task the pack no longer has is dropped; its vars stay, as official keys them by id only.
+pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) -> DailyTasks {
+    let mut daily = DailyTasks {
+        last_refresh: UnixMillis(bin.last_refresh_ms),
+        refresh_times: bin.refresh_times,
+        total_reward_num: bin.total_reward_num,
+        score_level: bin.score_level,
+        score_taken: bin.score_taken,
+        finished_num: bin.finished_num,
+        filter_city: bin.filter_city,
+        random_city: bin.random_city,
+        ..DailyTasks::default()
+    };
+    for saved in bin.tasks {
+        if !tables.tasks.contains(saved.task_id) {
+            warn!(
+                "dropped saved daily task {}, which the pack lacks",
+                saved.task_id
+            );
+            continue;
+        }
+        let task = DailyTask {
+            progress: saved.progress,
+            finished: saved.finished,
+            drop_id: DropId(saved.drop_id),
+            preview_reward_id: RewardId(saved.preview_reward_id),
+        };
+        daily.tasks.insert(saved.task_id, task);
+    }
+    for saved in bin.vars {
+        daily.vars.insert(saved.task_id, saved.values);
+    }
+    daily
 }
 
 pub(crate) fn talks_to_bin(book: &TalkBook) -> TalkCompBin {
@@ -120,7 +212,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::testing::{GIVE_EXACT, GIVE_RESET, TALK_SAVE, test_tables};
+    use crate::testing::{DAILY_SCENE, GIVE_EXACT, GIVE_RESET, TALK_SAVE, test_tables};
 
     #[test]
     fn talks_round_trip_without_the_running_talk() {
@@ -165,5 +257,41 @@ mod tests {
             (GIVE_RESET, record(false, 0)),
         ]);
         assert_eq!(loaded, Givings(kept));
+    }
+
+    #[test]
+    fn daily_tasks_round_trip_and_drop_a_task_the_pack_lacks() {
+        let task = DailyTask {
+            progress: 1,
+            finished: false,
+            drop_id: DropId(30),
+            preview_reward_id: RewardId(31),
+        };
+        let daily = DailyTasks {
+            tasks: BTreeMap::from([(DAILY_SCENE, task), (4242, task)]),
+            vars: BTreeMap::from([(4242, vec![0, -3])]),
+            last_refresh: UnixMillis(1_795_003_200_000),
+            refresh_times: 2,
+            total_reward_num: 9,
+            score_level: 1,
+            score_taken: true,
+            finished_num: 3,
+            filter_city: 1,
+            random_city: 2,
+        };
+        let mut bytes = Vec::new();
+        daily_to_bin(&daily).encode(&mut bytes);
+
+        let bin = DailyTaskCompBin::decode(&bytes[..]).unwrap();
+        let loaded = daily_from_bin(bin, &test_tables().daily);
+
+        let kept = BTreeMap::from([(DAILY_SCENE, task)]);
+        assert_eq!(
+            loaded,
+            DailyTasks {
+                tasks: kept,
+                ..daily
+            }
+        );
     }
 }
