@@ -56,7 +56,18 @@ unbound name.
     text shows on screen.
   - [ ] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196,
     z 845); its enter region trigger calls `AssignPlayerShowTemplateReminder` with template
-    reminder 164 for the entering player and the moving platform tip shows.
+    reminder 164, the Michiae Matsuri push page for param 6051. The row is gated on
+    `NEW_ACTIVITY_MICHIAE_MATSURI` and its style shows it the first time only, so the client may
+    skip it with the activity closed or on an account that has seen it.
+  - [ ] **In-game:** in scene 3, start group 133108225's challenge by walking into region 225011
+    (near x -396, y 202, z -683); 5 s later its time axis adds suite 5, and entering region
+    225022 calls `AssignPlayerShowTemplateReminder` with template reminder 160 (no activity,
+    3 s) and the reminder shows. Waits on the group loading: it is `dynamic_load`, loaded by
+    group link bundle 20104102, and its start needs `GetLanternRiteValue` at 0.
+  - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
+    220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
+    214 shows, and walking into region 1008 clears it. Waits on the 7.2 `is_revoke` field of
+    `ShowTemplateReminderNotify` and the `RevokePlayerShowTemplateReminder` binding.
   - [ ] **In-game:** let a seelie of group 133001004 reach its last point; its action calls
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
     `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only
