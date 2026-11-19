@@ -9,6 +9,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 
 ---
 
+- `build.rs`: `InternalBuild` over `proto/`.
+- `proto/store.proto`: The stored payloads built so far: `GlobalMailBin`, `CalendarBin` and
+  `BlueprintBin`, over common's `MailBody` and `CalendarEntryBin`.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
@@ -21,6 +24,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     Mail partition Partition(0)" and the first stays live.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/partition.rs`: The served partition list and the count check against node's server list.
+- `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
   player is online on; saving and pending players count as offline.
 - `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,

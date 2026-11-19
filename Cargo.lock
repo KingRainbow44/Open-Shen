@@ -2292,8 +2292,10 @@ name = "open-shen-multi"
 version = "0.1.0"
 dependencies = [
  "open-shen-bootstrap",
+ "open-shen-common",
  "open-shen-data",
  "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
  "open-shen-transport",
  "open-shen-types",
  "serde",

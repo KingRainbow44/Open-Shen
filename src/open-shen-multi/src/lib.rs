@@ -3,6 +3,7 @@
 mod blobs;
 mod config;
 mod partition;
+pub mod proto;
 mod push;
 mod service;
 mod slots;
