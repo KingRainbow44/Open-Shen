@@ -792,7 +792,7 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
 | `SetGadgetStateByConfigId` | `(config_id, state)`, own group | `set_state` | 0, -1 |
 | `SetGroupGadgetStateByConfigId` | `(group_id, config_id, state)` | `set_state` | 0, -1 |
 | `GetGadgetStateByConfigId` | `(group_id, config_id)` | `gadget_state` | the state, -1 |
-| `ChangeGroupGadget` | `{config_id, state}`, own group, `state` optional | `set_state` | 0, -1 |
+| `ChangeGroupGadget` | `{config_id, state, start_value, start_last_time, stop_value, stop_last_time}`, own group, all but `config_id` optional | `set_state`, 048's `Gear` | 0, -1 |
 | `CreateGadget` | `{config_id}`, own group | 046's `spawn_by_config` | 0, -1 |
 | `SetGadgetEnableInteract` | `(group_id, config_id, enable)` | `set_interactable` | 0, -1 |
 | `SetWorktopOptionsByGroupId` | `(group_id, config_id, {option, ...})` | `set_options` | 0, -1 |
@@ -808,9 +808,10 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
 - `SetWorktopOptionsByGroupId` reads the options inside the binding, so an entry that is not an
   unsigned integer is -1 as official `getTableValueAsVector` gives, not a Lua error. A gadget
   without a worktop is -1 in both worktop bindings (048's `NotAWorktop`).
-- `ChangeGroupGadget`'s gear fields (`start_value`, `start_last_time`, `stop_value`,
-  `stop_last_time`, official `GearComp`) are ignored until 048 has a gear component; no 7.1-era
-  call passes them.
+- `ChangeGroupGadget`'s gear fields apply only to a gadget with 048's `Gear`, each when it reads
+  as an unsigned integer, as official: `start_value` and `stop_value` set the maxima
+  (`setMaxStartValue`, `setMaxStopValue`), not the current values; the last times are stored.
+  No 7.1-era call passes them.
 - Not in this stage: `SetGadgetState`, `GetGadgetState` and the other functions on the context's
   own gadget wait for the `GadgetLuaCall` executor. The platform functions are in `platform.rs`.
 
@@ -832,6 +833,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
 |---|---|---|
 | `CreateMonster` | `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`, own | 0, -1 |
 | `CreateMonsterByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1 |
+| `CreateMonsterByConfigIdByPosByBornType` | `(config_id, pos, rot, born_type)`, own | 0, -1, -2 for a live one |
 | `GetGroupMonsterCount` | `()`, own | living monsters, 0 without a group |
 | `GetGroupMonsterCountByGroupId` | `(group_id)`, 0 own | living monsters, 0 for a missing group |
 | `GetGroupAliveMonsterList` | `(group_id)`, named | config ids by entity id, `{}` |
@@ -859,6 +861,13 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required.
 - A monster created outside its suites is saved with every live monster (046's
   `persistent_extra`) and spawns again in its script form when the group next loads.
+  live member is -2 inside, -1 to Lua; a dead one-off 0; pos and rot are required. `ByBornType`
+  itself returns that -2 to Lua. Its `born_type` reaches `SceneMonsterInfo.born_type` (0 keeps
+  the default, as official copies only a non-zero one). Every create here is a script spawn
+  (046's `SpawnSource::ScriptMonster`), so `ANY_MONSTER_LIVE.param2` is 1, official
+  `is_from_script`.
+- A monster created outside its suites is not saved: official keeps `persistent` ones in
+  `GroupBin`, which waits on 046's `persistent_extra`.
 - `SetMonsterBattleByGroup` sends `MonsterForceAlertNotify { monster_entity_id }` to the group's
   viewers (official `Group::notifyAllPlayer`, `viewing_uid_map_`).
 - Monster counts and lists read `GroupMembers`, which drops a dying monster before its die event
@@ -870,6 +879,7 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
 |---|---|---|
 | `CheckRemainGadgetCountByGroupId` | `{group_id, gadget_id = {..}}`, named | gadget count, -1 |
 | `CreateGadgetByConfigIdByPos` | `(config_id, pos, rot)`, own | 0, -1, -2 for a live one |
+| `CreateGather` | `{config_id, gather_id}`, own | 0, -1 |
 | `DelWorktopOption` | `(option)`, the context's source gadget | 0, -1 |
 | `GetGadgetConfigId` | `{gadget_eid}` | config id of an own-group member, else 0 |
 | `GetGadgetIdByEntityId` | `(entity_id)` | gadget id, 0 for a non-gadget |
@@ -881,8 +891,14 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   in `gadget_id`; a `gadget_id` that does not read as a set (a bare number) is -1.
 - `SetWorktopOptions` and `DelWorktopOption` act on `context.source_entity_id`'s gadget (official
   falls back to it without a gadget controller call); no such gadget or no worktop is -1.
-- `ResetGadgetStateByConfigId` is `setState(state, is_update_start_time = true)`; world-gadget
-  keeps no state begin time yet, so it does what `SetGadgetStateByConfigId` does.
+- `ResetGadgetStateByConfigId` is `setState(state, is_update_start_time = true)`, 048's
+  `reset_state`: the same state restarts the gadget's state begin time.
+- `CreateGather` needs both keys (official `getTableValue` of the pair), then creates the gadget
+  as `Group::createGadget` would. Any live gadget member with that config id is -1: official
+  refuses one whose gather point type is `gather_id` first ("Already exist"), and
+  `createGadget` refuses any other. A dead one-off or a missing config id is -1 too (official's
+  null gadget, unlike `CreateGadget`'s 0). `gather_id` picks nothing: 3.4's `createGadget` takes
+  the script's `point_type`. No 7.1-era call.
 - The three config id getters read official `getConfigIdByEntityId`: only a member of the own
   group answers, as `Group::findEntity`; any kind answers under any key.
 
@@ -972,6 +988,8 @@ coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provid
 catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
 the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
+`StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
+`CreateMonsterByConfigIdByPosByBornType`.
 
 | Name | Needs | Milestone |
 |---|---|---|
@@ -980,11 +998,17 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
 | `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
+| `AddExtraFlowSuite`, `GoToFlowSuite`, `KillExtraFlowSuite`, `RemoveExtraFlowSuite`, `SetFlowSuite` | 019's `GroupScript` `io_type` and `suite_disk`, then 046's flow groups | M2 |
+| `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
+| `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
+| `SetGroupReplaceable` | a 046 runtime replaceable flag on groups | M2 |
+| `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
+| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
 | `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
-| `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor and a 048 state begin time | M2 |
+| `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor (048's `state_begin_time` is built; official has only the context form) | M2 |
 | `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
-| `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | start and stop values on 048's `GearComp` (official `GearComp`) | M2 |
+| `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
@@ -1179,6 +1203,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Bind the recovered post-3.4 names (`CreateGroupVariable` done, `GetConfigIdByEntityId`,
   `GetTeamUidByEntityId`) with `Origin::Recovered`.
 - [ ] Copy 040's eye-prop guard with the eye point bindings.
+- [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
+  monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
+  `ChangeGroupGadget`'s gear fields on 048's `Gear`; tests first.
+- [ ] `CreateMonsterFaceAvatar` as designed in 049, once its `zoneBitType` question is answered.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
@@ -1311,3 +1339,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   state calls and `GoBackGroupSuite` (official `rollback`, not a suite log) bound; the gadget
   crate's by-group calls load a registered group; a created monster survives a reload.
   `SetGroupReplaceable` stays unbound: 046's replacement does not read `is_replaceable` yet.
+- [11-19-2026] (03:05:11) M2 re-sweep gaps (`feat/world-gadget-gear-state-time`), each test seen failing first:
+  `CreateGather` (official 3.4: both keys, then `createGadget`, -1 for any live member, a dead
+  one-off or a missing config), `CreateMonsterByConfigIdByPosByBornType` (-2 for a live member,
+  `ByPos` delegates with `DEFAULT` and reads -2 as -1; every monster create is a script spawn),
+  `ResetGadgetStateByConfigId` on 048's `reset_state`, and `ChangeGroupGadget`'s four gear
+  fields on 048's `Gear` maxima and last times. Not bound: the gear getters and setters,
+  `GetGadgetStateBeginTime`, `GetGatherConfigIdList` and `GetGadgetArguments` (all on the context
+  gadget, which waits for `GadgetLuaCall`), and `CreateMonsterFaceAvatar` (049's question).

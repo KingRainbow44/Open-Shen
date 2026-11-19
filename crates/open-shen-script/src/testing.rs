@@ -118,7 +118,9 @@ const TEST_PLUGIN: Plugin = Plugin {
 
 fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError> {
     let (category, pos, kind) = match &spec.source {
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => {
             (EntityCategory::Monster, script.pos, "monster")
         }
         SpawnSource::Gadget(script) => (EntityCategory::Gadget, script.pos, "gadget"),

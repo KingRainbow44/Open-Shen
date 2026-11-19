@@ -93,6 +93,7 @@ crates/open-shen-world-gadget/src/
   env_animal.rs    EnvAnimal (official GadgetEnvAnimalComp): catch, far-away and timed disappear
   platform.rs      Platform, route start, stop, change; route data
   route.rs         SimRoute and the official scene route simulation
+  gear.rs          Gear (official GearComp), gear_value, set_gear_value
   weapon.rs        WeaponGadget, spawn_field_weapons, respawn_weapon_gadget, despawn_field_weapons,
                    monster weapons
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
@@ -139,7 +140,7 @@ attached for, Open Shen milestone and owner.
 - `GatherComp`, gather gadgets (`GatherObject`, `point_type`): M2, here.
 - `WorktopComp`, type `Worktop`, also on `SealGadget` and `CoinCollectLevelGadget`: M2, here.
 - `PlatformComp`, a script `is_use_point_array` gadget or excel type `Platform`: M2, here.
-- `GearComp`, type `Gear`: M2, here (state, and the start and stop values 053's gear calls read).
+- `GearComp`, type `Gear`: M2, here (`gear.rs`: the start and stop values 053's gear calls read).
 - `TrifleComp`, world drop items (`DropItem`): M3, here.
 - `GadgetClientComp`, gadgets created by `EvtCreateGadgetNotify`: M3, here.
 - `GadgetAbilityComp`, server-created ability gadgets: M3, here with 044.
@@ -274,12 +275,23 @@ pub fn set_interactable(world: &mut World, gadget: Entity, value: Interactable)
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript);
 /// Official `setGadgetTalkState`: `GadgetTalkChangeNotify` to the viewers on a change only.
 pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<(), GadgetError>;
+/// Official `setState(state, is_update_start_time = true)`: the same state still restarts the clock.
+pub fn reset_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), GadgetError>;
+pub fn state_begin_time(world: &World, gadget: Entity) -> Option<u32>;
 ```
+
+State begin time (official `Gadget::state_begin_time_`, `GetGadgetStateBeginTime`): a
+`StateBeginTime(u32)` component in unix seconds of the `WallClock`, as official
+`TimeUtils::getNow`. `spawn_gadget` and `spawn_world_drops` write it (official `Gadget::init`
+runs `setState(state, is_update_start_time = true)`, and `GearComp::init` writes it again); every
+state change writes it whatever the caller (official writes it on any change); `reset_state` also
+writes it when the state is unchanged, and sends nothing then. Official saves it nowhere, so a
+gadget loaded from its saved part starts its clock at the spawn.
 
 - Setting the current state is a no-op: no notify, no event (official `tryTriggerStateChangeEvent`
   fires on change only).
-- On change: write the component, send `GadgetStateNotify { gadget_entity_id, gadget_state,
-  is_enable_interact }` to the gadget's viewers, then raise `GADGET_STATE_CHANGE { param1: new,
+- On change: write the component and the state begin time, send `GadgetStateNotify {
+  gadget_entity_id, gadget_state, is_enable_interact }` to the gadget's viewers, then raise `GADGET_STATE_CHANGE { param1: new,
   param2: config_id, param3: old, source_eid }` to its group (Grasscutter and AstaPS pass state and
   config id in that order; `param3` is agent), then emit `GadgetStateChanged`.
 - `set_interactable` sends the same notify with the unchanged state.
@@ -948,6 +960,50 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `Monster::getMonsterRoute`), which nothing builds yet, so it is dropped with a log, as official
   drops one whose monster has no route.
 
+### Gears (`gear.rs`)
+
+```rust
+/// Official `GearComp` on excel type `Gear`; last times are kept for `ChangeGroupGadget` only.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gear {
+    pub start_value: u32, pub stop_value: u32,
+    pub max_start_value: u32, pub max_stop_value: u32,
+    pub start_last_time: u32, pub stop_last_time: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GearValue { Start, Stop }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GearSet { Changed, Unchanged }
+
+pub fn gear_value(world: &World, gadget: Entity, which: GearValue) -> Option<u32>;
+pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value: u32)
+    -> Result<GearSet, GadgetError>;
+```
+
+- Attached by `insert_kind` to excel type `Gear` (official `addGadgetComp` case 25), after the
+  gather check, so a gather config wins as official's `else` does.
+- The values start at 0, and so do the maxima and last times. Official `GearComp::initByConfig`
+  copies six fields of the gadget json's `misc.gear`: `startElemType`, `startValue` (as the
+  maximum), `startLastTime`, `stopElemType`, `stopValue` (as the maximum) and `stopLastTime`.
+  None is read here, deliberately: 018 has no `BinOutput/Gadget` reader yet (017's unbuilt binout
+  task), nothing in official reads the elem types or last times after init, and no 7.2 config
+  names `startValue` or `stopValue`. The only 7.2 block with more than `startElemType` is
+  70900006 `SceneObj_Gear_Combat_Shooter_Elec`, with `startLastTime: 16` and an obfuscated
+  `JDELNJFEIPI: 8` (Open questions), so that gadget spawns with `start_last_time` 0 where official
+  gives 16. `ChangeGroupGadget` sets the maxima and last times (`start_value`, `start_last_time`,
+  `stop_value`, `stop_last_time`, as official).
+- `set_gear_value` is official `setStartValue` and `setStopValue`: the current value is
+  `Unchanged` (official 1) with no notify; otherwise the value is stored, clamped to its maximum
+  when it reaches it, and `EntityPropNotify { entity_id, prop_map: {PROP_GEAR_START_VAL 2001 or
+  PROP_GEAR_STOP_VAL 2002: ival} }` goes to the gadget's viewers (official `notifyIntProp`;
+  `shouldBroadcast` sends both gear props to viewers). Neither value is in `SceneGadgetInfo` or
+  the appear's `prop_list` (official `Creature::toClient` sends only `PROP_LEVEL`), and neither
+  is saved.
+- Not built: official `GearComp::start`'s one-second timer calling the gadget script's `OnTimer`
+  waits for the `GadgetLuaCall` executor (053), as do the four context-gadget bindings.
+
 ### Weapon gadgets (`weapon.rs`)
 
 ```rust
@@ -1093,7 +1149,8 @@ pub enum GadgetError {
 
 `set_state`, `set_interactable`, `set_talk_state`, `set_options`, `del_option`,
 `platform::{start, stop, set_route, set_point_array, point_array_point}`,
-`gadget_state(world, gadget) -> Option<u32>`,
+`gadget_state(world, gadget) -> Option<u32>`, `reset_state`, `state_begin_time`, `Gear` with
+`gear_value` and `set_gear_value`,
 `spawn_world_drops` (for `ScriptLib.DropSubfield`-style calls), all by entity; 053 resolves `(group, config_id)` through
 046's `member`.
 
@@ -1201,8 +1258,8 @@ All present in animegamedata2 at 7.2 unless stated:
   drops). `WeaponExcelConfigData` and `ReliquaryExcelConfigData`: `gadgetId`.
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
-- `BinOutput/Gadget` configs (704 hashed files) through 018's path index: HP presence, controller
-  script name.
+- `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
+  presence, controller script name. Their `misc.gear` is not read (see Gears).
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
   AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
   `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
@@ -1235,7 +1292,14 @@ Unit tests:
   `a_group_gadget_spawns_and_appears_with_its_script_talk_state`.
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
-  `revert_to_script_restores_state_and_options`, `a_talk_state_change_notifies_the_viewers_once`.
+  `revert_to_script_restores_state_and_options`, `a_talk_state_change_notifies_the_viewers_once`,
+  `a_spawned_gadget_starts_its_state_clock_at_the_spawn`,
+  `a_state_change_restarts_the_state_clock`, `setting_the_current_state_keeps_the_state_clock`,
+  `resetting_to_the_current_state_restarts_the_clock_and_sends_nothing`.
+- `gear.rs`: `a_gear_type_gadget_gets_a_gear_with_zero_values`,
+  `setting_a_gear_value_clamps_to_its_maximum_and_notifies_the_viewers`,
+  `setting_the_current_gear_value_is_unchanged_and_sends_nothing`,
+  `a_gadget_without_a_gear_refuses_a_gear_value`.
 - `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_beyond_the_reject_distance`,
   `plan_accepts_a_gadget_at_the_reject_distance`,
   `plan_accepts_a_gadget_between_the_log_and_reject_distances`,
@@ -1485,6 +1549,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [ ] Platform rotation along a route, the view exit update, and moving a restored platform to
   its saved point (official `initRouteState` with `is_use_last_index`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
+- [ ] Platform route simulation (reach points, `PLATFORM_REACH_POINT`, the stop position,
+  `GetPlatformPointArray`, `SetPlatformRouteIndexToNext`), once the pack carries scene 3's routes.
+  Until then a seelie's court does not light and its chest does not appear.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
   `interact/check.rs` and `InteractLogRecord`, with their tests.
@@ -1515,6 +1582,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `TalkState` with `SceneGadgetInfo.gadget_talk_state`, `set_talk_state` for 053's
   `SetGadgetTalkByConfigId`, saved as `GadgetPartBin.talk_state`.
 - [x] The `GadgetBornType` Lua table.
+- [x] `gear.rs`: `Gear` on excel type `Gear` (values, maxima, last times), `gear_value` and
+  `set_gear_value` with its `EntityPropNotify`; tests first. 053's `ChangeGroupGadget` sets the
+  maxima and last times.
+- [x] Gadget state begin time: `StateBeginTime` at spawn and on every change, `reset_state` for
+  053's `ResetGadgetStateByConfigId`, `state_begin_time`; tests first.
+- [ ] Gear `OnTimer` (official `GearComp::start`) and the context-gadget gear and begin time
+  bindings, once 053's `GadgetLuaCall` executor lands.
 - [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -1559,6 +1633,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   nonzero, no simulation)? Recommended: warn only, since every format 2.1 pack carries the folder.
 - Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
   `Server/ChestDropFix.json`, read over the script's fields (Chests).
+- 70900006 `SceneObj_Gear_Combat_Shooter_Elec` carries an obfuscated `misc.gear.JDELNJFEIPI: 8`.
+  Official `ConfigGear` has `startValue`, `stopElemType`, `stopValue` and `stopLastTime` besides
+  the three named keys, so it is one of those, possibly a maximum. Until it is recovered the
+  gadget's values clamp to 0 where official may allow 8. Which field is it?
 
 ## Progress
 
@@ -1912,3 +1990,21 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   a one way `reachStop` end stops a platform only on its first arrival, and a restart there leaves
   it started, as official; the Answered line keeps only the human's words, and the one way and
   missing routes folder questions are open above.
+- [11-19-2026] (03:05:11) M2 re-sweep gaps (`feat/world-gadget-gear-state-time`), each test seen failing on a
+  `todo!()` stub first. `gear.rs`: `Gear` (official `GearComp`) on excel type `Gear` with its
+  values, maxima and last times; `set_gear_value` compares before clamping (official), clamps to
+  the maximum and sends `EntityPropNotify` with `PROP_GEAR_START_VAL` 2001 or
+  `PROP_GEAR_STOP_VAL` 2002 to the viewers (official `notifyIntProp`, both broadcast). No
+  `SceneGadgetInfo` field and no 7.2 proto change: official sends the values only as props. The
+  maxima start at 0 (no 7.2 `ConfigGadget` names `startValue` or `stopValue`), so until a
+  `ChangeGroupGadget` sets them every value clamps to 0, as official would. `StateBeginTime`:
+  written at spawn and on every change, and by `reset_state` on the same state (official
+  `setState`'s `is_update_start_time`). Not built: the four gear bindings,
+  `GetGadgetStateBeginTime` (official has only the context form) and the gear `OnTimer`, which
+  wait for 053's `GadgetLuaCall` executor. Plan tidy: the duplicate platform and M3 Tasks lines
+  are gone, the Gear and begin time tasks added; the weapon bag chest and `GearAction1`/`2`
+  in-game checks are on the index. Not run.
+- [11-19-2026] (03:31:17) Review fixes (`feat/world-gadget-gear-state-time`): world drops now
+  start their state clock at the spawn, as every official gadget does (new test seen failing
+  first). Gears list the six `misc.gear` fields official `GearComp::initByConfig` copies and
+  record why none is read here; 70900006's obfuscated `JDELNJFEIPI` is an open question.

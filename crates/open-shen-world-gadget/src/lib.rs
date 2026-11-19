@@ -6,6 +6,7 @@ pub mod env_animal;
 pub mod error;
 pub mod gadget;
 pub mod gather;
+pub mod gear;
 pub mod interact;
 pub mod monster;
 pub mod npc;
@@ -34,7 +35,10 @@ use tracing::debug;
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
-pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
+pub use gadget::{
+    Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
+};
+pub use gear::{Gear, GearSet, GearValue, gear_value, set_gear_value};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
@@ -44,7 +48,8 @@ pub use platform::{
     set_point_array, set_route, start as start_platform, stop as stop_platform,
 };
 pub use state::{
-    GadgetStateChanged, gadget_state, revert_to_script, set_interactable, set_state, set_talk_state,
+    GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
+    set_talk_state, state_begin_time,
 };
 pub use worktop::{del_option, set_options};
 
@@ -122,9 +127,9 @@ fn init(world: &mut World, _: &WorldInit) {
 fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpawnError> {
     match spec.source {
         SpawnSource::Gadget(script) => gadget::build_member(world, spec, script),
-        SpawnSource::Monster(script) | SpawnSource::TideMonster { script, .. } => {
-            monster::build_member(world, spec, script)
-        }
+        SpawnSource::Monster(script)
+        | SpawnSource::ScriptMonster { script, .. }
+        | SpawnSource::TideMonster { script, .. } => monster::build_member(world, spec, script),
         SpawnSource::Npc(script) => npc::build_member(world, spec, script),
         SpawnSource::Region(_) => Err(GroupSpawnError::NoBuilders),
     }

@@ -17,7 +17,9 @@ use open_shen_world_scene::ids::InScene;
 use tracing::warn;
 
 use crate::consts::GadgetType;
-use crate::gadget::{Gadget, GadgetStateComp, Interactable, leave_dead, vision_level};
+use crate::gadget::{
+    Gadget, GadgetStateComp, Interactable, StateBeginTime, leave_dead, now_s, vision_level,
+};
 use crate::monster::Monster;
 
 /// `[game.world.drop]`; `max_split_count` stands in for official's unrecovered `MAX_SPLIT_COUNT`.
@@ -210,8 +212,15 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
             reason: origin.reason,
             fake: drop.landing == Landing::ShownInBag,
         };
+        let begin = StateBeginTime(now_s(world));
         let entity = world
-            .spawn((gadget, GadgetStateComp(0), Interactable::Enabled, trifle))
+            .spawn((
+                gadget,
+                GadgetStateComp(0),
+                begin,
+                Interactable::Enabled,
+                trifle,
+            ))
             .id();
 
         let spec = SpawnSpec {
@@ -651,6 +660,17 @@ mod tests {
         let mut fixture = fixture();
         let spawned = fixture.drop(&[ground(ORE, 1)]);
         assert!(fixture.harness.world.get::<Gather>(spawned[0]).is_none());
+    }
+
+    #[test]
+    fn a_trifle_starts_its_state_clock_at_the_spawn() {
+        let mut fixture = fixture();
+        fixture.harness.advance(Duration::from_secs(5));
+        let spawned = fixture.drop(&[ground(MORA, 1)]);
+
+        let world = &fixture.harness.world;
+        let begin = crate::state::state_begin_time(world, spawned[0]);
+        assert_eq!(begin, Some(crate::gadget::now_s(world)));
     }
 
     #[test]

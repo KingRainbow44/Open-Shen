@@ -6,8 +6,8 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
 use open_shen_world_gadget::{
-    Gadget, GadgetError, Interactable, del_option, gadget_state, set_interactable, set_options,
-    set_state, set_talk_state,
+    Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, reset_state,
+    set_interactable, set_options, set_state, set_talk_state,
 };
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
@@ -41,6 +41,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         set_gadget_talk_by_config_id,
     )?;
     bind(lua, lib, "CreateGadget", create_gadget)?;
+    bind(lua, lib, "CreateGather", create_gather)?;
     bind(
         lua,
         lib,
@@ -81,12 +82,11 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "GetGadgetIdByEntityId",
         get_gadget_id_by_entity_id,
     )?;
-    // No state begin time is kept, so the reset is the plain own-group set.
     bind(
         lua,
         lib,
         "ResetGadgetStateByConfigId",
-        set_gadget_state_by_config_id,
+        reset_gadget_state_by_config_id,
     )
 }
 
@@ -95,6 +95,16 @@ fn set_gadget_state_by_config_id(
     (config_id, state): (u32, u32),
 ) -> Result<i64, ScriptError> {
     set_group_gadget_state_by_config_id(cx, (0, config_id, state))
+}
+
+/// Official `setState(state, is_update_start_time = true)`, own group only.
+fn reset_gadget_state_by_config_id(
+    cx: &mut ScriptCx,
+    (config_id, state): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let gadget = find_gadget(cx, 0, config_id)?;
+    reset_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
+    Ok(0)
 }
 
 fn set_group_gadget_state_by_config_id(
@@ -116,14 +126,31 @@ fn get_gadget_state_by_config_id(
         .ok_or_else(|| no_entity(cx, group_id, config_id))
 }
 
-/// `{config_id, state}`; gear fields are ignored: world-gadget has no gear, no 7.1 call sets one.
+/// `{config_id, state, ..}`; the gear fields set a `Gear`'s maxima and last times, as official.
 fn change_group_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
     let config_id = required_config_id(&params)?;
     let gadget = find_gadget(cx, 0, config_id)?;
-    // Official skips a `state` it cannot read instead of failing the call.
-    if let Ok(Some(state)) = params.get::<Option<u32>>("state") {
+    // Official skips a field it cannot read instead of failing the call.
+    let read = |key: &str| params.get::<Option<u32>>(key).ok().flatten();
+    if let Some(state) = read("state") {
         set_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
     }
+
+    if let Some(mut held) = cx.world.get_mut::<Gear>(gadget) {
+        let gear: &mut Gear = &mut held;
+        let fields = [
+            (&mut gear.max_start_value, "start_value"),
+            (&mut gear.start_last_time, "start_last_time"),
+            (&mut gear.max_stop_value, "stop_value"),
+            (&mut gear.stop_last_time, "stop_last_time"),
+        ];
+        for (field, key) in fields {
+            if let Some(value) = read(key) {
+                *field = value;
+            }
+        }
+    }
+
     Ok(0)
 }
 
@@ -138,6 +165,36 @@ fn set_gadget_talk_by_config_id(
     set_talk_state(cx.world, gadget, talk)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
 
+    Ok(0)
+}
+
+/// `{config_id, gather_id}`; any live member or a dead one-off is -1, official's null gadget.
+fn create_gather(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let config_id = ConfigId(required_config_id(&params)?);
+    // Required, then unused: 3.4's `createGadget` takes the script's `point_type`.
+    let gather_id: Option<u32> = params
+        .get("gather_id")
+        .map_err(|error| bad("gather_id", &error))?;
+    gather_id.ok_or_else(|| missing("gather_id"))?;
+    let group = cx.group()?;
+
+    let refused = |message: &str| ScriptError::BadArgument {
+        name: "config_id",
+        message: message.into(),
+    };
+    if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
+        return Err(refused("already spawned"));
+    }
+    let dead = cx.world.get::<GroupRecords>(group).is_some_and(|records| {
+        records
+            .oneoff_dead
+            .contains_key(&(MemberKind::Gadget, config_id))
+    });
+    if dead {
+        return Err(refused("a dead one-off"));
+    }
+
+    spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
     Ok(0)
 }
 
@@ -371,6 +428,7 @@ fn refused(cx: &ScriptCx, group_id: u32, config_id: u32, error: GadgetError) -> 
         GadgetError::NotAGadget(_) => no_entity(cx, group_id, config_id),
         GadgetError::NotAWorktop(_)
         | GadgetError::NotAPlatform(_)
+        | GadgetError::NotAGear(_)
         | GadgetError::UnknownRoute(_)
         | GadgetError::FixedRoute(_) => ScriptError::BadArgument {
             name: "config_id",
@@ -403,19 +461,21 @@ pub(crate) fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
     use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
+    use open_shen_world_gadget::gather::Gather;
     use open_shen_world_gadget::worktop::Worktop;
-    use open_shen_world_gadget::{Interactable, TalkState, gadget_state};
+    use open_shen_world_gadget::{Gear, Interactable, TalkState, gadget_state, state_begin_time};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
 
-    use crate::testing::{Harness, PLAIN, WORKTOP};
+    use crate::testing::{FLOWER, FLOWER_POINT, GEAR, Harness, PLAIN, WORKTOP};
 
     fn own_group(body: &str) -> String {
         format!(
@@ -425,6 +485,10 @@ mod tests {
                {{ config_id = 3, gadget_id = {PLAIN}, pos = {{ x = 152, y = 0, z = 150 }}, level = 1 }},\n\
                {{ config_id = 4, gadget_id = {PLAIN}, pos = {{ x = 153, y = 0, z = 150 }}, level = 1, \
                   isOneoff = true }},\n\
+               {{ config_id = 5, gadget_id = {GEAR}, pos = {{ x = 154, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
+               {{ config_id = 6, gadget_id = {FLOWER}, pos = {{ x = 155, y = 0, z = 150 }}, \
+                  level = 1, point_type = {FLOWER_POINT} }},\n\
              }}\n\
              triggers = {{ {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
                source = \"\", action = \"action_call\", trigger_count = 0 }} }}\n\
@@ -508,6 +572,69 @@ mod tests {
         let own = harness.load(7);
         harness.notify(own);
         assert_eq!(harness.log(), ["0", "0", "201", "-1", "-1"]);
+    }
+
+    #[test]
+    fn change_group_gadget_sets_the_gear_maxima_and_last_times() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.CreateGadget(context, { config_id = 5 }))\n\
+             Record(context, ScriptLib.ChangeGroupGadget(context, { config_id = 5, \
+               start_value = 3, start_last_time = 4, stop_value = 5, stop_last_time = 6 }))\n\
+             Record(context, ScriptLib.ChangeGroupGadget(context, { config_id = 1, \
+               start_value = 3 }))",
+        );
+        let own = harness.load(7);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "0", "0"]);
+        let gear = harness.gadget(own, 5).unwrap();
+        let expected = Gear {
+            max_start_value: 3,
+            start_last_time: 4,
+            max_stop_value: 5,
+            stop_last_time: 6,
+            ..Gear::default()
+        };
+        assert_eq!(harness.world.get::<Gear>(gear), Some(&expected));
+    }
+
+    #[test]
+    fn reset_gadget_state_restarts_the_state_clock_on_the_same_state() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.ResetGadgetStateByConfigId(context, 1, 0))\n\
+             Record(context, ScriptLib.ResetGadgetStateByConfigId(context, 3, 0))",
+        );
+        let own = harness.load(7);
+        let gadget = harness.gadget(own, 1).unwrap();
+        let spawned = state_begin_time(&harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-1"]);
+        assert_eq!(state_begin_time(&harness.world, gadget), Some(spawned + 5));
+    }
+
+    #[test]
+    fn create_gather_needs_both_keys_and_refuses_a_live_or_dead_point() {
+        let mut harness = harness(&format!(
+            "Record(context, ScriptLib.CreateGather(context, {{ config_id = 6 }}))\n\
+             Record(context, ScriptLib.CreateGather(context, {{ config_id = 6, \
+               gather_id = {FLOWER_POINT} }}))\n\
+             Record(context, ScriptLib.CreateGather(context, {{ config_id = 6, \
+               gather_id = {FLOWER_POINT} }}))\n\
+             Record(context, ScriptLib.CreateGather(context, {{ config_id = 6, gather_id = 5 }}))\n\
+             Record(context, ScriptLib.CreateGather(context, {{ config_id = 4, gather_id = 5 }}))\n\
+             Record(context, ScriptLib.CreateGather(context, {{ config_id = 99, gather_id = 5 }}))"
+        ));
+        let own = harness.load(7);
+        let mut records = harness.world.get_mut::<GroupRecords>(own).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(4)), 0);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["-1", "0", "-1", "-1", "-1", "-1"]);
+        let point = harness.gadget(own, 6).unwrap();
+        let gather = harness.world.get::<Gather>(point).unwrap();
+        assert_eq!(gather.point_type, FLOWER_POINT);
+        assert!(harness.gadget(own, 4).is_none());
     }
 
     #[test]

@@ -1799,3 +1799,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-19-2026] (03:27:32) `weathers` second review fix: `is_valid` logs each gated group's
   climate and verdict at debug (`passes` or `held back`), so both in-game checks quote a line
   the server really writes.
+- [11-19-2026] (03:05:11) 049 and 053 (`feat/world-gadget-gear-state-time`): `SpawnSource::ScriptMonster {
+  script, born }` for the `ScriptLib` monster creates, official `GroupEntityParam.is_from_script`
+  with its born type; world-gadget's builder raises `ANY_MONSTER_LIVE.param2` 1 for it and for
+  `TideMonster`. The two test spawners match it with `Monster`.

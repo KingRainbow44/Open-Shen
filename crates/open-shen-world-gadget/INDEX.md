@@ -48,10 +48,15 @@ monster weapons and the monster death pipeline.
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
+  - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
+    full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
+    weapons adds both.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
   `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
+  - [ ] **In-game:** solve a gear puzzle whose script sets `GearAction1` or `GearAction2`; the gear
+    animates as in the official game (the recovered state values).
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
@@ -68,7 +73,8 @@ monster weapons and the monster death pipeline.
     console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
-- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
+- `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
+  `Interactable`, `TalkState`, `GadgetSpawn`,
   `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
   and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
   and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
@@ -101,6 +107,9 @@ monster weapons and the monster death pipeline.
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
     is in the bag.
   - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
+- `src/gear.rs`: Official `GearComp` on excel type `Gear`: `Gear` (values, maxima, last times),
+  `GearValue`, `gear_value` and `set_gear_value` (clamped, `EntityPropNotify` with
+  `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change).
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.
@@ -143,8 +152,9 @@ monster weapons and the monster death pipeline.
     more hits.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
-  group builder raising `ANY_MONSTER_LIVE` (at the adjusted level), the `SceneMonsterInfo` hook
-  and `force_alert` (`MonsterForceAlertNotify` to group viewers).
+  group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
+  `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook and `force_alert`
+  (`MonsterForceAlertNotify` to group viewers).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
@@ -186,8 +196,9 @@ monster weapons and the monster death pipeline.
   reciprocated, leg times by the next point's velocity) and the pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
-- `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
-  a change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
+- `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
+  `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
+  change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
   `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
