@@ -138,9 +138,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** on a quest step that sets the time of day, reach it; the sky changes to the
     set hour and the clock in the time menu shows it.
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its
-    finish exec opens weather area 3137 and rain starts there without a reload. Waits on
-    world-scene sending `SceneAreaWeatherNotify` from the player's position (plan 039's open
-    question on position weather).
+    finish exec opens weather area 3137 and rain starts there without a reload.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

@@ -183,13 +183,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening
     too and stays there past the next 10 s sync (owner's uid in `PlayerGameTimeNotify`).
-- `src/weather.rs`: `PlayerWeather`, `ClimateType`, `set_weather_area`, `lock_weather`, the
-  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`), the scene's open and
-  closed `WeatherAreas` with `scene_weather_areas`, `open_weather_area` and `close_weather_area`
-  (official `addWeatherArea` and `removeWeatherArea`, kept on the owned world), and `climate_at`
-  with `MeshCell` (official `findWeatherByPosition` over the scene's weather area shapes).
-  - [ ] **In-game:** with a rainy weather area of the player's scene opened (a quest or an admin
-    command through `set_weather_area`), rain starts at once without a reload; closing it again
-    stops the rain.
+- `src/weather.rs`: `ClimateType`, `lock_weather`, the scene's open and closed `WeatherAreas`
+  (`scene_weather_areas`; `open_weather_area` and `close_weather_area`, official
+  `addWeatherArea` and `removeWeatherArea`, on the owned world for a world or room scene, else
+  `SceneWeather` on the scene), `weather_area_at` and `climate_at` with `MeshCell` and the
+  `WeatherCells` hook (official `findWeatherAreaByPosition`), `PlayerWeather` taken from position
+  on entry, leave, each open or close and the 1 s check (`ClimateCheck`), and the
+  `SceneAreaWeatherNotify` builder (official `WeatherArea::toClient`).
+  - [ ] **In-game:** walk from Mondstadt city toward Andrius's arena in Wolvendom (scene 3, near
+    x 1982, z -239); the sky turns to the arena's own cloudy weather on entering it and back on
+    leaving, with no reload.
 - `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
   `set_mode`.

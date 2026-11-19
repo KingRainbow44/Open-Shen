@@ -29,6 +29,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ClientScriptEventNotify;
 use open_shen_world_scene::aoi::{ViewHooks, update_sight};
 use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::weather::WeatherCells;
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
@@ -105,6 +106,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<timer::ScriptTimers>();
     world.init_resource::<vm::VmInstallers>();
     world.init_resource::<vm::ErrorThrottle>();
+    world.insert_resource(WeatherCells(Some(load::weather_cell)));
     if !world.contains_resource::<ScriptInputs>() {
         warn!("no ScriptInputs were preset, group scripts never run in this world");
     }

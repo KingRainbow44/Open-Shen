@@ -13,7 +13,8 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AreaPolygon, ConstValueRow, ConstValues, ItemTables, LevelTagRow, ResourcePack, ScenePoint,
     ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
-    TransPointType, WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow, WorldAreaRow, WorldAreaShapes,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -43,6 +44,7 @@ use crate::kind::SceneKind;
 use crate::movement::place_player;
 use crate::scene::{SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
 use crate::team::{CurrentAvatar, OnField};
+use crate::weather::{MeshCell, WeatherCells};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
@@ -71,9 +73,12 @@ pub(crate) const SUB_AREA: u32 = 5;
 pub(crate) const LOCKED_WORLD_AREA: u32 = 9;
 /// Scene 3's level 1 area with no polygon; `AREA`'s is a 20 m square around the born point.
 pub(crate) const UNSHAPED_AREA: u32 = 7;
-/// Scene 3, raining by default; `LOCKED_WORLD_WEATHER` is scene 5's.
+/// Scene 3, raining and closed by default; `LOCKED_WORLD_WEATHER` is scene 5's.
 pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
 pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
+pub(crate) const DUNGEON_WEATHER: WeatherAreaId = WeatherAreaId(3);
+/// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
+pub(crate) const RAINY_TOP: f32 = 50.0;
 
 /// Scene 3's layout in tests: a 2 km square around the origin.
 pub(crate) fn layout() -> SceneLayout {
@@ -254,7 +259,26 @@ fn pack() -> ResourcePack {
     let weathers = vec![
         weather(RAINY, SceneId(3), "CLIMATE_RAIN"),
         weather(LOCKED_WORLD_WEATHER, LOCKED_WORLD, "CLIMATE_SNOW"),
+        weather(DUNGEON_WEATHER, DUNGEON, "CLIMATE_CLOUDY"),
     ];
+    let corners = [
+        (-100.0, -100.0),
+        (100.0, -100.0),
+        (100.0, 100.0),
+        (-100.0, 100.0),
+    ];
+    let rainy_shape = WeatherAreaShape {
+        polygon: AreaPolygon {
+            road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),
+        },
+        is_use_height_border: true,
+        top: RAINY_TOP,
+        bottom: -100.0,
+        ..WeatherAreaShape::default()
+    };
+    let rainy_areas = WeatherAreaShapes {
+        areas: [(RAINY.0 + 100, rainy_shape)].into(),
+    };
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
         points: [(SceneId(3), points), (DUNGEON, dungeon_points)].into(),
@@ -262,6 +286,7 @@ fn pack() -> ResourcePack {
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
+        weather_areas: [(SceneId(3), rainy_areas)].into(),
         world_area_shapes: [
             (SceneId(3), shape(AREA)),
             (LOCKED_WORLD, shape(LOCKED_WORLD_AREA)),
@@ -283,6 +308,13 @@ fn pack() -> ResourcePack {
     pack
 }
 
+/// The 20 m square holding a position, standing in for a scene script's Normal mesh.
+fn weather_cell(_: &World, _: SceneId, pos: Vec2) -> Option<MeshCell> {
+    let low = Vec2::new((pos.x / 20.0).floor() * 20.0, (pos.y / 20.0).floor() * 20.0);
+    let high = Vec2::new(low.x + 20.0, low.y + 20.0);
+    Some(MeshCell { low, high })
+}
+
 fn registry() -> Arc<Registry> {
     let mut registrar = Registrar::new();
     registrar.add(crate::PLUGIN).add(RECORDER);
@@ -297,7 +329,10 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
-    let parts = registry.new_world(&init, &|world| world.insert_resource(seed_table()));
+    let mut parts = registry.new_world(&init, &|world| world.insert_resource(seed_table()));
+    parts
+        .world
+        .insert_resource(WeatherCells(Some(weather_cell)));
     (parts.world, parts.tick, parts.react)
 }
 

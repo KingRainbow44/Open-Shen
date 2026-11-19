@@ -27,6 +27,7 @@ use crate::persist;
 use crate::scene::{SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
 use crate::time::{self, TIME_SYNC_PERIOD, on_change_game_time, sync_game_time};
+use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
 use crate::world::{WorldMode, WorldRoot, WorldState};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -88,6 +89,7 @@ fn init(world: &mut World, init: &WorldInit) {
     }
     world.init_resource::<SceneLayouts>();
     world.init_resource::<WorldSceneConfig>();
+    world.init_resource::<WeatherCells>();
 
     let mut routes = CombatInvokeRoutes::default();
     routes.add(CombatTypeArgument::ENTITY_MOVE, on_entity_move);
@@ -103,6 +105,7 @@ fn init(world: &mut World, init: &WorldInit) {
     for (period, callback) in [
         (LOCATION_PERIOD, broadcast_locations as TimerFn),
         (TIME_SYNC_PERIOD, sync_game_time),
+        (WEATHER_CHECK_PERIOD, check_weather),
     ] {
         let spec = TimerSpec {
             clock: Clock::Wall,

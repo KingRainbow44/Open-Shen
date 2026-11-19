@@ -25,6 +25,7 @@ use crate::scene::{
 };
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::{CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, world_host};
+use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
 
 /// The player is a member of this scene: from `SceneInitFinishReq` until it leaves.
@@ -57,6 +58,7 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         })
         .remove::<CurrentArea>();
     place_player(world, player, scene, dest.pos, dest.rot);
+    enter_weather(world, player);
     if own_world(world, player) == OwnWorld::Yes {
         save_presence(world, player, &entering, before);
     }
@@ -277,6 +279,7 @@ pub(crate) fn leave_scene(world: &mut World, player: Entity, vision: VisionConte
     for avatar in avatars {
         take_off_field(world, avatar, presence.scene);
     }
+    leave_weather(world, player);
     world
         .entity_mut(player)
         .remove::<(LoadAnchor, ScenePresence)>();

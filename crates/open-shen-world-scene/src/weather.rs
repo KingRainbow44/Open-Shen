@@ -1,15 +1,18 @@
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::SceneAreaWeatherNotify;
 use open_shen_resources::{SceneTables, WeatherRow};
-use open_shen_types::{SceneId, Vec2, Vec3};
+use open_shen_types::{SceneId, SceneType, Vec2, Vec3};
 use tracing::debug;
 
-use crate::enter::ScenePresence;
+use crate::enter::{Entering, ScenePresence};
 use crate::error::SceneError;
 use crate::ids::WeatherAreaId;
+use crate::location::PlayerLocation;
+use crate::scene::scene_entity;
 use crate::world::{owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,12 +49,32 @@ impl ClimateType {
     }
 }
 
-/// What scripts and quests last set for this player; runtime only, absent until the first set.
+/// The open height area the player stands in (official `weather_area_wtr_`); runtime only.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlayerWeather {
+    /// 0 outside every open area.
     pub area: WeatherAreaId,
     pub climate: ClimateType,
+    /// Official `prev_weather_area_id_`: the last `weatherAreaId` entered, kept after leaving it.
+    pub prev: u32,
 }
+
+/// Official `check_climate_position_`: where the player's weather area was last looked up.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct ClimateCheck(pub Vec3);
+
+pub type WeatherCellFn = fn(&World, SceneId, Vec2) -> Option<MeshCell>;
+
+/// The scene script's Normal mesh cell of a position; the crate loading scene scripts installs it.
+#[derive(Resource, Default)]
+pub struct WeatherCells(pub Option<WeatherCellFn>);
+
+/// A spawned scene's weather areas when it is no world or room scene, which official never saves.
+#[derive(Component, Clone, Debug, Default)]
+pub struct SceneWeather(pub WeatherAreas);
+
+/// Official looks the weather area up with the climate meter, once a second.
+pub(crate) const WEATHER_CHECK_PERIOD: Duration = Duration::from_secs(1);
 
 /// Official `weather_area_map_` and `closed_weather_area_set_` of one scene.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -82,59 +105,101 @@ impl WeatherAreas {
     }
 }
 
-/// The owner's stored state with `init` over it; the defaults with the owner away.
+/// The scene's stored state with `init` over it.
 pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
-    let stored = owned_world(world)
-        .and_then(|owned| owned.scenes.get(&scene))
-        .and_then(|owned| owned.weather_areas.clone())
-        .unwrap_or_default();
+    let stored = stored_weather_areas(world, scene).unwrap_or_default();
     let tables = world.resource::<GameData>().0.scene();
     stored.init(tables, scene)
 }
 
-/// Official `Scene::addWeatherArea` on the row's scene of the owned world.
-pub fn open_weather_area(world: &mut World, area: WeatherAreaId) -> Result<(), SceneError> {
-    edit_weather_areas(world, area, |areas, weather_area| {
-        if !areas.open.insert(area) {
-            return Err(SceneError::WeatherAreaOpen(area));
-        }
-        areas.closed.remove(&weather_area);
-        Ok(())
-    })
-}
-
-/// Official `Scene::removeWeatherArea`: closes the row's whole weather area, not only its height.
-pub fn close_weather_area(world: &mut World, area: WeatherAreaId) -> Result<(), SceneError> {
-    edit_weather_areas(world, area, |areas, weather_area| {
-        if !areas.open.remove(&area) {
-            return Err(SceneError::WeatherAreaNotOpen(area));
-        }
-        areas.closed.insert(weather_area);
-        Ok(())
-    })
-}
-
-/// `edit` gets the scene's state and the row's `weatherAreaId`; the owner away changes nothing.
-fn edit_weather_areas(
+/// Official `Scene::addWeatherArea`, then `onAddWeather` for every player in the scene.
+pub fn open_weather_area(
     world: &mut World,
+    scene: SceneId,
     area: WeatherAreaId,
-    edit: impl FnOnce(&mut WeatherAreas, u32) -> Result<(), SceneError>,
 ) -> Result<(), SceneError> {
-    let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
-    let Some((scene, weather_area)) = row.map(|row| (row.scene_id, row.weather_area_id)) else {
-        return Err(SceneError::UnknownWeatherArea(area));
-    };
-    if owned_world(world).is_none() {
-        debug!("weather area {area:?} with the owner away, ignored");
-        return Ok(());
+    let weather_area = weather_area_id(world, area)?;
+    let mut areas = scene_weather_areas(world, scene);
+    if !areas.open.insert(area) {
+        return Err(SceneError::WeatherAreaOpen(area));
+    }
+    areas.closed.remove(&weather_area);
+    store_weather_areas(world, scene, areas);
+
+    for player in players_in(world, scene) {
+        refresh_weather(world, player, None);
     }
 
-    let mut areas = scene_weather_areas(world, scene);
-    edit(&mut areas, weather_area)?;
-
-    let mut owned = owned_world_mut(world).expect("the owned world was read above");
-    owned.scenes.entry(scene).or_default().weather_areas = Some(areas);
     Ok(())
+}
+
+/// Official `Scene::removeWeatherArea`: the whole weather area closes, and its players look again.
+pub fn close_weather_area(
+    world: &mut World,
+    scene: SceneId,
+    area: WeatherAreaId,
+) -> Result<(), SceneError> {
+    let mut areas = scene_weather_areas(world, scene);
+    if !areas.open.remove(&area) {
+        return Err(SceneError::WeatherAreaNotOpen(area));
+    }
+    let weather_area = weather_area_id(world, area)?;
+    areas.closed.insert(weather_area);
+    store_weather_areas(world, scene, areas);
+
+    let standing = players_in(world, scene).into_iter().filter(|&player| {
+        world
+            .get::<PlayerWeather>(player)
+            .is_some_and(|weather| weather.area == area)
+    });
+    for player in standing.collect::<Vec<_>>() {
+        let prev = previous_area(world, player);
+        refresh_weather(world, player, prev);
+    }
+
+    Ok(())
+}
+
+fn weather_area_id(world: &World, area: WeatherAreaId) -> Result<u32, SceneError> {
+    let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
+    row.map(|row| row.weather_area_id)
+        .ok_or(SceneError::UnknownWeatherArea(area))
+}
+
+/// Official `isPlayerScene`: the world and room scenes the owned world saves.
+fn is_player_scene(world: &World, scene: SceneId) -> bool {
+    let row = world.resource::<GameData>().0.scene().scenes.get(scene);
+    row.is_some_and(|row| matches!(row.scene_type, SceneType::World | SceneType::Room))
+}
+
+fn stored_weather_areas(world: &World, scene: SceneId) -> Option<WeatherAreas> {
+    if is_player_scene(world, scene) {
+        let owned = owned_world(world)?.scenes.get(&scene)?;
+        return owned.weather_areas.clone();
+    }
+
+    let root = scene_entity(world, scene)?;
+    world
+        .get::<SceneWeather>(root)
+        .map(|weather| weather.0.clone())
+}
+
+/// A world or room scene with the owner away, or another scene not spawned, keeps nothing.
+fn store_weather_areas(world: &mut World, scene: SceneId, areas: WeatherAreas) {
+    if is_player_scene(world, scene) {
+        let Some(mut owned) = owned_world_mut(world) else {
+            debug!("weather areas of scene {scene} with the owner away, dropped");
+            return;
+        };
+        owned.scenes.entry(scene).or_default().weather_areas = Some(areas);
+        return;
+    }
+
+    let Some(root) = scene_entity(world, scene) else {
+        debug!("weather areas of scene {scene}, which is not spawned, dropped");
+        return;
+    };
+    world.entity_mut(root).insert(SceneWeather(areas));
 }
 
 /// The Normal load mesh cell holding a position, corners on x and z.
@@ -152,9 +217,21 @@ pub fn climate_at(
     cell: MeshCell,
     areas: &WeatherAreas,
 ) -> ClimateType {
-    let Some(shapes) = tables.weather_areas.get(&scene) else {
-        return ClimateType::NONE;
-    };
+    weather_area_at(tables, scene, pos, cell, areas, None)
+        .map_or(ClimateType::NONE, default_climate)
+}
+
+/// Official `findWeatherAreaByPosition`: the open height area's row; a plain area in a border
+/// cell matches only as `prev`.
+pub fn weather_area_at<'t>(
+    tables: &'t SceneTables,
+    scene: SceneId,
+    pos: Vec3,
+    cell: MeshCell,
+    areas: &WeatherAreas,
+    prev: Option<u32>,
+) -> Option<&'t WeatherRow> {
+    let shapes = tables.weather_areas.get(&scene)?;
 
     let rows: Vec<&WeatherRow> = tables
         .weathers
@@ -187,21 +264,26 @@ pub fn climate_at(
     candidates.sort_by_key(|&(priority, area, ..)| Reverse((priority, area)));
 
     for (_, area, shape, border) in candidates {
-        let outside = border && !(shape.is_accurate_border && shape.polygon.contains(pos));
+        let matched = if shape.is_accurate_border {
+            shape.polygon.contains(pos)
+        } else {
+            prev == Some(area)
+        };
+        let outside = border && !matched;
         if areas.closed.contains(&area) || outside || !shape.holds_height(pos.y) {
             continue;
         }
 
         let named = rows_of(area);
-        let height_area = named
+        return named
             .iter()
             .find(|row| ceiling(row) >= pos.y)
             .or(named.last())
+            .copied()
             .filter(|row| areas.open.contains(&WeatherAreaId(row.area_id)));
-        return height_area.map_or(ClimateType::NONE, |row| default_climate(row));
     }
 
-    ClimateType::NONE
+    None
 }
 
 /// Official `max_height`, `f32::MAX` when unset.
@@ -217,54 +299,125 @@ fn default_climate(row: &WeatherRow) -> ClimateType {
     })
 }
 
-/// Quest exec `LockWeather`; does nothing while the owner is out of this world.
+/// Official `playerEnter`: the area at the arrival point, with no previous area.
+pub(crate) fn enter_weather(world: &mut World, player: Entity) {
+    refresh_weather(world, player, None);
+}
+
+/// Official `playerLeave`.
+pub(crate) fn leave_weather(world: &mut World, player: Entity) {
+    update_current_weather(world, player, None);
+}
+
+/// Official `updateClimateMeter`'s weather half, for each player in a scene and not entering.
+pub(crate) fn check_weather(world: &mut World, _: Fired) {
+    let mut players = world.query_filtered::<
+        (Entity, &PlayerLocation, Option<&ClimateCheck>),
+        (With<ScenePresence>, Without<Entering>),
+    >();
+    let due: Vec<(Entity, Vec3)> = players
+        .iter(world)
+        .filter_map(|(player, location, last)| {
+            let check = next_check(last.map(|check| check.0), location.pos)?;
+            Some((player, check))
+        })
+        .collect();
+
+    for (player, check) in due {
+        world.entity_mut(player).insert(ClimateCheck(check));
+        let prev = previous_area(world, player);
+        let area = area_at(world, player, check, prev);
+        update_current_weather(world, player, area);
+    }
+}
+
+/// Official moves x and z past 0.5 m on the plane, y past 10 m; None when neither moved.
+fn next_check(last: Option<Vec3>, pos: Vec3) -> Option<Vec3> {
+    let Some(mut check) = last else {
+        return Some(pos);
+    };
+    let plane = Vec2::new(pos.x - check.x, pos.z - check.z).length();
+    let moved_flat = plane > 0.5;
+    let moved_up = (pos.y - check.y).abs() > 10.0;
+    if moved_flat {
+        check.x = pos.x;
+        check.z = pos.z;
+    }
+    if moved_up {
+        check.y = pos.y;
+    }
+
+    (moved_flat || moved_up).then_some(check)
+}
+
+fn players_in(world: &mut World, scene: SceneId) -> Vec<Entity> {
+    let mut players = world.query::<(Entity, &ScenePresence)>();
+    players
+        .iter(world)
+        .filter(|(_, presence)| presence.scene_id == scene)
+        .map(|(player, _)| player)
+        .collect()
+}
+
+fn previous_area(world: &World, player: Entity) -> Option<u32> {
+    let prev = world.get::<PlayerWeather>(player)?.prev;
+    (prev != 0).then_some(prev)
+}
+
+fn refresh_weather(world: &mut World, player: Entity, prev: Option<u32>) {
+    let pos = world
+        .get::<PlayerLocation>(player)
+        .map(|location| location.pos);
+    let area = pos.and_then(|pos| area_at(world, player, pos, prev));
+    update_current_weather(world, player, area);
+}
+
+/// Official `findWeatherAreaByPosition` in the player's scene; none without a mesh cell there.
+fn area_at(world: &World, player: Entity, pos: Vec3, prev: Option<u32>) -> Option<WeatherAreaId> {
+    let scene = world.get::<ScenePresence>(player)?.scene_id;
+    let cell_of = world.get_resource::<WeatherCells>()?.0?;
+    let cell = cell_of(world, scene, Vec2::new(pos.x, pos.z))?;
+    let tables = world.resource::<GameData>().0.scene();
+    let areas = scene_weather_areas(world, scene);
+    let row = weather_area_at(tables, scene, pos, cell, &areas, prev)?;
+
+    Some(WeatherAreaId(row.area_id))
+}
+
+/// Official `updateCurrentWeatherArea`: a change notifies the player while it is in a scene.
+fn update_current_weather(world: &mut World, player: Entity, area: Option<WeatherAreaId>) {
+    let current = world
+        .get::<PlayerWeather>(player)
+        .copied()
+        .unwrap_or_default();
+    let area = area.unwrap_or_default();
+    if current.area == area {
+        return;
+    }
+
+    let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
+    let weather = PlayerWeather {
+        area,
+        climate: row.map_or(ClimateType::NONE, default_climate),
+        prev: row.map_or(current.prev, |row| row.weather_area_id),
+    };
+    world.entity_mut(player).insert(weather);
+
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    let (Some(uid), true) = (uid, world.get::<ScenePresence>(player).is_some()) else {
+        return;
+    };
+    let notify = weather_notify(world, player);
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Quest exec `LockWeather`: official reads it only to hold the forecast refresh, not built here.
 pub fn lock_weather(world: &mut World, lock: WeatherLock) {
     let Some(mut owned) = owned_world_mut(world) else {
         debug!("weather lock {lock:?} with the owner away, ignored");
         return;
     };
     owned.weather_lock = lock;
-}
-
-/// Official `SetWeatherAreaState` open flag, one area per player; area 0 clears either way.
-pub fn set_weather_area(world: &mut World, player: Entity, area: WeatherAreaId, open: bool) {
-    if owned_world(world).is_some_and(|owned| owned.weather_lock == WeatherLock::Locked) {
-        debug!("weather area {area:?} set while the weather is locked, ignored");
-        return;
-    }
-    let current = world
-        .get::<PlayerWeather>(player)
-        .map(|weather| weather.area);
-    let weather = if area == WeatherAreaId(0) {
-        PlayerWeather::default()
-    } else if !open {
-        if current != Some(area) {
-            debug!("weather area {area:?} closed while not the current one, ignored");
-            return;
-        }
-        PlayerWeather::default()
-    } else {
-        let data = &world.resource::<GameData>().0;
-        let Some(row) = data.scene().weathers.get(area.0) else {
-            debug!("weather area {area:?} is not in the pack, ignored");
-            return;
-        };
-        let climate = default_climate(row);
-        PlayerWeather { area, climate }
-    };
-    let Ok(mut entity) = world.get_entity_mut(player) else {
-        debug!("weather area {area:?} set on {player}, which is gone");
-        return;
-    };
-    entity.insert(weather);
-    let (Some(uid), true) = (
-        world.get::<PlayerUid>(player).map(|uid| uid.0),
-        world.get::<ScenePresence>(player).is_some(),
-    ) else {
-        return;
-    };
-    let notify = weather_notify(world, player);
-    send(world, Recipient::Player(uid), notify);
 }
 
 /// Official `WeatherArea::toClient`; no area in the player's scene sends the empty notify.
@@ -297,8 +450,13 @@ pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherN
 mod tests {
     use open_shen_resources::{AreaPolygon, Table, WeatherAreaShape, WeatherAreaShapes};
 
+    use open_shen_proto::game::MotionState;
+    use open_shen_types::UnixMillis;
+
     use super::*;
     use crate::enter::{TransferDest, TransferReason};
+    use crate::kind::SceneKind;
+    use crate::team::current_avatar;
     use crate::testing;
 
     fn sent_weather(harness: &mut testing::Harness) -> Vec<(u32, u32, u32)> {
@@ -329,115 +487,111 @@ mod tests {
         assert_eq!(ClimateType::from_name("CLIMATE_VOLCANO_OUTSIDE"), None);
     }
 
+    fn fire_check(harness: &mut testing::Harness) -> WeatherAreaId {
+        let now = harness.world.resource::<WallClock>().now().0;
+        let later = UnixMillis(now + WEATHER_CHECK_PERIOD.as_millis() as u64);
+        harness.world.resource_mut::<WallClock>().set(later);
+        fire_due(&mut harness.world, &mut |_| {});
+        let owner = harness.player(harness.owner);
+        harness.world.get::<PlayerWeather>(owner).unwrap().area
+    }
+
     #[test]
-    fn opening_a_weather_area_takes_its_default_climate_and_notifies() {
+    fn opening_and_closing_moves_the_players_standing_in_the_area() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         harness.clear_sent();
 
-        set_weather_area(&mut harness.world, owner, testing::RAINY, true);
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
         let rainy = PlayerWeather {
             area: testing::RAINY,
             climate: ClimateType(3),
+            prev: testing::RAINY.0 + 100,
         };
         assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&rainy));
         assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 3, 0)]);
 
-        set_weather_area(&mut harness.world, owner, WeatherAreaId(99), true);
-        assert!(sent_weather(&mut harness).is_empty());
-
-        set_weather_area(&mut harness.world, owner, WeatherAreaId(0), true);
+        close_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        let outside = PlayerWeather {
+            prev: rainy.prev,
+            ..PlayerWeather::default()
+        };
+        assert_eq!(harness.world.get::<PlayerWeather>(owner), Some(&outside));
         assert_eq!(sent_weather(&mut harness), [(0, 0, 0)]);
-        assert_eq!(
-            harness.world.get::<PlayerWeather>(owner),
-            Some(&PlayerWeather::default())
-        );
     }
 
     #[test]
-    fn closing_clears_only_the_current_weather_area() {
+    fn moving_rechecks_past_half_a_metre_or_ten_metres_up() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
-        set_weather_area(&mut harness.world, owner, testing::RAINY, true);
-        harness.clear_sent();
-
-        set_weather_area(
-            &mut harness.world,
-            owner,
-            testing::LOCKED_WORLD_WEATHER,
-            false,
-        );
-        assert!(sent_weather(&mut harness).is_empty());
-        assert_eq!(
-            harness.world.get::<PlayerWeather>(owner).unwrap().area,
-            testing::RAINY
-        );
-
-        set_weather_area(&mut harness.world, owner, testing::RAINY, false);
-        assert_eq!(sent_weather(&mut harness), [(0, 0, 0)]);
-        assert_eq!(
-            harness.world.get::<PlayerWeather>(owner),
-            Some(&PlayerWeather::default())
-        );
-    }
-
-    #[test]
-    fn a_locked_weather_ignores_set_weather_area() {
-        let mut harness = testing::harness();
-        let owner = harness.entered_owner();
-        lock_weather(&mut harness.world, WeatherLock::Locked);
-        harness.clear_sent();
-
-        set_weather_area(&mut harness.world, owner, testing::RAINY, true);
-
-        assert!(harness.world.get::<PlayerWeather>(owner).is_none());
-        assert!(sent_weather(&mut harness).is_empty());
-        lock_weather(&mut harness.world, WeatherLock::Free);
-        set_weather_area(&mut harness.world, owner, testing::RAINY, true);
-        assert_eq!(sent_weather(&mut harness).len(), 1);
-    }
-
-    #[test]
-    fn a_weather_area_of_another_scene_is_sent_empty() {
-        let mut harness = testing::harness();
-        let owner = harness.entered_owner();
-        let set = |harness: &mut testing::Harness, area| {
-            set_weather_area(&mut harness.world, owner, area, true);
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        let top = testing::RAINY_TOP;
+        let walk_to = |harness: &mut testing::Harness, x: f32, y: f32| {
+            harness.walk(
+                harness.owner,
+                avatar,
+                Vec3::new(x, y, 3.0),
+                MotionState::WALK,
+            );
+            fire_check(harness)
         };
 
-        set(&mut harness, testing::LOCKED_WORLD_WEATHER);
-        assert_eq!(
-            weather_notify(&harness.world, owner),
-            SceneAreaWeatherNotify::default()
-        );
+        assert_eq!(walk_to(&mut harness, 1.0, top - 5.0), testing::RAINY);
+        assert_eq!(walk_to(&mut harness, 1.0, top + 2.0), testing::RAINY);
+        assert_eq!(walk_to(&mut harness, 1.0, top + 6.0), WeatherAreaId(0));
+        assert_eq!(walk_to(&mut harness, 1.4, top - 5.0), testing::RAINY);
+        assert_eq!(walk_to(&mut harness, 150.0, top - 5.0), WeatherAreaId(0));
+    }
 
-        set(&mut harness, testing::RAINY);
-        let dest = TransferDest::Pos {
-            scene_id: testing::LOCKED_WORLD,
-            pos: Vec3::ZERO,
+    #[test]
+    fn entering_and_leaving_a_scene_take_and_drop_the_weather_area() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        harness.clear_sent();
+        let to = |scene_id, pos| TransferDest::Pos {
+            scene_id,
+            pos,
             rot: None,
         };
-        harness.transfer(owner, dest, TransferReason::Gm);
-        assert_eq!(
-            harness.world.get::<ScenePresence>(owner).unwrap().scene_id,
-            SceneId(5)
+
+        harness.transfer(
+            owner,
+            to(testing::LOCKED_WORLD, Vec3::ZERO),
+            TransferReason::Gm,
         );
-        assert_eq!(
-            weather_notify(&harness.world, owner),
-            SceneAreaWeatherNotify::default()
-        );
+        assert_eq!(sent_weather(&mut harness), [(0, 0, 0), (0, 0, 0)]);
+        let back = to(SceneId(3), Vec3::new(1.0, 2.0, 3.0));
+        harness.transfer(owner, back, TransferReason::Gm);
+        let rainy = (testing::RAINY.0, 3, 0);
+        assert_eq!(sent_weather(&mut harness), [rainy, rainy]);
     }
 
     #[test]
-    fn done_sends_the_weather_area_set_before_the_entry() {
+    fn a_dungeon_keeps_its_weather_areas_on_the_scene() {
         let mut harness = testing::harness();
-        let owner = harness.initialized_owner();
-        set_weather_area(&mut harness.world, owner, testing::RAINY, true);
-        harness.clear_sent();
+        harness.entered_owner();
+        let area = testing::DUNGEON_WEATHER;
+        let closed = areas(&[], &[area.0 + 100]);
 
-        harness.done_and_post(harness.owner);
+        open_weather_area(&mut harness.world, testing::DUNGEON, area).unwrap();
+        assert_eq!(
+            scene_weather_areas(&harness.world, testing::DUNGEON),
+            closed
+        );
+        let scene = harness.scene(testing::DUNGEON, SceneKind::Dungeon);
+        open_weather_area(&mut harness.world, testing::DUNGEON, area).unwrap();
 
-        assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 3, 0)]);
+        let opened = areas(&[area.0], &[]);
+        assert_eq!(
+            scene_weather_areas(&harness.world, testing::DUNGEON),
+            opened
+        );
+        assert!(harness.world.get::<SceneWeather>(scene).is_some());
+        let owned = owned_world(&harness.world).unwrap();
+        let saved = owned.scenes.get(&testing::DUNGEON);
+        assert!(saved.is_none_or(|scene| scene.weather_areas.is_none()));
     }
 
     const SCENE: SceneId = SceneId(3);
@@ -704,6 +858,26 @@ mod tests {
     }
 
     #[test]
+    fn a_border_cell_matches_a_plain_area_only_as_the_previous_one() {
+        let areas_ = vec![area(1, 0.0, 105.0), area(3, 0.0, 400.0)];
+        let rows = vec![
+            row(1, 1, "CLIMATE_RAIN", 30),
+            row(3, 3, "CLIMATE_CLOUDY", 10),
+        ];
+        let tables = tables(areas_, rows);
+        let defaults = WeatherAreas::default().init(&tables, SCENE);
+        let found = |prev| {
+            let pos = Vec3::new(102.0, 0.0, 50.0);
+            weather_area_at(&tables, SCENE, pos, cell(100.0, 40.0), &defaults, prev)
+                .map(|row| row.area_id)
+        };
+
+        assert_eq!(found(None), Some(3));
+        assert_eq!(found(Some(1)), Some(1));
+        assert_eq!(found(Some(3)), Some(3));
+    }
+
+    #[test]
     fn opening_and_closing_moves_the_owner_scene_weather_areas() {
         let mut harness = testing::harness();
         harness.entered_owner();
@@ -715,19 +889,19 @@ mod tests {
             areas(&[], &[rainy + 100])
         );
 
-        let shut = close_weather_area(world, testing::RAINY);
+        let shut = close_weather_area(world, three, testing::RAINY);
         assert!(matches!(shut, Err(SceneError::WeatherAreaNotOpen(_))));
-        open_weather_area(world, testing::RAINY).unwrap();
+        open_weather_area(world, three, testing::RAINY).unwrap();
         assert_eq!(scene_weather_areas(world, three), areas(&[rainy], &[]));
-        let again = open_weather_area(world, testing::RAINY);
+        let again = open_weather_area(world, three, testing::RAINY);
         assert!(matches!(again, Err(SceneError::WeatherAreaOpen(_))));
 
-        close_weather_area(world, testing::RAINY).unwrap();
+        close_weather_area(world, three, testing::RAINY).unwrap();
         assert_eq!(
             scene_weather_areas(world, three),
             areas(&[], &[rainy + 100])
         );
-        let unknown = open_weather_area(world, WeatherAreaId(99));
+        let unknown = open_weather_area(world, three, WeatherAreaId(99));
         assert!(matches!(unknown, Err(SceneError::UnknownWeatherArea(_))));
         let snowy = testing::LOCKED_WORLD_WEATHER.0;
         let untouched = scene_weather_areas(world, testing::LOCKED_WORLD);

@@ -173,10 +173,11 @@ fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
         return;
     }
 
+    let scene = row.scene_id;
     let area = WeatherAreaId(intent.area_id);
     let changed = match intent.state {
-        AreaState::Open => open_weather_area(world, area),
-        AreaState::Closed => close_weather_area(world, area),
+        AreaState::Open => open_weather_area(world, scene, area),
+        AreaState::Closed => close_weather_area(world, scene, area),
     };
     if let Err(error) = changed {
         debug!("{intent:?} refused: {error}");
