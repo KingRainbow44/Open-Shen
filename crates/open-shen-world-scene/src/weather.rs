@@ -182,6 +182,21 @@ pub fn close_weather_area(
     Ok(())
 }
 
+/// Official `ScriptLib::EnterWeatherArea`: `player` takes `area`, wherever it stands, if open.
+pub fn enter_weather_area(
+    world: &mut World,
+    scene: SceneId,
+    player: Entity,
+    area: WeatherAreaId,
+) -> Result<(), SceneError> {
+    if !scene_weather_areas(world, scene).open.contains(&area) {
+        return Err(SceneError::WeatherAreaNotOpen(area));
+    }
+
+    update_current_weather(world, player, Some(area));
+    Ok(())
+}
+
 fn weather_area_id(world: &World, area: WeatherAreaId) -> Result<u32, SceneError> {
     let row = world.resource::<GameData>().0.scene().weathers.get(area.0);
     row.map(|row| row.weather_area_id)
@@ -634,6 +649,25 @@ mod tests {
         assert_eq!(scene_weather_areas(&harness.world, SceneId(3)), opened);
         let weather = harness.world.get::<PlayerWeather>(owner).unwrap();
         assert_eq!(weather.area, testing::RAINY);
+    }
+
+    #[test]
+    fn entering_a_weather_area_needs_it_open_and_ignores_position() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let avatar = current_avatar(&harness.world, owner).unwrap();
+        let away = Vec3::new(150.0, 2.0, 3.0);
+        harness.walk(harness.owner, avatar, away, MotionState::WALK);
+
+        let shut = enter_weather_area(&mut harness.world, SceneId(3), owner, testing::RAINY);
+        assert!(matches!(shut, Err(SceneError::WeatherAreaNotOpen(_))));
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+        harness.clear_sent();
+        enter_weather_area(&mut harness.world, SceneId(3), owner, testing::RAINY).unwrap();
+
+        let weather = harness.world.get::<PlayerWeather>(owner).unwrap();
+        assert_eq!(weather.area, testing::RAINY);
+        assert_eq!(sent_weather(&mut harness), [(testing::RAINY.0, 3, 0)]);
     }
 
     #[test]
