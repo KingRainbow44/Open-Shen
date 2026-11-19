@@ -76,6 +76,7 @@ crates/open-shen-resources/src/
   excel/item.rs         MaterialRow, ConstValues, SpeedLimits, ...
   binout/avatar.rs      AvatarConfig (BinOutput/Avatar)
   binout/scene_point.rs ScenePoints, ScenePoint (BinOutput/Scene/Point)
+  binout/world_area.rs  WorldAreaShapes, AreaPolygon (BinOutput/Scene/WorldArea, 039)
   binout/scene_point_array.rs  ScenePointArrays, PointArray, PlatformPoint
                         (BinOutput/Scene/PointArray, 041)
   binout/gadget.rs, binout/monster.rs, binout/level_entity.rs, binout/quest.rs
@@ -294,6 +295,27 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
 
   `PointArray`'s key is `point_array_id`; a duplicate id within one scene fails the load as any
   table does. Points keep file order.
+- **World area shapes** (`BinOutput/Scene/WorldArea/scene<N>_worldArea.json`, 039): `{
+  level1Areas: [{ level1Area: { id1, polygonData: { roadPoints: [{x, z}] } }, level2Areas }] }`,
+  or `[]` for a scene without areas. Only the level 1 polygons are read, as official
+  `loadWorldAreaJsonConfig` does; `level2Areas`, `minArea` and `maxArea` are not.
+
+  ```rust
+  /// `SceneTables::world_area_shapes`, by the scene of the file name; read through a private
+  /// file shape, and an `id1` twice in one file fails the load as official's does.
+  pub struct WorldAreaShapes { pub level1: BTreeMap<u32 /* areaID1 */, AreaPolygon> }
+  pub struct AreaPolygon { pub road_points: Vec<Vec3> }
+  impl AreaPolygon {
+      /// Official `isInSimplePolygon` on the x and z axes; height is ignored.
+      pub fn contains(&self, pos: Vec3) -> bool;
+  }
+  ```
+
+  The directory is optional (agent): a pack without it loads the map empty, since only 039's
+  `area_polygon_check`, off by default, reads it. The map is loaded with the rest of the `Scene`
+  area; the switch lives in the game's config, which `load` does not see. The 7.2.0 pack has 16
+  files, 9 with areas; scene 3 has 49 level 1 shapes, and 18 of its `LEVEL_1` rows (51, 52, 54 to
+  61, 70 to 77) have none.
 - **Polymorphic configs** (abilities, actions, mixins, predicates): the same `$type` rule. A
   variant the server does not implement deserializes to `Other` and is counted, never an error.
   Ability files are lists of `{ "Default": ConfigAbility }`; `binout/ability.rs` loads them into
@@ -319,8 +341,9 @@ pub enum Lang { Chs, Cht, De, En, Es, Fr, Id, It, Jp, Kr, Pt, Ru, Th, Tr, Vi }
 
 pub enum NameMatch { One(u32), Many(Vec<(u32, String)>), None }
 
-/// Per language and kind: entries sorted by normalised name, then id.
-pub struct NameIndex { by_lang: BTreeMap<Lang, Box<[NameEntry]>> }
+pub struct NameIndex { by_lang: BTreeMap<Lang, LangNames> }
+/// `entries` sorted by normalised name, then id; `by_id` indexes them by kind, id, then name.
+struct LangNames { entries: Box<[NameEntry]>, by_id: Box<[usize]> }
 pub struct NameEntry { pub kind: NameKind, pub id: u32, pub name: Box<str>, key: Box<str> }
 
 impl NameIndex {
@@ -367,14 +390,14 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 1 | `WeaponExcelConfigData`, `WeaponCurveExcelConfigData`, `WeaponPromoteExcelConfigData` | excel | Weapon |
 | 1 | `PlayerLevelExcelConfigData`, `OpenStateConfigData`, `AvatarFlycloakExcelConfigData`, `AvatarCostumeExcelConfigData`, `PlayerLevelLockExcelConfigData`, `ProfilePictureExcelConfigData`, `OverflowTransformExcelConfigData`, `AvatarHeroEntityExcelConfigData` (054) | excel | Avatar |
 | 1 | `ProudSkillExcelConfigData`, `AvatarTalentExcelConfigData` (056) | excel | Avatar |
-| 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point` | excel, binout | Scene |
+| 1 | `SceneExcelConfigData`; `BinOutput/Scene/Point`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Scene |
 | 1 | `WorldAreaConfigData`, `SceneTagConfigData`, `LevelTagExcelConfigData`, `WeatherExcelConfigData` (039) | excel | Scene |
 | 1 | `ConstValueExcelConfigData`, as `ConstValues` | excel | Item |
 | 1 | `Index/Names/<LANG>.json` (034) | built by 018 from the 7.2 text maps | Names |
 | 1 | `Index/PathHash.json` | built by 018 | none: `ResourcePack`'s own slot, read when a requested area's `reads_path_hashes` is true |
 | 2 | `GadgetExcelConfigData`, `GatherExcelConfigData`; `BinOutput/Gadget` | excel, binout | Gadget |
 | 2 | `MonsterExcelConfigData`, `MonsterCurveExcelConfigData`, `MonsterDescribeExcelConfigData`, `MonsterAffixExcelConfigData`; `BinOutput/Monster` | excel, binout | Monster |
-| 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData`; `BinOutput/Scene/WorldArea` (039) | excel, binout | Npc, Scene |
+| 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData` | excel | Npc, Scene |
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
@@ -637,11 +660,19 @@ Unit tests next to each module; row parsing tests use small inline JSON in the r
 - `name_lookup_in_a_language_the_pack_lacks_finds_nothing`
 - `name_lookup_only_matches_the_asked_kind`
 - `name_gives_an_ids_first_name_and_none_for_an_unknown_id_or_language`
+- `name_gives_the_least_of_an_ids_names_in_plain_string_order`
+- `name_does_not_depend_on_the_order_of_the_rows`
 - `multi_table_returns_rows_of_one_key_in_file_order`
 - `a_row_with_omitted_fields_takes_their_defaults`
 - `an_unknown_enum_string_deserializes_to_unknown`
 - `an_unimplemented_dollar_type_deserializes_to_other`
 - `vectors_with_omitted_components_default_them_to_zero`
+- `world_area_shapes_read_each_level_one_polygon_by_id`
+- `an_empty_list_file_holds_no_shapes`
+- `a_polygon_contains_a_point_inside_it_and_not_one_outside`
+- `a_concave_polygon_leaves_out_the_points_in_its_notch`
+- `the_scene_of_a_world_area_file_comes_from_its_name`
+- `a_pack_without_world_area_shapes_loads_them_empty`
 - `scene_point_arrays_are_found_by_scene_and_id_with_points_in_file_order`
 - `path_hash_index_resolves_a_hash_to_its_pack_path`
 - `path_hash_index_from_rows_rejects_a_duplicate_hash`
@@ -737,7 +768,9 @@ In-game checks:
   needs it (human answer), tests first.
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
-- [ ] `NameIndex::name`, tests first (024 waits on it).
+- [x] `NameIndex::name`, tests first (024 waits on it).
+- [x] `WorldAreaShapes` and `AreaPolygon::contains` from `BinOutput/Scene/WorldArea`, tests first
+  (039).
 - [x] M2 (for 048 and 055): `MaterialRow`, `ReliquaryRow`, `DropTables` and `drop::roll` with
   `CountRange`, tests first, and the 7.2 material golden.
 - [ ] Chest drop mapping by `drop_tag`: 018's `GadgetDropTag` seed (AstaPS-Resource
@@ -921,3 +954,14 @@ In-game checks:
   `HomeWorldFurnitureExcelConfigData`, so `drop::roll` and `reachable_items` count furniture as an
   item, as official `processDropNode` does; before, a weighted row dropped a furniture entry and an
   independent row failed the roll on it. The fixture row is made up; the 7.2 golden is 2,541 rows.
+- [11-18-2026] (20:36:09) M1 audit gaps on `feat/resources-name-lookup-area-polygon`.
+  `NameIndex::name`: each language keeps `by_id`, its entries' indexes sorted by kind, id and name,
+  built in `from_rows`, so an id with several names gives the least in plain string order whatever the input order, and
+  an unknown id, kind or language gives `None`; tests seen failing against a `todo!()` first.
+  `WorldAreaShapes` (level 1 polygons by `areaID1`) and `AreaPolygon::contains` (official
+  `isInSimplePolygon` on x and z) from `BinOutput/Scene/WorldArea`, read into
+  `SceneTables::world_area_shapes` with the `Scene` area; an `id1` twice in one file fails the
+  load. Deviation: the directory is optional and always read when present, since `load` does not
+  see 039's switch; the 7.2.0 pack's 16 files load (golden: scene 3's 49 shapes, area 1 holds
+  `(2500, -1500)` and not `(2400, -2550)`, inside its bounding box). `scene_of_file` moves to
+  `binout/mod.rs` with the suffix as a parameter. Gate passes.

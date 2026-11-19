@@ -779,9 +779,12 @@ area. The level 1 area must be a `LEVEL_1` row's `areaID1` (none: `FAIL`). Offic
 (`findAreaCityId`, `CityConfigData`), which no 017 row carries yet, so that check is not made.
 Then `CurrentArea` is recorded, `WorldAreaEntered` emitted and the request echoed. Official never
 checks the row's scene. With `[game.world] area_polygon_check = true` (off by default; stricter
-than official) the row must be of the player's current scene, else `AREA_NOT_IN_SCENE`; the
-polygon half of that check (the current avatar inside the area's shape from
-`BinOutput/Scene/WorldArea`, present in the 7.2 pack) waits for a 017 loader of those files.
+than official) the row must be of the player's current scene, and the current avatar's
+`PlayerLocation.pos` inside the level 1 area's polygon (017's `WorldAreaShapes` from
+`BinOutput/Scene/WorldArea`, official `checkPointInLevel1Area` on x and z), else
+`AREA_NOT_IN_SCENE`. As in official `checkPointInLevel1Area`, an area without a polygon fails the
+check: with the switch on, the 18 scene 3 `LEVEL_1` areas the 7.2 pack has no shape for are
+refused.
 Area and force unlocks and scene locks
 are 057's records (`scene_progress`, which sends `SceneAreaUnlockNotify`). This crate reads
 `SceneUnlockFacts` for `is_locked` in `PlayerWorldSceneInfoListNotify` and for
@@ -1040,7 +1043,8 @@ notify the invocation packet caused (they are pushed last).
   `removeSceneTagIdList`, `loadDynamicGroupList`. `LevelTagGroupsExcelConfigData` is present with
   obfuscated fields: blocked until 018 names them.
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values.
-- `BinOutput/Scene/WorldArea` (present): area polygons, read only with `area_polygon_check`.
+- `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
+  read only with `area_polygon_check`.
 - `WeatherExcelConfigData` (present): `areaID` (the lookup key), `weatherAreaId`, `sceneID`,
   `gadgetID`, `defaultClimate`, `isDefaultValid`, `priority`. Weather area shapes: no local
   source, blocked.
@@ -1113,6 +1117,8 @@ Unit tests:
   `unknown_areas_fail_and_other_area_types_are_echoed`,
   `an_unknown_level_one_area_clears_the_current_area`,
   `an_area_of_another_scene_is_refused_only_with_the_check_on`,
+  `an_avatar_outside_the_area_polygon_is_refused_only_with_the_check_on`,
+  `an_area_without_a_polygon_is_refused_with_the_check_on`,
   `scene_info_list_reads_is_locked_from_the_unlock_facts`,
   `an_unlock_fact_change_resends_the_scene_list_and_the_force_changes`,
   `unlock_facts_before_the_scene_entry_send_nothing`,
@@ -1167,6 +1173,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
     scene reloads in night lighting.
 - `area.rs`:
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing.
+  - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
+    Liyue; the banner shows on crossing and the debug log shows no "from outside it" line.
 
 ## References
 
@@ -1222,7 +1230,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [ ] Confirm the `CONST_VALUE_MOVE_SPEED_CHECK_PARAM` value-to-limit reading against the 3.4
   `ConstValueExcelConfigMgr` (`move_speed_limits_`), else against the enforcement in-game check.
 - [x] `location.rs`, `area.rs`, `weather.rs`, `time.rs`, `tags.rs`: tests, then each.
-- [ ] The polygon half of `area_polygon_check`, once 017 loads `BinOutput/Scene/WorldArea`.
+- [x] The polygon half of `area_polygon_check`, once 017 loads `BinOutput/Scene/WorldArea`.
+- [ ] Official's city check on area entry (`findAreaCityId`), once 017 reads `CityConfigData`.
 - [x] `persist.rs` with `proto/save.proto` importing `open_shen/common.proto`, and
   `proto/schema.lock`: lock, round-trip and dirty tests, then the entries.
 - [x] Report to 032 (the `SceneUnlockFacts` writer from 057's events, the tag op, weather lock and
@@ -1373,3 +1382,12 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   needs a climate setter (official `changeEnviroWeatherHander` sets the area's ability climate and
   transition time); the setter is not built, and 045 is told not to map the action to
   `set_weather_area`.
+- [11-18-2026] (20:36:09) The polygon half of `area_polygon_check` is built on
+  `feat/resources-name-lookup-area-polygon`: with the switch on, `EnterWorldAreaReq` also needs the
+  current avatar's `PlayerLocation.pos` inside the level 1 area's polygon from 017's
+  `WorldAreaShapes`, else `AREA_NOT_IN_SCENE` with a debug line. As official
+  `checkPointInLevel1Area`, an area with no polygon fails, so with the switch on the 18 scene 3
+  `LEVEL_1` areas the 7.2 pack has no shape for (51, 52, 54 to 61, 70 to 77) are refused. Tests
+  `an_avatar_outside_the_area_polygon_is_refused_only_with_the_check_on` and
+  `an_area_without_a_polygon_is_refused_with_the_check_on` were seen failing first. Still not
+  built: official's city check on area entry, since no 017 row carries `CityConfigData`.
