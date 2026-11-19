@@ -1,0 +1,4 @@
+[
+  { "dropTag": "puzzle low", "minLevel": 1, "dropId": 9000000, "dropCount": 1, "sourceType": 19 },
+  { "dropTag": "puzzle low", "minLevel": 6, "dropId": 9000100, "dropCount": 2, "sourceType": 19 }
+]

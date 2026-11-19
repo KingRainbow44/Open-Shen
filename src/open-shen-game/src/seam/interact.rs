@@ -208,6 +208,7 @@ mod tests {
         };
         pack.set_drops(DropTables {
             drops: Table::from_rows("drops", vec![chest, rarely_a_relic, rarely_a_chair]).unwrap(),
+            ..DropTables::default()
         });
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));

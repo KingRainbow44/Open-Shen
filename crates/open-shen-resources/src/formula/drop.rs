@@ -264,6 +264,7 @@ mod tests {
         });
         pack.set_drops(DropTables {
             drops: Table::from_rows("Server/DropTable.json", drops).unwrap(),
+            ..DropTables::default()
         });
         pack
     }

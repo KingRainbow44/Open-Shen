@@ -256,6 +256,18 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
             up_weight: 5000
         }
     );
+    let chest_drops = &resources.drops().chest_drops;
+    assert_eq!(chest_drops.len(), 2);
+    let at_level_5 = chest_drops.find("puzzle low", 5).unwrap();
+    assert_eq!(
+        (at_level_5.drop_id, at_level_5.drop_count),
+        (DropId(9000000), 1)
+    );
+    let at_level_6 = chest_drops.find("puzzle low", 6).unwrap();
+    assert_eq!(
+        (at_level_6.drop_id, at_level_6.drop_count),
+        (DropId(9000100), 2)
+    );
 }
 
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
@@ -379,12 +391,14 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
         &[
             ("Server/DropTable.json", None),
             ("Server/DropSubTable.json", None),
+            ("Server/ChestDrop.json", None),
         ],
     );
 
     let resources = pack.load_areas(&[Area::Drop]).unwrap();
 
     assert!(resources.drops().drops.is_empty());
+    assert!(resources.drops().chest_drops.is_empty());
 }
 
 #[test]
@@ -1018,6 +1032,24 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     for row in drops.iter() {
         assert!(matches!(row.random_type, 0 | 1), "drop {}", row.id);
     }
+}
+
+#[test]
+#[ignore = "needs OPEN_SHEN_TEST_PACK naming a pack"]
+fn the_real_pack_drop_overlays_match_the_seed() {
+    let pack = std::env::var_os("OPEN_SHEN_TEST_PACK").expect("OPEN_SHEN_TEST_PACK names a pack");
+    let config = ResourcesConfig { path: pack.into() };
+
+    let resources = ResourcePack::load(&config, &[Area::Drop]).unwrap();
+
+    let drops = resources.drops();
+    assert_eq!(drops.drops.len(), 13823 + 1885);
+    assert!(drops.drops.get(DropId(1000100)).unwrap().entries.is_empty());
+    assert_eq!(drops.chest_drops.len(), 1771);
+    // A Mondstadt common puzzle chest at script level 25 takes its `minLevel` 21 row.
+    let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
+    assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
+    assert!(drops.drops.get(puzzle.drop_id).is_some());
 }
 
 #[test]
