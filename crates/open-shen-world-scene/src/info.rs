@@ -1,8 +1,9 @@
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    AvatarChangeCostumeNotify, AvatarEnterSceneInfo, EntityAuthorityInfo, MotionInfo,
-    ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo, scene_entity_info,
+    AvatarChangeCostumeNotify, AvatarEnterSceneInfo, EntityAuthorityInfo, MPLevelEntityInfo,
+    MotionInfo, ProtEntityType, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
+    scene_entity_info,
 };
 use open_shen_types::LifeState;
 
@@ -20,8 +21,11 @@ pub struct InfoHooks {
     pub avatar_enter: Vec<fn(&World, Entity, &mut AvatarEnterSceneInfo)>,
     pub team_avatar: Vec<fn(&World, Entity, &mut SceneTeamAvatar)>,
     pub team_enter: Vec<fn(&World, Entity, &mut TeamEnterSceneInfo)>,
+    pub mp_level_enter: Vec<fn(&World, Entity, &mut MPLevelEntityInfo)>,
     /// Run on a copy of the list right after a server-owned entity spawns.
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,
+    /// Run on each avatar right before it loses `InScene`, as official `delAvatarAndWeaponEntity`.
+    pub avatar_left: Vec<fn(&mut World, Entity)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +84,13 @@ pub(crate) fn run_spawned_hooks(world: &mut World, entity: Entity, kind: ServerE
     let hooks = world.resource::<InfoHooks>().spawned.clone();
     for hook in hooks {
         hook(world, entity, kind);
+    }
+}
+
+pub(crate) fn run_avatar_left_hooks(world: &mut World, avatar: Entity) {
+    let hooks = world.resource::<InfoHooks>().avatar_left.clone();
+    for hook in hooks {
+        hook(world, avatar);
     }
 }
 

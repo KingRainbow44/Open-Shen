@@ -40,6 +40,8 @@ in `src/`.
   routes, `Broker` with hub and in-process backends.
 - `open-shen-types/`: Ids, values and enums every crate shares: id newtypes, entity id, math,
   retcodes, session values, permission sets.
+- `open-shen-world-ability/`: Abilities: instances and embryos, modifiers and states, global and
+  override values, the ability invoke stream, client init, ability sync for late joiners.
 - `open-shen-world-combat/`: Creature combat state: fight props from `PropSources`, HP and its
   guards, life state, energy, in-scene stamina, the combat save parts.
 - `open-shen-world-gadget/`: Gadgets: spawning from group members, states, interact checks,

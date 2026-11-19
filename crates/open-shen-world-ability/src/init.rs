@@ -1,0 +1,516 @@
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    AbilityInvokeEntry, ClientAbilitiesInitFinishCombineNotify, ClientAbilityChangeNotify,
+    ClientAbilityInitFinishNotify,
+};
+use open_shen_types::Uid;
+use open_shen_world_scene::invoke::InvokeCtx;
+use open_shen_world_scene::scene::players_in_scene;
+use open_shen_world_scene::team::entities::TeamEntity;
+use tracing::{debug, trace, warn};
+
+use crate::grant::{avatar_wanted, reconcile};
+use crate::instance::{Abilities, InitState};
+use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
+use crate::modifier::{AppliedModifier, ModifierKey, Modifiers, remove_modifier};
+use crate::sync::PoseParameters;
+
+/// Official `onClientAbilityInitFinishNotify` caps; a boss monster's 200 waits for 049.
+const INIT_INVOKES: usize = 50;
+const TEAM_INIT_INVOKES: usize = 500;
+/// Official `onClientAbilitiesInitFinishCombineNotify` caps, per notify and per entity.
+const COMBINED_ENTITIES: usize = 50;
+const COMBINED_INVOKES: usize = 50;
+/// Official `onClientAbilityChangeNotify` stops at index 499 and still forwards the whole notify.
+const CHANGE_INVOKES: usize = 500;
+
+pub(crate) fn on_init_finish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    msg: ClientAbilityInitFinishNotify,
+) {
+    let Some((sender, entity)) = handled_entity(world, ctx, msg.entity_id) else {
+        return;
+    };
+    let cap = if world.get::<TeamEntity>(entity).is_some() {
+        TEAM_INIT_INVOKES
+    } else {
+        INIT_INVOKES
+    };
+    if msg.invokes.len() > cap {
+        warn!(
+            "{} init of {entity} has {} invokes, only {cap} handled",
+            ctx.uid,
+            msg.invokes.len()
+        );
+    }
+    for entry in msg.invokes.iter().take(cap) {
+        let Some(target) = resolve(world, sender.scene, entry.entity_id) else {
+            continue;
+        };
+        if can_handle(world, &sender, target) {
+            dispatch(world, &sender, target, entry);
+        }
+    }
+    finish_init(world, entity);
+
+    let receivers = others(notify_players(world, &sender, Some(entity), true), ctx.uid);
+    if !receivers.is_empty() {
+        send(world, Recipient::Players(receivers), msg);
+    }
+}
+
+/// Each entity's invokes dispatch into that entity; the notify is forwarded once, whole.
+pub(crate) fn on_init_finish_combine(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    msg: ClientAbilitiesInitFinishCombineNotify,
+) {
+    if msg.entity_invoke_list.len() > COMBINED_ENTITIES {
+        warn!(
+            "{} combined init names {} entities, only {COMBINED_ENTITIES} handled",
+            ctx.uid,
+            msg.entity_invoke_list.len()
+        );
+    }
+    let mut receivers: Vec<Uid> = Vec::new();
+    for combined in msg.entity_invoke_list.iter().take(COMBINED_ENTITIES) {
+        let Some((sender, entity)) = handled_entity(world, ctx, combined.entity_id) else {
+            continue;
+        };
+        dispatch_into(
+            world,
+            &sender,
+            entity,
+            combined.invokes.iter().take(COMBINED_INVOKES),
+        );
+        finish_init(world, entity);
+        for uid in others(notify_players(world, &sender, Some(entity), true), ctx.uid) {
+            if !receivers.contains(&uid) {
+                receivers.push(uid);
+            }
+        }
+    }
+    if !receivers.is_empty() {
+        send(world, Recipient::Players(receivers), msg);
+    }
+}
+
+/// Avatars and team entities only, as official.
+pub(crate) fn on_ability_change(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    msg: ClientAbilityChangeNotify,
+) {
+    let Some((sender, entity)) = handled_entity(world, ctx, msg.entity_id) else {
+        return;
+    };
+    if world.get::<Avatar>(entity).is_none() && world.get::<TeamEntity>(entity).is_none() {
+        debug!(
+            "{} sent an ability change for {entity}, neither avatar nor team",
+            ctx.uid
+        );
+        return;
+    }
+    if msg.invokes.len() > CHANGE_INVOKES {
+        warn!(
+            "{} ability change of {entity} has {} invokes, only {CHANGE_INVOKES} handled",
+            ctx.uid,
+            msg.invokes.len()
+        );
+    }
+    for entry in msg.invokes.iter().take(CHANGE_INVOKES) {
+        let Some(target) = resolve(world, sender.scene, entry.entity_id) else {
+            continue;
+        };
+        if can_handle(world, &sender, target) {
+            dispatch(world, &sender, target, entry);
+        }
+    }
+    finish_init(world, entity);
+
+    let receivers = others(players_in_scene(world, sender.scene), ctx.uid);
+    if !receivers.is_empty() {
+        send(world, Recipient::Players(receivers), msg);
+    }
+}
+
+fn others(mut players: Vec<Uid>, sender: Uid) -> Vec<Uid> {
+    players.retain(|uid| *uid != sender);
+    players
+}
+
+fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(InvokeCtx, Entity)> {
+    let Some(sender) = invoke_ctx(world, ctx) else {
+        trace!("ability init from {} outside any scene, dropped", ctx.uid);
+        return None;
+    };
+    let Some(entity) = resolve(world, sender.scene, entity_id) else {
+        debug!(
+            "ability init from {} for unknown entity {entity_id}",
+            ctx.uid
+        );
+        return None;
+    };
+    if !can_handle(world, &sender, entity) {
+        debug!(
+            "ability init from {} for {entity} it has no authority over",
+            ctx.uid
+        );
+        return None;
+    }
+    Some((sender, entity))
+}
+
+fn dispatch_into<'a>(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    invokes: impl Iterator<Item = &'a AbilityInvokeEntry>,
+) {
+    for entry in invokes {
+        dispatch(world, sender, entity, entry);
+    }
+}
+
+/// Official `clearAbilityComp` on an avatar leaving its scene; global values survive, as official.
+pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
+    let keys: Vec<ModifierKey> = world
+        .get::<Modifiers>(avatar)
+        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
+        .unwrap_or_default();
+    for key in keys {
+        remove_modifier(world, avatar, key);
+    }
+
+    world
+        .entity_mut(avatar)
+        .remove::<PoseParameters>()
+        .insert(Abilities::default());
+    let wanted = avatar_wanted(world, avatar);
+    reconcile(world, avatar, &wanted);
+}
+
+fn finish_init(world: &mut World, entity: Entity) {
+    world
+        .entity_mut(entity)
+        .entry::<Abilities>()
+        .or_default()
+        .into_mut()
+        .init = InitState::Finished;
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType, VisionType,
+        ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
+    };
+    use open_shen_resources::AbilityState;
+    use open_shen_types::Vec3;
+    use open_shen_world_scene::entity::{VisionContext, despawn_entities};
+
+    use super::*;
+    use crate::instance::{DEFAULT_OVERRIDE, Origin, add_ability};
+    use crate::modifier::apply_modifier;
+    use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
+    use crate::testing::{self, GUARDED, GUEST, Harness, OWNER};
+    use crate::values::GlobalValues;
+
+    const MISS: VisionContext = VisionContext {
+        kind: VisionType::MISS,
+        param: 0,
+    };
+
+    fn global(entity_id: u32, name: &str) -> AbilityInvokeEntry {
+        let value = AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str(name.to_owned())),
+                ..AbilityString::default()
+            }),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(1.0)),
+            ..AbilityScalarValueEntry::default()
+        };
+        AbilityInvokeEntry {
+            entity_id,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ability_data: AbilityData::AbilityMetaGlobalFloatValue(value),
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    fn globals(harness: &Harness, entity: Entity) -> usize {
+        harness
+            .world
+            .get::<GlobalValues>(entity)
+            .map_or(0, |values| values.iter().count())
+    }
+
+    fn init_state(harness: &Harness, entity: Entity) -> InitState {
+        harness
+            .world
+            .get::<Abilities>(entity)
+            .map_or(InitState::Pending, |abilities| abilities.init)
+    }
+
+    #[test]
+    fn init_finish_dispatches_then_forwards_once() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let id = harness.entity_id(avatar);
+        let msg = ClientAbilityInitFinishNotify {
+            entity_id: id,
+            invokes: vec![global(id, "A"), global(id, "B")],
+            ..ClientAbilityInitFinishNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_init_finish(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(globals(&harness, avatar), 2);
+        assert_eq!(init_state(&harness, avatar), InitState::Finished);
+        let sent = harness.sent::<ClientAbilityInitFinishNotify>();
+        assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
+        assert!(
+            harness
+                .sent::<open_shen_proto::game::AbilityInvocationsNotify>()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn init_finish_caps_invokes_by_entity_kind() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        let ctx = harness.ctx(OWNER);
+        for (entity, cap) in [(avatar, INIT_INVOKES), (team, TEAM_INIT_INVOKES)] {
+            let id = harness.entity_id(entity);
+            let invokes = (0..=cap)
+                .map(|index| global(id, &format!("K{index}")))
+                .collect();
+            let msg = ClientAbilityInitFinishNotify {
+                entity_id: id,
+                invokes,
+                ..ClientAbilityInitFinishNotify::default()
+            };
+
+            on_init_finish(&mut harness.world, &ctx, msg);
+
+            assert_eq!(globals(&harness, entity), cap);
+        }
+    }
+
+    #[test]
+    fn init_finish_from_a_non_authority_is_ignored() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        harness.clear_sent();
+        let id = harness.entity_id(avatar);
+        let msg = ClientAbilityInitFinishNotify {
+            entity_id: id,
+            invokes: vec![global(id, "A")],
+            ..ClientAbilityInitFinishNotify::default()
+        };
+
+        let ctx = harness.ctx(GUEST);
+        on_init_finish(&mut harness.world, &ctx, msg);
+
+        assert_eq!(globals(&harness, avatar), 0);
+        assert_eq!(init_state(&harness, avatar), InitState::Pending);
+        assert!(harness.sent::<ClientAbilityInitFinishNotify>().is_empty());
+    }
+
+    #[test]
+    fn combined_init_finishes_every_entity_and_forwards_once() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let monster = harness.monster(scene, OWNER);
+        harness.clear_sent();
+        let combined = |entity: Entity, harness: &Harness| {
+            let id = harness.entity_id(entity);
+            EntityAbilityInvokeEntry {
+                entity_id: id,
+                invokes: vec![global(id, "A")],
+                ..EntityAbilityInvokeEntry::default()
+            }
+        };
+        let msg = ClientAbilitiesInitFinishCombineNotify {
+            entity_invoke_list: vec![combined(avatar, &harness), combined(monster, &harness)],
+            ..ClientAbilitiesInitFinishCombineNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_init_finish_combine(&mut harness.world, &ctx, msg.clone());
+
+        for entity in [avatar, monster] {
+            assert_eq!(globals(&harness, entity), 1);
+            assert_eq!(init_state(&harness, entity), InitState::Finished);
+        }
+        let sent = harness.sent::<ClientAbilitiesInitFinishCombineNotify>();
+        assert_eq!(sent, [(Recipient::Players(vec![GUEST]), msg)]);
+    }
+
+    #[test]
+    fn a_team_entity_init_finish_reaches_the_other_players() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(GUEST, scene);
+        harness.clear_sent();
+        let msg = ClientAbilityInitFinishNotify {
+            entity_id: harness.entity_id(team),
+            ..ClientAbilityInitFinishNotify::default()
+        };
+
+        let ctx = harness.ctx(GUEST);
+        on_init_finish(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(
+            harness.sent::<ClientAbilityInitFinishNotify>(),
+            [(Recipient::Players(vec![OWNER]), msg)]
+        );
+    }
+
+    #[test]
+    fn a_team_entity_change_notify_reaches_every_other_scene_player() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        harness.clear_sent();
+        let msg = ClientAbilityChangeNotify {
+            entity_id: harness.entity_id(team),
+            ..ClientAbilityChangeNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(
+            harness.sent::<ClientAbilityChangeNotify>(),
+            [(Recipient::Players(vec![GUEST]), msg)]
+        );
+    }
+
+    #[test]
+    fn a_change_notify_handles_its_first_500_invokes_and_finishes_init() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let team = harness.team_entity(OWNER, scene);
+        harness.clear_sent();
+        let id = harness.entity_id(team);
+        let msg = ClientAbilityChangeNotify {
+            entity_id: id,
+            invokes: (0..=CHANGE_INVOKES)
+                .map(|index| global(id, &format!("K{index}")))
+                .collect(),
+            ..ClientAbilityChangeNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, msg.clone());
+
+        assert_eq!(globals(&harness, team), CHANGE_INVOKES);
+        assert_eq!(init_state(&harness, team), InitState::Finished);
+        assert_eq!(
+            harness.sent::<ClientAbilityChangeNotify>(),
+            [(Recipient::Players(vec![GUEST]), msg)]
+        );
+    }
+
+    #[test]
+    fn an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let embryos = crate::sync::ability_control_block(&harness.world, avatar);
+        let client = add_ability(
+            &mut harness.world,
+            avatar,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let guard = AppliedModifier {
+            state: Some(AbilityState::Invincible),
+            ..testing::modifier(avatar, client, 7)
+        };
+        apply_modifier(&mut harness.world, avatar, guard).unwrap();
+        let id = harness.entity_id(avatar);
+        let ctx = harness.ctx(OWNER);
+        let msg = ClientAbilityInitFinishNotify {
+            entity_id: id,
+            invokes: vec![global(id, "Kept")],
+            ..ClientAbilityInitFinishNotify::default()
+        };
+        on_init_finish(&mut harness.world, &ctx, msg);
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(PoseParameters::default());
+
+        despawn_entities(&mut harness.world, &[avatar], MISS);
+        harness.settle();
+
+        let states = harness.world.get::<AbilityStates>(avatar).unwrap();
+        assert!(!states.has(AbilityState::Invincible));
+        let removed = harness.events::<AbilityStateChanged>();
+        assert_eq!(removed.last().unwrap().change, StateChange::Removed);
+        let sync = crate::sync::ability_sync_state(&harness.world, avatar);
+        assert!(sync.applied_modifiers.is_empty() && !sync.is_inited);
+        assert_eq!(sync.dynamic_value_map.len(), 1);
+        assert_eq!(
+            crate::sync::ability_control_block(&harness.world, avatar),
+            embryos
+        );
+        assert!(harness.world.get::<PoseParameters>(avatar).is_none());
+        let abilities = harness.world.get::<Abilities>(avatar).unwrap();
+        assert!(abilities.get(client).is_none());
+    }
+
+    #[test]
+    fn a_change_notify_for_a_monster_is_ignored() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let monster = harness.monster(scene, OWNER);
+        harness.clear_sent();
+        let ctx = harness.ctx(OWNER);
+        let change = |entity: Entity, harness: &Harness| {
+            let id = harness.entity_id(entity);
+            ClientAbilityChangeNotify {
+                entity_id: id,
+                invokes: vec![global(id, "A")],
+                ..ClientAbilityChangeNotify::default()
+            }
+        };
+
+        let ignored = change(monster, &harness);
+        on_ability_change(&mut harness.world, &ctx, ignored);
+        assert_eq!(globals(&harness, monster), 0);
+        assert!(harness.sent::<ClientAbilityChangeNotify>().is_empty());
+
+        let msg = change(avatar, &harness);
+        on_ability_change(&mut harness.world, &ctx, msg.clone());
+        assert_eq!(globals(&harness, avatar), 1);
+        assert_eq!(
+            harness.sent::<ClientAbilityChangeNotify>(),
+            [(Recipient::Players(vec![GUEST]), msg)]
+        );
+    }
+}

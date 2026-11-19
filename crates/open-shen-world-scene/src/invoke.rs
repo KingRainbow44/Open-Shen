@@ -215,8 +215,8 @@ fn payload_entity_id(data: &CombatData) -> Option<u32> {
     Some(id)
 }
 
-/// Avatars belong to their owner; anything else to the peer holding its `Authority`.
-pub(crate) fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
+/// Official `isAuthorityOf`: avatars belong to their owner, anything else to its `Authority` peer.
+pub fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
     if world.get::<Avatar>(entity).is_some() {
         return owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid);
     }
@@ -279,7 +279,7 @@ pub fn plan_forwards(entries: &[ForwardItem], sender: Uid) -> Vec<(Vec<Uid>, Vec
 }
 
 /// Pure: each receiver of `lists`, grouped with those owed the same indexes, first seen first.
-pub(crate) fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
+pub fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
     let mut owed: Vec<(Uid, Vec<usize>)> = Vec::new();
     for (index, receivers) in lists.iter().enumerate() {
         for uid in receivers {

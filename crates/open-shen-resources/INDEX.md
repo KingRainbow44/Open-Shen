@@ -18,7 +18,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   `Server/DropSubTable.json`, `Server/DropMaterial.json` and the two reliquary weight overlays,
   and two in `Server/ChestDrop.json`; no copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
-  of broken copies, and the real pack tests (load, 7.2 player, scene, avatar and weapon
-  row goldens, gadget, monster and env animal gather rows, material, reliquary, main prop, affix
-  and furniture rows, the vision and drop overlay seeds), skipped unless `OPEN_SHEN_TEST_PACK`
-  names a pack.
+  of broken copies, the ability area from written files, and the real pack tests (load, 7.2
+  ability tables, player, scene, avatar and weapon row goldens, gadget, monster and env animal
+  gather rows, material, reliquary, main prop, affix and furniture rows, the vision and drop
+  overlay seeds), skipped unless `OPEN_SHEN_TEST_PACK` names a pack.

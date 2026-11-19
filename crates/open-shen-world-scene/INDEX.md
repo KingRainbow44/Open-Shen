@@ -110,7 +110,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** close the client during a waypoint's loading screen and log in again; the
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
-  `spawn_entities` and `despawn_entities` with their appear and disappear batches.
+  `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar
+  runs `InfoHooks::avatar_left` before it loses `InScene`).
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
@@ -118,11 +119,13 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id`, `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-- `src/info.rs`: `InfoHooks`, `build_entity_info`, `ShownLook` and the avatar costume notify.
+- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned and avatar left hooks),
+  `build_entity_info`, `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
-  (the authority table), `recipients`, `forward_rule`, `plan_forwards`.
+  (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
+  `group_receivers`.
 - `src/kind.rs`: `SceneKind` with its `sight` mode, `SceneLifetime`, the scene kind markers.
 - `src/lib.rs`: Module list and `PLUGIN`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
@@ -154,8 +157,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
     scene reloads in night lighting.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
-- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `allowed_avatars`, `field_avatars`,
-  `sync_scene_team` (switches and member changes).
+- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `allowed_avatars`,
+  `field_avatars`, `sync_scene_team` (switches and member changes).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the

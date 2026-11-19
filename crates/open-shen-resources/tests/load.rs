@@ -4,14 +4,14 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AnimalEntity, Area, CountRange, DropEntry, Lang, MaterialType, NameKind, NameMatch,
-    OpenStateCondType, PackDir, PackError, PathHash, QualityType, ResourcePack, ResourcesConfig,
-    ScenePointKind, SpecialFurnitureType, WorldAreaType,
+    AbilityState, AnimalEntity, Area, CountRange, DropEntry, Lang, MaterialType, NameKind,
+    NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType, ResourcePack,
+    ResourcesConfig, ScenePointKind, SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
-    AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId, ItemType,
-    MainQuestId, MonsterId, NpcId, PointId, RewardId, SceneId, SceneType, SkillDepotId, SkillId,
-    Vec3,
+    AbilityHash, AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId,
+    ItemType, MainQuestId, MonsterId, NpcId, PointId, RewardId, SceneId, SceneType, SkillDepotId,
+    SkillId, Vec3,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -34,7 +34,10 @@ impl TempPack {
         for (relative, contents) in changes {
             let path = root.join(relative);
             match contents {
-                Some(contents) => fs::write(path, contents).unwrap(),
+                Some(contents) => {
+                    fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    fs::write(path, contents).unwrap();
+                }
                 None => fs::remove_file(path).unwrap(),
             }
         }
@@ -427,6 +430,93 @@ fn a_pack_without_point_arrays_loads_them_empty() {
 }
 
 #[test]
+fn a_pack_without_ability_files_loads_the_ability_area_empty() {
+    let pack = TempPack::new("no-ability", &[]);
+
+    let resources = pack.load_areas(&[Area::Ability]).unwrap();
+
+    let ability = resources.ability();
+    assert!(ability.configs.is_empty());
+    assert!(ability.entities.is_empty());
+    assert!(ability.defaults.default_avatar_abilities.is_empty());
+}
+
+const SWORD_ABILITIES: &str = r#"[
+    { "Default": { "abilityName": "Avatar_Sword", "modifiers": { "Sword_B": {}, "Sword_A": { "state": "LockHP" } } } }
+]"#;
+const TEMP_ABILITIES: &str = r#"[
+    { "Default": { "abilityName": "Avatar_Sword", "isDynamicAbility": true } },
+    { "Default": { "abilityName": "Temp_Debug" }, "TestOverrideAvatar": { "abilityName": "Temp_Debug" } }
+]"#;
+const PLAYER_GIRL: &str = r#"{ "abilities": [
+    { "abilityID": "Sword", "abilityName": "Avatar_Sword", "abilityOverride": "" }
+], "combat": {} }"#;
+const GLOBAL_COMBAT: &str = r#"{ "defaultAbilities": {
+    "defaultAvatarAbilities": ["Avatar_Default"], "defaultMPLevelAbilities": ["SceneAbility_Thunder"]
+} }"#;
+
+#[test]
+fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
+    let pack = TempPack::new(
+        "ability",
+        &[
+            (
+                "BinOutput/Ability/Beyond/ConfigAbility_Sword.json",
+                Some(SWORD_ABILITIES),
+            ),
+            (
+                "BinOutput/Ability/Temp/TempAbilities.json",
+                Some(TEMP_ABILITIES),
+            ),
+            (
+                "BinOutput/Avatar/ConfigAvatar_PlayerGirl.json",
+                Some(PLAYER_GIRL),
+            ),
+            (
+                "BinOutput/Common/ConfigGlobalCombat.json",
+                Some(GLOBAL_COMBAT),
+            ),
+        ],
+    );
+
+    let resources = pack.load_areas(&[Area::Ability]).unwrap();
+
+    let ability = resources.ability();
+    assert_eq!(ability.configs.len(), 2);
+    let sword = ability
+        .configs
+        .by_hash(AbilityHash::of("Avatar_Sword"))
+        .unwrap();
+    assert!(
+        !sword.is_dynamic,
+        "Beyond sorts before Temp, so its copy is kept"
+    );
+    assert_eq!(sword.modifier(0).unwrap().state, Some(AbilityState::LockHP));
+    assert!(ability.configs.get("Temp_Debug").is_some());
+    let girl = &ability.entities["BinOutput/Avatar/ConfigAvatar_PlayerGirl.json"];
+    assert_eq!(girl.abilities[0].ability_name, "Avatar_Sword");
+    assert_eq!(
+        ability.defaults.default_avatar_abilities,
+        ["Avatar_Default"]
+    );
+    assert_eq!(
+        ability.defaults.default_mp_level_abilities,
+        ["SceneAbility_Thunder"]
+    );
+}
+
+#[test]
+fn a_broken_ability_file_fails_the_load_naming_it() {
+    let path = "BinOutput/Ability/Temp/Broken.json";
+    let pack = TempPack::new("broken-ability", &[(path, Some("[{"))]);
+
+    let errors = pack.load_areas(&[Area::Ability]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(error_path(&errors[0]), path);
+}
+
+#[test]
 fn a_pack_without_the_vision_overlay_loads_it_empty() {
     let pack = TempPack::new("no-vision", &[("Server/VisionLevel.json", None)]);
 
@@ -690,6 +780,49 @@ fn the_real_pack_loads_without_errors() {
         Some("BinOutput/Quest/7022.json")
     );
     assert!(!scripts.is_empty());
+}
+
+#[test]
+fn the_real_pack_ability_tables_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+    let started = Instant::now();
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    println!("ability area loaded in {:?}", started.elapsed());
+    let ability = resources.ability();
+    assert_eq!(ability.configs.len(), 30_297);
+    let shield = ability
+        .configs
+        .get("Avatar_DefaultAbility_VisionReplaceDieInvincible")
+        .unwrap();
+    assert_eq!(shield.hash, AbilityHash(2_306_062_007));
+    let girl = &ability.entities["BinOutput/Avatar/ConfigAvatar_PlayerGirl.json"];
+    let names: Vec<&str> = girl
+        .abilities
+        .iter()
+        .map(|entry| entry.ability_name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Avatar_Girl_Sword_PlayerGirl_AniEvent_Camera",
+            "Avatar_PlayerGirl_NormalAttack_DamageHandler",
+            "Avatar_Player_FlyingBomber",
+            "Avatar_Player_CamCtrl",
+            "Avatar_PlayerGirl_FallingAnthem"
+        ]
+    );
+    let defaults = &ability.defaults;
+    assert_eq!(defaults.default_avatar_abilities.len(), 13);
+    assert_eq!(defaults.default_mp_level_abilities.len(), 3);
+    assert_eq!(defaults.level_element_abilities.len(), 49);
+    assert_eq!(defaults.level_default_abilities.len(), 10);
+    assert_eq!(defaults.level_item_abilities.len(), 3);
+    assert_eq!(defaults.level_sbuff_abilities.len(), 57);
+    assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
 }
 
 #[test]

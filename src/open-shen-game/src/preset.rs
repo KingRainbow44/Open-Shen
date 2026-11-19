@@ -12,6 +12,7 @@ use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
+use open_shen_world_ability::AbilityConfig;
 use open_shen_world_combat::CombatConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
@@ -51,6 +52,7 @@ pub struct WorldPreset {
     bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
     ping_checks: PingChecks,
+    ability: AbilityConfig,
     combat: CombatConfig,
 }
 
@@ -108,6 +110,9 @@ impl WorldPreset {
             combat: CombatConfig {
                 abyss_kill_limbo_monster: game.combat.abyss_kill_limbo_monster,
             },
+            ability: AbilityConfig {
+                max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
+            },
         }
     }
 
@@ -134,6 +139,7 @@ impl WorldPreset {
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
+        world.insert_resource(self.ability);
     }
 }
 
@@ -480,6 +486,15 @@ mod tests {
             (log.interval, log.limit, log.min_count),
             (Duration::from_secs(2), 3, 1)
         );
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_ability_modifier_id_bound() {
+        let game = sections("[ability]\nmax_instanced_modifier_id = 4000\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+
+        let ability = resource::<AbilityConfig>(&preset);
+        assert_eq!(ability.max_instanced_modifier_id, 4000);
     }
 
     #[test]

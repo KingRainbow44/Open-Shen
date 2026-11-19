@@ -2192,6 +2192,7 @@ dependencies = [
  "open-shen-script-world-gadget",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-ability",
  "open-shen-world-combat",
  "open-shen-world-gadget",
  "open-shen-world-group",
@@ -2550,6 +2551,20 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "open-shen-world-ability"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

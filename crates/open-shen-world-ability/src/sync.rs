@@ -1,0 +1,391 @@
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    AbilityAppliedAbility, AbilityAppliedModifier, AbilityChangeNotify, AbilityControlBlock,
+    AbilityEmbryo, AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair,
+    AvatarEnterSceneInfo, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo, SceneTeamAvatar,
+    TeamEnterSceneInfo, ability_string,
+};
+use open_shen_resources::AbilityKey;
+use open_shen_world_scene::aoi::viewers_of;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::team::entities::TeamEntity;
+
+use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState};
+use crate::modifier::{AppliedModifier, ModifierScope, Modifiers};
+use crate::values::{GlobalValues, ServerGlobalValues, scalar_entries};
+
+/// Client-set pose parameters by `name_id`, kept for late joiners.
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct PoseParameters(pub BTreeMap<i32, AnimatorParameterValueInfoPair>);
+
+/// Embryos in instance id order; client-added instances are not embryos.
+pub fn ability_control_block(world: &World, entity: Entity) -> AbilityControlBlock {
+    let ability_embryo_list = world
+        .get::<Abilities>(entity)
+        .map(|abilities| {
+            abilities
+                .iter()
+                .filter(|instance| instance.origin.is_embryo())
+                .map(|instance| AbilityEmbryo {
+                    ability_id: instance.id.0,
+                    ability_name_hash: instance.config.hash.0,
+                    ability_override_name_hash: instance.override_name.0.0,
+                    ..AbilityEmbryo::default()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    AbilityControlBlock {
+        ability_embryo_list,
+        ..AbilityControlBlock::default()
+    }
+}
+
+/// The mirror for late joiners and new authorities; empty for an entity without abilities.
+pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo {
+    let mut info = AbilitySyncStateInfo::default();
+    if let Some(abilities) = world.get::<Abilities>(entity) {
+        info.is_inited = abilities.init == InitState::Finished;
+        let listed =
+            world.get::<Avatar>(entity).is_some() || world.get::<TeamEntity>(entity).is_some();
+        info.applied_abilities = abilities
+            .iter()
+            .filter(|instance| listed || !instance.overrides.is_empty())
+            .map(|instance| AbilityAppliedAbility {
+                ability_name: Some(hash_string(instance.config.hash.0)),
+                ability_override: Some(override_string(instance.override_name)),
+                override_map: scalar_entries(instance.overrides.iter()),
+                instanced_ability_id: instance.id.0,
+                ..AbilityAppliedAbility::default()
+            })
+            .collect();
+    }
+    if let Some(modifiers) = world.get::<Modifiers>(entity) {
+        let now = world.resource::<WallClock>().now();
+        info.applied_modifiers = modifiers
+            .iter()
+            .map(|modifier| applied_modifier(world, modifier, now))
+            .collect();
+    }
+    if let Some(values) = world.get::<GlobalValues>(entity) {
+        info.dynamic_value_map = scalar_entries(sorted(values.iter()));
+    }
+    if let Some(values) = world.get::<ServerGlobalValues>(entity) {
+        info.sgv_dynamic_value_map = scalar_entries(sorted(values.iter()));
+    }
+    info
+}
+
+/// `AbilityChangeNotify` to the entity's viewers, as official's refresh after a grant change.
+pub fn send_ability_change(world: &mut World, entity: Entity) {
+    let notify = AbilityChangeNotify {
+        entity_id: entity_id(world, entity),
+        ability_control_block: Some(ability_control_block(world, entity)),
+        ..AbilityChangeNotify::default()
+    };
+    let viewers = viewers_of(world, entity);
+    send(world, Recipient::Players(viewers), notify);
+}
+
+fn applied_modifier(
+    world: &World,
+    modifier: &AppliedModifier,
+    now: open_shen_types::UnixMillis,
+) -> AbilityAppliedModifier {
+    let exist_ms = now.0.saturating_sub(modifier.applied_at.0);
+    AbilityAppliedModifier {
+        modifier_local_id: i32::try_from(modifier.config_index).unwrap_or(i32::MAX),
+        parent_ability_entity_id: modifier
+            .parent_entity
+            .map_or(0, |parent| entity_id(world, parent)),
+        parent_ability_name: Some(hash_string(modifier.parent_name.0)),
+        parent_ability_override: Some(override_string(modifier.parent_override)),
+        instanced_ability_id: modifier.parent_ability.0,
+        instanced_modifier_id: modifier.id.0,
+        exist_duration: exist_ms as f32 / 1000.0,
+        attached_instanced_modifier: modifier.attached.clone(),
+        apply_entity_id: modifier.apply_entity_id,
+        is_attached_parent_ability: modifier.is_attached_parent_ability,
+        modifier_durability: modifier.durability.map(|durability| ModifierDurability {
+            reduce_ratio: durability.reduce_ratio,
+            remaining_durability: durability.remaining,
+            ..ModifierDurability::default()
+        }),
+        sbuff_uid: modifier.server_buff_uid,
+        is_serverbuff_modifier: modifier.scope == ModifierScope::ServerBuff,
+        ..AbilityAppliedModifier::default()
+    }
+}
+
+fn sorted(
+    values: impl Iterator<Item = (AbilityKey, f32)>,
+) -> impl Iterator<Item = (AbilityKey, f32)> {
+    let mut values: Vec<_> = values.collect();
+    values.sort_by_key(|(key, _)| key.0.0);
+    values.into_iter()
+}
+
+fn hash_string(hash: u32) -> AbilityString {
+    AbilityString {
+        r#type: Some(ability_string::Type::Hash(hash)),
+        ..AbilityString::default()
+    }
+}
+
+/// `"Default"` is an empty `AbilityString`, as the client writes it.
+fn override_string(key: AbilityKey) -> AbilityString {
+    if key == DEFAULT_OVERRIDE {
+        AbilityString::default()
+    } else {
+        hash_string(key.0.0)
+    }
+}
+
+fn entity_id(world: &World, entity: Entity) -> u32 {
+    world
+        .get::<InScene>(entity)
+        .map_or(0, |in_scene| in_scene.id.raw())
+}
+
+pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+    info.entity_authority_info
+        .get_or_insert_default()
+        .ability_info = Some(ability_sync_state(world, entity));
+}
+
+pub(crate) fn avatar_enter(world: &World, avatar: Entity, info: &mut AvatarEnterSceneInfo) {
+    info.avatar_ability_info = Some(ability_sync_state(world, avatar));
+}
+
+pub(crate) fn team_avatar(world: &World, avatar: Entity, info: &mut SceneTeamAvatar) {
+    info.ability_control_block = Some(ability_control_block(world, avatar));
+    info.avatar_ability_info = Some(ability_sync_state(world, avatar));
+}
+
+pub(crate) fn mp_level_enter(world: &World, level: Entity, info: &mut MPLevelEntityInfo) {
+    info.ability_info = Some(ability_sync_state(world, level));
+}
+
+pub(crate) fn team_enter(world: &World, team: Entity, info: &mut TeamEnterSceneInfo) {
+    info.ability_control_block = Some(ability_control_block(world, team));
+    info.team_ability_info = Some(ability_sync_state(world, team));
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{AbilityScalarValueEntry, ability_scalar_value_entry};
+    use open_shen_resources::key_hash;
+    use open_shen_types::{AbilityHash, UnixMillis, Vec3};
+
+    use super::*;
+    use crate::ids::InstancedAbilityId;
+    use crate::instance::{Origin, add_ability};
+    use crate::modifier::apply_modifier;
+    use crate::testing::{self, Harness, OWNER, SHIELD, SWORD};
+    use crate::values::set_global_value;
+
+    #[test]
+    fn control_block_is_in_instance_order() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let elite = key_hash("Elite");
+        add_ability(
+            &mut harness.world,
+            entity,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        add_ability(&mut harness.world, entity, SHIELD, elite, Origin::Default).unwrap();
+        add_ability(
+            &mut harness.world,
+            entity,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+
+        let block = ability_control_block(&harness.world, entity);
+
+        let embryos: Vec<_> = block
+            .ability_embryo_list
+            .iter()
+            .map(|embryo| {
+                (
+                    embryo.ability_id,
+                    embryo.ability_name_hash,
+                    embryo.ability_override_name_hash,
+                )
+            })
+            .collect();
+        assert_eq!(
+            embryos,
+            [
+                (1, SWORD.0, AbilityHash::of("Default").0),
+                (2, SHIELD.0, elite.0.0)
+            ]
+        );
+    }
+
+    #[test]
+    fn default_override_name_encodes_as_an_empty_ability_string() {
+        assert_eq!(override_string(DEFAULT_OVERRIDE), AbilityString::default());
+        assert_eq!(
+            override_string(key_hash("Elite")),
+            hash_string(key_hash("Elite").0.0)
+        );
+    }
+
+    #[test]
+    fn sync_state_lists_every_applied_modifier() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let start = harness.world.resource::<WallClock>().now();
+        let modifier = crate::modifier::AppliedModifier {
+            apply_entity_id: 77,
+            server_buff_uid: 5,
+            applied_at: UnixMillis(start.0 - 1500),
+            ..testing::modifier(avatar, InstancedAbilityId(1), 3)
+        };
+        apply_modifier(&mut harness.world, avatar, modifier).unwrap();
+        apply_modifier(
+            &mut harness.world,
+            avatar,
+            testing::modifier(avatar, InstancedAbilityId(1), 4),
+        )
+        .unwrap();
+
+        let info = ability_sync_state(&harness.world, avatar);
+
+        assert_eq!(info.applied_modifiers.len(), 2);
+        let first = &info.applied_modifiers[0];
+        assert_eq!(first.instanced_modifier_id, 3);
+        assert_eq!(first.parent_ability_entity_id, harness.entity_id(avatar));
+        assert_eq!(first.parent_ability_name, Some(hash_string(SWORD.0)));
+        assert_eq!(
+            first.parent_ability_override,
+            Some(AbilityString::default())
+        );
+        assert_eq!(first.apply_entity_id, 77);
+        assert_eq!(first.sbuff_uid, 5);
+        assert_eq!(first.exist_duration, 1.5);
+        assert_eq!(info.applied_modifiers[1].instanced_modifier_id, 4);
+    }
+
+    #[test]
+    fn sync_state_is_inited_only_after_client_init() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        add_ability(
+            &mut harness.world,
+            entity,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        assert!(!ability_sync_state(&harness.world, entity).is_inited);
+
+        harness.world.get_mut::<Abilities>(entity).unwrap().init = InitState::Finished;
+
+        assert!(ability_sync_state(&harness.world, entity).is_inited);
+    }
+
+    #[test]
+    fn applied_abilities_skip_a_monster_without_overrides() {
+        let mut harness = Harness::new();
+        let monster = harness.world.spawn_empty().id();
+        let avatar = harness.avatar(OWNER);
+        let plain = add_ability(
+            &mut harness.world,
+            monster,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        let tuned = add_ability(
+            &mut harness.world,
+            monster,
+            SHIELD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        let mut abilities = harness.world.get_mut::<Abilities>(monster).unwrap();
+        abilities
+            .get_mut(tuned)
+            .unwrap()
+            .overrides
+            .set(key_hash("Range"), 2.0);
+
+        let monster_info = ability_sync_state(&harness.world, monster);
+        let avatar_info = ability_sync_state(&harness.world, avatar);
+
+        let ids: Vec<_> = monster_info
+            .applied_abilities
+            .iter()
+            .map(|applied| applied.instanced_ability_id)
+            .collect();
+        assert_eq!(ids, [tuned.0]);
+        assert_ne!(plain, tuned);
+        let override_map = &monster_info.applied_abilities[0].override_map;
+        assert_eq!(override_map.len(), 1);
+        assert_eq!(
+            override_map[0].value,
+            Some(ability_scalar_value_entry::Value::FloatValue(2.0))
+        );
+        let avatar_count = harness
+            .world
+            .get::<Abilities>(avatar)
+            .unwrap()
+            .iter()
+            .count();
+        assert_eq!(avatar_info.applied_abilities.len(), avatar_count);
+    }
+
+    #[test]
+    fn dynamic_values_are_sorted_by_key_hash() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let mut keys = ["Alpha", "Beta", "Gamma", "Delta"].map(key_hash);
+        for key in keys {
+            let entry = AbilityScalarValueEntry {
+                key: Some(hash_string(key.0.0)),
+                value: Some(ability_scalar_value_entry::Value::FloatValue(1.0)),
+                ..AbilityScalarValueEntry::default()
+            };
+            set_global_value(&mut harness.world, entity, &entry).unwrap();
+        }
+
+        let info = ability_sync_state(&harness.world, entity);
+
+        keys.sort_by_key(|key| key.0.0);
+        let sent: Vec<_> = info
+            .dynamic_value_map
+            .iter()
+            .map(|entry| entry.key.clone().unwrap())
+            .collect();
+        let expected: Vec<_> = keys.iter().map(|key| hash_string(key.0.0)).collect();
+        assert_eq!(sent, expected);
+    }
+
+    #[test]
+    fn an_avatar_appears_with_its_sync_state() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.world.get_mut::<Abilities>(avatar).unwrap().init = InitState::Finished;
+
+        let info = open_shen_world_scene::info::build_entity_info(&harness.world, avatar);
+
+        let ability_info = info.entity_authority_info.unwrap().ability_info.unwrap();
+        assert!(ability_info.is_inited);
+        assert!(!ability_info.applied_abilities.is_empty());
+    }
+}

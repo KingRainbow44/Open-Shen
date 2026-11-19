@@ -1,0 +1,567 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+use open_shen_types::AbilityHash;
+use serde::Deserialize;
+use tracing::debug;
+
+use crate::binout::entity::ConfigEntity;
+use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
+use crate::error::PackError;
+use crate::json::{read_dir, read_json};
+use crate::pack::{Depth, PackDir, join};
+
+const ABILITY_DIR: &str = "BinOutput/Ability";
+const AVATAR_CONFIG_DIR: &str = "BinOutput/Avatar";
+
+/// The ability area: configs, entity ability lists and the global defaults.
+#[derive(Debug, Default)]
+pub struct AbilityTables {
+    pub configs: AbilityConfigs,
+    /// By pack path, as `Index/PathHash.json` names them; avatars only for now.
+    pub entities: HashMap<String, ConfigEntity>,
+    pub defaults: DefaultAbilities,
+}
+
+impl AbilityTables {
+    /// Each folder or file the pack lacks loads empty.
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut errors = Vec::new();
+        let configs = AbilityConfigs::load(pack).unwrap_or_else(|mut failed| {
+            errors.append(&mut failed);
+            AbilityConfigs::default()
+        });
+
+        let mut entities = HashMap::new();
+        if pack.exists(AVATAR_CONFIG_DIR) {
+            match read_dir::<ConfigEntity>(pack, AVATAR_CONFIG_DIR) {
+                Ok(files) => {
+                    for (name, config) in files {
+                        entities.insert(join(AVATAR_CONFIG_DIR, &name), config);
+                    }
+                }
+                Err(mut failed) => errors.append(&mut failed),
+            }
+        }
+
+        let defaults = if pack.exists(GLOBAL_COMBAT) {
+            match read_json::<GlobalCombatFile>(pack, GLOBAL_COMBAT) {
+                Ok(file) => file.default_abilities,
+                Err(error) => {
+                    errors.push(error);
+                    DefaultAbilities::default()
+                }
+            }
+        } else {
+            DefaultAbilities::default()
+        };
+
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        Ok(Self {
+            configs,
+            entities,
+            defaults,
+        })
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.configs.len(), self.entities.len()]
+    }
+}
+
+/// Key as the client sends it: an `AbilityString` is a hash or a string, hashed on arrival.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AbilityKey(pub AbilityHash);
+
+pub fn key_hash(key: &str) -> AbilityKey {
+    AbilityKey(AbilityHash::of(key))
+}
+
+/// One action or mixin inside one ability config, as `AbilityCommonLocalID` packs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LocalId {
+    /// Tag 1: config bits 3..9, action 9..32.
+    AbilityAction { config: u8, action: u32 },
+    /// Tag 2: mixin 3..9, config 9..15, action 15..32.
+    AbilityMixin { mixin: u8, config: u8, action: u32 },
+    /// Tag 3: modifier 3..9, config 9..15, action 15..32.
+    ModifierAction {
+        modifier: u8,
+        config: u8,
+        action: u32,
+    },
+    /// Tag 4: modifier 3..9, mixin 9..15, config 15..21, action 21..32.
+    ModifierMixin {
+        modifier: u8,
+        mixin: u8,
+        config: u8,
+        action: u16,
+    },
+}
+
+impl LocalId {
+    /// Tag 0 (a meta invoke) and tags above 4 are not sites.
+    pub fn decode(raw: i32) -> Option<Self> {
+        let bits = raw as u32;
+        let field = |shift: u32| (bits >> shift & 0x3F) as u8;
+        let id = match bits & 0x7 {
+            1 => Self::AbilityAction {
+                config: field(3),
+                action: bits >> 9,
+            },
+            2 => Self::AbilityMixin {
+                mixin: field(3),
+                config: field(9),
+                action: bits >> 15,
+            },
+            3 => Self::ModifierAction {
+                modifier: field(3),
+                config: field(9),
+                action: bits >> 15,
+            },
+            4 => Self::ModifierMixin {
+                modifier: field(3),
+                mixin: field(9),
+                config: field(15),
+                action: (bits >> 21) as u16,
+            },
+            _ => return None,
+        };
+        Some(id)
+    }
+
+    pub fn encode(self) -> i32 {
+        let field = |value: u8, shift: u32| (u32::from(value) & 0x3F) << shift;
+        let bits = match self {
+            Self::AbilityAction { config, action } => 1 | field(config, 3) | action << 9,
+            Self::AbilityMixin {
+                mixin,
+                config,
+                action,
+            } => 2 | field(mixin, 3) | field(config, 9) | action << 15,
+            Self::ModifierAction {
+                modifier,
+                config,
+                action,
+            } => 3 | field(modifier, 3) | field(config, 9) | action << 15,
+            Self::ModifierMixin {
+                modifier,
+                mixin,
+                config,
+                action,
+            } => {
+                let action = (u32::from(action) & 0x7FF) << 21;
+                4 | field(modifier, 3) | field(mixin, 9) | field(config, 15) | action
+            }
+        };
+        bits as i32
+    }
+}
+
+/// Modifier `state` names, one variant per name in the 7.2 configs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AbilityState {
+    AttackUp,
+    DefenseDown,
+    DefenseUp,
+    DenyLockOn,
+    ElementBurning,
+    ElementDeadTime,
+    ElementElectric,
+    ElementFire,
+    ElementFreeze,
+    ElementFrozen,
+    ElementGrass,
+    ElementIce,
+    ElementOverdose,
+    ElementPetrifaction,
+    ElementRock,
+    ElementShock,
+    ElementWet,
+    ElementWind,
+    IgnoreAddEnergy,
+    IgnoreTriggerBullet,
+    Invincible,
+    IsGhostToAllied,
+    IsGhostToEnemy,
+    Limbo,
+    LockHP,
+    MuteTaunt,
+    NoHeal,
+    NyxState,
+    OvergrowVariation,
+    SpeedDown,
+    SpeedUp,
+    StarSuperconduct,
+    Struggle,
+    Superconduct,
+    UnlockFrequencyLimit,
+    Other(AbilityHash),
+}
+
+impl AbilityState {
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "AttackUp" => Self::AttackUp,
+            "DefenseDown" => Self::DefenseDown,
+            "DefenseUp" => Self::DefenseUp,
+            "DenyLockOn" => Self::DenyLockOn,
+            "ElementBurning" => Self::ElementBurning,
+            "ElementDeadTime" => Self::ElementDeadTime,
+            "ElementElectric" => Self::ElementElectric,
+            "ElementFire" => Self::ElementFire,
+            "ElementFreeze" => Self::ElementFreeze,
+            "ElementFrozen" => Self::ElementFrozen,
+            "ElementGrass" => Self::ElementGrass,
+            "ElementIce" => Self::ElementIce,
+            "ElementOverdose" => Self::ElementOverdose,
+            "ElementPetrifaction" => Self::ElementPetrifaction,
+            "ElementRock" => Self::ElementRock,
+            "ElementShock" => Self::ElementShock,
+            "ElementWet" => Self::ElementWet,
+            "ElementWind" => Self::ElementWind,
+            "IgnoreAddEnergy" => Self::IgnoreAddEnergy,
+            "IgnoreTriggerBullet" => Self::IgnoreTriggerBullet,
+            "Invincible" => Self::Invincible,
+            "IsGhostToAllied" => Self::IsGhostToAllied,
+            "IsGhostToEnemy" => Self::IsGhostToEnemy,
+            "Limbo" => Self::Limbo,
+            "LockHP" => Self::LockHP,
+            "MuteTaunt" => Self::MuteTaunt,
+            "NoHeal" => Self::NoHeal,
+            "NyxState" => Self::NyxState,
+            "OvergrowVariation" => Self::OvergrowVariation,
+            "SpeedDown" => Self::SpeedDown,
+            "SpeedUp" => Self::SpeedUp,
+            "StarSuperconduct" => Self::StarSuperconduct,
+            "Struggle" => Self::Struggle,
+            "Superconduct" => Self::Superconduct,
+            "UnlockFrequencyLimit" => Self::UnlockFrequencyLimit,
+            _ => Self::Other(AbilityHash::of(name)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigModifier {
+    pub name: String,
+    pub state: Option<AbilityState>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigAbility {
+    pub name: String,
+    pub hash: AbilityHash,
+    pub is_dynamic: bool,
+    /// Sorted by name bytes, so the index is the client's modifier local id.
+    pub modifiers: Vec<ConfigModifier>,
+}
+
+impl ConfigAbility {
+    pub fn modifier(&self, local_id: u32) -> Option<&ConfigModifier> {
+        self.modifiers.get(usize::try_from(local_id).ok()?)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AbilityConfigs {
+    by_name: HashMap<String, Arc<ConfigAbility>>,
+    by_hash: HashMap<AbilityHash, Arc<ConfigAbility>>,
+}
+
+impl AbilityConfigs {
+    /// Two names sharing a hash fail; a name defined twice keeps the first.
+    pub fn from_configs(
+        path: &str,
+        configs: impl IntoIterator<Item = ConfigAbility>,
+    ) -> Result<Self, PackError> {
+        let mut built = Self::default();
+        let mut repeated = 0;
+        for (row, config) in configs.into_iter().enumerate() {
+            if built.by_name.contains_key(&config.name) {
+                repeated += 1;
+                continue;
+            }
+            if let Some(held) = built.by_hash.get(&config.hash) {
+                return Err(PackError::Invalid {
+                    path: path.to_owned(),
+                    row,
+                    message: format!(
+                        "{} and {} share hash {}",
+                        held.name, config.name, config.hash
+                    ),
+                });
+            }
+            let config = Arc::new(config);
+            built.by_hash.insert(config.hash, config.clone());
+            built.by_name.insert(config.name.clone(), config);
+        }
+        if repeated > 0 {
+            debug!("{path}: {repeated} abilities defined again, the first kept");
+        }
+        Ok(built)
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Arc<ConfigAbility>> {
+        self.by_name.get(name)
+    }
+
+    pub fn by_hash(&self, hash: AbilityHash) -> Option<&Arc<ConfigAbility>> {
+        self.by_hash.get(&hash)
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_name.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_name.is_empty()
+    }
+
+    /// Every `BinOutput/Ability/**` file in path order; none at all loads empty.
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        if !pack.exists(ABILITY_DIR) {
+            debug!("{ABILITY_DIR}: not in the pack, no ability configs");
+            return Ok(Self::default());
+        }
+        let mut names = pack
+            .list(ABILITY_DIR, ".json", Depth::All)
+            .map_err(|error| vec![error])?;
+        names.sort();
+
+        let mut configs = Vec::new();
+        let mut errors = Vec::new();
+        for name in names {
+            match read_json::<AbilityFile>(pack, &join(ABILITY_DIR, &name)) {
+                Ok(file) => configs.extend(configs_of(file)),
+                Err(error) => errors.push(error),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        Self::from_configs(ABILITY_DIR, configs).map_err(|error| vec![error])
+    }
+}
+
+const DEFAULT_OVERRIDE: &str = "Default";
+
+/// One ability file: a list of `{ "<override>": config }`; only `"Default"` is read.
+type AbilityFile = Vec<BTreeMap<String, RawAbility>>;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawAbility {
+    ability_name: String,
+    #[serde(default)]
+    is_dynamic_ability: bool,
+    #[serde(default)]
+    modifiers: BTreeMap<String, RawModifier>,
+}
+
+#[derive(Deserialize)]
+struct RawModifier {
+    #[serde(default)]
+    state: Option<String>,
+}
+
+fn configs_of(file: AbilityFile) -> Vec<ConfigAbility> {
+    let mut configs = Vec::with_capacity(file.len());
+    for mut entry in file {
+        let Some(raw) = entry.remove(DEFAULT_OVERRIDE) else {
+            continue;
+        };
+        let modifiers = raw
+            .modifiers
+            .into_iter()
+            .map(|(name, modifier)| ConfigModifier {
+                name,
+                state: modifier.state.as_deref().map(AbilityState::from_name),
+            })
+            .collect();
+        configs.push(ConfigAbility {
+            hash: AbilityHash::of(&raw.ability_name),
+            name: raw.ability_name,
+            is_dynamic: raw.is_dynamic_ability,
+            modifiers,
+        });
+    }
+    configs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(name: &str) -> ConfigAbility {
+        ConfigAbility {
+            name: name.to_owned(),
+            hash: AbilityHash::of(name),
+            is_dynamic: false,
+            modifiers: Vec::new(),
+        }
+    }
+
+    fn parse(json: &str) -> Vec<ConfigAbility> {
+        configs_of(serde_json::from_str(json).unwrap())
+    }
+
+    #[test]
+    fn config_hashes_match_the_client_embryo_hashes() {
+        assert_eq!(key_hash("Default"), AbilityKey(AbilityHash(1_178_079_449)));
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "Avatar_DefaultAbility_VisionReplaceDieInvincible" } }]"#,
+        );
+        assert_eq!(configs[0].hash, AbilityHash(2_306_062_007));
+    }
+
+    #[test]
+    fn modifier_local_ids_follow_byte_order_of_names() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A", "modifiers": {
+                "b_lower": {}, "Zeta": { "state": "Invincible" }, "Alpha": {}, "_under": {}
+            } } }]"#,
+        );
+        let names: Vec<&str> = configs[0]
+            .modifiers
+            .iter()
+            .map(|modifier| modifier.name.as_str())
+            .collect();
+        assert_eq!(names, ["Alpha", "Zeta", "_under", "b_lower"]);
+        let zeta = configs[0].modifier(1).unwrap();
+        assert_eq!(zeta.state, Some(AbilityState::Invincible));
+        assert_eq!(configs[0].modifier(4), None);
+    }
+
+    #[test]
+    fn a_hash_collision_fails_the_load() {
+        let colliding = ConfigAbility {
+            hash: AbilityHash::of("A"),
+            ..config("B")
+        };
+        let error =
+            AbilityConfigs::from_configs("BinOutput/Ability/x.json", [config("A"), colliding])
+                .unwrap_err();
+        assert!(
+            error.to_string().contains("BinOutput/Ability/x.json"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_name_defined_twice_keeps_the_first() {
+        let first = ConfigAbility {
+            is_dynamic: true,
+            ..config("A")
+        };
+        let configs = AbilityConfigs::from_configs("x", [first, config("A")]).unwrap();
+        assert_eq!(configs.len(), 1);
+        assert!(configs.get("A").unwrap().is_dynamic);
+        assert!(configs.by_hash(AbilityHash::of("A")).unwrap().is_dynamic);
+    }
+
+    #[test]
+    fn only_the_default_override_is_read() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A", "isDynamicAbility": true },
+                  "TestOverrideAvatar": { "abilityName": "A" } },
+                { "TestOverrideMonster": { "abilityName": "B" } }]"#,
+        );
+        assert_eq!(configs.len(), 1);
+        assert!(configs[0].is_dynamic);
+    }
+
+    #[test]
+    fn an_unknown_state_name_is_kept_as_its_hash() {
+        assert_eq!(AbilityState::from_name("LockHP"), AbilityState::LockHP);
+        assert_eq!(
+            AbilityState::from_name("ElementFrozen"),
+            AbilityState::ElementFrozen
+        );
+        assert_eq!(
+            AbilityState::from_name("NewState"),
+            AbilityState::Other(AbilityHash::of("NewState"))
+        );
+    }
+
+    #[test]
+    fn local_id_round_trips_for_every_tag() {
+        let ids = [
+            LocalId::AbilityAction {
+                config: 63,
+                action: (1 << 23) - 1,
+            },
+            LocalId::AbilityMixin {
+                mixin: 5,
+                config: 63,
+                action: (1 << 17) - 1,
+            },
+            LocalId::ModifierAction {
+                modifier: 63,
+                config: 2,
+                action: 9,
+            },
+            LocalId::ModifierMixin {
+                modifier: 1,
+                mixin: 63,
+                config: 7,
+                action: (1 << 11) - 1,
+            },
+        ];
+        for id in ids {
+            assert_eq!(LocalId::decode(id.encode()), Some(id), "{id:?}");
+        }
+    }
+
+    #[test]
+    fn an_ability_action_local_id_packs_config_and_action() {
+        let id = LocalId::AbilityAction {
+            config: 0,
+            action: 1,
+        };
+        assert_eq!(id.encode(), 513);
+        assert_eq!(LocalId::decode(513), Some(id));
+    }
+
+    #[test]
+    fn a_modifier_action_local_id_packs_modifier_config_and_action() {
+        let id = LocalId::ModifierAction {
+            modifier: 2,
+            config: 1,
+            action: 3,
+        };
+        assert_eq!(id.encode(), 98_835);
+        assert_eq!(LocalId::decode(98_835), Some(id));
+    }
+
+    #[test]
+    fn a_modifier_mixin_local_id_packs_every_field() {
+        let id = LocalId::ModifierMixin {
+            modifier: 1,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        assert_eq!(id.encode(), 12);
+        assert_eq!(LocalId::decode(12), Some(id));
+    }
+
+    #[test]
+    fn a_meta_or_unknown_tag_is_no_local_id() {
+        assert_eq!(LocalId::decode(0), None);
+        assert_eq!(LocalId::decode(5), None);
+        assert_eq!(LocalId::decode(7 | 1 << 9), None);
+    }
+
+    #[test]
+    fn a_local_id_with_bit_31_set_decodes() {
+        let id = LocalId::AbilityAction {
+            config: 1,
+            action: 1 << 22,
+        };
+        assert!(id.encode() < 0);
+        assert_eq!(LocalId::decode(id.encode()), Some(id));
+    }
+}

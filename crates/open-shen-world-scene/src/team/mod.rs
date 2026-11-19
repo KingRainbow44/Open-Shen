@@ -83,7 +83,7 @@ pub(crate) fn on_field(world: &World, player: Entity) -> Vec<Entity> {
     fielded.into_iter().map(|(_, avatar)| avatar).collect()
 }
 
-pub(crate) fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
+pub fn current_avatar(world: &World, player: Entity) -> Option<Entity> {
     on_field(world, player)
         .into_iter()
         .find(|avatar| world.get::<CurrentAvatar>(*avatar).is_some())

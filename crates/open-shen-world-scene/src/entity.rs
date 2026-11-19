@@ -8,6 +8,7 @@ use crate::aoi::{Visibility, place_spawned, remove_despawned};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
 use crate::ids::{EntityIdAlloc, EntityIndex, InScene};
+use crate::info::run_avatar_left_hooks;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Transform {
@@ -173,6 +174,7 @@ pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionCo
     remove_despawned(world, &leaving, vision);
     for (entity, _) in leaving {
         if world.get::<Avatar>(entity).is_some() {
+            run_avatar_left_hooks(world, entity);
             world
                 .entity_mut(entity)
                 .remove::<(InScene, Authority, Visibility)>();

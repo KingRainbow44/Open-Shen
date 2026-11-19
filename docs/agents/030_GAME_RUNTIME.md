@@ -1133,3 +1133,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-19-2026] (00:28:32) Review fix: the group script eviction timer uses the official 300 s
   idle time (`lua_script_cache_map_clear_time`), not 10 minutes; the test is renamed
   `the_evict_timer_drops_a_group_no_world_fetched_for_five_minutes`.
+- [11-19-2026] (01:42:12) From 044: `[game.ability] max_instanced_modifier_id` now defaults to 2000
+  (official `modifier_id_error_num`, `4294967295` lifts it); the `[game.ability]` row of the
+  config table above is stale.

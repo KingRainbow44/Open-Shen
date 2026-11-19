@@ -125,11 +125,17 @@ pub(crate) fn player_enter_scene_info(world: &World, player: Entity) -> PlayerEn
             info
         })
         .collect();
-    let mp_level_entity_info = mp_level(world, presence.scene).map(|level| MPLevelEntityInfo {
-        entity_id: entity_id_of(world, level),
-        authority_peer_id: host_peer(world).map_or(0, |peer| peer.0),
-        ability_info: Some(AbilitySyncStateInfo::default()),
-        ..MPLevelEntityInfo::default()
+    let mp_level_entity_info = mp_level(world, presence.scene).map(|level| {
+        let mut info = MPLevelEntityInfo {
+            entity_id: entity_id_of(world, level),
+            authority_peer_id: host_peer(world).map_or(0, |peer| peer.0),
+            ability_info: Some(AbilitySyncStateInfo::default()),
+            ..MPLevelEntityInfo::default()
+        };
+        for hook in &world.resource::<InfoHooks>().mp_level_enter {
+            hook(world, level, &mut info);
+        }
+        info
     });
     PlayerEnterSceneInfoNotify {
         team_enter_info: Some(team_enter_info(world, team)),

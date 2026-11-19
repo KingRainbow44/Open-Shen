@@ -1,0 +1,58 @@
+# Index of `open-shen-world-ability/`
+
+Abilities for one world task (plan 044, M3): ability instances and embryos, applied modifiers and
+ability states, global and override values, the ability invoke stream, client ability init and
+the ability sync late joiners and new authorities read.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
+- `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
+  abilities, `defaultAvatarAbilities`, then grants in source order), the embryo diff `reconcile`
+  and its once-per-hash warning for an ability the pack lacks.
+  - [ ] **In-game:** log in fresh and swap through the team; each avatar's normal attack combo
+    plays and hits, with no `AbilityInvocationFailNotify` in the server log.
+- `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
+  a change.
+- `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
+- `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
+  `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
+  forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
+  (every other scene player for a change notify); `clear_abilities`, official's
+  `clearAbilityComp` on `InfoHooks::avatar_left`.
+  - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
+    guest's monsters play their idle and attack abilities in sync with the host's.
+  - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
+    domain; after loading the avatar has no shield, takes damage and its skills still work.
+- `src/instance.rs`: `Abilities` (instances by id, `InitState`), `AbilityInstance`, `Origin`,
+  `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
+- `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
+  notify of more than 49 entries is dropped whole, every entry is forwarded by its
+  `forward_type` to official's `notify_players` (nobody for a non-authority sender without
+  `is_ignore_auth`), then dispatched when `is_ignore_auth` or `can_handle`.
+  - [ ] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
+    server log has no `AbilityInvocationFailNotify`.
+  - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
+    effects (a shield, a summon) appear on the host's avatar.
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` and the `InfoHooks` it registers.
+- `src/meta.rs`: The meta invoke rows: modifier change, special float argument, override params,
+  global values, add and remove ability, modifier apply entity and durability, pose parameter.
+- `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
+  modifier id bound, official 2000 by default), `apply_modifier` and `remove_modifier`.
+- `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back.
+- `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
+  `PoseParameters`, and the entity, avatar enter, team avatar, team enter and mp level enter info
+  hooks.
+  - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
+    joins; the guest sees the shield on the host's avatar.
+- `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
+  `InfoHooks::spawned`.
+  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+    no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
+- `src/testing.rs`: Test harness with a small ability pack.
+- `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
+  `set_global_value` (client writes to `SGV_` keys are ignored) and `set_server_global_value`.

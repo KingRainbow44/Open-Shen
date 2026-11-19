@@ -1,0 +1,266 @@
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::AbilityAttachedModifier;
+use open_shen_resources::{AbilityKey, AbilityState};
+use open_shen_types::{AbilityHash, UnixMillis};
+use tracing::debug;
+
+use crate::error::AbilityError;
+use crate::ids::{InstancedAbilityId, InstancedModifierId};
+use crate::state::{pop_state, push_state};
+
+/// `[game.ability]`; the bound is official `modifier_id_error_num`, `u32::MAX` lifts it.
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct AbilityConfig {
+    pub max_instanced_modifier_id: u32,
+}
+
+impl Default for AbilityConfig {
+    fn default() -> Self {
+        Self {
+            max_instanced_modifier_id: 2000,
+        }
+    }
+}
+
+/// The two id spaces of official `findAppliedModifier(id, is_server_modifier)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ModifierScope {
+    Ability,
+    ServerBuff,
+}
+
+pub type ModifierKey = (ModifierScope, InstancedModifierId);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Durability {
+    pub remaining: f32,
+    pub reduce_ratio: f32,
+}
+
+/// One modifier the authority client applied, mirrored for sync to late joiners.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AppliedModifier {
+    pub id: InstancedModifierId,
+    pub scope: ModifierScope,
+    /// The head's `target_id`, else the entry's entity; `None` for an unresolved `target_id`.
+    pub parent_entity: Option<Entity>,
+    pub parent_ability: InstancedAbilityId,
+    pub parent_name: AbilityHash,
+    pub parent_override: AbilityKey,
+    /// `modifier_local_id`, the index in the parent config's name-sorted modifiers.
+    pub config_index: u32,
+    pub state: Option<AbilityState>,
+    /// Raw, as the client sent it; 0 is none.
+    pub apply_entity_id: u32,
+    pub attached: Option<AbilityAttachedModifier>,
+    pub is_attached_parent_ability: bool,
+    pub durability: Option<Durability>,
+    pub is_durability_zero: bool,
+    pub server_buff_uid: u32,
+    pub properties: Vec<(AbilityKey, f32)>,
+    pub applied_at: UnixMillis,
+}
+
+impl AppliedModifier {
+    pub fn key(&self) -> ModifierKey {
+        (self.scope, self.id)
+    }
+}
+
+#[derive(Component, Clone, Debug, Default)]
+pub struct Modifiers(BTreeMap<ModifierKey, AppliedModifier>);
+
+impl Modifiers {
+    pub fn get(&self, key: ModifierKey) -> Option<&AppliedModifier> {
+        self.0.get(&key)
+    }
+
+    pub fn get_mut(&mut self, key: ModifierKey) -> Option<&mut AppliedModifier> {
+        self.0.get_mut(&key)
+    }
+
+    /// Ability scope first, each in id order.
+    pub fn iter(&self) -> impl Iterator<Item = &AppliedModifier> {
+        self.0.values()
+    }
+}
+
+/// Official refuses id 0 and ids above `max_instanced_modifier_id`.
+pub fn apply_modifier(
+    world: &mut World,
+    target: Entity,
+    modifier: AppliedModifier,
+) -> Result<(), AbilityError> {
+    let id = modifier.id.0;
+    let bound = world
+        .get_resource::<AbilityConfig>()
+        .copied()
+        .unwrap_or_default()
+        .max_instanced_modifier_id;
+    if id == 0 || id > bound {
+        return Err(AbilityError::ModifierIdRange(id));
+    }
+
+    let key = modifier.key();
+    if remove_modifier(world, target, key).is_some() {
+        debug!("{target}: modifier {key:?} replaced");
+    }
+    let state = modifier.state;
+    world
+        .entity_mut(target)
+        .entry::<Modifiers>()
+        .or_default()
+        .into_mut()
+        .0
+        .insert(key, modifier);
+    if let Some(state) = state {
+        push_state(world, target, state);
+    }
+    Ok(())
+}
+
+pub fn remove_modifier(
+    world: &mut World,
+    target: Entity,
+    key: ModifierKey,
+) -> Option<AppliedModifier> {
+    let removed = world.get_mut::<Modifiers>(target)?.0.remove(&key)?;
+    if let Some(state) = removed.state {
+        pop_state(world, target, state);
+    }
+    Some(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
+    use crate::testing::{self, Harness};
+
+    fn invincible(owner: Entity, id: u32) -> AppliedModifier {
+        AppliedModifier {
+            state: Some(AbilityState::Invincible),
+            ..testing::modifier(owner, InstancedAbilityId(1), id)
+        }
+    }
+
+    #[test]
+    fn a_state_emits_added_once_and_removed_when_its_pile_empties() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        for id in [1, 2] {
+            apply_modifier(&mut harness.world, entity, invincible(entity, id)).unwrap();
+        }
+        let key = |id| (ModifierScope::Ability, InstancedModifierId(id));
+        remove_modifier(&mut harness.world, entity, key(1)).unwrap();
+        assert!(
+            harness
+                .world
+                .get::<AbilityStates>(entity)
+                .unwrap()
+                .has(AbilityState::Invincible)
+        );
+        remove_modifier(&mut harness.world, entity, key(2)).unwrap();
+        harness.settle();
+
+        let changes: Vec<_> = harness
+            .events::<AbilityStateChanged>()
+            .into_iter()
+            .map(|changed| (changed.state, changed.change))
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                (AbilityState::Invincible, StateChange::Added),
+                (AbilityState::Invincible, StateChange::Removed)
+            ]
+        );
+        assert!(
+            !harness
+                .world
+                .get::<AbilityStates>(entity)
+                .unwrap()
+                .has(AbilityState::Invincible)
+        );
+    }
+
+    #[test]
+    fn a_replaced_modifier_releases_its_state() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        apply_modifier(&mut harness.world, entity, invincible(entity, 1)).unwrap();
+        let plain = testing::modifier(entity, InstancedAbilityId(1), 1);
+        apply_modifier(&mut harness.world, entity, plain).unwrap();
+
+        let states = harness.world.get::<AbilityStates>(entity).unwrap();
+        assert!(!states.has(AbilityState::Invincible));
+    }
+
+    #[test]
+    fn server_buff_modifiers_use_their_own_id_space() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let buff = AppliedModifier {
+            scope: ModifierScope::ServerBuff,
+            ..testing::modifier(entity, InstancedAbilityId(1), 1)
+        };
+
+        apply_modifier(
+            &mut harness.world,
+            entity,
+            testing::modifier(entity, InstancedAbilityId(1), 1),
+        )
+        .unwrap();
+        apply_modifier(&mut harness.world, entity, buff).unwrap();
+
+        assert_eq!(
+            harness
+                .world
+                .get::<Modifiers>(entity)
+                .unwrap()
+                .iter()
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_modifier_id_above_2000_is_refused_by_default_as_official() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        let at_bound = testing::modifier(entity, InstancedAbilityId(1), 2000);
+        apply_modifier(&mut harness.world, entity, at_bound).unwrap();
+        let above = testing::modifier(entity, InstancedAbilityId(1), 2001);
+        let error = apply_modifier(&mut harness.world, entity, above).unwrap_err();
+
+        assert!(matches!(error, AbilityError::ModifierIdRange(2001)));
+        assert_eq!(error.to_string(), "modifier id 2001 is out of range");
+    }
+
+    #[test]
+    fn a_raised_bound_accepts_a_larger_modifier_id() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(AbilityConfig {
+            max_instanced_modifier_id: u32::MAX,
+        });
+        let entity = harness.world.spawn_empty().id();
+        let modifier = testing::modifier(entity, InstancedAbilityId(1), 5_000_000);
+
+        apply_modifier(&mut harness.world, entity, modifier).unwrap();
+    }
+
+    #[test]
+    fn modifier_id_zero_is_rejected_as_official() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let modifier = testing::modifier(entity, InstancedAbilityId(1), 0);
+
+        let error = apply_modifier(&mut harness.world, entity, modifier).unwrap_err();
+        assert!(matches!(error, AbilityError::ModifierIdRange(0)));
+    }
+}
