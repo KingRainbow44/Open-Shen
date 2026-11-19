@@ -31,6 +31,7 @@ use crate::config::DbgateConfig;
 use crate::convert::{self, InvalidRequest};
 use crate::lanes::{Job, LaneKey, Lanes, SupersedeTable};
 use crate::ops::{self, AppendOutcome, SaveResult};
+use crate::paging::LoginPages;
 
 const SUCC: i32 = Retcode::SUCC.0;
 
@@ -49,6 +50,7 @@ const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
 /// What every subject's listener and job share on one instance.
 pub(crate) struct Shared {
     store: Arc<Store>,
+    login_pages: Arc<LoginPages>,
     lanes: Lanes,
     supersede: Arc<SupersedeTable>,
     unkeyed: AtomicU64,
@@ -62,6 +64,7 @@ impl Shared {
     pub(crate) fn new(store: Arc<Store>, config: &DbgateConfig) -> Self {
         Self {
             store,
+            login_pages: Arc::default(),
             lanes: Lanes::start(config.lanes, config.lane_queue),
             supersede: Arc::default(),
             unkeyed: AtomicU64::new(0),
@@ -435,6 +438,12 @@ fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result:
         .increment(1);
 }
 
+fn record_login_pages(uid: Uid, pages: Option<u32>) {
+    let Some(pages) = pages else { return };
+    debug!("the login of uid {uid} took {pages} block pages");
+    histogram!("open_shen_dbgate_login_block_pages").record(f64::from(pages));
+}
+
 fn count_parked(via: &'static str, parked: u64) {
     counter!("open_shen_dbgate_offline_ops_parked_total", "via" => via).increment(parked);
 }
@@ -489,8 +498,11 @@ fn load_player(
 ) -> Result<Planned<LoadPlayerRsp>, InvalidRequest> {
     let uid = convert::uid(req.uid)?;
     let (store, page) = (Arc::clone(&shared.store), shared.block_page);
+    let login_pages = Arc::clone(&shared.login_pages);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let loaded = ops::load_player(&store, uid, page).await?;
+        let pages = login_pages.first(uid, &loaded.blocks, Instant::now());
+        record_login_pages(uid, pages);
         Ok(convert::loaded_player(loaded))
     }))
 }
@@ -505,8 +517,10 @@ fn load_blocks(
         shared.block_page,
         BlockId(req.after_block_id),
     );
+    let login_pages = Arc::clone(&shared.login_pages);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let page = ops::load_blocks(&store, uid, after, page).await?;
+        record_login_pages(uid, login_pages.next(uid, &page));
         Ok(LoadBlocksRsp {
             retcode: SUCC,
             blocks: page.blocks.into_iter().map(convert::block_data).collect(),

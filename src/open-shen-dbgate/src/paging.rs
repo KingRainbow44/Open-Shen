@@ -1,5 +1,9 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
 use open_shen_data::BlockRecord;
-use open_shen_types::BlockId;
+use open_shen_types::{BlockId, Uid};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlockPage {
@@ -13,6 +17,51 @@ pub(crate) fn page(blocks: Vec<BlockRecord>, page_size: u32) -> BlockPage {
     let full = blocks.len() == page_size as usize;
     let next = blocks.last().filter(|_| full).map(|block| block.block_id);
     BlockPage { blocks, next }
+}
+
+/// Far past 031's login timeout; an older entry is a login whose last page went elsewhere.
+const FORGET_AFTER: Duration = Duration::from_secs(60);
+
+/// Pages per login on this instance: with several dbgates, pages served elsewhere are missed.
+#[derive(Default)]
+pub(crate) struct LoginPages {
+    open: Mutex<HashMap<Uid, OpenLogin>>,
+}
+
+struct OpenLogin {
+    pages: u32,
+    started: Instant,
+}
+
+impl LoginPages {
+    /// `player.load`'s page; the login's page count when it was the only one.
+    pub(crate) fn first(&self, uid: Uid, page: &BlockPage, now: Instant) -> Option<u32> {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.remove(&uid);
+        if page.next.is_none() {
+            return Some(1);
+        }
+        open.retain(|_, login| now.duration_since(login.started) < FORGET_AFTER);
+        open.insert(
+            uid,
+            OpenLogin {
+                pages: 1,
+                started: now,
+            },
+        );
+        None
+    }
+
+    /// A `block.load` page; the login's page count once this page ended it.
+    pub(crate) fn next(&self, uid: Uid, page: &BlockPage) -> Option<u32> {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let login = open.get_mut(&uid)?;
+        login.pages += 1;
+        if page.next.is_some() {
+            return None;
+        }
+        open.remove(&uid).map(|login| login.pages)
+    }
 }
 
 #[cfg(test)]
@@ -56,6 +105,55 @@ mod tests {
     fn a_short_page_ends_the_paging() {
         assert_eq!(page(blocks([2, 5]), 3).next, None);
         assert_eq!(page(Vec::new(), 3).next, None);
+    }
+
+    fn full() -> BlockPage {
+        page(blocks([1, 2]), 2)
+    }
+
+    fn short() -> BlockPage {
+        page(blocks([3]), 2)
+    }
+
+    #[test]
+    fn a_login_whose_first_page_is_short_takes_one_page() {
+        let pages = LoginPages::default();
+        assert_eq!(pages.first(Uid(7), &short(), Instant::now()), Some(1));
+        assert_eq!(pages.next(Uid(7), &short()), None);
+    }
+
+    #[test]
+    fn a_login_counts_each_block_page_until_the_short_one() {
+        let pages = LoginPages::default();
+        assert_eq!(pages.first(Uid(7), &full(), Instant::now()), None);
+        assert_eq!(pages.next(Uid(7), &full()), None);
+        assert_eq!(pages.next(Uid(8), &short()), None);
+        assert_eq!(pages.next(Uid(7), &short()), Some(3));
+        assert_eq!(pages.next(Uid(7), &short()), None);
+    }
+
+    #[test]
+    fn a_new_login_restarts_the_count_of_an_unfinished_one() {
+        let pages = LoginPages::default();
+        let now = Instant::now();
+        pages.first(Uid(7), &full(), now);
+        pages.next(Uid(7), &full());
+        pages.first(Uid(7), &full(), now);
+        assert_eq!(pages.next(Uid(7), &short()), Some(2));
+    }
+
+    #[test]
+    fn a_login_left_unfinished_is_forgotten_once_another_starts_later() {
+        let pages = LoginPages::default();
+        let start = Instant::now();
+        pages.first(Uid(7), &full(), start);
+        pages.first(
+            Uid(8),
+            &full(),
+            start + FORGET_AFTER + Duration::from_secs(1),
+        );
+        assert_eq!(pages.next(Uid(7), &short()), None);
+        assert_eq!(pages.next(Uid(8), &short()), Some(2));
     }
 
     #[test]

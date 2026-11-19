@@ -35,7 +35,8 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
     dead-letter list shows the op with its reason, and discarding it empties the list.
   - [ ] **In-game:** export a logged-out player, log in and open a chest in a new area, log out,
     import the export; logging in shows the chest closed again (its block was deleted).
-- `src/paging.rs`: `BlockPage` and the block page cursor rule.
+- `src/paging.rs`: `BlockPage`, the block page cursor rule and `LoginPages`, the block pages
+  each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
 - `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject, the caller
   kind check, validation, lane submit, the supersede skip, replies, metrics and the shutdown
