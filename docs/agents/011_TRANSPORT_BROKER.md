@@ -349,7 +349,10 @@ A handler that receives a message with a trace id enters `info_span!("rpc", trac
 (plus `uid` when set) and passes the same `Context` on every message it sends in response, so one
 login reads as one trace across gate, node, dbgate and game. `Context::span` builds that span,
 leaving an unset field empty, and each server's handler loop instruments its handling with it
-(agent).
+(agent). Gate's `session` span carries the session's trace too, and node's liveness probe and the
+`DOWN` it may cause go out on the unreachable report's context (agent). The game's side is not
+built: its login and a kick's leave still send on per-player contexts, pending the two open
+questions below.
 
 ### Typed subjects
 
@@ -1012,12 +1015,18 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] With 012's owner: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0.
 - [x] `Context::span` entered by every server's handler loop, and the received `Context` passed
   on node's kicks and server changes and on gate's login after the token check.
+- [ ] The game's login, its node commit and dbgate load, and a kick's leave, status publish and
+  save carry the received `Context` (waits on open questions 1 and 2).
 - [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
   dispatch health checks probe `/healthz` instead of `--health`.
 
 ## Open questions
 
-None.
+1. Does the tunnel frame header carry a trace id (013), so the game's login, its node commit and
+   its dbgate load join the gate's login trace? Recommended: yes, one optional `u64`.
+2. Where does a kick's `Context` live on a player, so the leave's status publish and save carry
+   it, or are the per-player contexts acceptable there? Recommended: passed with the kick into
+   the leave and its save, not stored on the player.
 
 ## Progress
 
@@ -1164,3 +1173,11 @@ None.
   per-player contexts, and carrying the kick's context there needs a home for a `Context` on a
   player that no plan gives. The uptime test pins the value against the start instant, not that the
   start is process-wide.
+- [11-18-2026] (20:05:05) Review fixes. Node's liveness probe and its `DOWN` change carry the
+  unreachable report's context (`the_probe_and_its_down_change_carry_the_reports_trace`, seen
+  failing on the empty context), and gate's report of a failed login tunnel goes out on the
+  session's trace (`failed_tunnel_aborts_the_login_at_node`, seen failing on a fresh trace). Gate's
+  `session` span gains `trace`. The gate's trace in-game check now names lines that are logged. The
+  game's side of the trace is an open task under open questions 1 and 2. Not built: sdk's
+  `G.sdk.setting.changed` still goes out on an empty context, since sdk's handlers get the message,
+  not its `Context`.

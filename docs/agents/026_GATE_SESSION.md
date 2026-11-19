@@ -1086,3 +1086,5 @@ game plans; the remap check runs through stdin until the broker service exists):
   `run` with an error; flood-prone close warnings are throttled. Seams for 027: the `uid` span
   field, `SessionTable::load`, an awaited `on_closed`, the drain hook before the udp stop, and
   `Outbound::{version, handle}`.
+- [11-18-2026] (20:05:05) From 011's branch: the session span also carries `trace`, the login's
+  trace id from 027's `Routing`, set when the span is built.
