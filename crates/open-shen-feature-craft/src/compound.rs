@@ -131,7 +131,7 @@ pub fn enqueue(
     Ok(queue_data(row.id, queue, now))
 }
 
-/// Official `internalTakeCompoundOutput`: `compound_id`, or every id of the group when it is 0.
+/// Official `internalTakeCompoundOutput`: every id of the group, or `compound_id` when it is 0.
 pub fn take(
     world: &mut World,
     player: Entity,
