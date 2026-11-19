@@ -161,15 +161,28 @@ impl Platform {
             run: self.run,
         })
     }
+}
 
-    /// Official `fromBin`: a zero saved route id keeps the script's.
-    pub(crate) fn restore(&mut self, part: PlatformPart) {
-        if part.route_id != 0 {
-            self.route_id = part.route_id;
-        }
-        self.start_index = part.start_index;
-        self.run = part.run;
+/// Official `fromBin` then `initRouteState`: a saved route starts from its saved point, returned.
+pub(crate) fn restore(
+    world: &World,
+    scene: Entity,
+    platform: &mut Platform,
+    part: PlatformPart,
+) -> Option<Vec3> {
+    if part.route_id == 0 {
+        return None;
     }
+    platform.route_id = part.route_id;
+    platform.start_index = part.start_index;
+    platform.run = part.run;
+
+    let scene = world.get::<SceneRoot>(scene)?.id;
+    let route = scene_route(&world.resource::<GameData>().0, scene, part.route_id)?;
+    // Official also turns to the point on a `ROT_ROUND` route, a field 017 does not read.
+    let at = route.position(part.start_index)?;
+    platform.from = at;
+    Some(at)
 }
 
 /// Official `startMove`: a platform first travels to its current point.
@@ -1189,11 +1202,10 @@ mod tests {
             start_index: 0,
             run: PlatformRun::Running,
         };
-        harness
-            .world
-            .get_mut::<Platform>(gadget)
-            .unwrap()
-            .restore(part);
+        let mut held = platform(&harness, gadget);
+        let saved_at = restore(&harness.world, scene, &mut held, part);
+        assert_eq!(saved_at, Some(Vec3::new(150.0, 0.0, 150.0)));
+        harness.world.entity_mut(gadget).insert(held);
 
         harness.enter(OWNER, scene, AT);
         assert!(platform(&harness, gadget).reach_timer.is_some());

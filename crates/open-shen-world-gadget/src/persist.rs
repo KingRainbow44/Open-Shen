@@ -218,6 +218,7 @@ mod tests {
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
     };
     use open_shen_world_group::{register_dynamic_group, remove_by_config, spawn_by_config};
+    use open_shen_world_scene::entity::Transform;
 
     use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
     use open_shen_world_group::records::GroupRecords;
@@ -228,7 +229,7 @@ mod tests {
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
         BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, SEARCH_POINT,
-        WORKTOP,
+        SEELIE_ROUTE, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -322,6 +323,32 @@ mod tests {
         );
         assert_eq!(held.start_scene_ms, 0);
         assert!(harness.world.get::<PlatformPart>(platform).is_none());
+    }
+
+    #[test]
+    fn a_restored_platform_comes_back_at_its_saved_point() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = {SEELIE_ROUTE}, \
+               start_route = false, persistent = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let platform = harness.gadget(group, 1).unwrap();
+        harness
+            .world
+            .get_mut::<Platform>(platform)
+            .unwrap()
+            .start_index = 2;
+        let group = reload(&mut harness, scene, group);
+        let platform = harness.gadget(group, 1).unwrap();
+        let at = Vec3::new(170.0, 0.0, 150.0);
+        assert_eq!(harness.world.get::<Transform>(platform).unwrap().pos, at);
+        let held = harness.world.get::<Platform>(platform).unwrap();
+        assert_eq!((held.start_index, held.from), (2, at));
     }
 
     #[test]

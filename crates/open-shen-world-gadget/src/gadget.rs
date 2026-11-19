@@ -30,7 +30,7 @@ use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
 use crate::persist::SavedGadgets;
-use crate::platform::{Platform, PlatformPart, platform_info};
+use crate::platform::{Platform, PlatformPart, platform_info, restore as restore_platform};
 use crate::trifle::Trifle;
 use crate::worktop::Worktop;
 
@@ -177,6 +177,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         let talk = spawn.script.map_or(0, |script| script.talk_state);
         world.entity_mut(entity).insert(TalkState(talk));
     }
+    let saved_at = insert_platform(world, entity, spawn.scene, kind, spawn.script);
     insert_kind(
         world,
         entity,
@@ -189,7 +190,7 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         scene: spawn.scene,
         category: EntityCategory::Gadget,
         transform: Transform {
-            pos: spawn.pos,
+            pos: saved_at.unwrap_or(spawn.pos),
             rot: spawn.rot,
         },
         visibility: Visibility::Range(level),
@@ -224,7 +225,25 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     })
 }
 
-/// Official `addGadgetComp` order: platform, gather config, then the excel type.
+/// Official `addGadgetComp`'s platform, first; a restored platform's saved point is returned.
+fn insert_platform(
+    world: &mut World,
+    entity: Entity,
+    scene: Entity,
+    kind: GadgetType,
+    script: Option<&GadgetScript>,
+) -> Option<Vec3> {
+    let mut platform = script.and_then(|script| Platform::for_script(kind, script))?;
+    let saved_at = world
+        .entity_mut(entity)
+        .take::<PlatformPart>()
+        .and_then(|part| restore_platform(world, scene, &mut platform, part));
+    world.entity_mut(entity).insert(platform);
+
+    saved_at
+}
+
+/// Official `addGadgetComp` order after the platform: gather config, then the excel type.
 fn insert_kind(
     world: &mut World,
     entity: Entity,
@@ -233,13 +252,6 @@ fn insert_kind(
     gadget_id: GadgetId,
     script: Option<&GadgetScript>,
 ) {
-    let platform = script.and_then(|script| Platform::for_script(kind, script));
-    if let Some(mut platform) = platform {
-        if let Some(part) = world.entity_mut(entity).take::<PlatformPart>() {
-            platform.restore(part);
-        }
-        world.entity_mut(entity).insert(platform);
-    }
     let data = world.resource::<GameData>().0.clone();
     let point_type = script.and_then(|script| script.point_type);
     if let Some(row) = gather_row_for(&data, gadget_id, point_type) {

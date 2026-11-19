@@ -249,6 +249,10 @@ impl SimRoute {
         (index + 1) % count
     }
 
+    pub(crate) fn position(&self, index: i32) -> Option<Vec3> {
+        self.point(index).map(|point| point.pos)
+    }
+
     pub(crate) fn point_id(&self, index: i32) -> Option<u32> {
         self.point(index).map(|point| point.point_id)
     }
