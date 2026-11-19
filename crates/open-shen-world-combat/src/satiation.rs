@@ -18,7 +18,7 @@ const PROP_SATIATION_PENALTY_TIME: u32 = 1004;
 pub struct Satiation {
     pub value: f32,
     pub penalty_s: f32,
-    /// `None` until the first refresh after a spawn or load, which then decays nothing.
+    /// `None` until the first refresh after a spawn or the first scene entry after a load.
     pub last_refresh_s: Option<f64>,
 }
 
@@ -165,6 +165,27 @@ pub fn reset_satiation(world: &mut World, avatar: Entity) {
         ..AvatarSatiationDataNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `Avatar::init` after a load: a loaded satiation decays from here, not the next meal.
+pub(crate) fn start_decay_on_entry(world: &mut World, player: Entity) {
+    let Some(clock) = world.get::<PausableClock>(player) else {
+        return;
+    };
+    let now_s = clock.now_ms() as f64 / 1000.0;
+
+    let mut satiations = world.query::<(Entity, &Satiation)>();
+    let unstarted: Vec<Entity> = satiations
+        .iter(world)
+        .filter(|(_, satiation)| satiation.last_refresh_s.is_none())
+        .filter(|(avatar, _)| owner_of(world, *avatar).is_some_and(|(owner, _)| owner == player))
+        .map(|(avatar, _)| avatar)
+        .collect();
+    for avatar in unstarted {
+        if let Some(mut satiation) = world.get_mut::<Satiation>(avatar) {
+            satiation.last_refresh_s = Some(now_s);
+        }
+    }
 }
 
 /// Official `notifySatiation`: both props in hundredths, as `appendHundredIntPropValue`.

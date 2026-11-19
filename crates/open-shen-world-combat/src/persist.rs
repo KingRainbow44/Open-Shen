@@ -10,7 +10,7 @@ use crate::life::Life;
 use crate::props::FightProps;
 use crate::props::init::SavedCombat;
 use crate::proto::{AvatarCombatBin, AvatarCombatStateCompBin, ServerBuffBin, StaminaCompBin};
-use crate::satiation::Satiation;
+use crate::satiation::{self, Satiation, SatiationParams};
 
 pub const AVATAR_COMBAT_STATE: PersistEntry = PersistEntry {
     tag: "world-combat/avatar-combat-state",
@@ -43,7 +43,7 @@ fn avatars_changed(cx: &DirtyCx) -> bool {
 }
 
 fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
-    let saving = BuffSave::new(cx);
+    let saving = CombatSave::new(cx);
     let team_buffs = cx.root().get::<TeamBuffs>().map_or_else(Vec::new, |team| {
         team.iter()
             .filter_map(|buff| saving.bin(buff.id, buff.time))
@@ -65,13 +65,14 @@ fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     Ok(())
 }
 
-/// The player's clock and the buff rows, for official `Buff::toBin`.
-struct BuffSave<'w> {
+/// The player's clock, the buff rows and the satiation params, for official `toBin`.
+struct CombatSave<'w> {
     now_ms: u64,
     data: Option<&'w GameData>,
+    satiation: SatiationParams,
 }
 
-impl<'w> BuffSave<'w> {
+impl<'w> CombatSave<'w> {
     fn new(cx: &SaveCx<'w>) -> Self {
         Self {
             now_ms: cx
@@ -79,6 +80,11 @@ impl<'w> BuffSave<'w> {
                 .get::<PausableClock>()
                 .map_or(0, PausableClock::now_ms),
             data: cx.world().get_resource::<GameData>(),
+            satiation: cx
+                .world()
+                .get_resource::<SatiationParams>()
+                .copied()
+                .unwrap_or_default(),
         }
     }
 
@@ -98,7 +104,7 @@ impl<'w> BuffSave<'w> {
 }
 
 /// A state loaded but not yet applied is saved as loaded, so an early save loses nothing.
-fn avatar_bin(guid: Guid, object: EntityRef, saving: &BuffSave) -> Option<AvatarCombatBin> {
+fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<AvatarCombatBin> {
     object.get::<Avatar>()?;
     let saved = match object.get::<SavedCombat>() {
         Some(saved) => *saved,
@@ -117,7 +123,9 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &BuffSave) -> Option<Avatar
             }
         }
     };
-    let satiation = object.get::<Satiation>().copied().unwrap_or_default();
+    let mut satiation = object.get::<Satiation>().copied().unwrap_or_default();
+    let now_s = saving.now_ms as f64 / 1000.0;
+    satiation::refresh(&mut satiation, now_s, &saving.satiation);
     let buffs = object.get::<ServerBuffs>().map_or_else(Vec::new, |buffs| {
         buffs
             .iter()
@@ -558,12 +566,12 @@ mod tests {
     }
 
     #[test]
-    fn satiation_round_trips_in_the_avatar_combat_state() {
+    fn satiation_is_saved_refreshed_to_the_save_time() {
         let registry = registry();
         let (mut world, player, avatar) = fed_player(&registry);
         let fed = Satiation {
-            value: 42.5,
-            penalty_s: 3.0,
+            value: 120.0,
+            penalty_s: 30.0,
             last_refresh_s: Some(990.0),
         };
         world.entity_mut(avatar).insert(fed);
@@ -575,9 +583,42 @@ mod tests {
             .get(Guid::new(UID, 1))
             .unwrap();
         let loaded = Satiation {
+            value: 120.0,
+            penalty_s: 20.0,
             last_refresh_s: None,
-            ..fed
         };
         assert_eq!(world.get::<Satiation>(avatar), Some(&loaded));
+    }
+
+    #[test]
+    fn a_loaded_full_avatar_decays_from_the_first_scene_entry() {
+        use crate::satiation::{SatiationParams, satiation_full, start_decay_on_entry};
+
+        let registry = registry();
+        let (mut world, player, avatar) = fed_player(&registry);
+        let full = Satiation {
+            value: 120.0,
+            penalty_s: 20.0,
+            last_refresh_s: Some(1000.0),
+        };
+        world.entity_mut(avatar).insert(full);
+        let mut world = restored(&registry, &mut world, player);
+        world.init_resource::<SatiationParams>();
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        let avatar = world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 1))
+            .unwrap();
+        let at = |world: &mut World, seconds: u64| {
+            let clock = PausableClock::new(seconds * 1000, crate::testing::START);
+            world.entity_mut(player).insert(clock);
+        };
+
+        at(&mut world, 5_000);
+        start_decay_on_entry(&mut world, player);
+        at(&mut world, 5_080);
+        assert!(satiation_full(&world, avatar));
+        at(&mut world, 5_090);
+        assert!(!satiation_full(&world, avatar));
     }
 }
