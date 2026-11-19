@@ -577,9 +577,10 @@ Official 3.4 `GadgetEnvAnimalComp`, attached to every gadget of excel type `EnvA
 `addGadgetComp`, after the gather config check. 7.2 has six: butterflies 70590006, 70590007,
 70590038, 70590039 and fireflies 70590008, 70590040, each with a `Gadget` row in
 `EnvAnimalGatherExcelConfigData`. No 7.2 group script places one; official spawns them through
-`SceneEnvAnimalComp` (049, blocked on data), so until then only a script or command spawn reaches
-this. Crystalflies are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather
-rows by `point_type`) and stay on the gather path.
+`SceneEnvAnimalComp` (049, M8, blocked on data), so until then only a script or 034's console
+`spawn gadget <id>` reaches this, and the in-game checks below spawn them that way. Crystalflies
+are not env animals: they are `GatherObject` gadgets (70590004 and kin, gather rows by
+`point_type`) and stay on the gather path.
 
 ```rust
 /// Unix seconds, 0 for unset, as official compares them.
@@ -589,26 +590,36 @@ pub struct EnvAnimal { far_away_since_s: u64, escape_since_s: u64, disappear_at_
 /// `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 (radius) and 2 (time), and whether
 /// `CONST_VALUE_FIREWORM_ESCAPE_PARMA` makes 70590008 blink.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EnvAnimalRules { pub far_away: Option<FarAway>, pub fireworm_blinks: bool }
+pub struct EnvAnimalRules { pub far_away: FarAway, pub fireworm_blinks: bool }
 pub struct FarAway { pub radius_m: u32, pub after_s: u32 }
+
+impl EnvAnimalRules {
+    pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh>;
+}
 
 enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE alone
 ```
 
+- Load: without readable refresh slots 1 and 2, `from_const_values` answers
+  `NoEnvAnimalRefresh` (its message names `CONST_VALUE_ENV_ANIMAL_REFRESH`) and the game's pack
+  load refuses the start, as official `checkEnvAnimalConfig` (human, 2026-11-19). The plugin
+  inserts the rules from the same read; only a test world, whose pack never went through that
+  load, runs without them and skips the far-away step.
 - Spawn (official `start`): `disappear_at_s` is now plus the row's `aliveTime` when that is not
   0, and a 1 s wall-clock timer owned by the gadget runs the pass below until it leaves.
 - Interact: `Start` plans nothing (`interactCheck` is 0). `Finish` takes the row by (`Gadget`,
   gadget id), else `FAIL` (-1); the reward is its `gatherItemList` without zero counts,
   `ItemLimit::EnvAnimal`, kind `GadgetEnvAnimal`, effect `Capture`. The seam checks it strictly
   with `check_grant` under `GADGET_ENV_ANIMAL` and grants it (official `checkAddItemBatch`,
-  `addItemBatch`). Apply: `LifeStateChangeNotify` dead, then `VISION_PICKUP`.
+  `addItemBatch`). Apply: `LifeStateChangeNotify` dead, then `VISION_PICKUP`, and no
+  `GadgetInteracted`: official raises `INTERACT_GADGET` only from `QuestGadgetComp` (human,
+  2026-11-19), same as 049's monster env animals.
 - The pass (official `onUpdateTimer`), first match wins:
   1. Far away: with `far_from_all` (no current avatar of the gadget's scene within `radius_m`,
      3D distance, strict), the first such pass starts the clock. Once started, a pass with an
      avatar back in range resets it to 0 and still compares, so the animal dies at once; that is
      official (`isFarAwayAllPlayers`, then `far_away_start_time_ = 0` with no return). Past
-     `after_s` (strictly) it leaves with `Leave::Die`. Without the const row this step is skipped
-     (agent; official refuses to start).
+     `after_s` (strictly) it leaves with `Leave::Die`.
   2. Alive time: `now > disappear_at_s` leaves with `Leave::Escape`.
   3. Fireworm: 70590008 (hard-coded by official) with `fireworm_blinks` would blink to a point
      `appear_radius` away (`SceneEnvAnimalComp::fireWormEscapeBlink`, a new gadget with
@@ -867,7 +878,7 @@ Published (mechanism 1), types in this crate:
   the gadget's script drop_count, 1 when absent), quest `DESTROY_GADGET`.
 - `WorktopSelected { uid, gadget_id, group_id, config_id, option }`: quest and watcher.
 - `GadgetInteracted { uid, gadget_id, group_id, config_id, kind: InteractKind }`: quest content
-  `INTERACT_GADGET`.
+  `INTERACT_GADGET`; never for a caught env animal, monster or gadget.
 
 Consumed: 043's `CreatureDied` for gadgets; `PlayerPhase::Leaving` and `LeftScene` for
 `destroy_created_by`; 041's `OnField` added and removed (weapons); 045's `SpawnTrifles` intent.
@@ -974,9 +985,11 @@ Unit tests:
   `the_far_away_death_comes_before_the_alive_time_and_the_escape`,
   `without_the_rows_nothing_leaves_but_the_alive_time`,
   `the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots`,
+  `rules_without_a_readable_refresh_radius_and_time_refuse_naming_the_const`,
   `catching_a_butterfly_plans_its_gather_items_as_an_env_animal_interaction`,
   `a_gadget_env_animal_without_a_gadget_row_starts_but_refuses_to_finish`,
   `a_caught_butterfly_dies_then_leaves_with_a_pickup_and_stays_recorded`,
+  `a_caught_butterfly_raises_no_gadget_interacted`,
   `a_butterfly_left_alone_dies_after_the_far_away_time`,
   `a_butterfly_escapes_once_its_alive_time_is_over`,
   `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
@@ -1037,8 +1050,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - [ ] **In-game:** catch the crystalfly at scene 3 group 133001801 config 1826 (a gather point,
     `point_type` 4001001); it vanishes and item 107001 is in the bag.
 - `env_animal.rs`:
-  - [ ] **In-game:** spawn a butterfly (gadget 70590006; no 7.2 group places one) and catch it;
-    it vanishes and item 100072 is in the bag.
+  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` once 034's
+    `spawn` lands (no 7.2 group places one) and catch it; it vanishes and item 100072 is in the
+    bag. Every butterfly and firefly check here spawns it that way.
   - [ ] **In-game:** spawn a butterfly, walk more than 40 m away and wait 7 s; it disappears.
   - [ ] **In-game:** spawn a butterfly and stay between 5 m and 40 m from it for 61 s; it flies
     off (gather escape) without a death.
@@ -1357,3 +1371,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-19-2026] (00:17:33) Review fixes on `feat/world-gadget-env-animals`: 046 names
   `gadget::record_left` and its callers, the seam index lists `GADGET_ENV_ANIMAL`, and the
   `aliveTime` escape has its own in-game item (61 s between 5 m and 40 m), not run.
+- [11-19-2026] (00:33:28) Human answers on `env_animal.rs`, both as official: a pack without
+  readable `CONST_VALUE_ENV_ANIMAL_REFRESH` slots 1 and 2 refuses the start
+  (`EnvAnimalRules::from_const_values` answers `NoEnvAnimalRefresh`, which the game's pack load
+  returns; the far-away step is skipped only in a test world), and a caught gadget env animal
+  raises no `GadgetInteracted`, since official raises `INTERACT_GADGET` only from
+  `QuestGadgetComp`. Two tests, seen failing first. The butterfly and firefly in-game checks now
+  name 034's console `spawn` as the way in, not run. Not built: official's other
+  `checkEnvAnimalConfig` refusals (`CONST_VALUE_FIREWORM_ESCAPE_PARMA` missing, slot ranges).
