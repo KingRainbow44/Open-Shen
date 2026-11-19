@@ -22,7 +22,7 @@ pub(crate) fn page(blocks: Vec<BlockRecord>, page_size: u32) -> BlockPage {
 /// Far past 031's login timeout; an older entry is a login whose last page went elsewhere.
 const FORGET_AFTER: Duration = Duration::from_secs(60);
 
-/// Pages per login on this instance: with several dbgates, pages served elsewhere are missed.
+/// Pages per login seen whole on this instance; one with a page served elsewhere is dropped.
 #[derive(Default)]
 pub(crate) struct LoginPages {
     open: Mutex<HashMap<Uid, OpenLogin>>,
@@ -31,6 +31,8 @@ pub(crate) struct LoginPages {
 struct OpenLogin {
     pages: u32,
     started: Instant,
+    /// The `after_block_id` the login's next page must ask for.
+    next: BlockId,
 }
 
 impl LoginPages {
@@ -38,29 +40,47 @@ impl LoginPages {
     pub(crate) fn first(&self, uid: Uid, page: &BlockPage, now: Instant) -> Option<u32> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.remove(&uid);
-        if page.next.is_none() {
+        let Some(next) = page.next else {
             return Some(1);
-        }
+        };
         open.retain(|_, login| now.duration_since(login.started) < FORGET_AFTER);
         open.insert(
             uid,
             OpenLogin {
                 pages: 1,
                 started: now,
+                next,
             },
         );
         None
     }
 
-    /// A `block.load` page; the login's page count once this page ended it.
-    pub(crate) fn next(&self, uid: Uid, page: &BlockPage) -> Option<u32> {
+    /// A `block.load` page after `after`; a page out of the login's order forgets the login.
+    pub(crate) fn next(
+        &self,
+        uid: Uid,
+        after: BlockId,
+        page: &BlockPage,
+        now: Instant,
+    ) -> Option<u32> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        let login = open.get_mut(&uid)?;
-        login.pages += 1;
-        if page.next.is_some() {
+        let login = open.remove(&uid)?;
+        if after != login.next || now.duration_since(login.started) >= FORGET_AFTER {
             return None;
         }
-        open.remove(&uid).map(|login| login.pages)
+        let pages = login.pages + 1;
+        let Some(next) = page.next else {
+            return Some(pages);
+        };
+        open.insert(
+            uid,
+            OpenLogin {
+                pages,
+                next,
+                ..login
+            },
+        );
+        None
     }
 }
 
@@ -111,49 +131,74 @@ mod tests {
         page(blocks([1, 2]), 2)
     }
 
+    fn full_after(last: u32) -> BlockPage {
+        page(blocks([last - 1, last]), 2)
+    }
+
     fn short() -> BlockPage {
-        page(blocks([3]), 2)
+        page(blocks([9]), 2)
     }
 
     #[test]
     fn a_login_whose_first_page_is_short_takes_one_page() {
-        let pages = LoginPages::default();
-        assert_eq!(pages.first(Uid(7), &short(), Instant::now()), Some(1));
-        assert_eq!(pages.next(Uid(7), &short()), None);
+        let (pages, now) = (LoginPages::default(), Instant::now());
+        assert_eq!(pages.first(Uid(7), &short(), now), Some(1));
+        assert_eq!(pages.next(Uid(7), BlockId(9), &short(), now), None);
     }
 
     #[test]
     fn a_login_counts_each_block_page_until_the_short_one() {
-        let pages = LoginPages::default();
-        assert_eq!(pages.first(Uid(7), &full(), Instant::now()), None);
-        assert_eq!(pages.next(Uid(7), &full()), None);
-        assert_eq!(pages.next(Uid(8), &short()), None);
-        assert_eq!(pages.next(Uid(7), &short()), Some(3));
-        assert_eq!(pages.next(Uid(7), &short()), None);
+        let (pages, now) = (LoginPages::default(), Instant::now());
+        assert_eq!(pages.first(Uid(7), &full(), now), None);
+        assert_eq!(pages.next(Uid(7), BlockId(2), &full_after(4), now), None);
+        assert_eq!(pages.next(Uid(8), BlockId(0), &short(), now), None);
+        assert_eq!(pages.next(Uid(7), BlockId(4), &short(), now), Some(3));
+        assert_eq!(pages.next(Uid(7), BlockId(9), &short(), now), None);
     }
 
     #[test]
     fn a_new_login_restarts_the_count_of_an_unfinished_one() {
-        let pages = LoginPages::default();
-        let now = Instant::now();
+        let (pages, now) = (LoginPages::default(), Instant::now());
         pages.first(Uid(7), &full(), now);
-        pages.next(Uid(7), &full());
+        pages.next(Uid(7), BlockId(2), &full_after(4), now);
         pages.first(Uid(7), &full(), now);
-        assert_eq!(pages.next(Uid(7), &short()), Some(2));
+        assert_eq!(pages.next(Uid(7), BlockId(2), &short(), now), Some(2));
+    }
+
+    #[test]
+    fn a_login_with_a_page_served_elsewhere_is_forgotten() {
+        let (pages, now) = (LoginPages::default(), Instant::now());
+        pages.first(Uid(7), &full(), now);
+        assert_eq!(pages.next(Uid(7), BlockId(4), &short(), now), None);
+        assert_eq!(pages.next(Uid(7), BlockId(2), &short(), now), None);
+    }
+
+    #[test]
+    fn a_repeated_page_forgets_the_login() {
+        let (pages, now) = (LoginPages::default(), Instant::now());
+        pages.first(Uid(7), &full(), now);
+        assert_eq!(pages.next(Uid(7), BlockId(2), &full_after(4), now), None);
+        assert_eq!(pages.next(Uid(7), BlockId(2), &full_after(4), now), None);
+        assert_eq!(pages.next(Uid(7), BlockId(4), &short(), now), None);
     }
 
     #[test]
     fn a_login_left_unfinished_is_forgotten_once_another_starts_later() {
         let pages = LoginPages::default();
+        let (start, later) = (Instant::now(), Instant::now() + FORGET_AFTER);
+        pages.first(Uid(7), &full(), start);
+        pages.first(Uid(8), &full(), later);
+        assert_eq!(pages.next(Uid(7), BlockId(2), &short(), later), None);
+        assert_eq!(pages.next(Uid(8), BlockId(2), &short(), later), Some(2));
+    }
+
+    #[test]
+    fn a_page_after_the_forget_age_is_not_counted() {
+        let pages = LoginPages::default();
         let start = Instant::now();
         pages.first(Uid(7), &full(), start);
-        pages.first(
-            Uid(8),
-            &full(),
-            start + FORGET_AFTER + Duration::from_secs(1),
-        );
-        assert_eq!(pages.next(Uid(7), &short()), None);
-        assert_eq!(pages.next(Uid(8), &short()), Some(2));
+        let later = start + FORGET_AFTER;
+        assert_eq!(pages.next(Uid(7), BlockId(2), &short(), later), None);
     }
 
     #[test]

@@ -557,7 +557,7 @@ fn load_blocks(
     let login_pages = Arc::clone(&shared.login_pages);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let page = ops::load_blocks(&store, uid, after, page).await?;
-        record_login_pages(uid, login_pages.next(uid, &page));
+        record_login_pages(uid, login_pages.next(uid, after, &page, Instant::now()));
         Ok(LoadBlocksRsp {
             retcode: SUCC,
             blocks: page.blocks.into_iter().map(convert::block_data).collect(),
