@@ -2524,6 +2524,7 @@ dependencies = [
 name = "open-shen-types"
 version = "0.1.0"
 dependencies = [
+ "open-shen-proto",
  "open-shen-types",
  "serde",
  "serde_json",

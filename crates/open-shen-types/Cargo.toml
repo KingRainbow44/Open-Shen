@@ -13,5 +13,6 @@ serde = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+open-shen-proto = { workspace = true }
 open-shen-types = { workspace = true, features = ["serde"] }
 serde_json = { workspace = true }
