@@ -16,10 +16,10 @@ use crate::exec::mixins::{
     MixinSlot, MixinSource, hook_ctx, hook_eval, modifier_config, slot_config,
 };
 use crate::exec::predicates::{PredicateCtx, run_predicates};
-use crate::ids::{InstancedAbilityId, InstancedModifierId};
+use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
-use crate::modifier::{ModifierScope, Modifiers};
+use crate::modifier::Modifiers;
 
 /// Hit predicates whose input 7.2 leaves unmapped (`hit_pos_type`, the hit angles).
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
@@ -42,25 +42,13 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
         return None;
     }
     let id = attack.ability_identifier.as_ref()?;
+    if id.instanced_ability_id == 0 {
+        return None;
+    }
     let scene = world.get::<InScene>(attacker)?.scene;
     let caster = resolve(world, scene, id.ability_caster_id)?;
-    let (holder, ability) = if id.instanced_ability_id != 0 {
-        (caster, InstancedAbilityId(id.instanced_ability_id))
-    } else {
-        let holder = match id.modifier_owner_id {
-            0 => caster,
-            raw => resolve(world, scene, raw)?,
-        };
-        let scope = if id.is_serverbuff_modifier {
-            ModifierScope::ServerBuff
-        } else {
-            ModifierScope::Ability
-        };
-        let key = (scope, InstancedModifierId(id.instanced_modifier_id));
-        let modifier = world.get::<Modifiers>(holder)?.get(key)?;
-        (modifier.parent_entity?, modifier.parent_ability)
-    };
-    let config = world.get::<Abilities>(holder)?.get(ability)?.config.clone();
+    let ability = InstancedAbilityId(id.instanced_ability_id);
+    let config = world.get::<Abilities>(caster)?.get(ability)?.config.clone();
     let data = world.resource::<GameData>().0.clone();
     let level_element = &data.ability().defaults.level_element_abilities;
     if level_element.contains(&config.name) {
@@ -77,7 +65,7 @@ fn attack_site(world: &mut World, attack: &AttackResult, attacker: Entity) -> Op
         return None;
     }
 
-    let ctx = hook_ctx(holder, holder, ability, None);
+    let ctx = hook_ctx(caster, caster, ability, None);
     let float = |value: &DynamicFloat| crate::exec::eval(world, &ctx, &action.type_name, value);
     let property = &info.attack_property;
     Some(AttackConfig {
@@ -399,15 +387,19 @@ mod tests {
 
     fn recompute(stage: &mut Stage, ability: u32) -> Option<f32> {
         let attack = attack(stage, ability, SITE);
+        recompute_attack(stage, &attack)
+    }
+
+    fn recompute_attack(stage: &mut Stage, attack: &AttackResult) -> Option<f32> {
         let hit = AcceptedHit {
             defender: stage.monster,
             attacker: Some(stage.avatar),
             attacker_uid: None,
             reason: HpReason::SubAvatar,
-            damage: 10.0,
-            element: ElementType::None,
+            damage: attack.damage,
+            element: ElementType::from_code(attack.element_type).unwrap_or(ElementType::None),
         };
-        server_damage(&mut stage.harness.world, &attack, &hit).map(|server| server.damage)
+        server_damage(&mut stage.harness.world, attack, &hit).map(|server| server.damage)
     }
 
     #[test]
@@ -440,6 +432,21 @@ mod tests {
             ..hit
         };
         assert_eq!(resolve(&mut stage, &anim), None);
+    }
+
+    #[test]
+    fn an_attack_through_a_modifier_keeps_the_client_damage() {
+        let mut stage = stage();
+        let avatar = stage.avatar;
+        let sites = vec![(SITE, site("Normal"))];
+        let ability = stage.ability_with(avatar, sites, &[("Skill_Dmg", 1.0)], 1);
+        stage.apply(avatar, ability, 0, 1);
+        let mut hit = attack(&stage, ability.0, SITE);
+        let id = hit.ability_identifier.as_mut().unwrap();
+        id.instanced_ability_id = 0;
+        id.instanced_modifier_id = 1;
+
+        assert_eq!(recompute_attack(&mut stage, &hit), None);
     }
 
     #[test]
