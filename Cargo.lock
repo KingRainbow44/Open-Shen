@@ -2478,6 +2478,7 @@ dependencies = [
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",
+ "tracing",
 ]
 
 [[package]]

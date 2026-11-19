@@ -1,13 +1,18 @@
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
+use open_shen_lua::GadgetScript;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, GroupId};
+use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
 use open_shen_world_gadget::{
-    GadgetError, Interactable, del_option, gadget_state, set_interactable, set_options, set_state,
+    Gadget, GadgetError, Interactable, del_option, gadget_state, set_interactable, set_options,
+    set_state,
 };
-use open_shen_world_group::group::MemberKind;
+use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::{member, spawn_by_config};
+use open_shen_world_group::spawn::{SpawnSource, spawn_member};
+use open_shen_world_group::{GroupError, member, spawn_by_config};
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(
@@ -47,6 +52,35 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "DelWorktopOptionByGroupId",
         del_worktop_option_by_group_id,
+    )?;
+    bind(
+        lua,
+        lib,
+        "CheckRemainGadgetCountByGroupId",
+        check_remain_gadget_count_by_group_id,
+    )?;
+    bind(
+        lua,
+        lib,
+        "CreateGadgetByConfigIdByPos",
+        create_gadget_by_config_id_by_pos,
+    )?;
+    bind(lua, lib, "SetWorktopOptions", set_worktop_options)?;
+    bind(lua, lib, "DelWorktopOption", del_worktop_option)?;
+    bind(lua, lib, "GetGadgetConfigId", get_gadget_config_id)?;
+    bind(lua, lib, "GetNpcConfigId", get_npc_config_id)?;
+    bind(
+        lua,
+        lib,
+        "GetGadgetIdByEntityId",
+        get_gadget_id_by_entity_id,
+    )?;
+    // No state begin time is kept, so the reset is the plain own-group set.
+    bind(
+        lua,
+        lib,
+        "ResetGadgetStateByConfigId",
+        set_gadget_state_by_config_id,
     )
 }
 
@@ -120,16 +154,12 @@ fn set_gadget_enable_interact(
     Ok(0)
 }
 
-/// Options are read here, so a bad entry is -1 as official, not a Lua error.
 fn set_worktop_options_by_group_id(
     cx: &mut ScriptCx,
     (group_id, config_id, options): (u32, u32, Table),
 ) -> Result<i64, ScriptError> {
     let gadget = find_gadget(cx, group_id, config_id)?;
-    let options: Vec<u32> = options
-        .sequence_values()
-        .collect::<mlua::Result<_>>()
-        .map_err(|error| bad("option_table", &error))?;
+    let options = option_list(&options)?;
     set_options(cx.world, gadget, &options)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
     Ok(0)
@@ -143,6 +173,159 @@ fn del_worktop_option_by_group_id(
     del_option(cx.world, gadget, option)
         .map_err(|error| refused(cx, group_id, config_id, error))?;
     Ok(0)
+}
+
+/// `{group_id, gadget_id = {..}}`; without `gadget_id` every gadget member counts.
+fn check_remain_gadget_count_by_group_id(
+    cx: &mut ScriptCx,
+    params: Table,
+) -> Result<i64, ScriptError> {
+    let group_id: Option<u32> = params
+        .get("group_id")
+        .map_err(|error| bad("group_id", &error))?;
+    let group = cx.group_in_scene(GroupId(group_id.ok_or_else(|| missing("group_id"))?))?;
+    // A bare number is no set to official `getTableValueAsSet` either.
+    let wanted: Option<BTreeSet<u32>> = params
+        .get("gadget_id")
+        .map_err(|error| bad("gadget_id", &error))?;
+    let wanted = wanted.unwrap_or_default();
+
+    let Some(members) = cx.world.get::<GroupMembers>(group) else {
+        return Ok(0);
+    };
+    let count = members
+        .of_kind(MemberKind::Gadget)
+        .filter_map(|(_, gadget)| cx.world.get::<Gadget>(gadget))
+        .filter(|gadget| wanted.is_empty() || wanted.contains(&gadget.gadget_id.0))
+        .count();
+
+    Ok(count as i64)
+}
+
+/// `(config_id, pos, rot)`; a live gadget is -2 and a dead one-off 0, as official.
+fn create_gadget_by_config_id_by_pos(
+    cx: &mut ScriptCx,
+    (config_id, pos, rot): (u32, Option<Table>, Option<Table>),
+) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let pos = vector("pos", pos.as_ref())?;
+    let rot = vector("rot", rot.as_ref())?;
+    let config_id = ConfigId(config_id);
+    if member(cx.world, group, MemberKind::Gadget, config_id).is_some() {
+        return Ok(-2);
+    }
+    let dead = cx.world.get::<GroupRecords>(group).is_some_and(|records| {
+        records
+            .oneoff_dead
+            .contains_key(&(MemberKind::Gadget, config_id))
+    });
+    if dead {
+        return Ok(0);
+    }
+
+    let held = cx
+        .world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    let (scene, group_id) = (held.key.scene, held.key.group);
+    let vision_type = held.entry.vision_type.unwrap_or_default();
+    let mut script: GadgetScript = held
+        .script
+        .gadgets
+        .iter()
+        .find(|gadget| gadget.config_id == config_id)
+        .cloned()
+        .ok_or(GroupError::NoSuchConfig {
+            group: group_id,
+            config: config_id,
+        })?;
+    script.pos = pos;
+    script.rot = rot;
+
+    let level = script.level;
+    let source = SpawnSource::Gadget(&script);
+    spawn_member(cx.world, scene, group, group_id, level, vision_type, source)?;
+    Ok(0)
+}
+
+/// On `context.source_entity_id`'s gadget, official's fallback outside a gadget call.
+fn set_worktop_options(cx: &mut ScriptCx, options: Table) -> Result<i64, ScriptError> {
+    let gadget = source_gadget(cx)?;
+    let options = option_list(&options)?;
+    set_options(cx.world, gadget, &options).map_err(source_refused)?;
+    Ok(0)
+}
+
+fn del_worktop_option(cx: &mut ScriptCx, option: u32) -> Result<i64, ScriptError> {
+    let gadget = source_gadget(cx)?;
+    del_option(cx.world, gadget, option).map_err(source_refused)?;
+    Ok(0)
+}
+
+fn get_gadget_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    Ok(own_config_id(cx, &params, "gadget_eid"))
+}
+
+fn get_npc_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    Ok(own_config_id(cx, &params, "npc_eid"))
+}
+
+/// 0 for an entity that is not a gadget, as official.
+fn get_gadget_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
+    let gadget = cx.scene_entity(EntityId::from_raw(entity_id));
+    Ok(gadget
+        .and_then(|gadget| cx.world.get::<Gadget>(gadget))
+        .map_or(0, |gadget| gadget.gadget_id.0.into()))
+}
+
+/// Official `getConfigIdByEntityId`: an own-group member of any kind answers, else 0.
+pub(crate) fn own_config_id(cx: &ScriptCx, params: &Table, key: &'static str) -> i64 {
+    let (Ok(group), Ok(Some(entity_id))) = (cx.group(), params.get::<Option<u32>>(key)) else {
+        return 0;
+    };
+    cx.scene_entity(EntityId::from_raw(entity_id))
+        .and_then(|entity| cx.world.get::<FromGroup>(entity))
+        .filter(|from| from.group == group)
+        .map_or(0, |from| from.config_id.0.into())
+}
+
+/// `{x, y, z}` with every axis, as official `getTableValue` reads the three.
+pub(crate) fn vector(name: &'static str, table: Option<&Table>) -> Result<Vec3, ScriptError> {
+    let table = table.ok_or_else(|| missing(name))?;
+    let axis = |axis: &str| -> Result<f32, ScriptError> {
+        let value: Option<f32> = table.get(axis).map_err(|error| bad(name, &error))?;
+        value.ok_or_else(|| ScriptError::BadArgument {
+            name,
+            message: format!("no {axis}"),
+        })
+    };
+
+    Ok(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
+}
+
+fn source_gadget(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+    cx.frame
+        .source_entity
+        .and_then(|id| cx.scene_entity(id))
+        .ok_or_else(|| ScriptError::BadArgument {
+            name: "context",
+            message: "no source entity".into(),
+        })
+}
+
+fn source_refused(error: GadgetError) -> ScriptError {
+    ScriptError::BadArgument {
+        name: "context",
+        message: error.to_string(),
+    }
+}
+
+/// Read here, so a bad entry is -1 as official `getTableValueAsVector`, not a Lua error.
+fn option_list(options: &Table) -> Result<Vec<u32>, ScriptError> {
+    options
+        .sequence_values()
+        .collect::<mlua::Result<_>>()
+        .map_err(|error| bad("option_table", &error))
 }
 
 fn find_gadget(cx: &ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
@@ -177,13 +360,17 @@ fn required_config_id(params: &Table) -> Result<u32, ScriptError> {
     let config_id: Option<u32> = params
         .get("config_id")
         .map_err(|error| bad("config_id", &error))?;
-    config_id.ok_or(ScriptError::BadArgument {
-        name: "config_id",
-        message: "missing".into(),
-    })
+    config_id.ok_or_else(|| missing("config_id"))
 }
 
-fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
+pub(crate) fn missing(name: &'static str) -> ScriptError {
+    ScriptError::BadArgument {
+        name,
+        message: "missing".into(),
+    }
+}
+
+pub(crate) fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
     ScriptError::BadArgument {
         name,
         message: error.to_string(),
@@ -194,11 +381,16 @@ fn bad(name: &'static str, error: &mlua::Error) -> ScriptError {
 mod tests {
     use std::collections::BTreeSet;
 
-    use open_shen_types::ConfigId;
+    use open_shen_ecs::prelude::Entity;
+    use open_shen_lua::ScriptEvent;
+    use open_shen_types::{ConfigId, EntityId, Vec3};
     use open_shen_world_gadget::worktop::Worktop;
     use open_shen_world_gadget::{Interactable, gadget_state};
+    use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::ids::InScene;
 
     use crate::testing::{Harness, PLAIN, WORKTOP};
 
@@ -295,6 +487,111 @@ mod tests {
         assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1"]);
         assert!(harness.gadget(own, 3).is_some());
         assert!(harness.gadget(own, 4).is_none());
+    }
+
+    fn eid(harness: &Harness, entity: Entity) -> Option<EntityId> {
+        harness
+            .world
+            .get::<InScene>(entity)
+            .map(|in_scene| in_scene.id)
+    }
+
+    #[test]
+    fn check_remain_gadget_count_counts_every_gadget_or_the_listed_ids() {
+        let mut harness = harness(&format!(
+            "Record(context, ScriptLib.CheckRemainGadgetCountByGroupId(context, {{ group_id = 7 }}))\n\
+             Record(context, ScriptLib.CheckRemainGadgetCountByGroupId(context, \
+               {{ group_id = 7, gadget_id = {{ {PLAIN} }} }}))\n\
+             Record(context, ScriptLib.CheckRemainGadgetCountByGroupId(context, \
+               {{ group_id = 7, gadget_id = {PLAIN} }}))\n\
+             Record(context, ScriptLib.CheckRemainGadgetCountByGroupId(context, {{ group_id = 8 }}))\n\
+             Record(context, ScriptLib.CheckRemainGadgetCountByGroupId(context, {{ group_id = 0 }}))\n\
+             Record(context, ScriptLib.CheckRemainGadgetCountByGroupId(context, {{}}))"
+        ));
+        let own = harness.load(7);
+        harness.load(8);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["2", "1", "-1", "1", "-1", "-1"]);
+    }
+
+    #[test]
+    fn create_gadget_by_pos_places_it_and_refuses_a_live_one() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.CreateGadgetByConfigIdByPos(context, 3, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 90, z = 0 }))\n\
+             Record(context, ScriptLib.CreateGadgetByConfigIdByPos(context, 3, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 90, z = 0 }))\n\
+             Record(context, ScriptLib.CreateGadgetByConfigIdByPos(context, 4, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 90, z = 0 }))\n\
+             Record(context, ScriptLib.CreateGadgetByConfigIdByPos(context, 99, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 90, z = 0 }))\n\
+             Record(context, ScriptLib.CreateGadgetByConfigIdByPos(context, 4, \
+               { x = 1 }, { x = 0, y = 90, z = 0 }))",
+        );
+        let own = harness.load(7);
+        let mut records = harness.world.get_mut::<GroupRecords>(own).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(4)), 0);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-2", "0", "-1", "-1"]);
+        let gadget = harness.gadget(own, 3).unwrap();
+        let transform = harness.world.get::<Transform>(gadget).unwrap();
+        assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(transform.rot, Vec3::new(0.0, 90.0, 0.0));
+        assert!(harness.gadget(own, 4).is_none());
+    }
+
+    #[test]
+    fn source_worktop_calls_act_on_the_event_source_gadget() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.SetWorktopOptions(context, { 7, 8 }))\n\
+             Record(context, ScriptLib.DelWorktopOption(context, 7))",
+        );
+        let own = harness.load(7);
+        let worktop = harness.gadget(own, 2).unwrap();
+        let plain = harness.gadget(own, 1).unwrap();
+        for source in [eid(&harness, worktop), eid(&harness, plain), None] {
+            let evt = ScriptEvent {
+                source_eid: source,
+                ..ScriptEvent::default()
+            };
+            harness.raise(own, EventType::LuaNotify, evt);
+        }
+        assert_eq!(harness.log(), ["0", "0", "-1", "-1", "-1", "-1"]);
+        let options = &harness.world.get::<Worktop>(worktop).unwrap().options;
+        assert_eq!(options, &BTreeSet::from([8]));
+    }
+
+    #[test]
+    fn config_id_getters_answer_only_for_an_own_group_member() {
+        let mut harness = harness(
+            "local eid = ScriptLib.GetEntityIdByConfigId(context, 1)\n\
+             Record(context, ScriptLib.GetGadgetConfigId(context, { gadget_eid = eid }))\n\
+             Record(context, ScriptLib.GetNpcConfigId(context, { npc_eid = eid }))\n\
+             Record(context, ScriptLib.GetGadgetConfigId(context, { gadget_eid = evt.param1 }))\n\
+             Record(context, ScriptLib.GetGadgetConfigId(context, {}))\n\
+             Record(context, ScriptLib.GetGadgetIdByEntityId(context, eid))\n\
+             Record(context, ScriptLib.GetGadgetIdByEntityId(context, evt.param1))\n\
+             Record(context, ScriptLib.GetGadgetIdByEntityId(context, 12345))\n\
+             Record(context, ScriptLib.ResetGadgetStateByConfigId(context, 1, 201))\n\
+             Record(context, ScriptLib.ResetGadgetStateByConfigId(context, 99, 201))",
+        );
+        let own = harness.load(7);
+        let other = harness.load(8);
+        let foreign = harness.gadget(other, 1).unwrap();
+        let evt = ScriptEvent {
+            param1: eid(&harness, foreign).unwrap().raw().into(),
+            ..ScriptEvent::default()
+        };
+        harness.raise(own, EventType::LuaNotify, evt);
+        let plain = PLAIN.0.to_string();
+        assert_eq!(
+            harness.log(),
+            ["1", "1", "0", "0", &plain, &plain, "0", "0", "-1"]
+        );
+        let gadget = harness.gadget(own, 1).unwrap();
+        assert_eq!(gadget_state(&harness.world, gadget), Some(201));
     }
 
     #[test]

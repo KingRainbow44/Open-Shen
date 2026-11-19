@@ -1,0 +1,658 @@
+use std::collections::HashMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_lua::MonsterScript;
+use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_script::{ScriptCx, ScriptError, bind};
+use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
+use open_shen_world_gadget::{Monster, force_alert};
+use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::spawn::{SpawnSource, spawn_member};
+use open_shen_world_group::{GroupError, member};
+use tracing::debug;
+
+use crate::gadget::{bad, missing, own_config_id, vector};
+
+pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
+    bind(lua, lib, "CreateMonster", create_monster)?;
+    bind(
+        lua,
+        lib,
+        "CreateMonsterByConfigIdByPos",
+        create_monster_by_config_id_by_pos,
+    )?;
+    bind(lua, lib, "GetGroupMonsterCount", get_group_monster_count)?;
+    bind(
+        lua,
+        lib,
+        "GetGroupMonsterCountByGroupId",
+        get_group_monster_count_by_group_id,
+    )?;
+    bind(
+        lua,
+        lib,
+        "GetGroupAliveMonsterList",
+        get_group_alive_monster_list,
+    )?;
+    bind(
+        lua,
+        lib,
+        "GetMonsterAffixListByConfigId",
+        get_monster_affix_list_by_config_id,
+    )?;
+    bind(lua, lib, "GetMonsterConfigId", get_monster_config_id)?;
+    bind(
+        lua,
+        lib,
+        "GetMonsterIdByEntityId",
+        get_monster_id_by_entity_id,
+    )?;
+    bind(
+        lua,
+        lib,
+        "SetMonsterBattleByGroup",
+        set_monster_battle_by_group,
+    )
+}
+
+/// Official `GroupEntityParam` for a monster: what a script may change about its entry.
+#[derive(Debug)]
+struct MonsterParam {
+    config_id: ConfigId,
+    /// 0 keeps the entry's level.
+    level: u32,
+    /// Empty keeps the entry's affixes.
+    affixes: Vec<u32>,
+    pos: Option<Vec3>,
+    rot: Option<Vec3>,
+}
+
+/// Spawns waiting on `CreateMonster`'s `delay_time`, keyed by the timer payload.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct DelayedMonsters {
+    next: u64,
+    pending: HashMap<u64, Delayed>,
+}
+
+#[derive(Debug)]
+struct Delayed {
+    group: Entity,
+    /// `GroupRecords::last_refresh` when scheduled; official drops pending delays on a refresh.
+    refreshed: UnixMillis,
+    param: MonsterParam,
+}
+
+/// `{config_id, delay_time, level, affix_list, pos, rot, server_global_value}`.
+fn create_monster(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let config_id = required::<u32>(&params, "config_id")?;
+    // Official reads an unsigned int here; a fractional delay truncates like its cast.
+    let delay_s = required::<f64>(&params, "delay_time")? as u64;
+    let param = MonsterParam {
+        config_id: ConfigId(config_id),
+        level: params
+            .get::<Option<u32>>("level")
+            .ok()
+            .flatten()
+            .unwrap_or(0),
+        affixes: params
+            .get::<Option<Vec<u32>>>("affix_list")
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
+        pos: optional_vector(&params, "pos")?,
+        rot: optional_vector(&params, "rot")?,
+    };
+    let values: Option<HashMap<String, f32>> = params
+        .get("server_global_value")
+        .map_err(|error| bad("server_global_value", &error))?;
+    if let Some(values) = values {
+        debug!("CreateMonster {config_id}: server global values {values:?} are not kept yet");
+    }
+
+    if dead_oneoff(cx.world, group, param.config_id) {
+        return Ok(0);
+    }
+    if delay_s == 0 {
+        spawn(cx.world, group, &param)?;
+    } else {
+        schedule_spawn(cx.world, group, param, Duration::from_secs(delay_s))?;
+    }
+
+    Ok(0)
+}
+
+/// Official `CreateMonsterByConfigIdByPosByBornType` with the default born type.
+fn create_monster_by_config_id_by_pos(
+    cx: &mut ScriptCx,
+    (config_id, pos, rot): (u32, Option<Table>, Option<Table>),
+) -> Result<i64, ScriptError> {
+    let group = cx.group()?;
+    let param = MonsterParam {
+        config_id: ConfigId(config_id),
+        level: 0,
+        affixes: Vec::new(),
+        pos: Some(vector("pos", pos.as_ref())?),
+        rot: Some(vector("rot", rot.as_ref())?),
+    };
+    if dead_oneoff(cx.world, group, param.config_id) {
+        return Ok(0);
+    }
+
+    spawn(cx.world, group, &param)?;
+    Ok(0)
+}
+
+/// 0 without a group, as official.
+fn get_group_monster_count(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
+    Ok(cx.group().map_or(0, |group| monster_count(cx.world, group)))
+}
+
+/// 0 for a group that is not loaded, as official.
+fn get_group_monster_count_by_group_id(
+    cx: &mut ScriptCx,
+    group_id: u32,
+) -> Result<i64, ScriptError> {
+    let group = cx.group_or_own(GroupId(group_id));
+    Ok(group.map_or(0, |group| monster_count(cx.world, group)))
+}
+
+/// Config ids in entity id order, official `Group::foreachEntity` over `entity_map_`.
+fn get_group_alive_monster_list(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
+    let group = cx.group_in_scene(GroupId(group_id))?;
+    let Some(members) = cx.world.get::<GroupMembers>(group) else {
+        return Ok(Vec::new());
+    };
+    let mut alive: Vec<(Option<EntityId>, u32)> = members
+        .of_kind(MemberKind::Monster)
+        .map(|(config_id, monster)| (cx.entity_id(monster), config_id.0))
+        .collect();
+    alive.sort_unstable_by_key(|(id, _)| id.map(EntityId::raw));
+
+    Ok(alive.into_iter().map(|(_, config_id)| config_id).collect())
+}
+
+fn get_monster_affix_list_by_config_id(
+    cx: &mut ScriptCx,
+    (group_id, config_id): (u32, u32),
+) -> Result<Vec<u32>, ScriptError> {
+    let monster = find_monster(cx, GroupId(group_id), ConfigId(config_id))?;
+    Ok(cx
+        .world
+        .get::<Monster>(monster)
+        .map(|state| state.affixes.clone())
+        .unwrap_or_default())
+}
+
+fn get_monster_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    Ok(own_config_id(cx, &params, "monster_eid"))
+}
+
+/// 0 for an entity that is not a monster, as official.
+fn get_monster_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
+    let monster = cx.scene_entity(EntityId::from_raw(entity_id));
+    Ok(monster
+        .and_then(|monster| cx.world.get::<Monster>(monster))
+        .map_or(0, |state| state.monster_id.0.into()))
+}
+
+/// `(config_id, group_id)`; group id 0 finds nothing, as official `Scene::findGroup`.
+fn set_monster_battle_by_group(
+    cx: &mut ScriptCx,
+    (config_id, group_id): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.group_in_scene(GroupId(group_id))?;
+    let monster = member(cx.world, group, MemberKind::Monster, ConfigId(config_id)).ok_or(
+        ScriptError::NoEntity {
+            group_id: GroupId(group_id),
+            config_id: ConfigId(config_id),
+        },
+    )?;
+
+    force_alert(cx.world, monster);
+    Ok(0)
+}
+
+fn monster_count(world: &World, group: Entity) -> i64 {
+    world.get::<GroupMembers>(group).map_or(0, |members| {
+        members.of_kind(MemberKind::Monster).count() as i64
+    })
+}
+
+fn find_monster(
+    cx: &ScriptCx,
+    group_id: GroupId,
+    config_id: ConfigId,
+) -> Result<Entity, ScriptError> {
+    let group = cx.group_or_own(group_id)?;
+    member(cx.world, group, MemberKind::Monster, config_id).ok_or(ScriptError::NoEntity {
+        group_id: if group_id.0 == 0 {
+            cx.frame.group_id
+        } else {
+            group_id
+        },
+        config_id,
+    })
+}
+
+fn dead_oneoff(world: &World, group: Entity, config_id: ConfigId) -> bool {
+    world.get::<GroupRecords>(group).is_some_and(|records| {
+        records
+            .oneoff_dead
+            .contains_key(&(MemberKind::Monster, config_id))
+    })
+}
+
+/// Official `Group::createMonster`: a live member or a dead one-off refuses, -1 to Lua.
+fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entity, ScriptError> {
+    let refused = |message: &str| ScriptError::BadArgument {
+        name: "config_id",
+        message: message.into(),
+    };
+    if member(world, group, MemberKind::Monster, param.config_id).is_some() {
+        return Err(refused("already spawned"));
+    }
+    if dead_oneoff(world, group, param.config_id) {
+        return Err(refused("a dead one-off"));
+    }
+
+    let held = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    let (scene, group_id) = (held.key.scene, held.key.group);
+    let vision_type = held.entry.vision_type.unwrap_or_default();
+    let mut script: MonsterScript = held
+        .script
+        .monsters
+        .iter()
+        .find(|monster| monster.config_id == param.config_id)
+        .cloned()
+        .ok_or(GroupError::NoSuchConfig {
+            group: group_id,
+            config: param.config_id,
+        })?;
+    script.pos = param.pos.unwrap_or(script.pos);
+    script.rot = param.rot.unwrap_or(script.rot);
+    if !param.affixes.is_empty() {
+        script.affix.clone_from(&param.affixes);
+    }
+    let level = if param.level == 0 {
+        script.level
+    } else {
+        param.level
+    };
+
+    let source = SpawnSource::Monster(&script);
+    Ok(spawn_member(
+        world,
+        scene,
+        group,
+        group_id,
+        level,
+        vision_type,
+        source,
+    )?)
+}
+
+/// Official `createMonsterDelay`: a timer on the scene's game clock, owned by the group.
+fn schedule_spawn(
+    world: &mut World,
+    group: Entity,
+    param: MonsterParam,
+    delay: Duration,
+) -> Result<(), ScriptError> {
+    let scene = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?
+        .key
+        .scene;
+    let refreshed = world
+        .get::<GroupRecords>(group)
+        .map(|records| records.last_refresh)
+        .unwrap_or_default();
+    forget_unloaded(world);
+
+    let mut delayed = world.resource_mut::<DelayedMonsters>();
+    delayed.next += 1;
+    let payload = delayed.next;
+    let spec = TimerSpec {
+        clock: Clock::Game(scene),
+        delay,
+        repeat: Repeat::Once,
+        owner: group,
+        callback: spawn_delayed,
+        payload,
+    };
+    schedule(world, spec).map_err(GroupError::from)?;
+
+    let entry = Delayed {
+        group,
+        refreshed,
+        param,
+    };
+    world
+        .resource_mut::<DelayedMonsters>()
+        .pending
+        .insert(payload, entry);
+    Ok(())
+}
+
+fn spawn_delayed(world: &mut World, fired: Fired) {
+    let Some(delayed) = world
+        .resource_mut::<DelayedMonsters>()
+        .pending
+        .remove(&fired.payload)
+    else {
+        return;
+    };
+
+    let config_id = delayed.param.config_id;
+    let refreshed = world
+        .get::<GroupRecords>(delayed.group)
+        .map(|records| records.last_refresh)
+        .unwrap_or_default();
+    if refreshed != delayed.refreshed {
+        debug!("delayed CreateMonster {config_id} dropped: its group refreshed");
+        return;
+    }
+
+    if let Err(error) = spawn(world, delayed.group, &delayed.param) {
+        debug!("delayed CreateMonster {config_id}: {error}");
+    }
+}
+
+/// A timer whose group unloaded never fires, so its entry goes here instead.
+fn forget_unloaded(world: &mut World) {
+    let gone: Vec<u64> = world
+        .resource::<DelayedMonsters>()
+        .pending
+        .iter()
+        .filter(|(_, delayed)| world.get_entity(delayed.group).is_err())
+        .map(|(payload, _)| *payload)
+        .collect();
+    let mut delayed = world.resource_mut::<DelayedMonsters>();
+    for payload in gone {
+        delayed.pending.remove(&payload);
+    }
+}
+
+fn required<T: mlua::FromLua>(params: &Table, name: &'static str) -> Result<T, ScriptError> {
+    let value: Option<T> = params.get(name).map_err(|error| bad(name, &error))?;
+    value.ok_or_else(|| missing(name))
+}
+
+/// A present `pos` or `rot` that does not read as `{x, y, z}` fails the call, as official.
+fn optional_vector(params: &Table, name: &'static str) -> Result<Option<Vec3>, ScriptError> {
+    let table: Option<Table> = params.get(name).map_err(|error| bad(name, &error))?;
+    table.map(|table| vector(name, Some(&table))).transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_ecs::prelude::Entity;
+    use open_shen_lua::ScriptEvent;
+    use open_shen_types::{ConfigId, Vec3};
+    use open_shen_world_gadget::Monster;
+    use open_shen_world_group::consts::EventType;
+    use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::ids::InScene;
+
+    use crate::testing::{HILI, Harness, PLAIN};
+
+    fn own_group(body: &str) -> String {
+        let monster = |config: u32, extra: &str| {
+            format!(
+                "{{ config_id = {config}, monster_id = {HILI}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 5{extra} }},\n"
+            )
+        };
+        format!(
+            "monsters = {{\n{}{}{}{}{}}}\n\
+             gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 151, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{\n\
+               {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
+                  source = \"\", action = \"action_call\", trigger_count = 0 }},\n\
+               {{ config_id = 101, name = \"died\", event = EventType.EVENT_ANY_MONSTER_DIE, \
+                  source = \"\", condition = \"condition_died\", action = \"\", \
+                  trigger_count = 0 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 10 }}, gadgets = {{ 1 }}, \
+               triggers = {{ \"call\", \"died\" }}, rand_weight = 100 }} }}\n\
+             function condition_died(context, evt)\n\
+               Record(context, 'died ' .. ScriptLib.GetGroupMonsterCount(context))\n\
+               return false\n\
+             end\n\
+             function action_call(context, evt)\n{body}\nend\n",
+            monster(10, ""),
+            monster(11, ""),
+            monster(12, ", isOneoff = true"),
+            monster(13, ""),
+            monster(14, ""),
+        )
+    }
+
+    fn other_group() -> String {
+        format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        )
+    }
+
+    fn harness(body: &str) -> (Harness, Entity, Entity) {
+        let own = own_group(body);
+        let other = other_group();
+        let mut harness = Harness::new(&[(7, own.as_str()), (8, other.as_str())]);
+        let own = harness.load(7);
+        let other = harness.load(8);
+        (harness, own, other)
+    }
+
+    fn entity_id(harness: &Harness, entity: Entity) -> i64 {
+        harness
+            .world
+            .get::<InScene>(entity)
+            .unwrap()
+            .id
+            .raw()
+            .into()
+    }
+
+    #[test]
+    fn create_monster_spawns_once_and_skips_a_dead_one_off() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 12, delay_time = 0 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 99, delay_time = 0 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 13 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { delay_time = 0 }))",
+        );
+        harness
+            .world
+            .get_mut::<GroupRecords>(own)
+            .unwrap()
+            .oneoff_dead
+            .insert((MemberKind::Monster, ConfigId(12)), 0);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1", "-1"]);
+        assert!(harness.monster(own, 11).is_some());
+        assert!(harness.monster(own, 12).is_none());
+        assert!(harness.monster(own, 13).is_none());
+    }
+
+    #[test]
+    fn create_monster_takes_the_level_affixes_and_place_it_is_given() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0, \
+               level = 30, affix_list = { 1001 }, pos = { x = 1, y = 2, z = 3 }, \
+               rot = { x = 0, y = 90, z = 0 } }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 13, delay_time = 0, \
+               pos = { x = 1 } }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 13, delay_time = 0, \
+               server_global_value = 5 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 14, delay_time = 0, \
+               affix_list = 7, server_global_value = { SGV_Alert = 1 } }))",
+        );
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-1", "-1", "0"]);
+        let monster = harness.monster(own, 11).unwrap();
+        let state = harness.world.get::<Monster>(monster).unwrap();
+        assert_eq!(
+            (state.level, state.affixes.as_slice()),
+            (30, &[1001, 9009][..])
+        );
+        let transform = harness.world.get::<Transform>(monster).unwrap();
+        assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(transform.rot, Vec3::new(0.0, 90.0, 0.0));
+        let plain = harness.monster(own, 14).unwrap();
+        let state = harness.world.get::<Monster>(plain).unwrap();
+        assert_eq!((state.level, state.affixes.as_slice()), (5, &[9009][..]));
+        assert!(harness.monster(own, 13).is_none());
+    }
+
+    #[test]
+    fn a_delayed_monster_spawns_on_the_scene_clock() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 2 }))\n\
+             Record(context, ScriptLib.CreateMonster(context, { config_id = 13, delay_time = 1.5 }))",
+        );
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "0"]);
+        assert!(harness.monster(own, 11).is_none());
+        assert!(harness.monster(own, 13).is_none());
+        harness.advance(Duration::from_secs(1));
+        assert!(harness.monster(own, 11).is_none());
+        assert!(harness.monster(own, 13).is_some(), "1.5 truncates to 1 s");
+        harness.advance(Duration::from_secs(1));
+        assert!(harness.monster(own, 11).is_some());
+    }
+
+    #[test]
+    fn a_refresh_drops_a_delayed_monster() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 3 }))",
+        );
+        harness.notify(own);
+        harness.advance(Duration::from_secs(1));
+        set_suite(&mut harness.world, own, 1, ChestRecords::Keep).unwrap();
+        harness.advance(Duration::from_secs(3));
+        assert_eq!(harness.log(), ["0"]);
+        assert!(harness.monster(own, 11).is_none());
+    }
+
+    #[test]
+    fn an_unloaded_group_never_spawns_its_delayed_monster() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 2 }))",
+        );
+        harness.notify(own);
+        harness.unload(own);
+        harness.advance(Duration::from_secs(3));
+        let own = harness.load(7);
+        assert!(harness.monster(own, 11).is_none());
+    }
+
+    #[test]
+    fn a_delayed_monster_spawns_after_a_refresh_it_followed() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 2 }))",
+        );
+        harness.advance(Duration::from_secs(1));
+        set_suite(&mut harness.world, own, 1, ChestRecords::Keep).unwrap();
+        harness.notify(own);
+        harness.advance(Duration::from_secs(2));
+        assert_eq!(harness.log(), ["0"]);
+        assert!(harness.monster(own, 11).is_some());
+    }
+
+    #[test]
+    fn create_monster_by_pos_needs_a_place_and_refuses_a_live_one() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonsterByConfigIdByPos(context, 11, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 45, z = 0 }))\n\
+             Record(context, ScriptLib.CreateMonsterByConfigIdByPos(context, 11, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 45, z = 0 }))\n\
+             Record(context, ScriptLib.CreateMonsterByConfigIdByPos(context, 13, nil, \
+               { x = 0, y = 45, z = 0 }))\n\
+             Record(context, ScriptLib.CreateMonsterByConfigIdByPos(context, 12, \
+               { x = 1, y = 2, z = 3 }, { x = 0, y = 45, z = 0 }))",
+        );
+        harness
+            .world
+            .get_mut::<GroupRecords>(own)
+            .unwrap()
+            .oneoff_dead
+            .insert((MemberKind::Monster, ConfigId(12)), 0);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "-1", "-1", "0"]);
+        let monster = harness.monster(own, 11).unwrap();
+        let transform = harness.world.get::<Transform>(monster).unwrap();
+        assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(transform.rot, Vec3::new(0.0, 45.0, 0.0));
+        assert!(harness.monster(own, 12).is_none());
+    }
+
+    #[test]
+    fn monster_counts_drop_a_killed_monster_before_its_die_triggers_run() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.GetGroupMonsterCount(context))\n\
+             Record(context, ScriptLib.GetGroupMonsterCountByGroupId(context, 0))\n\
+             Record(context, ScriptLib.GetGroupMonsterCountByGroupId(context, 8))\n\
+             Record(context, ScriptLib.GetGroupMonsterCountByGroupId(context, 9))\n\
+             ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0 })\n\
+             Record(context, table.concat(ScriptLib.GetGroupAliveMonsterList(context, 7), ' '))\n\
+             Record(context, #ScriptLib.GetGroupAliveMonsterList(context, 0))\n\
+             ScriptLib.KillEntityByConfigId(context, { config_id = 10, \
+               entity_type = EntityType.MONSTER })\n\
+             Record(context, ScriptLib.GetGroupMonsterCount(context))",
+        );
+        harness.notify(own);
+        assert_eq!(
+            harness.log(),
+            ["1", "1", "1", "0", "10 11", "0", "1", "died 1"]
+        );
+    }
+
+    #[test]
+    fn monster_getters_read_the_monster_behind_an_id() {
+        let (mut harness, own, other) = harness(
+            "local eid = ScriptLib.GetEntityIdByConfigId(context, 10)\n\
+             Record(context, ScriptLib.GetMonsterIdByEntityId(context, eid))\n\
+             Record(context, ScriptLib.GetMonsterIdByEntityId(context, \
+               ScriptLib.GetEntityIdByConfigId(context, 1)))\n\
+             Record(context, ScriptLib.GetMonsterConfigId(context, { monster_eid = eid }))\n\
+             Record(context, ScriptLib.GetMonsterConfigId(context, { monster_eid = evt.param1 }))\n\
+             Record(context, ScriptLib.GetMonsterIdByEntityId(context, evt.param1))\n\
+             Record(context, table.concat(ScriptLib.GetMonsterAffixListByConfigId(context, 0, 10), ' '))\n\
+             Record(context, #ScriptLib.GetMonsterAffixListByConfigId(context, 8, 1))\n\
+             Record(context, #ScriptLib.GetMonsterAffixListByConfigId(context, 0, 99))\n\
+             Record(context, ScriptLib.SetMonsterBattleByGroup(context, 10, 7))\n\
+             Record(context, ScriptLib.SetMonsterBattleByGroup(context, 99, 7))\n\
+             Record(context, ScriptLib.SetMonsterBattleByGroup(context, 10, 0))",
+        );
+        let other_monster = harness.monster(other, 1).unwrap();
+        let evt = ScriptEvent {
+            param1: entity_id(&harness, other_monster),
+            ..ScriptEvent::default()
+        };
+        harness.raise(own, EventType::LuaNotify, evt);
+        let hili = HILI.0.to_string();
+        assert_eq!(
+            harness.log(),
+            [
+                &hili, "0", "10", "0", &hili, "9009", "1", "0", "0", "-1", "-1"
+            ]
+        );
+    }
+}
