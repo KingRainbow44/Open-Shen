@@ -7,6 +7,7 @@ mod notify;
 mod pay;
 mod persist;
 mod relic;
+mod relic_upgrade;
 mod stacks;
 mod weapon;
 
@@ -28,6 +29,7 @@ pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{flush_item_notifies, item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
+pub use relic_upgrade::{RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded};
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 pub use weapon::{FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan};
 
@@ -144,6 +146,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(weapon::on_weapon_upgrade);
     registrar.on_request(weapon::on_calc_return_items);
     registrar.on_request(weapon::on_weapon_promote);
+    registrar.on_request(relic_upgrade::on_reliquary_upgrade);
     registrar.react(|schedule| {
         schedule.add_systems(
             notify::flush_store

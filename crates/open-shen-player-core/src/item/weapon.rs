@@ -17,6 +17,7 @@ use super::{Weapon, check_grant, grant};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 
+/// A weapon or artifact fed to another; `base_exp` is `weaponBaseExp` or `baseConvExp`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoodWeapon {
     pub base_exp: u32,
@@ -307,7 +308,7 @@ fn food_weapons(
     Ok(food_weapons)
 }
 
-fn const_f32(consts: &ConstValues, name: &str, slot: usize) -> Option<f32> {
+pub(super) fn const_f32(consts: &ConstValues, name: &str, slot: usize) -> Option<f32> {
     consts.get(name)?.get(slot)?.parse().ok()
 }
 

@@ -50,6 +50,8 @@ pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
 pub(crate) const FINE_ORE: ItemId = ItemId(104_012);
 pub(crate) const MYSTIC_ORE: ItemId = ItemId(104_013);
+/// The 7.2 Sanctifying Unction: `ITEM_USE_ADD_RELIQUARY_EXP` 2500.
+pub(crate) const UNCTION: ItemId = ItemId(105_003);
 /// Made-up promote materials of the Aquila Favonia's first ascension.
 pub(crate) const PROMOTE_ORE: ItemId = ItemId(114_001);
 /// `requiredExps` of five star weapons, levels 1 to 40, in the 7.2 `WeaponLevelExcelConfigData`.
@@ -57,6 +59,11 @@ pub(crate) const WEAPON_EXP_5_STAR_7_2: [u32; 40] = [
     600, 950, 1350, 1800, 2325, 2925, 3525, 4200, 4950, 5700, 6525, 7400, 8300, 9225, 10200, 11250,
     12300, 13425, 14600, 15750, 17850, 19175, 20550, 21975, 23450, 24950, 26475, 28050, 29675,
     31350, 33050, 34800, 36575, 38400, 40250, 42150, 44100, 46100, 48125, 50150,
+];
+/// `exp` of rank 5 artifacts, levels 1 to 20, in the 7.2 `ReliquaryLevelExcelConfigData`.
+pub(crate) const RELIC_EXP_5_STAR_7_2: [u32; 20] = [
+    3000, 3725, 4425, 5150, 5900, 6675, 7500, 8350, 9225, 10125, 11050, 12025, 13025, 15150, 17600,
+    20375, 23500, 27050, 31050, 35575,
 ];
 /// A made-up material with `stackLimit` 1.
 pub(crate) const SINGLE: ItemId = ItemId(900_001);
@@ -182,6 +189,9 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
         equip_type,
         rank_level: 5,
         set_id: RELIC_SET,
+        max_level: 21,
+        base_conv_exp: 3780,
+        add_prop_levels: vec![5, 9, 13, 17, 21],
         ..ReliquaryRow::default()
     };
     vec![
@@ -191,10 +201,10 @@ fn reliquary_rows() -> Vec<ReliquaryRow> {
     ]
 }
 
-/// The 7.2 rank 5 level 1 values of the test main props.
+/// The 7.2 rank 5 level 1 values of the test main props, then the 7.2 exp of levels 2 to 21.
 fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
     let add = |prop_type, value| AddProp { prop_type, value };
-    vec![ReliquaryLevelRow {
+    let first = ReliquaryLevelRow {
         rank: 5,
         level: 1,
         exp: 3000,
@@ -203,7 +213,17 @@ fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
             add(FightProp::HpPercent, 0.07),
             add(FightProp::AttackPercent, 0.07),
         ],
-    }]
+    };
+    let later = (2..=21).map(|level| ReliquaryLevelRow {
+        rank: 5,
+        level,
+        exp: RELIC_EXP_5_STAR_7_2
+            .get(level as usize - 1)
+            .copied()
+            .unwrap_or(0),
+        add_props: Vec::new(),
+    });
+    std::iter::once(first).chain(later).collect()
 }
 
 fn reliquary_set_rows() -> Vec<ReliquarySetRow> {
@@ -291,10 +311,19 @@ fn material_rows() -> Vec<MaterialRow> {
         }],
         ..material(id, 99_999, false)
     };
+    let relic_exp = |id, exp: &str| MaterialRow {
+        material_type: MaterialType::Other,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddReliquaryExp,
+            use_param: vec![exp.to_owned()],
+        }],
+        ..material(id, 99_999, false)
+    };
     vec![
         weapon_ore(ORE, "400"),
         weapon_ore(FINE_ORE, "2000"),
         weapon_ore(MYSTIC_ORE, "10000"),
+        relic_exp(UNCTION, "2500"),
         material(PROMOTE_ORE, 2000, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),

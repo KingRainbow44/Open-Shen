@@ -81,6 +81,16 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     log in; the bag shows the same artifact with the same stats.
   - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
     Mora count.
+- `relic_upgrade.rs`: Artifact upgrade, official `reliquaryUpgrade` and `Reliquary::addExp`:
+  `apply_exp` (levels, and one sub stat roll per `addPropLevels` entry crossed), `check_upgrade`
+  (food artifacts and `ITEM_USE_ADD_RELIQUARY_EXP` materials, Mora at the rank's cost ratio, the
+  wasted food refusal), `upgrade` (power up always 1: no pack carries the weights), the
+  `ReliquaryUpgradeReq` handler and the `RelicUpgraded` event; a worn artifact's avatar props are
+  rebuilt.
+  - [ ] **In-game:** level an artifact from +0 to +4 with Sanctifying Unction; the result screen
+    shows +4 and one sub stat added or raised, never the main stat, and the Mora shown is spent.
+  - [ ] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
+    level bar rises.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
