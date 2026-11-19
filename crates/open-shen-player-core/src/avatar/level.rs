@@ -45,7 +45,7 @@ pub struct PromotePlan {
     cost: CostToken,
 }
 
-/// Official `FormalAvatar::addExp`: levels up while the exp covers the row, zeroed at the cap.
+/// Official `FormalAvatar::addExp`: zeroed at the cap, held at the row's exp with no next row.
 pub(crate) fn apply_exp(
     required: &dyn Fn(u32) -> Option<u32>,
     level: u32,
@@ -64,6 +64,11 @@ pub(crate) fn apply_exp(
         if applied.exp < need {
             break;
         }
+        if required(applied.level + 1).is_none() {
+            applied.exp = need;
+            break;
+        }
+
         applied.exp -= need;
         applied.level += 1;
     }
@@ -486,13 +491,13 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_level_row_stops_the_walk() {
+    fn a_missing_next_level_row_stops_the_walk_with_the_exp_capped_at_the_row() {
         let applied = apply_exp(&required, 20, 0, 40, 30000);
         assert_eq!(
             applied,
             ExpApplied {
-                level: 21,
-                exp: 15125
+                level: 20,
+                exp: 14875
             }
         );
     }
