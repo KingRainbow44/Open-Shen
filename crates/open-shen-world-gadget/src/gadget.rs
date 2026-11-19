@@ -30,7 +30,9 @@ use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::gear::Gear;
 use crate::persist::SavedGadgets;
-use crate::platform::{Platform, PlatformPart, platform_info, restore as restore_platform};
+use crate::platform::{
+    Platform, PlatformPart, last_point, platform_info, restore as restore_platform,
+};
 use crate::trifle::Trifle;
 use crate::worktop::Worktop;
 
@@ -225,7 +227,7 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
     })
 }
 
-/// Official `addGadgetComp`'s platform, first; a restored platform's saved point is returned.
+/// Official `addGadgetComp`'s platform, first; returns where a saved or flow platform starts.
 fn insert_platform(
     world: &mut World,
     entity: Entity,
@@ -233,11 +235,13 @@ fn insert_platform(
     kind: GadgetType,
     script: Option<&GadgetScript>,
 ) -> Option<Vec3> {
-    let mut platform = script.and_then(|script| Platform::for_script(kind, script))?;
-    let saved_at = world
-        .entity_mut(entity)
-        .take::<PlatformPart>()
-        .and_then(|part| restore_platform(world, scene, &mut platform, part));
+    let script = script?;
+    let mut platform = Platform::for_script(kind, script)?;
+    let saved_at = match world.entity_mut(entity).take::<PlatformPart>() {
+        Some(part) => restore_platform(world, scene, &mut platform, part),
+        None if script.flow_platform.is_some() => last_point(world, scene, &mut platform),
+        None => None,
+    };
     world.entity_mut(entity).insert(platform);
 
     saved_at

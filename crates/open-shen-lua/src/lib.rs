@@ -14,8 +14,8 @@ pub use mlua;
 pub use cache::{CompiledScript, ScriptCache};
 pub use config::group::{
     Explore, FlowGadgetScript, FlowPlatform, GROUP_IO_TYPE_FLOW, GadgetScript, GroupScript,
-    InitConfig, MonsterScript, NpcScript, PointScript, RegionScript, SuiteDiskScript, SuiteScript,
-    TriggerScript, VariableScript, WorktopConfig,
+    InitConfig, MOVING_PLATFORM_USE_CONFIG, MonsterScript, NpcScript, PointScript, RegionScript,
+    SuiteDiskScript, SuiteScript, TriggerScript, VariableScript, WorktopConfig,
 };
 pub use config::scene::{BlockGroupEntry, BlockScript, Replaceable, SceneScript};
 pub use context::{ContextFields, HOST_KEY, ScriptEvent, host};

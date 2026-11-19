@@ -961,7 +961,7 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         is_blossom_chest: false,
         route_id: None,
         start_route: true,
-        route_index: 0,
+        flow_platform: None,
         point_type: None,
         interact_id: None,
         owner: None,

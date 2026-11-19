@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{FlowGadgetScript, GadgetScript, GroupScript, ScriptEvent, SuiteDiskScript};
+use open_shen_lua::{
+    FlowGadgetScript, GadgetScript, GroupScript, MOVING_PLATFORM_USE_CONFIG, ScriptEvent,
+    SuiteDiskScript,
+};
 use open_shen_types::{ConfigId, GroupId};
 use tracing::warn;
 
@@ -741,17 +744,21 @@ fn create_flow_gadgets(
     }
 }
 
-/// The script entry with the disk's state and `platform_info`; a disk route 0 keeps the script's.
+/// Official `createFlowGagdets`: the disk's state, and its `platform_info` for a config route only.
 fn flow_gadget(entry: &GadgetScript, flow: &FlowGadgetScript) -> GadgetScript {
     let mut gadget = entry.clone();
     gadget.state = Some(flow.state);
-    if let Some(platform) = flow.platform {
+    let platform = flow
+        .platform
+        .filter(|platform| platform.move_type == MOVING_PLATFORM_USE_CONFIG);
+    if let Some(platform) = platform {
+        // A disk route 0 keeps the script's, as official `createGadget`.
         if platform.route_id != 0 {
             gadget.route_id = Some(platform.route_id);
         }
-        gadget.start_route = platform.is_started;
-        gadget.route_index = platform.route_index;
+        gadget.flow_platform = Some(platform);
     }
+
     gadget
 }
 
@@ -867,7 +874,7 @@ fn suite_count(script: &GroupScript) -> u32 {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use open_shen_lua::{InitConfig, SuiteScript};
+    use open_shen_lua::{FlowPlatform, InitConfig, SuiteScript};
     use open_shen_types::{GroupId, Vec3};
 
     use super::*;
@@ -1166,7 +1173,8 @@ suite_disk = {
         variables = { { config_id = 1, name = "stage", value = 2 } }
     },
     [3] = {
-        monsters = { { config_id = 2 } }, gadgets = { { config_id = 5, state = 201 } }, regions = { },
+        monsters = { { config_id = 2 } }, regions = { },
+        gadgets = { { config_id = 5, state = 201, platform_info = { point_id = 0, move_type = 3, route_id = 4, route_index = 2, is_started = true } } },
         triggers = { "second", "refreshed" }, npcs = { }, variables = { }
     },
 }
@@ -1245,11 +1253,16 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
         );
         assert_eq!(harness.member(group, MemberKind::Gadget, 3), Some(three));
         assert_eq!(gadget(&harness, group, 3).state, 202);
+        let platform = FlowPlatform {
+            move_type: MOVING_PLATFORM_USE_CONFIG,
+            route_index: 3,
+            ..FlowPlatform::default()
+        };
         let route = TestGadget {
             state: 201,
             route_id: Some(9),
-            start_route: false,
-            route_index: 3,
+            start_route: true,
+            flow_platform: Some(platform),
         };
         assert_eq!(gadget(&harness, group, 4), route);
         assert_eq!(triggers(&harness, group), ["second"]);
@@ -1336,7 +1349,17 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
             members(&harness, group),
             [(MemberKind::Monster, 2), (MemberKind::Gadget, 5)]
         );
-        assert_eq!(gadget(&harness, group, 5).state, 201);
+        let untouched = TestGadget {
+            state: 201,
+            route_id: None,
+            start_route: true,
+            flow_platform: None,
+        };
+        assert_eq!(
+            gadget(&harness, group, 5),
+            untouched,
+            "only a config route platform"
+        );
         assert_eq!(triggers(&harness, group), ["second", "refreshed"]);
         assert!(harness.log().contains(&"7 refreshed 3".to_owned()));
     }

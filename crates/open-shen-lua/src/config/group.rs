@@ -67,8 +67,8 @@ pub struct GadgetScript {
     pub route_id: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub start_route: bool,
-    /// The route point the platform starts from; only a flow disk's `platform_info` sets it.
-    pub route_index: i32,
+    /// A flow disk's `platform_info`, official `is_platform_use_last_index`; never a script's.
+    pub flow_platform: Option<FlowPlatform>,
     pub point_type: Option<u32>,
     pub interact_id: Option<u32>,
     pub owner: Option<ConfigId>,
@@ -175,13 +175,14 @@ pub struct SuiteDiskScript {
 pub struct FlowGadgetScript {
     pub config_id: ConfigId,
     pub state: i64,
-    /// Lua `platform_info`; official parses only `move_type = MOVING_PLATFORM_USE_CONFIG`.
+    /// Lua `platform_info`; official applies it only for `MOVING_PLATFORM_USE_CONFIG`.
     pub platform: Option<FlowPlatform>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FlowPlatform {
     pub point_id: u32,
+    pub move_type: u32,
     pub route_id: u32,
     pub route_index: i32,
     pub is_started: bool,
@@ -210,6 +211,8 @@ pub struct InitConfig {
 
 /// Official `GROUP_IO_TYPE_FLOW`.
 pub const GROUP_IO_TYPE_FLOW: u32 = 1;
+/// Official `MovingPlatformType::MOVING_PLATFORM_USE_CONFIG`.
+pub const MOVING_PLATFORM_USE_CONFIG: u32 = 1;
 
 impl InitConfig {
     pub fn is_flow(&self) -> bool {
@@ -364,7 +367,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_blossom_chest: reader.flag("is_blossom_chest")?,
         route_id: reader.opt("route_id")?,
         start_route: reader.opt("start_route")?.unwrap_or(true),
-        route_index: 0,
+        flow_platform: None,
         point_type: reader.opt("point_type")?,
         interact_id: reader.opt("interact_id")?,
         owner: reader.opt::<u32>("owner")?.map(ConfigId),
@@ -573,6 +576,7 @@ fn flow_gadget(reader: &TableReader) -> Result<FlowGadgetScript, LuaError> {
     let platform = match reader.child("platform_info")? {
         Some(platform) => Some(FlowPlatform {
             point_id: platform.opt("point_id")?.unwrap_or_default(),
+            move_type: platform.opt("move_type")?.unwrap_or_default(),
             route_id: platform.opt("route_id")?.unwrap_or_default(),
             route_index: platform.opt("route_index")?.unwrap_or_default(),
             is_started: platform.flag("is_started")?,
@@ -1011,6 +1015,7 @@ suite_disk = {
         );
         let platform = FlowPlatform {
             point_id: 7,
+            move_type: MOVING_PLATFORM_USE_CONFIG,
             route_id: 300100,
             route_index: 5,
             is_started: true,

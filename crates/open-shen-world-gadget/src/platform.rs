@@ -137,8 +137,11 @@ impl Platform {
             kind,
             route_id: script.route_id.unwrap_or(0),
             start_route: script.start_route,
-            run: PlatformRun::Stopped,
-            start_index: script.route_index,
+            run: match script.flow_platform {
+                Some(flow) if flow.is_started => PlatformRun::Running,
+                _ => PlatformRun::Stopped,
+            },
+            start_index: script.flow_platform.map_or(0, |flow| flow.route_index),
             route_time_ms: 0,
             start_scene_ms: 0,
             last_update_ms: 0,
@@ -163,7 +166,7 @@ impl Platform {
     }
 }
 
-/// Official `fromBin` then `initRouteState`: a saved route starts from its saved point, returned.
+/// Official `fromBin`: a saved route id restores its index and run state, then its `last_point`.
 pub(crate) fn restore(
     world: &World,
     scene: Entity,
@@ -177,10 +180,19 @@ pub(crate) fn restore(
     platform.start_index = part.start_index;
     platform.run = part.run;
 
+    last_point(world, scene, platform)
+}
+
+/// Official `initRouteState` with `is_use_last_index`: a config platform moves to `start_index`.
+pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) -> Option<Vec3> {
+    if platform.kind != PlatformKind::Config {
+        return None;
+    }
+
     let scene = world.get::<SceneRoot>(scene)?.id;
-    let route = scene_route(&world.resource::<GameData>().0, scene, part.route_id)?;
+    let route = scene_route(&world.resource::<GameData>().0, scene, platform.route_id)?;
     // Official also turns to the point on a `ROT_ROUND` route, a field 017 does not read.
-    let at = route.position(part.start_index)?;
+    let at = route.position(platform.start_index)?;
     platform.from = at;
     Some(at)
 }
@@ -1562,5 +1574,31 @@ mod tests {
 
         on_exited_view(&mut harness.world, OWNER, &[gadget]);
         assert_eq!(pos(&harness, gadget), Vec3::new(156.0, 0.0, 150.0));
+    }
+    #[test]
+    fn a_flow_disk_platform_spawns_at_its_route_index_in_its_run_state() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLATFORM}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, route_id = {SEELIE_ROUTE}, \
+               start_route = false }} }}\n\
+             init_config = {{ io_type = 1, suite = 1 }}\n\
+             suite_disk = {{ [1] = {{ gadgets = {{ {{ config_id = 1, state = 0, platform_info = \
+               {{ point_id = 0, move_type = 1, route_id = 0, route_index = 2, is_started = true }} \
+               }} }} }} }}\n"
+        );
+        let (harness, gadget) = {
+            let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+            let scene = harness.big_world();
+            let group = harness.load(scene, 7);
+            let gadget = harness.gadget(group, 1).unwrap();
+            (harness, gadget)
+        };
+        let held = platform(&harness, gadget);
+        assert_eq!(
+            (held.route_id, held.start_index, held.run, held.start_route),
+            (SEELIE_ROUTE, 2, PlatformRun::Running, false)
+        );
+        let at = Vec3::new(170.0, 0.0, 150.0);
+        assert_eq!((pos(&harness, gadget), held.from), (at, at));
     }
 }
