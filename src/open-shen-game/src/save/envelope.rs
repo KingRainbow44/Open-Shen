@@ -1,14 +1,20 @@
-//! The player save envelope: `SaveEnvelope` to `PlayerData` bytes, sealed for dbgate.
+//! The player and block save envelopes: `SaveEnvelope`s to `PlayerData` and `BlockData` bytes.
+
+use std::collections::BTreeMap;
 
 use open_shen_data::{BlobError, BlobKind, SealedBlob};
 use open_shen_ecs::prelude::{SaveEnvelope, SchemaVersion, StoredBlob};
 use open_shen_protobuf::{DecodeError, Message};
-use open_shen_types::Uid;
+use open_shen_types::{GroupId, Uid};
 use tracing::{error, warn};
 
-use crate::proto::{PartData, PlayerData};
+use crate::proto::{BlockData, GroupData, PartData, PlayerData};
 
 pub const PLAYER_FORMAT: u32 = 1;
+pub const BLOCK_FORMAT: u32 = 1;
+
+/// One block row: each group root of the block by group id.
+pub type BlockGroups = BTreeMap<GroupId, SaveEnvelope>;
 
 /// Turns one envelope format into the next; moves data between parts, which part steps can't.
 type FormatStep = fn(&mut SaveEnvelope) -> Result<(), String>;
@@ -30,11 +36,22 @@ pub enum EnvelopeError {
     FormatStep { from: u32, message: String },
     #[error("part version {0} does not fit u16")]
     BadVersion(u32),
+    #[error("block format {stored} is newer than {current}")]
+    NewerBlockFormat { stored: u32, current: u32 },
 }
 
 /// Parts in tag byte order, so unchanged state encodes to identical bytes.
 pub fn encode_player(envelope: &SaveEnvelope) -> Vec<u8> {
-    let parts = envelope
+    let data = PlayerData {
+        format: PLAYER_FORMAT,
+        parts: parts_of(envelope),
+        ..PlayerData::default()
+    };
+    data.encode_to_vec()
+}
+
+fn parts_of(envelope: &SaveEnvelope) -> Vec<PartData> {
+    envelope
         .components
         .iter()
         .map(|(tag, blob)| PartData {
@@ -43,13 +60,22 @@ pub fn encode_player(envelope: &SaveEnvelope) -> Vec<u8> {
             bytes: blob.data.to_vec(),
             ..PartData::default()
         })
-        .collect();
-    let data = PlayerData {
-        format: PLAYER_FORMAT,
-        parts,
-        ..PlayerData::default()
-    };
-    data.encode_to_vec()
+        .collect()
+}
+
+fn envelope_of(parts: Vec<PartData>) -> Result<SaveEnvelope, EnvelopeError> {
+    let mut envelope = SaveEnvelope::default();
+    for part in parts {
+        let schema =
+            u16::try_from(part.version).map_err(|_| EnvelopeError::BadVersion(part.version))?;
+        let blob = StoredBlob {
+            schema: SchemaVersion(schema),
+            data: part.bytes.into(),
+        };
+        envelope.components.insert(part.tag, blob);
+    }
+
+    Ok(envelope)
 }
 
 /// `uid` is only error context; the envelope itself names no player.
@@ -71,16 +97,7 @@ fn decode_with(
             current,
         });
     }
-    let mut envelope = SaveEnvelope::default();
-    for part in data.parts {
-        let schema =
-            u16::try_from(part.version).map_err(|_| EnvelopeError::BadVersion(part.version))?;
-        let blob = StoredBlob {
-            schema: SchemaVersion(schema),
-            data: part.bytes.into(),
-        };
-        envelope.components.insert(part.tag, blob);
-    }
+    let mut envelope = envelope_of(data.parts)?;
     run_steps(uid, &mut envelope, data.format, steps, current)?;
     Ok(envelope)
 }
@@ -116,6 +133,52 @@ pub fn seal_player(envelope: &SaveEnvelope) -> Result<SealedBlob, EnvelopeError>
 /// The only way a player blob from dbgate is opened.
 pub fn open_player(uid: Uid, blob: &SealedBlob) -> Result<SaveEnvelope, EnvelopeError> {
     decode_player(uid, &blob.open(BlobKind::Player)?)
+}
+
+/// Groups in id order and parts in tag order, so an unchanged block encodes the same.
+pub fn encode_block(groups: &BlockGroups) -> Vec<u8> {
+    let groups = groups
+        .iter()
+        .map(|(group, envelope)| GroupData {
+            group_id: group.0,
+            parts: parts_of(envelope),
+            ..GroupData::default()
+        })
+        .collect();
+
+    let data = BlockData {
+        format: BLOCK_FORMAT,
+        groups,
+        ..BlockData::default()
+    };
+    data.encode_to_vec()
+}
+
+/// `uid` is only error context, as for `decode_player`.
+pub fn decode_block(uid: Uid, bytes: &[u8]) -> Result<BlockGroups, EnvelopeError> {
+    let data = BlockData::decode(bytes)?;
+    if data.format > BLOCK_FORMAT {
+        warn!("block of {} has format {}", uid.0, data.format);
+        return Err(EnvelopeError::NewerBlockFormat {
+            stored: data.format,
+            current: BLOCK_FORMAT,
+        });
+    }
+    let mut groups = BlockGroups::new();
+    for group in data.groups {
+        groups.insert(GroupId(group.group_id), envelope_of(group.parts)?);
+    }
+
+    Ok(groups)
+}
+
+pub fn seal_block(groups: &BlockGroups) -> Result<SealedBlob, EnvelopeError> {
+    Ok(SealedBlob::seal(BlobKind::Block, &encode_block(groups))?)
+}
+
+/// The only way a block blob from dbgate is opened.
+pub fn open_block(uid: Uid, blob: &SealedBlob) -> Result<BlockGroups, EnvelopeError> {
+    decode_block(uid, &blob.open(BlobKind::Block)?)
 }
 
 #[cfg(test)]
@@ -293,6 +356,56 @@ mod tests {
         let original = envelope(&[("player-core/basic", 1, b"profile")]);
         let blob = seal_player(&original).unwrap();
         assert_eq!(open_player(UID, &blob).unwrap(), original);
+    }
+
+    #[test]
+    fn a_block_encodes_to_the_golden_bytes() {
+        let golden = [
+            b"\x08\x01\x12\x0e\x08\x07\x12\x0a\x0a\x03".as_slice(),
+            b"a/a",
+            b"\x10\x02\x1a\x01\x09",
+        ]
+        .concat();
+        let groups = BlockGroups::from([(GroupId(7), envelope(&[("a/a", 2, &[0x09])]))]);
+        assert_eq!(encode_block(&groups), golden);
+    }
+
+    #[test]
+    fn a_sealed_block_opens_to_the_same_groups() {
+        let groups = BlockGroups::from([
+            (GroupId(9), envelope(&[("world-group/group", 1, b"nine")])),
+            (
+                GroupId(3),
+                envelope(&[("world-gadget/gadgets", 1, b"three")]),
+            ),
+        ]);
+        let blob = seal_block(&groups).unwrap();
+        assert_eq!(open_block(UID, &blob).unwrap(), groups);
+    }
+
+    #[test]
+    fn a_block_with_a_newer_format_is_refused() {
+        let newer = BlockData {
+            format: BLOCK_FORMAT + 1,
+            ..BlockData::default()
+        };
+        let error = decode_block(UID, &newer.encode_to_vec()).unwrap_err();
+        assert!(matches!(
+            error,
+            EnvelopeError::NewerBlockFormat {
+                stored: 2,
+                current: 1
+            }
+        ));
+    }
+
+    #[test]
+    fn a_player_blob_does_not_open_as_a_block() {
+        let blob = seal_player(&envelope(&[])).unwrap();
+        assert!(matches!(
+            open_block(UID, &blob),
+            Err(EnvelopeError::Blob(_))
+        ));
     }
 
     #[test]
