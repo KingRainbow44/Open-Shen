@@ -189,13 +189,15 @@ fn modifier_change(
         };
     }
 
-    let parent_entity = match head.target_id {
-        0 => entity,
-        target => resolve(world, sender.scene, target).unwrap_or(entity),
+    // An unresolved `target_id` has no parent instance, as official; only the name is left.
+    let parent = match head.target_id {
+        0 => Some(entity),
+        target => resolve(world, sender.scene, target),
     };
+    let parent_entity = parent.unwrap_or(entity);
     let parent_ability = InstancedAbilityId(head.instanced_ability_id);
-    let held = world
-        .get::<Abilities>(parent_entity)
+    let held = parent
+        .and_then(|parent| world.get::<Abilities>(parent))
         .and_then(|abilities| abilities.get(parent_ability))
         .map(|instance| (instance.config.clone(), instance.override_name));
     let (config, parent_override) = match held {
@@ -522,6 +524,31 @@ mod tests {
         let modifier = meta.modifier(4).unwrap();
         assert_eq!(modifier.parent_entity, monster);
         assert_eq!(modifier.parent_ability, parent);
+    }
+
+    #[test]
+    fn modifier_change_with_an_unknown_target_uses_the_named_config() {
+        let mut meta = Meta::new();
+        let unknown = open_shen_types::EntityId::new(open_shen_types::EntityCategory::Monster, 999);
+        let head = AbilityInvokeEntryHead {
+            target_id: unknown.unwrap().raw(),
+            instanced_ability_id: 1,
+            instanced_modifier_id: 4,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let change = AbilityMetaModifierChange {
+            parent_ability_name: Some(named("Test_Guarded")),
+            modifier_local_id: 1,
+            ..AbilityMetaModifierChange::default()
+        };
+
+        meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+            .unwrap();
+
+        let modifier = meta.modifier(4).unwrap();
+        assert_eq!(modifier.parent_name, GUARDED);
+        assert_eq!(modifier.parent_entity, meta.avatar);
+        assert_eq!(modifier.state, Some(AbilityState::Invincible));
     }
 
     #[test]
