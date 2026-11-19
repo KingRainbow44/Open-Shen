@@ -238,15 +238,20 @@ mod tests {
         parent.children = BTreeMap::from([(QUEST, QuestState::Finished)]);
         parent.quest_vars = [1, -2, 0, 0, 3];
         parent.quest_var_seq = 4;
-        parent.inference_words.insert(7, WordState::default());
-        parent.inference_words.insert(
-            8,
-            WordState {
-                unlocked_by: Some(7),
-                associated: Done::Yes,
-                ..WordState::default()
-            },
-        );
+        let words = [
+            (7, None, [Done::Yes, Done::No, Done::No]),
+            (8, Some(7), [Done::No, Done::Yes, Done::No]),
+            (10, Some(8), [Done::No, Done::No, Done::Yes]),
+        ];
+        for (word, unlocked_by, [interpreted, associated, submitted]) in words {
+            let state = WordState {
+                unlocked_by,
+                interpreted,
+                associated,
+                submitted,
+            };
+            parent.inference_words.insert(word, state);
+        }
         parent.inference_conclusions.insert(9);
         parent.total_finish_count = 2;
         parent.today_finish_count = 1;
