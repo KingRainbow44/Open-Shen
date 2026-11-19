@@ -11,7 +11,7 @@ region answer with its signed gate ticket.
 
 - `src/config.rs`: `[dispatch]` (`DispatchConfig`, `RegionConfig`, `[[dispatch.hotfix]]` as
   transport's `HotfixConfig`, `[dispatch.http]` as bootstrap's `HttpConfig`), `load_config` and
-  its checks, the default custom configs.
+  its checks (it also takes `[broker] heartbeat_interval_ms`), the default custom configs.
 - `src/cur_region.rs`: `CurRegionQuery`, `Ask`, `Now`, `Decision`, `decide` and
   `build_cur_region`: retcodes, stop windows, the gate address, hotfix fields, region Ec2b, ticket.
   - [ ] **In-game:** with one region and one gate, start the 7.2 client; the region list shows the
@@ -53,10 +53,13 @@ region answer with its signed gate ticket.
   then its sealing capped across clients (`cur_region_max_in_flight`, 503 past it).
   - [ ] **In-game:** with the default limit, log out and back in five times in a row; every
     login reaches the door screen.
-- `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `start` and `run`.
+- `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `Failures`
+  (power-of-two warnings), `start` (per region a gate list poll and a node presence) and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
   `MaintenanceError`.
+- `src/presence.rs`: `register_with_node`, dispatch's node `Presence` in one region (no
+  endpoints, no load), `DispatchError::Superseded` when node reports a newer process.
 - `src/region_list.rs`: `build_region_list` and `base_url` (`public_url`, a trusted proxy's last
   forwarded value, `Host`, else the listen address; host values checked); golden bytes for one
   region.
@@ -69,7 +72,8 @@ region answer with its signed gate ticket.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
 - `tests/dispatch.rs`: A fake node on the in-process broker lists a gate, which is served until
   node stops listing it or fails for 15 s (paused time); trusted proxy addresses, the cur region
-  limit, and the region list, security file and health routes through the router.
+  limit, and the region list, security file and health routes through the router; register,
+  heartbeat, unregister and superseded with each region's fake node.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
 - `tests/fixtures/region_list.b64`: The pinned base64 region list of

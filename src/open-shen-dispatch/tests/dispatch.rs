@@ -10,22 +10,28 @@ use axum::http::{Request, StatusCode};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use open_shen_bootstrap::ConfigDoc;
-use open_shen_dispatch::{DispatchError, load_config, start};
+use open_shen_dispatch::{DispatchConfig, DispatchError, load_config, start};
 use open_shen_proto::Message;
 use open_shen_proto::game::{QueryCurrRegionHttpRsp, QueryRegionListHttpRsp};
 use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{
-    Endpoint, ListServersReq, ListServersRsp, ServerInfo, ServerStatus,
+    Endpoint, HeartbeatResult, ListServersReq, ListServersRsp, RegisterServerReq,
+    RegisterServerRsp, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerStatus,
+    UnregisterServerNotify,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, FailStatus, Identity, InProcessBus, QueueGroup, Region, Scope,
-    ServerId, Service, ServiceKind,
+    ServerId, Service, ServiceKind, Subscription,
 };
+use open_shen_types::Retcode;
 use tokio::task::JoinSet;
+use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
 
 const CUR_REGION: &str = "/query_cur_region/dev?version=OSRELWin7.2.0&key_id=99";
+
+const WAIT: Duration = Duration::from_secs(30);
 
 /// What the fake node lists for `dev`; `None` fails every list request.
 type Listed = Arc<Mutex<Option<Vec<ServerInfo>>>>;
@@ -41,27 +47,36 @@ fn broker_config() -> BrokerConfig {
     toml::from_str("kind = \"in_process\"").unwrap()
 }
 
+fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
+    let identity = Identity::new(scope, kind, ServerId::new(1).unwrap()).unwrap();
+    Broker::in_process(bus, identity, &broker_config())
+}
+
+fn region_scope(name: &str) -> Scope {
+    Scope::Region(Region::new(name).unwrap())
+}
+
 async fn harness() -> Harness {
     harness_with("", "", "").await
 }
 
 /// Each key list lands in `[dispatch]`, `[dispatch.http]` and `[dispatch.regions.dev]`.
-async fn harness_with(dispatch: &str, http: &str, region: &str) -> Harness {
+fn config(dispatch: &str, http: &str, region: &str) -> DispatchConfig {
     let keys = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
     let text = format!(
         "[dispatch]\n{dispatch}\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{http}\n\
          [dispatch.regions.dev]\ntitle = \"Open Shen\"\naccept_versions = [\"7.2\"]\n{region}\n\
-         [crypto]\nkeys_dir = {:?}\n",
+         [crypto]\nkeys_dir = {:?}\n[broker]\nkind = \"in_process\"\n",
         keys.display().to_string()
     );
-    let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
+    load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap()
+}
+
+async fn harness_with(dispatch: &str, http: &str, region: &str) -> Harness {
+    let config = config(dispatch, http, region);
     let bus = InProcessBus::new();
-    let id = ServerId::new(1).unwrap();
-    let identity = Identity::new(Scope::Global, ServiceKind::Dispatch, id).unwrap();
-    let dispatch = Broker::in_process(&bus, identity, &broker_config());
-    let dev = Scope::Region(Region::new("dev").unwrap());
-    let identity = Identity::new(dev, ServiceKind::Node, id).unwrap();
-    let node = Broker::in_process(&bus, identity, &broker_config());
+    let dispatch = broker(&bus, Scope::Global, ServiceKind::Dispatch);
+    let node = broker(&bus, region_scope("dev"), ServiceKind::Node);
     let listed = Listed::default();
     let route = node.route(&node::SERVER_LIST);
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
@@ -272,4 +287,101 @@ async fn query_cur_region_is_limited_per_client_address() {
     tokio::time::advance(Duration::from_secs(60)).await;
     let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.9").await;
     assert_eq!(status, StatusCode::OK);
+}
+
+struct FakeNode {
+    register: Service<RegisterServerReq, RegisterServerRsp>,
+    heartbeat: Service<ServerHeartbeatReq, ServerHeartbeatRsp>,
+    unregister: Subscription<UnregisterServerNotify>,
+}
+
+impl FakeNode {
+    async fn new(bus: &InProcessBus, region: &str) -> Self {
+        let node = broker(bus, region_scope(region), ServiceKind::Node);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let register = node.route(&node::SERVER_REGISTER);
+        let heartbeat = node.route(&node::SERVER_HEARTBEAT);
+        let unregister = node.topic(&node::SERVER_UNREGISTER);
+        Self {
+            register: node.serve(&register, group()).await.unwrap(),
+            heartbeat: node.serve(&heartbeat, group()).await.unwrap(),
+            unregister: node.subscribe(&unregister, group()).await.unwrap(),
+        }
+    }
+
+    /// The registering server's kind and scope, after checking it listed nothing.
+    async fn accept_register(&mut self) -> (ServiceKind, Scope) {
+        let request = timeout(WAIT, self.register.next()).await.unwrap().unwrap();
+        assert!(request.message.endpoints.is_empty() && request.message.commands.is_empty());
+        let sender = (request.sender.kind, request.sender.scope.clone());
+        let reply = RegisterServerRsp {
+            retcode: Retcode::SUCC.0,
+            node_incarnation: 7,
+            ..RegisterServerRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+        sender
+    }
+
+    async fn answer_heartbeat(&mut self, result: HeartbeatResult) {
+        let request = timeout(WAIT, self.heartbeat.next()).await.unwrap().unwrap();
+        let reply = ServerHeartbeatRsp {
+            retcode: Retcode::SUCC.0,
+            result,
+            node_incarnation: 7,
+            ..ServerHeartbeatRsp::default()
+        };
+        request.reply(&reply).await.unwrap();
+    }
+}
+
+async fn start_in(
+    bus: &InProcessBus,
+    region: &str,
+) -> (JoinSet<Result<(), DispatchError>>, CancellationToken) {
+    let dispatch = broker(bus, Scope::Global, ServiceKind::Dispatch);
+    let shutdown = CancellationToken::new();
+    let service = start(config("", "", region), dispatch, shutdown.clone())
+        .await
+        .unwrap();
+    (service.background, shutdown)
+}
+
+#[tokio::test(start_paused = true)]
+async fn dispatch_registers_and_heartbeats_with_the_node_of_each_configured_region() {
+    let bus = InProcessBus::new();
+    let mut dev = FakeNode::new(&bus, "dev").await;
+    let mut eu = FakeNode::new(&bus, "eu").await;
+    let eu_region = "[dispatch.regions.eu]\ntitle = \"EU\"\naccept_versions = [\"7.2\"]\n";
+    let (mut background, shutdown) = start_in(&bus, eu_region).await;
+    for node in [&mut dev, &mut eu] {
+        let sender = node.accept_register().await;
+        assert_eq!(sender, (ServiceKind::Dispatch, Scope::Global));
+    }
+    for node in [&mut dev, &mut eu] {
+        node.answer_heartbeat(HeartbeatResult::KNOWN).await;
+    }
+    shutdown.cancel();
+    while let Some(joined) = background.join_next().await {
+        joined.unwrap().unwrap();
+    }
+    for node in [&mut dev, &mut eu] {
+        timeout(WAIT, node.unregister.next())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_superseded_heartbeat_ends_dispatch_with_superseded() {
+    let bus = InProcessBus::new();
+    let mut dev = FakeNode::new(&bus, "dev").await;
+    let (mut background, shutdown) = start_in(&bus, "").await;
+    dev.accept_register().await;
+    dev.answer_heartbeat(HeartbeatResult::SUPERSEDED).await;
+    let first = timeout(WAIT, background.join_next()).await.unwrap();
+    let first = first.unwrap().unwrap();
+    assert!(matches!(first, Err(DispatchError::Superseded(region)) if region == "dev"));
+    assert!(!shutdown.is_cancelled());
 }

@@ -6,6 +6,7 @@ mod gate_list;
 pub mod gates;
 mod http;
 pub mod maintenance;
+mod presence;
 pub mod region_list;
 pub mod seal;
 pub mod version;
@@ -37,6 +38,8 @@ pub enum DispatchError {
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
     Proto(#[from] ProtoError),
+    #[error("another dispatch registered with this id in region {0}")]
+    Superseded(String),
     #[error("http: {0}")]
     Http(Box<HttpServeError<DispatchError>>),
 }
@@ -127,13 +130,14 @@ impl Shared {
     }
 }
 
-/// The router, with one gate list poll per configured region as its background tasks.
+/// The router, with a gate list poll and a node presence per configured region as its tasks.
 pub async fn start(
     config: DispatchConfig,
     broker: Broker,
     shutdown: CancellationToken,
 ) -> Result<HttpService<DispatchError>, DispatchError> {
     let listen = config.http.listen;
+    let heartbeat_interval = config.heartbeat_interval;
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
     let mut background = JoinSet::new();
     for region in shared.state.regions.keys() {
@@ -141,6 +145,12 @@ pub async fn start(
             broker.clone(),
             region.clone(),
             shared.clone(),
+            shutdown.clone(),
+        ));
+        background.spawn(presence::register_with_node(
+            broker.clone(),
+            region.clone(),
+            heartbeat_interval,
             shutdown.clone(),
         ));
     }
@@ -207,7 +217,7 @@ pub(crate) mod testing {
         let keys = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys");
         let text = format!(
             "[dispatch]\n{extra}\n[dispatch.http]\nlisten = \"127.0.0.1:0\"\n{regions}\n\
-             [crypto]\nkeys_dir = {:?}\n",
+             [crypto]\nkeys_dir = {:?}\n[broker]\nkind = \"in_process\"\n",
             keys.display().to_string()
         );
         let config = load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap();
