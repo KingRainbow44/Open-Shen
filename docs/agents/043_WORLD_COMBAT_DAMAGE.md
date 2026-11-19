@@ -857,9 +857,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `forward.rs`: one forwarding test per rule, then the handlers.
 - [ ] `element.rs`: tests, then the component and `record_reaction`.
 - [ ] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
-- [ ] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
-- [ ] `satiation.rs` and `item.rs`: tests, then implementation; tell 032 the `check_satiation`
-  signature and the `CombatTargets` to `UseTargets` conversion.
+- [x] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
+- [x] `satiation.rs`: tests, then implementation; the game seam builds 055's `UseTargets`.
 - [ ] `share_cd.rs`: tests, then implementation and its tag.
 - [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
@@ -985,3 +984,11 @@ None.
   `Avatar::onDie` for every reason, so a lethal `LoseHP` or other kill by a monster or gadget takes
   `KILL_BY_MONSTER` or `KILL_BY_GEAR` from the attacker, and a fall, drown, abyss or GM death is
   forced and names no murderer. The Design section now shows `KillHooks`.
+- [11-19-2026] (06:50:49) Built on `feat/world-combat-server-buffs` as the Design section says:
+  `BuffExcelConfigData` and the relive and server buff ops in 017's tables, `buff.rs` (own and team
+  buffs, the three stack types, the group delete, game clock expiry, the team, leave scene and
+  entry rules, the appear info and life state notify lists), `satiation.rs` (reset on an avatar's
+  death) and their save fields 5 to 7 and 2 in `AvatarCombatStateCompBin`. 055's dishes reach them
+  through the game seam. Still not built: `CreatureBuffComp`, the `AddServerBuff` and
+  `DelServerBuff` intent executors (nothing requests them), 044's `META_MODIFIER_CHANGE` call to
+  `record_modifier_added`, the login `AvatarInfo` satiation props and `FullSatiationEvent`.

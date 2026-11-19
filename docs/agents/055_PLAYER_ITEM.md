@@ -1203,6 +1203,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
 - [ ] `use_item.rs`: tests, then `check_use`, `consume`, `UseOpClaims`; hand 032 the signatures.
   - [x] M4: the rules, `ADD_ITEM`, `OPEN_RANDOM_CHEST`, the energy and stamina effects, cooldowns,
     and the seam's `UseItemReq`; the other ops are listed under Item use.
+  - [x] Use targets, the satiation filter, `RELIVE_AVATAR` and `ADD_SERVER_BUFF` with 043's buffs
+    and satiation.
 - [ ] `persist.rs`: golden and round-trip tests, then `ITEMS`.
   - [x] M2: stacks and history in `ItemCompBin`.
 - [ ] Record the in-game items; run the full gate.
@@ -1476,3 +1478,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   official: `ADD_ITEM`'s check clears the exceed notify flag (official writes 0 to it after the
   `ActionReason` constructor), and a chest count past the drop roll's bound is unreachable (every
   non-`useOnGain` 7.2 chest allows 99 at most and `classify` stores no `useOnGain` material).
+- [11-19-2026] (06:50:49) Built on `feat/world-combat-server-buffs` as the Item use section says:
+  `UseTargets` from the seam, official `getUseTarget` and `filterUseTarget`, the `RELIVE_AVATAR`
+  checks, and the `RELIVE_AVATAR`, `ADD_SERVER_BUFF` and satiation effects applied through 043's
+  `revive`, `add_team_buff`, `add_avatar_buff` and `add_satiation`. One difference from official:
+  a revive dish revives at 1 HP, not 0, since world-combat's `revive` keeps at least 1; the dish's
+  buff heals from there. The item index's Sweet Madame check now expects the heal, and the seam
+  index carries the revive dish check.
