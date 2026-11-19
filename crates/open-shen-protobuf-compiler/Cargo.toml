@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+runtime = []
+
 [dependencies]
 heck = { workspace = true }
 open-shen-protobuf = { workspace = true }

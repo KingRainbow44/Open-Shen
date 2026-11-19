@@ -545,7 +545,8 @@ fn load_version(
         .collect();
     let pool = load::compile(version_files, &shared_files, diags)?;
     let names: HashSet<String> = version_files.iter().map(|file| file.name.clone()).collect();
-    let numbering = correlate::correlate(schema, &pool, &names, diags);
+    let base = correlate::BaseView::of_schema(schema);
+    let numbering = correlate::correlate(&base, &pool, &names, diags).numbering;
     (!diags.has_errors()).then_some(numbering)
 }
 

@@ -36,13 +36,87 @@ impl Numbering {
     }
 }
 
+/// What correlation reads of base, built from the IR or from a base descriptor set.
+pub(crate) struct BaseView {
+    /// Indexed like the IR's messages and the descriptor set's, parents first.
+    pub(crate) messages: Vec<ViewMessage>,
+}
+
+pub(crate) struct ViewMessage {
+    /// Marker-stripped, relative to the package: `SceneEntityInfo.Motion`.
+    pub(crate) dotted: String,
+    /// Marker-stripped simple name: `Motion`.
+    pub(crate) name: String,
+    pub(crate) parent: Option<usize>,
+    pub(crate) shared: bool,
+    pub(crate) command: bool,
+    pub(crate) fields: Vec<ViewField>,
+}
+
+pub(crate) struct ViewField {
+    pub(crate) name: String,
+    pub(crate) alts: Vec<String>,
+    pub(crate) shape: Shape,
+    /// The message index a message or map value field refers to.
+    pub(crate) referent: Option<usize>,
+    pub(crate) payload: Option<ViewPayload>,
+}
+
+pub(crate) struct ViewPayload {
+    /// Field index of the selector.
+    pub(crate) selector: usize,
+    /// Message index of each mapped payload.
+    pub(crate) messages: Vec<usize>,
+}
+
+impl BaseView {
+    pub(crate) fn of_schema(schema: &Schema) -> Self {
+        let messages = schema
+            .messages
+            .iter()
+            .map(|message| ViewMessage {
+                dotted: message.dotted.clone(),
+                name: message.proto_name.clone(),
+                parent: message.parent.map(|parent| parent.0),
+                shared: message.role == Role::Shared,
+                command: message.command_id.is_some(),
+                fields: message
+                    .fields
+                    .iter()
+                    .map(|field| ViewField {
+                        name: field.proto_name.clone(),
+                        alts: field.alts.clone(),
+                        shape: base_shape(schema, &field.ty, field.label),
+                        referent: referent(&field.ty).map(|id| id.0),
+                        payload: field.payload.as_ref().map(|payload| ViewPayload {
+                            selector: payload.selector,
+                            messages: payload.variants.iter().map(|v| v.message.0).collect(),
+                        }),
+                    })
+                    .collect(),
+            })
+            .collect();
+        Self { messages }
+    }
+}
+
+/// A version's numbering, and the version message each base message paired with.
+// The build reads only `numbering`; the rest is for the runtime loader.
+#[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+pub(crate) struct Pairing {
+    pub(crate) numbering: Numbering,
+    pub(crate) paired: HashMap<MessageId, MessageDescriptor>,
+    /// Version messages with a cmd id and no base counterpart, by full name.
+    pub(crate) version_only_commands: Vec<(String, u16)>,
+}
+
 /// Pairs the version's messages in `version_files` with base by marker-stripped name.
 pub(crate) fn correlate(
-    schema: &Schema,
+    base: &BaseView,
     pool: &DescriptorPool,
     version_files: &HashSet<String>,
     diags: &mut Diagnostics,
-) -> Numbering {
+) -> Pairing {
     let options = Options::of(pool);
     let version_messages: Vec<MessageDescriptor> = pool
         .all_messages()
@@ -72,10 +146,9 @@ pub(crate) fn correlate(
         "the version's top level",
         diags,
     );
-    for message in &schema.messages {
-        let redefined = message.role == Role::Shared
-            && message.parent.is_none()
-            && top_level.contains_key(&message.proto_name);
+    for message in &base.messages {
+        let redefined =
+            message.shared && message.parent.is_none() && top_level.contains_key(&message.name);
         if redefined {
             let text = format!(
                 "{} is shared; move it to base to number it per version",
@@ -85,17 +158,18 @@ pub(crate) fn correlate(
         }
     }
 
-    let paired = pair_messages(schema, &top_level, diags);
+    let paired = pair_messages(base, &top_level, diags);
     let mut numbering = Numbering {
         messages: HashMap::new(),
         cmd_ids: BTreeMap::new(),
         unpaired_fields: 0,
     };
-    for id in schema.ids() {
+    for index in 0..base.messages.len() {
+        let id = MessageId(index);
         if let Some(version) = paired.get(&id) {
             let fields = pair_fields(
-                schema,
-                id,
+                base,
+                index,
                 version,
                 &paired,
                 &options,
@@ -105,16 +179,20 @@ pub(crate) fn correlate(
             numbering.messages.insert(id, MessageNumbers { fields });
         }
     }
-    check_payloads(schema, &numbering, diags);
-    assign_cmd_ids(
-        schema,
+    check_payloads(base, &numbering, diags);
+    let version_only_commands = assign_cmd_ids(
+        base,
         &version_messages,
         &paired,
         &options,
         &mut numbering,
         diags,
     );
-    numbering
+    Pairing {
+        numbering,
+        paired,
+        version_only_commands,
+    }
 }
 
 fn check_version_options(message: &MessageDescriptor, options: &Options, diags: &mut Diagnostics) {
@@ -166,49 +244,48 @@ fn index_by_stripped_name(
 
 /// Parents sort before their nested types, so each parent is paired first.
 fn pair_messages(
-    schema: &Schema,
+    base: &BaseView,
     top_level: &HashMap<String, MessageDescriptor>,
     diags: &mut Diagnostics,
 ) -> HashMap<MessageId, MessageDescriptor> {
     let mut paired: HashMap<MessageId, MessageDescriptor> = HashMap::new();
-    let mut children: HashMap<MessageId, HashMap<String, MessageDescriptor>> = HashMap::new();
-    for id in schema.ids() {
-        let message = schema.message(id);
-        if message.role != Role::Base {
+    let mut children: HashMap<usize, HashMap<String, MessageDescriptor>> = HashMap::new();
+    for (index, message) in base.messages.iter().enumerate() {
+        if message.shared {
             continue;
         }
         let found = match message.parent {
-            None => top_level.get(&message.proto_name).cloned(),
+            None => top_level.get(&message.name).cloned(),
             Some(parent) => {
-                let Some(version_parent) = paired.get(&parent) else {
+                let Some(version_parent) = paired.get(&MessageId(parent)) else {
                     continue;
                 };
                 let scope = children.entry(parent).or_insert_with(|| {
                     let scope = version_parent.full_name().to_owned();
                     index_by_stripped_name(version_parent.child_messages(), &scope, diags)
                 });
-                scope.get(&message.proto_name).cloned()
+                scope.get(&message.name).cloned()
             }
         };
         if let Some(version) = found {
-            paired.insert(id, version);
+            paired.insert(MessageId(index), version);
         }
     }
     paired
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Leaf {
+pub(crate) enum Leaf {
     Scalar(Scalar),
     Enum(String),
     Message(String),
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Shape {
-    repeated: bool,
-    map_key: Option<Scalar>,
-    value: Leaf,
+pub(crate) struct Shape {
+    pub(crate) repeated: bool,
+    pub(crate) map_key: Option<Scalar>,
+    pub(crate) value: Leaf,
 }
 
 fn base_leaf(schema: &Schema, ty: &FieldType) -> Leaf {
@@ -267,15 +344,15 @@ fn referent(ty: &FieldType) -> Option<MessageId> {
 }
 
 fn pair_fields(
-    schema: &Schema,
-    id: MessageId,
+    base: &BaseView,
+    index: usize,
     version: &MessageDescriptor,
     paired: &HashMap<MessageId, MessageDescriptor>,
     options: &Options,
     numbering: &mut Numbering,
     diags: &mut Diagnostics,
 ) -> Vec<Option<WireField>> {
-    let message = schema.message(id);
+    let message = &base.messages[index];
     let mut by_name: HashMap<String, FieldDescriptor> = HashMap::new();
     for field in version.fields() {
         let name = strip_marker(field.name()).to_owned();
@@ -288,8 +365,8 @@ fn pair_fields(
     let mut numbers: HashMap<u32, &str> = HashMap::new();
     let mut wires = Vec::with_capacity(message.fields.len());
     for field in &message.fields {
-        let location = format!("{}.{}", message.dotted, field.proto_name);
-        let candidates = std::iter::once(&field.proto_name).chain(&field.alts);
+        let location = format!("{}.{}", message.dotted, field.name);
+        let candidates = std::iter::once(&field.name).chain(&field.alts);
         let Some(version_field) = candidates.filter_map(|name| by_name.get(name)).next() else {
             let text = format!("{location} is absent in this version");
             diags.warn(DiagnosticKind::FieldMissing, &location, text);
@@ -297,9 +374,9 @@ fn pair_fields(
             continue;
         };
         used.insert(version_field.number());
-        let expected = base_shape(schema, &field.ty, field.label);
+        let expected = &field.shape;
         let found = version_shape(version_field);
-        if expected != found {
+        if *expected != found {
             let text = format!(
                 "base is {expected:?}, {} is {found:?}",
                 version_field.full_name()
@@ -308,11 +385,11 @@ fn pair_fields(
             wires.push(None);
             continue;
         }
-        if let Some(target) = referent(&field.ty)
-            && schema.message(target).role == Role::Base
-            && !paired.contains_key(&target)
+        if let Some(target) = field.referent
+            && !base.messages[target].shared
+            && !paired.contains_key(&MessageId(target))
         {
-            let text = format!("{} has no counterpart here", schema.message(target).dotted);
+            let text = format!("{} has no counterpart here", base.messages[target].dotted);
             diags.error(DiagnosticKind::ReferencedMessageMissing, &location, text);
         }
         let mask = option_str(&version_field.options(), &options.mask).and_then(|text| {
@@ -337,11 +414,8 @@ fn pair_fields(
             }
         });
         let number = version_field.number();
-        if let Some(first) = numbers.insert(number, &field.proto_name) {
-            let text = format!(
-                "{first} and {} both land on number {number}",
-                field.proto_name
-            );
+        if let Some(first) = numbers.insert(number, &field.name) {
+            let text = format!("{first} and {} both land on number {number}", field.name);
             diags.error(DiagnosticKind::DuplicateWireNumber, &location, text);
         }
         wires.push(Some(WireField { number, mask }));
@@ -360,25 +434,32 @@ fn pair_fields(
 }
 
 /// A kept payload needs its selector; a mapped message the version lacks decodes as `Raw`.
-fn check_payloads(schema: &Schema, numbering: &Numbering, diags: &mut Diagnostics) {
-    for id in schema.ids() {
-        let message = schema.message(id);
-        for (index, payload) in message.payload_fields() {
+fn check_payloads(base: &BaseView, numbering: &Numbering, diags: &mut Diagnostics) {
+    for (message_index, message) in base.messages.iter().enumerate() {
+        let id = MessageId(message_index);
+        for (index, field) in message.fields.iter().enumerate() {
+            let Some(payload) = &field.payload else {
+                continue;
+            };
             if numbering.wire(id, index).is_none() {
                 continue;
             }
-            let location = format!("{}.{}", message.dotted, message.fields[index].proto_name);
+            let location = format!("{}.{}", message.dotted, field.name);
             if numbering.wire(id, payload.selector).is_none() {
                 let text = format!(
                     "the version keeps {location} without its selector {}",
-                    message.fields[payload.selector].proto_name
+                    message.fields[payload.selector].name
                 );
                 diags.error(DiagnosticKind::PayloadInvalid, &location, text);
             }
-            for variant in &payload.variants {
-                let target = schema.message(variant.message);
-                if target.role == Role::Base && !numbering.messages.contains_key(&variant.message) {
-                    let text = format!("{} is absent, so it decodes as `Raw`", target.dotted);
+            for &target in &payload.messages {
+                let absent = !base.messages[target].shared
+                    && !numbering.messages.contains_key(&MessageId(target));
+                if absent {
+                    let text = format!(
+                        "{} is absent, so it decodes as `Raw`",
+                        base.messages[target].dotted
+                    );
                     diags.warn(DiagnosticKind::PayloadTypeMissing, &location, text);
                 }
             }
@@ -386,19 +467,21 @@ fn check_payloads(schema: &Schema, numbering: &Numbering, diags: &mut Diagnostic
     }
 }
 
+/// Fills `numbering.cmd_ids`; returns the version-only commands, which only warn.
 fn assign_cmd_ids(
-    schema: &Schema,
+    base: &BaseView,
     version_messages: &[MessageDescriptor],
     paired: &HashMap<MessageId, MessageDescriptor>,
     options: &Options,
     numbering: &mut Numbering,
     diags: &mut Diagnostics,
-) {
+) -> Vec<(String, u16)> {
     let base_of: HashMap<&str, MessageId> = paired
         .iter()
         .map(|(id, version)| (version.full_name(), *id))
         .collect();
     let mut seen: HashMap<u32, String> = HashMap::new();
+    let mut version_only = Vec::new();
     for version in version_messages {
         let Some(cmd_id) = option_u32(&version.options(), &options.cmd_id) else {
             continue;
@@ -412,10 +495,13 @@ fn assign_cmd_ids(
         let Some(&id) = base_of.get(location) else {
             let text = format!("{location} has cmd id {cmd_id} but no base counterpart");
             diags.warn(DiagnosticKind::VersionOnlyCommand, location, text);
+            if let Ok(cmd_id) = u16::try_from(cmd_id) {
+                version_only.push((location.to_owned(), cmd_id));
+            }
             continue;
         };
-        if schema.message(id).command_id.is_none() {
-            let text = format!("{} is not a base command", schema.message(id).dotted);
+        if !base.messages[id.0].command {
+            let text = format!("{} is not a base command", base.messages[id.0].dotted);
             diags.error(DiagnosticKind::CmdIdOnNonCommand, location, text);
             continue;
         }
@@ -426,12 +512,13 @@ fn assign_cmd_ids(
         };
         numbering.cmd_ids.insert(id, cmd_id);
     }
-    for (index, message) in schema.messages.iter().enumerate() {
-        if message.command_id.is_some() && !numbering.cmd_ids.contains_key(&MessageId(index)) {
+    for (index, message) in base.messages.iter().enumerate() {
+        if message.command && !numbering.cmd_ids.contains_key(&MessageId(index)) {
             let text = format!("command {} has no cmd id in this version", message.dotted);
             diags.warn(DiagnosticKind::CommandMissing, &message.dotted, text);
         }
     }
+    version_only
 }
 
 #[cfg(test)]
