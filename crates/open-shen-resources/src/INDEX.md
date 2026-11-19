@@ -28,12 +28,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
-- `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
-  `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, `MaterialType`, `ItemUse`
-  with `ItemUseOp`, padding uses dropped), `ReliquaryRow` (main and append depots,
-  `appendPropNum`, equip type, rank, set), `ReliquaryLevelRow` keyed by rank and level,
-  `ReliquarySetRow`, `EquipAffixRow` keyed by `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`),
-  `ReliquaryMainPropRow` and `ReliquaryAffixRow` with the overlay weights.
+- `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing), `SpeedLimits`,
+  `MaterialRow` (item type, stack limit, use on gain, `MaterialType`, `ItemUse` with `ItemUseOp`,
+  padding uses dropped), `ReliquaryRow` (main and append depots, `appendPropNum`, equip type, rank,
+  set), `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
+  `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow` and
+  `ReliquaryAffixRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `MonsterCurveRow`,
