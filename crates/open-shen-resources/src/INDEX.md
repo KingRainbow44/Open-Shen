@@ -114,8 +114,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   marks a material `auto_enter_bag`; an item the material excel lacks, or one listed twice,
   fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource`, the optional
-  `Server/QuestAccept.json` overlay of accept conds and begin execs; a repeated `subId` fails the
-  load.
+  `Server/QuestAccept.json` overlay of accept conds, begin execs and the finish and fail combs the
+  7.2 binout leaves `LOGIC_NONE`; a repeated `subId` or an unknown key fails the load.
+  - [ ] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the
+    prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json` and
   `Server/ReliquarySubStatWeight.json` overlays, written onto the main prop and affix rows; a
   weight for an id the excel lacks, or one id weighted twice, fails the load.

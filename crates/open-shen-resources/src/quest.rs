@@ -6,7 +6,7 @@ use tracing::warn;
 
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
-use crate::excel::quest::{ChapterRow, MainQuestRow, QuestGlobalVarRow};
+use crate::excel::quest::{ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow};
 use crate::excel::quest_type::QuestCondType;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
@@ -246,6 +246,7 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
     let mut seen = BTreeSet::new();
     let mut orphans = 0;
     for (row, accept) in rows.into_iter().enumerate() {
+        let (finish_comb, fail_comb) = (accept.finish_cond_comb, accept.fail_cond_comb);
         let (id, data) = accept.into_data();
         if !seen.insert(id) {
             return Err(PackError::DuplicateKey {
@@ -254,15 +255,26 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
                 key: id.to_string(),
             });
         }
-        match by_id.get(&id) {
-            Some(&index) => subs[index].accept = Some(data),
-            None => orphans += 1,
-        }
+
+        let Some(&index) = by_id.get(&id) else {
+            orphans += 1;
+            continue;
+        };
+        let sub = &mut subs[index];
+        sub.accept = Some(data);
+        fill_comb(&mut sub.finish_cond_comb, finish_comb);
+        fill_comb(&mut sub.fail_cond_comb, fail_comb);
     }
     if orphans > 0 {
         warn!("{ACCEPT_OVERLAY}: {orphans} rows name sub quests the binout lacks");
     }
     Ok(())
+}
+
+fn fill_comb(comb: &mut LogicType, seeded: LogicType) {
+    if *comb == LogicType::None {
+        *comb = seeded;
+    }
 }
 
 #[cfg(test)]
@@ -426,6 +438,8 @@ mod tests {
             accept_cond_comb: Default::default(),
             accept_cond: vec![cond(QuestCondType::StateEqual, &[1, 3])],
             begin_exec: Vec::new(),
+            finish_cond_comb: Default::default(),
+            fail_cond_comb: Default::default(),
             source: OverlaySource::FanSeed,
         };
         let mut subs = vec![SubQuestRow {
@@ -441,5 +455,28 @@ mod tests {
             error.to_string(),
             "Server/QuestAccept.json: row 1: duplicate key 2"
         );
+    }
+
+    #[test]
+    fn an_accept_row_fills_only_the_combs_the_binout_left_none() {
+        let row = QuestAcceptRow {
+            sub_id: QuestId(2),
+            accept_cond_comb: Default::default(),
+            accept_cond: Vec::new(),
+            begin_exec: Vec::new(),
+            finish_cond_comb: LogicType::Or,
+            fail_cond_comb: LogicType::Or,
+            source: OverlaySource::FanSeed,
+        };
+        let mut subs = vec![SubQuestRow {
+            id: QuestId(2),
+            fail_cond_comb: LogicType::And,
+            ..SubQuestRow::default()
+        }];
+
+        attach_accept(&mut subs, vec![row]).unwrap();
+
+        assert_eq!(subs[0].finish_cond_comb, LogicType::Or);
+        assert_eq!(subs[0].fail_cond_comb, LogicType::And);
     }
 }
