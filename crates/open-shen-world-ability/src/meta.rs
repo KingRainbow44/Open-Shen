@@ -171,7 +171,11 @@ fn instance_mut(
     }
 }
 
-fn missing_instance(world: &World, entity: Entity, id: InstancedAbilityId) -> AbilityError {
+pub(crate) fn missing_instance(
+    world: &World,
+    entity: Entity,
+    id: InstancedAbilityId,
+) -> AbilityError {
     if has_unseen_adds(world, entity) {
         AbilityError::Unseen(entity, id)
     } else {
@@ -211,7 +215,7 @@ fn parent_of(
     }
 }
 
-fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
+pub(crate) fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
     let scope = if head.is_serverbuff_modifier {
         ModifierScope::ServerBuff
     } else {

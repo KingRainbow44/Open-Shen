@@ -18,6 +18,7 @@ use open_shen_world_scene::team::current_avatar;
 use tracing::{debug, trace, warn};
 
 use crate::error::AbilityError;
+use crate::exec::{self, ExecError};
 use crate::meta;
 
 /// Official `onAbilityInvocationsNotify` refuses a notify of more entries, whole.
@@ -186,13 +187,15 @@ pub(crate) fn dispatch(
     entity: Entity,
     entry: &AbilityInvokeEntry,
 ) {
-    // Official `serverCommonInvokeHandler` takes a non-zero `local_id`; forward-only until 045.
-    if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
-        return;
-    }
-    let error = match meta::handle(world, sender, entity, entry) {
+    // Official `serverCommonInvokeHandler` takes every entry with a non-zero `local_id`.
+    let result = if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
+        exec::run_site(world, sender, entity, entry)
+    } else {
+        meta::handle(world, sender, entity, entry).map_err(ExecError::from)
+    };
+    let error = match result {
         Ok(()) => return,
-        Err(unseen @ AbilityError::Unseen(..)) => {
+        Err(unseen @ ExecError::Ability(AbilityError::Unseen(..))) => {
             debug!(
                 "{:?} from {}: {unseen}",
                 entry.ability_data.argument(),
@@ -692,7 +695,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_with_a_local_id_is_forwarded_only() {
+    fn an_entry_with_a_local_id_is_not_read_as_a_meta() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);

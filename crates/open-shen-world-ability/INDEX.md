@@ -1,8 +1,9 @@
 # Index of `open-shen-world-ability/`
 
-Abilities for one world task (plan 044, M3): ability instances and embryos, applied modifiers and
-ability states, global and override values, the ability invoke stream, client ability init and
-the ability sync late joiners and new authorities read.
+Abilities for one world task (plans 044 and 045, M3): ability instances and embryos, applied
+modifiers and ability states, global and override values, the ability invoke stream, the actions
+and mixins the server runs, client ability init and the ability sync late joiners and new
+authorities read.
 
 ## Notes
 
@@ -11,6 +12,23 @@ the ability sync late joiners and new authorities read.
 ---
 
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
+- `src/exec/actions/`: Stage 1 action executors: `HealHP` and `LoseHP` (`hp.rs`),
+  `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and `DeductStamina`
+  (`stamina.rs`), `SetOverrideMapValue` (`values.rs`), `DebugLog` and `ServerMonsterLog`
+  (`log.rs`).
+  - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
+    Pyro aura and the server log has no `AbilityInvocationFailNotify`.
+  - [ ] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and
+    refills from particles afterwards.
+  - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
+  - [ ] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays
+    there after swapping avatars.
+  - [ ] **In-game:** hold a claymore charged attack; stamina drains while held and matches the
+    client's bar after release.
+- `src/exec/mixins/`: Stage 1 mixin executors: `CostStaminaMixin` invokes (`stamina.rs`).
+- `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
+  `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
+  `local_id`) and `eval` of a `DynamicFloat`; test `Stage`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
   abilities, `defaultAvatarAbilities`, then grants in source order), the embryo diff `reconcile`
   and its once-per-hash warning for an ability the pack lacks.
@@ -33,12 +51,14 @@ the ability sync late joiners and new authorities read.
 - `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
   notify of more than 49 entries is dropped whole, every entry is forwarded by its
   `forward_type` to official's `notify_players` (nobody for a non-authority sender without
-  `is_ignore_auth`), then dispatched when `is_ignore_auth` or `can_handle`.
+  `is_ignore_auth`), then dispatched when `is_ignore_auth` or `can_handle`: to `exec` with a
+  `local_id`, else to `meta`.
   - [ ] **In-game:** use an avatar's elemental skill and burst; both animate and hit, and the
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
     effects (a shield, a summon) appear on the host's avatar.
-- `src/lib.rs`: Module list, re-exports, `PLUGIN` and the `InfoHooks` it registers.
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's) and the `InfoHooks` it
+  registers.
 - `src/meta.rs`: The meta invoke rows: modifier change, special float argument, override params,
   global values, add and remove ability, modifier apply entity and durability, pose parameter.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the

@@ -1,6 +1,7 @@
 //! Ability runtime: instances, modifiers, values, the invoke stream and ability sync.
 
 pub mod error;
+pub mod exec;
 pub mod grant;
 pub mod group;
 pub mod ids;
@@ -25,6 +26,7 @@ use open_shen_proto::game::{
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use error::AbilityError;
+pub use exec::{ActionFn, ExecCtx, ExecError, Executors, MixinFn, UnimplementedStats};
 pub use group::{SkillLock, set_allow_use_skill};
 pub use ids::{InstancedAbilityId, InstancedModifierId};
 pub use instance::{
@@ -47,6 +49,7 @@ pub const PLUGIN: Plugin = Plugin {
 };
 
 fn build(r: &mut Registrar) {
+    r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_scene::PLUGIN);
     r.init_world(init_world);
     r.react(|schedule| {
@@ -62,6 +65,7 @@ fn build(r: &mut Registrar) {
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<AbilityConfig>();
     world.init_resource::<grant::MissingConfigs>();
+    exec::init(world);
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(sync::entity_info as EntityInfoFn);
     hooks.avatar_enter.push(sync::avatar_enter);

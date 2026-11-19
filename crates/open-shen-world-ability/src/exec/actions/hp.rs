@@ -1,0 +1,298 @@
+use open_shen_ecs::prelude::*;
+use open_shen_resources::{ActionParams, ConfigAction};
+use open_shen_types::{FightProp, LifeState};
+use open_shen_world_combat::{FightProps, HpChange, HpGuards, HpReason, Life, change_hp};
+use tracing::debug;
+
+use crate::exec::{ExecCtx, ExecError, eval, prop};
+
+/// Official `calcLoseHpAmount` caps every loss here.
+const MAX_LOSS: f32 = 9_999_999.0;
+
+/// Official `healHPHandler`.
+pub(super) fn heal_hp(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::HealHp(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    let kind = &action.type_name;
+    let (caster, target) = (ctx.caster, ctx.target);
+    let mut amount = eval(world, ctx, kind, &params.amount)?
+        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)?
+        + prop(world, caster, FightProp::CurAttack)
+            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)?
+        + max_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)?
+        + cur_hp(world, target)
+            * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio)?;
+    let bonus = if params.ignore_ability_property {
+        1.0
+    } else {
+        1.0 + prop(world, caster, FightProp::HealAdd) + prop(world, target, FightProp::HealedAdd)
+    };
+    amount = (amount * params.heal_ratio * bonus).max(0.0);
+
+    let dead = world
+        .get::<Life>(target)
+        .is_some_and(|life| life.state == LifeState::Dead);
+    let locked = world
+        .get::<HpGuards>(target)
+        .is_some_and(|guards| guards.lock_heal.is_set());
+    if dead || locked {
+        debug!("{target}: heal of {amount} skipped, dead {dead}, heal locked {locked}");
+        return Ok(());
+    }
+    let change = HpChange {
+        source: Some(caster),
+        ..HpChange::new(amount, HpReason::AddAbility)
+    };
+    change_hp(world, target, change);
+    Ok(())
+}
+
+/// Official `loseHPHandler` with `calcLoseHpAmount`; `disableWhenLoading` is not read.
+pub(super) fn lose_hp(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::LoseHp(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    let target = ctx.target;
+    let guards = world.get::<HpGuards>(target).copied().unwrap_or_default();
+    if (params.enable_invincible && guards.invincible.is_set())
+        || (params.enable_lock_hp && guards.lock_hp.is_set())
+    {
+        debug!("{target}: loss skipped under its HP guards");
+        return Ok(());
+    }
+
+    let kind = &action.type_name;
+    let caster = ctx.caster;
+    let (max, cur) = (max_hp(world, target), cur_hp(world, target));
+    let mut amount = eval(world, ctx, kind, &params.amount)?
+        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)?
+        + prop(world, caster, FightProp::CurAttack)
+            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)?
+        + max * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)?
+        + cur * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio)?;
+    let limbo = eval(world, ctx, kind, &params.limbo_by_target_max_hp_ratio)?;
+    if limbo > f32::EPSILON {
+        amount = amount.min((cur - (limbo * max).max(1.0)).max(0.0));
+    }
+    amount = amount.clamp(0.0, MAX_LOSS);
+    if !params.lethal && amount + 0.01 > cur {
+        amount = (cur - 1.0).max(0.0);
+    }
+
+    let change = HpChange {
+        source: Some(caster),
+        ..HpChange::new(-amount, HpReason::SubAbility)
+    };
+    change_hp(world, target, change);
+    Ok(())
+}
+
+fn max_hp(world: &World, entity: Entity) -> f32 {
+    world
+        .get::<FightProps>(entity)
+        .map_or(0.0, FightProps::max_hp)
+}
+
+fn cur_hp(world: &World, entity: Entity) -> f32 {
+    world
+        .get::<FightProps>(entity)
+        .map_or(0.0, FightProps::cur_hp)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_resources::{ActionKind, DynamicFloat, HealHpParams, LoseHpParams};
+
+    use super::*;
+    use crate::exec::testing::{Stage, action, on_added};
+
+    const BASE: [(FightProp, f32); 3] = [
+        (FightProp::BaseHp, 1000.0),
+        (FightProp::BaseAttack, 100.0),
+        (FightProp::HealAdd, 0.5),
+    ];
+
+    fn heal(params: HealHpParams) -> open_shen_resources::Site {
+        action(ActionKind::HealHp, ActionParams::HealHp(Box::new(params)))
+    }
+
+    fn lose(params: LoseHpParams) -> open_shen_resources::Site {
+        action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)))
+    }
+
+    fn wound(stage: &mut Stage, entity: Entity, to: f32) {
+        let hp = stage.hp(entity);
+        let world = &mut stage.harness.world;
+        change_hp(world, entity, HpChange::new(to - hp, HpReason::SubGm));
+    }
+
+    #[test]
+    fn a_heal_adds_its_ratios_then_the_heal_bonus() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let healed = [(FightProp::BaseHp, 1000.0), (FightProp::HealedAdd, 0.5)];
+        stage.props(monster, &healed);
+        wound(&mut stage, monster, 100.0);
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(10.0),
+            amount_by_caster_attack_ratio: DynamicFloat::Const(1.0),
+            amount_by_target_max_hp_ratio: DynamicFloat::Const(0.1),
+            amount_by_target_current_hp_ratio: DynamicFloat::Const(0.5),
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        // (10 + 100 + 100 + 50) * (1 + caster's 0.5 + target's 0.5 healed bonus).
+        assert_eq!(stage.hp(monster), 100.0 + 260.0 * 2.0);
+    }
+
+    #[test]
+    fn ignoring_ability_properties_skips_the_bonus_but_not_the_heal_ratio() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        wound(&mut stage, avatar, 100.0);
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            heal_ratio: 0.5,
+            ignore_ability_property: true,
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(stage.hp(avatar), 150.0);
+    }
+
+    #[test]
+    fn a_locked_or_dead_target_is_not_healed() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        wound(&mut stage, avatar, 100.0);
+        wound(&mut stage, monster, 100.0);
+        stage
+            .harness
+            .world
+            .get_mut::<HpGuards>(avatar)
+            .unwrap()
+            .lock_heal
+            .push();
+        stage.harness.world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
+        let params = HealHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ..HealHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), heal(params))], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        assert_eq!(stage.hp(avatar), 100.0);
+        assert_eq!(stage.hp(monster), 100.0);
+    }
+
+    #[test]
+    fn a_loss_sums_its_ratios_and_a_non_lethal_one_stops_at_one_hp() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let params = LoseHpParams {
+            amount: DynamicFloat::Const(50.0),
+            amount_by_caster_max_hp_ratio: DynamicFloat::Const(0.1),
+            amount_by_target_current_hp_ratio: DynamicFloat::Const(0.2),
+            ..LoseHpParams::default()
+        };
+        let spared = LoseHpParams {
+            amount: DynamicFloat::Const(5000.0),
+            lethal: false,
+            ..LoseHpParams::default()
+        };
+        let sites = vec![(on_added(1), lose(params)), (on_added(2), lose(spared))];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+        assert_eq!(stage.hp(monster), 1000.0 - (50.0 + 100.0 + 200.0));
+        stage.invoke(
+            avatar,
+            id,
+            on_added(2),
+            Some(monster),
+            AbilityData::default(),
+        );
+        assert_eq!(stage.hp(monster), 1.0);
+    }
+
+    #[test]
+    fn limbo_keeps_its_share_of_max_hp() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let params = LoseHpParams {
+            amount: DynamicFloat::Const(5000.0),
+            limbo_by_target_max_hp_ratio: DynamicFloat::Const(0.3),
+            ..LoseHpParams::default()
+        };
+        let id = stage.ability(avatar, vec![(on_added(1), lose(params))], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(stage.hp(avatar), 300.0);
+    }
+
+    #[test]
+    fn invincibility_stops_a_loss_only_when_the_config_enables_it() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        stage
+            .harness
+            .world
+            .get_mut::<HpGuards>(avatar)
+            .unwrap()
+            .invincible
+            .push();
+        let honoured = LoseHpParams {
+            amount: DynamicFloat::Const(100.0),
+            enable_invincible: true,
+            ..LoseHpParams::default()
+        };
+        let ignored = LoseHpParams {
+            amount: DynamicFloat::Const(100.0),
+            ..LoseHpParams::default()
+        };
+        let sites = vec![(on_added(1), lose(honoured)), (on_added(2), lose(ignored))];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        assert_eq!(stage.hp(avatar), 1000.0);
+        stage.invoke(avatar, id, on_added(2), None, AbilityData::default());
+        assert_eq!(stage.hp(avatar), 900.0);
+    }
+}

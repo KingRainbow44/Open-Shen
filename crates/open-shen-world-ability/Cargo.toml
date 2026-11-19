@@ -11,6 +11,7 @@ open-shen-ecs = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-types = { workspace = true }
+open-shen-world-combat = { workspace = true }
 open-shen-world-scene = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
