@@ -118,11 +118,18 @@ fn wall_micros(now: SystemTime) -> Result<u64, NodeError> {
 
 type ProbeKey = (ServiceKind, ServerId, Incarnation);
 
+/// A finished liveness probe, with the context of the report that started it.
+struct Probed {
+    key: ProbeKey,
+    failed: bool,
+    context: Context,
+}
+
 struct Node {
     broker: Broker,
     store: NodeStore,
     probe_timeout: Duration,
-    probes: JoinSet<(ProbeKey, bool)>,
+    probes: JoinSet<Probed>,
     probing: HashSet<ProbeKey>,
 }
 
@@ -412,9 +419,9 @@ impl Node {
             .to(self.broker.scope(), kind, id)
             .expect("regional kinds have ping subjects");
         let (broker, timeout) = (self.broker.clone(), self.probe_timeout);
-        self.probes.spawn(async move {
+        let context = notify.context.clone();
+        let probe = async move {
             let request = PingReq::default();
-            let context = Context::default();
             let answer = broker
                 .request_with_timeout(&route, &request, &context, timeout)
                 .await;
@@ -422,24 +429,33 @@ impl Node {
                 answer,
                 Err(BrokerError::NoResponders { .. } | BrokerError::Timeout { .. })
             );
-            (key, failed)
-        });
+            Probed {
+                key,
+                failed,
+                context,
+            }
+        };
+        self.probes.spawn(probe.in_current_span());
     }
 
-    async fn on_probe(&mut self, probe: Result<(ProbeKey, bool), tokio::task::JoinError>) {
-        let ((kind, id, incarnation), failed) = match probe {
-            Ok(result) => result,
+    async fn on_probe(&mut self, probe: Result<Probed, tokio::task::JoinError>) {
+        let probed = match probe {
+            Ok(probed) => probed,
             Err(error) => {
                 warn!("liveness probe task failed: {error}");
                 return;
             }
         };
-        self.probing.remove(&(kind, id, incarnation));
-        if failed {
+        let (kind, id, incarnation) = probed.key;
+        self.probing.remove(&probed.key);
+        if probed.failed {
             let changes = self
                 .store
                 .mark_down(id, kind, incarnation, DownReason::ProbeFailed);
-            self.publish_changes(changes, &Context::default()).await;
+            let span = probed.context.span();
+            self.publish_changes(changes, &probed.context)
+                .instrument(span)
+                .await;
         }
     }
 
@@ -1480,6 +1496,44 @@ mod tests {
         assert_eq!(change.change, ServerChange::DOWN);
         assert_eq!(change.down_reason, DownReason::ProbeFailed.code());
         assert!(listed(&gate).await.is_empty());
+        node.stop().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_probe_and_its_down_change_carry_the_reports_trace() {
+        let bus = InProcessBus::new();
+        let node = start_node(&bus).await;
+        let (game_server, gate) = (
+            broker(&bus, ServiceKind::Game, 1),
+            broker(&bus, ServiceKind::Gate, 1),
+        );
+        let ping = server::PING
+            .to(&dev(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        let mut pings: Service<PingReq, PingRsp> =
+            game_server.serve(&ping, Delivery::Fanout).await.unwrap();
+        register(&game_server).await;
+        let mut changed = changes(&gate).await;
+
+        let notify = ServerUnreachableNotify {
+            kind: ServiceKind::Game as u32,
+            server_id: 1,
+            incarnation: game_server.identity().incarnation.get(),
+            ..ServerUnreachableNotify::default()
+        };
+        let context = Context::new_trace();
+        let topic = gate.topic(&node::SERVER_UNREACHABLE);
+        gate.publish(&topic, &notify, &context).await.unwrap();
+        // Held unanswered, so the probe times out and node takes the game down.
+        let pinged = tokio::time::timeout(WAIT, pings.next()).await.unwrap();
+        let pinged = pinged.unwrap();
+        let change = tokio::time::timeout(WAIT, changed.next()).await.unwrap();
+        let change = change.unwrap();
+
+        assert_eq!(pinged.context.trace, context.trace);
+        assert_eq!(change.message.change, ServerChange::DOWN);
+        assert_eq!(change.context.trace, context.trace);
+        drop(pinged);
         node.stop().await;
     }
 
