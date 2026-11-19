@@ -44,6 +44,7 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
   - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
   - [ ] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
     dialogue when talked to.
+  - [ ] **In-game:** stand next to a town NPC and attack near it; no HP bar shows above the NPC.
 - `src/life.rs`: `Life`, `DieInfo`, `ReviveHp`, `set_life_state`, `revive`, the life state
   notifies.
   - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the

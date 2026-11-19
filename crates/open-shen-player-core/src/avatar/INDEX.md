@@ -10,7 +10,8 @@ the avatar save part and the avatar login notifies.
 ---
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
-  equip guids), `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
+  equip guids, then the game's `WorldAvatarView` fill of the world-owned fields),
+  `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
   `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its weapon
   (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair` (the
   `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`).
