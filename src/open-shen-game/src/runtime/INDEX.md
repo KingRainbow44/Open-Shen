@@ -49,6 +49,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   `Dbgate` (offline op lists answered from its queue, rows held until the next list answered,
   parks, trims and appends left to the test, block rows written at once unless held and loaded a
   row a page, `block.load` requests counted), `Node` (a server list naming one multi partition),
-  `Sdk` and `Multi` (partition 0's `mail.send`, answered by the test) services, the login
+  `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and `mail.claim`, answered by the
+  test) services, the login
   `Harness` (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for
   both, `multi` for the fake multi) and the `LEVEL` saved test component.

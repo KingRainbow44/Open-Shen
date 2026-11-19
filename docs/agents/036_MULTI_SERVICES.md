@@ -640,8 +640,8 @@ only through the recipient's game and never reads the `offline_op` table itself.
   to the recipient's partition (`of_uid`) and returns the world task; no transaction is held
   open while it waits.
 - `SUCC` or `duplicate`: on the world task, `OfflineOpCursor` moves to `seq` and `run` is called
-  again for the rest. `MAIL_FULL`, `PLAYER_NOT_EXIST`, `MAIL_ITEM_NUM_EXCEED` or a
-  `MAIL_*_LEN_EXCEED`: the row is parked with the retcode as its reason (015's park step, then the cursor moves). A broker failure: the cursor stays before the
+  again for the rest. `MAIL_FULL`, `MAIL_ITEM_NUM_EXCEED` or a `MAIL_*_LEN_EXCEED` (not
+  `PLAYER_NOT_EXIST`, which holds like a broker failure): the row is parked with the retcode as its reason (015's park step, then the cursor moves). A broker failure: the cursor stays before the
   row and the run ends; 015's next push, login or 60 s world timer retries it, and later rows wait
   behind it.
 - The body is 065's `SendMail { MailBody mail = 1; }` in `offline_op.proto`, field 4 of
@@ -716,7 +716,8 @@ Mail slice shapes and picks (agent, from slice B):
   multiserver's `addRedisMailByGame` and `addRedisMailByMuip` answer when
   `ensureSpaceForNewMail` fails; the 7.2 retcodes have no `MAIL_FULL`.
   `PLAYER_NOT_EXIST` (7002) comes from dbgate's `player.find` by uid, asked only when the mailbox
-  was never stored.
+  was never stored and the send is not an offline op's (that op's append already found the uid's
+  `player_uid` row); the game holds a relayed op on it rather than parking it.
 - A `Claiming` mail is never removed by expiry or to make room, so a refused append can still
   put it back.
 - Every mail is `NotCollectible` for now: the 7.2 `MailExcelConfigData` collectible flag is under

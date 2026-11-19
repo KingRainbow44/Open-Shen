@@ -32,9 +32,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `OFFLINE_OP_CURSOR` part, `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`,
   `apply`, `OpOutcome::Handoff` and `RunStop::Relay` for `SendMail`), the login list and its
   `catch_up` once attached, the driver (park through dbgate or relay a mail to multi after the
-  flush, a 60 s retry while held, nothing applied on the born screen), `apply_through` and `deliver_offline_ops` for
-  pushes, `after_ack` and `trim` (asked by every save until dbgate confirms it), the `GrantItems`
-  handler, the `open_shen_game_offline_op*` counters.
+  flush, a 60 s retry while held, nothing applied on the born screen), `apply_through` and
+  `deliver_offline_ops` for pushes, `after_ack` and `trim` (asked by every save until dbgate
+  confirms it), the `GrantItems` handler, the `open_shen_game_offline_op*` counters.
   - [ ] **In-game:** with the player logged out, append a `GrantItems` op of 100 Mora (item 202)
     for its uid through dbgate's `offline_op.append`, log in; the Mora counter shows 100 more than
     before, and a relog does not add it again.

@@ -24,9 +24,10 @@ The game server: world tasks, login and save, offline operations.
   with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
   `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
-  no `ActionReasonType` name or a first-login mail without exactly one of text and template or
-  with more than 50 items, and an empty or duplicate hotfix `version`, and warns that `recompute_damage` is not built), `ConsoleConfig` (`[game.console]`,
-  which refuses an unknown `language` and a zero `reply_timeout_ms`).
+  no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
+  exactly one of text and template or with more than 50 items, and an empty or duplicate hotfix
+  `version`, and warns that `recompute_damage` is not built), `ConsoleConfig`
+  (`[game.console]`, which refuses an unknown `language` and a zero `reply_timeout_ms`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
@@ -43,18 +44,18 @@ The game server: world tasks, login and save, offline operations.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
-- `src/multi/`: The game's side of multi: `partition_of` from node's server list (`mod.rs`);
-  `mail.rs` with the `SendMail` executor (no items: `mail.send` at once; items: a `SendMail` op
-  appended through dbgate, then the queue run when the player is here), the `SendOverflowMail`
-  executor over feature-mail's `overflow_mails`, the offline op `relay` to multi with
-  `from_offline_op_seq` (parked on 036's refusal retcodes, held otherwise), `refetch_here`,
-  `[game.mail]` into `MailSettings`.
+- `src/multi/`: The game's side of multi: `partition_of` and `request_part` (`mod.rs`), the mail
+  executors, durable append and offline op relay (`mail.rs`), the mailbox executors (`mailbox.rs`).
+  - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
+    overflow mail arrives carrying the weapon.
+  - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
+    within a minute the overflow mail arrives once, carrying the weapon.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
-  `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
-  and, with `feature-social`, the `[game.console]` contact profile and chat switch as world
-  resources, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
-  `QuestExecFailures` cloned into every world),
+  `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
+  store overrides as `BagOverrides`, `legendary_key_limit`) and, with `feature-social`, the
+  `[game.console]` contact profile and chat switch as world resources, `SceneLayouts`,
+  `VisionTable`, `GroupScripts`, the process's one `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`
