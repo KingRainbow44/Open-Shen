@@ -212,7 +212,7 @@ fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     request_game_time(cx.world, uid, ExecParams::new(&exec.params))
 }
 
-/// Unlike the quest exec, param 0 names the quest and each group's scene comes from the scripts.
+/// Param 0 is a quest, each group's scene comes from the scripts, an unreachable one fails.
 fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let params = ExecParams::new(&exec.params);
     let quest = QuestId(params.u32(0)?);
@@ -232,11 +232,14 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
         Some(_) => return Err(ExecError::Refused(Retcode::FAIL)),
     };
 
-    let group_scene = WorldReads::of(cx.world).group_scene;
+    let reads = WorldReads::of(cx.world);
     for group in groups {
         let group_id = GroupId(group);
-        let scene_id = group_scene(cx.world, group_id);
+        let scene_id = (reads.group_scene)(cx.world, group_id);
         let scene_id = scene_id.ok_or(ExecError::Refused(Retcode::FAIL))?;
+        if !(reads.reaches_group)(cx.world, uid, scene_id, group_id) {
+            return Err(ExecError::Refused(Retcode::FAIL));
+        }
         let notify = NotifyGroupLua {
             uid,
             scene_id,
@@ -658,6 +661,32 @@ mod tests {
         assert!(run(&mut harness, notify_group_lua, &["90101"]).is_err());
 
         assert!(harness.intents().is_empty());
+    }
+
+    #[test]
+    fn notify_group_lua_fails_the_talk_at_the_first_group_out_of_reach() {
+        let mut harness = Harness::with_live_quest();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, _| Some(SceneId(3)),
+            reaches_group: |_, _, _, group| group != GroupId(133103913),
+            ..WorldReads::default()
+        });
+
+        let failed = run(
+            &mut harness,
+            notify_group_lua,
+            &["90101", "133103908,133103913,133103914"],
+        );
+
+        let reached = NotifyGroupLua {
+            uid: UID,
+            scene_id: SceneId(3),
+            group_id: GroupId(133103908),
+            quest: QUEST,
+            event: QuestLuaEvent::Started,
+        };
+        assert!(matches!(failed, Err(ExecError::Refused(Retcode::FAIL))));
+        assert_eq!(harness.intents(), [format!("{reached:?}")]);
     }
 
     #[test]

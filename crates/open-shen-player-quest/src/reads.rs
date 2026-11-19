@@ -1,7 +1,7 @@
 //! World state some conds and content refreshes read, through functions the game seam installs.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, GroupId, SceneId, Vec3};
+use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
 
 /// Each read answers "unknown" until the seam installs the world's; this crate names no world type.
 #[derive(Resource, Clone, Copy)]
@@ -17,6 +17,8 @@ pub struct WorldReads {
     pub group_scene: fn(&World, GroupId) -> Option<SceneId>,
     /// Official `isCurAvatarOnScene`; answers yes until the seam installs the world's.
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
+    /// The group is loaded in a scene the player's group execs reach; yes until installed.
+    pub reaches_group: fn(&World, Uid, SceneId, GroupId) -> bool,
 }
 
 impl Default for WorldReads {
@@ -28,6 +30,7 @@ impl Default for WorldReads {
             game_minutes: |_| None,
             group_scene: |_, _| None,
             cur_avatar_on_scene: |_, _| true,
+            reaches_group: |_, _, _, _| true,
         }
     }
 }

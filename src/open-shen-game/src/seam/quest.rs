@@ -47,6 +47,7 @@ fn world_reads() -> WorldReads {
         game_minutes: |world| Some(game_minutes(world)),
         group_scene,
         cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
+        reaches_group: super::quest_exec::reaches_group,
     }
 }
 
