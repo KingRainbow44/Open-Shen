@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -144,6 +144,7 @@ impl Broker {
         let BackendConfig::Hub { hub } = &config.backend else {
             return Err(BrokerError::InProcessNeedsBus);
         };
+        process_start();
         let client = HubClient::connect(hub, config, &identity).await?;
         Ok(Self {
             backend: Backend::Hub(client),
@@ -154,6 +155,7 @@ impl Broker {
 
     /// Spawns the client's demux task, so it must run inside a tokio runtime.
     pub fn in_process(bus: &InProcessBus, identity: Identity, config: &BrokerConfig) -> Self {
+        process_start();
         let client = InProcessClient::connect(bus, config.subscription_capacity);
         Self {
             backend: Backend::InProcess(client),
@@ -328,6 +330,7 @@ impl Broker {
                 let Some(request) = request else { return };
                 let reply = PingRsp {
                     incarnation,
+                    uptime: uptime_ms(),
                     ..PingRsp::default()
                 };
                 if let Err(error) = request.reply(&reply).await {
@@ -369,6 +372,16 @@ fn decode_reply<R: Message>(subject: &Subject, reply: &Bytes) -> Result<R, Broke
         subject: subject.clone(),
         source,
     })
+}
+
+/// Taken by the first `Broker` built, so every broker in one process reports one uptime.
+fn process_start() -> Instant {
+    static START: OnceLock<Instant> = OnceLock::new();
+    *START.get_or_init(Instant::now)
+}
+
+fn uptime_ms() -> u64 {
+    u64::try_from(process_start().elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// The header every message this server sends carries.
@@ -694,6 +707,27 @@ mod tests {
         let incarnation = server.identity().incarnation.get();
         assert!(replies.iter().all(|reply| reply.incarnation == incarnation));
         assert!(matches!(after, Err(BrokerError::NoResponders { .. })));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn serve_ping_reports_the_milliseconds_since_the_process_start() {
+        let bus = InProcessBus::new();
+        let (server, client) = (
+            broker(&bus, ServiceKind::Game),
+            broker(&bus, ServiceKind::Node),
+        );
+        let _pinger = server.serve_ping(CancellationToken::new()).await.unwrap();
+        let route = server::PING
+            .to(client.scope(), ServiceKind::Game, ServerId::new(1).unwrap())
+            .unwrap();
+        tokio::time::advance(Duration::from_millis(2500)).await;
+        // The paused clock stands still from here to the reply.
+        let expected = process_start().elapsed().as_millis();
+
+        let (request, context) = (PingReq::default(), Context::default());
+        let reply = client.request(&route, &request, &context).await.unwrap();
+
+        assert_eq!(u128::from(reply.uptime), expected);
     }
 
     #[tokio::test]
