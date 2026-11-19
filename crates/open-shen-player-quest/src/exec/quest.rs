@@ -24,7 +24,7 @@ pub(super) fn add_quest_progress(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
     Ok(())
 }
 
-/// Official refuses this while the avatar is dead only to pick the teleport, which we never do.
+/// Official only defers the rollback move while the avatar is dead; no rollback here moves.
 pub(super) fn rollback_quest(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let to = QuestId(ExecParams::of(exec).u32(0)?);
 
