@@ -918,22 +918,25 @@ pub struct ScriptRegion { pub shape: RegionShape, pub center: Vec3, pub radius: 
 #[derive(Component, Default)]
 pub struct RegionMembers(BTreeSet<Entity>);
 impl RegionMembers { pub fn iter(&self) -> impl Iterator<Item = Entity>; }   // 053's counts
+/// A non-avatar entity a player drives (post-3.4 transforms); it enters regions as an avatar.
+#[derive(Component, Clone, Copy)]
+pub struct PlayerControlled(pub Uid);
 
 impl ScriptRegion { pub fn contains(&self, pos: Vec3) -> bool; }   // pure, tested per shape
 pub fn update_regions(world: &mut World);   // tick system, Phase::World
 ```
 
-`update_regions` tests every avatar whose `Transform` changed against the regions of its scene.
-Official 3.4 stops there: `Entity::canEnterRegion` is false except in `Avatar`, so only avatars
-enter. Monsters, NPCs and gadgets are a post-3.4 agent extension for the 7.2 scripts' non-avatar
-sources, pending open question 1, tracked only for regions whose triggers name such a source
-(weapons, team and level entities never count, as they stand on their owner or the origin): a
-region's group holding an `ENTER_REGION` or `LEAVE_REGION` trigger with source `"0"` tracks every
-kind, a numeric source that entity type (the same rule as `matches_source`); the empty source
-tracks avatars only. Enter raises `ENTER_REGION { param1: region config id, param2: entity
-type, source_eid: region entity, target_eid: entity, uid }`, leave raises `LEAVE_REGION` the same
-way, and for avatars it also emits this crate's `PlayerEnteredRegion` (quest facts). A despawned
-entity leaves silently.
+`update_regions` tests every avatar and every `PlayerControlled` entity whose `Transform` changed
+against the regions of its scene. Official 3.4 lets only avatars enter (`Entity::canEnterRegion`
+is false except in `Avatar`); post-3.4 players can also drive non-avatar entities (possession,
+transform), and those enter too (human, 2026-11-19: "Avatars + player-controlled only"). Plain
+monsters, NPCs and gadgets never enter, whatever a trigger's source names, so a source `"2"`
+trigger fires only for a monster a player controls. Nothing inserts `PlayerControlled` yet: it is
+the hook for the transform and possession state no plan builds so far. A member that loses its
+`PlayerControlled` leaves silently, as a despawned one does. Enter raises `ENTER_REGION { param1:
+region config id, param2: entity type, source_eid: region entity, target_eid: entity, uid }`,
+leave raises `LEAVE_REGION` the same way, with the avatar's owner or the `PlayerControlled` uid,
+and for both it also emits this crate's `PlayerEnteredRegion` (quest facts).
 
 A region whose script has a `vision_type_list` (019) adds it to the vision type set of the player
 whose avatar enters, through 040's `add_region_group_vision_types(world, player, region,
@@ -1508,9 +1511,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 
 ## Open questions
 
-1. Official 3.4 lets only avatars enter regions (`Entity::canEnterRegion`), but 7.2 scripts such
-   as group 133003345 name source `"2"`. Monsters, NPCs and gadgets enter here for such triggers
-   (agent). Keep them on by default, or put them behind a switch that is off by default?
+1. Answered 2026-11-19, see Progress: avatars and player-controlled entities only.
 
 ## Progress
 
@@ -1596,3 +1597,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   check, official has none), the first three `param_list` entries as `param1` to `param3`, and
   `AVATAR_NEAR_PLATFORM`'s `param1` the source's config id. `PLATFORM_ARRIVAL` is dropped: official
   raises it only for a monster on a point array route. 4 tests, seen failing on a `todo!()` stub.
+- [11-19-2026] (01:12:37) Open question 1 answered by the human: "Avatars + player-controlled
+  only" (post-3.4 players can become non-avatars, such as possession or transform entities, and
+  those enter regions; plain monsters and gadgets do not). `update_regions` now takes avatars and
+  entities carrying the new `PlayerControlled(Uid)` hook, and drops the per-trigger source
+  tracking (`RegionSources`), so a monster in a source `"2"` region raises no `ENTER_REGION`.
+  Missing for the non-avatar part: no transform or possession state exists in world-scene or any
+  plan, so nothing inserts `PlayerControlled` yet; the plan that builds that state inserts it on
+  the driven entity and removes it on release. `Authority` is not it: it names the simulating
+  client of every monster too.
