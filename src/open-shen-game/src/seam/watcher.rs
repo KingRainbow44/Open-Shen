@@ -6,10 +6,13 @@ use open_shen_player_quest::state::{ParentQuestState, QuestState};
 use open_shen_player_watcher::{SceneClass, WatcherEvent, feed};
 use open_shen_types::Uid;
 use open_shen_world_combat::AvatarDied;
-use open_shen_world_gadget::{Monster, MonsterDied};
+use open_shen_world_gadget::{Gadget, Monster, MonsterDied};
 use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::trace;
+
+/// Official `findTopOwner` gives up after ten owners.
+const OWNER_HOPS: usize = 10;
 
 pub(super) fn register_quest(r: &mut Registrar) {
     r.on_event(quest_state_changed);
@@ -73,11 +76,27 @@ fn avatar_died(world: &mut World, event: &AvatarDied) {
     feed_uid(world, event.uid, &input);
 }
 
+/// Official `Avatar::onDie` reads the killer's top owner, so a monster's bullet counts too.
 fn killed_by(world: &World, killer: Option<Entity>) -> Option<WatcherEvent> {
-    let monster_id = world.get::<Monster>(killer?)?.monster_id;
-    let data = world.resource::<GameData>().0.clone();
-    let describe_id = data.monster().monsters.get(monster_id)?.describe_id;
+    let top = top_owner_or_self(world, killer?);
+    let monster_id = world.get::<Monster>(top)?.monster_id;
+    let data = &world.resource::<GameData>().0;
+    let describe_id = data.monster().creature_describe_id(monster_id)?;
     Some(WatcherEvent::AvatarKilled { describe_id })
+}
+
+/// Official `findTopOwnerOrSelf` over gadget owners, the only ones kept; past ten hops, self.
+fn top_owner_or_self(world: &World, entity: Entity) -> Entity {
+    let owner = |of| world.get::<Gadget>(of).and_then(|gadget| gadget.owner);
+    let mut top = entity;
+    for _ in 0..OWNER_HOPS {
+        let Some(next) = owner(top) else {
+            return top;
+        };
+        top = next;
+    }
+
+    if owner(top).is_none() { top } else { entity }
 }
 
 fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
@@ -90,7 +109,72 @@ fn feed_uid(world: &mut World, uid: Uid, input: &WatcherEvent) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_proto::game::{GadgetBornType, MonsterBornType};
+    use open_shen_resources::{MonsterDescribeRow, MonsterTables, ResourcePack, Table};
+    use open_shen_types::{GadgetId, MonsterId};
+    use open_shen_world_gadget::{Gadget, GadgetType, MonsterKind};
+
     use super::*;
+
+    const HILICHURL: MonsterId = MonsterId(21010101);
+
+    fn world_with_hilichurl() -> (World, Entity) {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        let describe = MonsterDescribeRow {
+            id: 10101,
+            ..MonsterDescribeRow::default()
+        };
+        pack.set_monster(MonsterTables {
+            describes: Table::from_rows("describes", vec![describe]).unwrap(),
+            ..MonsterTables::default()
+        });
+        let mut world = World::new();
+        world.insert_resource(GameData(Arc::new(pack)));
+        let monster = world
+            .spawn(Monster {
+                monster_id: HILICHURL,
+                kind: MonsterKind::Ordinary,
+                born: MonsterBornType::default(),
+                level: 1,
+                pose_id: 0,
+                init_pose_id: 0,
+                affixes: Vec::new(),
+                is_elite: false,
+                title_id: 0,
+                special_name_id: 0,
+                drop: None,
+                weapons: Vec::new(),
+            })
+            .id();
+        (world, monster)
+    }
+
+    fn spawn_gadget(world: &mut World, owner: Option<Entity>) -> Entity {
+        let gadget = Gadget {
+            gadget_id: GadgetId(42001001),
+            kind: GadgetType::Unknown,
+            born: GadgetBornType::default(),
+            owner,
+            mark_flag: 0,
+            interact_id: None,
+        };
+        world.spawn(gadget).id()
+    }
+
+    #[test]
+    fn a_death_to_a_monster_s_gadget_counts_as_the_monster() {
+        let (mut world, monster) = world_with_hilichurl();
+        let bullet = spawn_gadget(&mut world, Some(monster));
+        let shard = spawn_gadget(&mut world, Some(bullet));
+        let stray = spawn_gadget(&mut world, None);
+        let hilichurl = Some(WatcherEvent::AvatarKilled { describe_id: 10101 });
+
+        assert_eq!(killed_by(&world, Some(monster)), hilichurl);
+        assert_eq!(killed_by(&world, Some(shard)), hilichurl);
+        assert_eq!(killed_by(&world, Some(stray)), None);
+    }
 
     #[test]
     fn only_a_dungeon_entry_counts_as_a_dungeon() {

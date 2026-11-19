@@ -166,6 +166,6 @@ and info hooks, and the moderation callout.
     after a relog, and a name of seventeen characters is refused.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), a scene entry (dungeon or not), and an avatar death to a
-  monster as the killer's describe id.
+  monster or a gadget it owns, as the monster's creature describe id.
   - [ ] **In-game:** on an account whose first combat tutorial quest is unfinished, finish it; the
     global watcher it gates is listed in a `WatcherChangeNotify` right after the quest update.
