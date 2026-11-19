@@ -708,7 +708,7 @@ mod tests {
         assert_eq!(answer(&mut coop, true).await, Retcode::SUCC.0);
         let notify = result(&mut coop).await;
         assert!(notify.is_agreed);
-        let (target, _, _) = coop.transferred(8).await;
+        let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         coop.shutdown().await;
     }
@@ -718,7 +718,7 @@ mod tests {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
         assert!(result(&mut coop).await.is_agreed);
-        let (target, _, _) = coop.transferred(8).await;
+        let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         assert!(coop.none(7, MessageKind::PlayerApplyEnterMpNotify).await);
         coop.shutdown().await;
@@ -803,7 +803,7 @@ mod tests {
     async fn a_guest_moves_within_one_server_through_the_same_steps() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
-        let (target, blob, version) = coop.transferred(8).await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
         let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
         let rsp = login_rsp(&packets);
         assert!(rsp.is_transfer);
@@ -848,7 +848,7 @@ mod tests {
             };
             request.reply(&reply).await.unwrap();
         }
-        let (target, _, _) = coop.transferred(8).await;
+        let (target, _, _) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         coop.shutdown().await;
     }
@@ -857,7 +857,7 @@ mod tests {
     async fn a_missing_host_sends_the_guest_home_with_join_player_fail() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
-        let (_, blob, version) = coop.transferred(8).await;
+        let (_, blob, version) = coop.transferred(8, GUEST).await;
         let absent = crate::coop::Target::Player(Uid(99_999)).to_proto();
         let packets = coop.arrive(9, GUEST, absent, (blob, version)).await;
         let failed = packets.iter().find_map(|packet| match packet {
@@ -897,7 +897,7 @@ mod tests {
         coop.born(8, GUEST).await;
         coop.mp_setting(HOST, MpSettingType::ENTER_FREELY).await;
         assert_eq!(applied(&mut coop).await, Retcode::SUCC.0);
-        let (target, blob, version) = coop.transferred(8).await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
         assert_eq!(target.target, Some(to_host()));
         let packets = coop.arrive(THERE + 8, GUEST, target, (blob, version)).await;
         let rsp = login_rsp(&packets);

@@ -248,7 +248,7 @@ impl Coop {
         };
         coop.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
             .await;
-        let (target, blob, version) = coop.transferred(8).await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
         let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
         coop.placed(9, &packets).await;
         let token = coop.on(HOST, |world| {
@@ -370,15 +370,19 @@ impl Coop {
             .is_err()
     }
 
-    /// Answers every save until the gate sees `session` transferred; its target and the blob.
-    pub(crate) async fn transferred(&mut self, session: u32) -> (TransferTarget, Vec<u8>, u32) {
+    /// Answers every save until the gate sees `session` transferred; its target and `uid`'s blob.
+    pub(crate) async fn transferred(
+        &mut self,
+        session: u32,
+        uid: Uid,
+    ) -> (TransferTarget, Vec<u8>, u32) {
         let mut saved = None;
         let dbgate = &mut self.harness.dbgate;
         let gate = gate_of(&mut self.harness.gate, &mut self.peer, session);
         loop {
             tokio::select! {
                 request = dbgate.next_save() => {
-                    let (uid, version) = (request.message.uid, request.message.data_version);
+                    let (saved_uid, version) = (request.message.uid, request.message.data_version);
                     let reply = SavePlayerRsp {
                         retcode: Retcode::SUCC.0,
                         result: SaveResult::WRITTEN,
@@ -387,11 +391,13 @@ impl Coop {
                     };
                     let blob = request.message.blob.clone();
                     request.reply(&reply).await.unwrap();
-                    saved = Some((uid, blob, version));
+                    if saved_uid == uid.0 {
+                        saved = Some((blob, version));
+                    }
                 }
                 event = gate.next() => match event {
                     TunnelEvent::Transfer { session: moved, transfer } if moved.get() == session => {
-                        let (_, blob, version) = saved.expect("a transfer follows a save");
+                        let (blob, version) = saved.expect("a transfer follows the player's save");
                         return (transfer.target.unwrap(), blob, version);
                     }
                     TunnelEvent::Closed { session: closed, reason } if closed.get() == session => {

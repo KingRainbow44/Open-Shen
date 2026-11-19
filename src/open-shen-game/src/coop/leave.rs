@@ -212,7 +212,7 @@ mod tests {
             .position(|kind| *kind == MessageKind::BackMyWorldRsp);
         assert_eq!(rsp, Some(kinds.len() - 2));
         assert_eq!(quit_reason(&packets), Some(QuitReason::BACK_TO_MY_WORLD));
-        let (target, _, _) = coop.transferred(9).await;
+        let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
         coop.shutdown().await;
     }
@@ -223,7 +223,7 @@ mod tests {
         coop.harness
             .gate
             .send_packet(9, BackMyWorldReq::default().into(), 10);
-        let (target, blob, version) = coop.transferred(9).await;
+        let (target, blob, version) = coop.transferred(9, GUEST).await;
         let packets = coop.arrive(10, GUEST, target, (blob, version)).await;
         let reason = packets.iter().find_map(|packet| match packet {
             Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_reason),
@@ -255,7 +255,7 @@ mod tests {
         }
         assert_eq!(retcode, Some(Retcode::SUCC.0));
         assert_eq!(quit, Some(QuitReason::KICK_BY_HOST));
-        let (target, _, _) = coop.transferred(9).await;
+        let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
         coop.shutdown().await;
     }
@@ -273,7 +273,7 @@ mod tests {
         let last = MessageKind::PlayerQuitFromMpNotify;
         let packets = coop.harness.gate.packets_until(9, last).await;
         assert_eq!(quit_reason(&packets), Some(QuitReason::KICK_BY_HOST_LOGOUT));
-        let (target, _, _) = coop.transferred(9).await;
+        let (target, _, _) = coop.transferred(9, GUEST).await;
         assert_eq!(target.target, home());
         coop.shutdown().await;
     }
