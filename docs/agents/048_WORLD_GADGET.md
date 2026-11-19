@@ -1912,3 +1912,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   a one way `reachStop` end stops a platform only on its first arrival, and a restart there leaves
   it started, as official; the Answered line keeps only the human's words, and the one way and
   missing routes folder questions are open above.
+- [11-19-2026] (04:40:00) 049 knock-on: monsters now hold point array routes (049's
+  `MonsterRoute`), so the `PLATFORM_ARRIVAL` rule above has a route to read; 046's handler still
+  drops it, since world-group sits below this crate. `PointArraySetup` gains `speed_level` and
+  `arrive_range`, read only by a monster route, and the point lookup is `array_points`.

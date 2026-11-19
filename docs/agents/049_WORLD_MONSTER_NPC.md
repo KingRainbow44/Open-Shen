@@ -517,6 +517,12 @@ Unit tests:
   `a_spawned_group_monster_raises_any_monster_live`, `a_script_vision_level_wins_over_the_row`,
   `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
   `affixes_merge_into_a_sorted_set_without_padding`.
+- `route.rs` (built): `a_monster_route_is_held_and_sent_with_its_speed_level_and_arrive_range`,
+  `a_one_way_route_reaches_at_its_end_and_at_reach_event_points`,
+  `a_reciprocate_route_mirrors_its_reach_flags_and_a_loop_has_no_end`,
+  `turn_mode_puts_every_point_at_the_monster`, `every_call_replaces_the_route_and_sends_it_again`,
+  `an_unknown_point_array_or_point_changes_nothing`, `a_gadget_is_not_a_monster`,
+  `the_route_rides_in_the_monster_info_and_the_ai_info`.
 - `level.rs` (built): `a_group_monster_spawns_at_the_world_level_adjusted_level`,
   `world_level_zero_keeps_the_script_level`,
   `a_group_ignoring_the_world_level_keeps_the_script_level`; with 050:
@@ -627,7 +633,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [ ] `hp_drop.rs` (M3).
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
-- [ ] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
+- [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
   `SetPlatformPointArray` on a monster.
 - [ ] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
@@ -715,3 +721,10 @@ None.
   dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).
 - [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `CreatureDied.reason` is 042's
   `HpReason`, so step 6's `DeathCause::Unnatural` is `HpReason::SubFall` or `HpReason::SubDrawn`.
+- [11-19-2026] (04:40:00) Monster routes built on `feat/world-gadget-monster-routes`: `route.rs`
+  (`MonsterRoute`, `set_monster_route`, official `Monster::setupMonsterRoute`), 048's
+  `PointArraySetup` with `speed_level` and `arrive_range`, `GadgetError::NotAMonster`, and the
+  route in both info fields. Protocol: base gains `SceneEntityAiInfo.monster_route` (9) under
+  009's base gap rule, and v72 maps it to 9 from AstaPS (the 7.2 `SceneMonsterInfo` has no route
+  field); not read from the 7.2 client itself. In-game check recorded unticked on `route.rs`; not
+  run. Not built: `PLATFORM_ARRIVAL` from a monster (046, Tasks) and tide monster routes.

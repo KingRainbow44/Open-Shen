@@ -933,6 +933,7 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
 Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `set_platform_point_array_starts_the_route_from_the_listed_points`,
 `a_point_array_route_defaults_to_one_way_without_turn_mode`,
+`set_platform_point_array_on_a_monster_gives_it_a_route`,
 `get_platform_array_info_by_point_id_returns_the_points_position_and_rotation`.
 
 ### Staging
@@ -982,7 +983,6 @@ catalogue's `Milestone` column matches this table. Built since and left out: `St
 | `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
 | `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | start and stop values on 048's `GearComp` (official `GearComp`) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
-| `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
@@ -1299,3 +1299,5 @@ unless a binding crate is named; they exercise 046 and 048 too):
   official functions), so the challenge part of both stage 1 "challenge class with 047" tasks is
   done; the rest of those two lines is not. The `fns/challenge.rs` in-game item is on
   `crates/open-shen-script/INDEX.md`.
+- [11-19-2026] (04:40:00) 049 knock-on: `SetPlatformPointArray` on a monster sets its route through
+  049's `set_monster_route` and reads `speed_level` and `arrive_range`; its blocker row is gone.

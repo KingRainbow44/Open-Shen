@@ -789,3 +789,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   numbers them. Gap summary: 1184 base fields absent, 594 commands without a cmd id. Regenerating
   also reorders `ChallengeRecord`'s `challenge_index` and `challenge_id` in `cmd_dungeon.proto`
   against the committed file; that file was left as committed.
+- [11-19-2026] (04:40:00) For 049's monster routes (M2), under the "Base gaps" rule: base
+  `SceneEntityAiInfo` gains `monster_route` (`MonsterRoute`, 9, lock blessed), and v72 maps it to 9
+  (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
+  has no route field). Not read from the 7.2 client. Golden test
+  `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.
