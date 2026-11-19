@@ -67,6 +67,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.avatar_enter.push(sync::avatar_enter);
     hooks.team_avatar.push(sync::team_avatar);
     hooks.team_enter.push(sync::team_enter);
+    hooks.mp_level_enter.push(sync::mp_level_enter);
     hooks.spawned.push(team::init_server_entity_abilities);
     hooks.avatar_left.push(init::clear_abilities);
 }

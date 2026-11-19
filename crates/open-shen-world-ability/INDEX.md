@@ -45,7 +45,8 @@ the ability sync late joiners and new authorities read.
   optional modifier id bound), `apply_modifier` and `remove_modifier`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back.
 - `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
-  `PoseParameters`, and the entity, avatar enter, team avatar and team enter info hooks.
+  `PoseParameters`, and the entity, avatar enter, team avatar, team enter and mp level enter info
+  hooks.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
     joins; the guest sees the shield on the host's avatar.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on

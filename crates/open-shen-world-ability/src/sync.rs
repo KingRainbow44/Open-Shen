@@ -4,8 +4,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityAppliedAbility, AbilityAppliedModifier, AbilityChangeNotify, AbilityControlBlock,
     AbilityEmbryo, AbilityString, AbilitySyncStateInfo, AnimatorParameterValueInfoPair,
-    AvatarEnterSceneInfo, ModifierDurability, SceneEntityInfo, SceneTeamAvatar, TeamEnterSceneInfo,
-    ability_string,
+    AvatarEnterSceneInfo, MPLevelEntityInfo, ModifierDurability, SceneEntityInfo, SceneTeamAvatar,
+    TeamEnterSceneInfo, ability_string,
 };
 use open_shen_resources::AbilityKey;
 use open_shen_world_scene::aoi::viewers_of;
@@ -160,6 +160,10 @@ pub(crate) fn avatar_enter(world: &World, avatar: Entity, info: &mut AvatarEnter
 pub(crate) fn team_avatar(world: &World, avatar: Entity, info: &mut SceneTeamAvatar) {
     info.ability_control_block = Some(ability_control_block(world, avatar));
     info.avatar_ability_info = Some(ability_sync_state(world, avatar));
+}
+
+pub(crate) fn mp_level_enter(world: &World, level: Entity, info: &mut MPLevelEntityInfo) {
+    info.ability_info = Some(ability_sync_state(world, level));
 }
 
 pub(crate) fn team_enter(world: &World, team: Entity, info: &mut TeamEnterSceneInfo) {
