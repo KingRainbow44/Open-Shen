@@ -258,13 +258,11 @@ impl MailService {
         request: SendGlobalMailReq,
     ) -> Result<SendGlobalMailRsp, Fail> {
         let body = request.mail.unwrap_or_default();
-        let checked = NewMail::from_body(body.clone(), MailSource::Admin, self.default_expire_days);
-        if let Err(error) = checked {
-            return Ok(SendGlobalMailRsp {
-                retcode: mail_retcode(&error).0,
-                ..SendGlobalMailRsp::default()
-            });
-        }
+        let mail =
+            match NewMail::from_body(body.clone(), MailSource::Admin, self.default_expire_days) {
+                Ok(mail) => mail,
+                Err(error) => return Ok(global_retcode(&error)),
+            };
         if request.end_at_ms <= request.begin_at_ms {
             return Err(Fail::bad_request("the window ends before it begins"));
         }
@@ -276,6 +274,15 @@ impl MailService {
         let Some(id) = global::next_id(highest.unwrap_or_default(), now) else {
             return Err(internal("global mail ids are exhausted"));
         };
+        // A copy no empty mailbox can hold would wait in every mailbox forever.
+        let copy = NewMail {
+            source: MailSource::Global(id),
+            ..mail
+        };
+        if let Err(error) = Mailbox::default().insert(copy, now, self.caps) {
+            return Ok(global_retcode(&error));
+        }
+
         let id = id.0.get();
         let created_before_ms = match request.created_before_ms {
             0 => now.0,
@@ -609,6 +616,13 @@ fn retcode(retcode: Retcode) -> SendMailRsp {
     }
 }
 
+fn global_retcode(error: &MailError) -> SendGlobalMailRsp {
+    SendGlobalMailRsp {
+        retcode: mail_retcode(error).0,
+        ..SendGlobalMailRsp::default()
+    }
+}
+
 /// Retcodes, not failures, so 015's handoff parks the op instead of retrying it forever.
 fn mail_retcode(error: &MailError) -> Retcode {
     match error {
@@ -662,7 +676,7 @@ fn mail_ids(raw: &[u32]) -> Vec<MailId> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_common::proto::{MailBody, MailText, mail_body};
+    use open_shen_common::proto::{MailBody, MailTemplate, MailText, mail_body};
     use open_shen_transport::Delivery;
     use open_shen_transport::proto::AppendResult;
 
@@ -760,6 +774,33 @@ mod tests {
         };
         let sent = fixture.service.send_global(global).await.unwrap();
         assert_eq!(Retcode(sent.retcode), Retcode::MAIL_TITLE_LEN_EXCEED);
+        assert!(fixture.db().rows.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_global_mail_no_mailbox_can_hold_is_refused_before_it_is_stored() {
+        let fixture = Fixture::new().await;
+        let template = MailTemplate {
+            config_id: 1,
+            arguments: vec!["x".repeat(961 * 1024)],
+            ..MailTemplate::default()
+        };
+        let bulky = MailBody {
+            content: Some(mail_body::Content::Template(template)),
+            ..MailBody::default()
+        };
+        let now = UnixMillis::now();
+        let global = SendGlobalMailReq {
+            mail: Some(bulky),
+            begin_at_ms: now.0,
+            end_at_ms: now.0 + 60_000,
+            ..SendGlobalMailReq::default()
+        };
+        let sent = fixture.service.send_global(global).await.unwrap();
+        assert_eq!(
+            Retcode(sent.retcode),
+            Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH
+        );
         assert!(fixture.db().rows.is_empty());
     }
 
