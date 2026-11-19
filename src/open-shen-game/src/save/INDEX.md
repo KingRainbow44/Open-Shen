@@ -42,7 +42,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `AfterAck`, `SaveEvent`, `AckOutcome` (only `Written`
   trims), `AggregateKey`, the saver task sealing and sending `player.save`, `report_lost` for
-  state dropped unsaved until a later save lands, `open_shen_game_save_sealed_bytes`.
+  state dropped unsaved until a later save lands, `open_shen_game_save_sealed_bytes`,
+  `open_shen_game_saves_total` (an ack labelled by its `AckOutcome`).
 - `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left, refused or lost.
