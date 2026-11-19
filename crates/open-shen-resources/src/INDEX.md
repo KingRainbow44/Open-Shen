@@ -32,6 +32,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`.
 - `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
+- `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
+  randomness passed in, so tests script each draw.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main

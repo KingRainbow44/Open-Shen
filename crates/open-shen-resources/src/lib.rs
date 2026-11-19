@@ -37,7 +37,7 @@ pub use excel::scene::{
     LevelTagRow, SceneRow, SceneTagCond, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
 };
 pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
-pub use formula::{BaseProps, avatar_base_props, weapon_base_props};
+pub use formula::{BaseProps, avatar_base_props, drop, weapon_base_props};
 pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};
 pub use load::ResourcePack;
