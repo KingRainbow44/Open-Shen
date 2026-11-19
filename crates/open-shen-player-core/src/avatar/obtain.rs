@@ -166,7 +166,7 @@ pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) ->
         .iter()
         .map(|value| value.parse().unwrap_or(0))
         .collect();
-    let (&[stars, _, item, _, threshold, ..]) = param.as_slice() else {
+    let &[stars, _, item, _, threshold, ..] = param.as_slice() else {
         return None;
     };
     if talents < threshold {
