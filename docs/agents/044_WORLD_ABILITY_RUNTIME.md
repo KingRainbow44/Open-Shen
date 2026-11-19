@@ -232,7 +232,8 @@ pub struct AbilityInstance {
     pub id: InstancedAbilityId,
     pub config: Arc<ConfigAbility>,
     pub override_name: AbilityKey,      // "Default" unless the config entry names one
-    pub overrides: OverrideMap,         // starts from config specials, then talents, then client
+    pub overrides: OverrideMap,         // client: AddNewAbility, OverrideParam, ReInitOverrideMap
+    pub server_overrides: OverrideMap,  // talent specials (grant step 3), then SetOverrideMapValue
     pub origin: Origin,
 }
 
@@ -491,9 +492,10 @@ pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a Glob
 key in order: override map, global values, server global values, fight props by name, else 0 with
 a throttled `debug!`. Before the lookup, a `%key` reads `key` and `-%key` reads it negated; a key
 that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry.
-Talent `ModifyAbility` reaches `eval` through the override maps grant step 3 seeds, as official,
-not by adjusting the specials (Starlight (kitkat-multiverse), 7.0, adjusts the fallback). A
-client write to a key starting `SGV_` is ignored (the official
+Talent `ModifyAbility` reaches `eval` through the server map grant step 3 seeds, read first only
+under `use_server_override_map`, and otherwise through the client's `ReInitOverrideMap` values, as
+official, not by adjusting the specials (Starlight (kitkat-multiverse), 7.0, adjusts the
+fallback). A client write to a key starting `SGV_` is ignored (the official
 `isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
 `ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
 
@@ -1098,3 +1100,7 @@ None.
     (official `getParamOverrideValue`, needs a resources excel loader).
   - The `grant.rs` in-game check now exercises a constellation `ModifyAbility`; the skill level
     check stays on player-core's `skill.rs`.
+- [11-19-2026] (10:57:13) Second talent params review: test
+  `a_talent_change_in_scene_only_overwrites_the_server_overrides` pins the in-scene side (seen
+  failing with the clear made unconditional); the instance sketch and the eval note now name the
+  server map as where talents land.
