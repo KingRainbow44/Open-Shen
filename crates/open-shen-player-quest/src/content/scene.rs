@@ -77,7 +77,7 @@ pub struct SceneRange {
     pub radius: f32,
 }
 
-/// `[3_14832:2449.336,194.600,-2011.861]`: 7.2 rows hold the centre where official named a point.
+/// `[3_14832:2449.336,194.600,-2011.861]`, optionally followed by a rotation that is ignored.
 pub fn scene_range(content: &QuestContent) -> Option<SceneRange> {
     let [scene, radius] = content.params[..] else {
         return None;
@@ -88,10 +88,11 @@ pub fn scene_range(content: &QuestContent) -> Option<SceneRange> {
         .strip_prefix('[')?
         .strip_suffix(']')?;
     let (_, coords) = inner.split_once(':')?;
-    let mut axes = coords.split(',').map(|axis| axis.trim().parse::<f32>());
-    let (Some(Ok(x)), Some(Ok(y)), Some(Ok(z)), None) =
-        (axes.next(), axes.next(), axes.next(), axes.next())
-    else {
+    let axes: Vec<f32> = coords
+        .split(',')
+        .map(|axis| axis.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let ([x, y, z] | [x, y, z, _, _, _]) = axes[..] else {
         return None;
     };
 
@@ -271,11 +272,30 @@ mod tests {
                 z: -2011.861
             }
         );
-        let named = QuestContent {
-            param_str: "Q3007CityCenterPos".into(),
+        let rotated = QuestContent {
+            param_str: "[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]".into(),
             ..content.clone()
         };
-        assert_eq!(scene_range(&named), None);
+        assert_eq!(
+            scene_range(&rotated).map(|range| range.center),
+            Some(Vec3 {
+                x: 2384.473,
+                y: 204.613,
+                z: -1142.478
+            })
+        );
+        for refused in [
+            "Q3007CityCenterPos",
+            "[3_1:1,2,3,4]",
+            "[3_1:1,2,3,4,5,6,7]",
+            "[3_1:1,2,3,4,5,x]",
+        ] {
+            let other = QuestContent {
+                param_str: refused.into(),
+                ..content.clone()
+            };
+            assert_eq!(scene_range(&other), None, "{refused}");
+        }
     }
 
     #[test]

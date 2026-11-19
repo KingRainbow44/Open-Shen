@@ -8,7 +8,6 @@ use open_shen_resources::{
 };
 use open_shen_types::{MainQuestId, QuestId};
 
-use crate::content::scene::scene_range;
 use crate::handler::{Handlers, Needs};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -134,7 +133,7 @@ fn check_row(
 /// A `LEAVE_SCENE_RANGE` centred on a named scene point, which needs a dummy point table.
 fn names_a_dummy_point(content: &QuestContent) -> bool {
     let range = TypeName::Known(QuestContentType::LeaveSceneRange);
-    content.kind == range && scene_range(content).is_none()
+    content.kind == range && !content.param_str.trim_start().starts_with('[')
 }
 
 /// Each type the row's accept conds, contents and execs name; `Err` holds an unparsed name.
@@ -304,6 +303,9 @@ mod tests {
         placed
             .fail_cond
             .push(range("[3_14832:2449.336,194.600,-2011.861]"));
+        placed.finish_cond.push(range(
+            "[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]",
+        ));
         let handlers = Handlers {
             contents: crate::content::CONTENTS,
             ..TEST_HANDLERS

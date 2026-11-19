@@ -421,7 +421,8 @@ pub struct OpenBored { pub uid: Uid, pub bored_id: u32 }
 ```
 
 Scene ranges are the `LEAVE_SCENE_RANGE` contents' own params: scene id, radius, and a `param_str`
-such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre (parsed by the row task);
+such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre, which 210 uses follow with
+a rotation that is ignored (`[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]`);
 registered on start, dropped on finish, fail and remove (official `SceneRangeHelper`). A
 `param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses) registers no
 range until a dummy point table exists. Group effects are remembered
@@ -1095,7 +1096,7 @@ None.
   - Slice A follow-ups: `DESTROY_GADGET` takes `QuestTrigger::GadgetDestroyed { gadget_id }`,
     routed from world-gadget's `GadgetDied` to the world owner, and matches `params[0]` to the
     gadget id (official `Gadget::onDie` and `onGadgetDie`); the gate blocks a main whose
-    `LEAVE_SCENE_RANGE` names a dummy point instead of `[id:x,y,z]` as
+    `LEAVE_SCENE_RANGE` names a dummy point instead of `[id:x,y,z]` (or `[id:x,y,z,rx,ry,rz]`) as
     `Unsupported(Content(LEAVE_SCENE_RANGE))` until a dummy point table exists.
   - Tests: `ExecParams` parsing, each quest and item exec against the harness, the world execs'
     intents, the seam's scene resolution, `DESTROY_GADGET` and `ADD_QUEST_PROGRESS` contents, the
