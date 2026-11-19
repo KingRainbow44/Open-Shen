@@ -30,7 +30,7 @@ pub(crate) struct ChatFrontend {
     pub enabled: bool,
 }
 
-/// The way to the player's chat worker; the worker ends once the entity, and this, is gone.
+/// The way to the player's chat worker, which ends once this is gone: logout or a new login.
 #[derive(Component)]
 struct ContactLines(mpsc::Sender<ChatLine>);
 
@@ -172,6 +172,11 @@ pub(crate) fn on_contact_message(world: &mut World, message: ContactMessage) {
         None => line,
     };
     start_worker(world, player, uid, line);
+}
+
+/// Any login, a rebind included, drops the old worker; the next line starts a fresh one.
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    world.entity_mut(player).remove::<ContactLines>();
 }
 
 fn start_worker(world: &mut World, player: Entity, uid: Uid, first: ChatLine) {
@@ -567,5 +572,35 @@ mod tests {
 
         assert_eq!(stale, None);
         assert_eq!(answers(&world, 1).await, ["fresh"]);
+    }
+
+    #[tokio::test]
+    async fn a_rebound_login_gets_a_worker_of_its_own() {
+        let env = env(empty_registry());
+        online(&env, 1, "command.give");
+        let console = Arc::new(Console::new(env.clone(), Lang::En, Duration::from_secs(10)));
+        env.console.attach(&console);
+        let world = env.login.locator.world_of(UID).unwrap();
+        world
+            .run(|cx| {
+                cx.world.insert_resource(ChatFrontend { enabled: true });
+                spawn_player(cx.world, UID).unwrap();
+                on_contact_message(cx.world, message("target 100000002"));
+            })
+            .await
+            .unwrap();
+        answers(&world, 1).await;
+
+        online(&env, 2, "command.give");
+        world
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(UID).unwrap();
+                on_login(cx.world, player);
+                on_contact_message(cx.world, message("target 100000003"));
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(answers(&world, 2).await[1], "target set to 100000003");
     }
 }

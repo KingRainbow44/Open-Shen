@@ -27,6 +27,8 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {
         r.on_intent(crate::console::chat::on_contact_message);
+        let login = open_shen_ecs::prelude::PlayerPhase::Login;
+        r.on_player(login, crate::console::chat::on_login);
     }
 }
 
