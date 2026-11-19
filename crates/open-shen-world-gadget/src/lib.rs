@@ -23,6 +23,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_resources::ActionKind;
 use open_shen_world_ability::Executors;
+use open_shen_world_combat::KillHooks;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -98,6 +99,7 @@ fn init(world: &mut World, _: &WorldInit) {
         .resource_mut::<ViewHooks>()
         .entered
         .push(platform::on_entered_view);
+    world.resource_mut::<KillHooks>().gadget_owner = Some(gadget::owner);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
