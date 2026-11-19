@@ -100,9 +100,9 @@ unbound name.
   - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982,
     z -239) while standing in the arena; its script closes weather area 4 and the arena's cloudy
     sky gives way to the surrounding weather without a reload.
-  - [ ] **In-game:** walk into the 15 m ring at the Chasm's entrance (scene 3, group 133103003,
-    near x 600, z 1760); the server sends `SceneAreaWeatherNotify` for area 2152 on entering and
-    the entrance's lighting shows without a reload.
+  - [ ] **In-game:** from outside the Chasm (area 2004 side), walk into the 15 m ring at its
+    entrance (scene 3, group 133103003, near x 600, z 1760); the server sends
+    `SceneAreaWeatherNotify` for area 2152 on entering the ring and the lighting shows.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.
