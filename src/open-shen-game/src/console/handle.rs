@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
 use open_shen_resources::Lang;
@@ -14,9 +14,9 @@ use super::frontend::{LineInput, LineResult, render, run_line};
 use super::remote::RemoteCommands;
 use crate::runtime::RuntimeEnv;
 
-/// The game's console, for the stdin reader; it answers once the game is serving.
+/// The console for stdin and worlds; weak, because `Console` holds the env that holds this.
 #[derive(Clone, Default)]
-pub struct ConsoleHandle(Arc<OnceLock<Arc<Console>>>);
+pub struct ConsoleHandle(Arc<OnceLock<Weak<Console>>>);
 
 /// One line from any frontend; chat passes its player's own set, language and target.
 pub struct LineCall<'a> {
@@ -50,16 +50,21 @@ pub(crate) struct Console {
 }
 
 impl ConsoleHandle {
-    pub(crate) fn attach(&self, console: Arc<Console>) {
-        if self.0.set(console).is_err() {
+    pub(crate) fn attach(&self, console: &Arc<Console>) {
+        if self.0.set(Arc::downgrade(console)).is_err() {
             warn!("the console was attached twice; the first game keeps it");
         }
     }
 
+    /// `None` before `run` serves and once it has returned.
+    pub(crate) fn get(&self) -> Option<Arc<Console>> {
+        self.0.get().and_then(Weak::upgrade)
+    }
+
     /// A stdin line: the operator holds every node and reads names in the config language.
     pub async fn run_operator_line(&self, line: &str, remembered: Option<Uid>) -> Executed {
-        let Some(console) = self.0.get() else {
-            return Executed::lines(vec!["error: the game is still starting".to_owned()]);
+        let Some(console) = self.get() else {
+            return Executed::lines(vec!["error: the game is not serving".to_owned()]);
         };
         let caller = Caller::Console {
             server: console.env.broker.identity().id,

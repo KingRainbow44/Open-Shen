@@ -23,8 +23,9 @@ names, the shared line path, the executor, the admin subjects and the stdin fron
     at the avatar.
 - `frontend.rs`: `run_line` (line grammar, `@uid`, remembered target, local then remote lookup,
   permission check with `.others`, parse), `required`, `render`, `LineInput`, `LineResult`.
-- `handle.rs`: `ConsoleHandle`, `LineCall`, `Executed`, `TargetChange`, and `Console`, the one
-  path every frontend awaits (refusal audit rows, the node table refresh).
+- `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
+  `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
+  rows, the node table refresh, ops routed on their own task past the reply deadline).
 - `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `OpParser`,
   `CustomExec`, `Builtin`, the `Commands` world resource.
 - `registry.rs`: `CommandRegistry` (lookup by name or alias in any case, `custom`, `visible_to`)

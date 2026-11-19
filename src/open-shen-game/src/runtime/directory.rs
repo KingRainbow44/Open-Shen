@@ -17,7 +17,7 @@ use tracing::{Instrument, info_span};
 use super::input::{InboundPacket, WorldCall, WorldCx, WorldInput};
 use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
-use crate::console::CommandRegistry;
+use crate::console::{CommandRegistry, ConsoleHandle};
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
 use crate::save::offline::OfflineOpTable;
@@ -63,6 +63,8 @@ pub struct RuntimeEnv {
     pub http: reqwest::Client,
     /// Audit `POST`s in flight; shutdown waits for them up to `save_drain_timeout_ms`.
     pub audits: TaskTracker,
+    /// How a world's chat command reaches `Console::execute`.
+    pub console: ConsoleHandle,
     pub shutdown: CancellationToken,
 }
 

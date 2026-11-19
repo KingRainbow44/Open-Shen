@@ -93,6 +93,7 @@ pub(crate) fn env_on(
         preset: Arc::default(),
         http: crate::seam::audit::http_client().unwrap(),
         audits: TaskTracker::new(),
+        console: crate::console::ConsoleHandle::default(),
         shutdown: CancellationToken::new(),
     };
     (env, events)

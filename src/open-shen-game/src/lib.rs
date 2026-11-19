@@ -137,6 +137,7 @@ impl GameServer {
             preset,
             http: seam::audit::http_client()?,
             audits: TaskTracker::new(),
+            console: self.console.clone(),
             shutdown: worlds.clone(),
         };
         let save_events = tokio::spawn(login::run_save_events(env.clone(), save_events));
@@ -151,7 +152,7 @@ impl GameServer {
         let console_stop = CancellationToken::new();
         let _console_guard = console_stop.clone().drop_guard();
         let console_serve = console::serve::start(console.clone(), console_stop.clone()).await?;
-        self.console.attach(console);
+        self.console.attach(&console);
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
