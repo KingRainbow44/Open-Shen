@@ -27,6 +27,9 @@ pub enum TalentMixin {
     ModifyAbility {
         #[serde(default)]
         ability_name: String,
+        /// 7.2-only and unnamed; every value is `Hexenzirkel`, and what it gates is unrecovered.
+        #[serde(default, rename = "LFHPNLONGMK")]
+        condition: Option<String>,
         #[serde(default)]
         param_special: String,
         #[serde(default)]
@@ -228,12 +231,14 @@ mod tests {
         };
         let percent = TalentMixin::ModifyAbility {
             ability_name: gadget.to_owned(),
+            condition: None,
             param_special: "AttackUpRatio".to_owned(),
             param_delta: "%1".into(),
             param_ratio: TalentArg::default(),
         };
         let number = TalentMixin::ModifyAbility {
             ability_name: "Barbara_Eff_WetShiled".to_owned(),
+            condition: None,
             param_special: "Max".to_owned(),
             param_delta: 5.0.into(),
             param_ratio: "-%2".into(),
@@ -242,6 +247,25 @@ mod tests {
             table.get("Bennett_Constellation_1"),
             [unlock, percent, number]
         );
+    }
+
+    #[test]
+    fn a_modify_ability_reads_its_unnamed_7_2_condition() {
+        let text = r#"{"Albedo_Constellation_1": [
+            {"$type": "ModifyAbility", "LFHPNLONGMK": "Hexenzirkel",
+             "abilityName": "Avatar_Albedo_HexenzirkelSkill", "paramDelta": "%3",
+             "paramSpecial": "Duration"}
+        ]}"#;
+        let table = OpenConfigTable::from_files(vec![file(text)]);
+
+        let gated = TalentMixin::ModifyAbility {
+            ability_name: "Avatar_Albedo_HexenzirkelSkill".to_owned(),
+            condition: Some("Hexenzirkel".to_owned()),
+            param_special: "Duration".to_owned(),
+            param_delta: "%3".into(),
+            param_ratio: TalentArg::default(),
+        };
+        assert_eq!(table.get("Albedo_Constellation_1"), [gated]);
     }
 
     #[test]

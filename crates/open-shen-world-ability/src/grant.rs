@@ -294,6 +294,7 @@ fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffect
             match mixin {
                 TalentMixin::ModifyAbility {
                     ability_name,
+                    condition: None,
                     param_special,
                     param_delta,
                     param_ratio,
@@ -408,6 +409,7 @@ mod tests {
         let modify =
             |ability: &str, special: &str, delta: &str, ratio: &str| TalentMixin::ModifyAbility {
                 ability_name: ability.to_owned(),
+                condition: None,
                 param_special: special.to_owned(),
                 param_delta: delta.into(),
                 param_ratio: ratio.into(),
@@ -419,9 +421,17 @@ mod tests {
         ];
         let talent_b = vec![TalentMixin::ModifyAbility {
             ability_name: "Test_Guarded".to_owned(),
+            condition: None,
             param_special: "LimboHPRatio".to_owned(),
             param_delta: 0.5.into(),
             param_ratio: "%1".into(),
+        }];
+        let gated = vec![TalentMixin::ModifyAbility {
+            ability_name: "Test_Guarded".to_owned(),
+            condition: Some("Hexenzirkel".to_owned()),
+            param_special: "LimboHPRatio".to_owned(),
+            param_delta: 1.0.into(),
+            param_ratio: 0.0.into(),
         }];
         let unlock = vec![TalentMixin::UnlockTalentParam {
             ability_name: "Test_Guarded".to_owned(),
@@ -430,6 +440,7 @@ mod tests {
         let file = [
             ("Talent_A".to_owned(), talent_a),
             ("Talent_B".to_owned(), talent_b),
+            ("Talent_Gated".to_owned(), gated),
             ("Talent_Unlock".to_owned(), unlock),
         ];
 
@@ -498,6 +509,17 @@ mod tests {
         assert!(guarded.overrides.is_empty(), "the client map stays empty");
         let sword = instance(&harness, avatar, SWORD);
         assert!(sword.overrides.is_empty() && sword.server_overrides.is_empty());
+    }
+
+    #[test]
+    fn a_modify_ability_with_the_unnamed_condition_is_left_out() {
+        let mut harness = Harness::new();
+        let talents = vec![talent("Talent_Gated", &[])];
+
+        let avatar = talented_avatar(&mut harness, vec![GUARDED], talents);
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), None);
     }
 
     #[test]
