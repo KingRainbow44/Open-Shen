@@ -496,6 +496,12 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(default_with_cond.cond[0].param2, 1);
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
+    let fired = scene.trigger_id(SceneId(3), GroupId(133001002), "ENTER_REGION_11");
+    assert_eq!(fired, Some(8));
+    let other_scene = scene.trigger_id(SceneId(5), GroupId(133001001), "ENTER_REGION_11");
+    assert_eq!(other_scene, None);
+    let other_name = scene.trigger_id(SceneId(3), GroupId(133001001), "ENTER_REGION_12");
+    assert_eq!(other_name, None);
     assert_eq!(
         scene.weathers.get(11).unwrap().gadget_id,
         GadgetId(70990001)
@@ -1241,6 +1247,9 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
         "SCENE_TAG_COND_TYPE_SPECIFIC_ACTIVITY_OPEN"
     );
     assert_eq!(scene.level_tags.len(), 352);
+    assert_eq!(scene.triggers.len(), 184);
+    let fired = scene.trigger_id(SceneId(3), GroupId(133103904), "ENTER_REGION_904001");
+    assert_eq!(fired, Some(1160));
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.scene_id, SceneId(9));
     assert_eq!(level_tag.add_scene_tag_id_list, [1021, 1026, 1082]);

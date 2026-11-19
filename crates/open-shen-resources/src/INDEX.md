@@ -11,8 +11,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
-  `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DungeonTables`, `DropTables`, `CraftTables`) with their loaders, which collect every error of the area.
+  `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`),
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables`, `DropTables`, `CraftTables`)
+  with their loaders, which collect every error of the area.
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
@@ -97,7 +98,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `MapAreaRow` and `MapAreaState`,
-  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
+  `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
 - `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
   promote (cost, cap, player level) and weapon level rows.

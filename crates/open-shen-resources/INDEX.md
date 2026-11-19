@@ -15,7 +15,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
   gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon level and furniture tables, the monster, env animal
-  gather, npc and world level tables, two map area rows, scene 3's points, level 1 area polygon and
+  gather, npc and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon and
   weather areas,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
@@ -25,7 +25,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   table (two forge update rows); no copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
-  ability tables, player, scene (weather areas included), avatar and weapon row goldens, gadget, monster and env animal
+  ability tables, player, scene (weather areas and triggers included), avatar and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows with the
   quest accept seed, the 7.2 craft rows), skipped
