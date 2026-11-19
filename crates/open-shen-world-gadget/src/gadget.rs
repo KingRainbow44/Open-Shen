@@ -6,6 +6,7 @@ use open_shen_proto::game::{
     GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
     VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
+use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -20,6 +21,7 @@ use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
 };
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
 
 use crate::chest::{Chest, opened_start};
 use crate::consts::{GadgetState, GadgetType};
@@ -161,7 +163,14 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
     world
         .entity_mut(entity)
         .insert((gadget, GadgetStateComp(spawn.state), spawn.interact));
-    insert_kind(world, entity, kind, spawn.gadget_id, spawn.script);
+    insert_kind(
+        world,
+        entity,
+        spawn.scene,
+        kind,
+        spawn.gadget_id,
+        spawn.script,
+    );
     let spec = SpawnSpec {
         scene: spawn.scene,
         category: EntityCategory::Gadget,
@@ -200,6 +209,7 @@ pub(crate) fn vision_level(world: &World, name: &str) -> VisionLevel {
 fn insert_kind(
     world: &mut World,
     entity: Entity,
+    scene: Entity,
     kind: GadgetType,
     gadget_id: GadgetId,
     script: Option<&GadgetScript>,
@@ -219,7 +229,8 @@ fn insert_kind(
     }
     match kind {
         GadgetType::Chest => {
-            world.entity_mut(entity).insert(Chest::from_script(script));
+            let chest = Chest::from_script(script, drop_fix(world, entity, scene).as_ref());
+            world.entity_mut(entity).insert(chest);
         }
         GadgetType::Worktop | GadgetType::SealGadget | GadgetType::CoinCollectLevelGadget
             if world.get::<Worktop>(entity).is_none() =>
@@ -229,6 +240,17 @@ fn insert_kind(
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
         _ => {}
     }
+}
+
+/// The `Server/ChestDropFix` row of a group chest, by its scene, group and config id.
+fn drop_fix(world: &World, entity: Entity, scene: Entity) -> Option<ChestDropFixRow> {
+    let from = world.get::<FromGroup>(entity)?;
+    let scene = world.get::<SceneRoot>(scene)?.id;
+    let data = &world.resource::<GameData>().0;
+    data.drops()
+        .chest_drop_fixes
+        .get(scene, from.group_id, from.config_id)
+        .cloned()
 }
 
 /// The state and interactability a group gadget spawns with, before its saved part.

@@ -10,12 +10,12 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
-    EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
-    InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
-    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
-    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
-    WeaponRow, WeaponTables,
+    AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConstValueRow,
+    ConstValues, DropTables, EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables,
+    GatherRow, InteractAction, InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow,
+    MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack,
+    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
+    Table as ResourceTable, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
@@ -65,6 +65,8 @@ pub(crate) const ALONG_X: u32 = 7;
 pub(crate) const ALONG_Z: u32 = 8;
 /// One way along x from 150 to 190 at 10 m/s: a stop at point 2, a reach event and stop at 4.
 pub(crate) const SEELIE_ROUTE: u32 = 9;
+/// Group 8's config 1 opens with tag `low chest` from `Server/ChestDropFix`.
+pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
@@ -470,8 +472,16 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
     });
+    let fix = ChestDropFixRow {
+        scene_id: BIG_WORLD,
+        group_id: GroupId(FIXED_GROUP),
+        config_id: ConfigId(1),
+        chest_drop_id: None,
+        drop_tag: Some("low chest".to_owned()),
+    };
     pack.set_drops(DropTables {
         chest_drops: chest_drops(),
+        chest_drop_fixes: ChestDropFixes::from_rows("Server/ChestDropFix.json", vec![fix]).unwrap(),
         ..DropTables::default()
     });
     pack
