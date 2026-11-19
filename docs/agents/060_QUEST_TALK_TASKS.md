@@ -773,3 +773,5 @@ None.
     (`CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`) issues tasks while every later day stays empty.
     The earlier picks on the unlockable set, `is_have_progress` and the 8007 level floor are
     replaced by the entries above.
+- [11-19-2026] (16:05:16) Second review fix: a `FAIL_MAINCOOP` sends `CoopChapterUpdateNotify`
+  only for an unlocked chapter, as official `notifyChapterUpdate` does; a locked one sends nothing.
