@@ -1,13 +1,20 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
 use open_shen_player_core::item;
-use open_shen_types::{ItemId, LifeState, Uid, Vec3};
+use open_shen_types::{ItemId, LifeState, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::Life;
-use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::enter::{
+    ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
+};
+use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::movement::set_last_valid;
+use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, scene_entity};
 use open_shen_world_scene::team::OnField;
-use tracing::trace;
+use open_shen_world_scene::world::{WorldState, owned_world};
+use tracing::{debug, trace};
 
+use super::scene::frame_scene_id;
+use super::{bad, owner_player};
 use crate::bind::bind;
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
@@ -19,7 +26,9 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)?;
     bind(lua, lib, "IsPlayerAllAvatarDie", is_player_all_avatar_die)?;
     bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)?;
-    bind(lua, lib, "UpdatePlayerValidPos", update_player_valid_pos)
+    bind(lua, lib, "UpdatePlayerValidPos", update_player_valid_pos)?;
+    bind(lua, lib, "TransPlayerToPos", trans_player_to_pos)?;
+    bind(lua, lib, "MovePlayerToPos", trans_player_to_pos)
 }
 
 /// Official `Scene::findPlayer`: an online player standing in the frame's scene.
@@ -54,6 +63,128 @@ fn get_player_vehicle_type(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptErr
     scene_player(cx, uid)
         .map(|_| 0)
         .ok_or(ScriptError::NoPlayer(Uid(uid)))
+}
+
+/// Official: up to four players of the frame's scene, the n-th to the n-th spot around `pos`.
+fn trans_player_to_pos(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let scene_id = trans_scene(cx, &params)?;
+    let uids: Vec<u32> = params
+        .get("uid_list")
+        .map_err(|error| bad("uid_list", &error))?;
+    let pos = vector(&params, "pos").ok_or_else(|| ScriptError::BadArgument {
+        name: "pos",
+        message: "missing".into(),
+    })?;
+    if uids.is_empty() || uids.len() > SPOTS {
+        return Err(ScriptError::BadArgument {
+            name: "uid_list",
+            message: format!("{} uids, not 1 to {SPOTS}", uids.len()),
+        });
+    }
+
+    let radius = match params.get::<Option<u32>>("radius") {
+        Ok(Some(radius)) if radius != 0 => radius as f32,
+        _ => 1.0,
+    };
+    let rot = vector(&params, "rot").unwrap_or_default();
+    let skip_ui = params.get::<Option<bool>>("is_skip_ui").ok().flatten();
+    let reason = match skip_ui {
+        Some(true) => TransferReason::LuaSkipUi,
+        _ => TransferReason::Lua,
+    };
+
+    let spots = spots_around(pos, radius);
+    let layout = cx
+        .world
+        .resource::<SceneLayouts>()
+        .0
+        .get(&scene_id)
+        .copied();
+    if !spots
+        .iter()
+        .all(|spot| layout.is_some_and(|layout| layout.contains(*spot)))
+    {
+        return Err(ScriptError::BadArgument {
+            name: "pos",
+            message: format!("{pos:?} with radius {radius} leaves scene {scene_id}"),
+        });
+    }
+
+    for (uid, spot) in uids.into_iter().zip(spots) {
+        let Some(player) = scene_player(cx, uid) else {
+            continue;
+        };
+        let dest = TransferDest::Pos {
+            scene_id,
+            pos: spot,
+            rot: Some(rot),
+        };
+        if let Err(retcode) = begin_transfer(cx.world, player, dest, reason) {
+            debug!("player {uid} not moved to {spot:?}: {retcode:?}");
+        }
+    }
+
+    Ok(0)
+}
+
+const SPOTS: usize = 4;
+
+/// Official order: plus x, plus z, minus x, minus z.
+fn spots_around(pos: Vec3, radius: f32) -> [Vec3; SPOTS] {
+    [
+        Vec3::new(pos.x + radius, pos.y, pos.z),
+        Vec3::new(pos.x, pos.y, pos.z + radius),
+        Vec3::new(pos.x - radius, pos.y, pos.z),
+        Vec3::new(pos.x, pos.y, pos.z - radius),
+    ]
+}
+
+/// 0 is the frame's scene; another needs a big world frame and a world or room this world holds.
+fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
+    let here = frame_scene_id(cx)?;
+    let scene_id = params.get::<Option<u32>>("scene_id").ok().flatten();
+    let scene_id = match scene_id {
+        None | Some(0) => return Ok(here),
+        Some(id) if id == here.0 => return Ok(here),
+        Some(id) => SceneId(id),
+    };
+    let big_world = cx
+        .world
+        .get::<SceneRoot>(cx.frame.scene)
+        .is_some_and(|root| root.kind == SceneKind::BigWorld);
+    if !big_world {
+        return Err(ScriptError::BadArgument {
+            name: "scene_id",
+            message: format!("{scene_id} from outside the big world"),
+        });
+    }
+    owner_player(cx)?;
+    let personal = cx
+        .world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(scene_id)
+        .is_some_and(|row| matches!(row.scene_type, SceneType::World | SceneType::Room));
+    let known = scene_entity(cx.world, scene_id).is_some()
+        || cx.world.resource::<WorldState>().main_scene == Some(scene_id)
+        || owned_world(cx.world).is_some_and(|owned| owned.scenes.contains_key(&scene_id));
+    if !personal || !known {
+        return Err(ScriptError::BadArgument {
+            name: "scene_id",
+            message: format!("{scene_id} is not in this world"),
+        });
+    }
+
+    Ok(scene_id)
+}
+
+/// `{x, y, z}` with every axis; anything less reads as absent.
+fn vector(params: &Table, key: &str) -> Option<Vec3> {
+    let xyz: Table = params.get::<Option<Table>>(key).ok().flatten()?;
+    let axis = |name: &str| xyz.get::<Option<f32>>(name).ok().flatten();
+    Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
 }
 
 /// Official -1s: no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
@@ -142,14 +273,171 @@ fn mark_action(cx: &mut ScriptCx, args: MultiValue) -> Result<i64, ScriptError> 
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_ecs::prelude::*;
-    use open_shen_types::{LifeState, Vec3};
+    use open_shen_resources::{SceneRow, SceneTables, Table as ResourceTable};
+    use open_shen_types::{LifeState, SceneId, SceneType, Uid, Vec3};
     use open_shen_world_combat::Life;
-    use open_shen_world_scene::enter::LeavingWorld;
+    use open_shen_world_scene::enter::{Entering, LeavingWorld, TransferReason};
+    use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::location::PlayerLocation;
     use open_shen_world_scene::movement::place_player;
+    use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
+    use open_shen_world_scene::world::{OwnedScene, WorldState, owned_world_mut};
 
     use crate::testing::{Harness, OWNER, group_script};
+
+    /// The owner and guest `Uid(2)` in the frame's scene run `call` once; the log.
+    fn transfer(call: &str, kind: SceneKind) -> (Harness, Vec<String>) {
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!("function action_call(context, evt)\n{call}\nend"),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        harness.enter_guest(GUEST);
+        harness
+            .world
+            .get_mut::<SceneRoot>(harness.scene)
+            .unwrap()
+            .kind = kind;
+
+        harness.notify(group);
+
+        let log = harness.log();
+        (harness, log)
+    }
+
+    const GUEST: Uid = Uid(2);
+
+    fn entering(harness: &Harness, uid: Uid) -> Option<Entering> {
+        let player = harness.world.resource::<PlayerIndex>().get(uid)?;
+        harness.world.get::<Entering>(player).copied()
+    }
+
+    #[test]
+    fn trans_player_to_pos_spreads_the_players_around_the_position() {
+        let (harness, log) = transfer(
+            "Record(context, ScriptLib.TransPlayerToPos(context, { uid_list = { 1, 2, 3 }, \
+             pos = { x = 100, y = 5, z = 100 }, radius = 2, rot = { x = 0, y = 90, z = 0 }, \
+             is_skip_ui = true }))",
+            SceneKind::BigWorld,
+        );
+
+        assert_eq!(log, ["7 0"]);
+        let owner = entering(&harness, OWNER).unwrap();
+        assert_eq!(owner.dest.pos, Vec3::new(102.0, 5.0, 100.0));
+        assert_eq!(owner.dest.rot, Vec3::new(0.0, 90.0, 0.0));
+        assert_eq!(owner.reason, TransferReason::LuaSkipUi);
+        let guest = entering(&harness, GUEST).unwrap();
+        assert_eq!(guest.dest.pos, Vec3::new(100.0, 5.0, 102.0));
+    }
+
+    #[test]
+    fn move_player_to_pos_reads_radius_one_and_the_lua_reason_by_default() {
+        let (harness, log) = transfer(
+            "Record(context, ScriptLib.MovePlayerToPos(context, { uid_list = { 2, 1 }, \
+             pos = { x = 100, y = 5, z = 100 } }))",
+            SceneKind::BigWorld,
+        );
+
+        assert_eq!(log, ["7 0"]);
+        let guest = entering(&harness, GUEST).unwrap();
+        assert_eq!(guest.dest.pos, Vec3::new(101.0, 5.0, 100.0));
+        assert_eq!(guest.dest.rot, Vec3::ZERO);
+        assert_eq!(guest.reason, TransferReason::Lua);
+        let owner = entering(&harness, OWNER).unwrap();
+        assert_eq!(owner.dest.pos, Vec3::new(100.0, 5.0, 101.0));
+    }
+
+    #[test]
+    fn trans_player_to_pos_refuses_bad_lists_and_positions_outside_the_scene() {
+        let call = |params: &str| {
+            format!("Record(context, ScriptLib.TransPlayerToPos(context, {{ {params} }}))")
+        };
+        let pos = "pos = { x = 100, y = 5, z = 100 }";
+        let calls = [
+            call(&format!("uid_list = {{}}, {pos}")),
+            call(&format!("uid_list = {{ 1, 1, 1, 1, 1 }}, {pos}")),
+            call("uid_list = { 1 }"),
+            call("uid_list = { 1 }, pos = { x = 1, y = 5, z = 100 }, radius = 2"),
+            call(&format!("uid_list = {{ 1 }}, {pos}, scene_id = 5")),
+        ];
+
+        let (harness, log) = transfer(&calls.join("\n"), SceneKind::Dungeon);
+
+        assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1"]);
+        assert!(entering(&harness, OWNER).is_none());
+    }
+
+    /// Group 7 in scene 3 sends the owner to scene 5 once `setup` has run; the log.
+    fn trans_to_scene_5(scene_5: SceneType, setup: fn(&mut Harness)) -> (Harness, Vec<String>) {
+        let call = "Record(context, ScriptLib.TransPlayerToPos(context, { uid_list = { 1 }, \
+                    pos = { x = 100, y = 5, z = 100 }, scene_id = 5 }))";
+        let script = group_script(
+            &[],
+            &[("EVENT_LUA_NOTIFY", "action_call")],
+            &format!("function action_call(context, evt)\n{call}\nend"),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        let scene_row = |id, scene_type| SceneRow {
+            id: SceneId(id),
+            scene_type,
+            ..SceneRow::default()
+        };
+        let scenes = vec![scene_row(3, SceneType::World), scene_row(5, scene_5)];
+        harness.set_scene_tables(SceneTables {
+            scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+            ..SceneTables::default()
+        });
+        let layout = harness.world.resource::<SceneLayouts>().0[&SceneId(3)];
+        let layouts = [(SceneId(3), layout), (SceneId(5), layout)];
+        harness
+            .world
+            .insert_resource(SceneLayouts(Arc::new(layouts.into())));
+        setup(&mut harness);
+
+        harness.notify(group);
+
+        let log = harness.log();
+        (harness, log)
+    }
+
+    #[test]
+    fn trans_player_to_pos_needs_another_scene_already_in_this_world() {
+        let spawned: fn(&mut Harness) = |harness| {
+            get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::BigWorld)
+                .unwrap();
+        };
+        let saved: fn(&mut Harness) = |harness| {
+            let mut owned = owned_world_mut(&mut harness.world).unwrap();
+            owned.scenes.insert(SceneId(5), OwnedScene::default());
+        };
+        let main: fn(&mut Harness) = |harness| {
+            harness.world.resource_mut::<WorldState>().main_scene = Some(SceneId(5));
+        };
+        let dungeon: fn(&mut Harness) = |harness| {
+            get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::Dungeon).unwrap();
+        };
+
+        let (harness, unknown) = trans_to_scene_5(SceneType::World, |_| {});
+        assert_eq!(unknown, ["7 -1"]);
+        assert!(entering(&harness, OWNER).is_none());
+        for setup in [spawned, saved, main] {
+            let (harness, log) = trans_to_scene_5(SceneType::World, setup);
+            assert_eq!(log, ["7 0"]);
+            let owner = entering(&harness, OWNER).unwrap();
+            assert_eq!(owner.dest.scene_id, SceneId(5));
+        }
+        let (harness, in_dungeon) = trans_to_scene_5(SceneType::Dungeon, dungeon);
+        assert_eq!(in_dungeon, ["7 -1"]);
+        assert!(entering(&harness, OWNER).is_none());
+    }
 
     #[test]
     fn a_player_in_the_scene_is_transmittable_until_a_transfer_starts() {

@@ -111,15 +111,48 @@ unbound name.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
   `GetPlayerItemNum` (player-core's `item::count`, -1 for an id in no item table),
   `IsPlayerTransmittable` (in the scene and not entering), `IsPlayerAllAvatarDie` (world-combat's
-  `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built) and
-  `UpdatePlayerValidPos` (world-scene's `set_last_valid`).
+  `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built),
+  `UpdatePlayerValidPos` (world-scene's `set_last_valid`), `TransPlayerToPos` and
+  `MovePlayerToPos` (world-scene's `begin_transfer` to four spots around `pos`, another scene
+  only a world or room this world has spawned, saved or set as its main scene).
+  - [ ] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
+    into region 487021 (about y 575); the avatar is moved to about x 1174, y 407, z -1021 (1 m
+    along x from the script's point).
+- `src/fns/points.rs`: `HideScenePoint`, `UnhideScenePoint`, `UnlockScenePoint`,
+  `LockCurScenePoint` (a `PORTAL` trans point only) and `UnfreezeGroupLimit` over player-core's
+  scene progress for the scene owner on the frame's scene.
+  - [ ] **In-game:** walk into region 101 of group 133001112 (scene 3, near x 1340, z -1861) and
+    defeat the monster it spawns; its die trigger calls `UnlockScenePoint(context, 40)` and point
+    40 shows unlocked on the map, also after a relog.
+  - [ ] **In-game:** in group 133004088 (scene 3, near x 2258, z -260), turn gadget 342 to
+    `GearStart`; its trigger calls `UnfreezeGroupLimit(context, 50)`, the owner gets
+    `UnfreezeGroupLimitNotify` for point 50 and a relog's `GetScenePointRsp` lists 50 in
+    `group_unlimit_point_list`.
+  - [ ] **In-game:** with quest 7227505 started, load group 155003001 (scene 5, near x 1153,
+    z -664); it calls `UnhideScenePoint` for points 34 and 36 and both show on the map. Waits on
+    058 raising `EVENT_QUEST_START` for its `QUEST_START_1001` trigger.
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
   `SwitchSceneEnvAnimal` (0 in the big world for types 0 to 2; no spawner exists yet),
   `SetWeatherAreaState` (world-scene's open and close on the frame's scene, -1 when unchanged),
   `EnterWeatherArea` (world-scene's `enter_weather_area` for the context player, -1 when the area
-  is not open or the player is offline).
+  is not open or the player is offline), `AddSceneTag`, `DelSceneTag`, `CheckSceneTag`
+  (world-scene's tags for the owner's world, scene 0 the frame's, -1 or false for a transient
+  dungeon the owner is not in; no terrain reload), `GetLevelTagNameById`,
+  `GetCurrentGroupWeather` (world-scene's `climate_at` at the group's block position),
+  `PlayCutScene` and `PlayCutSceneWithParam` (`CutSceneBeginNotify` to the scene, -1 for a
+  waiting cutscene).
+  - [ ] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until
+    gadget 1717 turns to `GearStart`; cutscene 9 plays.
+  - [ ] **In-game:** with quest 7303709 finished, load group 133301038 (scene 3, near x -676,
+    z 4027) for the first time; its load trigger removes scene tags 1101, 1103 and 1105, adds
+    1102, 1104 and 1106. The forest shows its after state only after leaving and re-entering
+    scene 3, since the tags lack `isSkipLoading` and the terrain reload is not built. Waits on
+    `GetHostQuestState` (player-quest bindings).
+  - [ ] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
+    phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain
+    again; the arena is back in its phase one state.
   - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982,
     z -239) while standing in the arena; its script closes weather area 4 and the arena's cloudy
     sky gives way to the surrounding weather without a reload.

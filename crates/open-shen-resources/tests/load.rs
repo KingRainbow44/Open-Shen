@@ -550,10 +550,13 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(scene.scene_tags.get(101).unwrap().cond.len(), 1);
     let default_with_cond = scene.scene_tags.get(102).unwrap();
     assert!(default_with_cond.is_default_valid);
+    assert!(default_with_cond.is_skip_loading);
+    assert!(!scene.scene_tags.get(101).unwrap().is_skip_loading);
     assert_eq!(default_with_cond.cond.len(), 1);
     assert_eq!(default_with_cond.cond[0].param2, 1);
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
+    assert_eq!(level_tag.level_tag_name, "2_4_Day");
     let fired = scene.trigger_id(SceneId(3), GroupId(133001002), "ENTER_REGION_11");
     assert_eq!(fired, Some(8));
     let other_scene = scene.trigger_id(SceneId(5), GroupId(133001001), "ENTER_REGION_11");
@@ -1404,6 +1407,10 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(scene.scene_tags.len(), 1236);
     let with_conds = scene.scene_tags.iter().filter(|row| !row.cond.is_empty());
     assert_eq!(with_conds.count(), 8);
+    let skipping = scene.scene_tags.iter().filter(|row| row.is_skip_loading);
+    assert_eq!(skipping.count(), 905);
+    assert!(scene.scene_tags.get(1179).unwrap().is_skip_loading);
+    assert!(!scene.scene_tags.get(1101).unwrap().is_skip_loading);
     assert_eq!(
         scene.scene_tags.get(101).unwrap().cond[0].cond_type,
         "SCENE_TAG_COND_TYPE_SPECIFIC_ACTIVITY_OPEN"
@@ -1416,6 +1423,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(level_tag.scene_id, SceneId(9));
     assert_eq!(level_tag.add_scene_tag_id_list, [1021, 1026, 1082]);
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(199004045)]);
+    assert_eq!(level_tag.level_tag_name, "2_8_BuDing_MDLY");
     assert_eq!(scene.weathers.len(), 1961);
     let sunny = scene.weathers.get(1).unwrap();
     assert_eq!(sunny.weather_area_id, 1);

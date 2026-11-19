@@ -48,6 +48,7 @@ use crate::weather::{MeshCell, WeatherCells};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+pub(crate) const PERSISTENT_DUNGEON: SceneId = SceneId(1002);
 pub(crate) const ROOM: SceneId = SceneId(2001);
 pub(crate) const HOME: SceneId = SceneId(2002);
 pub(crate) const WAYPOINT: PointId = PointId(10);
@@ -62,6 +63,7 @@ pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
 pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
 pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
 pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
+pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
 pub(crate) const NIGHT: LevelTagId = LevelTagId(1);
 /// Removes `COND_TAG`.
@@ -153,6 +155,11 @@ fn pack() -> ResourcePack {
         ..SceneRow::default()
     })
     .into_iter()
+    .chain([SceneRow {
+        id: PERSISTENT_DUNGEON,
+        scene_type: SceneType::Dungeon,
+        subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".into(),
+    }])
     .collect();
     let waypoint = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
@@ -208,6 +215,7 @@ fn pack() -> ResourcePack {
                 ..SceneTagCond::default()
             })
             .collect(),
+        ..SceneTagRow::default()
     };
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
@@ -219,6 +227,7 @@ fn pack() -> ResourcePack {
         ),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
         tag(LOCKED_WORLD_TAG.0, LOCKED_WORLD, true, ""),
+        tag(DUNGEON_TAG.0, DUNGEON, false, ""),
     ];
     let area = |id, scene_id, area_type, area_id1, area_id2| WorldAreaRow {
         id,
@@ -246,6 +255,7 @@ fn pack() -> ResourcePack {
         add_scene_tag_id_list: add.iter().map(|tag| tag.0).collect(),
         remove_scene_tag_id_list: remove.iter().map(|tag| tag.0).collect(),
         load_dynamic_group_list: vec![GroupId(133_003_001)],
+        ..LevelTagRow::default()
     };
     let level_tags = vec![
         level_tag(NIGHT, &[OPTIONAL_TAG], &[DEFAULT_TAG]),

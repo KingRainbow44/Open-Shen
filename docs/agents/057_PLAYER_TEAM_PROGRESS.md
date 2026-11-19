@@ -481,7 +481,9 @@ Unlocks that a codex, achievement or watcher counts are `PlayerEvent`s and nothi
 
 Three tags, scope `Player`, schema 1, each `changed_on_root` of its components:
 `player-core/teams` (`Teams`), `player-core/scene-progress` (`SceneProgress`, `MapAreas`,
-`MapMarks`) and `player-core/dungeon-records` (`DungeonRecords`).
+`MapMarks`) and `player-core/dungeon-records` (`DungeonRecords`). `player-core/scene-progress`
+skips the points of a transient dungeon (017's `SceneRow::is_transient_dungeon`), which
+official keeps on the dungeon instance.
 
 ```proto
 message TeamCompBin {
@@ -830,3 +832,17 @@ None.
   official sets `cur_avatar_ptr_` without `last_change_avatar_time_`; an avatar off the active
   team is `FAIL`. The seam uses it after a death with others alive and for the entry revive's
   swap.
+- [11-19-2026] (15:05:17) On `feat/script-m5-scene-calls` for 053's scene point bindings: `set_point_hidden`
+  (`PointVisibility`, official `hidePoint` and `unhidePoint`: the point leaves the other set,
+  then `ScenePointUnlockNotify` with `hide_point_list` or `unhide_point_list` to the world),
+  `lock_point` (official `PlayerSceneComp::lockPoint`: false without a point config, else the
+  unlock record gives way to a lock and `locked_point_list` goes out, which 7.2 drops) and
+  `unfreeze_group_limit` (official `Scene::unfreezeGroupLimit`: false without a point config,
+  `UnfreezeGroupLimitNotify` to the player only the first time). `ScenePoints` gains `hidden`,
+  `unhidden` and `group_unlimit`, saved as `ScenePointsBin` fields 4 to 6 (official `SceneBin`
+  17, 18 and 11), and `GetScenePointRsp` lists all three. Tests seen failing on `todo!()`.
+- [11-19-2026] (15:31:01) On `feat/script-m5-scene-calls`, review fix: the `player-core/scene-progress` save
+  leaves out the `ScenePoints` of a transient dungeon scene (test
+  `a_transient_dungeons_points_are_not_saved`, seen failing first). They stay in memory until
+  logout, so a second run of that dungeon in one login still sees them; clearing them when the
+  dungeon despawns needs a world-scene despawn hook from a crate above both (not built).

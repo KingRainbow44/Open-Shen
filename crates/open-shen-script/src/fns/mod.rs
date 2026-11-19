@@ -7,11 +7,14 @@ mod entity;
 mod group;
 mod log;
 mod player;
+mod points;
 mod region;
 mod scene;
 
+use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 
+use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -22,10 +25,20 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     entity::install(lua, lib)?;
     group::install(lua, lib)?;
     player::install(lua, lib)?;
+    points::install(lua, lib)?;
     region::install(lua, lib)?;
     scene::install(lua, lib)?;
     crate::exec::install(lua, lib)?;
     crate::gadget::install(lua, lib)
+}
+
+/// Official `Scene::getOwnPlayer`: the world owner, while in this world.
+fn owner_player(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+    let uid = cx.frame.owner_uid;
+    cx.world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(ScriptError::NoPlayer(uid))
 }
 
 /// Official status functions return 0 on success and -1 on failure.

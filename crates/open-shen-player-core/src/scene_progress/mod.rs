@@ -8,7 +8,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
     GetSceneAreaRsp, GetScenePointRsp, MapAreaInfo, Retcode, SceneAreaUnlockNotify,
-    ScenePointUnlockNotify,
+    ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
 };
 use open_shen_resources::{
     MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, Table, TransPointType, WorldAreaType,
@@ -28,6 +28,17 @@ pub struct ScenePoints {
     pub points: BTreeSet<PointId>,
     pub locked_points: BTreeSet<PointId>,
     pub areas: BTreeSet<u32>,
+    pub hidden: BTreeSet<PointId>,
+    pub unhidden: BTreeSet<PointId>,
+    /// Official `group_unlimit_point_set`.
+    pub group_unlimit: BTreeSet<PointId>,
+}
+
+/// Official `PlayerSceneComp::hidePoint` or `unhidePoint`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointVisibility {
+    Shown,
+    Hidden,
 }
 
 /// What official `unlockPointFromClient` does with a point the client reached.
@@ -112,6 +123,84 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
             point_id: point,
         };
         emit_player(world, player, kind);
+    }
+
+    true
+}
+
+/// Official `hidePoint` or `unhidePoint`: the point leaves the other set, then the world hears.
+pub fn set_point_hidden(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    point: PointId,
+    visibility: PointVisibility,
+) {
+    let mut notify = ScenePointUnlockNotify {
+        scene_id: scene.0,
+        ..ScenePointUnlockNotify::default()
+    };
+    update_points(world, player, scene, |points| match visibility {
+        PointVisibility::Hidden => {
+            points.unhidden.remove(&point);
+            points.hidden.insert(point);
+            notify.hide_point_list.push(point.0);
+        }
+        PointVisibility::Shown => {
+            points.hidden.remove(&point);
+            points.unhidden.insert(point);
+            notify.unhide_point_list.push(point.0);
+        }
+    });
+
+    send_to_world(world, player, notify);
+}
+
+/// Official `PlayerSceneComp::lockPoint`; false for a point the scene's config lacks.
+pub fn lock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
+    if config_point(world, scene, point).is_none() {
+        debug!("point {point} of scene {scene} has no config to lock");
+        return false;
+    }
+    update_points(world, player, scene, |points| {
+        points.points.remove(&point);
+        points.locked_points.insert(point);
+    });
+
+    let notify = ScenePointUnlockNotify {
+        scene_id: scene.0,
+        locked_point_list: vec![point.0],
+        ..ScenePointUnlockNotify::default()
+    };
+    send_to_world(world, player, notify);
+
+    true
+}
+
+/// Official `Scene::unfreezeGroupLimit`; false for a point the scene's config lacks.
+pub fn unfreeze_group_limit(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    point: PointId,
+) -> bool {
+    if config_point(world, scene, point).is_none() {
+        debug!("point {point} of scene {scene} has no config to unfreeze");
+        return false;
+    }
+    let mut fresh = false;
+    update_points(world, player, scene, |points| {
+        fresh = points.group_unlimit.insert(point);
+    });
+
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if let Some(uid) = uid.filter(|_| fresh) {
+        let notify = UnfreezeGroupLimitNotify {
+            scene_id: scene.0,
+            point_id: point.0,
+            ..UnfreezeGroupLimitNotify::default()
+        };
+        send(world, Recipient::Player(uid), notify);
     }
 
     true
@@ -205,6 +294,9 @@ pub fn fill_scene_point_rsp(world: &World, player: Entity, rsp: &mut GetScenePoi
     rsp.unlocked_point_list = points.points.iter().map(|id| id.0).collect();
     rsp.locked_point_list = points.locked_points.iter().map(|id| id.0).collect();
     rsp.unlock_area_list = points.areas.iter().copied().collect();
+    rsp.hide_point_list = points.hidden.iter().map(|id| id.0).collect();
+    rsp.unhide_point_list = points.unhidden.iter().map(|id| id.0).collect();
+    rsp.group_unlimit_point_list = points.group_unlimit.iter().map(|id| id.0).collect();
 }
 
 /// Official `getAllUnlockedArea` without its city list (no city rows yet).
@@ -275,6 +367,18 @@ fn record_area(world: &mut World, player: Entity, scene: SceneId, area: u32) -> 
     fresh
 }
 
+fn update_points(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    update: impl FnOnce(&mut ScenePoints),
+) {
+    let mut entity = world.entity_mut(player);
+    let mut progress = entity.take::<SceneProgress>().unwrap_or_default();
+    update(progress.0.entry(scene).or_default());
+    entity.insert(progress);
+}
+
 fn level1_areas(world: &World, scene: SceneId) -> Vec<u32> {
     let data = &world.resource::<GameData>().0;
     data.scene()
@@ -307,14 +411,16 @@ pub(crate) mod tests {
     use std::collections::HashMap;
 
     use open_shen_resources::{
-        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneTables, WorldAreaRow,
+        GadgetRow, GadgetTables, ScenePoints as PointFile, SceneRow, SceneTables, WorldAreaRow,
     };
-    use open_shen_types::{GadgetId, Vec3};
+    use open_shen_types::{GadgetId, SceneType, Vec3};
 
     use super::*;
     use crate::basic::testing::{Harness, UID};
 
     pub(crate) const TEYVAT: SceneId = SceneId(3);
+    /// A dungeon without the persistent subtype, as in the 7.2 pack.
+    pub(crate) const DUNGEON: SceneId = SceneId(20116);
     pub(crate) const WAYPOINT: PointId = PointId(10);
     pub(crate) const STATUE: PointId = PointId(11);
     pub(crate) const OPEN_FROM_START: PointId = PointId(12);
@@ -380,7 +486,17 @@ pub(crate) mod tests {
             area(101, WorldAreaType::Level2, 1, 1),
             area(102, WorldAreaType::Level2, 1, 2),
         ];
+        let scene = |id, scene_type| SceneRow {
+            id,
+            scene_type,
+            ..SceneRow::default()
+        };
+        let scenes = vec![
+            scene(TEYVAT, SceneType::World),
+            scene(DUNGEON, SceneType::Dungeon),
+        ];
         SceneTables {
+            scenes: Table::from_rows("scenes", scenes).unwrap(),
             points: HashMap::from([(TEYVAT, PointFile { points })]),
             world_areas: Table::from_rows("areas", areas).unwrap(),
             ..SceneTables::default()
@@ -615,6 +731,135 @@ pub(crate) mod tests {
         fill_scene_point_rsp(&harness.world, harness.player, &mut points);
         assert_eq!(points.belong_uid, UID.0);
         assert!(points.unlocked_point_list.is_empty());
+    }
+
+    fn point_notifies(harness: &mut Harness) -> Vec<(Recipient, ScenePointUnlockNotify)> {
+        harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|out| Some((out.to, ScenePointUnlockNotify::try_from(out.packet).ok()?)))
+            .collect()
+    }
+
+    #[test]
+    fn hiding_a_point_takes_it_out_of_the_unhidden_set_and_tells_the_world() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let shown = PointVisibility::Shown;
+        set_point_hidden(&mut harness.world, player, TEYVAT, WAYPOINT, shown);
+        set_point_hidden(&mut harness.world, player, TEYVAT, PointId(404), shown);
+        let hidden = PointVisibility::Hidden;
+        set_point_hidden(&mut harness.world, player, TEYVAT, WAYPOINT, hidden);
+
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        let points = &progress.0[&TEYVAT];
+        assert_eq!(points.hidden, BTreeSet::from([WAYPOINT]));
+        assert_eq!(points.unhidden, BTreeSet::from([PointId(404)]));
+        let world = Recipient::World { except: None };
+        let notify = |unhide: Vec<u32>, hide: Vec<u32>| ScenePointUnlockNotify {
+            scene_id: TEYVAT.0,
+            unhide_point_list: unhide,
+            hide_point_list: hide,
+            ..ScenePointUnlockNotify::default()
+        };
+        assert_eq!(
+            point_notifies(&mut harness),
+            [
+                (world.clone(), notify(vec![WAYPOINT.0], vec![])),
+                (world.clone(), notify(vec![404], vec![])),
+                (world, notify(vec![], vec![WAYPOINT.0])),
+            ]
+        );
+    }
+
+    #[test]
+    fn lock_point_needs_a_config_point_and_undoes_an_unlock() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        harness.world.resource_mut::<Outbox>().take();
+
+        assert!(lock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(lock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
+        assert!(!lock_point(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            PointId(404)
+        ));
+
+        assert!(!is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        assert!(!progress.0[&TEYVAT].points.contains(&WAYPOINT));
+        let locked = ScenePointUnlockNotify {
+            scene_id: TEYVAT.0,
+            locked_point_list: vec![WAYPOINT.0],
+            ..ScenePointUnlockNotify::default()
+        };
+        let world = Recipient::World { except: None };
+        assert_eq!(
+            point_notifies(&mut harness),
+            [(world.clone(), locked.clone()), (world, locked)]
+        );
+    }
+
+    #[test]
+    fn unfreezing_a_group_limit_tells_the_player_once_and_needs_a_config_point() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        assert!(unfreeze_group_limit(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            STATUE
+        ));
+        assert!(unfreeze_group_limit(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            STATUE
+        ));
+        assert!(!unfreeze_group_limit(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            PointId(404)
+        ));
+
+        let sent: Vec<_> = harness.world.resource_mut::<Outbox>().take();
+        let unfrozen = UnfreezeGroupLimitNotify {
+            scene_id: TEYVAT.0,
+            point_id: STATUE.0,
+            ..UnfreezeGroupLimitNotify::default()
+        };
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, Recipient::Player(UID));
+        assert_eq!(sent[0].packet, unfrozen.into());
+        let mut points = GetScenePointRsp {
+            scene_id: TEYVAT.0,
+            ..GetScenePointRsp::default()
+        };
+        set_point_hidden(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            WAYPOINT,
+            PointVisibility::Hidden,
+        );
+        set_point_hidden(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            JUMP,
+            PointVisibility::Shown,
+        );
+        fill_scene_point_rsp(&harness.world, player, &mut points);
+        assert_eq!(points.group_unlimit_point_list, [STATUE.0]);
+        assert_eq!(points.hide_point_list, [WAYPOINT.0]);
+        assert_eq!(points.unhide_point_list, [JUMP.0]);
     }
 
     #[test]

@@ -1012,6 +1012,13 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
     -> Result<(), SceneError>;
 ```
 
+- `scene_tags_reachable` is official `PlayerSceneComp::addSceneTag`'s scene lookup: a world or
+  room scene, a persistent dungeon the owner has created (official
+  `getCreatedPersistentDungeonScenePtr`; here one with an `OwnedWorld.scenes` record, which its
+  first spawn adds), or a transient dungeon (017's `is_transient_dungeon`) only while it is the
+  owner's current scene. `set_scene_tag` refuses anything else
+  (`UnreachableTags`). A transient dungeon's ops are dropped by `despawn_scene` and never saved,
+  as official keeps them on the `DungeonScene` instance.
 - `set_scene_tag` checks the row's `sceneId`, appends the op (dropping an earlier op on the same
   tag, so the list stays one entry per tag; `Reload` only drops it, so the default applies
   again), pushes `SceneDataNotify` to that scene's players and
@@ -1365,6 +1372,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Open questions
 
+- Official `Scene::processSceneTag` calls `notifyClientReloadTerrain` after a tag change when a
+  changed tag's row has `isSkipLoading` false (017 reads it as `SceneTagRow::is_skip_loading`);
+  `set_scene_tag` reloads nothing, so such a tag (the Marana tags 1101 to 1106 of scene 3, say)
+  shows only on the next scene entry. Official's reload is a `jumpToScene` of each scene player
+  to their own position with `ENTER_REASON_RELOAD_TERRAIN`. Recommended: after the ops apply,
+  start 041's same-scene `begin_transfer` with `TransferReason::ReloadTerrain` for each player.
+
 - `change_level_tag` removes every other active level tag of the scene and undoes each removed
   tag's `removeSceneTagIdList`. Official `changeToTargetLevelTag` removes only the active tag of
   the target's series (`getLevelTagSeriesGroupPair`) and applies the target's lists with no undo.
@@ -1641,3 +1655,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   room weather at the room's world position is not built (no room position table). Added
   `enter_weather_area` for 053's `EnterWeatherArea`. Four new `weather.rs` tests, seen failing
   first; the test pack's `RAINY` gained a second, shut height area.
+- [11-19-2026] (15:31:01) On `feat/script-m5-scene-calls`, review fixes for 053's scene tag calls:
+  `scene_tags_reachable` (official `addSceneTag`'s lookup) gates `set_scene_tag` with the new
+  `SceneError::UnreachableTags`, so a transient dungeon takes tag ops only while the owner is in
+  it; `despawn_scene` drops them and `OWNED_WORLD` never saves them. 059's quest `SetSceneTag`
+  intent goes through the same gate. Tests
+  `a_transient_dungeons_tags_need_the_owner_inside_and_end_with_the_instance` and
+  `owned_world_round_trips_without_a_transient_dungeons_tag_ops`, seen failing first. The
+  missing terrain reload is under Open questions.

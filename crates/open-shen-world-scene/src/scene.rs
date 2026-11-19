@@ -13,6 +13,7 @@ use crate::ids::{EntityIdAlloc, InScene};
 use crate::info::{InfoHooks, ServerEntity, run_spawned_hooks};
 use crate::kind::{SceneBigWorld, SceneDungeon, SceneHome, SceneKind, SceneRoom};
 use crate::peer::Peer;
+use crate::tags::drop_instance_tags;
 use crate::time;
 use crate::weather::init_scene_weather;
 use crate::world::{OwnedScene, WorldState, owned_world, owned_world_mut};
@@ -135,6 +136,9 @@ pub fn despawn_scene(world: &mut World, scene: Entity) {
     let hooks = world.resource::<InfoHooks>().despawning.clone();
     for hook in hooks {
         hook(world, scene);
+    }
+    if let Some(root) = world.get::<SceneRoot>(scene).copied() {
+        drop_instance_tags(world, root.id);
     }
 
     let mut members = world.query::<(Entity, &InScene, Has<Avatar>)>();
