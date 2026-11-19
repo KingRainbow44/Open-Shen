@@ -102,6 +102,8 @@ pub enum ItemUseOp {
     AddAllEnergy,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
     AddCurStamina,
+    #[serde(rename = "ITEM_USE_ADD_CUR_HP")]
+    AddCurHp,
     #[serde(other)]
     Other,
 }
@@ -629,6 +631,18 @@ mod tests {
         assert_eq!(food.satiation_params, [30.0, 3000.0]);
         assert_eq!(bare.use_target, ItemUseTarget::None);
         assert!(bare.satiation_params.is_empty());
+    }
+
+    #[test]
+    fn a_quest_hp_item_reads_its_add_cur_hp_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 100145, "itemUse": [{"useOp": "ITEM_USE_ADD_CUR_HP", "useParam": ["0"]}],
+                "maxUseCount": 1, "useTarget": "ITEM_USE_TARGET_CUR_TEAM"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddCurHp);
+        assert_eq!(row.use_target, ItemUseTarget::CurTeam);
     }
 
     #[test]
