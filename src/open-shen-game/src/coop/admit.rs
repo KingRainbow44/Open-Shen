@@ -2,16 +2,19 @@
 
 use std::collections::BTreeMap;
 
-use open_shen_ecs::prelude::{PlayerIndex, Resource, WallClock, World, WorldKind, WorldRole, emit};
+use open_shen_ecs::prelude::{
+    Entity, PlayerIndex, Resource, WallClock, World, WorldKind, WorldRole, emit,
+};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_scene::enter::{
     Arrival, ScenePresence, TransferDest, TransferReason, jump_in_place,
 };
-use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::location::{PlayerLocation, SavedPresence};
 use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 use tracing::{debug, warn};
 
-use super::judge::MAX_WORLD_PLAYERS;
+use super::judge::{MAX_WORLD_PLAYERS, host_takes_guests};
 use super::{CoopTimes, PlayerJoinedWorld, Target};
 use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey};
 
@@ -132,6 +135,7 @@ pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retc
     let (Some(player), Some(presence)) = (player, presence) else {
         return Err(Retcode::MP_OWNER_NOT_ENTER);
     };
+    host_takes_guests(world, player)?;
     let allowed = world.get_resource_or_init::<AllowedGuests>();
     if !allowed.has_allowance(guest, now) {
         return Err(Retcode::MP_PLAYER_NOT_ALLOW_ENTER);
@@ -149,18 +153,38 @@ pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retc
     world
         .resource_mut::<AllowedGuests>()
         .reserve(guest, now, until);
-    let location = world.get::<PlayerLocation>(player).copied();
+
+    Ok(Arrival {
+        dest: join_dest(world, player, presence),
+        reason: coop_reason(CoopReason::Apply, false, None),
+    })
+}
+
+/// Official `joinPlayerScene`: a host in a dungeon is joined in the big world it came from.
+fn join_dest(world: &World, host: Entity, presence: ScenePresence) -> TransferDest {
+    if presence.kind == SceneKind::Dungeon {
+        let saved = world
+            .get::<SavedPresence>(host)
+            .copied()
+            .unwrap_or_default();
+        let main_scene = world.resource::<WorldState>().main_scene;
+        if let Some(scene_id) = saved.prev_scene.or(main_scene) {
+            return TransferDest::Pos {
+                scene_id,
+                pos: saved.prev_pos,
+                rot: Some(saved.prev_rot),
+            };
+        }
+    }
+
+    let location = world.get::<PlayerLocation>(host).copied();
     let location = location.unwrap_or_default();
-    let dest = TransferDest::Pos {
+
+    TransferDest::Pos {
         scene_id: presence.scene_id,
         pos: location.pos,
         rot: Some(location.rot),
-    };
-
-    Ok(Arrival {
-        dest,
-        reason: coop_reason(CoopReason::Apply, false, None),
-    })
+    }
 }
 
 /// The enter reason of a co-op move; `started` is what a cross-world move began with.
@@ -214,6 +238,7 @@ mod tests {
 
     use open_shen_ecs::prelude::{Entity, Registry};
     use open_shen_types::{SceneId, Vec3};
+    use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
@@ -282,6 +307,39 @@ mod tests {
         };
         assert_eq!(arrival.dest, dest);
         assert_eq!(arrival.reason, TransferReason::TeamJoin);
+    }
+
+    #[test]
+    fn a_host_leaving_or_alone_in_a_dungeon_fails_the_join() {
+        let (_, mut world, host) = host_world();
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::Dungeon;
+        let in_dungeon = host_admits(&mut world, GUEST);
+        assert_eq!(in_dungeon, Err(Retcode::MP_PLAYER_IN_DUNGEON));
+        world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::BigWorld;
+        world.entity_mut(host).insert(LeavingWorld);
+        let leaving = host_admits(&mut world, GUEST);
+        assert_eq!(leaving, Err(Retcode::MP_TARGET_ENTERING_OTHER));
+        world.entity_mut(host).remove::<LeavingWorld>();
+        assert!(host_admits(&mut world, GUEST).is_ok());
+    }
+
+    #[test]
+    fn a_host_in_a_dungeon_with_guests_is_joined_where_it_left_the_big_world() {
+        let (_, mut world, host) = host_world();
+        set_mode(&mut world, WorldMode::Multi);
+        let (pos, rot) = (Vec3::new(4.0, 5.0, 6.0), Vec3::new(0.0, 45.0, 0.0));
+        set_return_location(&mut world, host, SceneId(3), pos, rot);
+        let mut presence = world.get_mut::<ScenePresence>(host).unwrap();
+        (presence.scene_id, presence.kind) = (SceneId(1001), SceneKind::Dungeon);
+        allow(&mut world, GUEST, NOW.0 + 60_000);
+        let arrival = host_admits(&mut world, GUEST).unwrap();
+        let dest = TransferDest::Pos {
+            scene_id: SceneId(3),
+            pos,
+            rot: Some(rot),
+        };
+        assert_eq!(arrival.dest, dest);
     }
 
     #[test]
