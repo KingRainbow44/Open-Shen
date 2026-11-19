@@ -1365,3 +1365,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-19-2026] (00:17:33) Review fixes on `feat/world-gadget-env-animals`: 046 names
   `gadget::record_left` and its callers, the seam index lists `GADGET_ENV_ANIMAL`, and the
   `aliveTime` escape has its own in-game item (61 s between 5 m and 40 m), not run.
+- [11-19-2026] (01:07:47) Review fixes on `fix/world-gadget-oculus-pickup`: the seam now sends
+  the grant's `StoreItemChangeNotify` and `ItemAddHintNotify` at once through 055's new
+  `flush_item_notifies`, so a gathered point's drop hint and death follow the items as in
+  official `GatherComp::interact`; the `gather.rs` checklist names the Anemoculus at config 1826,
+  which the 00:07:27 line called a crystalfly (crystalflies are monster env animals, 28050101 and
+  kin). Tests seen failing on a `todo!()` stub; in-game checks recorded, not run.
