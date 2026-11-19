@@ -19,8 +19,6 @@ use crate::item::{Cost, CostToken, check_cost, pay};
 
 const ACTIVE_SKILL_MAX_LEVEL: &str = "CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL";
 const OPEN_STATE_AVATAR_TALENT: OpenStateId = OpenStateId(4);
-/// `talentIndex` 9 of `AddTalentExtraLevel` names the depot's energy skill.
-const ENERGY_SKILL_INDEX: u32 = 9;
 /// The `talent_type` Grasscutter sends for `AvatarSkill`; 3.4's enum value is not recovered.
 const TALENT_TYPE_AVATAR_SKILL: u32 = 3;
 
@@ -309,13 +307,12 @@ fn extra_by_index(tables: &AvatarTables, talents: &BTreeSet<TalentId>) -> BTreeM
     extra
 }
 
-/// `skills[index - 1]`, or the energy skill for index 9; `None` for an empty slot.
+/// Official `findTalent`: index 0 or past `skills` is the energy skill; `None` for an empty slot.
 fn skill_at(depot: &AvatarSkillDepotRow, index: u32) -> Option<SkillId> {
-    let skill = if index == ENERGY_SKILL_INDEX {
-        depot.energy_skill
-    } else {
-        *depot.skills.get(index.checked_sub(1)? as usize)?
-    };
+    let slot = index
+        .checked_sub(1)
+        .and_then(|slot| depot.skills.get(slot as usize));
+    let skill = slot.copied().unwrap_or(depot.energy_skill);
     (skill.0 != 0).then_some(skill)
 }
 
@@ -542,6 +539,25 @@ mod tests {
         assert_eq!(state.skill_levels[&SkillId(10024)], 6);
         let prouds: Vec<_> = state.inherent_proud.iter().map(|id| id.0).collect();
         assert_eq!(prouds, [22101, 22301]);
+    }
+
+    #[test]
+    fn extra_level_index_0_or_past_the_skills_targets_the_energy_skill() {
+        let tables = tables();
+        let ayaka = tables.skill_depots.get(SkillDepotId(201)).unwrap();
+        let traveler = tables.skill_depots.get(SkillDepotId(501)).unwrap();
+
+        let targets: Vec<_> = [0, 1, 3, 4, 5, 9]
+            .into_iter()
+            .map(|index| skill_at(ayaka, index).map(|skill| skill.0))
+            .collect();
+
+        let energy = Some(10019);
+        assert_eq!(
+            targets,
+            [energy, Some(10024), Some(10013), None, energy, energy]
+        );
+        assert_eq!(skill_at(traveler, 0), None);
     }
 
     #[test]
