@@ -907,7 +907,9 @@ for no controller, no chunk or no `OnClientExecuteReq`) except the timer:
   `executeGadgetLuaHandler`; its config `param3` is unread, as official. The handler's frame
   holds no `target_ptr` (killSelf and reviveAvatar copy `param->target_ptr` first), its cast has
   the shape of `addServerBuffHandler`, which works on the owner, and its non-gadget log prints
-  `this->creature_`.
+  `this->creature_` (agent, inferred: the decompile hides the cast source). Of the 963 such
+  actions in the 7.2 pack, 900 leave `target` unset; the rest name `Applier` 31, `Target` 11,
+  `Caster` 10, `Owner` 9, `SelfAttackTarget` 1 and `OriginOwner` 1.
 - 048's `GearTicked`: `OnTimer(context, now)` with unix seconds, only when the controller has
   it, with no group in the context.
 
@@ -1627,3 +1629,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `ServerLuaCall` `Gadget` and `OwnerGadget` call types designed onto `call_gadget` (M3), the
   `GetGatherConfigIdList` callers corrected, stale `GadgetLuaCall` references in 002, 032 and
   this plan's tasks and tests replaced, 017 documents the overlay, 019 and 046 their new API.
+- [11-19-2026] (05:37:54) Second review fixes, plan text only. `ServerLuaCall` and
+  `ServerLuaTriggerEvent` under `Gadget` and `OwnerGadget` are split, as official
+  `handleAbilityLuaCall` and `handleAbilityLuaTriggerEvent`: the call passes the evaluated float
+  params, not `call_param_list`, with uid and source and target ids in the context, and reads
+  an int (what `call_gadget` lacks is listed); the event runs no controller function, needs a
+  controller and goes to `src`'s group. The `ExecuteGadgetLua` entity reading is marked agent,
+  with the 7.2 pack's target counts; 045's rows and 046's executor line follow.
