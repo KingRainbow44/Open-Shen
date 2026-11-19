@@ -164,3 +164,8 @@ and info hooks, and the moderation callout.
     the number key of an avatar outside your two on the field; nothing switches.
   - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.
+- `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
+  death for its killer (`MonsterKilled`), a scene entry (dungeon or not), and an avatar death to a
+  monster as the killer's describe id.
+  - [ ] **In-game:** on an account whose first combat tutorial quest is unfinished, finish it; the
+    global watcher it gates is listed in a `WatcherChangeNotify` right after the quest update.
