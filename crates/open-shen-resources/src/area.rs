@@ -714,7 +714,7 @@ fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
 
 fn routes(load: &mut AreaLoad) -> SceneRoutes {
     if !load.pack.exists(ROUTE_DIR) {
-        debug!("{ROUTE_DIR}: not in the pack, no platform route simulation");
+        warn!("{ROUTE_DIR}: not in the pack (format 2.1 adds it), platforms on routes won't move");
         return SceneRoutes::default();
     }
     let files = read_dir::<RouteFile>(load.pack, ROUTE_DIR).unwrap_or_else(|errors| {
