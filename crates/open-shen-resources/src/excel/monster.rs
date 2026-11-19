@@ -105,6 +105,13 @@ pub struct MonsterDescribeRow {
     pub special_name_lab_id: u32,
 }
 
+/// Its id is a monster id: an animal is its own describe entry.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct AnimalDescribeRow {
+    pub id: u32,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MonsterAffixRow {
@@ -178,6 +185,13 @@ impl Row for EnvAnimalGatherRow {
 }
 
 impl Row for MonsterDescribeRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for AnimalDescribeRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id

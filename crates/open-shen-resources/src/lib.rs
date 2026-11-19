@@ -61,8 +61,8 @@ pub use excel::item::{
     ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::monster::{
-    AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
-    MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
+    AnimalDescribeRow, AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow,
+    MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
 pub use excel::player::{

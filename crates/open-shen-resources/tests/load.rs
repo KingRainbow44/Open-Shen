@@ -284,6 +284,7 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
         ["MonsterAffix_Fixture"]
     );
     assert_eq!(monster.multi_players.len(), 1);
+    assert!(monster.animal_describes.contains(28010201));
     let lizard = monster
         .env_animal_gathers
         .get((AnimalEntity::Monster, 28010201))
@@ -1376,6 +1377,10 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         (describe.title_id, describe.special_name_lab_id),
         (3001, 3001)
     );
+    assert_eq!(monster.animal_describes.len(), 482);
+    let describe_id = |id| monster.creature_describe_id(MonsterId(id));
+    assert_eq!(describe_id(28020307), Some(28020307));
+    assert_eq!(describe_id(21010101), Some(10101));
     assert_eq!(monster.affixes.len(), 1795);
     assert_eq!(
         monster.affixes.get(1001).unwrap().ability_name,

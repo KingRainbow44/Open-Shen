@@ -12,7 +12,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DungeonTables`, `DropTables`, `CraftTables`, `WatcherTables`) with their loaders, which collect every error of the area.
+  `DungeonTables`, `DropTables`, `CraftTables`, `WatcherTables`) with their loaders, which collect every error of the area;
+  `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
@@ -84,7 +85,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
   `flat_props` (official base prop map order), `MonsterCurveRow`,
-  `MonsterDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
+  `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,

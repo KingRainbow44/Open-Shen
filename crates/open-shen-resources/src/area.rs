@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use open_shen_types::{
-    ElementType, EquipType, FightProp, ItemType, SceneId, SceneType, WeaponType,
+    ElementType, EquipType, FightProp, ItemType, MonsterId, SceneId, SceneType, WeaponType,
 };
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
@@ -29,7 +29,7 @@ use crate::excel::item::{
     ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
 };
 use crate::excel::monster::{
-    EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
+    AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
     MonsterMultiPlayerRow, MonsterRow,
 };
 use crate::excel::npc::NpcRow;
@@ -155,6 +155,7 @@ const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
 const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
+const ANIMAL_DESCRIBE_EXCEL: &str = "ExcelBinOutput/AnimalDescribeExcelConfigData.json";
 const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
@@ -270,6 +271,7 @@ pub struct MonsterTables {
     pub curves: Table<MonsterCurveRow>,
     /// Keyed by `MonsterRow::describe_id`.
     pub describes: Table<MonsterDescribeRow>,
+    pub animal_describes: Table<AnimalDescribeRow>,
     pub affixes: Table<MonsterAffixRow>,
     pub multi_players: Table<MonsterMultiPlayerRow>,
     pub env_animal_gathers: Table<EnvAnimalGatherRow>,
@@ -694,6 +696,7 @@ impl MonsterTables {
             monsters: load.table(MONSTER_EXCEL, monsters),
             curves: load.read_table(MONSTER_CURVE_EXCEL),
             describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
+            animal_describes: load.read_table(ANIMAL_DESCRIBE_EXCEL),
             affixes: load.read_table(MONSTER_AFFIX_EXCEL),
             multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
             env_animal_gathers: load.read_table(ENV_ANIMAL_GATHER_EXCEL),
@@ -701,11 +704,22 @@ impl MonsterTables {
         load.finish(tables)
     }
 
+    /// Official `getCreatureDescribeId`: an animal's own id, else digits 2 to 6 of the id.
+    pub fn creature_describe_id(&self, monster_id: MonsterId) -> Option<u32> {
+        if self.animal_describes.contains(monster_id.0) {
+            return Some(monster_id.0);
+        }
+        let digits = monster_id.0.to_string();
+        let type_id = digits.get(1..6)?.parse().ok()?;
+        self.describes.contains(type_id).then_some(type_id)
+    }
+
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.monsters.len(),
             self.curves.len(),
             self.describes.len(),
+            self.animal_describes.len(),
             self.affixes.len(),
             self.multi_players.len(),
             self.env_animal_gathers.len(),
@@ -975,6 +989,21 @@ mod tests {
 
     fn parse<R: DeserializeOwned>(json: &str) -> Vec<R> {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_creature_describe_id_is_the_animal_id_or_the_monster_type_id() {
+        let tables = MonsterTables {
+            describes: Table::from_rows("describes", parse(r#"[{"id": 10101}]"#)).unwrap(),
+            animal_describes: Table::from_rows("animals", parse(r#"[{"id": 28020307}]"#)).unwrap(),
+            ..MonsterTables::default()
+        };
+        let describe = |id| tables.creature_describe_id(MonsterId(id));
+
+        assert_eq!(describe(28020307), Some(28020307));
+        assert_eq!(describe(21010101), Some(10101));
+        assert_eq!(describe(21010201), None);
+        assert_eq!(describe(10101), None);
     }
 
     #[test]
