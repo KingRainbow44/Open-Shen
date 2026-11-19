@@ -21,12 +21,12 @@ use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChangedNotify, AccountInfo, AppendOfflineOpReq, AppendOfflineOpRsp, BlockData,
-    BlockSaveResult, CommitOutcome, GetAccountReq, GetAccountRsp, ListOfflineOpsReq,
-    ListOfflineOpsRsp, ListServersReq, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq,
-    LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, OfflineOpData,
-    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, SaveBlocksReq,
-    SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo,
-    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    BlockSaveResult, ClaimMailsReq, ClaimMailsRsp, CommitOutcome, GetAccountReq, GetAccountRsp,
+    GetMailsReq, GetMailsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp,
+    LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq,
+    LoginCommitRsp, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
+    PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
+    SendMailReq, SendMailRsp, ServerInfo, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -559,19 +559,33 @@ impl Node {
     }
 }
 
-/// Serves partition 0's `mail.send` on `bus`; each send waits for the test to answer it.
+/// Serves partition 0's `mail.send`, `mail.list` and `mail.claim` on `bus`, answered by the test.
 pub(crate) struct Multi {
     sends: Service<SendMailReq, SendMailRsp>,
+    lists: Service<GetMailsReq, GetMailsRsp>,
+    claims: Service<ClaimMailsReq, ClaimMailsRsp>,
 }
 
 impl Multi {
     pub(crate) async fn serve(bus: &InProcessBus) -> Self {
         let multi = broker(bus, ServiceKind::Multi, 1);
         let sends = multi.route_part(&catalogue::multi::MAIL_SEND, 0);
-        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let lists = multi.route_part(&catalogue::multi::MAIL_LIST, 0);
+        let claims = multi.route_part(&catalogue::multi::MAIL_CLAIM, 0);
+        let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
         Self {
-            sends: multi.serve(&sends, group).await.unwrap(),
+            sends: multi.serve(&sends, group()).await.unwrap(),
+            lists: multi.serve(&lists, group()).await.unwrap(),
+            claims: multi.serve(&claims, group()).await.unwrap(),
         }
+    }
+
+    pub(crate) async fn next_list(&mut self) -> Request<GetMailsReq, GetMailsRsp> {
+        within(self.lists.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_claim(&mut self) -> Request<ClaimMailsReq, ClaimMailsRsp> {
+        within(self.claims.next()).await.unwrap()
     }
 
     pub(crate) async fn next_send(&mut self) -> Request<SendMailReq, SendMailRsp> {

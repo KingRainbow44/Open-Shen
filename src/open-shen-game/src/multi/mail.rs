@@ -23,7 +23,7 @@ use open_shen_transport::{Broker, BrokerError, Context};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
 use tracing::{error, warn};
 
-use super::partition_of;
+use super::request_part;
 use crate::config::{FirstLoginMail, MailSection, MailTextSection};
 use crate::runtime::{RuntimeEnv, defer};
 use crate::save::offline::{OfflineOpKind, deliver_offline_ops};
@@ -45,6 +45,7 @@ pub(crate) enum Relayed {
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(send_mail);
     r.on_intent(send_overflow_mail);
+    super::mailbox::register(r);
 }
 
 fn send_mail(world: &mut World, intent: SendMail) {
@@ -174,13 +175,8 @@ pub(crate) async fn relay(broker: &Broker, uid: Uid, row: &OfflineOpRow) -> Rela
 }
 
 async fn send(broker: &Broker, to: Uid, request: &SendMailReq) -> Result<Retcode, String> {
-    let partition = partition_of(broker, to).await?;
-    let route = broker.route_part(&multi::MAIL_SEND, partition.0);
-    let sent = broker
-        .request(&route, request, &Context::for_player(to))
-        .await;
+    let sent = request_part(broker, to, &multi::MAIL_SEND, request).await;
     sent.map(|rsp| Retcode(rsp.retcode))
-        .map_err(|error| error.to_string())
 }
 
 /// Refetches `uid`'s mailbox when they are here with the mail plugin's cache.
