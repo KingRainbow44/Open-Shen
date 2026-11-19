@@ -17,8 +17,8 @@ mod server;
 mod table;
 
 pub use area::{
-    Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables,
-    WeaponTables,
+    Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
+    SceneTables, WeaponTables,
 };
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
 pub use config::ResourcesConfig;
