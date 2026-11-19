@@ -252,7 +252,7 @@ fn monster_count(world: &World, group: Entity) -> i64 {
     })
 }
 
-fn find_monster(
+pub(crate) fn find_monster(
     cx: &mut ScriptCx,
     group_id: GroupId,
     config_id: ConfigId,
@@ -478,10 +478,7 @@ fn end_monster_tide(
 }
 
 /// `(group_id, tide_index)`; group id 0 is the own group here, unlike the other tide calls.
-fn kill_monster_tide(
-    cx: &mut ScriptCx,
-    (group_id, index): (u32, u32),
-) -> Result<i64, ScriptError> {
+fn kill_monster_tide(cx: &mut ScriptCx, (group_id, index): (u32, u32)) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     tide_status(kill_tide(cx.world, group, index), index)
 }
@@ -622,7 +619,10 @@ mod tests {
         assert!(paused.is_none());
         assert!(harness.monster(own, 13).is_some());
         let log = harness.log();
-        let calls: Vec<&String> = log.iter().filter(|line| !line.starts_with("died")).collect();
+        let calls: Vec<&String> = log
+            .iter()
+            .filter(|line| !line.starts_with("died"))
+            .collect();
         assert_eq!(calls, ["0", "-1", "-1", "0", "-1", "-1", "-1"]);
     }
 

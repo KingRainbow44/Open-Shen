@@ -50,6 +50,13 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
     turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
     on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
+- `src/hp.rs`: `SetGadgetHp`, `SetMonsterHp` (world-combat's `change_hp` by `ByLua`, -1 below
+  `FLT_EPSILON`), `GetGadgetHpPercent` (float, -1.0 on a miss), `GetMonsterHpPercent`,
+  `GetMonsterHp` (both ceiled), `LockMonsterHp` and `UnlockMonsterHp` (the `Base` slot of
+  `HpGuards::invincible`, own group).
+  - [ ] **In-game:** walk to group 133008382 (scene 3, near x 1153, y 268, z -541); when its
+    monster 382003 appears, `ANY_MONSTER_LIVE_382013` swaps it for ruin machine 382007 and
+    `SetMonsterHp` sets that to 20 %, so its HP bar shows a fifth full.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
   `VmInstallers` after the core's, the request handler, the ability action and the gear tick.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
@@ -63,7 +70,7 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437,
     y 231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time.
     When the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away
-    without death animations and none follows. Waits on 047's challenge and 042's damage.
+    without death animations and none follows.
   - [ ] **In-game:** in scene 40021, pick option 186 on worktop 9001 of group 240021009; group
     240021019's two `AutoMonsterTide` calls spawn two monsters of tide 17 and one of tide 18, and
     each one killed is replaced by the next of its list.

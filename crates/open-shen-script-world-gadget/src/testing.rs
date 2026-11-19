@@ -14,9 +14,10 @@ use open_shen_resources::{
     ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, EntityId, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid, UnixMillis,
-    Vec2, Vec3,
+    ConfigId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::consts::EventType;
@@ -398,6 +399,19 @@ impl Harness {
 
     pub fn entity_id(&self, entity: Entity) -> EntityId {
         self.world.get::<InScene>(entity).unwrap().id
+    }
+
+    /// World-combat's props and life with `hp` max HP, as a row with curves would give.
+    pub fn give_hp(&mut self, entity: Entity, hp: f32) {
+        let mut entry = self.world.entity_mut(entity);
+        let mut props = FightProps::default();
+        {
+            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+            let base = PropMap(vec![(FightProp::BaseHp, hp)]);
+            PropSources::set(&mut sources, PropSource::Base, base);
+            refresh(&mut props, &sources);
+        }
+        entry.insert((props, Life::ALIVE, HpGuards::default()));
     }
 
     pub fn log(&mut self) -> Vec<String> {
