@@ -909,11 +909,16 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
 
 - Attached by `insert_kind` to excel type `Gear` (official `addGadgetComp` case 25), after the
   gather check, so a gather config wins as official's `else` does.
-- The values start at 0. The maxima start at 0 too: official reads them from the gadget json's
-  `misc.gear.startValue` and `stopValue`, and no 7.2 `ConfigGadget` names either (the only
-  non-empty `gear` blocks carry `startElemType`, `gearType`, `startLastTime` and one obfuscated
-  `JDELNJFEIPI`), so 018 reads no gadget json for it. `ChangeGroupGadget` sets the maxima and
-  last times (`start_value`, `start_last_time`, `stop_value`, `stop_last_time`, as official).
+- The values start at 0, and so do the maxima and last times. Official `GearComp::initByConfig`
+  copies six fields of the gadget json's `misc.gear`: `startElemType`, `startValue` (as the
+  maximum), `startLastTime`, `stopElemType`, `stopValue` (as the maximum) and `stopLastTime`.
+  None is read here, deliberately: 018 has no `BinOutput/Gadget` reader yet (017's unbuilt binout
+  task), nothing in official reads the elem types or last times after init, and no 7.2 config
+  names `startValue` or `stopValue`. The only 7.2 block with more than `startElemType` is
+  70900006 `SceneObj_Gear_Combat_Shooter_Elec`, with `startLastTime: 16` and an obfuscated
+  `JDELNJFEIPI: 8` (Open questions), so that gadget spawns with `start_last_time` 0 where official
+  gives 16. `ChangeGroupGadget` sets the maxima and last times (`start_value`, `start_last_time`,
+  `stop_value`, `stop_last_time`, as official).
 - `set_gear_value` is official `setStartValue` and `setStopValue`: the current value is
   `Unchanged` (official 1) with no notify; otherwise the value is stored, clamped to its maximum
   when it reaches it, and `EntityPropNotify { entity_id, prop_map: {PROP_GEAR_START_VAL 2001 or
@@ -1179,8 +1184,7 @@ All present in animegamedata2 at 7.2 unless stated:
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
-  presence, controller script name. Their `misc.gear` is not read: no 7.2 config names
-  `startValue` or `stopValue`, the two fields official `GearComp::initByConfig` keeps.
+  presence, controller script name. Their `misc.gear` is not read (see Gears).
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
   AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
   `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
@@ -1528,6 +1532,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - Where does a community-collected drop for a bare chest go? 018's build has no script overlay
   (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
   but no file that survives a pack rebuild.
+- 70900006 `SceneObj_Gear_Combat_Shooter_Elec` carries an obfuscated `misc.gear.JDELNJFEIPI: 8`.
+  Official `ConfigGear` has `startValue`, `stopElemType`, `stopValue` and `stopLastTime` besides
+  the three named keys, so it is one of those, possibly a maximum. Until it is recovered the
+  gadget's values clamp to 0 where official may allow 8. Which field is it?
 
 ## Progress
 
@@ -1874,3 +1882,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   wait for 053's `GadgetLuaCall` executor. Plan tidy: the duplicate platform and M3 Tasks lines
   are gone, the Gear and begin time tasks added; the weapon bag chest and `GearAction1`/`2`
   in-game checks are on the index. Not run.
+- [11-19-2026] (03:31:17) Review fixes (`feat/world-gadget-gear-state-time`): world drops now
+  start their state clock at the spawn, as every official gadget does (new test seen failing
+  first). Gears list the six `misc.gear` fields official `GearComp::initByConfig` copies and
+  record why none is read here; 70900006's obfuscated `JDELNJFEIPI` is an open question.
