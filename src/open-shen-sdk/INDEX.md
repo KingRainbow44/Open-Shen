@@ -103,11 +103,6 @@ and the registration page.
   - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key
     set other than the committed one; the patch log shows the keys fetched from
     `/starlight/patchConfig` and login succeeds.
-- `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
-  (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
-  - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
-    on `/account/register` in a browser after the Turnstile widget passes, then log in with it
-    from the client; the avatar spawns.
 - `src/http/shield.rs`: `POST {P}/mdk/shield/api/login` and `verify`, the older logins; the
   account carries both `id` and `uid`.
 - `src/http/stubs.rs`: `STUBS` (each canned body, its methods and paths), `StubSet` with the
@@ -117,6 +112,11 @@ and the registration page.
     HoYoPass `NetworkError`.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in
     `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
+- `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
+  (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
+  - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
+    on `/account/register` in a browser after the Turnstile widget passes, then log in with it
+    from the client; the avatar spawns.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
 - `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
   `sdk.regions` entry, the registration router and `http::router`; a failing task stops only
