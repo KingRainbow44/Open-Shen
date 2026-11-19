@@ -97,7 +97,7 @@ pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     }
 }
 
-/// Official `dropAndSplitItems`, then each line's landing, in roll order.
+/// Official `dropAndSplitItems`, then `createItemBatch`'s one item per equipment piece, in order.
 pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u32) -> Vec<Landed> {
     let mut lines = Vec::with_capacity(items.len());
     for line in items {
@@ -106,12 +106,16 @@ pub fn split_drops(pack: &ResourcePack, items: &[ItemCount], max_split_count: u3
             .materials
             .get(line.item)
             .is_some_and(|row| row.is_split_drop);
-        if split {
+        let equipment = pack.weapon().weapons.contains(line.item)
+            || pack.item().reliquaries.contains(line.item);
+        let piece = ItemCount {
+            item: line.item,
+            count: 1,
+        };
+        if equipment {
+            lines.extend(std::iter::repeat_n(piece, line.count as usize));
+        } else if split {
             let pieces = line.count.min(max_split_count);
-            let piece = ItemCount {
-                item: line.item,
-                count: 1,
-            };
             lines.extend(std::iter::repeat_n(piece, pieces as usize));
             if pieces < line.count {
                 lines.push(ItemCount {
@@ -405,9 +409,17 @@ mod tests {
     }
 
     #[test]
-    fn lines_without_is_split_drop_stay_whole() {
-        let split = split_drops(&pack(), &[count(MORA, 300), count(SWORD, 2)], 10);
-        assert_eq!(split, [ground(MORA, 300), ground(SWORD, 2)]);
+    fn weapons_and_artifacts_drop_one_line_per_piece_and_other_lines_stay_whole() {
+        let items = [count(MORA, 300), count(SWORD, 2), count(RELIC, 2)];
+        let split = split_drops(&pack(), &items, 1);
+        let pieces = [
+            ground(SWORD, 1),
+            ground(SWORD, 1),
+            ground(RELIC, 1),
+            ground(RELIC, 1),
+        ];
+        assert_eq!(split[0], ground(MORA, 300));
+        assert_eq!(split[1..], pieces);
     }
 
     #[test]
