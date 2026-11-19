@@ -28,7 +28,7 @@ pub(crate) fn on_damaged(world: &mut World, damaged: &CreatureDamaged) {
     *list.0.entry(uid).or_default() += damaged.amount;
 }
 
-/// Official `getEngagedPlayerOnScene`: the hate list and the alerted avatars' owners in the scene.
+/// Official `getEngagedPlayerOnScene` reads the alert set; the hate list stands in for its uids.
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
     let hated = world
         .get::<HateList>(monster)
