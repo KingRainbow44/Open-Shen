@@ -1550,3 +1550,29 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `login/INDEX.md` say so. No game code changed. The hotfix review item (`next_resource_url` sent as
   is beside a next res version with a branch, its test restored) was already on main from the
   18:42:08 line.
+- [11-18-2026] (19:55:30) Offline ops at login and after it built. Login reads the cursor from the
+  loaded envelope (`offline::cursor_in`), lists `R.dbgate.offline_op.list` in pages of 100 into
+  `LoginInput::offline_ops`, and `enter_world` applies them after the `FirstLogin` hooks and before
+  the `Login` hooks, in the silent stage. A failed list refuses the login like any dbgate load
+  (`LOGIN_DB_FAIL`), agent pick. The driver in `save/offline.rs` parks a stop through
+  `R.dbgate.offline_op.park`, moves the cursor and resumes once it is confirmed, holds on a failure
+  with a 60 s wall timer owned by the player, and pushes arrive on `R.game.{id}.push.offline_op` in
+  node.rs's presence loop. `apply_through` takes `&mut WorldCx` instead of `&mut World`, since
+  applying may start a park. Saves carry `AfterAck::TrimOfflineOps` when the cursor moved since the
+  last trim, through `SaveJob` and `SaveEvent::Acked`; the save event consumer sends the trim with
+  an empty `dead` list. Tests, seen failing on `todo!()` first:
+  `a_pushed_op_right_after_the_cursor_applies_without_listing`,
+  `a_pushed_op_past_a_gap_reports_the_gap`, `a_pushed_op_at_or_below_the_cursor_is_skipped`,
+  `a_rejected_op_is_parked_before_the_cursor_passes_it`,
+  `an_op_without_a_handler_is_parked_with_its_kind_in_the_reason`,
+  `a_failed_park_keeps_the_cursor_and_retries_after_sixty_seconds`,
+  `the_retry_timer_stops_when_the_player_leaves`, `listed_ops_apply_at_login_and_move_the_cursor`,
+  `a_pushed_op_without_a_seq_after_the_cursor_is_listed_from_dbgate` and
+  `a_save_after_the_cursor_moved_trims_up_to_it_once`. The test dbgate answers lists from a queue so
+  every other login lists an empty one. Skipped: the `SendMail` relay and its two tests
+  (`a_send_mail_op_moves_the_cursor_only_after_multi_answers_succ`,
+  `a_mail_full_reply_parks_the_send_mail_op`), which wait for 065; the enter.rs tests
+  `offline_ops_apply_before_the_burst_shows_the_state`,
+  `a_parked_op_holds_later_ops_without_failing_the_login` and
+  `the_login_hook_runs_after_the_offline_ops` are not written. In-game check recorded unticked in
+  `save/INDEX.md`; not run.

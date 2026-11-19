@@ -666,3 +666,28 @@ None.
   question 1 is new.
 - [11-18-2026] (17:06:24) Open question 1 answered (human): the envelope carries no uid; 031 drops
   `a_blob_sealed_for_another_uid_refuses_the_login`.
+- [11-18-2026] (19:55:30) Offline ops built for M1.
+  `crates/open-shen-transport/proto/offline_op.proto` with its lock lines: `OfflineOp` with oneof
+  fields 1, 5 and 6 (`GrantItems`, `AuditResult`, `ChargeBack`) and 2 to 4 left unused, not
+  `reserved` (the lock would retire them for good), since `GcgSettle`, `FurnitureMakeHelp` and
+  `SendMailOp` (036's `MailBody`) have no bodies yet;
+  `AuditKind`; 036's `OfflineOpNotify { uid, seq }`. In `save/offline.rs`: `OfflineOpKind` (`ALL`,
+  `from_raw`, `of`, `label`), `OfflineOpCursor` with its `OFFLINE_OP_CURSOR` part
+  (`OfflineOpCursorBin` in the game's `save.proto`), `OfflineOpHandler`, `OfflineOpRejected`,
+  `OfflineOpTable` through 022's `GameBuilder::offline_op`, `apply` (no handler parks with `no
+  handler for kind <n>`, an undecodable payload or one of another kind is rejected too), the
+  `GrantItems` handler (`check_grant` with the exceed notify off, then `grant`), the park step, the
+  trim after an acknowledged save and the three counters, named
+  `open_shen_game_offline_ops_applied_total`, `open_shen_game_offline_ops_parked_total` and
+  `open_shen_game_offline_op_holds_total` per 022's rule. Tests:
+  `offline_op_kind_numbers_match_the_oneof_field_numbers`,
+  `an_offline_op_kind_without_a_handler_is_parked_with_its_kind_in_the_reason`,
+  `a_failed_park_leaves_the_cursor_before_the_op`,
+  `an_op_whose_payload_is_another_kind_is_rejected`, `a_grant_of_an_item_the_pack_lacks_is_rejected`
+  and `the_cursor_part_encodes_to_the_envelope_golden_bytes`, each seen failing on `todo!()` first.
+  Agent picks: the trim follows any acknowledged save (written, superseded, or stale at or below the
+  highest version sent), as the saver's ack does not tell them apart; a superseded save is followed
+  by the newer one dbgate queued. No 032 `transact` exists yet, so a handler checks, then applies.
+  Not built: `OpOutcome::Handoff`, `is_handoff`, `RunStop::Relay` and the `SendMail` relay with its
+  tests (065); the `ChargeBack` handler (055's `charge_back` does not exist, so such an op parks);
+  `save_sealed_bytes` (the other save branch).

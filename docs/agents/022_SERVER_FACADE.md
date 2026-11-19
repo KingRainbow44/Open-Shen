@@ -1346,3 +1346,21 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `[[dispatch.hotfix]]` from the shared file, absent as none, through `open-shen-transport`'s
   `HotfixConfig`; the config file section and the example layout say so. Test added in the
   game's `config.rs`: `the_game_reads_the_dispatch_hotfix_entries_of_the_shared_file`.
+- [11-18-2026] (19:55:30) `src/open-shen-game/src/builder.rs` built: `GameBuilder` (`new`,
+  `stock`, `add`, `without`, `command`, `offline_op`, `build`), `stock_plugins` (world-group,
+  world-gadget, script), `CORE` and `BuildError` (`CoreOmitted`, `OmittedButRequired`,
+  `Command`, `DuplicateOfflineOp`, `Registry`), following steps 1 to 7 and 9; `stock_registry` is
+  gone, the game binary and the all-in-one run `GameBuilder::stock().build()`, and the facade
+  re-exports `BuildError`, `GameBuilder` and `stock_plugins`. Core first changes the stock order
+  to world-scene, player-core, world-group, world-gadget, script, game-login, game-seam; every
+  game test passes, and the seam's order test now names that order. `GameServer::new` takes the
+  registry, the `CommandRegistry` (reached through `GameServer::commands` until 034's console)
+  and the offline op table; `GameError::Build` wraps `BuildError`. Builder tests: the eight
+  listed above other than the `activity_kind` and script binding order tests, the seven without
+  offline ops seen failing on `todo!()` first, plus
+  `the_stock_builder_handles_grants_and_audit_verdicts`. Not built: `activity_kind` and
+  `DuplicateActivityKind` (062), `ProcessResources` (062, 059), the script binding order test
+  (no `open-shen-script-<provider>` crate exists). The feature mirror is vacuous: neither
+  `Cargo.toml` has a logic or script feature, and making world-group, world-gadget and script
+  optional needs `#[cfg]` gates in the game's preset and pack load. `add` carries
+  `#[allow(clippy::should_implement_trait)]`, the plan's name.

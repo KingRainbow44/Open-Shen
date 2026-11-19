@@ -1418,3 +1418,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   rule (only the limit minus the pace or the limit) instead of "at most the pace below the
   limit". The flagged limit question takes it as the baseline, and its interim pick is both
   official targets.
+- [11-18-2026] (19:55:30) The `AuditResult` offline op handler is built in the game's
+  `seam/audit.rs` (`on_audit_result`): it maps the op's `AuditKind` and calls `on_result`, and an
+  unknown kind is rejected, so it parks; a verdict for text no longer waiting counts as applied.
+  Registered for kind 5 by `GameBuilder::stock`. Test:
+  `an_audit_result_op_settles_the_waiting_text_it_names`. Open question 2 is untouched: a submission
+  sequence would be a new `AuditResult` field. In-game check recorded unticked in `seam/INDEX.md`;
+  not run.
