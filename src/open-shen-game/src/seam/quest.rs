@@ -5,6 +5,7 @@ use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSce
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
 use open_shen_resources::SceneTables;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
+use open_shen_world_gadget::GadgetDied;
 use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
 use open_shen_world_group::api::member;
@@ -29,6 +30,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(group_trigger_fired);
     r.on_event(group_monsters_cleared);
     r.on_event(monster_died);
+    r.on_event(gadget_died);
     r.on_event(level_tag_changed);
     r.on_event(game_hour_passed);
     r.on_event(game_time_changed);
@@ -132,6 +134,12 @@ fn monster_died(world: &mut World, event: &MonsterDied) {
         to_player(world, killer, QuestTrigger::KillMonster { monster_id });
     }
     to_owner(world, QuestTrigger::MonsterDie { monster_id });
+}
+
+/// Official `Gadget::onDie`: the scene owner hears every gadget's death by its gadget id.
+fn gadget_died(world: &mut World, event: &GadgetDied) {
+    let gadget_id = event.gadget_id;
+    to_owner(world, QuestTrigger::GadgetDestroyed { gadget_id });
 }
 
 fn level_tag_changed(world: &mut World, event: &LevelTagChanged) {

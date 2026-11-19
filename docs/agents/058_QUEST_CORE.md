@@ -1085,3 +1085,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `quest-report --main` answers JSON with `--json` and exits 2 for a main the pack lacks; the
   random quest and quest script questions moved to Open questions.
 - [11-19-2026] (10:02:38) Final review fix: the reward row test now pins `hcoin` to item 201.
+- [11-19-2026] (11:17:22) From 059's slice B: `ROLLBACK_QUEST` rolls the parent back but does not
+  move the player. Follow-up for whoever builds it: `RollbackParent` moves the player to the
+  rewind position at once while the current avatar is alive, else keeps it as a pending move
+  (official `movePosAfterRollbackQuest` with `is_move_instant`); it needs the rewind position from
+  the quest scripts open question. Its in-game check, to record on `lifecycle.rs` when built: fail
+  a quest step that rolls back to a checkpoint while alive; the player is moved to the
+  checkpoint's position at once.

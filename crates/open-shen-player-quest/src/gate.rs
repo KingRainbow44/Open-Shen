@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use open_shen_resources::{
-    QuestCondType, QuestContentType, QuestExecType, QuestTables, SubQuestRow, TypeName,
+    QuestCondType, QuestContent, QuestContentType, QuestExecType, QuestTables, SubQuestRow,
+    TypeName,
 };
 use open_shen_types::{MainQuestId, QuestId};
 
@@ -118,6 +119,21 @@ fn check_row(
             reasons.insert(reason);
         }
     });
+    if row
+        .finish_cond
+        .iter()
+        .chain(&row.fail_cond)
+        .any(names_a_dummy_point)
+    {
+        let range = HandlerKind::Content(QuestContentType::LeaveSceneRange);
+        reasons.insert(BlockReason::Unsupported(range));
+    }
+}
+
+/// A `LEAVE_SCENE_RANGE` centred on a named scene point, which needs a dummy point table.
+fn names_a_dummy_point(content: &QuestContent) -> bool {
+    let range = TypeName::Known(QuestContentType::LeaveSceneRange);
+    content.kind == range && !content.param_str.trim_start().starts_with('[')
 }
 
 /// Each type the row's accept conds, contents and execs name; `Err` holds an unparsed name.
@@ -271,6 +287,40 @@ mod tests {
         assert!(reasons.contains(&BlockReason::UnknownTypeName(
             "QUEST_EXEC_FROM_A_LATER_CLIENT".into()
         )));
+    }
+
+    #[test]
+    fn a_leave_scene_range_on_a_named_point_blocks_as_unsupported() {
+        let range = |param_str: &str| QuestContent {
+            kind: TypeName::Known(QuestContentType::LeaveSceneRange),
+            params: vec![3, 420],
+            param_str: param_str.into(),
+            ..QuestContent::default()
+        };
+        let mut named = accepted(35100, vec![]);
+        named.fail_cond.push(range("Q10101BookRoute2"));
+        let mut placed = accepted(35100, vec![]);
+        placed
+            .fail_cond
+            .push(range("[3_14832:2449.336,194.600,-2011.861]"));
+        placed.finish_cond.push(range(
+            "[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]",
+        ));
+        let handlers = Handlers {
+            contents: crate::content::CONTENTS,
+            ..TEST_HANDLERS
+        };
+
+        let unsupported =
+            BlockReason::Unsupported(HandlerKind::Content(QuestContentType::LeaveSceneRange));
+        assert_eq!(
+            startability_with(&tables(vec![named]), MAIN, &[], &handlers),
+            Startability::Blocked(vec![unsupported])
+        );
+        assert_eq!(
+            startability_with(&tables(vec![placed]), MAIN, &[], &handlers),
+            Startability::Startable
+        );
     }
 
     #[test]

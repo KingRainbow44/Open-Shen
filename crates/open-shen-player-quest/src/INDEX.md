@@ -32,15 +32,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
-  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`.
+  `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
+  - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`,
   `UNLOCK_AREA`.
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
-  `QUEST_GLOBAL_VAR_*`.
+  `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries), `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`,
   `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official
@@ -50,12 +51,25 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `error.rs`: `QuestError` and its retcode.
 - `event.rs`: `QuestStateChanged`, `ParentQuestStateChanged`, `QuestGlobalVarChanged`,
   `ChapterStateChanged`.
-- `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, the empty `EXECS` table, `exec_handler`,
-  `run_execs` (data order, a failing or unsupported exec is skipped), `QuestExecFailures` and the
+- `exec.rs`: `ExecHandler`, `ExecCx`, `ExecError`, `ExecParams` (official `strVecToNum` and
+  `splitToList`), the official 3.4 `EXECS` table, `exec_handler`, `run_execs` (data order, a
+  failing or unsupported exec is skipped), `QuestExecFailures` and the
   `open_shen_game_quest_exec_failures_total` counter.
+- `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
+  capped at the held material count, paid as `QUEST_ACTION`.
+  - [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
+- `exec/player.rs`: `UNLOCK_POINT`, `UNLOCK_AREA`, `SET_OPEN_STATE`, `SET_IS_FLYABLE`,
+  `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and `SET_IS_GAME_TIME_LOCKED` (the prop and the
+  world lock intent).
+- `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
+  `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
+  execs, `RANDOM_QUEST_VAR` (max excluded) and `RANDOM_CLOSED_QUEST_VAR`.
+- `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
+  even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
+  `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_GAME_TIME`.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks.
+  needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point.
 - `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them, with
   each kind's needs and provenance) and the sorted table lookup.
 - `handlers.rs`: `AddQuestContentProgressReq`, plot types only.
@@ -70,7 +84,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     linked clue reveals the new one, and after a relog the page still shows them.
   - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to
     the partner chosen both times.
-- `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange`.
+- `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
+  `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `LockWeather`,
+  `LockGameTime`, `SetGameTime`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
   `today_finish_count`, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
@@ -115,7 +131,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ParentQuest` (five quest vars, the unlocked deduction words and conclusions), `WordState`,
   `Done`, `Chapter`, `Notified`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
-  and the built content table.
+  and the built content table, the world intents it logs, and `run_exec`.
 - `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `accept_by_cond` (official
   `tryAcceptQuestByCond`), `quest_var_changed` (official `onQuestVarUpdate`), and the
   player-core events turned into accepts and content events.
