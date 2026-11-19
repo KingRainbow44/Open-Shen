@@ -103,7 +103,8 @@ and info hooks, and the moderation callout.
   player-core's `check_client_unlock`, world-scene's reach, then `unlock_point` and
   `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot, the world owner's
   unlocks, `begin_transfer` with `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq`
-  (without open hours), and the `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`.
+  (without open hours), the `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and
+  `GetMapAreaReq` from player-core's `map_areas`.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint.
   - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
@@ -112,6 +113,8 @@ and info hooks, and the moderation callout.
     waypoints unlocked before the relog still show unlocked.
   - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and
     the guest can teleport to one of them.
+  - [ ] **In-game:** open the map on a fresh account; it opens without hanging and the map areas
+    the data marks `MistOpen` show uncovered.
 - `team.rs`: The `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`,
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, current avatar alive), then player-core's

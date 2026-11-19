@@ -4,12 +4,12 @@ use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::{
     ClientUnlock, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
-    is_point_unlocked, is_trans_point, unlock_point,
+    is_point_unlocked, is_trans_point, map_areas, unlock_point,
 };
 use open_shen_proto::game::{
-    GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq, GetScenePointRsp, PersonalSceneJumpReq,
-    PersonalSceneJumpRsp, Retcode, SceneTransToPointReq, SceneTransToPointRsp, UnlockTransPointReq,
-    UnlockTransPointRsp,
+    GetMapAreaReq, GetMapAreaRsp, GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq,
+    GetScenePointRsp, PersonalSceneJumpReq, PersonalSceneJumpRsp, Retcode, SceneTransToPointReq,
+    SceneTransToPointRsp, UnlockTransPointReq, UnlockTransPointRsp,
 };
 use open_shen_resources::ScenePointKind;
 use open_shen_types::{LifeState, PointId, SceneId, SceneType, Uid, Vec3};
@@ -28,6 +28,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(personal_scene_jump);
     r.on_request(get_scene_point);
     r.on_request(get_scene_area);
+    r.on_request(get_map_area);
 }
 
 fn unlock_trans_point(
@@ -202,6 +203,14 @@ fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> 
     };
     fill_scene_area_rsp(world, belong, &mut rsp);
     rsp
+}
+
+fn get_map_area(world: &mut World, _: &HandlerCtx, _: GetMapAreaReq) -> GetMapAreaRsp {
+    let data = world.resource::<GameData>().0.clone();
+    GetMapAreaRsp {
+        map_area_info_list: map_areas(&data.scene().map_areas),
+        ..GetMapAreaRsp::default()
+    }
 }
 
 /// Official accepts any online player; a world task only knows its own.
