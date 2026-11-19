@@ -77,6 +77,9 @@ pub(crate) const UNSHAPED_AREA: u32 = 7;
 pub(crate) const RAINY: WeatherAreaId = WeatherAreaId(1);
 pub(crate) const LOCKED_WORLD_WEATHER: WeatherAreaId = WeatherAreaId(2);
 pub(crate) const DUNGEON_WEATHER: WeatherAreaId = WeatherAreaId(3);
+pub(crate) const ROOM_WEATHER: WeatherAreaId = WeatherAreaId(4);
+/// `RAINY`'s second height area, above `RAINY_TOP`, so opening `RAINY` alone leaves it shut.
+pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
 /// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
 pub(crate) const RAINY_TOP: f32 = 50.0;
 
@@ -256,10 +259,20 @@ fn pack() -> ResourcePack {
         default_climate: default_climate.to_owned(),
         ..WeatherRow::default()
     };
+    let rainy = WeatherRow {
+        max_height: Some(RAINY_TOP),
+        ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
+    };
+    let rainy_above = WeatherRow {
+        area_id: RAINY_ABOVE.0,
+        ..weather(RAINY, SceneId(3), "CLIMATE_RAIN")
+    };
     let weathers = vec![
-        weather(RAINY, SceneId(3), "CLIMATE_RAIN"),
+        rainy,
         weather(LOCKED_WORLD_WEATHER, LOCKED_WORLD, "CLIMATE_SNOW"),
         weather(DUNGEON_WEATHER, DUNGEON, "CLIMATE_CLOUDY"),
+        weather(ROOM_WEATHER, ROOM, "CLIMATE_SUNNY"),
+        rainy_above,
     ];
     let corners = [
         (-100.0, -100.0),

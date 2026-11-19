@@ -105,11 +105,33 @@ impl WeatherAreas {
     }
 }
 
-/// The scene's stored state with `init` over it.
+/// The scene's stored state, else what `init` gives a fresh scene; a room inits none.
 pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas {
-    let stored = stored_weather_areas(world, scene).unwrap_or_default();
+    if let Some(stored) = stored_weather_areas(world, scene) {
+        return stored;
+    }
+    if scene_type(world, scene) == Some(SceneType::Room) {
+        return WeatherAreas::default();
+    }
+
     let tables = world.resource::<GameData>().0.scene();
-    stored.init(tables, scene)
+    WeatherAreas::default().init(tables, scene)
+}
+
+/// Official `initWeatherArea` at scene creation over the saved state; `RoomScene`'s is a no-op.
+pub(crate) fn init_scene_weather(world: &mut World, scene: SceneId) {
+    if scene_type(world, scene) == Some(SceneType::Room) {
+        return;
+    }
+    let Some(stored) = stored_weather_areas(world, scene) else {
+        return;
+    };
+
+    let tables = world.resource::<GameData>().0.scene();
+    let inited = stored.clone().init(tables, scene);
+    if inited != stored {
+        store_weather_areas(world, scene, inited);
+    }
 }
 
 /// Official `Scene::addWeatherArea`, then `onAddWeather` for every player in the scene.
@@ -166,10 +188,17 @@ fn weather_area_id(world: &World, area: WeatherAreaId) -> Result<u32, SceneError
         .ok_or(SceneError::UnknownWeatherArea(area))
 }
 
+fn scene_type(world: &World, scene: SceneId) -> Option<SceneType> {
+    let row = world.resource::<GameData>().0.scene().scenes.get(scene)?;
+    Some(row.scene_type)
+}
+
 /// Official `isPlayerScene`: the world and room scenes the owned world saves.
 fn is_player_scene(world: &World, scene: SceneId) -> bool {
-    let row = world.resource::<GameData>().0.scene().scenes.get(scene);
-    row.is_some_and(|row| matches!(row.scene_type, SceneType::World | SceneType::Room))
+    matches!(
+        scene_type(world, scene),
+        Some(SceneType::World | SceneType::Room)
+    )
 }
 
 fn stored_weather_areas(world: &World, scene: SceneId) -> Option<WeatherAreas> {
@@ -592,6 +621,49 @@ mod tests {
         let owned = owned_world(&harness.world).unwrap();
         let saved = owned.scenes.get(&testing::DUNGEON);
         assert!(saved.is_none_or(|scene| scene.weather_areas.is_none()));
+    }
+
+    #[test]
+    fn opening_one_height_area_of_a_shut_weather_area_keeps_it_open() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+
+        open_weather_area(&mut harness.world, SceneId(3), testing::RAINY).unwrap();
+
+        let opened = areas(&[testing::RAINY.0], &[]);
+        assert_eq!(scene_weather_areas(&harness.world, SceneId(3)), opened);
+        let weather = harness.world.get::<PlayerWeather>(owner).unwrap();
+        assert_eq!(weather.area, testing::RAINY);
+    }
+
+    #[test]
+    fn a_saved_world_scene_takes_init_once_when_it_spawns() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let saved = &mut owned_world_mut(&mut harness.world).unwrap().scenes;
+        saved
+            .entry(testing::LOCKED_WORLD)
+            .or_default()
+            .weather_areas = Some(WeatherAreas::default());
+        let before = scene_weather_areas(&harness.world, testing::LOCKED_WORLD);
+        assert_eq!(before, WeatherAreas::default());
+
+        harness.scene(testing::LOCKED_WORLD, SceneKind::BigWorld);
+
+        let snowy = testing::LOCKED_WORLD_WEATHER.0 + 100;
+        let after = scene_weather_areas(&harness.world, testing::LOCKED_WORLD);
+        assert_eq!(after, areas(&[], &[snowy]));
+    }
+
+    #[test]
+    fn a_room_scene_inits_no_weather_areas() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+
+        harness.scene(testing::ROOM, SceneKind::Room);
+
+        let room = scene_weather_areas(&harness.world, testing::ROOM);
+        assert_eq!(room, WeatherAreas::default());
     }
 
     const SCENE: SceneId = SceneId(3);
