@@ -186,7 +186,10 @@ monster weapons and the monster death pipeline.
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
-  a change), `revert_to_script`, `GadgetStateChanged` and the `GadgetStateNotify` send.
+  a change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
+  `ChangeGadgetState` ability action registered in `lib.rs`.
+  - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
+    gadget; the gadget switches state for both players.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,

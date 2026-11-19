@@ -9,9 +9,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_resources::{
-    GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray,
-    ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
-    SceneTables, Table as ResourceTable,
+    AbilityTables, GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, PlatformPoint,
+    PointArray, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes,
+    SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
     ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
@@ -99,6 +99,7 @@ fn table() -> VisionTable {
 
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,

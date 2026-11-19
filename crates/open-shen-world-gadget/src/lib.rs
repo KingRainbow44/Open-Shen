@@ -21,6 +21,8 @@ pub mod worktop;
 mod testing;
 
 use open_shen_ecs::prelude::*;
+use open_shen_resources::ActionKind;
+use open_shen_world_ability::Executors;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -53,6 +55,7 @@ pub const PLUGIN: Plugin = Plugin {
 };
 
 fn build(r: &mut Registrar) {
+    r.add(open_shen_world_ability::PLUGIN);
     r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
@@ -108,6 +111,10 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     gather::schedule_respawns(world);
+    world
+        .resource_mut::<Executors>()
+        .action(ActionKind::ChangeGadgetState, state::change_gadget_state)
+        .expect("one executor per ability action kind");
 }
 
 fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpawnError> {

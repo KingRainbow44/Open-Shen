@@ -10,12 +10,12 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops, ConstValueRow,
-    ConstValues, DropTables, EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables,
-    GatherRow, InteractAction, InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow,
-    MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack,
-    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
+    AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
+    ConstValueRow, ConstValues, DropTables, EnvAnimalGatherRow, GadgetInteractRow, GadgetRow,
+    GadgetTables, GatherRow, InteractAction, InteractCond, ItemTables, MaterialRow, MaterialType,
+    MonsterRow, MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow,
+    ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
+    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -441,6 +441,7 @@ fn material_rows() -> Vec<MaterialRow> {
 /// The pack every harness world loads; drop tests read it directly too.
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,

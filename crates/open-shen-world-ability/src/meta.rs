@@ -171,7 +171,11 @@ fn instance_mut(
     }
 }
 
-fn missing_instance(world: &World, entity: Entity, id: InstancedAbilityId) -> AbilityError {
+pub(crate) fn missing_instance(
+    world: &World,
+    entity: Entity,
+    id: InstancedAbilityId,
+) -> AbilityError {
     if has_unseen_adds(world, entity) {
         AbilityError::Unseen(entity, id)
     } else {
@@ -180,7 +184,7 @@ fn missing_instance(world: &World, entity: Entity, id: InstancedAbilityId) -> Ab
 }
 
 /// `Unseen` when the parent holder has `unseen_adds`: its modifier may never have been stored.
-fn missing_modifier(
+pub(crate) fn missing_modifier(
     world: &World,
     entity: Entity,
     parent: Option<Entity>,
@@ -192,14 +196,14 @@ fn missing_modifier(
     }
 }
 
-fn has_unseen_adds(world: &World, entity: Entity) -> bool {
+pub(crate) fn has_unseen_adds(world: &World, entity: Entity) -> bool {
     world
         .get::<Abilities>(entity)
         .is_some_and(|abilities| abilities.unseen_adds)
 }
 
 /// Owner of the parent ability: the head's `target_id`, else the entry's entity.
-fn parent_of(
+pub(crate) fn parent_of(
     world: &World,
     sender: &InvokeCtx,
     entity: Entity,
@@ -211,7 +215,7 @@ fn parent_of(
     }
 }
 
-fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
+pub(crate) fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
     let scope = if head.is_serverbuff_modifier {
         ModifierScope::ServerBuff
     } else {

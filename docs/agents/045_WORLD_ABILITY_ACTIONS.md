@@ -69,26 +69,26 @@ blocked); regional play and logic state (activities, stub-only, blocked).
 
 ### Module layout
 
+Built (the stage 1 first slice):
+
 ```
 crates/open-shen-resources/src/binout/ability/
-  action.rs      ActionKind, ConfigAction, ActionParams, ActionTarget, TypeName
-  mixin.rs       MixinKind, ConfigMixin, MixinParams
-  predicate.rs   PredicateKind, ConfigPredicate, PredicateParams, Compare
-  talent.rs      TalentKind, ConfigTalentMixin, TalentConfigs
+  action.rs      ActionKind, MixinKind, ConfigAction, ConfigMixin, ActionParams, MixinParams,
+                 ConfigTypeName (actions and mixins share one file)
   dynamic.rs     DynamicFloat, Token, Op
+  site.rs        Site, Sites, the numbering of every action and mixin by local id
+  non_action.rs  NON_ACTION_TYPES: obfuscated predicate and config kinds site.rs skips
 crates/open-shen-world-ability/src/exec/
-  mod.rs         Executors, ExecError, register, run_action, run_predicates, mixin hooks
-  ctx.rs         ActionCtx, MixinCtx, PredicateCtx, TalentCtx, Trigger
-  target.rs      resolve_targets
-  unimplemented.rs  Unimplemented (log once per kind per world), UnimplementedStats
-  lua.rs         GadgetLuaCall, AbilityLuaCall, GadgetLuaReturned, AbilityLuaReturned
-  actions/hp.rs, actions/energy.rs, actions/stamina.rs, actions/buff.rs, actions/values.rs,
-  actions/skill.rs, actions/log.rs, actions/elem_ball.rs, actions/tag.rs (EntityTags),
-  actions/weather.rs, actions/debt.rs, actions/cook.rs (AbilityCookRequested)
-  mixins/stamina.rs, mixins/shield.rs, mixins/combat.rs, mixins/energy.rs, mixins/debt.rs
-  predicates.rs  the 21 server predicates, FeatureTags
-  talent.rs      talent mixin executors
+  mod.rs         Executors, ExecError, ExecCtx, UnimplementedStats, run_site, eval
+  actions/hp.rs, actions/skill.rs, actions/stamina.rs, actions/values.rs, actions/log.rs,
+  actions/debt.rs (HpDebtHooks)
+  mixins/stamina.rs
 ```
+
+Planned, not built: `predicate.rs` and `talent.rs` in resources; `target.rs`, `lua.rs`,
+`predicates.rs`, `talent.rs`, the other S1 action files (`energy.rs`, `buff.rs`,
+`elem_ball.rs`, `tag.rs`, `weather.rs`, `cook.rs`) and mixin files (`shield.rs`, `combat.rs`,
+`energy.rs`, `debt.rs`) in `exec/`.
 
 ### Config types (`open-shen-resources`)
 
@@ -99,7 +99,7 @@ or keeps it raw when its kind has none, so an unimplemented kind keeps its neste
 ```rust
 /// Interned `$type` string, kept for logs and for kinds the enum does not name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct TypeName(pub Arc<str>);
+pub struct ConfigTypeName(pub Arc<str>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u16)]
@@ -114,7 +114,7 @@ impl ActionKind {
 
 pub struct ConfigAction {
     pub kind: ActionKind,
-    pub type_name: TypeName,
+    pub type_name: ConfigTypeName,
     pub target: ActionTarget,
     pub predicates: Vec<ConfigPredicate>,
     pub sub: Vec<Vec<ConfigAction>>,    // nested lists in 044's numbering order
@@ -137,11 +137,11 @@ pub struct HealHpParams {
 pub enum ActionTarget { SelfEntity, Caster, Target, Owner, OriginOwner, Applier, Team,
     CurTeamAvatars, CurLocalAvatar, AllPlayerAvatars, SelfAttackTarget, Other(u16) }
 
-pub struct ConfigMixin { pub kind: MixinKind, pub type_name: TypeName,
+pub struct ConfigMixin { pub kind: MixinKind, pub type_name: ConfigTypeName,
     pub sub: Vec<Vec<ConfigAction>>, pub params: MixinParams }
-pub struct ConfigPredicate { pub kind: PredicateKind, pub type_name: TypeName,
+pub struct ConfigPredicate { pub kind: PredicateKind, pub type_name: ConfigTypeName,
     pub target: ActionTarget, pub params: PredicateParams }
-pub struct ConfigTalentMixin { pub kind: TalentKind, pub type_name: TypeName,
+pub struct ConfigTalentMixin { pub kind: TalentKind, pub type_name: ConfigTypeName,
     pub params: TalentParamsConfig }
 ```
 
@@ -161,61 +161,45 @@ pub enum Op { Add, Sub, Mul, Div }
 ```
 
 JSON forms: a number, a string key, or an array evaluated in postfix order
-(`[0.2, "HealAmount", "MUL"]`). 044's `eval` runs the stack; a malformed expression (stack
+(`[0.2, "HealAmount", "MUL"]`). `exec::eval` runs the stack; a malformed expression (stack
 underflow, leftover values) evaluates to 0 with a throttled `debug!`. Talent strings `"%N"` are
 `paramList[N - 1]` of the granting row, resolved when the talent runs, never by `eval`.
 
 ### Executor tables (`exec/mod.rs`)
 
-Three families plus talent mixins, each a table of plain function pointers indexed by kind:
+Built: one table per family the invoke stream reaches, plain function pointers indexed by kind.
 
 ```rust
-pub type ActionFn = fn(&mut World, &ActionCtx, &ConfigAction) -> Result<(), ExecError>;
-pub type PredicateFn = fn(&World, &PredicateCtx, &ConfigPredicate) -> bool;
-pub type TalentFn = fn(&mut World, &TalentCtx, &ConfigTalentMixin) -> Result<(), ExecError>;
-
-#[derive(Clone, Copy, Default)]
-pub struct MixinHooks {
-    pub on_added: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
-    pub on_removed: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
-    /// A mixin invoke (`local_id` names the mixin, argument 100 and up).
-    pub on_invoke: Option<fn(&mut World, &MixinCtx, &ConfigMixin, &AbilityData)
-        -> Result<(), ExecError>>,
-    pub on_owner_killed: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
-    pub on_tick: Option<fn(&mut World, &MixinCtx, &ConfigMixin)>,
-    /// Stage 4: may change the damage before 043 applies it.
-    pub on_being_hit: Option<fn(&World, &MixinCtx, &ConfigMixin, &mut f32)>,
-}
+pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
+/// A mixin invoke (`local_id` names the mixin); the only mixin hook so far.
+pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin) -> Result<(), ExecError>;
 
 #[derive(Resource)]
 pub struct Executors {
-    actions: Box<[Option<ActionFn>]>,         // ActionKind::COUNT
-    mixins: Box<[MixinHooks]>,                // MixinKind::COUNT
-    predicates: Box<[Option<PredicateFn>]>,   // PredicateKind::COUNT
-    talents: Box<[Option<TalentFn>]>,
+    actions: [Option<ActionFn>; ActionKind::COUNT],
+    mixins: [Option<MixinFn>; MixinKind::COUNT],
 }
 
 impl Executors {
     pub fn action(&mut self, kind: ActionKind, f: ActionFn) -> Result<(), ExecError>;
-    pub fn mixin(&mut self, kind: MixinKind, hooks: MixinHooks) -> Result<(), ExecError>;
-    pub fn predicate(&mut self, kind: PredicateKind, f: PredicateFn) -> Result<(), ExecError>;
-    pub fn talent(&mut self, kind: TalentKind, f: TalentFn) -> Result<(), ExecError>;
+    pub fn mixin(&mut self, kind: MixinKind, f: MixinFn) -> Result<(), ExecError>;
 }
 
+/// `Display` is the `reason` of `AbilityInvocationFailNotify`.
 #[derive(Debug, thiserror::Error)]
 pub enum ExecError {
-    #[error("{0:?} already has an executor")]
     Duplicate(&'static str),
-    #[error("no target for {0}")]
-    NoTarget(TypeName),
-    #[error("{0}")]
-    Combat(#[from] CombatError),
-    #[error("{0}")]
+    NoTarget(u32),
+    NoSite(AbilityHash, i32),
+    /// A server kind whose params did not parse.
+    Invalid(ConfigTypeName),
     Ability(#[from] AbilityError),
-    #[error("invalid {field} in {kind}")]
-    Invalid { kind: TypeName, field: &'static str },
 }
 ```
+
+Planned with server triggers: `PredicateFn`, `TalentFn` and the mixin hooks `on_added`,
+`on_removed`, `on_owner_killed`, `on_tick` and the S4 `on_being_hit`, beside `MixinFn` as
+`on_invoke`.
 
 A table instead of one `match` because the executors for gadget, monster and group kinds live in
 crates above world-ability, which world-ability cannot call (001 section 2). They
@@ -236,31 +220,23 @@ The registration set is static code, so a duplicate is a programming error and `
 that invariant. A compose-your-own server that leaves world-gadget out simply has no executor for
 those kinds; they degrade as below.
 
-### Contexts (`exec/ctx.rs`)
+### Contexts (`exec/mod.rs`)
+
+Built: one context for actions and mixins run from an invoke.
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Trigger { Invoke, ServerHook }
-
-pub struct ActionCtx<'a> {
-    pub trigger: Trigger,
-    pub sender: Option<Entity>,                 // player entity; None for server hooks
-    pub owner: Entity,                          // entity holding the ability instance
-    pub caster: Entity,
-    pub target: Entity,                         // head.target_id, else owner
+pub struct ExecCtx<'a> {
+    pub entity: Entity,                 // the invoke's entity, official `creature_`
+    pub caster: Entity,                 // holder of the instance, official `getCaster`
+    pub target: Entity,                 // head.target_id, else entity
     pub ability: InstancedAbilityId,
-    pub modifier: Option<(ModifierScope, InstancedModifierId)>,
-    pub site: LocalId,
-    pub payload: Option<&'a AbilityData>,       // 007's typed ability_data
+    pub modifier: Option<ModifierKey>,
+    pub payload: &'a AbilityData,
 }
-pub struct MixinCtx<'a> { pub owner: Entity, pub ability: InstancedAbilityId,
-    pub modifier: Option<(ModifierScope, InstancedModifierId)>, pub site: LocalId,
-    pub sender: Option<Entity>, pub payload: Option<&'a AbilityData> }
-pub struct PredicateCtx { pub owner: Entity, pub caster: Entity, pub target: Entity,
-    pub ability: InstancedAbilityId }
-/// `open_config` and `params` come from one 020 `GrantedTalent` (written by 056 or 057).
-pub struct TalentCtx<'a> { pub entity: Entity, pub open_config: &'a str, pub params: &'a [f32] }
 ```
+
+Planned with server triggers: `Trigger`, a `PredicateCtx` and a `TalentCtx` (`open_config` and
+`params` from one 020 `GrantedTalent`); server hooks will build an `ExecCtx` without a payload.
 
 ### Lua intents and results (`exec/lua.rs`)
 
@@ -311,12 +287,12 @@ pub struct EntityTags(pub BTreeSet<AbilityHash>);
 
 ### Degradation
 
-- An unknown `$type` loads as `Other` with its `TypeName`; nested lists are kept; no load error
+- An unknown `$type` loads as `Other` with its `ConfigTypeName`; nested lists are kept; no load error
   (017 rule).
 - A kind with no executor (unimplemented, or its crate not compiled in): `Unimplemented::note`
   logs `debug!("ability {kind} not implemented on the server, relayed only")` the first time per
   world and counts every hit in the world-ability resource
-  `UnimplementedStats(BTreeMap<TypeName, u64>)`, which 030 may read through `WorldHandle::run`.
+  `UnimplementedStats(BTreeMap<ConfigTypeName, u64>)`, which 030 may read through `WorldHandle::run`.
   Nothing is sent to the client; the invoke was
   already forwarded by 044, so peers behave as with any relayed invoke. No
   `AbilityInvocationFailNotify` goes out, since the official server would have succeeded and a
@@ -349,9 +325,9 @@ Actions:
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
 | `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio`; CD tracking S4 |
-| `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `healTag` and `muteHealEffect` (043's packet order); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
-| `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag` |
-| `LoseHP` | 305 | S1 | ability | same amount fields; `lethal: false` stops at 1 HP; `change_hp` with `SubAbility` |
+| `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `muteHealEffect` through `HpDebtHooks.heal_paying` (043's packet order; 043's call takes no heal tag); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
+| `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag`, through `HpDebtHooks.change`; unimplemented while the hook is empty; 7.2 still obfuscates `hpDebtTag` (`MCGBHGCGDMN`), so it reads empty until 018 names it |
+| `LoseHP` | 305 | S1 | ability | same amount fields, `amount` alone floored at 0 first; a `lethal: false` loss that would kill loses nothing (official sets it to 0); `change_hp` with `SubAbility` |
 | `KillSelf` | 4,028 | S1 | ability | `kill(KillSelf)` on the target, after `duration` on a timer |
 | `ReviveAvatar`, `ReviveDeadAvatar` | 9, 24 | S1 | ability | `revive` with the configured ratio or amount |
 | `ReviveElemEnergy` | 275 | S1 | ability | `add_energy(Flat(value))` |
@@ -362,7 +338,7 @@ Actions:
 | `EquipAffixStart` | 50 | S1 | ability | affix cooldown on the avatar (`AffixCooldowns`, runtime) |
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
 | `SetCrashDamage` | 1 | S1 | ability | damage from the payload's `damage`, bounded as a hit (043 limits) |
-| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write 044's override map or global values so late joiners and later evals see the same numbers; the random value comes from the payload when present, else `WorldRng`; `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (Starlight (kitkat-multiverse), 7.0) |
+| `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload when present, else `WorldRng`; `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (Starlight (kitkat-multiverse), 7.0) |
 | `GetFightProperty` | 179 | S1 | ability | the target's `fightProp` into `GlobalValues`, the override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
@@ -1028,6 +1004,11 @@ SelectTargetsByTag SphereTileShapeInfo TriggerCurveCameraOffset TriggerCurveCust
 TriggerOceanCurrentCameraOffset
 ```
 
+Six of these sit in top-level action lists of the 7.2 pack: `AvatarDisturberMove`,
+`ForceCancelAbsorbThrow`, `GetHPPaidDebts`, `TriggerCurveCameraOffset`, `TriggerCurveCustomCamera`
+and `TriggerOceanCurrentCameraOffset`. `site.rs` numbers them as actions, so `NON_ACTION_TYPES`
+leaves them out; adding them back shifts every later action id in the lists that hold them.
+
 Obfuscated (163):
 
 ```text
@@ -1163,21 +1144,31 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 ## Tasks
 
-- [ ] Resources: `dynamic.rs` parse tests, then `DynamicFloat`.
-- [ ] Resources: `action.rs`, `mixin.rs`, `predicate.rs`, `talent.rs` typed structs per server
-  and nesting kind, `Raw` for the rest, nested lists by 044's table; load every 7.2 file in the
-  ignored inventory test and time it; record the time here; count gadget, monster and level
-  configs for the five kinds absent from ability files.
-- [ ] `exec/mod.rs`, `exec/ctx.rs`, `exec/unimplemented.rs`: tests, then the tables,
-  registration and `run_action`; wire 044's `dispatch_entry` to it.
+- [x] Resources: `dynamic.rs` parse tests, then `DynamicFloat`.
+- [x] Resources: `action.rs` typed params for the built server kinds, `Other` with its
+  `ConfigTypeName` for the rest; `site.rs` numbers every 7.2 file's sites, pinned by the real-pack
+  inventory test.
+- [ ] Resources: `predicate.rs` and `talent.rs`; time the 7.2 load and record it here; count
+  gadget, monster and level configs for the five kinds absent from ability files.
+- [x] `exec/mod.rs`: tests, then the tables, registration and `run_site`, wired to 044's
+  `dispatch`.
+- [ ] `exec/target.rs` and the server trigger path (`Trigger::ServerHook`, `run_predicates`).
 - [ ] `predicates.rs`: S1 predicate tests, then implementations.
-- [ ] S1 actions: `hp.rs`, `energy.rs`, `stamina.rs`, `buff.rs`, `skill.rs`, `values.rs`,
-  `log.rs`, `elem_ball.rs` (with 048's `SpawnTrifles` stubbed as an intent with no executor);
-  tests first for each.
-- [ ] S1 mixins and talent mixins: tests, then implementations.
-- [ ] HP debts: `actions/debt.rs` and `mixins/debt.rs` tests, then the executors on 043's
-  `debt.rs`; the `HealHP` hook order.
-- [ ] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
+- [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
+  `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`, and
+  `ChangeGadgetState` from world-gadget.
+- [ ] S1 actions left: `KillSelf`, `ReviveAvatar`, `ReviveDeadAvatar`, the buff actions,
+  `GenerateElemBall` (with 048's `SpawnTrifles` stubbed as an intent with no executor),
+  `AvatarShareCDSkillStart`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, the other
+  override and global value actions, `GetFightProperty`, `SetGlobalValueV2`.
+- [x] S1 mixins: the `CostStaminaMixin` invoke.
+- [ ] S1 mixins left and talent mixins: tests, then implementations.
+- [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
+  hook for avatars.
+- [ ] HP debts left: fill `HpDebtHooks` from 043's `debt.rs` once it is on main;
+  `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP` hook and
+  `LimitHpDebtsByTagMixin`.
+- [x] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
 - [ ] S2: `exec/lua.rs` types, then `ExecuteGadgetLua` and `ServerLuaCall` (intents), and
   `ChangeTag` with `EntityTags`; the rest are tasks of 046, 048 and 049, registered from their
   crates; S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here.
@@ -1196,3 +1187,69 @@ None.
   `SubFall`, `SubDrawn`, and so on). The debt functions are `set_hp_debt_limit(world, avatar,
   ratio, tags)`, `clear_hp_debt_limit(world, avatar)` and `heal_paying_debts(world, avatar, amount,
   mute) -> DebtHeal`, with no heal tag or modifier id.
+- `AbilityMetaModifierDurabilityChange` in 7.2 has two float fields, 5 and 9: which is
+  `remain_durability` and which `reduce_durability`?
+- `AbilityMetaSpecialFloatArgument`: no 7.2 payload candidate was found in the dump; does it stay
+  unmapped?
+- The 018 rename of `ConfigGlobalCombat`'s `IJAKKGBINDD` to `defaultTeamAbilities` lives in the
+  resources repository: whose change is it, and is the shared 7.2 pack rebuilt with it? Until
+  then a site invoke on a team entity without the instance is treated as unseen.
+- The 7.2 head field 15 is an enum (`NORMAL` 0, `SERVER_BUFF` 1, `SERVER` 2) mapped onto base's
+  `bool is_serverbuff_modifier`, so `SERVER` reads as server buff and is forwarded as 1. The
+  schema lock refuses a type change; a new base field, or leaving 15 unmapped, needs a decision.
+- 7.2 keeps some 3.4 mixin list keys obfuscated (`AvatarCombatMixin` `DALABPIBIAE`,
+  `ListenWindZoneMixin` `HPCKEGNBAOA`, `VelocityDetectMixin` `CFFBCBJINHF`,
+  `DoActionByEventMixin` `ABDEOINCMAJ`, `InputActionHoldChargeMixin` `NDAAKHHFBPJ` and others);
+  `site.rs` numbers them after the 3.4 members, so their ids are right only if they are 7.2
+  additions. Which are renamed 3.4 members waits for 018's name map.
+- Are the six named "other config" kinds the 7.2 pack runs in action lists (`AvatarDisturberMove`,
+  `ForceCancelAbsorbThrow`, `GetHPPaidDebts` and the three `Trigger*Camera*` kinds) actions or
+  configs? None is in 3.4. The build numbers them as actions.
+
+Closed: stamina units. Official `buildHundredIntProp` keeps stamina in points and sends
+hundredths, which is what the build does.
+
+## Progress
+
+[11-19-2026] (02:57:35) Stage 1, first slice (invoke-triggered actions and mixins only).
+
+Design as built:
+
+- Resources: `action.rs` holds both actions and mixins; `site.rs` numbers every action and mixin
+  of a config into `Sites` keyed by the packed local id (official `ConfigAbilityImpl::onLoaded`
+  list orders, 3.4 nested field orders, 7.2's `onBeingHealed` last, key order for types 3.4
+  lacks). Predicates and talents are not typed yet.
+- `exec/mod.rs`: `Executors` holds one `ActionFn` per `ActionKind` and one `MixinFn` per
+  `MixinKind` (the `on_invoke` hook; the other hooks need server triggers). `ExecCtx` is one
+  context for both: entry entity, caster (the owner of the ability, official
+  `ActorAbility::getCaster`), target (`target_id`, else the entry entity), ability, modifier and
+  payload. `run_site` is official `serverCommonInvokeHandler` plus `commonInvokeEntryDispatch`:
+  a missing target, modifier, ability or site sends `AbilityInvocationFailNotify`, a kind with no
+  executor is counted in `UnimplementedStats` and logged once. (Amended below: a modifier or
+  team instance the server could not store is unseen.)
+- `eval` reads a key as official `evaluateFloatSpecial`: the instance's override map, the config's
+  `abilitySpecials`, the caster's `GlobalValues`, then the caster's fight prop of that name.
+- Executors: `HealHP`, `LoseHP`, `ReviveElemEnergy`, `ReviveStamina`, `DeductStamina`,
+  `AvatarSkillStart`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`, the
+  `CostStaminaMixin` invoke, and `ChangeGadgetState` registered from world-gadget. Stamina config
+  values are points, sent as hundredths.
+- Tests: numbering, `DynamicFloat` and params in resources; dispatch and every executor's
+  arithmetic through the harness. In-game: skill element on a monster, burst energy, reactions.
+
+Not built yet: predicates and server hooks, talents, buffs, HP debts (043 not on main), `KillSelf`
+(043's `kill`), `GenerateElemBall`, the remaining S1 value actions, S2 to S4.
+
+[11-19-2026] (03:35:59) Review fixes. `site.rs` gives every 3.4 member of a known action or mixin
+class its config id whether present or not (single actions, lists of lists, state and batch
+structs included, from the 3.4 `foreachMember` order), and skips lists holding an obfuscated
+predicate or config kind; the 7.2 inventory is now 383,657 sites. A non-lethal `LoseHP` that would
+kill loses nothing and a negative `amount` term counts as 0. A missing modifier after an unseen
+add, or a missing instance on a team entity, sends no fail notify. A malformed `DynamicFloat` reads
+0 with a throttled `debug!`. `SetOverrideMapValue` writes a server override map read first only
+under `[game.ability] use_server_override_map`. `AddHPDebts`, `ReduceHPDebts` and the avatar
+`HealHP` path go through `HpDebtHooks`, empty until 043 lands.
+
+[11-19-2026] (03:47:47) Second review fixes. The plan's named config inventory now says which six kinds
+`site.rs` numbers as actions, with an open question, and the `SetOverrideMapValue` row says the
+switch covers only its own keys until talents seed the server map. Rejected: seeding every special
+into that map, since official `initOverrideMapByOwnerAvatar` seeds only talent-changed specials.

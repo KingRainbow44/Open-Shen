@@ -1,10 +1,17 @@
+pub(crate) mod action;
+pub(crate) mod dynamic;
+mod non_action;
+pub(crate) mod site;
+
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use open_shen_types::AbilityHash;
 use serde::Deserialize;
+use serde_json::{Map, Value};
 use tracing::debug;
 
+use crate::binout::ability::site::{Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
 use crate::error::PackError;
@@ -250,13 +257,16 @@ pub struct ConfigModifier {
     pub state: Option<AbilityState>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigAbility {
     pub name: String,
     pub hash: AbilityHash,
     pub is_dynamic: bool,
     /// Sorted by name bytes, so the index is the client's modifier local id.
     pub modifiers: Vec<ConfigModifier>,
+    /// `abilitySpecials`, the defaults an override map entry replaces.
+    pub specials: BTreeMap<AbilityKey, f32>,
+    pub sites: Sites,
 }
 
 impl ConfigAbility {
@@ -316,6 +326,10 @@ impl AbilityConfigs {
         self.by_name.len()
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &Arc<ConfigAbility>> {
+        self.by_name.values()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.by_name.is_empty()
     }
@@ -333,9 +347,10 @@ impl AbilityConfigs {
 
         let mut configs = Vec::new();
         let mut errors = Vec::new();
+        let mut type_names = TypeNames::default();
         for name in names {
             match read_json::<AbilityFile>(pack, &join(ABILITY_DIR, &name)) {
-                Ok(file) => configs.extend(configs_of(file)),
+                Ok(file) => configs.extend(configs_of(file, &mut type_names)),
                 Err(error) => errors.push(error),
             }
         }
@@ -359,20 +374,37 @@ struct RawAbility {
     is_dynamic_ability: bool,
     #[serde(default)]
     modifiers: BTreeMap<String, RawModifier>,
+    /// A few 7.2 specials are `%` strings, not numbers; they have no default.
+    #[serde(default)]
+    ability_specials: BTreeMap<String, Value>,
+    #[serde(flatten)]
+    lists: Map<String, Value>,
 }
 
 #[derive(Deserialize)]
 struct RawModifier {
     #[serde(default)]
     state: Option<String>,
+    #[serde(flatten)]
+    lists: Map<String, Value>,
 }
 
-fn configs_of(file: AbilityFile) -> Vec<ConfigAbility> {
+fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
     let mut configs = Vec::with_capacity(file.len());
     for mut entry in file {
         let Some(raw) = entry.remove(DEFAULT_OVERRIDE) else {
             continue;
         };
+        let sites = number_sites(
+            &raw.lists,
+            raw.modifiers.values().map(|modifier| &modifier.lists),
+            names,
+        );
+        let specials = raw
+            .ability_specials
+            .iter()
+            .filter_map(|(name, value)| Some((key_hash(name), value.as_f64()? as f32)))
+            .collect();
         let modifiers = raw
             .modifiers
             .into_iter()
@@ -386,6 +418,8 @@ fn configs_of(file: AbilityFile) -> Vec<ConfigAbility> {
             name: raw.ability_name,
             is_dynamic: raw.is_dynamic_ability,
             modifiers,
+            specials,
+            sites,
         });
     }
     configs
@@ -401,11 +435,16 @@ mod tests {
             hash: AbilityHash::of(name),
             is_dynamic: false,
             modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: Sites::default(),
         }
     }
 
     fn parse(json: &str) -> Vec<ConfigAbility> {
-        configs_of(serde_json::from_str(json).unwrap())
+        configs_of(
+            serde_json::from_str(json).unwrap(),
+            &mut TypeNames::default(),
+        )
     }
 
     #[test]
@@ -433,6 +472,33 @@ mod tests {
         let zeta = configs[0].modifier(1).unwrap();
         assert_eq!(zeta.state, Some(AbilityState::Invincible));
         assert_eq!(configs[0].modifier(4), None);
+    }
+
+    #[test]
+    fn specials_and_sites_are_read_with_the_config() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A",
+                "abilitySpecials": { "HealAmount": 100.0, "Track": "%GV_Track" },
+                "onAdded": [{ "$type": "HealHP", "amount": "HealAmount" }],
+                "modifiers": { "M": { "onAdded": [{ "$type": "DebugLog" }] } } } }]"#,
+        );
+        let config = &configs[0];
+        assert_eq!(
+            config.specials,
+            BTreeMap::from([(key_hash("HealAmount"), 100.0)])
+        );
+        let heal = LocalId::AbilityAction {
+            config: 0,
+            action: 1,
+        };
+        let log = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        assert!(config.sites.get(heal.encode()).is_some());
+        assert!(config.sites.get(log.encode()).is_some());
+        assert_eq!(config.modifier(0).unwrap().name, "M");
     }
 
     #[test]

@@ -1,0 +1,702 @@
+//! Server-run ability actions and mixins, reached through the invoke stream.
+
+pub(crate) mod actions;
+mod mixins;
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ability_invoke_entry::AbilityData;
+use open_shen_proto::game::{AbilityInvokeEntry, AbilityInvokeEntryHead};
+use open_shen_resources::{
+    AbilityKey, ActionKind, ConfigAction, ConfigMixin, ConfigTypeName, DynamicFloat, MixinKind,
+    Site, key_hash,
+};
+use open_shen_types::{AbilityHash, EntityCategory, FightProp};
+use open_shen_world_combat::{FightProps, Layer};
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::invoke::InvokeCtx;
+use tracing::debug;
+
+use crate::error::AbilityError;
+use crate::exec::actions::HpDebtHooks;
+use crate::ids::InstancedAbilityId;
+use crate::instance::Abilities;
+use crate::invoke::resolve;
+use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
+use crate::modifier::{AbilityConfig, ModifierKey, Modifiers};
+use crate::values::GlobalValues;
+
+pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
+pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin) -> Result<(), ExecError>;
+
+/// Executors live in the crate that owns the kind; crates above this one register theirs.
+#[derive(Resource)]
+pub struct Executors {
+    actions: [Option<ActionFn>; ActionKind::COUNT],
+    mixins: [Option<MixinFn>; MixinKind::COUNT],
+}
+
+impl Default for Executors {
+    fn default() -> Self {
+        Self {
+            actions: [None; ActionKind::COUNT],
+            mixins: [None; MixinKind::COUNT],
+        }
+    }
+}
+
+impl Executors {
+    pub fn action(&mut self, kind: ActionKind, f: ActionFn) -> Result<(), ExecError> {
+        let slot = &mut self.actions[kind as usize];
+        if kind == ActionKind::Other || slot.is_some() {
+            return Err(ExecError::Duplicate(kind.type_name()));
+        }
+        *slot = Some(f);
+        Ok(())
+    }
+
+    pub fn mixin(&mut self, kind: MixinKind, f: MixinFn) -> Result<(), ExecError> {
+        let slot = &mut self.mixins[kind as usize];
+        if kind == MixinKind::Other || slot.is_some() {
+            return Err(ExecError::Duplicate("mixin"));
+        }
+        *slot = Some(f);
+        Ok(())
+    }
+}
+
+/// Hits per kind the server has no executor for; the first one per world is logged.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct UnimplementedStats(pub BTreeMap<ConfigTypeName, u64>);
+
+/// `Display` is the `reason` of `AbilityInvocationFailNotify`.
+#[derive(Debug, thiserror::Error)]
+pub enum ExecError {
+    #[error("{0} already has an executor")]
+    Duplicate(&'static str),
+    #[error("invoke target {0} is not in the scene")]
+    NoTarget(u32),
+    #[error("ability {0:?} has no invoke site at local id {1}")]
+    NoSite(AbilityHash, i32),
+    #[error("{0} has a config the server cannot read")]
+    Invalid(ConfigTypeName),
+    #[error("{0}")]
+    Ability(#[from] AbilityError),
+}
+
+/// One invoke site being run.
+pub struct ExecCtx<'a> {
+    /// The invoke's entity, official `this->creature_`.
+    pub entity: Entity,
+    /// Holder of the ability instance, official `ActorAbility::getCaster`.
+    pub caster: Entity,
+    pub target: Entity,
+    pub ability: InstancedAbilityId,
+    pub modifier: Option<ModifierKey>,
+    pub payload: &'a AbilityData,
+}
+
+pub(crate) fn init(world: &mut World) {
+    let mut executors = Executors::default();
+    actions::register(&mut executors);
+    mixins::register(&mut executors);
+    world.insert_resource(executors);
+    world.init_resource::<UnimplementedStats>();
+    world.init_resource::<HpDebtHooks>();
+}
+
+/// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.
+pub(crate) fn run_site(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    entry: &AbilityInvokeEntry,
+) -> Result<(), ExecError> {
+    let head = entry.head.clone().unwrap_or_default();
+    let target = match head.target_id {
+        0 => entity,
+        id => resolve(world, sender.scene, id).ok_or(ExecError::NoTarget(id))?,
+    };
+
+    let (caster, ability, modifier) = if head.instanced_modifier_id != 0 {
+        let key = modifier_key(&head);
+        let applied = world
+            .get::<Modifiers>(entity)
+            .and_then(|modifiers| modifiers.get(key))
+            .ok_or_else(|| unstored_modifier(world, sender, entity, &head))?;
+        let parent = applied.parent_ability;
+        let caster = applied
+            .parent_entity
+            .ok_or(AbilityError::NoInstance(entity, parent))?;
+        (caster, parent, Some(key))
+    } else {
+        (entity, InstancedAbilityId(head.instanced_ability_id), None)
+    };
+
+    let config = world
+        .get::<Abilities>(caster)
+        .and_then(|abilities| abilities.get(ability))
+        .map(|instance| instance.config.clone())
+        .ok_or_else(|| unstored_instance(world, caster, ability))?;
+    let site = config
+        .sites
+        .get(head.local_id)
+        .ok_or(ExecError::NoSite(config.hash, head.local_id))?;
+
+    let ctx = ExecCtx {
+        entity,
+        caster,
+        target,
+        ability,
+        modifier,
+        payload: &entry.ability_data,
+    };
+    let executors = world.resource::<Executors>();
+    match site {
+        Site::Action(action) => match executors.actions[action.kind as usize] {
+            Some(run) => run(world, &ctx, action),
+            None => {
+                note_unimplemented(world, &action.type_name);
+                Ok(())
+            }
+        },
+        Site::Mixin(mixin) => match executors.mixins[mixin.kind as usize] {
+            Some(run) => run(world, &ctx, mixin),
+            None => {
+                note_unimplemented(world, &mixin.type_name);
+                Ok(())
+            }
+        },
+    }
+}
+
+/// `Unseen` when the entity or the parent's holder had an add the server could not store.
+fn unstored_modifier(
+    world: &World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+) -> AbilityError {
+    if has_unseen_adds(world, entity) {
+        return AbilityError::Unseen(entity, InstancedAbilityId(head.instanced_ability_id));
+    }
+    missing_modifier(world, entity, parent_of(world, sender, entity, head), head)
+}
+
+/// Team abilities never get an instance while 7.2's `defaultTeamAbilities` key is obfuscated.
+fn unstored_instance(world: &World, holder: Entity, ability: InstancedAbilityId) -> AbilityError {
+    let team = world
+        .get::<InScene>(holder)
+        .and_then(|in_scene| in_scene.id.category())
+        == Some(EntityCategory::Team);
+    match missing_instance(world, holder, ability) {
+        AbilityError::NoInstance(..) if team => AbilityError::Unseen(holder, ability),
+        error => error,
+    }
+}
+
+pub(crate) fn note_unimplemented(world: &mut World, kind: &ConfigTypeName) {
+    let mut stats = world.resource_mut::<UnimplementedStats>();
+    let hits = stats.0.entry(kind.clone()).or_default();
+    if *hits == 0 {
+        debug!("ability {kind} not implemented on the server, relayed only");
+    }
+    *hits += 1;
+}
+
+/// Official `evaluateFloatSpecial`; a malformed expression is 0.
+pub(crate) fn eval(
+    world: &World,
+    ctx: &ExecCtx,
+    kind: &ConfigTypeName,
+    value: &DynamicFloat,
+) -> f32 {
+    static MALFORMED: AtomicU32 = AtomicU32::new(0);
+
+    let instance = world
+        .get::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.get(ctx.ability));
+    let globals = world.get::<GlobalValues>(ctx.caster);
+    let server_first = world
+        .get_resource::<AbilityConfig>()
+        .is_some_and(|config| config.use_server_override_map);
+    let lookup = |key: AbilityKey| {
+        let server = instance.filter(|_| server_first);
+        if let Some(value) = server.and_then(|instance| instance.server_overrides.get(key)) {
+            return value;
+        }
+        if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
+            return value;
+        }
+        if let Some(value) = instance.and_then(|instance| instance.config.specials.get(&key)) {
+            return *value;
+        }
+        if let Some(value) = globals.and_then(|globals| globals.get(key)) {
+            return value;
+        }
+        FightProp::ALL
+            .iter()
+            .find(|fight_prop| key_hash(fight_prop.excel_name()) == key)
+            .map_or(0.0, |fight_prop| prop(world, ctx.caster, *fight_prop))
+    };
+    if let Some(value) = value.eval(lookup) {
+        return value;
+    }
+
+    let count = MALFORMED.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        debug!("{kind}: malformed config expression read as 0 ({count} so far)");
+    }
+    0.0
+}
+
+/// With the ability layer, 0 for an entity without fight props.
+pub(crate) fn prop(world: &World, entity: Entity, prop: FightProp) -> f32 {
+    world
+        .get::<FightProps>(entity)
+        .map_or(0.0, |props| props.get(prop, Layer::WithAbility))
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    use open_shen_ecs::seam::{PropMap, PropSource, PropSources};
+    use open_shen_proto::game::{AbilityInvocationsNotify, AbilityInvokeEntryHead, ForwardType};
+    use open_shen_resources::{ActionParams, ConfigAbility, LocalId, MixinParams, Sites};
+    use open_shen_types::Vec3;
+    use open_shen_world_combat::{HpGuards, Life};
+
+    use super::*;
+    use crate::instance::{DEFAULT_OVERRIDE, Origin};
+    use crate::testing::{Harness, OWNER};
+
+    pub(crate) const TESTED: AbilityHash = AbilityHash::of("Test_Exec");
+
+    pub(crate) fn action(kind: ActionKind, params: ActionParams) -> Site {
+        Site::Action(ConfigAction {
+            kind,
+            type_name: ConfigTypeName(kind.type_name().into()),
+            params,
+        })
+    }
+
+    pub(crate) fn mixin(kind: MixinKind, params: MixinParams) -> Site {
+        Site::Mixin(ConfigMixin {
+            kind,
+            type_name: ConfigTypeName("CostStaminaMixin".into()),
+            params,
+        })
+    }
+
+    pub(crate) const fn on_added(action: u32) -> LocalId {
+        LocalId::AbilityAction { config: 0, action }
+    }
+
+    /// An entered avatar of `OWNER` with these base props, plus a monster beside it.
+    pub(crate) struct Stage {
+        pub harness: Harness,
+        pub avatar: Entity,
+        pub monster: Entity,
+    }
+
+    impl Stage {
+        pub fn new(base: &[(FightProp, f32)]) -> Self {
+            let mut harness = Harness::new();
+            let scene = harness.big_world();
+            let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+            let monster = harness.monster(scene, OWNER);
+            harness.world.entity_mut(monster).insert((
+                FightProps::default(),
+                Life::ALIVE,
+                HpGuards::default(),
+            ));
+            let mut stage = Self {
+                harness,
+                avatar,
+                monster,
+            };
+            stage.props(avatar, base);
+            stage.props(monster, base);
+            stage
+        }
+
+        pub fn props(&mut self, entity: Entity, base: &[(FightProp, f32)]) {
+            let world = &mut self.harness.world;
+            world.entity_mut(entity).entry::<PropSources>().or_default();
+            let mut sources = world.get_mut::<PropSources>(entity).unwrap();
+            PropSources::set(&mut sources, PropSource::Base, PropMap(base.to_vec()));
+            self.harness.settle();
+        }
+
+        /// Gives `entity` an instance of a config holding `sites`.
+        pub fn ability(
+            &mut self,
+            entity: Entity,
+            sites: Vec<(LocalId, Site)>,
+            specials: &[(&str, f32)],
+        ) -> InstancedAbilityId {
+            let config = ConfigAbility {
+                name: "Test_Exec".to_owned(),
+                hash: TESTED,
+                is_dynamic: false,
+                modifiers: Vec::new(),
+                specials: specials
+                    .iter()
+                    .map(|(name, value)| (open_shen_resources::key_hash(name), *value))
+                    .collect::<BTreeMap<_, _>>(),
+                sites: sites.into_iter().collect::<Sites>(),
+            };
+            let mut entity = self.harness.world.entity_mut(entity);
+            let mut abilities = entity.entry::<Abilities>().or_default().into_mut();
+            abilities.insert(None, Arc::new(config), DEFAULT_OVERRIDE, Origin::Config)
+        }
+
+        /// The owner invokes `site` of `ability` on `entity`, aimed at `target`.
+        pub fn invoke(
+            &mut self,
+            entity: Entity,
+            ability: InstancedAbilityId,
+            site: LocalId,
+            target: Option<Entity>,
+            payload: AbilityData,
+        ) {
+            let head = AbilityInvokeEntryHead {
+                instanced_ability_id: ability.0,
+                local_id: site.encode(),
+                target_id: target.map_or(0, |target| self.harness.entity_id(target)),
+                ..AbilityInvokeEntryHead::default()
+            };
+            self.invoke_head(entity, head, payload);
+        }
+
+        pub fn invoke_head(
+            &mut self,
+            entity: Entity,
+            head: AbilityInvokeEntryHead,
+            payload: AbilityData,
+        ) {
+            let entry = AbilityInvokeEntry {
+                entity_id: self.harness.entity_id(entity),
+                forward_type: ForwardType::TO_ALL,
+                head: Some(head),
+                ability_data: payload,
+                ..AbilityInvokeEntry::default()
+            };
+            let notify = AbilityInvocationsNotify {
+                invokes: vec![entry],
+                ..AbilityInvocationsNotify::default()
+            };
+            self.harness.ability_invoke(OWNER, notify);
+        }
+
+        pub fn hp(&self, entity: Entity) -> f32 {
+            self.harness
+                .world
+                .get::<FightProps>(entity)
+                .unwrap()
+                .cur_hp()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{
+        AbilityInvocationFailNotify, AbilityInvokeEntryHead, AbilityScalarValueEntry,
+        AbilityString, ability_scalar_value_entry, ability_string,
+    };
+    use open_shen_resources::{
+        ActionParams, LocalId, Op, SetOverrideMapValueParams, Token, key_hash,
+    };
+
+    use super::testing::*;
+    use super::*;
+    use crate::modifier::{AppliedModifier, apply_modifier};
+    use crate::testing::modifier;
+    use crate::values::set_global_value;
+
+    const BASE: [(FightProp, f32); 2] =
+        [(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)];
+
+    fn set_value(key: &str, value: DynamicFloat) -> Site {
+        let params = SetOverrideMapValueParams {
+            override_map_key: key.to_owned(),
+            value,
+            ..SetOverrideMapValueParams::default()
+        };
+        action(
+            ActionKind::SetOverrideMapValue,
+            ActionParams::SetOverrideMapValue(Box::new(params)),
+        )
+    }
+
+    fn server_override_of(
+        stage: &Stage,
+        entity: Entity,
+        id: InstancedAbilityId,
+        key: &str,
+    ) -> Option<f32> {
+        let abilities = stage.harness.world.get::<Abilities>(entity).unwrap();
+        abilities
+            .get(id)
+            .unwrap()
+            .server_overrides
+            .get(key_hash(key))
+    }
+
+    fn fails(stage: &mut Stage) -> Vec<String> {
+        stage
+            .harness
+            .sent::<AbilityInvocationFailNotify>()
+            .into_iter()
+            .map(|(_, notify)| notify.reason)
+            .collect()
+    }
+
+    #[test]
+    fn an_action_invoke_runs_its_executor_on_the_ability() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let id = stage.ability(
+            avatar,
+            vec![(on_added(1), set_value("Out", DynamicFloat::Const(3.0)))],
+            &[],
+        );
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(3.0));
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let key = |name: &str| DynamicFloat::Key(key_hash(name));
+        let sites = vec![
+            (on_added(1), set_value("A", key("Both"))),
+            (on_added(2), set_value("B", key("Special"))),
+            (on_added(3), set_value("C", key("Global"))),
+            (on_added(4), set_value("D", key("FIGHT_PROP_MAX_HP"))),
+            (on_added(5), set_value("E", key("Nothing"))),
+        ];
+        let id = stage.ability(avatar, sites, &[("Both", 1.0), ("Special", 2.0)]);
+        {
+            let world = &mut stage.harness.world;
+            let mut abilities = world.get_mut::<Abilities>(avatar).unwrap();
+            abilities
+                .get_mut(id)
+                .unwrap()
+                .overrides
+                .set(key_hash("Both"), 9.0);
+        }
+        let global = AbilityScalarValueEntry {
+            key: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str("Global".to_owned())),
+                ..AbilityString::default()
+            }),
+            value: Some(ability_scalar_value_entry::Value::FloatValue(4.0)),
+            ..AbilityScalarValueEntry::default()
+        };
+        set_global_value(&mut stage.harness.world, avatar, &global).unwrap();
+
+        for action in 1..=5 {
+            stage.invoke(avatar, id, on_added(action), None, AbilityData::default());
+        }
+
+        let read = |key| server_override_of(&stage, avatar, id, key);
+        assert_eq!(read("A"), Some(9.0));
+        assert_eq!(read("B"), Some(2.0));
+        assert_eq!(read("C"), Some(4.0));
+        assert_eq!(read("D"), Some(1000.0));
+        assert_eq!(read("E"), Some(0.0));
+    }
+
+    #[test]
+    fn a_server_override_is_read_first_only_under_the_switch() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let read = set_value("Out", DynamicFloat::Key(key_hash("Tuned")));
+        let id = stage.ability(avatar, vec![(on_added(1), read)], &[]);
+        {
+            let world = &mut stage.harness.world;
+            let mut abilities = world.get_mut::<Abilities>(avatar).unwrap();
+            let instance = abilities.get_mut(id).unwrap();
+            instance.overrides.set(key_hash("Tuned"), 1.0);
+            instance.server_overrides.set(key_hash("Tuned"), 7.0);
+        }
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        let off = server_override_of(&stage, avatar, id, "Out");
+        stage
+            .harness
+            .world
+            .resource_mut::<AbilityConfig>()
+            .use_server_override_map = true;
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        let on = server_override_of(&stage, avatar, id, "Out");
+
+        assert_eq!((off, on), (Some(1.0), Some(7.0)));
+    }
+
+    #[test]
+    fn a_modifier_invoke_runs_on_the_ability_the_modifier_belongs_to() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let site = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let id = stage.ability(
+            avatar,
+            vec![(site, set_value("Out", DynamicFloat::Const(5.0)))],
+            &[],
+        );
+        let applied = AppliedModifier {
+            parent_name: TESTED,
+            ..modifier(avatar, id, 7)
+        };
+        apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
+        let head = AbilityInvokeEntryHead {
+            instanced_modifier_id: 7,
+            local_id: site.encode(),
+            ..AbilityInvokeEntryHead::default()
+        };
+
+        stage.invoke_head(monster, head, AbilityData::default());
+
+        assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(5.0));
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn a_missing_site_target_or_ability_fails_the_invoke() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, Vec::new(), &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(
+            avatar,
+            InstancedAbilityId(900),
+            on_added(1),
+            None,
+            AbilityData::default(),
+        );
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            local_id: on_added(1).encode(),
+            target_id: 0x0100_0999,
+            ..AbilityInvokeEntryHead::default()
+        };
+        stage.invoke_head(avatar, head, AbilityData::default());
+
+        assert_eq!(fails(&mut stage).len(), 3);
+    }
+
+    #[test]
+    fn a_modifier_missing_after_an_unseen_add_fails_nothing() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let id = stage.ability(avatar, Vec::new(), &[]);
+        let world = &mut stage.harness.world;
+        world.get_mut::<Abilities>(avatar).unwrap().unseen_adds = true;
+        let head = |target_id| AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 7,
+            local_id: on_added(1).encode(),
+            target_id,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let avatar_id = stage.harness.entity_id(avatar);
+
+        stage.invoke_head(monster, head(avatar_id), AbilityData::default());
+        stage.invoke_head(avatar, head(0), AbilityData::default());
+        assert!(fails(&mut stage).is_empty());
+        stage.invoke_head(monster, head(0), AbilityData::default());
+        assert_eq!(fails(&mut stage).len(), 1);
+    }
+
+    #[test]
+    fn a_team_entity_without_the_instance_fails_nothing_until_team_abilities_load() {
+        let mut stage = Stage::new(&BASE);
+        let scene = stage.harness.big_world();
+        let team = stage.harness.team_entity(crate::testing::OWNER, scene);
+
+        stage.invoke(
+            team,
+            InstancedAbilityId(3),
+            on_added(1),
+            None,
+            AbilityData::default(),
+        );
+
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn a_kind_without_an_executor_is_counted_and_fails_nothing() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let other = Site::Action(ConfigAction {
+            kind: ActionKind::Other,
+            type_name: ConfigTypeName("ApplyModifier".into()),
+            params: ActionParams::None,
+        });
+        let id = stage.ability(avatar, vec![(on_added(1), other)], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        let stats = stage.harness.world.resource::<UnimplementedStats>();
+        assert_eq!(stats.0[&ConfigTypeName("ApplyModifier".into())], 2);
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn an_invalid_config_fails_the_invoke() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let broken = action(ActionKind::HealHp, ActionParams::Invalid);
+        let id = stage.ability(avatar, vec![(on_added(1), broken)], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(
+            fails(&mut stage),
+            ["HealHP has a config the server cannot read"]
+        );
+    }
+
+    #[test]
+    fn a_malformed_expression_evaluates_to_zero_and_fails_nothing() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let underflow = DynamicFloat::Expr(Box::new([Token::Num(2.0), Token::Op(Op::Mul)]));
+        let id = stage.ability(
+            avatar,
+            vec![(on_added(1), set_value("Out", underflow))],
+            &[],
+        );
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(0.0));
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn registering_a_kind_twice_is_refused() {
+        let mut executors = Executors::default();
+        let noop: ActionFn = |_, _, _| Ok(());
+        executors.action(ActionKind::DebugLog, noop).unwrap();
+        assert!(executors.action(ActionKind::DebugLog, noop).is_err());
+        assert!(executors.action(ActionKind::Other, noop).is_err());
+    }
+}

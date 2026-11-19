@@ -7,8 +7,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_game::save::envelope::{open_block, seal_block};
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{
-    DropTables, GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, ResourcePack,
-    SceneRow, SceneTables, Table,
+    AbilityTables, DropTables, GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables,
+    ResourcePack, SceneRow, SceneTables, Table,
 };
 use open_shen_types::{
     ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
@@ -91,6 +91,7 @@ fn vision_table() -> VisionTable {
 
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,

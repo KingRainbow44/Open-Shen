@@ -113,6 +113,7 @@ pub struct AvatarSkillRow {
     pub cost_elem_type: ElementType,
     pub cost_elem_val: f32,
     pub max_charge_num: u32,
+    pub cost_stamina: f32,
 }
 
 /// One level of every grow curve.
@@ -348,6 +349,13 @@ mod tests {
         assert_eq!(row.quality_type, QualityType::Unknown);
         assert_eq!(row.prop_grow_curves[0].prop_type, FightProp::Unknown);
         assert_eq!(skill.cost_elem_type, ElementType::Unknown);
+    }
+
+    #[test]
+    fn a_skill_row_reads_its_stamina_cost() {
+        let skill: AvatarSkillRow =
+            serde_json::from_str(r#"{"id": 10111, "costStamina": 10.0}"#).unwrap();
+        assert_eq!(skill.cost_stamina, 10.0);
     }
 
     #[test]

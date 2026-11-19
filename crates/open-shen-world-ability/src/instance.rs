@@ -38,6 +38,8 @@ pub struct AbilityInstance {
     pub config: Arc<ConfigAbility>,
     pub override_name: AbilityKey,
     pub overrides: OverrideMap,
+    /// Official `server_override_map_`: `SetOverrideMapValue` writes here, never the client's map.
+    pub server_overrides: OverrideMap,
     pub origin: Origin,
     /// `ABILITY_META_SPECIAL_FLOAT_ARGUMENT` while `is_on`.
     pub special_argument: Option<f32>,
@@ -97,6 +99,7 @@ impl Abilities {
             config,
             override_name,
             overrides: OverrideMap::default(),
+            server_overrides: OverrideMap::default(),
             origin,
             special_argument: None,
         };

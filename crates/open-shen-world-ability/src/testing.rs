@@ -1,6 +1,6 @@
 //! A world from the real scene and ability plugins with a small ability pack.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
@@ -8,13 +8,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
-    AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarTables, ConfigAbility,
-    ConfigEntity, ConfigModifier, DefaultAbilities, EntityAbility, ItemTables, PathHash,
-    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Table,
+    AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow, AvatarTables,
+    ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, EntityAbility, ItemTables,
+    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ClientSeq, EntityCategory, Guid, PeerId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, Guid, PeerId, SceneId,
+    SceneType, SkillId, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_scene::aoi::{Visibility, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
@@ -43,6 +43,8 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const AVATAR: AvatarId = AvatarId(10000007);
 const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
 
+pub(crate) const BURST_SKILL: SkillId = SkillId(10075);
+pub(crate) const STAMINA_SKILL: SkillId = SkillId(10071);
 pub(crate) const SWORD: AbilityHash = AbilityHash::of("Test_Sword");
 pub(crate) const SHIELD: AbilityHash = AbilityHash::of("Test_Shield");
 pub(crate) const GRANTED: AbilityHash = AbilityHash::of("Test_Granted");
@@ -82,6 +84,8 @@ fn ability_tables() -> AbilityTables {
             hash: AbilityHash::of(name),
             is_dynamic: false,
             modifiers: Vec::new(),
+            specials: BTreeMap::new(),
+            sites: Sites::default(),
         })
         .collect();
     configs.push(ConfigAbility {
@@ -98,6 +102,8 @@ fn ability_tables() -> AbilityTables {
                 state: Some(AbilityState::Invincible),
             },
         ],
+        specials: BTreeMap::new(),
+        sites: Sites::default(),
     });
     let avatar = ConfigEntity {
         abilities: vec![EntityAbility {
@@ -122,6 +128,21 @@ fn ability_tables() -> AbilityTables {
     }
 }
 
+fn skills() -> Vec<AvatarSkillRow> {
+    let stamina = AvatarSkillRow {
+        id: STAMINA_SKILL,
+        cost_stamina: 20.0,
+        ..AvatarSkillRow::default()
+    };
+    let burst = AvatarSkillRow {
+        id: BURST_SKILL,
+        cost_elem_type: ElementType::Fire,
+        cost_elem_val: 60.0,
+        ..AvatarSkillRow::default()
+    };
+    vec![stamina, burst]
+}
+
 fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let scene = SceneRow {
@@ -141,6 +162,7 @@ fn pack() -> ResourcePack {
     };
     pack.set_avatar(AvatarTables {
         avatars: Table::from_rows("AvatarExcelConfigData.json", vec![avatar]).unwrap(),
+        skills: Table::from_rows("AvatarSkillExcelConfigData.json", skills()).unwrap(),
         ..AvatarTables::default()
     });
     let path = PathHashRow {

@@ -13,8 +13,8 @@ use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
 
-use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState};
-use crate::modifier::{AppliedModifier, ModifierScope, Modifiers};
+use crate::instance::{Abilities, AbilityInstance, DEFAULT_OVERRIDE, InitState};
+use crate::modifier::{AbilityConfig, AppliedModifier, ModifierScope, Modifiers};
 use crate::values::{GlobalValues, ServerGlobalValues, scalar_entries};
 
 /// Client-set pose parameters by `name_id`, kept for late joiners.
@@ -44,6 +44,19 @@ pub fn ability_control_block(world: &World, entity: Entity) -> AbilityControlBlo
     }
 }
 
+/// Official `toClient`: under the switch, the server's entries and then the client's others.
+fn synced_overrides(instance: &AbilityInstance, server_first: bool) -> Vec<(AbilityKey, f32)> {
+    if !server_first {
+        return instance.overrides.iter().collect();
+    }
+    let server = &instance.server_overrides;
+    let client = instance
+        .overrides
+        .iter()
+        .filter(|(key, _)| server.get(*key).is_none());
+    server.iter().chain(client).collect()
+}
+
 /// The mirror for late joiners and new authorities; empty for an entity without abilities.
 pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo {
     let mut info = AbilitySyncStateInfo::default();
@@ -51,13 +64,17 @@ pub fn ability_sync_state(world: &World, entity: Entity) -> AbilitySyncStateInfo
         info.is_inited = abilities.init == InitState::Finished;
         let listed =
             world.get::<Avatar>(entity).is_some() || world.get::<TeamEntity>(entity).is_some();
+        let server_first = world
+            .get_resource::<AbilityConfig>()
+            .is_some_and(|config| config.use_server_override_map);
         info.applied_abilities = abilities
             .iter()
-            .filter(|instance| listed || !instance.overrides.is_empty())
-            .map(|instance| AbilityAppliedAbility {
+            .map(|instance| (instance, synced_overrides(instance, server_first)))
+            .filter(|(_, overrides)| listed || !overrides.is_empty())
+            .map(|(instance, overrides)| AbilityAppliedAbility {
                 ability_name: Some(hash_string(instance.config.hash.0)),
                 ability_override: Some(override_string(instance.override_name)),
-                override_map: scalar_entries(instance.overrides.iter()),
+                override_map: scalar_entries(overrides.into_iter()),
                 instanced_ability_id: instance.id.0,
                 ..AbilityAppliedAbility::default()
             })
@@ -367,6 +384,48 @@ mod tests {
             .iter()
             .count();
         assert_eq!(avatar_info.applied_abilities.len(), avatar_count);
+    }
+
+    #[test]
+    fn server_overrides_sync_over_the_client_ones_only_under_the_switch() {
+        let mut harness = Harness::new();
+        let monster = harness.world.spawn_empty().id();
+        let id = add_ability(
+            &mut harness.world,
+            monster,
+            SWORD,
+            DEFAULT_OVERRIDE,
+            Origin::Config,
+        )
+        .unwrap();
+        let mut abilities = harness.world.get_mut::<Abilities>(monster).unwrap();
+        let instance = abilities.get_mut(id).unwrap();
+        instance.overrides.set(key_hash("Range"), 2.0);
+        instance.overrides.set(key_hash("Speed"), 3.0);
+        instance.server_overrides.set(key_hash("Range"), 5.0);
+        let synced = |world: &World| -> Vec<f32> {
+            let info = ability_sync_state(world, monster);
+            info.applied_abilities[0]
+                .override_map
+                .iter()
+                .filter_map(|entry| match entry.value {
+                    Some(ability_scalar_value_entry::Value::FloatValue(value)) => Some(value),
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let off = synced(&harness.world);
+        harness
+            .world
+            .resource_mut::<AbilityConfig>()
+            .use_server_override_map = true;
+        let mut on = synced(&harness.world);
+        on.sort_by(f32::total_cmp);
+
+        assert_eq!(off.len(), 2);
+        assert!(!off.contains(&5.0));
+        assert_eq!(on, [3.0, 5.0]);
     }
 
     #[test]

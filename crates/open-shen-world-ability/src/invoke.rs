@@ -18,6 +18,7 @@ use open_shen_world_scene::team::current_avatar;
 use tracing::{debug, trace, warn};
 
 use crate::error::AbilityError;
+use crate::exec::{self, ExecError};
 use crate::meta;
 
 /// Official `onAbilityInvocationsNotify` refuses a notify of more entries, whole.
@@ -201,13 +202,15 @@ pub(crate) fn dispatch(
         );
     }
 
-    // Official `serverCommonInvokeHandler` takes a non-zero `local_id`; forward-only until 045.
-    if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
-        return;
-    }
-    let error = match meta::handle(world, sender, entity, entry) {
+    // Official `serverCommonInvokeHandler` takes every entry with a non-zero `local_id`.
+    let result = if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
+        exec::run_site(world, sender, entity, entry)
+    } else {
+        meta::handle(world, sender, entity, entry).map_err(ExecError::from)
+    };
+    let error = match result {
         Ok(()) => return,
-        Err(unseen @ AbilityError::Unseen(..)) => {
+        Err(unseen @ ExecError::Ability(AbilityError::Unseen(..))) => {
             debug!(
                 "{:?} from {}: {unseen}",
                 entry.ability_data.argument(),
@@ -246,9 +249,11 @@ mod tests {
     use open_shen_world_scene::ids::SCENE_ENTITY_ID;
 
     use super::*;
+    use crate::ids::InstancedAbilityId;
+    use crate::instance::Abilities;
     use crate::modifier::Modifiers;
     use crate::state::AbilityStates;
-    use crate::testing::{GUEST, Harness, OWNER};
+    use crate::testing::{GUEST, Harness, OWNER, SWORD};
     use crate::values::GlobalValues;
 
     fn global(entity_id: u32, name: &str, forward: ForwardType) -> AbilityInvokeEntry {
@@ -570,9 +575,14 @@ mod tests {
         out.push(value as u8);
     }
 
-    /// 7.2 bytes: one raw `ABILITY_META_ADD_NEW_ABILITY` entry sent to all but the sender.
+    /// 7.2 bytes: one `ABILITY_META_ADD_NEW_ABILITY` of `Test_Sword` as id 42, to all but the sender.
     fn v72_add_new_ability(entity_id: u32) -> Vec<u8> {
-        let mut entry = vec![0x08, 13, 0x12, 0x02, 0x08, 0x2a, 0x58, 0x02, 0x38];
+        let mut applied = vec![0x0A, 0x0C, 0x0A, 0x0A];
+        applied.extend(b"Test_Sword");
+        applied.extend([0x20, 0x2A]);
+        let mut entry = vec![0x08, 13, 0x12, 0x12, 0x7A, 0x10];
+        entry.extend(applied);
+        entry.extend([0x58, 0x02, 0x38]);
         varint(entity_id, &mut entry);
         let mut body = vec![0x72];
         varint(entry.len() as u32, &mut body);
@@ -581,7 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn a_7_2_added_ability_is_relayed_and_its_id_fails_nothing() {
+    fn a_7_2_added_ability_is_stored_under_its_client_id() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
@@ -595,20 +605,15 @@ mod tests {
         let added = AbilityInvocationsNotify::try_from(packet).unwrap();
         assert!(matches!(
             added.invokes[0].ability_data,
-            AbilityData::Raw { argument, origin, .. }
-                if argument == AbilityInvokeArgument::ABILITY_META_ADD_NEW_ABILITY
-                    && origin == Version::V72.origin()
+            AbilityData::AbilityMetaAddNewAbility(_)
         ));
 
         harness.ability_invoke(OWNER, added);
-        let mut remove = raw(id, AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY);
-        remove.head = Some(AbilityInvokeEntryHead {
-            instanced_ability_id: 99,
-            ..AbilityInvokeEntryHead::default()
-        });
-        harness.ability_invoke(OWNER, notify(vec![remove]));
 
-        assert_eq!(harness.sent::<AbilityInvocationsNotify>().len(), 2);
+        let abilities = harness.world.get::<Abilities>(avatar).unwrap();
+        let instance = abilities.get(InstancedAbilityId(42)).unwrap();
+        assert_eq!(instance.config.hash, SWORD);
+        assert_eq!(harness.sent::<AbilityInvocationsNotify>().len(), 1);
         assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
     }
 
@@ -725,7 +730,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_with_a_local_id_is_forwarded_only() {
+    fn an_entry_with_a_local_id_is_not_read_as_a_meta() {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);

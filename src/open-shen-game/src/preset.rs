@@ -121,6 +121,7 @@ impl WorldPreset {
             },
             ability: AbilityConfig {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
+                use_server_override_map: game.ability.use_server_override_map,
             },
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
@@ -509,12 +510,15 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_world_carries_the_ability_modifier_id_bound() {
-        let game = sections("[ability]\nmax_instanced_modifier_id = 4000\n");
+    fn a_preset_world_carries_the_ability_section() {
+        let game = sections(
+            "[ability]\nmax_instanced_modifier_id = 4000\nuse_server_override_map = true\n",
+        );
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
 
         let ability = resource::<AbilityConfig>(&preset);
         assert_eq!(ability.max_instanced_modifier_id, 4000);
+        assert!(ability.use_server_override_map);
     }
 
     #[test]
