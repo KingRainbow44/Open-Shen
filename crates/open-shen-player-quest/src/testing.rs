@@ -9,10 +9,11 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, DropTables, ItemTables, LogicType, MainQuestRow,
-    OverlaySource, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
-    TypeName, WeaponTables,
+    AcceptData, AvatarTables, ChapterRow, DropTables, InferenceAction, InferenceActionType,
+    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
+    LogicType, MainQuestRow, OverlaySource, PlayMode, QuestCond, QuestCondType, QuestContent,
+    QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack,
+    RewardRow, SubQuestRow, Table, TypeName, WeaponTables,
 };
 use open_shen_types::{
     ChapterId, ClientSeq, ItemCount, ItemId, MainQuestId, QuestId, RewardId, SceneId, Uid,
@@ -40,6 +41,12 @@ pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
 /// `MAIN`'s reward: this much Mora.
 pub(crate) const REWARD: RewardId = RewardId(90001);
 pub(crate) const REWARD_MORA: u32 = 10;
+pub(crate) const WORD_BASE: u32 = 901101;
+pub(crate) const WORD_LINK: u32 = 901102;
+/// Unlocked by associating `WORD_BASE` with `WORD_LINK`; submitting it gives `WORD_CONCLUSION`.
+pub(crate) const WORD_HIDDEN: u32 = 901103;
+pub(crate) const WORD_CONCLUSION: u32 = 901101;
+const PAGE: u32 = 9011;
 pub(crate) const SINGLE: MainQuestId = MainQuestId(903);
 pub(crate) const SINGLE_QUEST: QuestId = QuestId(90301);
 /// Its finish content is a type this build cannot parse.
@@ -245,11 +252,49 @@ pub(crate) fn test_tables() -> QuestTables {
             default_value: 1,
         },
     ];
-    QuestTables::new(
+    let mut tables = QuestTables::new(
         Table::from_rows("mains", mains).unwrap(),
         Table::from_rows("subs", subs).unwrap(),
         Table::from_rows("chapters", chapters).unwrap(),
         Table::from_rows("global vars", global_vars).unwrap(),
+    );
+    tables.inference = test_inference();
+    tables
+}
+
+fn test_inference() -> InferenceTables {
+    let page = InferencePageRow {
+        page_id: PAGE,
+        parent_quest_id: MAIN,
+    };
+    let word = |word_id, default_unlock| InferenceWordRow {
+        word_id,
+        page_id: PAGE,
+        default_unlock,
+        is_can_interpret: true,
+        ..InferenceWordRow::default()
+    };
+    let base = InferenceWordRow {
+        is_can_associate: true,
+        associate_words: vec![WORD_LINK],
+        associate_action: vec![InferenceAction {
+            kind: InferenceActionType::UnlockWord,
+            param: WORD_HIDDEN.to_string().into(),
+        }],
+        ..word(WORD_BASE, true)
+    };
+    let conclusion = InferenceConclusionRow {
+        conclusion_id: WORD_CONCLUSION,
+        word_list: vec![WORD_HIDDEN],
+    };
+    InferenceTables::new(
+        Table::from_rows("pages", vec![page]).unwrap(),
+        Table::from_rows(
+            "words",
+            vec![base, word(WORD_LINK, true), word(WORD_HIDDEN, false)],
+        )
+        .unwrap(),
+        Table::from_rows("conclusions", vec![conclusion]).unwrap(),
     )
 }
 

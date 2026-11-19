@@ -28,6 +28,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   blocked while any type it uses has no handler, or needs a plugin this build lacks.
 - `handler.rs`: `Needs`, `Provenance`, `Handlers` (the tables a world reads, tests swap them) and
   the sorted table lookup.
+- `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
+  `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
+  list), `submit` (the word's conclusion, 407 when it has none), the unlock word action,
+  `ParentQuestInferenceDataNotify`, `pages_proto`, `clear` on finish, and the three request
+  handlers `on_interpret`, `on_associate`, `on_submit` for `handlers.rs` to register.
+  - [ ] **In-game:** on a Sumeru deduction page, interpret a clue, link it to its partner and
+    submit the unlocked clue; each clue shows interpreted, linked or submitted at once, the
+    linked clue reveals the new one, and after a relog the page still shows them.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
   `today_finish_count`, the level-up start pass, `QuestUpdateQuestVarReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
@@ -61,7 +69,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
     appear in the bag.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
-  `ParentQuest` (five quest vars), `Chapter`, `Notified`.
+  `ParentQuest` (five quest vars, the unlocked deduction words and conclusions), `WordState`,
+  `Done`, `Chapter`, `Notified`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond, content and
   exec handlers.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `quest_global_var`,

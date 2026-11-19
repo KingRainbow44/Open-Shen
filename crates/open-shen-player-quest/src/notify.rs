@@ -2,9 +2,12 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
+use open_shen_resources::InferenceTables;
 use open_shen_types::{MainQuestId, QuestId, Uid};
 
+use crate::inference;
 use crate::state::{ParentQuest, QuestBook, SubQuest};
+use crate::tables;
 
 /// Official `Quest::toClient`; `quest_config_id` is the quest's own id outside random quests.
 pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
@@ -23,7 +26,7 @@ pub fn quest_proto(quest: &SubQuest) -> wire::Quest {
 }
 
 /// Official `ParentQuest::toClient`: `is_finished` means some child state was recorded.
-pub fn parent_proto(parent: &ParentQuest) -> wire::ParentQuest {
+pub fn parent_proto(parent: &ParentQuest, inference: &InferenceTables) -> wire::ParentQuest {
     let child_quest_list = parent
         .children
         .iter()
@@ -42,6 +45,7 @@ pub fn parent_proto(parent: &ParentQuest) -> wire::ParentQuest {
         child_quest_list,
         quest_var: parent.quest_vars.to_vec(),
         quest_var_seq: parent.quest_var_seq,
+        inference_page_list: inference::pages_proto(inference, parent),
         ..Default::default()
     }
 }
@@ -94,8 +98,9 @@ pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQu
     let Some(parent) = book(world, player).and_then(|book| book.parent(main)) else {
         return;
     };
+    let data = tables(world);
     let notify = wire::FinishedParentQuestUpdateNotify {
-        parent_quest_list: vec![parent_proto(parent)],
+        parent_quest_list: vec![parent_proto(parent, &data.quest().inference)],
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -122,8 +127,13 @@ pub fn notify_all(world: &mut World, player: Entity) {
         return;
     };
     let to = Recipient::Player(uid);
+    let data = tables(world);
+    let inference = &data.quest().inference;
     let parents = wire::FinishedParentQuestNotify {
-        parent_quest_list: book.parents().map(parent_proto).collect(),
+        parent_quest_list: book
+            .parents()
+            .map(|parent| parent_proto(parent, inference))
+            .collect(),
         ..Default::default()
     };
     let quests = wire::QuestListNotify {
@@ -180,7 +190,7 @@ mod tests {
         parent.quest_vars[1] = 7;
         parent.quest_var_seq = 3;
 
-        let open = parent_proto(&parent);
+        let open = parent_proto(&parent, &InferenceTables::default());
         assert!(!open.is_finished);
         assert!(open.child_quest_list.is_empty());
         assert_eq!(open.quest_var, [0, 7, 0, 0, 0]);
@@ -188,7 +198,7 @@ mod tests {
 
         parent.state = ParentQuestState::Finished;
         parent.children = BTreeMap::from([(QuestId(35100), QuestState::Finished)]);
-        let done = parent_proto(&parent);
+        let done = parent_proto(&parent, &InferenceTables::default());
         assert!(done.is_finished);
         assert_eq!(done.parent_quest_state, 1);
         assert_eq!(done.parent_quest_id, 351);

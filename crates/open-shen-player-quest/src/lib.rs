@@ -9,6 +9,7 @@ pub mod event;
 pub mod exec;
 pub mod gate;
 mod handler;
+pub mod inference;
 mod lifecycle;
 pub mod notify;
 mod ops;

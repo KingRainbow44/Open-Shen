@@ -3,6 +3,12 @@ message ChapterBin
   field 1 chapter_id uint32 implicit
   field 2 state uint32 implicit
   field 3 notified bool implicit
+message InferenceWordBin
+  field 1 word_id uint32 implicit
+  field 2 unlocked_by uint32 implicit
+  field 3 interpreted bool implicit
+  field 4 associated bool implicit
+  field 5 submitted bool implicit
 message ParentQuestBin
   field 1 main_id uint32 implicit
   field 2 state uint32 implicit
@@ -14,6 +20,8 @@ message ParentQuestBin
   field 9 today_finish_count uint32 implicit
   field 10 last_finish_time_secs uint32 implicit
   field 11 accept_time_secs uint32 implicit
+  field 14 inference_words InferenceWordBin repeated
+  field 15 inference_conclusions uint32 repeated
 message QuestCompBin
   field 1 quests SubQuestBin repeated
   field 2 parents ParentQuestBin repeated

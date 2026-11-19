@@ -32,6 +32,17 @@ message ParentQuestBin {
   uint32 today_finish_count = 9;
   uint32 last_finish_time_secs = 10;
   uint32 accept_time_secs = 11;
+  repeated InferenceWordBin inference_words = 14;
+  repeated uint32 inference_conclusions = 15;
+}
+
+// `unlocked_by` 0 means the word was open from the start.
+message InferenceWordBin {
+  uint32 word_id = 1;
+  uint32 unlocked_by = 2;
+  bool interpreted = 3;
+  bool associated = 4;
+  bool submitted = 5;
 }
 
 message ChapterBin {
