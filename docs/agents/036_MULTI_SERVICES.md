@@ -940,6 +940,14 @@ the queue is the game's, straight to dbgate (`R.dbgate.offline_op.list` and `.tr
 of the login load, and routing it through multi would add a hop and a dependency to every login
 (agent).
 
+Slice D answers (agent): a uid another partition owns and an empty `op` are `BadRequest`;
+`QUEUE_FULL` answers `Retcode::FAIL`, as official `onSendOfflineOpReq` answers -1 for a full
+queue; `NO_SUCH_PLAYER` answers `PLAYER_NOT_EXIST`; an append dbgate refused (`BadRequest`, over
+64 KiB) is `BadRequest`, one it may have queued (three timeouts, another result) is
+`Unavailable`. A duplicate is pushed again; the game's cursor skips a seq it already applied.
+`append` keeps the `Appended` answer the mail claims built on; the handler reads dbgate's reply
+itself, since it needs the duplicate flag and the refusal kind.
+
 ### Calendar and activity service
 
 The region calendar holds every time window an operator controls at runtime (001): activity
@@ -1014,6 +1022,19 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
   `activity.data.update` with compare-and-set on its `data_version` (stale replies
   `stale = true` with the stored blob, so the caller retries on fresh data).
 - The calendar and activity data are region-wide, served on partition 0.
+- Slice D (agent): the service holds the stored `CalendarBin` and checks entries on set, so
+  `calendar.rs` works on `CalendarEntryBin` and needs no Rust mirror of it; `CalendarKind` is the
+  known kind check. A set with any entry failing the window or kind check is refused whole with
+  `BadRequest`; inside one set a later entry with the same kind and id wins. A set or remove that
+  changes nothing keeps the revision and publishes nothing. A calendar over the 1 MiB blob cap is
+  `BadRequest`. The calendar loads on first use and stays cached; a failed load is retried on the
+  next call, a stale save evicts it. A failed `activity.changed` publish is logged and the change
+  stands. `ActivityChangedNotify { uint64 revision = 1; }` lives in `multi.proto`.
+- Not built in slice D: pack entries (no `Server/ActivitySchedule` table in
+  `open-shen-resources` yet, and multi loads no pack, the `Area::Item` task), so the calendar
+  holds operator entries only, as it would on the 7.2 pack, which has no rows; with them
+  `Calendar::merge` and `open_at`, which nothing in multi reads; `activity.data.get` and
+  `.update`, whose messages no plan defines.
 
 ```proto
 // common.proto: transport's requests and multi's CalendarBin both carry these
@@ -1417,10 +1438,12 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
 - [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
   blacklist cap from the 7.2 client; make the table the default source once mapped.
-- [ ] `offline.rs`: `append` and the add handler.
+- [x] `offline.rs`: `append` and the add handler.
 - [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds and the
   `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
-  entries.
+  entries. Built: the calendar kinds, operator entries, `activity.global.get`, `.calendar.set`
+  and `.calendar.remove`; left: the pack entries (no `Server/ActivitySchedule` table, no pack in
+  multi) and the glue (no game multi glue yet).
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
@@ -1509,3 +1532,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `MAIL_MAX_NUM`; a global mail no empty mailbox can hold is refused before it is stored. The
   `Collected` claim rule is written down for when collectible mails are built. New tests were
   seen failing first. One in-game check added for the read mark after a claim, unrun.
+- [11-19-2026] (17:31:39) Slice D built, offline ops and the calendar: `offline_op.add`
+  (`OfflineService`, the retcodes and failures under the Offline operation service design, the
+  `OfflineOpNotify` push, `append` now over a shared `send`), `catalogue::multi::{OFFLINE_OP_ADD,
+  ACTIVITY_GLOBAL_GET, ACTIVITY_CALENDAR_SET, ACTIVITY_CALENDAR_REMOVE}`,
+  `game::ACTIVITY_CHANGED` with `ActivityChangedNotify`, and `activity/` (`calendar.rs` over
+  `CalendarBin`, `service.rs`, `start` on partition 0), wired into `run`. Agent picks are listed
+  under both designs. Not built: the pack entries, `Calendar::merge` and `open_at` (so
+  `operator_entries_replace_pack_entries_with_the_same_kind_and_id`,
+  `only_activity_schedule_rows_become_pack_entries` and the two `open_at` tests are not
+  written); `activity.data.*`; the game glue's split by kind (no `src/open-shen-game/src/multi/`
+  on main, and 062, 063 and 064 are not built); admin's calls of the new subjects (035). Every
+  new test was seen failing on `todo!()` first. Three in-game checks added, unrun.
