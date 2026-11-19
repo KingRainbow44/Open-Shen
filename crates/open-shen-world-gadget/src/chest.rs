@@ -21,6 +21,8 @@ pub struct Chest {
     /// The script's `level`, which picks the `drop_tag` row.
     pub level: u32,
     pub kind: ChestKind,
+    /// The script's `autopick`: the roll goes straight to the bag when it all fits.
+    pub auto_pick: bool,
 }
 
 /// Official `ChestComp`, `BossChestComp` and `BlossomChestComp`; only `Common` is built.
@@ -45,6 +47,7 @@ impl Chest {
                 Some(script) if script.is_blossom_chest => ChestKind::Blossom,
                 _ => ChestKind::Common,
             },
+            auto_pick: script.is_some_and(|script| script.autopick),
         }
     }
 }
@@ -421,6 +424,17 @@ mod tests {
         assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
         assert_eq!(tag_only.level, 1);
         assert_eq!(tag_only.kind, ChestKind::Common);
+    }
+
+    #[test]
+    fn a_chest_carries_its_scripts_autopick() {
+        let script = |autopick| GadgetScript {
+            autopick,
+            ..crate::testing::gadget_script()
+        };
+        assert!(Chest::from_script(Some(&script(true))).auto_pick);
+        assert!(!Chest::from_script(Some(&script(false))).auto_pick);
+        assert!(!Chest::from_script(None).auto_pick);
     }
 
     #[test]
