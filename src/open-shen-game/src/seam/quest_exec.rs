@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_quest::intent::{
-    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
-    RefreshGroupSuite, SetGameTime, SetSceneTag, TagOp,
+    AreaState, ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
+    RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
 };
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_group::api::{find_group, notify_lua};
@@ -12,17 +12,20 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::ids::{LevelTagId, SceneTagId};
+use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
 use open_shen_world_scene::time::{TimeLock, force_set_game_time, lock_game_time};
-use open_shen_world_scene::weather::{WeatherLock, lock_weather};
+use open_shen_world_scene::weather::{
+    WeatherLock, close_weather_area, lock_weather, open_weather_area,
+};
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(set_scene_tag);
     r.on_intent(change_level_tag);
+    r.on_intent(set_weather_area);
     r.on_intent(lock_weather_by_quest);
     r.on_intent(lock_game_time_by_quest);
     r.on_intent(set_game_time);
@@ -147,6 +150,36 @@ fn change_level_tag(world: &mut World, intent: ChangeLevelTag) {
     let tag = LevelTagId(intent.level_tag);
     if let Err(error) = tags::change_level_tag(world, row.scene_id, tag) {
         warn!("{intent:?} refused: {error}");
+    }
+}
+
+/// Official `getPersonalScene` of the row's scene, which only a world or room scene has.
+fn set_weather_area(world: &mut World, intent: SetWeatherArea) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let data = world.resource::<GameData>().0.scene();
+    let Some(row) = data.weathers.get(intent.area_id) else {
+        warn!("{intent:?} names no weather row, ignored");
+        return;
+    };
+    let kind = data.scenes.get(row.scene_id).map(|scene| scene.scene_type);
+    if !matches!(kind, Some(SceneType::World | SceneType::Room)) {
+        warn!(
+            "{intent:?} names a weather area of scene {}, not a world or room",
+            row.scene_id
+        );
+        return;
+    }
+
+    let area = WeatherAreaId(intent.area_id);
+    let changed = match intent.state {
+        AreaState::Open => open_weather_area(world, area),
+        AreaState::Closed => close_weather_area(world, area),
+    };
+    if let Err(error) = changed {
+        debug!("{intent:?} refused: {error}");
     }
 }
 
