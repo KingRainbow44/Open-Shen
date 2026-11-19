@@ -46,6 +46,7 @@ open-shen-script-world-gadget = { path = "crates/open-shen-script-world-gadget" 
 open-shen-sdk = { path = "src/open-shen-sdk" }
 open-shen-transport = { path = "crates/open-shen-transport" }
 open-shen-types = { path = "crates/open-shen-types" }
+open-shen-world-combat = { path = "crates/open-shen-world-combat" }
 open-shen-world-gadget = { path = "crates/open-shen-world-gadget" }
 open-shen-world-group = { path = "crates/open-shen-world-group" }
 open-shen-world-scene = { path = "crates/open-shen-world-scene" }

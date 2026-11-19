@@ -1,0 +1,129 @@
+//! Creature combat state: fight props, HP, life, energy and in-scene stamina.
+
+pub mod config;
+pub mod error;
+pub mod events;
+pub mod guard;
+pub mod hp;
+pub mod life;
+pub mod props;
+
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::SceneEntityInfo;
+use open_shen_types::EntityCategory;
+use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::info::InfoHooks;
+
+pub use config::CombatConfig;
+pub use error::CombatError;
+pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
+pub use guard::{GmInvincible, HpGuards, Pile};
+pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
+pub use props::init::{
+    CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
+    refresh_mp_props,
+};
+pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
+pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
+pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-combat",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_scene::PLUGIN);
+    r.init_world(init);
+    r.react(|schedule| {
+        schedule.configure_sets(
+            (CombatSet::Recalc, CombatSet::Notify)
+                .chain()
+                .in_set(Phase::World),
+        );
+        schedule.add_systems(
+            (init_avatar_combat, recalc_fight_props)
+                .chain()
+                .in_set(CombatSet::Recalc),
+        );
+    });
+}
+
+fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<CombatConfig>();
+    world.resource_mut::<InfoHooks>().entity.push(entity_info);
+}
+
+/// Official `Gadget::init` leaves a gadget without HP at `LIFE_NONE`.
+fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+    if let Some(props) = world.get::<FightProps>(entity) {
+        info.fight_prop_list = fight_prop_pairs(props);
+    }
+    match world.get::<Life>(entity) {
+        Some(life) => info.life_state = life.state.code(),
+        None if is_gadget(world, entity) => info.life_state = 0,
+        None => {}
+    }
+}
+
+fn is_gadget(world: &World, entity: Entity) -> bool {
+    world
+        .get::<EntityKind>(entity)
+        .is_some_and(|kind| kind.0 == EntityCategory::Gadget)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::{FightProp, LifeState};
+
+    use super::*;
+    use crate::props::testing::with_base;
+    use crate::testing::Scene;
+
+    #[test]
+    fn appear_info_carries_live_hp_and_life_state() {
+        let mut scene = Scene::new();
+        let mut props = with_base(&[(FightProp::BaseHp, 1000.0)]);
+        props.set_cur(FightProp::CurHp, 250.0);
+        let monster = scene.monster(props);
+        let mut info = SceneEntityInfo {
+            life_state: LifeState::Alive.code(),
+            ..SceneEntityInfo::default()
+        };
+        scene.world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
+
+        entity_info(&scene.world, monster, &mut info);
+
+        assert_eq!(info.life_state, LifeState::Dead.code());
+        let hp = info
+            .fight_prop_list
+            .iter()
+            .find(|pair| pair.prop_type == FightProp::CurHp.code())
+            .map(|pair| pair.prop_value);
+        assert_eq!(hp, Some(250.0));
+    }
+
+    #[test]
+    fn a_gadget_without_life_appears_with_life_none() {
+        let mut scene = Scene::new();
+        let gadget = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
+        let npc = scene.world.spawn(EntityKind(EntityCategory::Npc)).id();
+        let mut info = SceneEntityInfo {
+            life_state: LifeState::Alive.code(),
+            ..SceneEntityInfo::default()
+        };
+
+        entity_info(&scene.world, gadget, &mut info);
+        assert_eq!(info.life_state, 0);
+        assert!(info.fight_prop_list.is_empty());
+
+        info.life_state = LifeState::Alive.code();
+        entity_info(&scene.world, npc, &mut info);
+        assert_eq!(info.life_state, LifeState::Alive.code());
+    }
+}

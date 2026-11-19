@@ -1,0 +1,320 @@
+//! Recalculation of fight props from `PropSources`, as official `refreshCalProp`.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use bevy_ecs::query::QueryState;
+use open_shen_ecs::prelude::*;
+use open_shen_types::FightProp;
+use tracing::warn;
+
+use super::formula::{self, hp_ratio, normalise_hp};
+use super::notify::{diff, send_diff};
+use super::{CUR, FightProps, Layer, PropTable};
+use crate::props::init::restore_saved;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, SystemSet)]
+pub enum CombatSet {
+    Recalc,
+    Notify,
+}
+
+/// On an avatar while world-ability's `AvatarCombatMixin` reports combat; world-ability writes it.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct InCombat;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refresh {
+    pub before: BTreeMap<u32, f32>,
+    pub after: BTreeMap<u32, f32>,
+}
+
+/// A creature with no max HP yet is being initialised and starts full; one at 0 HP stays there.
+pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh {
+    let before = props.client_map();
+    let old_max = props.max_hp();
+    let old_ratio = hp_ratio(props.cur_hp(), old_max);
+
+    props.base.clear();
+    props.ability.clear();
+    for (source, map) in sources.iter() {
+        let layer = match source {
+            PropSource::Ability => &mut props.ability,
+            _ => &mut props.base,
+        };
+        for (prop, value) in &map.0 {
+            if CUR.contains(prop) {
+                warn_cur_prop(source, *prop);
+                continue;
+            }
+            layer.add(*prop, *value);
+        }
+    }
+
+    props.derived_base = derive(props, Layer::Base);
+    props.derived = derive(props, Layer::WithAbility);
+    if let Some((_, max, cur)) = props.energy_props() {
+        let limit = props.layered(max, Layer::WithAbility);
+        let energy = props.cur.get(cur).min(limit);
+        props.cur.set(cur, energy);
+    }
+
+    let max_hp = props.max_hp();
+    let hp = if old_max.abs() <= f32::EPSILON {
+        max_hp
+    } else if old_ratio != 0.0 {
+        normalise_hp(max_hp * old_ratio)
+    } else {
+        props.cur_hp()
+    };
+    props.cur.set(FightProp::CurHp, hp);
+
+    Refresh {
+        before,
+        after: props.client_map(),
+    }
+}
+
+fn derive(props: &FightProps, layer: Layer) -> PropTable {
+    let lookup = |prop| props.layered(prop, layer);
+    let mut derived = PropTable::default();
+    derived.set(FightProp::MaxHp, formula::max_hp(&lookup));
+    derived.set(FightProp::CurAttack, formula::cur_attack(&lookup));
+    derived.set(FightProp::CurDefense, formula::cur_defense(&lookup));
+    derived.set(FightProp::CurSpeed, formula::cur_speed(&lookup));
+    derived.set(
+        FightProp::ChargeEfficiency,
+        formula::charge_efficiency(&lookup),
+    );
+    derived
+}
+
+fn warn_cur_prop(source: PropSource, prop: FightProp) {
+    static IGNORED: AtomicU32 = AtomicU32::new(0);
+    let count = IGNORED.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        warn!("{source:?} source names current prop {prop:?}, ignored ({count} so far)");
+    }
+}
+
+pub(crate) type RecalcQuery = (Entity, Ref<'static, FightProps>);
+pub(crate) type RecalcFilter = (
+    With<PropSources>,
+    Or<(Changed<PropSources>, Added<FightProps>)>,
+);
+
+/// React system; a first refresh restores the saved state and notifies nothing.
+pub fn recalc_fight_props(world: &mut World, changed: &mut QueryState<RecalcQuery, RecalcFilter>) {
+    let entities: Vec<(Entity, bool)> = changed
+        .iter(world)
+        .map(|(entity, props)| (entity, props.is_added()))
+        .collect();
+    for (entity, added) in entities {
+        let (Some(mut props), Some(sources)) = (
+            world.get::<FightProps>(entity).cloned(),
+            world.get::<PropSources>(entity),
+        ) else {
+            continue;
+        };
+        // Sources can land after `FightProps`, so a first sum is any one from no max HP.
+        let first = added || props.max_hp().abs() <= f32::EPSILON;
+        let refreshed = refresh(&mut props, sources);
+        if let Some(mut stored) = world.get_mut::<FightProps>(entity) {
+            stored.set_if_neq(props);
+        }
+        restore_saved(world, entity);
+        if !first {
+            send_diff(world, entity, diff(&refreshed.before, &refreshed.after));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::ElementType;
+
+    use super::*;
+    use crate::props::testing::sources;
+
+    #[test]
+    fn refresh_sums_sources_in_source_order() {
+        let sources = sources(&[
+            (PropSource::Base, &[(FightProp::BaseHp, 1000.0)]),
+            (PropSource::Equip, &[(FightProp::HpPercent, 0.5)]),
+            (
+                PropSource::Talent,
+                &[(FightProp::Hp, 100.0), (FightProp::HpPercent, 0.25)],
+            ),
+        ]);
+        let mut props = FightProps::default();
+
+        refresh(&mut props, &sources);
+
+        assert_eq!(props.get(FightProp::HpPercent, Layer::Base), 0.75);
+        assert_eq!(props.max_hp(), 1000.0 * 1.75 + 100.0);
+    }
+
+    #[test]
+    fn refresh_puts_only_the_ability_source_in_the_ability_layer() {
+        let sources = sources(&[
+            (PropSource::Base, &[(FightProp::BaseAttack, 100.0)]),
+            (PropSource::Ability, &[(FightProp::Attack, 20.0)]),
+        ]);
+        let mut props = FightProps::default();
+
+        refresh(&mut props, &sources);
+
+        assert_eq!(props.get(FightProp::Attack, Layer::Base), 0.0);
+        assert_eq!(props.get(FightProp::Attack, Layer::WithAbility), 20.0);
+        assert_eq!(props.get(FightProp::CurAttack, Layer::Base), 100.0);
+        assert_eq!(props.get(FightProp::CurAttack, Layer::WithAbility), 120.0);
+    }
+
+    #[test]
+    fn refresh_starts_a_new_creature_at_full_hp() {
+        let mut props = FightProps::default();
+
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 800.0)])]),
+        );
+
+        assert_eq!(props.cur_hp(), 800.0);
+    }
+
+    #[test]
+    fn refresh_keeps_the_hp_ratio_when_max_hp_rises() {
+        let mut props = FightProps::default();
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 1000.0)])]),
+        );
+        props.set_cur(FightProp::CurHp, 250.0);
+
+        refresh(
+            &mut props,
+            &sources(&[
+                (PropSource::Base, &[(FightProp::BaseHp, 1000.0)]),
+                (PropSource::Equip, &[(FightProp::HpPercent, 1.0)]),
+            ]),
+        );
+
+        assert_eq!(props.max_hp(), 2000.0);
+        assert_eq!(props.cur_hp(), 500.0);
+    }
+
+    #[test]
+    fn refresh_leaves_a_dead_creature_at_zero_hp() {
+        let mut props = FightProps::default();
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 1000.0)])]),
+        );
+        props.set_cur(FightProp::CurHp, 0.0);
+
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 3000.0)])]),
+        );
+
+        assert_eq!(props.cur_hp(), 0.0);
+    }
+
+    #[test]
+    fn refresh_clamps_energy_to_the_new_maximum() {
+        let mut props = FightProps::default();
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::MaxWindEnergy, 80.0)])]),
+        );
+        props.set_cur(FightProp::CurWindEnergy, 70.0);
+
+        refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::MaxWindEnergy, 60.0)])]),
+        );
+
+        assert_eq!(props.energy(), Some((ElementType::Wind, 60.0, 60.0)));
+    }
+
+    #[test]
+    fn a_cur_prop_in_a_source_is_ignored() {
+        let mut props = FightProps::default();
+
+        refresh(
+            &mut props,
+            &sources(&[(
+                PropSource::Equip,
+                &[
+                    (FightProp::BaseHp, 100.0),
+                    (FightProp::CurHp, 5.0),
+                    (FightProp::CurHpDebts, 9.0),
+                ],
+            )]),
+        );
+
+        assert_eq!(props.cur_hp(), 100.0);
+        assert_eq!(props.get(FightProp::CurHpDebts, Layer::Base), 0.0);
+    }
+
+    #[test]
+    fn refresh_reports_the_client_maps_before_and_after() {
+        let mut props = FightProps::default();
+        let first = refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 100.0)])]),
+        );
+        assert!(first.before.is_empty());
+
+        let second = refresh(
+            &mut props,
+            &sources(&[(PropSource::Base, &[(FightProp::BaseHp, 200.0)])]),
+        );
+
+        assert_eq!(second.before[&FightProp::MaxHp.code()], 100.0);
+        assert_eq!(second.after[&FightProp::MaxHp.code()], 200.0);
+        assert_eq!(second.after[&FightProp::CurHp.code()], 200.0);
+    }
+
+    fn schedule() -> Schedule {
+        let mut schedule = Schedule::default();
+        schedule.add_systems(recalc_fight_props);
+        schedule
+    }
+
+    #[test]
+    fn an_unchanged_source_write_runs_no_recalc() {
+        let mut world = crate::testing::world();
+        let base = sources(&[(PropSource::Base, &[(FightProp::BaseHp, 100.0)])]);
+        let creature = world.spawn((base, FightProps::default())).id();
+        let mut schedule = schedule();
+        schedule.run(&mut world);
+        assert_eq!(world.get::<FightProps>(creature).unwrap().max_hp(), 100.0);
+        world.clear_trackers();
+
+        let mut sources = world.get_mut::<PropSources>(creature).unwrap();
+        let same = PropMap(vec![(FightProp::BaseHp, 100.0)]);
+        PropSources::set(&mut sources, PropSource::Base, same);
+        schedule.run(&mut world);
+
+        let props = world.entity(creature).get_ref::<FightProps>().unwrap();
+        assert!(!props.is_changed());
+    }
+
+    #[test]
+    fn a_changed_source_recalculates_on_the_next_run() {
+        let mut world = crate::testing::world();
+        let base = sources(&[(PropSource::Base, &[(FightProp::BaseHp, 100.0)])]);
+        let creature = world.spawn((base, FightProps::default())).id();
+        let mut schedule = schedule();
+        schedule.run(&mut world);
+
+        let mut sources = world.get_mut::<PropSources>(creature).unwrap();
+        let more = PropMap(vec![(FightProp::BaseHp, 150.0)]);
+        PropSources::set(&mut sources, PropSource::Base, more);
+        schedule.run(&mut world);
+
+        let props = world.get::<FightProps>(creature).unwrap();
+        assert_eq!((props.max_hp(), props.cur_hp()), (150.0, 150.0));
+    }
+}

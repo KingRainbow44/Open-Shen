@@ -1,0 +1,55 @@
+# Index of `open-shen-world-combat/`
+
+Creature combat state for one world task: fight props summed from `PropSources`, HP with its
+guards, life state with death and revive, elemental energy and in-scene stamina.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
+- `src/error.rs`: `CombatError`.
+- `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`.
+- `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
+  `GmInvincible` on the player entity.
+  - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
+    Run `godmode off`; the next hit lowers it.
+- `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
+  `change_hp` with the official limbo rules, `heal`, `set_hp_ratio`, the HP reason notify.
+  - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
+    heal number shows (the update notify, then its reason notify).
+  - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
+    its HP bar stops at the threshold during that phase and drops again after it.
+- `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
+  `fight_prop_list` and `life_state` (0 for a gadget without `Life`).
+  - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
+    traveler's real max HP from level and weapon, both numbers equal.
+  - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
+- `src/life.rs`: `Life`, `DieInfo`, `ReviveHp`, `set_life_state`, `revive`, the life state
+  notifies.
+  - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
+    party bar greys it out and a co-op partner sees the death animation.
+  - [ ] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
+    the death.
+  - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
+    dish's HP and can be switched in.
+- `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
+  `charge_efficiency`, `hp_ratio`, `normalise_hp`.
+- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `CreatureLevel`, `MpScale`,
+  `init_monster_props`, `refresh_mp_props`, `adjust_monster_level`.
+- `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
+  `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
+- `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
+  `send_full_avatar_props`.
+- `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
+  `recalc_fight_props` react system.
+  - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
+    crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
+    level and gear.
+  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
+    the attributes page and the HP bar keeps the same fraction.
+  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
+    every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
+- `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.
