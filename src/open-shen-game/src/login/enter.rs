@@ -20,7 +20,7 @@ use super::born::AwaitingBornData;
 use super::driver::LoginError;
 use super::hotfix::with_versions;
 use super::language::{ClientLanguage, PlayerCreatedAt};
-use super::ping::LastPing;
+use super::ping::{LastPing, PingClock};
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
@@ -136,11 +136,11 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
         kind: LoginKind::Relogin,
         is_new: false,
     };
-    // The old session's ping time would time the new one out before it ever pinged.
+    // The old session's ping times would time the new one out or fail its timescale check.
     cx.world
         .entity_mut(player)
         .insert((info, token))
-        .remove::<LastPing>();
+        .remove::<(LastPing, PingClock)>();
     let online = OnlineEntry {
         world: input.world.clone(),
         session: Some(input.session.clone()),

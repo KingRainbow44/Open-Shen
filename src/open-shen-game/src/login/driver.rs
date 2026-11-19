@@ -409,7 +409,7 @@ mod tests {
 
     use super::*;
     use crate::config::LoginSaveConfig;
-    use crate::login::ping::LastPing;
+    use crate::login::ping::{LastPing, PingClock};
     use crate::proto::{PartData, PlayerData};
     use crate::runtime::Route;
     use crate::runtime::testing::{Harness, LEVEL, Sent, login_registry, until};
@@ -955,11 +955,13 @@ mod tests {
         let pinged = |cx: &mut crate::runtime::WorldCx<'_>| {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
             cx.world.get::<LastPing>(player).is_some()
+                || cx.world.get::<PingClock>(player).is_some()
         };
         world
             .run(|cx| {
                 let player = cx.world.resource::<PlayerIndex>().get(Uid(10001)).unwrap();
-                cx.world.entity_mut(player).insert(LastPing(UnixMillis(1)));
+                let pinged = (LastPing(UnixMillis(1)), PingClock::default());
+                cx.world.entity_mut(player).insert(pinged);
             })
             .await
             .unwrap();

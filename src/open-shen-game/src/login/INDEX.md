@@ -62,9 +62,16 @@ node bookkeeping, kicks, ping and the client language.
   (an ack carrying `TrimOfflineOps` trims the queue).
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
-- `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource and the
-  total tick time check (`TickPivot`, `open_shen_game_ping_check_failures_total`).
+- `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource, the
+  total tick time check (on player-core's saved `TickPivot`) and the timescale check on the
+  gate's `sent_ms` (`PingClock`, `TIMESCALE_LIMIT`), both counted in
+  `open_shen_game_ping_check_failures_total`.
   - [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
     display keeps updating.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
     minutes; the session stays open and the log shows no `total_tick_time` failure.
+  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide, fight and idle for
+    five minutes; the log shows no `failed the timescale check` line.
+  - [ ] **In-game:** with `[game.login_save] ping_checks = true`, play a minute, log out, wait for
+    the save, close and restart the client, log in and play a minute; the log shows no
+    `total_tick_time` or timescale failure after the second login.

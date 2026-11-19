@@ -93,6 +93,7 @@ impl WorldPreset {
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
             ping_checks: PingChecks {
                 enabled: game.login_save.ping_checks,
+                timescale_limit: game.login_save.ping_timescale_limit,
             },
         }
     }
