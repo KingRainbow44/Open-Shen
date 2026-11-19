@@ -708,7 +708,7 @@ save-wait cache continues from the entry's versions.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum AggregateKey { Player(Uid), Blocks(Uid), Home(Uid) }
+pub enum AggregateKey { Player(Uid), Block(Uid, BlockId), Home(Uid) }
 
 pub struct SaveJob {
     pub key: AggregateKey,
@@ -717,7 +717,7 @@ pub struct SaveJob {
 }
 pub enum SaveBody {
     Player { version: DataVersion, envelope: Arc<SaveEnvelope>, summary: ProfileSummary },
-    Blocks(BTreeMap<BlockId, (DataVersion, Arc<[u8]>)>),
+    Block { version: DataVersion, groups: Arc<BlockGroups> },   // one row per aggregate
     Home { version: DataVersion, envelope: Arc<[u8]> },
 }
 pub enum AfterAck {
@@ -756,8 +756,7 @@ state machine in `state.rs`:
 
 ```
 Idle       --submit(j)--> InFlight(j)
-InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job;
-                                                        block maps merge, newer version per block)
+InFlight   --submit(k)--> InFlight, queued = k        (k replaces any older queued job)
 InFlight   --WRITTEN | SUPERSEDED--> Acked; queued ? InFlight(queued) : Idle
 InFlight   --STALE stored <= highest_sent--> as WRITTEN (an earlier send of ours landed late)
 InFlight   --STALE stored > highest_sent--> Foreign; queued dropped; Idle
@@ -1654,3 +1653,18 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   rebinds in a row and two logout-and-load cycles each enter at the last spot stood on. The ticked
   logout-and-load check in `login/INDEX.md` is unticked, since `Resume` now reads the last valid
   position instead of the raw one.
+- [11-18-2026] (23:07:11) Block saves, from an in-game report of picked gather points and opened
+  search points back after server restarts: the block store was never saved or loaded, so every
+  `GroupRecords` lived only as long as its world task. Design and agent pick: each block row is
+  its own aggregate `AggregateKey::Block(uid, block)` with its own version and one row per
+  `block.save`, so `AggregateState` stays as it is and one stale row holds back no other, in place
+  of the merged `Blocks(uid)` map above. `save_now` and every leave (shutdown included) run
+  `collect_dirty_blocks` for the world's owner and submit each row at its version plus one
+  (`SaveVersions::blocks`); a save-wait entry also holds the block saves still unacknowledged
+  and completes only when the player and every block are acked; the login loads every block page
+  (a save-wait hit too, with its waiting blocks over dbgate's rows) and `enter_world` hands them
+  to `insert_loaded_blocks` before the restore; a refused block save calls `mark_block_dirty`, a
+  foreign one drops the player as for its row. Tests in `save/envelope.rs`, `save/queue.rs`,
+  `save/wait.rs`, `login/driver.rs` (`block_pages_are_fetched_until_the_cursor_is_zero`) and
+  `save/mod.rs` (logout, restart and login, shutdown, save-wait relogin). In-game check unticked
+  in `save/INDEX.md`.

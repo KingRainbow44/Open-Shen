@@ -710,3 +710,7 @@ None.
   before the login's attach is dropped and the login lists again after it. The trim is asked by
   every save until dbgate confirms one up to the cursor, so a save replaced in the queue, retried
   or failed no longer loses it.
+- [11-18-2026] (23:07:11) Block envelope functions built for 031's block saves: `BLOCK_FORMAT`,
+  `BlockGroups`, `encode_block`, `decode_block`, `seal_block`, `open_block` and
+  `EnvelopeError::NewerBlockFormat`, with a golden, a sealed round trip, a newer format refusal and
+  a player blob refused as a block. Home functions still wait on 052.

@@ -1192,3 +1192,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `life_state` follow-up now names 042 and 039's `info.rs` default, 042's pull-forward line says
   what its info hook writes for an entity with no `Life`, and the `leave_dead` doc comment no
   longer promises 042 takes the notify over.
+- [11-18-2026] (23:07:11) Picked gather points and opened search points came back after server
+  restarts: their `GroupRecords` were right but the block store was never saved (031's block
+  saves, now built). `a_picked_gather_point_and_an_opened_search_point_stay_gone_after_a_restart`
+  in `persist.rs` pins both through `collect_dirty_blocks` and `insert_loaded_blocks` into a fresh
+  world; it passed before the fix, since the loss was in the game's save path.

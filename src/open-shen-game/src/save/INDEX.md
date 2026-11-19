@@ -12,8 +12,10 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
   passed, then the ping timeout. `request_save`, the `RequestSave` executor.
 - `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
-  `seal_player`, `open_player`, `EnvelopeError`.
-- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
+  `seal_player`, `open_player`, `BlockGroups` and `encode_block`, `decode_block`, `seal_block`,
+  `open_block`, `EnvelopeError`.
+- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`
+  (player and block row versions), the owner's dirty block saves with every save and leave,
   `enter_save_wait`, the reconnect hold, the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
   retry in a stopping world, the `PlayerLogoutReq` handler.
@@ -24,6 +26,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     where it stood and the server log shows a rebind, not a load.
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
     where it stood and the server log shows a load, not a rebind.
+  - [ ] **In-game:** pick an apple and investigate a search point, stop the game server with
+    Ctrl-C, start it and log in; the apple and the search point are both still gone.
 - `offline.rs`: Offline ops: `OfflineOpKind`, `OfflineOpCursor` and its `OFFLINE_OP_CURSOR` part,
   `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`, `apply`), the login list
   and its `catch_up` once attached, the driver (park through dbgate after the flush, a 60 s retry
@@ -40,8 +44,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   - [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
-- `queue.rs`: `SaveQueue`, `SaveJob`, `AfterAck`, `SaveEvent`, `AggregateKey`, the saver task
-  sealing and sending `player.save`, `report_lost` for state dropped unsaved until a later save
+- `queue.rs`: `SaveQueue`, `SaveJob`, `SaveBody`, `AfterAck`, `SaveEvent`, `AggregateKey` (the
+  player, and each block row on its own), the saver task sealing and sending `player.save` and
+  `block.save`, `report_lost` for state dropped unsaved until a later save
   lands, `open_shen_game_save_sealed_bytes`.
 - `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
@@ -50,4 +55,5 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     in; the chest is opened and its rewards are in the bag.
 - `state.rs`: `AggregateState`: one job in flight and one queued, stale and foreign replies, the
   retry backoff.
-- `wait.rs`: `SaveWaitCache`, `SaveWaitEntry`: left players whose save is not acknowledged yet.
+- `wait.rs`: `SaveWaitCache`, `SaveWaitEntry`, `WaitingBlock`: left players whose player or block
+  saves are not all acknowledged yet.
