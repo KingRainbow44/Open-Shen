@@ -1013,8 +1013,10 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
 ```
 
 - `scene_tags_reachable` is official `PlayerSceneComp::addSceneTag`'s scene lookup: a world or
-  room scene, a persistent dungeon, or a transient dungeon (017's `is_transient_dungeon`) only
-  while it is the owner's current scene. `set_scene_tag` refuses anything else
+  room scene, a persistent dungeon the owner has created (official
+  `getCreatedPersistentDungeonScenePtr`; here one with an `OwnedWorld.scenes` record, which its
+  first spawn adds), or a transient dungeon (017's `is_transient_dungeon`) only while it is the
+  owner's current scene. `set_scene_tag` refuses anything else
   (`UnreachableTags`). A transient dungeon's ops are dropped by `despawn_scene` and never saved,
   as official keeps them on the `DungeonScene` instance.
 - `set_scene_tag` checks the row's `sceneId`, appends the op (dropping an earlier op on the same

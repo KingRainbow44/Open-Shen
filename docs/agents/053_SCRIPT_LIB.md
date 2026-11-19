@@ -1244,7 +1244,8 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
 
 - Scene tags: official `PlayerSceneComp::addSceneTag` acts on the owner's current scene when it
   is a dungeon of that id, else `getWorldOrPersistentDungeonScenePtr`: a world or room scene, or
-  a persistent dungeon; anything else, a scene id with no `SceneRow` included, is -1 (false for
+  a persistent dungeon the owner has created (039: one with an `OwnedWorld.scenes` record, which
+  its first spawn adds); anything else, a scene id with no `SceneRow` included, is -1 (false for
   `CheckSceneTag`). 039's `scene_tags_reachable` gives the same answer, so a transient dungeon
   (no `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`, like 20154 or 20158) takes tag ops only while the
   owner is in it, and 039 drops them when the dungeon despawns and never saves them, as official
@@ -1259,8 +1260,10 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   plus `radius` on z, minus on x and minus on z must each lie in the destination's
   `SceneLayout` (official `isPosValid`; a scene without a layout is -1); the n-th uid goes to
   the n-th position. A non-zero `scene_id` other than the frame's needs the frame's scene to be
-  a big world scene (official `SCENE_WORLD`), the owner in this world and that scene already
-  spawned in this world (official `PlayerSceneComp::findScene`, no creation), else -1. Each uid
+  a big world scene (official `SCENE_WORLD`), the owner in this world and that scene a world or
+  room scene the owner's world holds: spawned, the world's main scene, or with an
+  `OwnedWorld.scenes` record (official `PlayerSceneComp::findScene` over the `PlayerWorld` scene
+  map, which login fills from the saved world and which never holds a dungeon), else -1. Each uid
   found in the frame's scene starts a transfer with reason `Lua`, or `LuaSkipUi` (041's new
   `TransferReason` for official `ENTER_REASON_LUA_SKIP_UI`) when `is_skip_ui`; a refused
   transfer is logged and the call still returns 0, as official ignores `jumpToScene`'s result.
@@ -1899,3 +1902,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   (official `findScene`); the missing terrain reload for a tag without `isSkipLoading` is
   recorded (039 Open questions) and `PlayCutScene*` is placed in `fns/scene.rs`. Tests seen
   failing first.
+- [11-19-2026] (15:46:37) Second review fixes on `feat/script-m5-scene-calls`: `TransPlayerToPos`
+  to another scene takes a world or room scene that is spawned, the world's main scene or saved
+  in `OwnedWorld.scenes` (so a relog keeps scene 3 to 6 moves working) and refuses dungeons; 039's
+  `scene_tags_reachable` takes a persistent dungeon only once it has an `OwnedWorld.scenes`
+  record. Tests seen failing first.
