@@ -7,6 +7,7 @@ use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::peer::uid_of_peer;
+use open_shen_world_scene::scene::players_in_scene;
 use tracing::debug;
 
 use crate::values::{scene_creature, team_entity};
@@ -99,7 +100,8 @@ fn to_authority(cx: &mut ScriptCx, creature: Entity, key: AbilityKey, update: Gl
     let holder = cx
         .world
         .get::<Authority>(creature)
-        .and_then(|held| uid_of_peer(cx.world, held.0));
+        .and_then(|held| uid_of_peer(cx.world, held.0))
+        .filter(|uid| players_in_scene(cx.world, cx.frame.scene).contains(uid));
     let Some(uid) = holder else {
         debug!("{creature} has no authority player, global value update skipped");
         return;
@@ -215,6 +217,22 @@ mod tests {
                 0.0
             )]
         );
+    }
+
+    #[test]
+    fn creature_calls_skip_an_authority_player_standing_in_another_scene() {
+        let mut harness = Harness::new(
+            "local monster = ScriptLib.GetEntityIdByConfigId(context, 1)\n\
+             Record(context, ScriptLib.AddEntityGlobalFloatValueByEntityId(context, { monster }, 'GV_B', 1))\n\
+             Record(context, ScriptLib.AddEntityGlobalFloatValueByConfigId(context, { 1 }, 'GV_A', 1))",
+        );
+        owner_holds_the_monster(&mut harness);
+        let elsewhere = harness.other_scene();
+        harness.enter_owner_in(elsewhere);
+        harness.sent::<ServerUpdateGlobalValueNotify>();
+
+        assert_eq!(harness.call(), ["0", "0"]);
+        assert!(sent(&mut harness).is_empty());
     }
 
     #[test]
