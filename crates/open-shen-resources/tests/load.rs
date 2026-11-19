@@ -1234,7 +1234,11 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
         return;
     };
 
-    let resources = ResourcePack::load(&config, &[Area::Monster, Area::Npc, Area::Scene]).unwrap();
+    let resources = ResourcePack::load(
+        &config,
+        &[Area::Monster, Area::Npc, Area::Scene, Area::Dungeon],
+    )
+    .unwrap();
 
     let monster = resources.monster();
     assert_eq!(monster.monsters.len(), 3518);
