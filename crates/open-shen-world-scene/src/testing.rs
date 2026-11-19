@@ -578,7 +578,7 @@ impl Harness {
         self.invoke(uid, msg);
     }
 
-    /// Leaves the last valid position at `valid` and the avatar at `then`, too soon after to follow.
+    /// Sets last valid to `valid`, then moves the avatar on to `then` before last valid can follow.
     pub fn walk_past_last_valid(&mut self, uid: Uid, avatar: Entity, valid: Vec3, then: Vec3) {
         self.walk(uid, avatar, valid, MotionState::RUN);
         let now = self.world.resource::<WallClock>().now().0;
