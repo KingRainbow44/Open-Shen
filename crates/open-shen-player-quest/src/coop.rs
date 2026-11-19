@@ -342,22 +342,16 @@ fn notify_progress(world: &mut World, player: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `notifyChapterUpdate`: one chapter, unlocked or opening.
+/// Official `notifyChapterUpdate`: an unlocked chapter only, else nothing.
 fn notify_chapter(world: &mut World, player: Entity, chapter: u32) {
     let (Some(uid), Some(book)) = (audience(world, player), book(world, player)) else {
         return;
     };
-    let data = tables(world);
-    let proto = match book.chapters.get(&chapter) {
-        Some(unlocked) => unlocked_proto(world, chapter, unlocked),
-        None => {
-            let Some(row) = data.quest().coop.chapters.get(chapter) else {
-                return;
-            };
-            let reasons = lock_reasons(world, player, &row.unlock_cond);
-            opening_proto(world, row, reasons)
-        }
+    let Some(unlocked) = book.chapters.get(&chapter) else {
+        debug!("coop chapter {chapter} is not unlocked, no chapter update");
+        return;
     };
+    let proto = unlocked_proto(world, chapter, unlocked);
     let notify = wire::CoopChapterUpdateNotify {
         chapter_list: vec![proto],
         ..Default::default()
@@ -772,6 +766,19 @@ mod tests {
         assert_eq!(failed[0].chapter_id, COOP_CHAPTER);
         assert_eq!(failed[0].textmap_id, "7001");
         assert!(wire::MainCoopFailNotify::try_from(sent.last().unwrap().clone()).is_ok());
+    }
+
+    #[test]
+    fn fail_maincoop_sends_no_chapter_update_for_a_locked_chapter() {
+        let mut harness = Harness::new();
+        running(&mut harness);
+        harness.sent();
+
+        run_exec(&mut harness, QUEST, COOP_MAIN, fail_maincoop, &["7001"]).unwrap();
+
+        let sent = harness.sent();
+        assert!(of::<wire::CoopChapterUpdateNotify>(&sent).is_empty());
+        assert_eq!(of::<wire::MainCoopFailNotify>(&sent).len(), 1);
     }
 
     #[test]
