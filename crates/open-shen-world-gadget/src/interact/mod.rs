@@ -166,9 +166,12 @@ pub fn plan(
         effect: InteractEffect::None,
     };
     if let Some(chest) = world.get::<Chest>(gadget) {
-        chest::check(world, uid, gadget)?;
-        let data = world.resource::<GameData>().0.clone();
-        plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
+        chest::check(world, uid, gadget, chest)?;
+        // Official Start runs only `interactCheck`; the drop is looked up on Finish.
+        if op == InteractOp::Finish {
+            let data = world.resource::<GameData>().0.clone();
+            plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
+        }
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;

@@ -61,7 +61,12 @@ pub struct ChestOpened {
 impl Event for ChestOpened {}
 
 /// Official `ChestComp::interactCheck`: any state but `Default` is locked, guests never open.
-pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retcode> {
+pub(crate) fn check(world: &World, uid: Uid, gadget: Entity, chest: &Chest) -> Result<(), Retcode> {
+    // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
+    if chest.kind != ChestKind::Common {
+        debug!("{:?} chest refused: not built", chest.kind);
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
     let state = world
         .get::<GadgetStateComp>(gadget)
         .map_or(0, |state| state.0);
@@ -76,11 +81,6 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
 
 /// Official `findDropIdCountByFallbackDropIdOrDropTag`; no drop fails, as official's -1 does.
 pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
-    // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
-    if chest.kind != ChestKind::Common {
-        debug!("{:?} chest refused: not built", chest.kind);
-        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
-    }
     let (drop, count) = match (chest.drop, &chest.drop_tag) {
         (Some(drop), _) => (drop, 1),
         (None, Some(tag)) => {
@@ -442,6 +442,15 @@ mod tests {
                 "{fields:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_chest_without_a_drop_starts_and_refuses_only_on_finish() {
+        let (harness, _, chest) = harness("");
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        assert!(plan(&harness.world, player, id, InteractOp::Start).is_ok());
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
     }
 
     #[test]
