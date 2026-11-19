@@ -886,6 +886,37 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_world_dying_with_only_a_block_save_queued_still_holds_its_player() {
+        let mut registrar = Registrar::new();
+        registrar.init_world(|_, _| panic!("world construction failed"));
+        let config = crate::config::LoginSaveConfig::default();
+        let mut harness = Harness::new(registrar.finish().unwrap(), config).await;
+        harness.dbgate.hold_block_saves();
+        let saving = SaveJob {
+            key: AggregateKey::Block(Uid(10001), open_shen_types::BlockId(4)),
+            version: open_shen_data::DataVersion(2),
+            body: SaveBody::Block(Arc::default()),
+            after_ack: AfterAck::Nothing,
+        };
+        harness.env.saves.submit(saving);
+        let _in_flight = harness.dbgate.next_block_save().await;
+        let world = harness.env.directory.get_or_start(big(10001), &harness.env);
+        let online = crate::login::OnlineEntry {
+            world: world.clone(),
+            session: None,
+            epoch: crate::login::LoginEpoch::new(5).unwrap(),
+            account: open_shen_types::AccountId(10001),
+            created_at: UnixMillis(0),
+        };
+        harness.env.login.locator.insert(Uid(10001), online);
+        within(world.finished()).await;
+        let status = harness.node.next_status().await;
+        assert_eq!(status.presence, PlayerPresence::SAVE_WAIT);
+        let waiting = harness.env.login.waits.get(Uid(10001)).unwrap();
+        assert!(waiting.envelope.is_none() && waiting.player_acked);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn an_oversize_frame_kicks_only_its_receivers_and_keeps_the_tunnel() {
         let env = env(empty_registry());
         let mut link = Link::new().await;

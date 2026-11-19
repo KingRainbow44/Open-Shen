@@ -20,8 +20,8 @@ pub(crate) struct LoadedPlayer {
     pub blocks: BTreeMap<BlockId, LoadedBlock>,
     pub created_at: UnixMillis,
     pub is_new: bool,
-    /// Loaded from the save-wait cache, whose entry goes as the player enters the world.
-    pub from_wait: bool,
+    /// The save-wait entry's version, whose entry goes as the player enters the world.
+    pub from_wait: Option<DataVersion>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -36,24 +36,35 @@ pub(crate) async fn load(
     waits: &SaveWaitCache,
     uid: Uid,
 ) -> Result<LoadedPlayer, LoginError> {
-    if let Some(entry) = waits.get(uid) {
-        let mut blocks = match entry.coverage {
-            BlockCoverage::Every => BTreeMap::new(),
-            BlockCoverage::Unacked => {
-                let rows = block_pages(broker, uid, Vec::new(), 0).await?;
-                open_blocks(uid, rows).await?
-            }
-        };
-        overlay_waiting(&mut blocks, &entry.blocks);
-        return Ok(LoadedPlayer {
-            envelope: entry.envelope,
+    let Some(entry) = waits.get(uid) else {
+        return from_dbgate(broker, uid).await;
+    };
+    let mut loaded = match &entry.envelope {
+        Some(envelope) => LoadedPlayer {
+            envelope: envelope.clone(),
             version: entry.version,
-            blocks,
+            blocks: BTreeMap::new(),
             created_at: entry.created_at,
             is_new: false,
-            from_wait: true,
-        });
+            from_wait: None,
+        },
+        None => from_dbgate(broker, uid).await?,
+    };
+    loaded.from_wait = Some(entry.version);
+    match entry.coverage {
+        BlockCoverage::Every => loaded.blocks.clear(),
+        BlockCoverage::Unacked if entry.envelope.is_some() => {
+            let rows = block_pages(broker, uid, Vec::new(), 0).await?;
+            loaded.blocks = open_blocks(uid, rows).await?;
+        }
+        BlockCoverage::Unacked => {}
     }
+
+    overlay_waiting(&mut loaded.blocks, &entry.blocks);
+    Ok(loaded)
+}
+
+async fn from_dbgate(broker: &Broker, uid: Uid) -> Result<LoadedPlayer, LoginError> {
     let request = LoadPlayerReq {
         uid: uid.0,
         ..LoadPlayerReq::default()
@@ -73,7 +84,7 @@ pub(crate) async fn load(
             blocks: BTreeMap::new(),
             created_at,
             is_new: true,
-            from_wait: false,
+            from_wait: None,
         });
     }
     let rows = match rsp.next_block_id {
@@ -90,7 +101,7 @@ pub(crate) async fn load(
         blocks,
         created_at,
         is_new: false,
-        from_wait: false,
+        from_wait: None,
     })
 }
 

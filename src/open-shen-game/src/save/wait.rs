@@ -16,7 +16,8 @@ use crate::login::LoginEpoch;
 pub struct SaveWaitEntry {
     pub epoch: LoginEpoch,
     pub version: DataVersion,
-    pub envelope: Arc<SaveEnvelope>,
+    /// `None` when only block saves were left waiting; a relogin reads the player from dbgate.
+    pub envelope: Option<Arc<SaveEnvelope>>,
     pub account: AccountId,
     pub created_at: UnixMillis,
     /// Official `block_info_map`: the owner's blocks, each acked or still saving.
@@ -147,7 +148,7 @@ mod tests {
         SaveWaitEntry {
             epoch: LoginEpoch::new(1).unwrap(),
             version: DataVersion(version),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: AccountId(1),
             created_at: UnixMillis(0),
             blocks: BTreeMap::new(),

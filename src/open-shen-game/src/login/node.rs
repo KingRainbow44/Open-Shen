@@ -361,7 +361,7 @@ mod tests {
         let waiting = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(2),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: AccountId(10002),
             created_at: UnixMillis(0),
             blocks: Default::default(),
@@ -397,7 +397,7 @@ mod tests {
         let waiting = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(2),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: AccountId(10001),
             created_at: UnixMillis(0),
             blocks: Default::default(),

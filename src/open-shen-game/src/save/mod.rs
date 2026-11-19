@@ -206,7 +206,7 @@ pub(crate) fn enter_save_wait(
     publish_status(env, node_status(uid, presence, online));
 }
 
-/// `None` without a player save waiting: its block saves alone do not hold the player here.
+/// `None` with no save of the player or its blocks waiting.
 fn wait_entry(
     online: &OnlineEntry,
     jobs: &[&SaveJob],
@@ -234,17 +234,24 @@ fn wait_entry(
             _ => {}
         }
     }
-    let (version, envelope) = player?;
+    let saving = blocks.values().any(|waiting| !waiting.acked);
+    if player.is_none() && !saving {
+        return None;
+    }
+    let (version, envelope) = match player {
+        Some((version, envelope)) => (version, Some(envelope)),
+        None => (DataVersion(0), None),
+    };
 
     Some(SaveWaitEntry {
         epoch: online.epoch,
         version,
+        player_acked: envelope.is_none(),
         envelope,
         account: online.account,
         created_at: online.created_at,
         blocks,
         coverage,
-        player_acked: false,
     })
 }
 
@@ -589,7 +596,7 @@ mod tests {
         let waiting = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: AccountId(UID),
             created_at: UnixMillis(42),
             blocks: Default::default(),
@@ -1040,6 +1047,38 @@ mod tests {
         }
 
         #[tokio::test(start_paused = true)]
+        async fn a_save_wait_entry_without_a_player_save_loads_the_player_from_dbgate() {
+            let (mut harness, world) = logged_in().await;
+            log_out(&world).await;
+            let (blob, version) = born::saved_offline(&mut harness).await;
+            let waiting = wait::WaitingBlock {
+                version: DataVersion(3),
+                groups: Arc::new(picked()),
+                acked: false,
+            };
+            let entry = SaveWaitEntry {
+                epoch: LoginEpoch::new(3).unwrap(),
+                version: DataVersion(0),
+                envelope: None,
+                account: AccountId(UID),
+                created_at: UnixMillis(42),
+                blocks: BTreeMap::from([(BLOCK, waiting)]),
+                coverage: BlockCoverage::Unacked,
+                player_acked: true,
+            };
+            harness.env.login.waits.insert(Uid(UID), entry);
+            harness.start_login(8, UID);
+            harness.node.commit().await;
+            harness.answer_load(Some(blob), version).await;
+            let (rsp, _) = harness.gate.login_rsp(8).await;
+            assert_eq!(rsp.player_data_version, version);
+            let (group, versions) = held(&harness.world(UID)).await;
+            assert_eq!(group.as_ref(), picked().get(&GroupId(7)));
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(3))]));
+            assert!(harness.env.login.waits.get(Uid(UID)).is_none());
+        }
+
+        #[tokio::test(start_paused = true)]
         async fn a_save_wait_relogin_takes_its_waiting_block_over_the_dbgate_row() {
             let mut harness = born::stock_harness("").await;
             let stale = BlockGroups::from([(GroupId(7), SaveEnvelope::default())]);
@@ -1058,7 +1097,7 @@ mod tests {
             let entry = SaveWaitEntry {
                 epoch: LoginEpoch::new(3).unwrap(),
                 version: DataVersion(4),
-                envelope: Arc::default(),
+                envelope: Some(Arc::default()),
                 account: AccountId(UID),
                 created_at: UnixMillis(42),
                 blocks: BTreeMap::from([(BLOCK, waiting)]),

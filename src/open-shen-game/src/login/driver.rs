@@ -200,7 +200,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         envelope: Arc::default(),
         versions: SaveVersions::default(),
         blocks: Vec::new(),
-        from_wait: false,
+        from_wait: None,
         kick: kick.clone(),
         hotfix: hotfix.clone(),
         offline_ops: Vec::new(),
@@ -232,7 +232,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         .await
         .map_err(committed)?;
     // Left running since the owner went offline, its blocks may be older than dbgate's rows.
-    if !loaded.from_wait
+    if loaded.from_wait.is_none()
         && let Some(stale) = env.directory.get(big(uid))
     {
         stale.shutdown().await;
@@ -595,7 +595,7 @@ mod tests {
         SaveWaitEntry {
             epoch: LoginEpoch::new(epoch).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
@@ -712,7 +712,7 @@ mod tests {
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
@@ -741,7 +741,7 @@ mod tests {
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
@@ -799,7 +799,7 @@ mod tests {
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
             version: open_shen_data::DataVersion(4),
-            envelope: Arc::default(),
+            envelope: Some(Arc::default()),
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),

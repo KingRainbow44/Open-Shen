@@ -61,8 +61,8 @@ pub(crate) struct LoginInput {
     pub versions: SaveVersions,
     /// The owner's block rows, for the block store before any group loads.
     pub blocks: Vec<(BlockId, BlockGroups)>,
-    /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
-    pub from_wait: bool,
+    /// The save-wait entry it loaded from, by version, which goes once the player is in.
+    pub from_wait: Option<DataVersion>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
@@ -110,9 +110,8 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
         created_at: input.created_at,
     };
     // Before attach: a leave from here on puts its own entry in at this same version.
-    if input.from_wait {
-        let login = &cx.env().login;
-        login.waits.remove_version(input.uid, input.versions.player);
+    if let Some(version) = input.from_wait {
+        cx.env().login.waits.remove_version(input.uid, version);
     }
     if !attach(cx, &input, online) {
         return Ok(());
