@@ -71,6 +71,7 @@ pub(crate) struct TestGadget {
     pub state: u32,
     pub route_id: Option<u32>,
     pub start_route: bool,
+    pub route_index: i32,
 }
 
 #[derive(Resource)]
@@ -143,6 +144,7 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
             state: script.state.unwrap_or_default() as u32,
             route_id: script.route_id,
             start_route: script.start_route,
+            route_index: script.route_index,
         };
         world.entity_mut(spawned).insert(gadget);
     }

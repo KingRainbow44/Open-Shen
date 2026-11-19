@@ -111,7 +111,7 @@ impl Platform {
             route_id: script.route_id.unwrap_or(0),
             start_route: script.start_route,
             run: PlatformRun::Stopped,
-            start_index: 0,
+            start_index: script.route_index,
             start_scene_ms: 0,
             stop_scene_ms: 0,
             point_array: None,

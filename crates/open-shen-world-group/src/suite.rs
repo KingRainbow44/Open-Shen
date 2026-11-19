@@ -746,6 +746,7 @@ fn flow_gadget(entry: &GadgetScript, flow: &FlowGadgetScript) -> GadgetScript {
     if let Some(platform) = flow.platform {
         gadget.route_id = Some(platform.route_id).filter(|route| *route != 0);
         gadget.start_route = platform.is_started;
+        gadget.route_index = platform.route_index;
     }
     gadget
 }
@@ -1155,7 +1156,7 @@ suite_disk = {
         monsters = { 2 },
         gadgets = {
             { config_id = 3, state = 202 },
-            { config_id = 4, state = 201, platform_info = { point_id = 0, move_type = 1, route_id = 0, route_index = 0, is_started = false } }
+            { config_id = 4, state = 201, platform_info = { point_id = 0, move_type = 1, route_id = 0, route_index = 3, is_started = false } }
         },
         regions = { }, triggers = { "second" }, npcs = { },
         variables = { { config_id = 1, name = "stage", value = 2 } }
@@ -1244,6 +1245,7 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
             state: 201,
             route_id: None,
             start_route: false,
+            route_index: 3,
         };
         assert_eq!(gadget(&harness, group, 4), route);
         assert_eq!(triggers(&harness, group), ["second"]);
