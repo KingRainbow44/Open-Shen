@@ -1178,7 +1178,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 ## Open questions
 
-None.
+- 7.2 `KillSelf` carries `configIdArray` (gadget ids, mostly the owner's own), `hideEntity` and
+  `doOffStage`, none of them in 3.4. Is `configIdArray` a filter on the target's id, as on
+  `ByTargetConfigID`, and what do the other two do? Until answered, a `configIdArray` without
+  the target's id skips the action and the other two are not read.
 
 ## Progress
 
@@ -1266,3 +1269,16 @@ then an alive target dies through `change_hp(SubKillSelf)` with the `kill_self_t
 `kill_self_removes_an_hp_less_gadget`.
 
 [11-19-2026] (04:50:56) `KillSelf` built as designed above; `banDrop` is still unread.
+
+[11-19-2026] (05:14:15) `KillSelf` review fixes, design step, official `killSelfHandler` and its
+timer: after the HP step every target still in its scene leaves with `VISION_DIE`, a dead one
+and one whose HP change was refused included. The leave is a `KillSelfLeave` event queued behind
+`CreatureDied`, so the monster death pipeline (drops, `ANY_MONSTER_DIE`, challenge counts) runs
+first and the leave finds the monster gone. A monster still there leaves as official
+`Group::delEntity` (dead until a refresh, no event), a group gadget through 046's
+`remove_member(Kill)`, anything else through `despawn_entities(DIE)`; an avatar is left to its
+own death flow. `KillSelfParams` gains `config_id_array`; a non-empty one without the target's
+gadget or monster id skips the action (open question above). Tests
+`kill_self_reads_its_config_id_array`, `kill_self_removes_a_gadget_killed_through_its_hp`,
+`kill_self_removes_a_dead_target`, `kill_self_removes_a_monster_whose_hp_change_is_refused`,
+`kill_self_spares_a_target_missing_from_its_config_id_array`.

@@ -989,7 +989,8 @@ None.
     list without `lightWeightRemove` entries on a light config monster, the elite ability, the
     other affixes; level entity `monsterAbilities` (E27, obfuscated) are left off the tail.
     Gadget: `nonHumanoidMoveAbilities` when the excel row `hasMove` and the config `move` is a
-    `ConfigRigidbodyMove` or `ConfigAnimatorMove`, then the config list. 7.2 obfuscates the
+    `ConfigSimpleMove`, `ConfigRigidbodyMove`, `ConfigAnimatorMove` or `ConfigMixinDriveMove`,
+    then the config list (see the 05:14:15 entry for obfuscated move types). 7.2 obfuscates the
     `nonHumanoidMoveAbilities` key (one of `ECKEKIALKKH` or `DGMMHCBBEJK`, unrecovered), and
     embryo ids are positional, so an entity that needs that list gets no `Abilities` while the
     pack does not name it; until 018 names it, monsters and moving gadgets keep today's
@@ -1007,3 +1008,23 @@ None.
   traced, and modifier `properties` with `isLimitedProperties` plus
   `AbilityPropExcelConfigData` (plain keys in 7.2) are not loaded. Still open: level entity
   monster abilities (E27) and the 7.2 `nonHumanoidMoveAbilities` key.
+- [11-19-2026] (05:14:15) Review fixes on `feat/world-ability-m3-blockers`, design step:
+  - Gadget move classes: official `Gadget::initAbility` counts four move types as non-humanoid
+    (above). 7.2 obfuscates some move `$type`s (`OGIPABMABBA` and others) and names no
+    `ConfigSimpleMove`, so a `hasMove` gadget whose move type is not a plain `Config*` name is
+    unknown and gets no `Abilities`, named list or not. Tests
+    `a_mixin_drive_gadget_gets_the_non_humanoid_list_first`,
+    `a_gadget_with_an_obfuscated_move_gets_no_abilities`.
+  - Limbo line: official `changeCurHp` floors limbo damage at `max(1, ratio * max_hp)`, `ratio`
+    being `AbilityComp::getProperty("Actor_HpThresholdRatio")`: a `PileValue` with default 0,
+    stack method `Top`, no clamp, and no `AbilityPropExcelConfigData` row, so never limited.
+    `ActorModifier::attach` adds each config `properties` entry, evaluated on the parent
+    ability, at the lowest free pile index (0 holds the default) and removal deletes that index;
+    `Top` reads the highest index. Resources: `ConfigModifier` gains
+    `hp_threshold_ratio: Option<DynamicFloat>` from `properties` (plain in 7.2). World-ability:
+    `AppliedModifier` gains `hp_threshold_ratio: Option<f32>`, which `modifier_change` evaluates
+    as `exec::eval` does, on the parent instance; `state.rs` keeps the pile in a
+    `HpThresholdRatios` component and writes 042's `HpGuards::hp_threshold_ratio` on each add
+    and remove. Other modifier properties stay unread (`props.rs`). Tests
+    `a_modifier_reads_its_hp_threshold_ratio`, `the_threshold_ratio_is_the_highest_pile_index`,
+    `a_threshold_modifier_change_evaluates_on_the_parent_instance`.
