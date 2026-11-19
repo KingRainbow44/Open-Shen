@@ -491,6 +491,11 @@ fn pick_load_suite(world: &mut World, group: Entity) {
         state.target = target;
     }
 
+    if script.init_config.is_flow() {
+        pick_flow_suite(world, group, &script, state);
+        return;
+    }
+
     let restored = state.main;
     if restored == 0 || state.target != 0 {
         let mut rng = world.resource_mut::<WorldRng>();
@@ -510,6 +515,19 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     }
     if changed {
         clean_bin(world, group);
+    }
+}
+
+/// Official `initFlowGroup`: the saved suite, else the init suite, and never `cleanBin`.
+fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut state: SuiteState) {
+    if state.main == 0 || state.target != 0 {
+        let mut rng = world.resource_mut::<WorldRng>();
+        state.main = refresh_suite_index(script, &mut state, 0, &mut rng);
+    } else if !script.suite_disk.contains_key(&state.main) {
+        state.main = 0;
+    }
+    if let Some(mut held) = world.get_mut::<SuiteState>(group) {
+        *held = state;
     }
 }
 

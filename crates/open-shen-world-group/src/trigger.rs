@@ -106,6 +106,24 @@ impl TriggerTable {
         }
     }
 
+    /// Official `delTrigger`: by name, whichever suites hold it.
+    pub(crate) fn delete(&mut self, name: &str) {
+        self.remove(name);
+    }
+
+    /// Official `clearTriggers(keep)`: every trigger `keep` refuses goes by name.
+    pub(crate) fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        let gone: Vec<String> = self
+            .slots
+            .keys()
+            .filter(|name| !keep(name))
+            .cloned()
+            .collect();
+        for name in gone {
+            self.remove(&name);
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         self.by_event.clear();
         self.slots.clear();

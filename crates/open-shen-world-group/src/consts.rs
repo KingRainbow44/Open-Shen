@@ -229,6 +229,33 @@ pub const GROUP_KILL_POLICY: ConstTable = ConstTable {
     ],
 };
 
+/// Official `data::FlowSuiteOperatePolicy`; the Lua table drops the `FLOW_SUITE_OP_` prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlowSuitePolicy {
+    /// Every gadget of the disk, in its script state.
+    Default = 0,
+    /// Gadgets in their disk state; removal spares one whose state moved on.
+    Complete = 1,
+}
+
+impl FlowSuitePolicy {
+    pub fn from_code(code: i64) -> Option<Self> {
+        Some(match code {
+            0 => Self::Default,
+            1 => Self::Complete,
+            _ => return None,
+        })
+    }
+}
+
+pub const FLOW_SUITE_POLICY: ConstTable = ConstTable {
+    name: "FlowSuiteOperatePolicy",
+    members: &[
+        ("DEFAULT", FlowSuitePolicy::Default as i64),
+        ("COMPLETE", FlowSuitePolicy::Complete as i64),
+    ],
+};
+
 /// The six `ProtEntityType` values official binds as `EntityType`.
 pub const ENTITY_TYPE: ConstTable = ConstTable {
     name: "EntityType",
@@ -263,6 +290,7 @@ pub const SANDBOX_TABLES: &[ConstTable] = &[
     EVENT_TYPE,
     REGION_SHAPE,
     GROUP_KILL_POLICY,
+    FLOW_SUITE_POLICY,
     ENTITY_TYPE,
     VISION_LEVEL_TYPE,
 ];

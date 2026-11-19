@@ -107,6 +107,8 @@ const TEST_PLUGIN: Plugin = Plugin {
                 revert: |_, _, _| {},
                 remove: test_remove,
                 alive: test_alive,
+                state: |_, _| None,
+                set_state: |_, _, _| {},
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });

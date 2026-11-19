@@ -65,6 +65,8 @@ fn init(world: &mut World, _: &WorldInit) {
         revert: state::revert_to_script,
         remove: remove_member,
         alive: is_alive,
+        state: state::gadget_state,
+        set_state: set_member_state,
     });
     world
         .resource_mut::<VmInstallers>()
@@ -114,6 +116,12 @@ fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpaw
         }
         SpawnSource::Npc(script) => npc::build_member(world, spec, script),
         SpawnSource::Region(_) => Err(GroupSpawnError::NoBuilders),
+    }
+}
+
+fn set_member_state(world: &mut World, gadget: Entity, state: u32) {
+    if let Err(error) = state::set_state(world, gadget, state) {
+        debug!("flow suite state of {gadget}: {error}");
     }
 }
 

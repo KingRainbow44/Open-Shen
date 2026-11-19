@@ -164,6 +164,20 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let state = root.get::<SuiteState>().cloned().unwrap_or_default();
     let records = root.get::<GroupRecords>().cloned().unwrap_or_default();
+    let flow = root
+        .get::<Group>()
+        .is_some_and(|group| group.script.init_config.is_flow());
+    if flow {
+        // Official `flowToBin`: the suite enters its disk again at load, so nothing else stays.
+        let bin = GroupStateCompBin {
+            suite: state.main,
+            last_refresh_ms: records.last_refresh.0,
+            revise_level: records.revise_level,
+            ..GroupStateCompBin::default()
+        };
+        bin.encode(out);
+        return Ok(());
+    }
     let mut trigger_counts = records.trigger_counts.clone();
     if let Some(table) = root.get::<TriggerTable>() {
         trigger_counts.extend(table.counts());
@@ -395,6 +409,37 @@ function action_once(context, evt) Record(context, "once") end
         );
         let table = harness.world.get::<TriggerTable>(group).unwrap();
         assert_eq!(table.slot("once").unwrap().count, 1);
+    }
+
+    const FLOW: &str = r#"
+variables = { { config_id = 1, name = "x", value = 0 } }
+triggers = {
+    { config_id = 11, name = "once", event = EventType.EVENT_TIMER_EVENT, source = "", action = "action_once", trigger_count = 2 },
+}
+init_config = { io_type = 1, suite = 1 }
+suite_disk = {
+    [1] = { triggers = { "once" }, variables = { } },
+    [2] = { triggers = { "once" }, variables = { } },
+}
+function action_once(context, evt) Record(context, "once") end
+"#;
+
+    #[test]
+    fn a_flow_group_saves_only_its_suite() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), FLOW)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::suite::go_to_flow_suite(&mut harness.world, group, 2).unwrap();
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
     }
 
     #[test]
