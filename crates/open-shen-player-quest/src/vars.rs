@@ -188,16 +188,28 @@ fn update_by_client(
         return Err(Retcode::FAIL);
     }
 
+    let before = parent.quest_vars;
     let writes: Vec<VarWrite> = req
         .quest_var_op_list
         .iter()
-        .map(|op| VarWrite {
-            index: op.index as usize,
-            value: op.value,
-            op: if op.is_add { VarOp::Add } else { VarOp::Set },
-        })
+        .map(|op| resolve(&before, op))
         .collect();
     apply(&mut parent.quest_vars, &writes)
+}
+
+/// An add reads the var as it stood before the request, so two adds to one index count once.
+fn resolve(before: &[i32; QUEST_VAR_COUNT], op: &wire::QuestVarOp) -> VarWrite {
+    let index = op.index as usize;
+    let base = if op.is_add {
+        before.get(index).copied().unwrap_or(0)
+    } else {
+        0
+    };
+    VarWrite {
+        index,
+        value: op.value.wrapping_add(base),
+        op: VarOp::Set,
+    }
 }
 
 #[cfg(test)]
@@ -290,6 +302,37 @@ mod tests {
         let parent = harness.book().parent(MAIN).unwrap();
         assert_eq!((parent.quest_vars[0], parent.quest_var_seq), (8, 0));
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_client_var_request_resolves_every_op_against_the_vars_before_it() {
+        let mut harness = Harness::with_live_quest();
+        let op = |is_add, value| wire::QuestVarOp {
+            index: 0,
+            value,
+            is_add,
+            ..Default::default()
+        };
+        let req = |ops| wire::QuestUpdateQuestVarReq {
+            quest_id: QUEST.0,
+            quest_var_op_list: ops,
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+
+        on_update_quest_var(
+            &mut harness.world,
+            &ctx,
+            req(vec![op(true, 1), op(true, 1)]),
+        );
+        assert_eq!(quest_var(&harness.world, harness.player, MAIN, 0), Some(1));
+
+        on_update_quest_var(
+            &mut harness.world,
+            &ctx,
+            req(vec![op(false, 5), op(true, 1)]),
+        );
+        assert_eq!(quest_var(&harness.world, harness.player, MAIN, 0), Some(2));
     }
 
     #[test]
