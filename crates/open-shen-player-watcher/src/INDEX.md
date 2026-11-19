@@ -50,7 +50,7 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   `FINISH_PARENT_QUEST_OR`, through player-core's quest conds.
 - `table/scene.rs`: `KILL_GROUP_MONSTER`, `KILL_GROUP_SPECIFIC_MONSTER`,
   `KILLED_BY_CERTAIN_MONSTER`, `ENTER_SCENE_NOT_DUNGEON`, `UNLOCK_SPECIFIC_TRANS_POINT`.
-  - [ ] **In-game:** on a fresh account, unlock waypoint 547 of scene 3 (global row 9013), then
-    relog; the burst's `WatcherAllDataNotify` no longer lists 9013.
+  - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
+    unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
   two waypoints.

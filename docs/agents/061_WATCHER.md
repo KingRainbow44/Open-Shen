@@ -863,8 +863,8 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   7.2 `WatcherChangeNotify` has no fields.
 - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row 2009,
   a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
-- [ ] **In-game:** on a fresh account, unlock waypoint 547 of scene 3 (global row 9013), then
-  relog; the burst's `WatcherAllDataNotify` no longer lists 9013.
+- [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013; unlock
+  waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
 - [ ] **In-game** (the game's `seam/INDEX.md`): finish quest 7104409 (global row 1138, a
   `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
 - [ ] **In-game:** once the `COMBAT_CONFIG_COMMON` ability grant exists, finish quest 35101, which
@@ -990,3 +990,6 @@ None.
   `AnimalDescribeExcelConfigData` table; `WatcherConfig::param_list` is gone; the in-game checks
   target rows the 7.2 client can show; the design sections, tests and tasks match the build. Kept
   as official after review: a finished global watcher leaves the watcher map at once.
+- [11-19-2026] (09:57:15) Second review fixes on `feat/player-watcher`: the `killed_by` comment
+  names an owned gadget, not a bullet; the module layout lists the crate's real dependencies,
+  `build.rs` and `proto/schema.lock`; the waypoint 547 check first confirms 9013 is listed.
