@@ -13,7 +13,7 @@ use open_shen_transport::catalogue::node;
 use open_shen_transport::proto::{CommitOutcome, LoginCommitReq, PlayerPresence};
 use open_shen_transport::tunnel::{OutFrame, OutboundBatch};
 use open_shen_transport::{BrokerError, Context, HotfixConfig};
-use open_shen_types::{ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
+use open_shen_types::{ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -91,6 +91,7 @@ pub(crate) struct Attempt {
     pub closed: CancellationToken,
     pub reason: Arc<std::sync::Mutex<Option<CloseReason>>>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
     pub committed: Arc<AtomicBool>,
 }
 
@@ -139,6 +140,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         closed,
         reason,
         kick,
+        granted,
         committed: committed_flag,
     } = attempt;
     let uid = opened.uid;
@@ -205,6 +207,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         versions: SaveVersions::default(),
         from_wait: false,
         kick: kick.clone(),
+        granted: granted.clone(),
         hotfix: hotfix.clone(),
         offline_ops: Vec::new(),
     };

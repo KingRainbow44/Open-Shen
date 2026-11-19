@@ -196,6 +196,8 @@ struct Attempt {
     reason: Arc<Mutex<Option<CloseReason>>>,
     /// A kick's reason; read when the player enters, so one after the commit is still honoured.
     kick: Arc<Mutex<Option<CloseReason>>>,
+    /// The latest permissions change before the player is in the locator; `attach` applies it.
+    granted: Arc<Mutex<Option<PermissionSet>>>,
 }
 
 /// Logins in progress, the online directory, save-wait players and reconnect holds.
@@ -351,6 +353,18 @@ impl LoginService {
         uids
     }
 
+    /// Logins still entering keep it for their attach; returns how many present players took it.
+    pub(crate) fn set_permissions(&self, account: AccountId, permissions: &PermissionSet) -> usize {
+        for attempt in lock(&self.attempts)
+            .iter()
+            .filter(|attempt| attempt.account == account)
+        {
+            *lock(&attempt.granted) = Some(permissions.clone());
+        }
+
+        self.locator.set_permissions(account, permissions)
+    }
+
     /// Cancels a login of `uid` before its commit, or makes it leave as it enters; true if any.
     pub(crate) fn cancel_attempts(&self, uid: Uid, reason: CloseReason) -> bool {
         let attempts = lock(&self.attempts);
@@ -411,6 +425,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         closed: CancellationToken::new(),
         reason: Arc::default(),
         kick: Arc::default(),
+        granted: Arc::default(),
     };
     let driven = driver::Attempt {
         env: env.clone(),
@@ -421,6 +436,7 @@ pub fn on_session_open(env: &RuntimeEnv, session: SessionRef, open: TunnelSessio
         closed: attempt.closed.clone(),
         reason: attempt.reason.clone(),
         kick: attempt.kick.clone(),
+        granted: attempt.granted.clone(),
         committed: attempt.committed.clone(),
     };
     let mut attempts = lock(&env.login.attempts);

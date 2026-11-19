@@ -61,6 +61,8 @@ pub(crate) struct LoginInput {
     /// Loaded from the save-wait entry at `versions.player`, which goes once the player is in.
     pub from_wait: bool,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
+    /// A permissions change since `account.get`, which replaces `permissions` on attach.
+    pub granted: Arc<std::sync::Mutex<Option<PermissionSet>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
     /// Queued past the saved cursor, applied before the login hooks and the burst.
@@ -224,10 +226,14 @@ pub(crate) fn refuse_entry(world: &mut World, uid: Uid, retcode: Retcode) {
 }
 
 /// False when a kick came after the commit, or the session closed while the player entered.
-fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, online: OnlineEntry) -> bool {
+fn attach(cx: &mut WorldCx<'_>, input: &LoginInput, mut online: OnlineEntry) -> bool {
     let kicked = {
-        // Under the kick lock: a later kick finds the player in the locator instead.
+        // Under the kick and grant locks: a later kick or grant finds the player in the locator.
         let kick = lock(&input.kick);
+        let granted = lock(&input.granted);
+        if let Some(granted) = &*granted {
+            online.permissions = granted.clone();
+        }
         cx.env().login.locator.insert(input.uid, online);
         *kick
     };

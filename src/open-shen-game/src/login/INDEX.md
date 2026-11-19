@@ -54,7 +54,8 @@ node bookkeeping, kicks, ping and the client language.
     spawns.
 - `language.rs`: `ClientLanguage`, `PlayerCreatedAt`, the `PlayerSetLanguageReq` handler.
 - `load.rs`: `load`: the save-wait entry, else dbgate's `player.load` opened with `open_player`.
-- `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries), `LoginEpoch`,
+- `mod.rs`: `LoginService` (with the `[[dispatch.hotfix]]` entries and `set_permissions`, which
+  also reaches logins still entering), `LoginEpoch`,
   `PlayerLocator` (`set_permissions`), `OnlineEntry` (with the account's permissions),
   `on_session_open` (picks the session's hotfix entry by the
   ticket's client version), `on_frame`, `on_session_closed`, the reconnect hold timer (none

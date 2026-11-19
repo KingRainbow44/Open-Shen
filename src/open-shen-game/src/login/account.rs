@@ -80,8 +80,7 @@ pub(super) fn client_retcode(sdk: Retcode) -> Retcode {
     }
 }
 
-/// A ban or delete kicks every login attempt and present player of the account; a grant
-/// replaces the set its online players hold.
+/// A ban or delete kicks the account's logins; a permissions change replaces their set.
 pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify) {
     if let Some(account) = closed_account(&change) {
         kick_account(env, account);
@@ -90,10 +89,7 @@ pub(super) fn on_account_changed(env: &RuntimeEnv, change: AccountChangedNotify)
         && let Some(info) = &change.account
     {
         let account = AccountId(info.account_id);
-        let updated = env
-            .login
-            .locator
-            .set_permissions(account, &permissions(info));
+        let updated = env.login.set_permissions(account, &permissions(info));
         debug!("account {account} permissions changed for {updated} online players");
     }
 }
@@ -238,6 +234,25 @@ mod tests {
 
         let expected = PermissionSet::parse("command.*,-command.give.others").unwrap();
         assert_eq!(held(&harness, 10001), expected);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_permissions_notify_while_a_login_loads_reaches_its_entry() {
+        let mut harness = harness().await;
+        let mut sdk = harness.sdk().await;
+        harness.start_account_login(7, 10001, 500);
+        sdk.answer(good_standing(500)).await;
+        harness.node.commit().await;
+        let mut granted = change(500, AccountChange::PERMISSIONS);
+        granted.account.as_mut().unwrap().permissions = "command.give".to_owned();
+
+        on_account_changed(&harness.env, granted);
+        harness.answer_load(None, 0).await;
+
+        assert_eq!(harness.gate.login_rsp(7).await.0.retcode, 0);
+        let give = PermissionSet::parse("command.give").unwrap();
+        assert_eq!(held(&harness, 10001), give);
         harness.shutdown().await;
     }
 
