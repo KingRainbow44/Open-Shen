@@ -1237,3 +1237,10 @@ None.
   `addModifierOnIndex` (a holder with no `ServerBuffs`, not an avatar, is left alone). Tests
   `an_added_server_buff_modifier_records_the_buff_as_added`,
   `a_server_buff_modifier_that_fails_to_apply_leaves_the_buff_pending`.
+- [11-19-2026] (12:34:30) E20 and E35c built with 045's S1 mixins on
+  `feat/world-ability-trigger-path` (045's 11:51:21 entry). E20: `MixinHooks` run on every
+  modifier apply and removal and every ability instance add and removal (official `addMixins`,
+  `removeMixins`), `LimitHpDebtsByTagMixin` sets and clears world-combat's debt cap, and `HealHP`
+  on an avatar asks each held `SwitchHealToHPDebtsMixin` first. E35c: `ability_sync_state` fills
+  `mixin_recover_infos` from `MixinStates`, abilities then modifiers, as official `toClient`;
+  `is_serverbuff_modifier` is set for a server buff modifier, though 7.2 does not map it.
