@@ -67,19 +67,24 @@ crates/open-shen-player-watcher/
   Cargo.toml        deps: open-shen-ecs, open-shen-player-core, open-shen-resources,
                     open-shen-types, bevy_ecs, open-shen-protobuf, thiserror, tracing
   proto/save.proto  WatcherCompBin
-  src/lib.rs        PLUGIN, re-exports
+  src/lib.rs        PLUGIN, re-exports, the login burst
   src/state.rs      Watchers, WatcherState, WatcherProgress, WatcherIndex
-  src/api.rs        add, remove, progress, report, report_with
-  src/input.rs      WatcherEvent and its kinds
+  src/api.rs        add, remove, progress, report, report_with, finish, finish_raw, Step
+  src/input.rs      WatcherEvent and its kinds, feed, the PlayerEvent translation
+  src/event.rs      WatcherProgressed, PushTipsChanged
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
-  src/table/        quest.rs item.rs avatar.rs scene.rs combat.rs dungeon.rs client.rs
-  src/stats.rs      Window, ReactionStats, SkillStats, Records
+  src/table/        quest.rs item.rs avatar.rs scene.rs
   src/global.rs     global watchers and predicates
-  src/push_tips.rs  PushTips, read and reward handlers
-  src/client.rs     WatcherEventNotify, WatcherEventTypeNotify, WatcherEventStageNotify
+  src/push_tips.rs  PushTips, start, the all-data notify
+  src/client.rs     WatcherEventNotify, the change and all-data notifies
   src/persist.rs    the PersistEntry
-  src/report.rs     WatcherReport, report()
+  src/proto.rs      the generated save messages
+  src/report.rs     TypeReport, report()
+  src/testing.rs    the test harness
 ```
+
+Not built yet: `table/combat.rs` and `table/dungeon.rs` (no handler of theirs has its event on
+main), `stats.rs` (below), and the read and reward handlers of `push_tips.rs`.
 
 ### Configs and state
 
@@ -171,7 +176,9 @@ wire, and 018's pack validation reports a bare id shared by two client-mode rows
 kinds, the one case where the wire would be ambiguous.
 
 `add` (official `addWatcherAndNotify`): move saved progress from `dormant` when present; index
-it; for a refreshable kind run its refresh while unfinished; send
+it; a watcher already at its target fires `WatcherProgressed` at once (a global one then
+retires, as official `addWatcher` fires `fireWatcherProgressUpdateEvent`), otherwise a
+refreshable kind runs its refresh; send
 `WatcherChangeNotify { new_watcher_list: [id.id] }` for every kind, as official, once the login
 burst has run (before it, the burst's `WatcherAllDataNotify` covers the watcher). `remove`
 (official `delWatcherAndNotify`) undoes each step, drops the progress and sends the id in
@@ -195,54 +202,36 @@ enum of every event would have to live below all of them. Solution (agent):
    watcher crate needs no type from it and no trait.
 
 ```rust
-/// Built by this crate from PlayerEvent and by 032 routes from world, quest and 060 events.
+/// Built by this crate from PlayerEvent and by 032 routes from world and quest events.
 #[derive(Clone, Debug, PartialEq)]
 pub enum WatcherEvent {
     QuestFinished { quest_id: QuestId },
     ParentQuestFinished { main_id: MainQuestId },
-    QuestGlobalVar { key: u32, value: i32 },
-    TalkFinished { talk_id: TalkId },
-    DailyTaskFinished { task_id: u32 },
-    DailyTaskVar { task_id: u32, index: u32, value: i32 },
-    MainCoopSavePoint { coop_id: u32, point: u32, vars: Vec<(u32, i32)> },
     ItemsObtained { items: Vec<ItemCount> },
     ItemsLost { items: Vec<ItemCount> },
     ItemUsed { item_id: ItemId, count: u32 },
-    Login { daily: DayCount },
-    LevelUp { level: u32 },
-    AvatarChanged { avatar_id: AvatarId, change: AvatarChange },
-    EquipChanged { item_id: ItemId, change: EquipChange },
+    LevelUp { old: u32, new: u32 },
+    AvatarLevelUp { old: u32, new: u32 },
+    AvatarPromoted { old: u32, new: u32 },
+    /// Official `KillMonsterEvent`, raised for the killer only.
+    MonsterKilled { group_id: GroupId, config_id: ConfigId },
+    /// Official `KilledByCertainMonsterEvent`: the killer's describe id, not its monster id.
+    AvatarKilled { describe_id: u32 },
+    SceneEntered { scene: SceneClass },
+    /// Official `UnlockTransPointEvent`, raised once per fresh unlock.
     PointUnlocked { scene_id: SceneId, point_id: PointId },
-    AreaUnlocked { scene_id: SceneId, area_id: u32 },
-    GroupPlayerAction { group_id: GroupId, param: [u32; 3] },
-    ChallengeFinished { challenge_id: u32, success: Outcome, time_cost_s: u32 },
-    ChestOpened { gadget_id: GadgetId, kind: u32 },
-    Gathered { gadget_id: GadgetId, item_id: ItemId, coop: Coop },
-    GadgetInteracted { gadget_id: GadgetId, kind: u32 },
-    MonsterKilled { monster_id: MonsterId, category: u32, area: u32, coop: Coop },
-    BossKilledByHate { monster_id: MonsterId },
-    AvatarKilled { by_monster: Option<MonsterId>, by_ability: Option<AbilityHash> },
-    SceneEntered { scene_id: SceneId },
-    ClimateAreaEntered { area_id: u32 },
-    Reaction { reaction: u32, kill: Kill, damage: f32, at_ms: u64 },
-    SkillCast { skill_id: u32, energy: Energy, at_ms: u64 },
-    Hurt { by_ability: Option<AbilityHash>, at_ms: u64 },
-    AbilityState { state: u32, active: Active, at_ms: u64 },
-    Motion { kind: MotionKind, duration_ms: u64, distance: f32 },
-    CriticalDamage { damage: f32 },
-    DungeonSettled { dungeon_id: DungeonId, success: Outcome, same_element: SameElement,
-                     coop: Coop, first_pass: FirstPass },
-    ScenePlaySettled { play_id: u32, success: Outcome },
 }
-pub enum Outcome { Success, Fail }
-pub enum Coop { Alone, WithOthers }
-pub enum MotionKind { Dash, Climb, Fly }
-// AvatarChange, EquipChange, Kill, Energy, Active, SameElement, DayCount, FirstPass: small
-// enums with one variant per official event this crate folds into them.
+pub enum SceneClass { Dungeon, Other }
 
 /// The seam and this crate's own subscriber call this.
 pub fn feed(world: &mut World, player: Entity, event: &WatcherEvent);
 ```
+
+A variant is added with the first handler its event feeds; the catalog names each event's
+source. The original design listed one variant per catalog source (`QuestGlobalVar`,
+`TalkFinished`, `DailyTaskFinished`, `AreaUnlocked`, `ChallengeFinished`, `ChestOpened`,
+`Gathered`, `GadgetInteracted`, `BossKilledByHate`, the combat stat inputs, `DungeonSettled`,
+`ScenePlaySettled` and others); none of them has a handler yet, so none is built.
 
 ### Handler table (`table.rs`)
 
@@ -274,7 +263,7 @@ pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler>;
 ```
 
 `feed` looks up `EventKind -> kinds -> WatcherIndex -> ids`, runs `step` for each, applies the
-step capped at `progress`, and on any change emits `WatcherProgressed`. A `report` call runs the
+step, and on any change emits `WatcherProgressed`. A `report` call runs the
 same path for one kind, with the default matcher: config param 0 empty or equal to `param`,
 `Step::Add(delta)`. A kind with no entry, or a `Leaf` kind reported by nobody, never progresses.
 
@@ -306,17 +295,19 @@ use client-mode triggers, and the server has no way to recompute them.
   `COMBAT_CONFIG_COMMON` ability grant: official adds the param to the player's ability group
   comp (`addNoneFilterAbilityGroup` or the feature tag filter), which world-ability does not
   have, and the param's split is in the same parser.
-- `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }`: every active
-  `Client` watcher of that type whose params equal `param_list` steps by `add_progress`.
-- `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
-  (agent, verify `onWatcherEventStageNotify`).
-- Client watchers whose type is `COMBAT_CONFIG_COMMON` name `ability:modifier` in param 0; while
-  such a watcher is active its ability is in the player's `GrantedAbilities` under
-  `AbilitySource::Watcher`, which world-ability turns into the level ability the client watches
-  (agent, verify `processAbilityGroupOnAddWatcher`).
+- The design for the three unbuilt parts, kept for when they are built:
+  - `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }`: every active
+    `Client` watcher of that type whose params equal `param_list` steps by `add_progress`.
+  - `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
+    (agent, verify `onWatcherEventStageNotify`).
+  - Client watchers whose type is `COMBAT_CONFIG_COMMON` name `ability:modifier` in param 0;
+    while such a watcher is active its ability is in the player's `GrantedAbilities` under
+    `AbilitySource::Watcher`, which world-ability turns into the level ability the client watches
+    (agent, verify `processAbilityGroupOnAddWatcher`). Until then those watchers never finish.
 - `WatcherAllDataNotify { watcher_list }` at login lists every live watcher's bare id once, as
   official `notifyAllData`; `WatcherChangeNotify { new_watcher_list, removed_watcher_list }` on
-  add and remove after the burst.
+  add and remove after the burst. The 7.2 `WatcherChangeNotify` has no fields, so the 7.2 client
+  receives it empty and learns of a watcher enabled mid-session only at the next login.
 
 ### Global watchers and push tips (`global.rs`, `push_tips.rs`)
 
@@ -335,7 +326,9 @@ predicate stopped holding at login) keeps its progress dormant for a later enabl
    official `onFinishQuest`. Quest state is read through player-core's `QuestFinished` cond, not a
    `GlobalFacts` component (agent). `CURRENT_AVATAR` (avatar id, weapon type or element of the
    current avatar) and `GCG_LEVEL` have no source yet, so those rows stay off.
-2. A finished global watcher is recorded in `finished_global` and removed; every
+2. A finished global watcher is recorded in `finished_global` and removed at once, listed as
+   removed in its change notify (official `finishGlobalWatcher` runs
+   `internalDisableGlobalWatcher`, whose `delWatcher` erases it from the watcher map); every
    `PushTipsConfigData` row with its `watcherId` (1,826 rows) goes to `PushTipsState::Start`, sent
    in `PushTipsChangeNotify` (official `finishGlobalWatcher`, `internalAddPushTips`).
 3. `PushTipsReadFinishReq { push_tips_id }`: `Start` to `Read`; response after the change notify.
@@ -438,7 +431,7 @@ tips (tutorial tips) are this crate's own and start at M5.
 | `WearOrTakeOffEquipEvent` | 4 | `RELIQUARY_SET_NUM` 3, `WEAR_RELIQUARY` 1 | 054 `EquipChanged` | M5 |
 | `AbilityStatePassTimeEvent` | 3 | `ABILITY_STATE_PASS_TIME` 3 | 044 `AbilityStateChanged` (route) | M5 |
 | `FetterLevelUpdateEvent` | 3 | `FETTER_LEVEL_AVATAR_NUM` 3 | 054 `FetterLevelUp` | M5 |
-| `KilledByCertainMonsterEvent` | 3 | `KILLED_BY_CERTAIN_MONSTER` 3 | 043 `AvatarDied { killer: Option<Entity>, .. }`, the killer's monster id (route) | M5 |
+| `KilledByCertainMonsterEvent` | 3 | `KILLED_BY_CERTAIN_MONSTER` 3 | 043 `AvatarDied { killer: Option<Entity>, .. }`, the killer's top owner's creature describe id (route) | M5 |
 | `PlayerLevelupEvent` | 3 | `PLAYER_LEVEL` 3 | 054 `LevelUp` | M5 |
 | `RecordMaxCriticalDamageUpdateEvent` | 3 | `MAX_CRITICAL_DAMAGE` 3 | record value, fed by 043 `CreatureDamaged` (route) | M5 |
 | `PlatformStartMoveEvent` | 2 | `PLATFORM_START_MOVE` 2 | 048 platform start (route; assumed) | M5 |
@@ -762,19 +755,21 @@ and the index are runtime only. The messages are entered in the crate's own `pro
 - Published: `WatcherProgressed { uid, watcher_id: WatcherId, cur, total, status: WatcherStatus }`
   on every change (owners match on `watcher_id.kind`); `PushTipsChanged { uid, push_tips_id,
   state }`.
-- Consumed: `PlayerEvent` directly; `feed` from 032 routes (quest events, 060 events, world
-  events per the catalog); `report` and `report_with` from leaves; `GlobalFacts` (mechanism 6);
-  045's `WatcherFinished { uid, watcher_id: u32 }` through a 032 route to `finish_raw`
-  (mechanism 1).
-- Pushed: none. Ability grants go through `GrantedAbilities` (mechanism 3).
+- Consumed: `PlayerEvent` directly; `feed` from 032 routes (finished quests and parent quests,
+  `MonsterDied`, `EnteredScene`, `AvatarDied`); `report` and `report_with` from leaves; quest
+  state through player-core's `QuestFinished` and `MainQuestFinished` conds. Not yet: 045's
+  `WatcherFinished { uid, watcher_id: u32 }` through a 032 route to `finish_raw` (045 raises no
+  such event yet), 060's events.
+- Pushed: none. The `COMBAT_CONFIG_COMMON` ability grant through `GrantedAbilities` (mechanism
+  3) is not built.
 
 ## Packets
 
 Sent: `WatcherAllDataNotify`, `WatcherChangeNotify`, `PushTipsAllDataNotify`,
-`PushTipsChangeNotify`, `PushTipsReadFinishRsp`, `GetPushTipsRewardRsp`. Handled:
-`WatcherEventNotify`, `WatcherEventTypeNotify`, `WatcherEventStageNotify` (`on_notify`),
-`PushTipsReadFinishReq`, `GetPushTipsRewardReq` (`on_request`). Burst rank 2400:
-`WatcherAllDataNotify`, then `PushTipsAllDataNotify`.
+`PushTipsChangeNotify`. Handled: `WatcherEventNotify` (`on_notify`). Burst rank 2400:
+`WatcherAllDataNotify`, then `PushTipsAllDataNotify`. Not built: `WatcherEventTypeNotify` and
+`WatcherEventStageNotify` (client section), `PushTipsReadFinishReq` with its response and
+`GetPushTipsRewardReq` with its response (global watchers and push tips).
 
 ## Data
 
@@ -801,39 +796,78 @@ Unit tests:
 
 - `api.rs`: `adding_twice_keeps_progress`, `adding_a_live_id_with_another_config_is_ignored`,
   `the_same_row_id_of_two_kinds_is_two_watchers`, `finish_raw_finishes_every_kind_with_that_id`,
-  `finish_completes_a_watcher_below_its_target`,
-  `remove_drops_progress_and_the_index_entry`, `a_dormant_watcher_regains_saved_progress_on_add`.
-- `table.rs`: `handler_table_is_sorted_and_unique`, `an_unsupported_kind_never_progresses`,
-  `every_3_4_trigger_used_by_the_data_has_an_entry_by_its_stage`,
-  `every_post_3_4_entry_is_marked_recovered`; one test per recovered type against its evidence.
-- Step rules: `add_saturates_at_the_target`, `max_keeps_the_larger_value`,
-  `a_done_watcher_ignores_later_events`, `progressed_is_emitted_only_on_change`.
+  `finish_completes_a_watcher_below_its_target`, `remove_drops_progress_and_the_index_entry`,
+  `a_dormant_watcher_regains_saved_progress_on_add`,
+  `re_adding_a_watcher_already_at_its_target_reports_it_finished`,
+  `an_unsupported_kind_never_progresses`.
+- Step rules (`api.rs`): `progress_runs_past_the_target_as_official`,
+  `max_keeps_the_larger_value`, `progressed_is_emitted_only_on_change`,
+  `the_default_report_matcher_takes_an_empty_param_as_any`.
+- `state.rs`: `a_kind_code_round_trips`, `params_read_as_ids`, `a_zero_target_counts_as_one`.
+- `input.rs`: `an_obtain_becomes_item_counts`, `a_forge_return_never_reaches_the_watchers`,
+  `a_promotion_reads_as_one_level_up`.
+- `table.rs`: `handler_table_is_sorted_and_unique`, `every_entry_is_an_official_3_4_type`,
+  `an_unsupported_kind_has_no_handler`, `the_3_4_client_watchers_are_the_thirteen_client_entries`,
+  `id_sets_read_both_separators`, `a_crossing_needs_the_target_inside_the_step`. Once a type is
+  recovered: `every_post_3_4_entry_is_marked_recovered` and one test per recovered type against
+  its evidence.
 - `table/quest.rs`: `finish_quest_and_counts_each_listed_quest_once`,
-  `finish_quest_or_finishes_on_any_listed_quest`.
-- `table/item.rs`: `obtain_material_num_counts_only_the_named_material`,
-  `possess_material_num_reads_the_held_count`.
-- `report`: `report_with_an_empty_param_matches_any`, `report_with_runs_the_leaf_matcher`.
+  `finish_quest_or_finishes_on_any_listed_quest`,
+  `an_and_watcher_added_after_its_quests_finished_is_done_at_once`.
+- `table/item.rs`: `obtain_material_num_counts_only_the_named_materials`,
+  `possess_material_num_reads_the_held_count`, `cost_material_counts_what_was_paid`,
+  `obtain_reliquary_num_matches_the_rank_exactly_or_at_least`.
+- `table/avatar.rs`: `player_level_steps_once_when_the_rank_is_crossed`,
+  `player_level_refresh_finishes_a_watcher_added_above_the_rank`.
+- `table/scene.rs`: `kill_group_monster_counts_kills_in_the_listed_groups`,
+  `kill_group_specific_monster_needs_group_and_config`,
+  `unlock_specific_trans_point_counts_only_its_point`,
+  `unlock_specific_trans_point_refreshes_from_an_unlocked_point`,
+  `entering_a_dungeon_does_not_count_as_leaving_one`.
 - `client.rs`: `a_server_watcher_ignores_client_progress`,
   `a_client_report_steps_the_client_watcher_whatever_its_kind`,
-  `event_type_notify_matches_params_exactly`,
-  `a_combat_config_watcher_grants_its_ability_while_active`.
+  `changes_wait_for_the_login_burst_then_are_sent`,
+  `the_login_burst_lists_every_live_watcher_once`.
 - `global.rs`: `a_global_watcher_is_enabled_when_its_quest_predicate_holds`,
-  `finishing_a_global_watcher_starts_its_push_tips`, `an_unknown_predicate_keeps_the_row_off`.
-- `push_tips.rs`: `a_push_tip_reward_is_granted_once`, `read_moves_start_to_read`.
-- `stats.rs`: `window_drops_entries_older_than_its_length`,
-  `reaction_kill_count_triggers_at_the_threshold_inside_the_window`.
+  `a_row_with_no_predicate_is_live_from_login`, `finishing_a_global_watcher_starts_its_push_tips`,
+  `a_dormant_global_watcher_at_its_target_retires_on_login`,
+  `a_finished_global_watcher_is_never_added_again`, `an_unknown_predicate_keeps_the_row_off`,
+  `a_disabled_global_watcher_keeps_its_progress`.
+- `push_tips.rs`: `a_state_code_round_trips`.
+- `report.rs`: `the_report_counts_live_rows_and_marks_unsupported_types`.
 - `persist.rs`: `watchers_round_trip_through_their_save_bin`,
   `loaded_progress_is_dormant_until_re_added`, `a_dormant_watcher_no_owner_re_adds_is_saved_again`,
-  `an_unknown_kind_code_fails_the_part`.
+  `an_unknown_kind_code_fails_the_part`, `a_push_tip_in_an_unknown_state_loads_finished`.
+- `lib.rs`: `the_burst_rank_matches_the_game_s_watcher_rank`; `proto.rs`:
+  `schema_matches_the_lock_file`.
+- The game's `seam/watcher.rs`: `only_a_dungeon_entry_counts_as_a_dungeon`,
+  `a_death_to_a_monster_s_gadget_counts_as_the_monster`.
+- Resources: `a_creature_describe_id_is_the_animal_id_or_the_monster_type_id`, the fixture and
+  real-pack monster and watcher row tests.
+- Not built with their code: `a_push_tip_reward_is_granted_once`, `read_moves_start_to_read`,
+  `event_type_notify_matches_params_exactly`,
+  `a_combat_config_watcher_grants_its_ability_while_active`,
+  `window_drops_entries_older_than_its_length`,
+  `reaction_kill_count_triggers_at_the_threshold_inside_the_window`.
 
 In-game checks, on the module entries in `crates/open-shen-player-watcher/src/INDEX.md`:
 
-- [ ] **In-game:** on a fresh account, finish the quest that unlocks the first combat tutorial;
-  the tutorial tip appears in the tips list and can be opened.
-- [ ] **In-game:** open a new tip, then claim its reward; the reward reaches the bag and the tip
-  shows as read and claimed after relogging.
-- [ ] **In-game:** perform an action a client-reported tutorial watches (for example a plunge
-  attack); the tutorial for it appears.
+- [ ] **In-game:** on a fresh account, obtain material 220008 (global row 7001, an
+  `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the tip
+  is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
+- [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
+  watcher), relog, then ride an airflow; tip 1026 enters the tips list. The relog is needed: the
+  7.2 `WatcherChangeNotify` has no fields.
+- [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row 2009,
+  a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
+- [ ] **In-game:** on a fresh account, unlock waypoint 547 of scene 3 (global row 9013), then
+  relog; the burst's `WatcherAllDataNotify` no longer lists 9013.
+- [ ] **In-game** (the game's `seam/INDEX.md`): finish quest 7104409 (global row 1138, a
+  `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
+- [ ] **In-game:** once the `COMBAT_CONFIG_COMMON` ability grant exists, finish quest 35101, which
+  gates the first combat tutorial (global row 1001); its tip appears in the tips list.
+- [ ] **In-game:** once `GetPushTipsRewardReq` exists, open a new tip, then claim its reward; the
+  reward reaches the bag and the tip shows as read and claimed after relogging.
 - [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062 exists);
   the progress is unchanged.
 - [ ] **In-game:** for each recovered type, make progress on one goal that uses it (named in its
@@ -861,24 +895,28 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 
 ## Tasks
 
-- [ ] Resources: `WatcherTriggerType` with every 7.2 name, the shared `TriggerConfig` row part,
+- [x] Resources: `WatcherTriggerType` with every 7.2 name, the shared `TriggerConfig` row part,
   `GlobalWatcherConfigData`, `PushTipsConfigData`; ask 018 for the duplicate id check.
-- [ ] Crate skeleton, `PLUGIN`, workspace member, `INDEX.md`.
-- [ ] `state.rs`, `api.rs`: tests for add, remove, dormant, steps; then code.
-- [ ] `input.rs`, `table.rs`: table tests, then `feed` and `report`.
+- [x] Crate skeleton, `PLUGIN`, workspace member, `INDEX.md`.
+- [x] `state.rs`, `api.rs`: tests for add, remove, dormant, steps; then code.
+- [x] `input.rs`, `table.rs`: table tests, then `feed` and `report`.
 - [ ] Handler groups in usage order, each transcribed from its 3.4 classes test-first: quest,
-  items, scene, combat, dungeon.
+  items and scene built for the types whose events are on main (Progress lists the rest); combat
+  and dungeon wait on their events.
 - [ ] `client.rs`: tests, then the three notifies and the ability grant (ask 020 for
-  `AbilitySource::Watcher`).
-- [ ] `global.rs`, `push_tips.rs`: tests, then code and handlers; burst hook.
+  `AbilitySource::Watcher`). `WatcherEventNotify` and the change and all-data notifies are built.
+- [ ] `global.rs`, `push_tips.rs`: tests, then code and handlers; burst hook. Built except the
+  read and reward handlers.
 - [ ] `stats.rs`: window tests, then collectors and records.
-- [ ] `persist.rs`: round-trip tests, then the entry.
-- [ ] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
+- [x] `persist.rs`: round-trip tests, then the entry.
+- [ ] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`. `report.rs` is
+  built; the subcommand waits for `quest-report`.
 - [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
   in-game item for each; list every type found ambiguous in this plan, with why.
 - [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
-- [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog.
-- [ ] Record the in-game items; full gate.
+- [ ] 032 routes into `feed` for the quest, 060 and world rows of the catalog. The quest,
+  `MonsterDied`, `EnteredScene` and `AvatarDied` routes are built.
+- [x] Record the in-game items; full gate.
 
 ## Open questions
 
@@ -912,7 +950,11 @@ None.
     `TELEPORT_WITH_CERTAIN_PORTAL`, `ENTER_CLIMATE_AREA`, `CAPTURE_ENV_ANIMAL_REACH_NUM`,
     `FULL_SATIATION_TEAM_AVATAR_NUM`, `TALK_NUM`, the element reaction, skill, hurt, ability
     state, motion and record types, `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`,
-    `QUEST_GLOBAL_VAR_EQUAL` (its refresh reads the var, which no cond exposes).
+    `QUEST_GLOBAL_VAR_EQUAL` (its refresh reads the var, which no cond exposes),
+    `BATTLE_FOR_MONSTER_DIE_OR` and `BATTLE_FOR_MONSTER_DIE_AND` (049's `BossKilledByHate` does
+    not exist; official raises `MonsterBeKilledByHateListEvent` for each engaged player unless
+    the kill is a disappear, and `MonsterDied` carries neither), `KILL_GADGETS_BY_SPECIFIC_SKILL`
+    (043's hit path never fills `CreatureDied::attack_tag`).
   - State or data missing: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (official compares the last
     login time, which player-core does not keep), `WORLD_LEVEL_UP` (the world level limit),
     `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`, `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL`
@@ -921,7 +963,7 @@ None.
     (fire on every exp add; `WeaponUpgraded` and `RelicUpgraded` are level changes),
     `SPECIFIED_WEAPON_UPGRADE`, `AVATAR_PROMOTE_EXCLUDING_PLAYER` (the avatar's element),
     `RELIQUARY_SET_NUM` (the set count's default slot), `WEAR_RELIQUARY`, `UNLOCK_TRANS_POINT`
-    (the point's city), `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_SCENE_POINT`, `UNLOCK_AREA`,
+    (the point's city), `UNLOCK_SCENE_POINT`, `UNLOCK_AREA`,
     `OBTAIN_AVATAR` (no data row fixes the slot order), `MONSTER_DIE` and `MONSTER_CATEGORY_DIE`
     (official raises them for the drop-surround players, not `MonsterDied.owners`; the category
     is the investigation table's), `KILL_MONSTER_IN_AREA` (the group script area),
@@ -936,3 +978,12 @@ None.
   reward table for `GetPushTipsRewardReq`; a base command id for `PushTipsReadFinishReq`; 018's
   client-mode bare id check; the 7.2 `WatcherChangeNotify` carries no fields in the dump, so the
   client receives it empty.
+- [11-19-2026] (09:45:59) Review fixes on `feat/player-watcher`: a watcher added at its target
+  fires `WatcherProgressed` at once and a global one retires (official `addWatcher`);
+  `UNLOCK_SPECIFIC_TRANS_POINT` is built (agent: its refresh reads player-core's
+  `is_point_unlocked`, which also counts a point unlocked from the start where official reads the
+  saved unlocks only; no live row names such a point); `KILLED_BY_CERTAIN_MONSTER` resolves the
+  killer to its top owner and reads official `getCreatureDescribeId` from the new
+  `AnimalDescribeExcelConfigData` table; `WatcherConfig::param_list` is gone; the in-game checks
+  target rows the 7.2 client can show; the design sections, tests and tasks match the build. Kept
+  as official after review: a finished global watcher leaves the watcher map at once.

@@ -296,8 +296,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   watcher.
 - `AvatarHpChanged { avatar, uid, cur_hp, max_hp }` (042): watcher.
 - `ElementReactionTriggered { target, source, reaction, source_uid }` (043): quest, watcher.
-- `AvatarDied { uid, avatar, die_type, scene, killer }` (043): watcher; `AllAvatarsDead` stays
-  on the world side (050, 051).
+- `AvatarDied { uid, avatar, die_type, scene, killer }` (043): watcher, as `AvatarKilled` with
+  the killer's top owner's creature describe id when that owner is a monster (official
+  `Avatar::onDie`); `AllAvatarsDead` stays on the world side (050, 051).
 - `WatcherFinished { uid, watcher_id: u32 }` (045): player-watcher `finish_raw(world, player,
   watcher_id)` (061), since the mixin names a bare row id.
 - `AbilityCookRequested { uid, avatar }` (045): 068 `cook::ability_cook(world, player,
@@ -339,7 +340,10 @@ event that crosses and is not here is a defect, and a new one is added here with
   `facts::scene_unlocks`, the only writer of 039's `SceneUnlockFacts` on the owner's player
   entity; 039 then sends `PlayerWorldSceneInfoListNotify` and `SceneForceUnlockNotify`.
 - `QuestStateChanged { uid, quest_id, state }` (player-quest, 058): `facts::active_parent_quests`,
-  world-group `notify_lua` with `QUEST_START` or `QUEST_FINISH` and quest-gated suite refresh.
+  world-group `notify_lua` with `QUEST_START` or `QUEST_FINISH` and quest-gated suite refresh,
+  player-watcher `feed` (finished only, `QuestFinished`).
+- `ParentQuestStateChanged { uid, main_id, state }` (player-quest): player-watcher `feed`
+  (finished only, `ParentQuestFinished`).
 - `PlayerEvent { uid, kind: PlayerEventKind::PauseChanged { state } }` (player-core, 054):
   `world_scene::set_paused(world, uid, state)` (039). Game time of day is world-scene's own (039);
   no player event carries it.
@@ -1451,3 +1455,6 @@ None.
   `EnteredScene` as `SceneEntered` (dungeon or not); `AvatarDied` with a monster killer as
   `AvatarKilled { describe_id }`. `ParentQuestStateChanged` is a new crossing row. The
   `WatcherFinished` route to `finish_raw` waits for 045 to raise the event.
+- [11-19-2026] (07:21:55) Watcher review fixes: the `QuestStateChanged` entry names its
+  player-watcher route and `ParentQuestStateChanged` has its own entry; `AvatarDied` resolves a
+  gadget killer to its top owner and reads official `getCreatureDescribeId`.
