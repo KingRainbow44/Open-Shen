@@ -1,0 +1,146 @@
+//! Best values per challenge index (official `ChallengeComp::challenge_record_map_`).
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{ChallengeRecord, ChallengeRecordNotify, DungeonChallengeFinishNotify};
+use open_shen_protobuf::Message;
+
+use crate::challenge::{Challenge, ChallengeId, ChallengeIndex, group_id, group_viewers};
+use crate::proto::{ChallengeRecordBin, ChallengeRecordsCompBin};
+
+pub const CHALLENGE_RECORDS: PersistEntry = PersistEntry {
+    tag: "world-group/challenge-records",
+    scope: PersistScope::Group,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<ChallengeRecords>,
+    save: save_records,
+    load: load_records,
+};
+
+/// On a group root, saved with it (official `GroupBin.challenge_record_map`).
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChallengeRecords(pub BTreeMap<ChallengeIndex, Record>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub challenge_id: ChallengeId,
+    pub record_type: u32,
+    pub best_value: u32,
+}
+
+/// Official record step of `finishChallenge`: a smaller `InTime` progress is a new record.
+pub(crate) fn record_finish(
+    world: &mut World,
+    group: Entity,
+    challenge: &Challenge,
+    now_ms: u64,
+    notify: &mut DungeonChallengeFinishNotify,
+) {
+    let Some(cond) = challenge
+        .conds
+        .iter()
+        .find(|cond| cond.records(challenge.record_type))
+    else {
+        return;
+    };
+    let progress = cond.progress(now_ms);
+    notify.challenge_record_type = challenge.record_type;
+    notify.current_value = progress;
+    let best = world
+        .get::<ChallengeRecords>(group)
+        .and_then(|records| records.0.get(&challenge.index))
+        .map_or(0, |record| record.best_value);
+    if best != 0 && progress >= best {
+        return;
+    }
+    let record = Record {
+        challenge_id: challenge.id,
+        record_type: challenge.record_type,
+        best_value: progress,
+    };
+    let mut entity = world.entity_mut(group);
+    if !entity.contains::<ChallengeRecords>() {
+        entity.insert(ChallengeRecords::default());
+    }
+    if let Some(mut records) = entity.get_mut::<ChallengeRecords>() {
+        records.0.insert(challenge.index, record);
+    }
+    notify.is_new_record = true;
+    notify_records(world, group);
+}
+
+/// Official `notifyChallengeRecords`: every record of the group.
+fn notify_records(world: &mut World, group: Entity) {
+    let (Some(group_id), Some(records)) =
+        (group_id(world, group), world.get::<ChallengeRecords>(group))
+    else {
+        return;
+    };
+    let list = records
+        .0
+        .iter()
+        .map(|(index, record)| ChallengeRecord {
+            challenge_index: index.0,
+            challenge_id: record.challenge_id.0,
+            challenge_record_type: record.record_type,
+            best_value: record.best_value,
+            ..ChallengeRecord::default()
+        })
+        .collect();
+    let notify = ChallengeRecordNotify {
+        group_id: group_id.0,
+        challenge_record_list: list,
+        ..ChallengeRecordNotify::default()
+    };
+    let viewers = group_viewers(world, group);
+    if !viewers.is_empty() {
+        send(world, Recipient::Players(viewers), notify);
+    }
+}
+
+fn save_records(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let records = cx
+        .root()
+        .get::<ChallengeRecords>()
+        .cloned()
+        .unwrap_or_default();
+    let bin = ChallengeRecordsCompBin {
+        records: records
+            .0
+            .iter()
+            .map(|(index, record)| ChallengeRecordBin {
+                challenge_index: index.0,
+                challenge_id: record.challenge_id.0,
+                record_type: record.record_type,
+                best_value: record.best_value,
+                ..ChallengeRecordBin::default()
+            })
+            .collect(),
+        ..ChallengeRecordsCompBin::default()
+    };
+    bin.encode(out);
+    Ok(())
+}
+
+fn load_records(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = ChallengeRecordsCompBin::decode(bytes)?;
+    let records = bin
+        .records
+        .iter()
+        .map(|bin| {
+            let record = Record {
+                challenge_id: ChallengeId(bin.challenge_id),
+                record_type: bin.record_type,
+                best_value: bin.best_value,
+            };
+            (ChallengeIndex(bin.challenge_index), record)
+        })
+        .collect();
+    let root = cx.root();
+    cx.world()
+        .entity_mut(root)
+        .insert(ChallengeRecords(records));
+    Ok(())
+}

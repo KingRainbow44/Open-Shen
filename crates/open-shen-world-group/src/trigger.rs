@@ -250,6 +250,8 @@ pub fn evaluate(world: &mut World, group: Entity, event: &GroupEvent) -> Result<
             trigger_config_id: script.config_id,
             trigger_name: script.name.as_str().into(),
         };
+        let tag = script.tag.as_deref().unwrap_or_default();
+        crate::challenge::on_trigger_fired(world, group, script.event, tag);
         if let Some(mut table) = world.get_mut::<TriggerTable>(group)
             && let Some(slot) = table.slots.get_mut(&script.name)
         {

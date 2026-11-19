@@ -43,3 +43,17 @@ message GroupIdList {
   // Ascending.
   repeated uint32 groups = 1;
 }
+
+// Tag `world-group/challenge-records`, scope Group: best values by challenge index.
+message ChallengeRecordsCompBin {
+  // Ascending challenge index.
+  repeated ChallengeRecordBin records = 1;
+}
+
+message ChallengeRecordBin {
+  uint32 challenge_index = 1;
+  uint32 challenge_id = 2;
+  // 1 IN_TIME, the only type official records.
+  uint32 record_type = 3;
+  uint32 best_value = 4;
+}

@@ -160,7 +160,12 @@ pub(crate) fn on_members_left_view(world: &mut World, uid: Uid, entities: &[Enti
             continue;
         };
         *seen = seen.saturating_sub(count);
-        if *seen == 0 {
+        if *seen != 0 {
+            continue;
+        }
+        let before = viewers.0.len();
+        crate::challenge::on_group_exit_player_view(world, group, uid, before);
+        if let Some(mut viewers) = world.get_mut::<GroupViewers>(group) {
             viewers.0.remove(&uid);
         }
     }

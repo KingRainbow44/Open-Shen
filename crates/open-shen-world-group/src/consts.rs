@@ -1,6 +1,8 @@
 use open_shen_lua::ConstTable;
 use open_shen_world_scene::aoi::VisionLevel;
 
+use crate::challenge::cond::FatherProperty;
+
 macro_rules! event_types {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
         /// Official 3.4 `data::EventType`, the values the scripts' `EventType` table holds.
@@ -258,6 +260,24 @@ pub const VISION_LEVEL_TYPE: ConstTable = ConstTable {
     ],
 };
 
+/// Official `data::FatherChallengeProperty`, read by 053's `ModifyFatherChallengeProperty`.
+pub const FATHER_CHALLENGE_PROPERTY: ConstTable = ConstTable {
+    name: "FatherChallengeProperty",
+    members: &[
+        ("DURATION", FatherProperty::Duration as i64),
+        ("CUR_SUCC", FatherProperty::CurSucc as i64),
+        ("CUR_FAIL", FatherProperty::CurFail as i64),
+        ("SUM_SUCC", FatherProperty::SumSucc as i64),
+        ("SUM_FAIL", FatherProperty::SumFail as i64),
+    ],
+};
+
+/// The 3.4 `data::ChallengeEventMarkType` names; later scripts' boat marks have no recovered value.
+pub const CHALLENGE_EVENT_MARK_TYPE: ConstTable = ConstTable {
+    name: "ChallengeEventMarkType",
+    members: &[("FLIGHT_TIME", 1), ("FLIGHT_GATHER_POINT", 2)],
+};
+
 /// This crate's tables only; the gadget crate brings `GadgetState` and its own.
 pub const SANDBOX_TABLES: &[ConstTable] = &[
     EVENT_TYPE,
@@ -265,6 +285,8 @@ pub const SANDBOX_TABLES: &[ConstTable] = &[
     GROUP_KILL_POLICY,
     ENTITY_TYPE,
     VISION_LEVEL_TYPE,
+    FATHER_CHALLENGE_PROPERTY,
+    CHALLENGE_EVENT_MARK_TYPE,
 ];
 
 #[cfg(test)]

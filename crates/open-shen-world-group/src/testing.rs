@@ -9,7 +9,8 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    ItemTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    DungeonChallengeRow, DungeonTables, ItemTables, ResourcePack, SceneRow, SceneTables,
+    Table as ResourceTable,
 };
 use open_shen_types::{
     ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType,
@@ -292,7 +293,33 @@ fn pack() -> ResourcePack {
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
+    pack.set_dungeon(DungeonTables {
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
+            .unwrap(),
+    });
     pack
+}
+
+/// Challenge rows by id: 1 timed kills with a record, then one per type the tests start.
+fn challenges() -> Vec<DungeonChallengeRow> {
+    let row = |id, kind: &str| DungeonChallengeRow {
+        id,
+        challenge_type: kind.to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+    let mut timed = row(1, "CHALLENGE_KILL_COUNT_IN_TIME");
+    timed.record_type = "CHALLENGE_RECORD_TYPE_IN_TIME".to_owned();
+    let mut settles = row(6, "CHALLENGE_KILL_COUNT");
+    settles.is_settle_when_all_related_player_exit_sight_as_child = true;
+    vec![
+        timed,
+        row(2, "CHALLENGE_KILL_COUNT"),
+        row(3, "CHALLENGE_TRIGGER_COUNT"),
+        row(4, "CHALLENGE_FATHER_SUCC_IN_TIME"),
+        row(5, "CHALLENGE_LUA_COUNT"),
+        settles,
+        row(7, "CHALLENGE_ELEMENT_TRIAL"),
+    ]
 }
 
 fn sources(setup: &Setup) -> Vec<(String, Vec<u8>)> {

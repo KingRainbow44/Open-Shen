@@ -1,0 +1,37 @@
+# Index of `challenge/`
+
+Group challenges (plan 047): official `ChallengeComp` and its conditions, the begin, data,
+finish and record notifies, the success, fail and pause events, father and child challenges.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `cond.rs`: `Cond`, one official `ChallengeCondition` class per `CondKind` as pure state,
+  `Effect`, `CondState`, `RelaxKind`, `FatherProperty`, `Window`.
+- `father.rs`: `create_father`, `attach_child`, `start_father`, `modify_father`, `ChildPoints`
+  and the child settle into the father's points.
+  - [ ] **In-game:** start a father challenge with timed children (a Mondstadt multi-stage
+    puzzle that calls `CreateFatherChallenge`); each child's banner shows under the father's,
+    and the father's banner turns to success once enough children succeed.
+- `kind.rs`: `ChallengeType` (official names and codes), `CondKind`, `CondSpec`, `compose` with
+  official `buildConditionAndParams`' padding, param indices and `param_list`.
+- `mod.rs`: `ChallengeSlots`, `Challenge`, `begin`, `stop`, `pause`, the progress and duration
+  calls, `finish`, the 200 ms scene-clock timer, the monster, trigger, avatar, frozen and gadget
+  HP inputs, view exits, `ChallengeStarted`, `ChallengeFinished`, `ChallengeError`.
+  - [ ] **In-game:** start an open-world "defeat all opponents within the time limit" challenge
+    in Mondstadt; the timer banner appears, the kill counter rises with each kill and the
+    success banner shows after the last one.
+  - [ ] **In-game:** start the same challenge and let the timer run out; the fail banner shows and
+    the group's challenge gadget resets.
+  - [ ] **In-game:** start a challenge and teleport away; the challenge fails and its banner goes.
+  - [ ] **In-game:** in co-op, start a challenge with both players near it, then the guest walks out
+    of range; the guest's banner goes while the host's challenge keeps counting.
+  - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
+    the monsters hit it below the limit; the challenge fails.
+- `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
+  best-time record of a finish and `ChallengeRecordNotify`.
+  - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
+    shows a new record.
