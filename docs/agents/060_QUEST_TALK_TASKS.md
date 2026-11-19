@@ -775,3 +775,10 @@ None.
     replaced by the entries above.
 - [11-19-2026] (16:05:16) Second review fix: a `FAIL_MAINCOOP` sends `CoopChapterUpdateNotify`
   only for an unlocked chapter, as official `notifyChapterUpdate` does; a locked one sends nothing.
+- [11-19-2026] (16:22:15) Follow-ups on `feat/world-group-daily-revise`: the seam forwards
+  `RegisterDailyTaskGroups.revise_level` to 046's `register_daily_task_groups`, which applies it
+  to a daily group loaded with no save, and 049's spawn level adds it, superseding "world-group
+  does not apply it yet" and "the seam does not forward it" above. 053 binds `FinishRandTask`
+  with official's group and world scene checks only: the rand task finish is official's scene
+  encounter, not this crate's, so `rand_task::on_finished` stays unbuilt and every call answers
+  0 or -1.

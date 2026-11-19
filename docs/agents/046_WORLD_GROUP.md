@@ -1023,7 +1023,8 @@ pub struct PlayerEnteredRegion { pub uid: Uid, pub scene_id: SceneId, pub group_
 ```rust
 #[derive(Resource, Default)]
 pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
-pub struct DynamicEntry { pub suite: Option<u32>, pub owners: BTreeSet<Uid> }
+pub struct DynamicEntry { pub suite: Option<u32>, pub owners: BTreeSet<Uid>,
+    pub revise_level: u32 }
 
 pub fn register_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId,
     suite: Option<u32>) -> Result<(), GroupError>;
@@ -1035,9 +1036,12 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   owner and unloads when no owner remains. Runtime only, as official: quest state re-registers
   on `PlayerPhase::Spawned` (058).
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
-  groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId])`
-  and `unregister_daily_task_groups(world, uid, scene, groups)` call the two functions above per
-  group. 060's `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
+  groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
+  revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two
+  functions above per group. As official `GroupsReplacementMgr::registerGroups`, the first
+  registration's revise level stays on the entry, and a load that restores no save sets
+  `GroupRecords::revise_level` from it (official `setReviseLevel` when not `from_bin`). 060's
+  `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
 - Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it replaces
   unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a replaceable
   one (official `isGroupReplaceable`: the loaded group's flag, else its saved `is_replaceable`
@@ -1900,3 +1904,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   second time when its last members die. Tests
   `a_finished_tide_raises_its_end_type_and_never_finishes_again` and
   `a_killed_tide_removes_its_members_without_a_death`, each seen failing on a `todo!()` stub.
+- [11-19-2026] (16:22:15) On `feat/world-group-daily-revise`, the 060 follow-up: `DynamicEntry` keeps the first
+  registration's revise level, `register_daily_task_groups` takes it, and `load_group` writes it
+  to `GroupRecords::revise_level` when no save was restored; the game seam forwards
+  `RegisterDailyTaskGroups.revise_level`, and 049's `group_spawn_level` adds the record to the
+  spawn level. Tests `a_daily_task_group_loads_at_the_revise_level_of_its_first_registration` and
+  `a_saved_group_keeps_its_saved_revise_level_over_the_registered_one`, seen failing on a
+  `todo!()` stub first. Gap found, not built: official unregisters with `clear_bin` (the group's
+  bin is deleted after the unload), while `on_finish_unload` here stores it, so a daily group
+  registered again later restores its old records (dead monsters, revise level) instead of
+  loading fresh.
