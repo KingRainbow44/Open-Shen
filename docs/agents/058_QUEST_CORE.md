@@ -791,7 +791,7 @@ writes the overlay, one row per 7.2 sub quest that has an older row of the same 
   row and stays `NoAcceptData`, listed with the sub quests no older source has in
   `docs/wiki/missing-resources/quest-accept.md`. An empty excel accept list (35104, the prologue's
   first step) is a real row with no conds, unless the `BinOutput/Quest/` list is the placeholder;
-  an excel row with no `acceptCond` key seeds nothing.
+  an excel row with no `acceptCond` key, and no `BinOutput/Quest/` list either, seeds nothing.
 - Every row is `source: FanSeed`.
 
 `open-shen-resources` writes the overlay's `finishCondComb` and `failCondComb` onto the sub quest
