@@ -240,6 +240,10 @@ impl Routing {
         }
     }
 
+    pub fn context(&self) -> &Context {
+        &self.context
+    }
+
     pub fn on_client_packet(
         &mut self,
         packet: Packet,
