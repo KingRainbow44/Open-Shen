@@ -79,6 +79,7 @@ crates/open-shen-resources/src/
   binout/world_area.rs  WorldAreaShapes, AreaPolygon (BinOutput/Scene/WorldArea, 039)
   binout/scene_point_array.rs  ScenePointArrays, PointArray, PlatformPoint
                         (BinOutput/Scene/PointArray, 041)
+  binout/scene_route.rs SceneRoutes, SceneRoute, RouteWaypoint (BinOutput/LevelDesign/Routes, 048)
   binout/gadget.rs, binout/monster.rs, binout/level_entity.rs, binout/quest.rs
   binout/ability.rs     container only; config shape owned by 044
   server/drop.rs, server/gacha.rs, ...    overlay tables (018 format)
@@ -299,6 +300,27 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   `SetPlatformPointArray` route reads (official `PlatformRoute::initByPointArray`).
   `ScenePointArrays::insert(path, scene, arrays)` adds one scene's file, and the folder is
   optional: a pack without it loads the arrays empty (formats before 1.1).
+- **Scene routes** (`BinOutput/LevelDesign/Routes/scene<N>[_<x>_<y>]_routes.json`, 018, human:
+  "seed the scene route config"): the routes 048's `Config` platforms follow, official
+  `JsonConfigMgr::findSceneRouteConfig` by scene and route id. Each block file is `{ sceneId,
+  routes }` (official `loadSceneRoute` reads every `routes` file of a scene into one map), so the
+  scene comes from `sceneId`, not the file name.
+
+  ```rust
+  pub struct SceneRoutes { by_scene: BTreeMap<SceneId, Table<SceneRoute>> }
+  impl SceneRoutes { pub fn get(&self, scene: SceneId, route_id: u32) -> Option<&SceneRoute>; }
+  pub struct SceneRoute { pub local_id: u32, pub route_type: SceneRouteType, pub is_forward: bool,
+                          pub points: Vec<RouteWaypoint>, pub is_simulate_temp_route_by_time: bool }
+  pub enum SceneRouteType { OneWay, Reciprocate, Loop }
+  pub struct RouteWaypoint { pub pos: Vec3, pub wait_s: f32, pub target_velocity: f32,
+                             pub has_reach_event: bool, pub reach_stop: bool }
+  ```
+
+  Defaults as official `ConfigRoute`: `OneWay`, `isForward` true. A route id twice in one scene
+  fails the load (official logs it as a config error); an unknown `type` fails the file. The
+  folder is optional (formats before 2.1); a pack without it loads no routes with a warning, since
+  every `Config` platform is then `UnknownRoute` and none moves (agent: warn only, no fallback; the
+  question is open in 048).
 - **World area shapes** (`BinOutput/Scene/WorldArea/scene<N>_worldArea.json`, 039): `{
   level1Areas: [{ level1Area: { id1, polygonData: { roadPoints: [{x, z}] } }, level2Areas }] }`,
   or `[]` for a scene without areas. Only the level 1 polygons are read, as official
@@ -410,6 +432,7 @@ Verified present in animegamedata2 at 7.2 unless marked overlay. "Blocked" means
 | 2 | `NpcExcelConfigData`, `WorldLevelExcelConfigData` | excel | Npc, Scene |
 | 2 | `DungeonChallengeConfigData` (047) | excel | Dungeon |
 | 2 | `BinOutput/Scene/PointArray` as `ScenePointArrays` (048, 041) | binout, built by 018 from the 7.1-era scripts set | Scene |
+| 2 | `BinOutput/LevelDesign/Routes` as `SceneRoutes` (048) | binout, 7.2 | Scene |
 | 3 | `BinOutput/Ability`, `BinOutput/AbilityGroup`, `BinOutput/Talent`, `BinOutput/Common/ConfigGlobalCombat.json`; `BinOutput/Avatar` | binout | Ability, Avatar |
 | 3 | `BinOutput/LevelEntity` | binout, read once 018's 7.2 rename table maps its keys | Ability |
 | 3 | `TeamResonanceExcelConfigData`, `EquipAffixExcelConfigData` | excel | Avatar |
@@ -483,7 +506,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   source_type }` by tag, then `minLevel`, with `find(tag, level)` answering the row at the highest
   `minLevel` not above `level` (official `findChestDropConfig`). A repeated tag and level, or a
   tag whose lowest `minLevel` is not 1, fails the load, as official `rewriteDropTagExcelConfig`
-  does (048).
+  does (048). `chest_drop_fixes: ChestDropFixes` from `Server/ChestDropFix.json` (optional, human:
+  community chest fixes, 048): `ChestDropFixRow { scene_id, group_id, config_id,
+  chest_drop_id: Option<DropId>, drop_tag: Option<String> }` by scene, group and config id, with
+  `get`; a chest twice, or a row with neither drop field, fails the load.
 - `MaterialRow`: `gadget_id` (`gadgetId`, the drop's model, 0 when absent), `is_split_drop`
   (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: `FakeAbsorbate`, `Wood`,
   `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
@@ -1046,3 +1072,8 @@ In-game checks:
   `ReliquarySetExcelConfigData` and `EquipAffixExcelConfigData` loaded; promote cost and caps,
   material type and item use, weapon type, artifact equip type, set and rank, and affix prop value
   read; fixture and 7.2.0 real-pack tests pass.
+- [11-19-2026] (02:16:25) Scene routes and chest drop fixes (`feat/world-gadget-platform-routes`,
+  human): `SceneTables.routes` is `SceneRoutes` from the 7.2 `BinOutput/LevelDesign/Routes` (pack
+  format 2.1), and `DropTables.chest_drop_fixes` is `ChestDropFixes` from the optional
+  `Server/ChestDropFix.json`. Parse tests seen failing on `todo!()` stubs; the real-pack scene test
+  pins 11,636 routes and seelie route 310600152.

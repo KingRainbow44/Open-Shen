@@ -7,8 +7,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_game::save::envelope::{open_block, seal_block};
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{
-    GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, ResourcePack, SceneRow,
-    SceneTables, Table,
+    DropTables, GadgetRow, GadgetTables, ItemTables, MonsterRow, MonsterTables, ResourcePack,
+    SceneRow, SceneTables, Table,
 };
 use open_shen_types::{
     ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
@@ -101,6 +101,7 @@ fn pack() -> ResourcePack {
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
+    pack.set_drops(DropTables::default());
 
     let chest = GadgetRow {
         id: CHEST,

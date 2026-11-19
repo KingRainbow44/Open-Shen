@@ -9,6 +9,7 @@ use tracing::{debug, warn};
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
 use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
+use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
@@ -37,6 +38,7 @@ use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
 use crate::server::chest_drop::ChestDrops;
+use crate::server::chest_drop_fix::ChestDropFixes;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props};
@@ -144,10 +146,12 @@ const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
 pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
 const POINT_ARRAY_DIR: &str = "BinOutput/Scene/PointArray";
 const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
+const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
+const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
@@ -207,6 +211,8 @@ pub struct DropTables {
     pub drops: Table<DropRow>,
     /// Chest drop tags; empty when the pack has none.
     pub chest_drops: ChestDrops,
+    /// Community drops for chests their script left without one; empty when the pack has none.
+    pub chest_drop_fixes: ChestDropFixes,
 }
 
 #[derive(Debug, Default)]
@@ -249,6 +255,8 @@ pub struct SceneTables {
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
     /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
     pub point_arrays: ScenePointArrays,
+    /// Empty when the pack has no `BinOutput/LevelDesign/Routes`.
+    pub routes: SceneRoutes,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -539,11 +547,25 @@ impl DropTables {
                 load.errors.push(error);
                 ChestDrops::default()
             });
-        load.finish(Self { drops, chest_drops })
+        let chest_drop_fixes = read_rows(pack, CHEST_DROP_FIX_OVERLAY, Presence::Optional)
+            .and_then(|rows| ChestDropFixes::from_rows(CHEST_DROP_FIX_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ChestDropFixes::default()
+            });
+        load.finish(Self {
+            drops,
+            chest_drops,
+            chest_drop_fixes,
+        })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.drops.len(), self.chest_drops.len()]
+        vec![
+            self.drops.len(),
+            self.chest_drops.len(),
+            self.chest_drop_fixes.len(),
+        ]
     }
 }
 
@@ -650,6 +672,7 @@ impl SceneTables {
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
+        let routes = routes(&mut load);
         load.finish(Self {
             scenes,
             points,
@@ -661,6 +684,7 @@ impl SceneTables {
             world_levels,
             world_area_shapes,
             point_arrays,
+            routes,
         })
     }
 
@@ -682,6 +706,7 @@ impl SceneTables {
             self.world_levels.len(),
             shapes,
             self.point_arrays.len(),
+            self.routes.len(),
         ]
     }
 }
@@ -728,6 +753,21 @@ fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
         }
     }
     arrays
+}
+
+fn routes(load: &mut AreaLoad) -> SceneRoutes {
+    if !load.pack.exists(ROUTE_DIR) {
+        warn!("{ROUTE_DIR}: not in the pack (format 2.1 adds it), platforms on routes won't move");
+        return SceneRoutes::default();
+    }
+    let files = read_dir::<RouteFile>(load.pack, ROUTE_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+    SceneRoutes::from_files(ROUTE_DIR, files).unwrap_or_else(|error| {
+        load.errors.push(error);
+        SceneRoutes::default()
+    })
 }
 
 #[cfg(test)]

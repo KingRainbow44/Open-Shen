@@ -13,15 +13,18 @@ monster weapons and the monster death pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
-  chests with no drop, chests on an empty drop row, and the empty drop rows by table. Prints and
+  chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
+  and the empty drop rows by table. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
-  opened chest record that outranks script and saved state. The chests the 7.2.0 pack leaves
-  without a drop are listed in `docs/wiki/missing-resources/` at the repository root.
+  opened chest record that outranks script and saved state. A `Server/ChestDropFix` row (017's
+  `ChestDropFixes`, by scene, group and config id) replaces the script's `chest_drop_id` and
+  `drop_tag` at spawn. The chests the 7.2.0 pack leaves without a drop, and how to add a row, are
+  in `docs/wiki/missing-resources/` at the repository root.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its loot falls around it.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
@@ -146,16 +149,30 @@ monster weapons and the monster death pipeline.
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
-  `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
-  simulates the movement.
+  `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config`
+  platform's route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on
+  the scene clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A
+  one way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
+  ignored), or ending on a point without one, it stays started at its last point, as official.
+  Each view entry
+  runs an update, which arms a restored running platform's timer. `PointArray` platforms are
+  moved by the client alone.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
-  - [ ] **In-game:** lead a seelie to its court; until `PLATFORM_REACH_POINT` is built the court
-    stays dark and no chest appears.
+  - [ ] **In-game:** a seelie leads to its court and, re-approached after finishing, behaves as
+    official (scene 3 group 131061695 gadget 1695002): at the court the court lights up and the
+    seelie vanishes; walking back later, the seelie stays gone and the court stays lit.
+  - [ ] **In-game:** a one way platform stays at its last point at its route end; watch one from
+    start to end, it does not move on and other players entering view see it there.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
+- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
+  reciprocated, leg times by the next point's velocity) and the pure simulation: `simulate`
+  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
+  `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on
   a change), `revert_to_script`, `GadgetStateChanged` and the `GadgetStateNotify` send.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.

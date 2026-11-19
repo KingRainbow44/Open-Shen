@@ -105,6 +105,8 @@ abyss_kill_limbo_monster = true
 max_instanced_modifier_id = 2000
 
 [game.groups]
+script_idle_ms = 300000
+script_evict_every_ms = 120000
 
 [game.audit]
 nickname_monthly_limit = 5

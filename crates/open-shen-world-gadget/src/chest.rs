@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_proto::game::Retcode;
-use open_shen_resources::ChestDrops;
+use open_shen_resources::{ChestDropFixRow, ChestDrops};
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, Uid};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
@@ -34,13 +34,19 @@ pub enum ChestKind {
 }
 
 impl Chest {
-    pub(crate) fn from_script(script: Option<&GadgetScript>) -> Self {
+    /// A `Server/ChestDropFix` row's fields replace the script's.
+    pub(crate) fn from_script(
+        script: Option<&GadgetScript>,
+        fix: Option<&ChestDropFixRow>,
+    ) -> Self {
+        let fixed_drop = fix.and_then(|fix| fix.chest_drop_id.map(|id| id.0));
+        let fixed_tag = fix.and_then(|fix| fix.drop_tag.clone());
         Self {
-            drop: script
-                .and_then(|script| script.chest_drop_id)
+            drop: fixed_drop
+                .or_else(|| script.and_then(|script| script.chest_drop_id))
                 .filter(|id| *id != 0)
                 .map(DropId),
-            drop_tag: script.and_then(|script| script.drop_tag.clone()),
+            drop_tag: fixed_tag.or_else(|| script.and_then(|script| script.drop_tag.clone())),
             level: script.map_or(0, |script| script.level),
             kind: match script {
                 Some(script) if script.is_boss_chest => ChestKind::Boss,
@@ -164,7 +170,7 @@ mod tests {
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, apply, plan};
-    use crate::testing::{CHEST, GUEST, Harness, OWNER};
+    use crate::testing::{CHEST, FIXED_GROUP, GUEST, Harness, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const OPENABLE: &str = ", chest_drop_id = 1000100";
@@ -413,17 +419,66 @@ mod tests {
             drop_tag: drop_tag.map(str::to_owned),
             ..crate::testing::gadget_script()
         };
-        let both = Chest::from_script(Some(&script(Some(1), Some(2), Some("tag"))));
+        let both = Chest::from_script(Some(&script(Some(1), Some(2), Some("tag"))), None);
         assert_eq!(both.drop, Some(DropId(1)));
-        let death_drop = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
+        let death_drop = Chest::from_script(Some(&script(None, Some(2), Some("tag"))), None);
         assert_eq!(death_drop.drop, None);
-        let zero = Chest::from_script(Some(&script(Some(0), None, Some("tag"))));
+        let zero = Chest::from_script(Some(&script(Some(0), None, Some("tag"))), None);
         assert_eq!(zero.drop, None);
-        let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))));
+        let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))), None);
         assert_eq!(tag_only.drop, None);
         assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
         assert_eq!(tag_only.level, 1);
         assert_eq!(tag_only.kind, ChestKind::Common);
+    }
+
+    #[test]
+    fn a_chest_drop_fix_replaces_only_the_fields_it_gives() {
+        let script = GadgetScript {
+            chest_drop_id: Some(1),
+            drop_tag: Some("script tag".to_owned()),
+            ..crate::testing::gadget_script()
+        };
+        let fix = |chest_drop_id: Option<u32>, drop_tag: Option<&str>| ChestDropFixRow {
+            chest_drop_id: chest_drop_id.map(DropId),
+            drop_tag: drop_tag.map(str::to_owned),
+            ..ChestDropFixRow::default()
+        };
+
+        let tagged = Chest::from_script(Some(&script), Some(&fix(None, Some("fixed"))));
+        assert_eq!(tagged.drop, Some(DropId(1)));
+        assert_eq!(tagged.drop_tag.as_deref(), Some("fixed"));
+        let dropped = Chest::from_script(Some(&script), Some(&fix(Some(9), None)));
+        assert_eq!(dropped.drop, Some(DropId(9)));
+        assert_eq!(dropped.drop_tag.as_deref(), Some("script tag"));
+        let bare = GadgetScript {
+            level: 5,
+            ..crate::testing::gadget_script()
+        };
+        let both = Chest::from_script(Some(&bare), Some(&fix(Some(9), Some("fixed"))));
+        assert_eq!(both.drop, Some(DropId(9)));
+        assert_eq!(both.drop_tag.as_deref(), Some("fixed"));
+        assert_eq!(both.level, 5);
+        let cleared = Chest::from_script(Some(&script), Some(&fix(Some(0), Some("fixed"))));
+        assert_eq!(cleared.drop, None, "a fixed id of 0 clears the script's");
+        assert_eq!(cleared.drop_tag.as_deref(), Some("fixed"));
+    }
+
+    #[test]
+    fn a_chest_its_script_left_without_a_drop_opens_with_its_fix() {
+        let source = source(5, "");
+        let mut harness = Harness::new(&[(FIXED_GROUP, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, FIXED_GROUP).unwrap();
+        let chest = harness.gadget(group, 1).unwrap();
+
+        let expected = InteractReward::Drop {
+            drop: DropId(3001),
+            count: 1,
+            owner_items: ItemLimit::Chest,
+        };
+        assert_eq!(planned_reward(&harness, chest), expected);
     }
 
     #[test]
@@ -432,9 +487,9 @@ mod tests {
             autopick,
             ..crate::testing::gadget_script()
         };
-        assert!(Chest::from_script(Some(&script(true))).auto_pick);
-        assert!(!Chest::from_script(Some(&script(false))).auto_pick);
-        assert!(!Chest::from_script(None).auto_pick);
+        assert!(Chest::from_script(Some(&script(true)), None).auto_pick);
+        assert!(!Chest::from_script(Some(&script(false)), None).auto_pick);
+        assert!(!Chest::from_script(None, None).auto_pick);
     }
 
     #[test]
@@ -444,7 +499,7 @@ mod tests {
             is_blossom_chest,
             ..crate::testing::gadget_script()
         };
-        let kind = |boss, blossom| Chest::from_script(Some(&script(boss, blossom))).kind;
+        let kind = |boss, blossom| Chest::from_script(Some(&script(boss, blossom)), None).kind;
         assert_eq!(kind(true, true), ChestKind::Boss);
         assert_eq!(kind(false, true), ChestKind::Blossom);
         assert_eq!(kind(false, false), ChestKind::Common);

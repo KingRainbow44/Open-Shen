@@ -70,6 +70,22 @@ OPEN_SHEN__SERVER__REGION='"123"'
 The outer single quotes are for the shell, which strips them and leaves `"123"`. In a Compose
 `environment:` block the same value is `OPEN_SHEN__SERVER__REGION: '"123"'`.
 
+## Idle group scripts (`[game.groups]`)
+
+The game server keeps what it reads out of each group script it has run (the group's monsters,
+gadgets, triggers and suites), and drops it once no world has used the group for a while, as the
+official server does.
+
+```toml
+[game.groups]
+script_idle_ms = 300000          # the default: unused for 5 minutes
+script_evict_every_ms = 120000   # the default: looked for every 2 minutes
+```
+
+- A dropped group is read again from its script, which stays compiled in memory, the next time
+  a world loads it.
+- `script_evict_every_ms = 0` is refused at startup.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.

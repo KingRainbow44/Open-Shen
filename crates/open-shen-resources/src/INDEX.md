@@ -31,6 +31,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
   fields official `initByPointArray` reads) from
   `BinOutput/Scene/PointArray/scene<N>_point_array.json`, read into `SceneTables` when present.
+- `binout/scene_route.rs`: `SceneRoutes`, `SceneRoute`, `SceneRouteType` and `RouteWaypoint` (the
+  `ConfigRoute` fields official `PlatformRoute::init` reads) from every block file of
+  `BinOutput/LevelDesign/Routes`, by the file's `sceneId` and `localId`; a route id twice in one
+  scene fails, and the folder is read into `SceneTables` when present.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -107,6 +111,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, the `Server/ChestDrop.json` chest drop
   tag overlay by tag and `minLevel`, with `find` at the highest `minLevel` not above a level;
   optional, and a repeated tag and level or a tag not starting at level 1 fails the load.
+- `server/chest_drop_fix.rs`: `ChestDropFixRow` and `ChestDropFixes`, the optional
+  `Server/ChestDropFix.json` community chest drops by scene, group and config id; a chest listed
+  twice, or a row with neither `chestDropId` nor `dropTag`, fails the load.
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
   `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
   one whose roll would overflow, fails the load naming file and row.

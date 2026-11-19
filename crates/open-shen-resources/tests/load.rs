@@ -7,7 +7,8 @@ use open_shen_resources::{
     AbilityState, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp, Lang, LogicType,
     MaterialType, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
     PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    ResourcePack, ResourcesConfig, ScenePointKind, SpecialFurnitureType, TypeName, WorldAreaType,
+    ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, SpecialFurnitureType, TypeName,
+    WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -512,6 +513,15 @@ fn a_pack_without_point_arrays_loads_them_empty() {
 }
 
 #[test]
+fn a_pack_without_scene_routes_loads_them_empty() {
+    let pack = TempPack::new("no-routes", &[]);
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().routes.is_empty());
+}
+
+#[test]
 fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     let pack = TempPack::new("no-ability", &[]);
 
@@ -622,6 +632,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
 
     assert!(resources.drops().drops.is_empty());
     assert!(resources.drops().chest_drops.is_empty());
+    assert!(resources.drops().chest_drop_fixes.is_empty());
 }
 
 #[test]
@@ -1122,6 +1133,23 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(scene.point_arrays.len(), 1550);
     let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
     assert!(!seelie.platform_point_list.is_empty());
+    assert_eq!(scene.routes.len(), 11636);
+    // The seelie route of group 131061695, which the region enter sets.
+    let route = scene.routes.get(SceneId(3), 310600152).unwrap();
+    assert_eq!(route.route_type, SceneRouteType::OneWay);
+    assert_eq!(route.points.len(), 11);
+    let stops: Vec<usize> = route
+        .points
+        .iter()
+        .enumerate()
+        .filter(|(_, point)| point.reach_stop)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(stops, [2, 4, 6, 10]);
+    assert!(route.points[10].has_reach_event);
+    assert_eq!(route.points[0].target_velocity, 4.5);
+    // In a block file the dump names only by hash.
+    assert!(scene.routes.get(SceneId(3), 310600153).is_some());
 }
 
 #[test]
@@ -1534,6 +1562,7 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     let puzzle = drops.chest_drops.find("解谜低级蒙德", 25).unwrap();
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
     assert!(drops.drops.get(puzzle.drop_id).is_some());
+    assert!(drops.chest_drop_fixes.is_empty());
 }
 
 #[test]

@@ -238,6 +238,7 @@ entry exists its consumer runs on its configured fallback.
 | `TribalReputationExcelConfigData`, `TribalReputationLevelExcelConfigData`, `TribalReputationExploreExcelConfigData`, `TribalReputationQuestExcelConfigData`, `TribalReputationEntranceExcelConfigData` | `APMMIEAGIDA` | `tribeId` | located, recovered (the one field every tribal table shares; values 1 to 6 group each tribe's rows; post-3.4, so no 3.4 name) | 069 |
 | `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8) | 075, 052 |
 | `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
+| `LevelDesign/Routes` | `_name`, `_points`, `_pos` | `name`, `points`, `pos` | located (3.4 `ConfigLevelRoute` field names; 23 7.2 routes already spell them so) | 048 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
 
 ### Path index
@@ -316,8 +317,10 @@ fallbacks, so the pack becomes format 2):
   `monsterName` or `iconName` when its hash had no file, is gone. A hash with no file in the pack
   stays out of the index and is counted in `report.json` (`unresolvedHashes`).
 
-Two files with one hash fail the build. `LevelDesign/`, not allow-listed, holds 2 named files
-whose hash-named copies sit beside them, so adding it needs a rule for that first. The server
+Two files with one hash fail the build. Of `LevelDesign/`, only `LevelDesign/Routes` is
+allow-listed: the rest holds 2 named files whose hash-named copies sit beside them, so adding it
+needs a rule for that first. The 13 hash-named route files are named in `names/paths.json` by
+their path hash (`scene<N>_<x>_<y>_routes`, scenes 1 and 3). The server
 only looks hashes up (017); all inference happens here, once, and is visible in the index.
 
 ### Name index
@@ -362,7 +365,7 @@ when every step passes:
    `names/excel/`; convert digit-string hash values to numbers; write sorted.
 3. BinOutput: only the allow list of folders the server reads (`Ability`, `AbilityGroup`,
    `Avatar`, `Common`, `Coop` (060), `Gadget`, `GCG` (074, 076), `HomeworldDefaultSave`,
-   `LevelEntity`, `Monster`, `Quest`, `Scene/Point`, `Scene/WorldArea` (039), `Talent`,
+   `LevelDesign/Routes` (048, format 2.1), `LevelEntity`, `Monster`, `Quest`, `Scene/Point`, `Scene/WorldArea` (039), `Talent`,
    `Widget`, `WidgetNew` (072)); `BinOutput/Talk` (57,643 files) and the other folders are left
    out. The `_unknown/` files a followed excel field names, when no allow-listed file holds the
    hash, are copied to `BinOutput/_unknown/`, and the hash-named main quest files are written
@@ -473,6 +476,8 @@ Initial tables:
 | `DropTable` | `id` | AstaPS-Resource `Server/DropTableExcelConfigData.json` (fan-made), 50 of its empty rows filled from AstaPS's drop snapshot | seeded | 017 Drop area, M2 |
 | `DropSubTable` | `id` | AstaPS-Resource `Server/DropSubTableExcelConfigData.json` | seeded | 017 Drop area, M2 |
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seeded; read for `autoPick` (row `{"itemId": 305, "autoPick": true}`, the Anemo Sigil), the stand-in for the hidden `autoEnterBag` until the name map locates it | 048, M3 |
+| `ChestDropFix` | `sceneId`, `groupId`, `configId` | none: hand-authored, community-collected (human); `chestDropId` or `dropTag` per chest, read by 048 over the script's fields | seeded empty | 017 Drop area, 048 |
+| `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
 | `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
 | `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
@@ -946,3 +951,9 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   to the list it combines, finish and fail combs dropped and counted when their contents differ
   from the pack's. 28,288 rows, 17 accept lists from `BinOutput/Quest/`, no comb dropped; the
   rebuilt 7.2.0 pack and zip pass 017's real pack tests.
+- [11-19-2026] (02:41:18) Scene routes and chest drop fixes (pack branch `feat/pack-routes`, human answers): format
+  2.1 copies `BinOutput/LevelDesign/Routes` (385 files, 11,636 routes), the 13 hash-named files
+  named in `names/paths.json` and the `_name`, `_points` and `_pos` keys renamed by
+  `names/binout/7.2.0/LevelDesign/Routes.json`; the overlay `ChestDropFix` is keyed by `sceneId`,
+  `groupId` and `configId` and seeded empty, with the contribution steps in `overlay/README.md`
+  and the pack README. Tool tests seen failing first; 7.2.0 pack rebuilt.

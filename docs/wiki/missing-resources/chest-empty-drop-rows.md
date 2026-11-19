@@ -12,9 +12,9 @@ source checked.
 entry) in the resource pack repository's `overlay/common/<Table>.json`, or
 `overlay/<version>/<Table>.json` for one pack version, where `<Table>` is the row's table in
 `empty-drop-rows.md`; the layout is in `docs/agents/018_RESOURCE_PACK.md`. Take the values from
-what the chest gives on the official 7.2 server. When the chest should use a tag instead, its
-`chest_drop_id` is replaced by a `drop_tag` from `Server/ChestDrop.json` in its group script,
-which has no fix location yet (see `chest-drops.md`).
+what the chest gives on the official 7.2 server. When the chest should use a tag instead, give
+it a `Server/ChestDropFix.json` row with `"chestDropId": 0`, which clears the script's id, and the
+`dropTag` (see `chest-drops.md`).
 
 1469 scene, block or group scripts the pack lists failed to load (the regenerate run
 prints each one and why); chests in them are not counted here.
