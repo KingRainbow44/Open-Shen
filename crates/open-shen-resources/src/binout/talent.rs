@@ -22,7 +22,7 @@ pub enum TalentMixin {
         #[serde(default)]
         ability_name: String,
     },
-    /// Official `getAbilitySpecial`: the special becomes `(1 + ratios) * (value + deltas)`.
+    /// The talent half of official `getAbilitySpecial`: `(1 + ratios) * (value + deltas)`.
     #[serde(rename_all = "camelCase")]
     ModifyAbility {
         #[serde(default)]
