@@ -533,9 +533,10 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
     landed lines: an angle uniform in `[0, 2pi)` and a distance uniform in
     `[0.1, 6 - 5 / (index + 1))` m around `origin.pos`, same height; rotation `origin.rot`.
   - `Visibility::OwnerOnly { uid: owner, level }` (official `only_vision_uid`), the level from
-    the gadget row; born type from the source entity (a gadget gives `GADGET`, a living monster
-    `MONSTER_HIT` and a dead one `MONSTER_DIE`, an avatar `PLAYER`, else `NONE`; monsters have no
-    life state before 042, so `is_alive` reads every one in the scene as living); state 0, interact enabled; no `FromGroup`.
+    the gadget row; born type from the source entity (a gadget gives `GADGET`, a monster `MONSTER_DIE`, an
+    avatar `PLAYER`, else `NONE`; official gives a living monster `MONSTER_HIT`, but monsters
+    have no life state before 042, so an HP-threshold drop sets `origin.born` itself until
+    `drop_origin` reads 042's `Life`); state 0, interact enabled; no `FromGroup`.
     Appear with `VISION_MEET` (official `meet_context`).
   - No kind component (a drop gadget's excel type may be `GatherObject` or `EnergyBall`): only
     `Gadget`, `GadgetStateComp`, `Interactable` and `Trifle`.
@@ -1367,3 +1368,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   unknown id on the ground, exempting only `useOnGain` materials and coins 131 and 145;
   `drop_origin` gives a living monster `MONSTER_HIT`, as official `getBornTypeFromSourceEntity`.
   6 tests added or reworded, seen failing first; the dead monster case waits on 042's life state.
+- [11-19-2026] (00:44:23) Review fix: `drop_origin`'s `is_alive` check was always true for a
+  monster, so it gives every monster `MONSTER_DIE` again; 042's `Life` brings `MONSTER_HIT`, and
+  042 and 049 say so. Test reworded and seen failing first.
