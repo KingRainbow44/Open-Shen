@@ -155,7 +155,12 @@ pub fn drop_origin(
     let in_scene = world.get::<InScene>(source)?;
     let transform = world.get::<Transform>(source).copied().unwrap_or_default();
     let born = if world.get::<Monster>(source).is_some() {
-        GadgetBornType::MONSTER_DIE
+        // Alive until combat gives monsters a life state; a death drop needs it dead first.
+        if crate::is_alive(world, source) {
+            GadgetBornType::MONSTER_HIT
+        } else {
+            GadgetBornType::MONSTER_DIE
+        }
     } else if world.get::<Gadget>(source).is_some() {
         GadgetBornType::GADGET
     } else if world.get::<Avatar>(source).is_some() {
@@ -479,6 +484,34 @@ mod tests {
             let view = self.harness.world.get::<PlayerView>(player).unwrap();
             view.visible.contains_key(&entity)
         }
+    }
+
+    #[test]
+    fn a_living_monster_drops_born_from_a_hit() {
+        let mut fixture = fixture();
+        let monster = Monster {
+            monster_id: crate::testing::HILI,
+            kind: crate::monster::MonsterKind::Ordinary,
+            born: open_shen_proto::game::MonsterBornType::DEFAULT,
+            level: 1,
+            pose_id: 0,
+            init_pose_id: 0,
+            affixes: Vec::new(),
+            is_elite: false,
+            title_id: 0,
+            special_name_id: 0,
+            weapons: Vec::new(),
+        };
+        let in_scene = InScene {
+            scene: fixture.scene,
+            id: SOURCE,
+        };
+        let world = &mut fixture.harness.world;
+        let source = world.spawn((monster, in_scene)).id();
+
+        let origin = drop_origin(world, source, OWNER, REASON).unwrap();
+
+        assert_eq!(origin.born, GadgetBornType::MONSTER_HIT);
     }
 
     #[test]
