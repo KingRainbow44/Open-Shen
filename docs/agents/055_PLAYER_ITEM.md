@@ -203,7 +203,8 @@ pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount
 - A grant of a currency in debt repays the debt first and adds only the rest to the count
   (official `addHcoin`). The grant still reports and hints the whole count, and its cap check
   stays on the stored count before the repayment, as official checks `hcoin_ + add` first.
-- `pay` charges the stored count only, so a player in debt cannot spend that currency.
+- `check_cost` refuses a currency with any debt, whatever count is held (official
+  `checkSubScoin` and its kin), with the currency's not enough retcode.
 - Every debt change queues the currency's debt prop (`WaitSubHcoin` and the rest, 054) next to
   the currency's own prop.
 
@@ -879,7 +880,7 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
 - `stacks.rs`: `a_new_stack_gets_a_guid_and_loses_it_at_zero`,
   `currency_ids_and_props_map_both_ways` (all seven, `GcgCoin` included),
   `guid_lookup_finds_the_stack_item`, `a_charge_back_past_zero_becomes_debt`,
-  `a_grant_repays_debt_before_adding`, `a_player_in_debt_cannot_pay`,
+  `a_grant_repays_debt_before_adding`, `a_player_in_debt_cannot_pay_even_with_the_count_held`,
   `resin_and_legendary_keys_carry_no_debt`.
 - `grant.rs`: `granting_equal_ids_merges_them_into_one_change`,
   `an_unknown_item_id_is_reported_and_nothing_else_changes`,

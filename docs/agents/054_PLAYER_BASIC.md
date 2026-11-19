@@ -584,7 +584,9 @@ Algorithm of `add_exp`:
    is `WORLD_LEVEL_ADJUST_CD`; the current level as target, a target with no lock row, or any
    target but the two is `FAIL`. Either target sets `WorldLevel`, stores now plus the cooldown in
    `WorldLevelAdjustCd` (Unix seconds, the official `getAdjustCDOverTime`, 0 before the first
-   adjust; restoring starts it too) and emits `WorldLevelChanged`. The limit is the stored
+   adjust; restoring starts it too), queues a `PlayerPropChangeReasonNotify` for `WorldLevel`
+   with `MANUAL_ADJUST_WORLD_LEVEL` after the prop notify (official `onLevelChange` with reason 2)
+   and emits `WorldLevelChanged`. The limit is the stored
    `WorldLevelLimit`, which every walk keeps equal to `level_limits` (agent: official recomputes
    it, and the lowering here is the stored limit minus `WorldLevel`). The handler first answers
    `FAIL` when `cur_world_level` is not the current level or the target is 0 or the current
@@ -736,7 +738,11 @@ state. Rules:
   timer (runtime `ResinTimer`) is cancelled and scheduled again at the deadline; the queued prop
   notifies are flushed, then `ResinChangeNotify` goes out at once, the deadline in Unix seconds
   (0 for none), as official sends the resin prop before it. The daily reset calls it too, as
-  official `onDailyRefresh` sends `ResinChangeNotify` with the reset count.
+  official `onDailyRefresh` sends `ResinChangeNotify` with the reset count. A regen grant that
+  does not land calls it as well, so the fired timer is always followed by a new one.
+- The login burst sends `ResinChangeNotify` (`send_change`) at 055's rank, after the store:
+  031's silent stage drops the one the `Spawned` catch-up sent, and official `onLogin` sends it
+  through `onResinChange`.
 - `BuyResinReq`: `bought_today < buy_costs.len()` (`RESIN_BOUGHT_COUNT_EXCEEDED`), pays
   `buy_costs[bought_today]` primogems (`HCOIN_NOT_ENOUGH`), grants `buy_amount` with
   `BUY_RESIN`. The daily reset sets `bought_today` to 0. In official `buyOnce` order: the open
@@ -1209,7 +1215,10 @@ Unit tests, in the file they cover:
   `spending_below_the_cap_starts_a_deadline`, `buying_charges_the_next_price_in_the_list`,
   `buying_past_the_daily_limit_is_refused`, `the_regen_timer_adds_a_point_and_sends_the_change`,
   `spawn_catches_up_the_offline_regen_and_schedules_the_timer`,
-  `a_grant_to_the_cap_stops_the_timer`, `buying_needs_the_resin_open_state`,
+  `a_grant_to_the_cap_stops_the_timer_and_a_payment_restarts_it`,
+  `a_regen_grant_that_cannot_land_still_schedules_the_next_timer`,
+  `the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store`,
+  `buying_needs_the_resin_open_state`,
   `buying_past_the_hard_max_is_refused_and_charges_nothing`,
   `a_short_purchase_is_refused_with_hcoin_not_enough`.
 - `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
@@ -1246,9 +1255,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   shows the name under review, and after `player audit-result <uid> nickname <name> pass` through
   the admin API the new name shows without relog.
 - [ ] **In-game:** spend 20 original resin, wait eight minutes; the resin counter goes up by one
-  and the timer under it restarts. Log out for sixteen minutes and back in; two more are added.
+  and the timer under it restarts. Log out for sixteen minutes and back in; two more are added
+  and the menu shows the regen timer at once.
 - [ ] **In-game:** buy resin with primogems from the resin menu; 60 resin is added and the price
   shown for the next purchase rises to 100.
+- [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
+  world level from the paimon menu at adventure rank 45; it shows world level 3, a second change
+  is refused until the 24 hour cooldown ends, then restoring shows world level 5.
 - [ ] **In-game:** change the signature, name card, head image and birthday in the profile page;
   each change is shown after reopening the page and after a relog.
 - [ ] **In-game:** open the paimon menu in single player; enemies and the in-game clock stop until
@@ -1308,8 +1321,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [ ] `cond.rs`, `open_state.rs`: tests, then code and `SetOpenStateReq`.
 - [ ] `level.rs`: golden table tests, then `apply_exp`, `overflow_items`, `level_limits`,
   `add_exp`, rewards, world level adjust; 018 name map entry for `transformBaseCount`.
-- [ ] `resin.rs`: pure `regen` tests with paused tokio time for the timer, then code (needs 055's
-  `grant` and `pay`; stub them with `todo!()` until 055 lands).
+- [ ] `resin.rs`: pure `regen` tests, timer tests on the `WallClock` with `fire_due`, then code
+  (needs 055's `grant` and `pay`; stub them with `todo!()` until 055 lands).
 - [ ] `daily.rs`, `time.rs`: tests, then code and handlers.
 - [ ] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`.
 - [ ] Record the in-game items; run the full gate.
@@ -1482,3 +1495,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   handler's match and combat checks and resin's open state stop and restart of regen. Checked
   against hk4e-sources: official sends `PlayerLevelRewardUpdateNotify` only in the login burst,
   not after a take. In-game checks recorded unticked in `src/basic/INDEX.md`.
+- [11-18-2026] (21:07:13) Review fixes (`feat/player-core-level-resin-debt`), test-first: the
+  world level adjust queues the `MANUAL_ADJUST_WORLD_LEVEL` reason notify after its props; a lost
+  regen grant still reschedules the resin timer; the login burst sends `ResinChangeNotify` after
+  055's store; 055's `check_cost` refuses a currency with any debt, as official `checkSubScoin`.
+  The test list, the resin task line and the in-game list now match the code.
