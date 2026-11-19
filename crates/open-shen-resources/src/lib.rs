@@ -35,7 +35,7 @@ pub use binout::ability::{
 pub use binout::entity::{ConfigEntity, EntityAbility};
 pub use binout::global_combat::DefaultAbilities;
 pub use binout::quest::SubQuestRow;
-pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
+pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
@@ -68,8 +68,8 @@ pub use excel::quest::{
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::scene::{
-    LevelTagRow, SceneRow, SceneTagCond, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
-    WorldLevelRow,
+    LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, WeatherRow,
+    WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use formula::{BaseProps, avatar_base_props, drop, monster_base_props, weapon_base_props};

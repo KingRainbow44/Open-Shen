@@ -32,7 +32,8 @@ use crate::excel::player::{
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::scene::{
-    LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -133,6 +134,7 @@ const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
+const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
@@ -253,6 +255,7 @@ pub struct SceneTables {
     pub world_areas: Table<WorldAreaRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
+    pub map_areas: Table<MapAreaRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
     pub vision: VisionRows,
@@ -659,6 +662,7 @@ impl SceneTables {
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
+        let map_areas = load.read_table(MAP_AREA_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
@@ -700,6 +704,7 @@ impl SceneTables {
             world_areas,
             scene_tags,
             level_tags,
+            map_areas,
             weathers,
             vision: vision_rows,
             world_levels,
@@ -722,6 +727,7 @@ impl SceneTables {
             self.world_areas.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
+            self.map_areas.len(),
             self.weathers.len(),
             self.vision.len(),
             self.world_levels.len(),

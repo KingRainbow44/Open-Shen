@@ -35,8 +35,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
-- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` and `ScenePointKind` (`$type`, `Other`
-  for the rest) from `BinOutput/Scene/Point/scene<N>_point.json`.
+- `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
+  `forbidSimpleUnlock`), `ScenePointKind` (`$type`, `Other` for the rest) and `TransPointType`
+  from `BinOutput/Scene/Point/scene<N>_point.json`.
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
   fields official `initByPointArray` reads) from
   `BinOutput/Scene/PointArray/scene<N>_point_array.json`, read into `SceneTables` when present.
@@ -81,6 +82,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
+  `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
   `WorldLevelRow` keyed by world level.
 - `excel/weapon.rs`: Weapon (with its weapon type), weapon curve and weapon promote rows.
