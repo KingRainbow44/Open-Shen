@@ -55,6 +55,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
   dropped, progress counters are fitted to the row.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
+- `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
+  `rewardIdList[reward_index]` through player-core's grant as `QUEST_REWARD`, after the finished
+  parent update.
+  - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
+    appear in the bag.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
   `ParentQuest` (five quest vars), `Chapter`, `Notified`.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond, content and

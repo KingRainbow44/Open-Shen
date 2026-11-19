@@ -17,6 +17,7 @@ use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
 use crate::notify::{self, Refreshing};
 use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
+use crate::reward;
 use crate::state::{ChapterState, ParentQuest, ParentQuestState, QuestBook, QuestState, SubQuest};
 use crate::{plugins, tables};
 
@@ -380,6 +381,7 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     parent.quest_vars = ParentQuest::new(main).quest_vars;
 
     notify::send_parent_update(world, player, main);
+    reward::grant(world, player, main);
     emit_parent_state(world, player, main, ParentQuestState::Finished);
     open_state::recheck(world, player, CondKind::MainQuestFinished);
     let removes = children.into_iter().map(|(quest, _)| QuestOp::Remove {

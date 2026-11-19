@@ -9,11 +9,15 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, ItemTables, LogicType, MainQuestRow, OverlaySource,
-    PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, SubQuestRow, Table, TypeName, WeaponTables,
+    AcceptData, AvatarTables, ChapterRow, DropTables, ItemTables, LogicType, MainQuestRow,
+    OverlaySource, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
+    TypeName, WeaponTables,
 };
-use open_shen_types::{ChapterId, ClientSeq, MainQuestId, QuestId, SceneId, Uid, UnixMillis};
+use open_shen_types::{
+    ChapterId, ClientSeq, ItemCount, ItemId, MainQuestId, QuestId, RewardId, SceneId, Uid,
+    UnixMillis,
+};
 
 use crate::cond::{CondCx, CondHandler};
 use crate::content::ContentHandler;
@@ -33,6 +37,9 @@ pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished; finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
+/// `MAIN`'s reward: this much Mora.
+pub(crate) const REWARD: RewardId = RewardId(90001);
+pub(crate) const REWARD_MORA: u32 = 10;
 pub(crate) const SINGLE: MainQuestId = MainQuestId(903);
 pub(crate) const SINGLE_QUEST: QuestId = QuestId(90301);
 /// Its finish content is a type this build cannot parse.
@@ -104,10 +111,12 @@ fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
         HIGH_MAIN => Some(HIGH_CHAPTER),
         _ => None,
     };
+    let reward_id_list = if id == MAIN { vec![REWARD] } else { Vec::new() };
     MainQuestRow {
         id,
         active_mode,
         chapter_id,
+        reward_id_list,
         ..MainQuestRow::default()
     }
 }
@@ -249,6 +258,17 @@ fn test_pack() -> ResourcePack {
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
     pack.set_item(ItemTables::default());
+    let reward = RewardRow {
+        reward_id: REWARD,
+        reward_item_list: vec![ItemCount {
+            item: ItemId(202),
+            count: REWARD_MORA,
+        }],
+    };
+    pack.set_drops(DropTables {
+        rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
+        ..DropTables::default()
+    });
     pack.set_quest(test_tables());
     pack
 }

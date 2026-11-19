@@ -14,6 +14,7 @@ pub mod notify;
 mod ops;
 mod persist;
 pub mod proto;
+mod reward;
 pub mod state;
 #[cfg(test)]
 mod testing;
