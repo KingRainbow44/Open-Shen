@@ -5,7 +5,7 @@ use bytes::Bytes;
 use open_shen_ecs::prelude::{PlayerIndex, Registry, Resource, World};
 use open_shen_proto::MessageKind;
 use open_shen_transport::tunnel::CloseReason;
-use open_shen_types::{ClientSeq, Uid};
+use open_shen_types::{ClientSeq, Uid, UnixMillis};
 use tokio::time::Instant;
 
 use super::{RuntimeEnv, SessionRef, WorldKey, WorldStats, WorldTaskId};
@@ -23,6 +23,7 @@ pub enum WorldInput {
 pub struct InboundPacket {
     pub uid: Uid,
     pub client_seq: ClientSeq,
+    pub sent_ms: Option<UnixMillis>,
     pub kind: MessageKind,
     pub body: Bytes,
     pub received: Instant,
