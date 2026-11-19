@@ -195,8 +195,13 @@ monster weapons and the monster death pipeline.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer. Not saved.
+  Official `onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` with the old and new whole percent when its
+  tens digit changes, the old one kept as `LastHpPercent`.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
+  - [ ] **In-game:** fight a monster whose group script watches
+    `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the server log shows the trigger each time its HP crosses
+    a tenth.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's or gadget's script level through world-combat's `adjust_monster_level` at the world
   owner's `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is

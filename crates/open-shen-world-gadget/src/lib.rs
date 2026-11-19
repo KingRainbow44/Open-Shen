@@ -49,7 +49,7 @@ pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value}
 pub use monster::alert::MonsterAlert;
 pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
-pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
+pub use monster::hp_drop::{DroppedHpPercent, LastHpPercent, MonsterHpDropped};
 pub use monster::route::{MonsterRoute, set_monster_route};
 pub use monster::{
     Monster, MonsterKind, MonsterSpawn, MonsterWeapon, Summoned, force_alert, spawn_monster,
@@ -84,6 +84,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
+    r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
     r.persist(persist::GADGET_PARTS);
 }
