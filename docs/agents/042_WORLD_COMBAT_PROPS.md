@@ -778,3 +778,14 @@ None.
   `Spawned`, so a saved part still wins; the drain, recovery and limit clamp remain here. When
   `stamina.rs` and the `world-combat/stamina` part land, the missing-part fill moves here and
   `fill_missing_stamina` in player-core's `basic/mod.rs` is deleted.
+- [11-18-2026] (22:22:37) Pulled forward by 048 on `fix/world-gadget-die-life-state`: world-gadget's
+  `leave_dead` sends `LifeStateChangeNotify { entity_id, life_state: LIFE_DEAD }` to the viewers,
+  with no die type, source or sequence (official `changeLifeState` with no `ChangeHpContext`),
+  right before a gathered point or opened chest leaves with `VISION_DIE`. It stores no `Life`,
+  since the gadget is gone in the same call. When `life.rs` lands, `leave_dead` may call
+  `set_life_state(Dead)` in place of its own notify only if that still notifies an entity with
+  no `Life` (official `changeLifeState` notifies `LIFE_NONE` to `LIFE_DEAD`); otherwise it keeps
+  its own. `an_opened_chest_dies_for_its_viewers_before_it_disappears` and
+  `a_gathered_point_dies_for_its_viewers_before_it_disappears` must stay green. When this
+  crate's `InfoHooks::entity` fills `life_state`, an entity with no `Life` (an HP-less gadget)
+  gets 0 (`LIFE_NONE`), since official `Gadget::init` sets `LIFE_ALIVE` only when cur HP >= 0.01.

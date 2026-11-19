@@ -3,10 +3,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    GadgetBornType, GatherGadgetInfo, SceneEntityInfo, SceneGadgetInfo, VisionType, WorktopInfo,
-    scene_entity_info, scene_gadget_info,
+    GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
+    VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
-use open_shen_types::{EntityCategory, EntityId, GadgetId, Vec3};
+use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, Vec3};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -14,7 +14,7 @@ use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::records::{DeathKind, on_member_died};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
-use open_shen_world_scene::aoi::{Visibility, VisionLevel};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel, viewers_of};
 use open_shen_world_scene::authority::{Authority, AuthorityRule};
 use open_shen_world_scene::entity::{
     SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
@@ -89,6 +89,23 @@ pub(crate) const DIE: VisionContext = VisionContext {
     kind: VisionType::DIE,
     param: 0,
 };
+
+/// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
+pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
+    let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
+        return;
+    };
+    let viewers = viewers_of(world, gadget);
+    if !viewers.is_empty() {
+        let notify = LifeStateChangeNotify {
+            entity_id: in_scene.id.raw(),
+            life_state: LifeState::Dead.code(),
+            ..LifeStateChangeNotify::default()
+        };
+        send(world, Recipient::Players(viewers), notify);
+    }
+    despawn_entities(world, &[gadget], DIE);
+}
 
 pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError> {
     let data = world.resource::<GameData>().0.clone();
