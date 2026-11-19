@@ -11,7 +11,7 @@ use tracing::{debug, warn};
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::TalkFinished;
-use crate::exec::{ExecError, ExecParams, request_game_time};
+use crate::exec::{ExecError, ExecParams, change_global_var, request_game_time};
 use crate::handler::{Needs, Provenance};
 use crate::intent::{NotifyGroupLua, QuestLuaEvent};
 use crate::notify::{audience, uid};
@@ -19,9 +19,7 @@ use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::{accept_by_cond, update};
-use crate::vars::{
-    VarOp, VarWrite, parent_var, quest_global_var, set_global_var, write_quest_vars,
-};
+use crate::vars::{VarOp, VarWrite, parent_var, write_quest_vars};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TalkBook {
@@ -207,23 +205,6 @@ fn finished_notify(book: &TalkBook) -> wire::FinishedTalkIdListNotify {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Change {
-    Set,
-    Inc,
-    Dec,
-}
-
-impl Change {
-    fn apply(self, held: i32, value: i32) -> i32 {
-        match self {
-            Self::Set => value,
-            Self::Inc => held.wrapping_add(value),
-            Self::Dec => held.wrapping_sub(value),
-        }
-    }
-}
-
 fn set_game_time(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
     request_game_time(cx.world, uid, ExecParams::new(&exec.params))
@@ -267,19 +248,23 @@ fn notify_group_lua(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
 }
 
 fn set_quest_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    quest_var(cx, exec, Change::Set)
+    quest_var(cx, exec, |_, value| value)
 }
 
 fn inc_quest_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    quest_var(cx, exec, Change::Inc)
+    quest_var(cx, exec, i32::wrapping_add)
 }
 
 fn dec_quest_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    quest_var(cx, exec, Change::Dec)
+    quest_var(cx, exec, i32::wrapping_sub)
 }
 
 /// Index, value, parent: the parent must be live, the write's own refusal is ignored as official.
-fn quest_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), ExecError> {
+fn quest_var(
+    cx: &mut TalkCx,
+    exec: &TalkExec,
+    compute: fn(i32, i32) -> i32,
+) -> Result<(), ExecError> {
     let params = ExecParams::new(&exec.params);
     let (index, value) = (params.u32(0)?, params.i32(1)?);
     let main = MainQuestId(params.u32(2)?);
@@ -288,7 +273,7 @@ fn quest_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), Exe
 
     let write = VarWrite {
         index: index as usize,
-        value: change.apply(held, value),
+        value: compute(held, value),
         op: VarOp::Set,
     };
     if let Err(code) = write_quest_vars(cx.world, cx.player, main, &[write]) {
@@ -301,24 +286,18 @@ fn quest_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), Exe
 }
 
 fn set_quest_global_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    global_var(cx, exec, Change::Set)
+    let params = ExecParams::new(&exec.params);
+    change_global_var(cx.world, cx.player, params, |_, value| value)
 }
 
 fn inc_quest_global_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    global_var(cx, exec, Change::Inc)
+    let params = ExecParams::new(&exec.params);
+    change_global_var(cx.world, cx.player, params, i32::wrapping_add)
 }
 
 fn dec_quest_global_var(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecError> {
-    global_var(cx, exec, Change::Dec)
-}
-
-fn global_var(cx: &mut TalkCx, exec: &TalkExec, change: Change) -> Result<(), ExecError> {
     let params = ExecParams::new(&exec.params);
-    let (key, value) = (params.u32(0)?, params.i32(1)?);
-
-    let held = quest_global_var(cx.world, cx.player, key);
-    set_global_var(cx.world, cx.player, key, change.apply(held, value));
-    Ok(())
+    change_global_var(cx.world, cx.player, params, i32::wrapping_sub)
 }
 
 /// A talk the pack lacks fails; a new id sends the whole finished list, as official.

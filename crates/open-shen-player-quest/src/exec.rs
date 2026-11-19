@@ -17,6 +17,7 @@ use tracing::{debug, warn};
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::{bargain, giving};
 
+pub(crate) use quest::change_global_var;
 pub(crate) use world::request_game_time;
 
 pub struct ExecCx<'w> {
