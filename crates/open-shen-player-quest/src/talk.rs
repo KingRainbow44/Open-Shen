@@ -122,17 +122,19 @@ pub fn is_talk_finished(world: &World, player: Entity, talk: TalkId) -> bool {
         .is_some_and(|book| book.finished.contains(&talk))
 }
 
-/// Official `NpcHandler::onNpcTalkReq`: no NPC entity or distance check, only a scene.
+/// Official `NpcHandler::onNpcTalkReq`: no NPC entity or distance check, a scene and the avatar.
 pub(crate) fn on_npc_talk(
     world: &mut World,
     ctx: &HandlerCtx,
     req: wire::NpcTalkReq,
 ) -> wire::NpcTalkRsp {
-    let in_scene = (WorldReads::of(world).location)(world, ctx.player).is_some();
-    let talked = if in_scene {
-        on_talk(world, ctx.player, TalkId(req.talk_id))
-    } else {
+    let reads = WorldReads::of(world);
+    let talked = if (reads.location)(world, ctx.player).is_none() {
         Err(Retcode::FAIL)
+    } else if !(reads.cur_avatar_on_scene)(world, ctx.player) {
+        Err(Retcode::AVATAR_NOT_ON_SCENE)
+    } else {
+        on_talk(world, ctx.player, TalkId(req.talk_id))
     };
 
     wire::NpcTalkRsp {
@@ -559,6 +561,29 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::FAIL.0);
         assert_eq!(rsp.cur_talk_id, TALK_FINISH.0);
+    }
+
+    #[test]
+    fn npc_talk_with_the_current_avatar_off_the_scene_is_refused_and_changes_nothing() {
+        let mut harness = Harness::with_live_quest();
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), Vec3::default())),
+            cur_avatar_on_scene: |_, _| false,
+            ..WorldReads::default()
+        });
+        let req = wire::NpcTalkReq {
+            talk_id: TALK_SAVE.0,
+            ..Default::default()
+        };
+        let global = quest_global_var(&harness.world, harness.player, 9001);
+
+        let ctx = harness.ctx();
+        let rsp = on_npc_talk(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::AVATAR_NOT_ON_SCENE.0);
+        assert!(!is_talk_finished(&harness.world, harness.player, TALK_SAVE));
+        assert_eq!(quest_global_var(&harness.world, harness.player, 9001), global);
+        assert_eq!(current(&harness), None);
     }
 
     #[test]

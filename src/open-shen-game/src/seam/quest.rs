@@ -46,6 +46,7 @@ fn world_reads() -> WorldReads {
         gadget_state: group_gadget_state,
         game_minutes: |world| Some(game_minutes(world)),
         group_scene,
+        cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
     }
 }
 

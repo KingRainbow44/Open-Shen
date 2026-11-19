@@ -15,6 +15,8 @@ pub struct WorldReads {
     pub game_minutes: fn(&World) -> Option<u64>,
     /// Official `getSceneIdByGroupId`: the scene whose scripts hold the group.
     pub group_scene: fn(&World, GroupId) -> Option<SceneId>,
+    /// Official `isCurAvatarOnScene`; answers yes until the seam installs the world's.
+    pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
 }
 
 impl Default for WorldReads {
@@ -25,6 +27,7 @@ impl Default for WorldReads {
             gadget_state: |_, _, _| None,
             game_minutes: |_| None,
             group_scene: |_, _| None,
+            cur_avatar_on_scene: |_, _| true,
         }
     }
 }
