@@ -21,6 +21,9 @@ message GroupStateCompBin {
   uint32 revise_level = 11;
   // Live monsters at save, official `GroupBin.monster_map`; those outside the suite respawn.
   repeated uint32 persistent_extra = 12;
+  // Official `GroupBin.is_replaceable` and `replaceable_version`.
+  bool is_replaceable = 13;
+  uint32 replaceable_version = 14;
 }
 
 message MemberRef {
