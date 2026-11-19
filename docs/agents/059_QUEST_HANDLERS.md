@@ -378,6 +378,11 @@ changes map to keys in a `Changed<QuestFacts>` react system that diffs the previ
 
 ### Intents (`intent.rs`)
 
+Superseded in part by the slice B build (see Progress): no `QuestSuite`, `RefreshGroupSuite`
+carries a suite (0 lets the group pick); `NotifyGroupLua` carries the quest and a `QuestLuaEvent`
+of `Started`, `Finished` or `Failed`; `TagOp` is `Add` or `Del`; `ChangeLevelTag` has no scene
+(the level tag row names it); `SetGameTime` has no extra days; `SetWeatherArea` is not built.
+
 Each implements 020's `Intent` and carries `uid`; 032 registers every executor, world targets
 and leaf targets alike. The list below covers the official exec types; each post-3.4 exec type
 recovered later that needs a world call no listed intent covers adds its own intent here, and 032
@@ -676,20 +681,21 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 Notes on the exec table (agent):
 
 - `ROLLBACK_QUEST` is the most used exec: a fail exec that returns the parent to a checkpoint.
-  The official handler refuses while the current avatar is dead (waits for revive) and 058's
-  rollback refuses in multiplayer for single-mode quests.
+  Official always calls `rollbackParentQuest`; a dead current avatar only defers the rollback
+  move to revive instead of making it at once. 058's rollback refuses in multiplayer for
+  single-mode quests.
 - `REFRESH_GROUP_SUITE` params are `scene id` and a `group,suite;group,suite` list; one intent per
   pair. `REGISTER_DYNAMIC_GROUP` records `(scene, group, suite)` in `QuestBook.dynamic_groups`
   before pushing; `UNREGISTER_DYNAMIC_GROUP` removes the record.
 - `DEL_PACK_ITEM` with too few items removes what is held (official `subItem` clamps), so it runs
-  `check_cost(Cost(vec![(item, min(held, count))]), QUEST_ITEM)` and `pay`; it never fails the
+  `check_cost(Cost(vec![(item, min(held, count))]), QUEST_ACTION)` and `pay`; it never fails the
   exec. 055 has no remove primitive; every removal is this pair.
 - Trial avatars granted by a quest are removed by `trial::remove_by_grant(TrialGrant::Quest
   { main_quest })` when the parent ends, as well as by `REMOVE_TRIAL_AVATAR`.
 - `LOCK_AVATAR_TEAM` records the lock on the parent so finishing, failing or canceling the parent
   unlocks it even if the data forgot `UNLOCK_AVATAR_TEAM` (official `ParentQuest::setIsLockTeam`).
-- `SET_GAME_TIME` takes an hour of day; it pushes `SetGameTime { minute_of_day: hour * 60,
-  extra_days: 0 }`, and 032 calls 039's `set_game_time`, which never moves backwards.
+- `SET_GAME_TIME` takes an hour of day; it pushes `SetGameTime { minute_of_day: hour * 60 }`,
+  and 032 calls 039's `force_set_game_time`, which never moves backwards.
 - `MODIFY_CLIMATE_AREA` keeps its entry, so its quests still run; the climate change is lost
   until a world plan reads `ConfigClimate` (039 logs the intent).
 - `OPEN_BORED` stays blocked until a world plan defines a bored play entry point; quests using it
