@@ -301,7 +301,7 @@ fn by_has_ability_state(world: &World, ctx: &PredicateCtx, predicate: &ConfigPre
         .is_some_and(|states| states.has(*state))
 }
 
-/// Official `hasElementTypeModifiers(element, true)`: a modifier of that element with durability.
+/// Official `hasElementTypeModifiers(element, true)` reads only the durability-zero flag.
 fn by_has_element(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(target), PredicateParams::Element(element)) = (ctx.target, &predicate.params) else {
         return false;
@@ -310,13 +310,9 @@ fn by_has_element(world: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate
         return false;
     };
     modifiers.iter().any(|modifier| {
-        let Some((held, initial)) = modifier.element else {
-            return false;
-        };
-        let remaining = modifier
-            .durability
-            .map_or(initial, |durability| durability.remaining);
-        held == *element && !modifier.is_durability_zero && remaining > 0.0
+        modifier
+            .element
+            .is_some_and(|(held, _)| held == *element && !modifier.is_durability_zero)
     })
 }
 
@@ -752,11 +748,12 @@ mod tests {
     }
 
     #[test]
-    fn by_has_element_reads_element_modifiers_with_durability() {
+    fn by_has_element_reads_element_modifiers_not_flagged_durability_zero() {
         let mut stage = stage();
         let (avatar, monster) = (stage.avatar, stage.monster);
-        let wet = |id: u32, durability| crate::modifier::AppliedModifier {
+        let wet = |id: u32, durability, is_durability_zero| crate::modifier::AppliedModifier {
             element: Some((AbilityHash::of("Water"), durability)),
+            is_durability_zero,
             ..crate::testing::modifier(avatar, InstancedAbilityId(1), id)
         };
         let has = |stage: &Stage, name: &str| {
@@ -767,11 +764,11 @@ mod tests {
             holds(stage, Some(monster), &[check])
         };
         let world = &mut stage.harness.world;
-        crate::modifier::apply_modifier(world, monster, wet(1, 0.0)).unwrap();
+        crate::modifier::apply_modifier(world, monster, wet(1, 25.0, true)).unwrap();
         assert!(!has(&stage, "Water"));
 
         let world = &mut stage.harness.world;
-        crate::modifier::apply_modifier(world, monster, wet(2, 25.0)).unwrap();
+        crate::modifier::apply_modifier(world, monster, wet(2, 0.0, false)).unwrap();
         assert!(has(&stage, "Water"));
         assert!(!has(&stage, "Fire"));
     }
