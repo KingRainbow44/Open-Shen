@@ -46,6 +46,12 @@ pub struct MixinHooks {
     pub on_removed: Option<MixinFn>,
 }
 
+impl MixinHooks {
+    fn is_unset(&self) -> bool {
+        self.on_invoke.is_none() && self.on_added.is_none() && self.on_removed.is_none()
+    }
+}
+
 /// Executors live in the crate that owns the kind; crates above this one register theirs.
 #[derive(Resource)]
 pub struct Executors {
@@ -76,8 +82,7 @@ impl Executors {
 
     pub fn mixin(&mut self, kind: MixinKind, hooks: MixinHooks) -> Result<(), ExecError> {
         let slot = &mut self.mixins[kind as usize];
-        let held = slot.on_invoke.is_some() || slot.on_added.is_some() || slot.on_removed.is_some();
-        if kind == MixinKind::Other || held {
+        if kind == MixinKind::Other || !slot.is_unset() {
             return Err(ExecError::Duplicate(kind.type_name()));
         }
         *slot = hooks;
@@ -189,15 +194,16 @@ pub(crate) fn run_site(
             }
         },
         Site::Mixin(mixin) => {
-            let run = executors.mixins[mixin.kind as usize].on_invoke;
+            let hooks = executors.mixins[mixin.kind as usize];
             let slot = invoke_slot(world, &config, &ctx, head.local_id)
                 .ok_or(ExecError::NoMixin(config.hash, head.local_id))?;
-            match run {
+            match hooks.on_invoke {
                 Some(run) => run(world, &ctx, mixin, slot),
-                None => {
+                None if hooks.is_unset() => {
                     note_unimplemented(world, &mixin.type_name);
                     Ok(())
                 }
+                None => Ok(()),
             }
         }
     }
@@ -1252,5 +1258,24 @@ mod tests {
             held(&stage),
             [(ability_slot, fighting), (modifier_slot, fighting)]
         );
+    }
+
+    #[test]
+    fn a_server_run_mixin_without_an_invoke_hook_is_not_counted_unimplemented() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let site = LocalId::AbilityMixin {
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let debug = mixin(MixinKind::Debug, MixinParams::None);
+        let id = stage.ability(avatar, vec![(site, debug)], &[]);
+
+        stage.invoke(avatar, id, site, None, AbilityData::default());
+
+        let stats = stage.harness.world.resource::<UnimplementedStats>();
+        assert!(stats.0.is_empty());
+        assert!(fails(&mut stage).is_empty());
     }
 }
