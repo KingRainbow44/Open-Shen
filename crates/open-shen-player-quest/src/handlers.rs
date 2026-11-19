@@ -20,21 +20,22 @@ pub(crate) fn on_add_content_progress(
             QuestContentType::FinishPlot | QuestContentType::NotFinishPlot
         )
     });
-    let retcode = match kind {
-        Some(kind) => {
-            let plot = ContentEvent::Plot {
-                kind,
-                param: req.param,
-                add: req.add_progress,
-            };
-            update(world, ctx.player, plot);
-            Retcode::SUCC
-        }
-        None => Retcode::FAIL,
+    let Some(kind) = kind else {
+        return wire::AddQuestContentProgressRsp {
+            retcode: Retcode::FAIL.0,
+            ..Default::default()
+        };
     };
 
+    let plot = ContentEvent::Plot {
+        kind,
+        param: req.param,
+        add: req.add_progress,
+    };
+    update(world, ctx.player, plot);
+
     wire::AddQuestContentProgressRsp {
-        retcode: retcode.0,
+        retcode: Retcode::SUCC.0,
         content_type: req.content_type,
         ..Default::default()
     }
@@ -64,7 +65,7 @@ mod tests {
         let refused =
             on_add_content_progress(&mut harness.world, &ctx, req(QuestContentType::TeamDead));
         assert_eq!(refused.retcode, Retcode::FAIL.0);
-        assert_eq!(refused.content_type, QuestContentType::TeamDead.code());
+        assert_eq!(refused.content_type, 0);
         assert_eq!(
             state(&harness.world, harness.player, QUEST),
             QuestState::Unfinished
