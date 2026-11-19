@@ -12,9 +12,11 @@ fn multiplier(p: Lookup, prop: FightProp) -> f32 {
     (1.0 + p(prop)).max(0.0)
 }
 
+/// Floored at 0, NaN included, since every `clamp(0.0, max_hp)` panics on a negative or NaN max.
 pub fn max_hp(p: Lookup) -> f32 {
-    (p(FightProp::BaseHp) * multiplier(p, FightProp::HpPercent) + p(FightProp::Hp))
-        * multiplier(p, FightProp::HpMpPercent)
+    let hp = (p(FightProp::BaseHp) * multiplier(p, FightProp::HpPercent) + p(FightProp::Hp))
+        * multiplier(p, FightProp::HpMpPercent);
+    hp.max(0.0)
 }
 
 pub fn cur_attack(p: Lookup) -> f32 {
@@ -93,6 +95,15 @@ mod tests {
         ]);
 
         close(max_hp(&p), 50.0);
+    }
+
+    #[test]
+    fn max_hp_never_goes_below_zero_or_nan() {
+        let negative = props(&[(FightProp::BaseHp, 100.0), (FightProp::Hp, -500.0)]);
+        let nan = props(&[(FightProp::BaseHp, f32::NAN)]);
+
+        assert_eq!(max_hp(&negative), 0.0);
+        assert_eq!(max_hp(&nan), 0.0);
     }
 
     #[test]
