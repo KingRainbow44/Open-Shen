@@ -466,6 +466,12 @@ impl SocialService {
     ) -> Result<PullPrivateChatRsp, Fail> {
         let key = ChatKey::new(Uid(request.uid), Uid(request.peer));
         self.check_owner(partition, key.low())?;
+        if !self.chat_friends(key).await? {
+            return Ok(PullPrivateChatRsp {
+                retcode: ChatError::NotFriend.retcode().0,
+                ..PullPrivateChatRsp::default()
+            });
+        }
 
         let before = (request.before_seq != 0).then_some(ChatSeq(request.before_seq));
         let count = (request.count as usize).min(MAX_PULL);
@@ -478,6 +484,7 @@ impl SocialService {
         })
     }
 
+    /// Dropped between non-friends, where official 3.4 answers `PRIVATE_CHAT_READ_NOT_FRIEND`.
     pub(crate) async fn chat_read(
         &self,
         partition: Partition,
@@ -486,6 +493,10 @@ impl SocialService {
         let reader = Uid(notify.uid);
         let key = ChatKey::new(reader, Uid(notify.peer));
         self.check_owner(partition, key.low())?;
+        if !self.chat_friends(key).await? {
+            debug!("read of uid {}'s chat with a non-friend dropped", reader.0);
+            return Ok(());
+        }
 
         let mut guard = self.chat(key).await?;
         let mut conversation = loaded(&guard).clone();
@@ -744,6 +755,12 @@ impl SocialService {
             .await?;
 
         Ok(message)
+    }
+
+    /// Reads only the lower uid's record, as `chat_send` does.
+    async fn chat_friends(&self, key: ChatKey) -> Result<bool, Fail> {
+        let low = self.record(key.low()).await?;
+        Ok(loaded(&low).friends.contains_key(&key.high()))
     }
 
     /// The higher uid's entry first, so a failed one is retried by the next message.
@@ -1497,6 +1514,39 @@ mod tests {
         assert_eq!(empty, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE.0);
         let long = fixture.send(4, 7, &"x".repeat(501)).await.retcode;
         assert_eq!(long, Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG.0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pulling_or_reading_a_chat_after_a_delete_is_refused() {
+        let fixture = Fixture::new(1, &[0]).await;
+        fixture.put_record(4, &friends(&[7]));
+        fixture.put_record(7, &friends(&[4]));
+        assert_eq!(fixture.send(4, 7, "hi").await.retcode, 0);
+        let (service, partition) = fixture.lower(4, 7);
+        let delete = DeleteFriendReq {
+            uid: 4,
+            other: 7,
+            ..DeleteFriendReq::default()
+        };
+        assert_eq!(service.delete(partition, delete).await.unwrap().retcode, 0);
+
+        let pull = PullPrivateChatReq {
+            uid: 7,
+            peer: 4,
+            count: 10,
+            ..PullPrivateChatReq::default()
+        };
+        let pulled = service.chat_pull(partition, pull).await.unwrap();
+        let refused = Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND.0;
+        assert_eq!((pulled.retcode, pulled.messages.len()), (refused, 0));
+
+        let read = ReadPrivateChatNotify {
+            uid: 7,
+            peer: 4,
+            ..ReadPrivateChatNotify::default()
+        };
+        service.chat_read(partition, read).await.unwrap();
+        assert_eq!(fixture.recent(7).await[0].unread, 1);
     }
 
     #[tokio::test(start_paused = true)]
