@@ -4,6 +4,11 @@ pub mod proto;
 
 use open_shen_types::{ItemCount, Vec3};
 
+/// The official muip `sendMail` limits on a `MailText`; multi refuses a mail past them.
+pub const MAIL_TITLE_MAX_BYTES: usize = 300;
+pub const MAIL_CONTENT_MAX_BYTES: usize = 3000;
+pub const MAIL_SENDER_MAX_BYTES: usize = 60;
+
 impl From<Vec3> for proto::VecBin {
     fn from(value: Vec3) -> Self {
         Self {

@@ -4,16 +4,13 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use open_shen_common::proto::{MailAttachment, MailBody, MailImportance, MailText, mail_body};
+use open_shen_common::{MAIL_CONTENT_MAX_BYTES, MAIL_SENDER_MAX_BYTES, MAIL_TITLE_MAX_BYTES};
 use open_shen_data::OfflineOpRequestId;
 use open_shen_types::{ItemId, UnixMillis};
 
 use super::global::{GlobalMail, GlobalMailId, Window};
 
 const MAX_ITEMS: usize = 50;
-// The official muip `sendMail` limits.
-const MAX_TITLE_BYTES: usize = 300;
-const MAX_CONTENT_BYTES: usize = 3000;
-const MAX_SENDER_BYTES: usize = 60;
 /// Under `BlobStore`'s 1 MiB by enough for a later read and claim mark on every mail.
 const MAX_MAILBOX_BYTES: usize = 960 * 1024;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -176,13 +173,13 @@ impl NewMail {
 }
 
 fn check_text(text: &MailText) -> Result<(), MailError> {
-    if text.title.len() > MAX_TITLE_BYTES {
+    if text.title.len() > MAIL_TITLE_MAX_BYTES {
         return Err(MailError::TitleTooLong(text.title.len()));
     }
-    if text.content.len() > MAX_CONTENT_BYTES {
+    if text.content.len() > MAIL_CONTENT_MAX_BYTES {
         return Err(MailError::ContentTooLong(text.content.len()));
     }
-    if text.sender.len() > MAX_SENDER_BYTES {
+    if text.sender.len() > MAIL_SENDER_MAX_BYTES {
         return Err(MailError::SenderTooLong(text.sender.len()));
     }
 
