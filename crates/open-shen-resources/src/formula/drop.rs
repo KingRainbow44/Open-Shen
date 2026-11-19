@@ -1,6 +1,6 @@
 //! Official 3.4 `DropUtils::processDropNode` over the drop overlay.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_types::{DropId, ItemCount, ItemId};
 use tracing::warn;
@@ -31,6 +31,28 @@ pub enum DropError {
         id: u32,
         random_type: u32,
     },
+}
+
+/// Every item id under `drop` whatever the weights and levels; ids with no row are skipped.
+pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
+    let mut items = BTreeSet::new();
+    let mut seen = BTreeSet::from([drop.0]);
+    let mut pending = vec![drop.0];
+    while let Some(id) = pending.pop() {
+        if is_item(pack, id) {
+            items.insert(ItemId(id));
+            continue;
+        }
+        let Some(row) = pack.drops().drops.get(DropId(id)) else {
+            continue;
+        };
+        for entry in &row.entries {
+            if seen.insert(entry.id) {
+                pending.push(entry.id);
+            }
+        }
+    }
+    items
 }
 
 /// Items in id order; `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
@@ -497,5 +519,28 @@ mod tests {
         assert_eq!(rolled.len(), 1);
         assert_eq!(rolled[0].item, ItemId(MORA));
         assert!((400..=NODE_BUDGET as u32).contains(&rolled[0].count));
+    }
+
+    #[test]
+    fn reachable_items_walks_every_entry_whatever_the_weight_level_or_cycle() {
+        let capped = DropRow {
+            max_level: 1,
+            ..row(
+                3,
+                RANDOM_BY_WEIGHT,
+                vec![fixed(RELIC, 1, 0), fixed(1, 1, 1)],
+            )
+        };
+        let pack = pack(vec![
+            row(1, RANDOM_EACH, vec![fixed(MORA, 1, 0), fixed(2, 1, 10_000)]),
+            row(2, RANDOM_BY_WEIGHT, vec![fixed(ORE, 1, 1), fixed(3, 1, 1)]),
+            capped,
+        ]);
+        let reachable = reachable_items(&pack, DropId(1));
+        assert_eq!(
+            reachable.into_iter().collect::<Vec<_>>(),
+            [ItemId(MORA), ItemId(RELIC), ItemId(ORE)]
+        );
+        assert!(reachable_items(&pack, DropId(404)).is_empty());
     }
 }

@@ -1,7 +1,9 @@
 //! `GadgetInteractReq`: world-gadget's plan, player-core's cost and bag check, then the act.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{ActionReason, Cost, check_cost, check_loose, grant, pay};
+use open_shen_player_core::item::{
+    ActionReason, Cost, check_cost, check_loose, classify, grant, pay,
+};
 use open_shen_proto::game::{
     ActionReasonType, GadgetInteractReq, GadgetInteractRsp, InteractType, Retcode,
 };
@@ -65,7 +67,7 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     Ok(())
 }
 
-/// Rolled at the interacting player's level; a failed roll answers `FAIL`, as official.
+/// Rolled at the player's level; ungrantable loot refuses first, so a retry can't dodge it.
 fn reward_items(
     world: &mut World,
     player: Entity,
@@ -77,6 +79,10 @@ fn reward_items(
         InteractReward::Drop { drop, count, .. } => (*drop, *count),
     };
     let data = world.resource::<GameData>().0.clone();
+    let mut reachable = drop::reachable_items(&data, drop).into_iter();
+    if reachable.any(|item| classify(&data, item).is_none()) {
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
     let level = world.get::<PlayerLevel>(player).map_or(1, |level| level.0);
     let mut rng = world.resource_mut::<WorldRng>();
     drop::roll(&data, drop, count, level, &mut |bound| rng.below(bound)).map_err(|error| {
@@ -90,8 +96,8 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_resources::{
-        CountRange, DropEntry, DropRow, DropTables, ItemTables, MaterialRow, ResourcePack, Table,
-        WeaponTables,
+        CountRange, DropEntry, DropRow, DropTables, ItemTables, MaterialRow, ReliquaryRow,
+        ResourcePack, Table, WeaponTables,
     };
     use open_shen_types::{DropId, ItemId, ItemType};
     use open_shen_world_gadget::interact::ItemLimit;
@@ -99,7 +105,9 @@ mod tests {
     use super::*;
 
     const ORE: ItemId = ItemId(104_011);
+    const RELIC: ItemId = ItemId(71_514);
     const LEVEL_30_CHEST: DropId = DropId(9_000_000);
+    const RARELY_A_RELIC: DropId = DropId(9_000_001);
 
     fn world_at(level: u32) -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -111,6 +119,7 @@ mod tests {
         };
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![ore]).unwrap(),
+            reliquaries: Table::from_rows("reliquaries", vec![ReliquaryRow { id: RELIC }]).unwrap(),
             ..ItemTables::default()
         });
         pack.set_weapon(WeaponTables::default());
@@ -125,8 +134,25 @@ mod tests {
             }],
             ..DropRow::default()
         };
+        let rarely_a_relic = DropRow {
+            id: RARELY_A_RELIC,
+            random_type: 0,
+            entries: vec![
+                DropEntry {
+                    id: ORE.0,
+                    count: CountRange::Fixed(1),
+                    weight: 9_999,
+                },
+                DropEntry {
+                    id: RELIC.0,
+                    count: CountRange::Fixed(1),
+                    weight: 1,
+                },
+            ],
+            ..DropRow::default()
+        };
         pack.set_drops(DropTables {
-            drops: Table::from_rows("drops", vec![chest]).unwrap(),
+            drops: Table::from_rows("drops", vec![chest, rarely_a_relic]).unwrap(),
         });
         let mut world = World::new();
         world.insert_resource(GameData(Arc::new(pack)));
@@ -172,6 +198,24 @@ mod tests {
             reward_items(&mut world, player, &missing),
             Err(Retcode::FAIL)
         );
+    }
+
+    #[test]
+    fn a_drop_that_can_reach_an_item_this_server_cannot_grant_refuses_whatever_the_draw() {
+        let reward = InteractReward::Drop {
+            drop: RARELY_A_RELIC,
+            count: 1,
+            owner_items: ItemLimit::Chest,
+        };
+        for seed in 0..32 {
+            let (mut world, player) = world_at(1);
+            world.insert_resource(WorldRng::from_seed(seed));
+            assert_eq!(
+                reward_items(&mut world, player, &reward),
+                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                "seed {seed}"
+            );
+        }
     }
 
     #[test]
