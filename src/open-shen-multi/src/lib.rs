@@ -3,6 +3,7 @@
 mod blobs;
 mod config;
 mod partition;
+mod push;
 mod service;
 mod slots;
 
@@ -18,6 +19,7 @@ use tracing::{error, info, warn};
 
 pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 pub use crate::config::{MultiConfig, load_config};
+pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
 

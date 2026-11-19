@@ -21,6 +21,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     Mail partition Partition(0)" and the first stays live.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/partition.rs`: The served partition list and the count check against node's server list.
+- `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
+  player is online on; saving and pending players count as offline.
 - `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them.
 - `src/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
