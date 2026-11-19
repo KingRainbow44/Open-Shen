@@ -208,12 +208,17 @@ impl Vm {
         self.reported(path, result)
     }
 
-    /// Runs a chunk into a kept environment and returns a reader over it.
+    /// Runs a chunk into a kept environment, or adopts one `load_chunk_in_call` ran.
     pub fn load_chunk(&mut self, key: ChunkKey, path: &str) -> Result<TableReader, LuaError> {
         if let Some(chunk) = self.chunks.get(&key) {
             return Ok(TableReader::root(chunk.env.clone(), &chunk.path));
         }
-        let result = self.run(path).and_then(|env| {
+        let registered = registered_env(&self.lua, &key).map_err(|e| self.load_error(&e, path));
+        let result = registered.and_then(|env| match env {
+            Some(env) => Ok(env),
+            None => self.run(path),
+        });
+        let result = result.and_then(|env| {
             self.keep(key, path, env.clone(), None)?;
             Ok(TableReader::root(env, path))
         });
@@ -379,31 +384,35 @@ impl Vm {
     }
 }
 
-/// A group chunk run from a binding holding `&Lua`, in the call's budget; `load_group` adopts it.
-pub fn load_group_chunk(lua: &Lua, scene: SceneId, group: GroupId) -> Result<(), LuaError> {
-    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
-    let key = ChunkKey::Group(group);
+/// Any chunk run from a binding holding `&Lua`, in the call's budget; a loaded one is kept.
+pub fn load_chunk_in_call(lua: &Lua, key: &ChunkKey, path: &str) -> Result<(), LuaError> {
     let Some(loader) = lua
         .app_data_ref::<ChunkLoader>()
         .map(|loader| loader.clone())
     else {
-        return Err(LuaError::NotLoaded(key));
+        return Err(LuaError::NotLoaded(key.clone()));
     };
-    let result = registered_env(lua, &key)
-        .map_err(|error| loader.load_error(&error, &path))
+    let result = registered_env(lua, key)
+        .map_err(|error| loader.load_error(&error, path))
         .and_then(|env| match env {
             Some(_) => Ok(()),
             None => {
-                let env = run_chunk(lua, &loader, &path)?;
+                let env = run_chunk(lua, &loader, path)?;
                 lua.named_registry_value::<Table>(ENVS_REGISTRY)
                     .and_then(|envs| envs.raw_set(format!("{key:?}"), env))
-                    .map_err(|error| loader.load_error(&error, &path))
+                    .map_err(|error| loader.load_error(&error, path))
             }
         });
     if let Err(error) = &result {
-        loader.cache.report(&path, error);
+        loader.cache.report(path, error);
     }
     result
+}
+
+/// A group chunk run from a binding holding `&Lua`, in the call's budget; `load_group` adopts it.
+pub fn load_group_chunk(lua: &Lua, scene: SceneId, group: GroupId) -> Result<(), LuaError> {
+    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+    load_chunk_in_call(lua, &ChunkKey::Group(group), &path)
 }
 
 fn registered_env(lua: &Lua, key: &ChunkKey) -> mlua::Result<Option<Table>> {
@@ -763,6 +772,51 @@ end";
         vm.load_group(SceneId(1), GroupId(8)).unwrap();
         assert!(vm.has_function(&ChunkKey::Group(GroupId(8)), "Sum"));
         assert_eq!(EIGHT_RUNS.load(Ordering::Relaxed), 1);
+    }
+
+    static GADGET_RUNS: AtomicU32 = AtomicU32::new(0);
+
+    #[test]
+    fn a_gadget_chunk_loaded_from_a_binding_runs_once_and_load_chunk_adopts_it() {
+        let mut vm = test_vm(&[
+            (
+                "Scene/1/scene1_group7.lua",
+                "function action_call(context, evt) return LoadProbe(context) end",
+            ),
+            (
+                "Gadget/probe.lua",
+                "Ran()\nfunction Sum(a, b) return a + b end",
+            ),
+        ]);
+        let key = ChunkKey::Gadget("probe".into());
+        let ran = vm
+            .lua()
+            .create_function(|_, ()| {
+                GADGET_RUNS.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            })
+            .unwrap();
+        vm.install_global("Ran", Value::Function(ran)).unwrap();
+        let load_probe = vm
+            .lua()
+            .create_function(|lua, _: Value| {
+                let key = ChunkKey::Gadget("probe".into());
+                load_chunk_in_call(lua, &key, "Gadget/probe.lua").map_err(mlua::Error::external)?;
+                load_chunk_in_call(lua, &key, "Gadget/probe.lua").map_err(mlua::Error::external)?;
+                let env = registered_env(lua, &key)?.unwrap();
+                env.get::<mlua::Function>("Sum")?.call::<i64>((1, 2))
+            })
+            .unwrap();
+        vm.install_global("LoadProbe", Value::Function(load_probe))
+            .unwrap();
+        vm.load_group(SceneId(1), GroupId(7)).unwrap();
+        let event = ScriptEvent::default();
+        let sum = vm.action(&KEY, "action_call", &mut (), &context(), &event);
+        assert_eq!(sum.unwrap(), 3);
+
+        vm.load_chunk(key.clone(), "Gadget/probe.lua").unwrap();
+        assert!(vm.has_function(&key, "Sum"));
+        assert_eq!(GADGET_RUNS.load(Ordering::Relaxed), 1);
     }
 
     #[test]
