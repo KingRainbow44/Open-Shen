@@ -128,6 +128,26 @@ pub fn change_avatar(
     Ok(())
 }
 
+/// Official `replaceWithAliveAvatar`'s switch: no cooldown and no life check, the caller picks.
+pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Result<(), Retcode> {
+    let on_team = world
+        .get::<ActiveTeam>(player)
+        .is_some_and(|team| team.avatars.contains(&avatar));
+    let guid = world
+        .get::<ObjectGuid>(avatar)
+        .filter(|_| on_team)
+        .ok_or(Retcode::FAIL)?
+        .0;
+
+    let team = world.get::<Teams>(player).ok_or(Retcode::FAIL)?.current;
+    edit_preset(world, player, team, |preset| {
+        preset.last_current = Some(guid)
+    });
+    write_active(world, player);
+
+    Ok(())
+}
+
 /// Official `onChangeTeamNameReq` without the word filter; returns the trimmed name it saved.
 pub fn rename(
     world: &mut World,
@@ -512,6 +532,35 @@ mod tests {
         assert_eq!(dead_target, Err(Retcode::AVATAR_NOT_ALIVE));
         let dead_current = change_avatar(world, player, other, only_other);
         assert_eq!(dead_current, Err(Retcode::CUR_AVATAR_NOT_ALIVE));
+        assert_eq!(current(&harness), traveler);
+    }
+
+    #[test]
+    fn replacing_the_current_avatar_skips_the_cooldown_and_starts_none() {
+        let (mut harness, [traveler, other, _]) = party();
+        set_up(&mut harness, 1, &[traveler, other], traveler).unwrap();
+        change(&mut harness, other).unwrap();
+        let player = harness.player;
+        let back = by_guid(&harness.world, player, traveler).unwrap();
+        harness.set_now(UnixMillis(NOW.0 + 1_000));
+
+        replace_current(&mut harness.world, player, back).unwrap();
+
+        assert_eq!(current(&harness), traveler);
+        let first = &teams(&harness).presets[&TeamId(1)];
+        assert_eq!(first.last_current, Some(traveler));
+        assert_eq!(change(&mut harness, other), Ok(()));
+    }
+
+    #[test]
+    fn replacing_with_an_avatar_off_the_team_is_refused() {
+        let (mut harness, [traveler, _, lumine]) = party();
+        let player = harness.player;
+        let outside = by_guid(&harness.world, player, lumine).unwrap();
+
+        let refused = replace_current(&mut harness.world, player, outside);
+
+        assert_eq!(refused, Err(Retcode::FAIL));
         assert_eq!(current(&harness), traveler);
     }
 
