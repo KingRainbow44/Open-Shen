@@ -10,7 +10,7 @@ use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::MainQuestId;
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{daily, giving, talk};
+use crate::{daily, giving, personal_line, talk};
 
 pub struct CondCx<'w> {
     pub world: &'w World,
@@ -68,6 +68,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         vars::global_var_greater,
     ),
     official(QuestCondType::QuestGlobalVarLess, vars::global_var_less),
+    official(
+        QuestCondType::PersonalLineUnlock,
+        personal_line::personal_line_unlock,
+    ),
     official(QuestCondType::PlayerChooseMale, player::player_choose_male),
     official(
         QuestCondType::HistoryGotAnyItem,
@@ -210,11 +214,12 @@ mod tests {
     ];
 
     /// Plan 060's slice B rows.
-    const TASK_CONDS: [QuestCondType; 4] = [
+    const TASK_CONDS: [QuestCondType; 5] = [
         QuestCondType::DailyTaskStart,
         QuestCondType::DailyTaskVarGt,
         QuestCondType::DailyTaskVarEq,
         QuestCondType::DailyTaskVarLt,
+        QuestCondType::PersonalLineUnlock,
     ];
 
     const TASK_EXECS: [QuestExecType; 4] = [

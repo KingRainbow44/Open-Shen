@@ -10,8 +10,10 @@ use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
 use crate::daily::{DailyTask, DailyTasks};
 use crate::giving::{GivingRecord, Givings};
+use crate::personal_line::{PersonalLines, Unlockable};
 use crate::proto::{
-    DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin, GivingRecordBin, TalkCompBin,
+    DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin, GivingRecordBin,
+    PersonalLineCompBin, TalkCompBin,
 };
 use crate::tables;
 use crate::talk::TalkBook;
@@ -45,6 +47,17 @@ pub const DAILY_TASKS: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<DailyTasks>(cx),
     save: save_daily,
     load: load_daily,
+};
+
+/// Also seeds the runtime-only unlockable set.
+pub const PERSONAL_LINES: PersistEntry = PersistEntry {
+    tag: "player-quest/personal-lines",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<PersonalLines>(cx),
+    save: save_personal_lines,
+    load: load_personal_lines,
 };
 
 fn save_talks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -153,6 +166,40 @@ pub(crate) fn daily_from_bin(bin: DailyTaskCompBin, tables: &DailyTaskTables) ->
         daily.vars.insert(saved.task_id, saved.values);
     }
     daily
+}
+
+fn save_personal_lines(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let lines = cx
+        .root()
+        .get::<PersonalLines>()
+        .cloned()
+        .unwrap_or_default();
+    personal_lines_to_bin(&lines).encode(out);
+    Ok(())
+}
+
+fn load_personal_lines(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let lines = personal_lines_from_bin(PersonalLineCompBin::decode(bytes)?);
+    cx.world()
+        .entity_mut(root)
+        .insert((lines, Unlockable::default()));
+    Ok(())
+}
+
+pub(crate) fn personal_lines_to_bin(lines: &PersonalLines) -> PersonalLineCompBin {
+    PersonalLineCompBin {
+        unlocked: lines.unlocked.iter().copied().collect(),
+        finished_daily_tasks: lines.finished_daily_tasks,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn personal_lines_from_bin(bin: PersonalLineCompBin) -> PersonalLines {
+    PersonalLines {
+        unlocked: bin.unlocked.into_iter().collect(),
+        finished_daily_tasks: bin.finished_daily_tasks,
+    }
 }
 
 pub(crate) fn talks_to_bin(book: &TalkBook) -> TalkCompBin {
@@ -293,5 +340,19 @@ mod tests {
                 ..daily
             }
         );
+    }
+
+    #[test]
+    fn personal_lines_round_trip() {
+        let lines = PersonalLines {
+            unlocked: BTreeSet::from([1, 50]),
+            finished_daily_tasks: 7,
+        };
+        let mut bytes = Vec::new();
+        personal_lines_to_bin(&lines).encode(&mut bytes);
+
+        let bin = PersonalLineCompBin::decode(&bytes[..]).unwrap();
+
+        assert_eq!(personal_lines_from_bin(bin), lines);
     }
 }

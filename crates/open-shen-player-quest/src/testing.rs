@@ -13,9 +13,10 @@ use open_shen_resources::{
     DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
     DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
     InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LogicType, MainQuestRow, MaterialRow, OverlaySource, PlayMode, QuestCond, QuestCondType,
-    QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables,
-    ResourcePack, RewardRow, SubQuestRow, Table, TypeName, WeaponTables,
+    LogicType, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
+    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
+    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
     ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
@@ -143,6 +144,14 @@ pub(crate) const DAILY_QUEST_STEP: QuestId = QuestId(93601);
 const DAILY_MAIN: MainQuestId = MainQuestId(936);
 pub(crate) const DAILY_CITY_QUEST: QuestId = QuestId(93701);
 const DAILY_CITY_MAIN: MainQuestId = MainQuestId(937);
+/// In `CHAPTER`, waits on `QUEST`; unlocking it accepts `LINE_QUEST`.
+pub(crate) const LINE: u32 = 1;
+pub(crate) const LINE_QUEST: QuestId = QuestId(93801);
+const LINE_MAIN: MainQuestId = MainQuestId(938);
+/// In `HIGH_CHAPTER`, no pre quests.
+pub(crate) const LINE_HIGH: u32 = 2;
+/// Starts in 2099.
+pub(crate) const LINE_LATER: u32 = 3;
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
@@ -345,6 +354,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(PROGRESS_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
+        main_row(LINE_MAIN, PlayMode::All),
     ];
     let chapters = vec![
         ChapterRow {
@@ -381,7 +391,26 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.giving = test_givings();
     tables.bargains = Table::from_rows("bargains", vec![test_bargain()]).unwrap();
     tables.daily = test_daily();
+    tables.personal_lines = Table::from_rows("personal lines", test_lines()).unwrap();
     tables
+}
+
+fn test_lines() -> Vec<PersonalLineRow> {
+    let line = |id, chapter_id, pre_quest_id, start_time: &str| PersonalLineRow {
+        id,
+        chapter_id,
+        pre_quest_id,
+        start_quest_id: QuestId(0),
+        start_time: start_time.to_owned(),
+    };
+    vec![
+        PersonalLineRow {
+            start_quest_id: LINE_QUEST,
+            ..line(LINE, CHAPTER, vec![QUEST], "")
+        },
+        line(LINE_HIGH, HIGH_CHAPTER, Vec::new(), "2021-01-01 00:00:00"),
+        line(LINE_LATER, CHAPTER, Vec::new(), "2099-01-01 00:00:00"),
+    ]
 }
 
 /// Two kills in `DAILY_GROUP` finish `DAILY_SCENE`; `DAILY_QUEST` finishes on its notify.
@@ -488,9 +517,11 @@ fn task_subs(
     let daily_start = cond(QuestCondType::DailyTaskStart, &[i64::from(DAILY_QUEST)]);
     let daily = sub(DAILY_QUEST_STEP, DAILY_MAIN, 1, vec![daily_start]);
     let city = sub(DAILY_CITY_QUEST, DAILY_CITY_MAIN, 1, by_gm());
+    let unlocked = cond(QuestCondType::PersonalLineUnlock, &[i64::from(LINE)]);
+    let line = sub(LINE_QUEST, LINE_MAIN, 1, vec![unlocked]);
 
     vec![
-        step, next, into, unoffered, give, haggle, blocked, daily, city,
+        step, next, into, unoffered, give, haggle, blocked, daily, city, line,
     ]
 }
 
@@ -624,7 +655,14 @@ fn test_inference() -> InferenceTables {
 
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables::default());
+    let personal_line = OpenStateRow {
+        id: 57,
+        ..OpenStateRow::default()
+    };
+    pack.set_avatar(AvatarTables {
+        open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
+        ..AvatarTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     let material = MaterialRow {
         id: MATERIAL,
@@ -648,6 +686,7 @@ fn test_pack() -> ResourcePack {
         ),
         limit("CONST_VALUE_DAILY_TASK_PARAM2", &["5"]),
         limit("CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL", &["9101,9102"]),
+        limit("CONST_VALUE_PERSONAL_LINE_CONFIG", &["3", "8"]),
     ];
     pack.set_item(ItemTables {
         const_values: ConstValues::from_rows("consts", limits).unwrap(),
@@ -713,6 +752,10 @@ static ACCEPT_CONDS: &[CondHandler] = &[
         crate::daily::daily_task_start,
     ),
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_holds),
+    cond_entry(
+        QuestCondType::PersonalLineUnlock,
+        crate::personal_line::personal_line_unlock,
+    ),
 ];
 
 static REFUSE_CONDS: &[CondHandler] = &[

@@ -5,6 +5,7 @@ pub mod bargain;
 mod chapter;
 pub mod cond;
 mod cond_meet;
+mod config_time;
 pub mod content;
 pub mod daily;
 pub mod error;
@@ -21,6 +22,7 @@ pub mod notify;
 mod ops;
 mod persist;
 mod persist_tasks;
+pub mod personal_line;
 pub mod proto;
 pub mod reads;
 pub mod report;
@@ -50,7 +52,7 @@ pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, st
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
-pub use persist_tasks::{DAILY_TASKS, GIVINGS, TALKS};
+pub use persist_tasks::{DAILY_TASKS, GIVINGS, PERSONAL_LINES, TALKS};
 pub use reads::WorldReads;
 pub use trigger::{Entered, QuestTrigger, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
@@ -76,8 +78,10 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(TALKS);
     registrar.persist(GIVINGS);
     registrar.persist(DAILY_TASKS);
+    registrar.persist(PERSONAL_LINES);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
+    registrar.on_player(PlayerPhase::Login, personal_line::on_login);
     registrar.on_player(PlayerPhase::Leaving, daily::on_leaving);
     registrar.login_notify(BURST_RANK, notify::notify_all);
     registrar.login_notify(TALK_RANK, talk::notify_all);
@@ -85,6 +89,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(GIVING_RANK, giving::notify_all);
     registrar.on_event::<event::TalkFinished>(daily::on_talk_finished);
     registrar.on_event::<event::QuestStateChanged>(on_quest_state_changed);
+    registrar.on_event::<event::DailyTaskFinished>(personal_line::on_daily_task_finished);
     registrar.on_event::<PlayerEvent>(on_player_event);
     registrar.on_request(vars::on_update_quest_var);
     registrar.on_request(handlers::on_add_content_progress);
@@ -96,6 +101,9 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(bargain::on_offer_price);
     registrar.on_request(bargain::on_get_data);
     registrar.on_request(bargain::on_get_all_activated);
+    registrar.on_request(personal_line::on_unlock);
+    registrar.on_request(personal_line::on_redeem);
+    registrar.on_request(personal_line::on_all_data);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
@@ -113,6 +121,10 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             refresh_today_finish_count(world, event.player);
             daily::try_refresh(world, event.player, daily::Tell::Client);
         }
+        PlayerEventKind::LevelUp { .. } => {
+            trigger::on_player_event(world, event);
+            personal_line::refresh(world, event.player, true);
+        }
         _ => trigger::on_player_event(world, event),
     }
 }
@@ -125,6 +137,7 @@ fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
         return;
     };
     daily::on_quest_finished(world, player, event.quest_id);
+    personal_line::on_quest_finished(world, player, event.quest_id);
 }
 
 /// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
