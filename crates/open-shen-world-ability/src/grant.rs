@@ -223,7 +223,13 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
         return;
     };
     let mut wanted = Vec::new();
-    if row.has_move && NON_HUMANOID_MOVES.contains(&config.movement.kind.as_str()) {
+    let kind = config.movement.kind.as_str();
+    // 7.2 hides some move class names; a hidden one may be non-humanoid and shift every id.
+    if row.has_move && !kind.is_empty() && !kind.starts_with("Config") {
+        debug!("gadget {gadget_id}: move type {kind} is obfuscated, no abilities");
+        return;
+    }
+    if row.has_move && NON_HUMANOID_MOVES.contains(&kind) {
         let Some(non_humanoid) = non_humanoid_list(&data) else {
             return;
         };
@@ -235,7 +241,12 @@ pub fn init_gadget_abilities(world: &mut World, gadget: Entity, gadget_id: Gadge
 }
 
 /// The moves official `Gadget::initAbility` counts as non-humanoid, matched by exact type.
-const NON_HUMANOID_MOVES: [&str; 2] = ["ConfigRigidbodyMove", "ConfigAnimatorMove"];
+const NON_HUMANOID_MOVES: [&str; 4] = [
+    "ConfigSimpleMove",
+    "ConfigRigidbodyMove",
+    "ConfigAnimatorMove",
+    "ConfigMixinDriveMove",
+];
 
 /// Embryo ids are positional, so a missing list would shift every id after it.
 fn non_humanoid_list(data: &ResourcePack) -> Option<&Vec<String>> {
@@ -259,8 +270,9 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, GRANTED, Harness, MONSTER, OWNER,
-        POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD, STILL_GADGET,
+        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED,
+        HIDDEN_MOVE_GADGET, Harness, MONSTER, OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD,
+        STILL_GADGET,
     };
 
     fn names(harness: &Harness, entity: Entity) -> Vec<(u32, AbilityHash, Origin)> {
@@ -377,6 +389,32 @@ mod tests {
             embryo_names(&harness, entity),
             Some(names.map(AbilityHash::of).to_vec())
         );
+    }
+
+    #[test]
+    fn a_mixin_drive_gadget_gets_the_non_humanoid_list_first() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let entity = harness.world.spawn_empty().id();
+
+        init_gadget_abilities(&mut harness.world, entity, DRIVEN_GADGET);
+
+        let names = ["NonHumanoid_Test", "Gadget_Test_Driven"];
+        assert_eq!(
+            embryo_names(&harness, entity),
+            Some(names.map(AbilityHash::of).to_vec())
+        );
+    }
+
+    #[test]
+    fn a_gadget_with_an_obfuscated_move_gets_no_abilities() {
+        let mut harness = Harness::new();
+        name_non_humanoid_list(&mut harness);
+        let entity = harness.world.spawn_empty().id();
+
+        init_gadget_abilities(&mut harness.world, entity, HIDDEN_MOVE_GADGET);
+
+        assert_eq!(embryo_names(&harness, entity), None);
     }
 
     #[test]

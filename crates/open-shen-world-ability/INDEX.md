@@ -34,7 +34,8 @@ authorities read.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
   abilities, `defaultAvatarAbilities`, then grants in source order), `init_monster_abilities` and
   `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
-  gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, as 7.2 does), the embryo diff
+  gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, as 7.2 does, nor for a gadget
+  whose move type 7.2 obfuscates), the embryo diff
   `reconcile` and its once-per-hash warning for an ability the pack lacks.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config
     abilities (a wind current or a puzzle gadget) and let it act; the server log has no

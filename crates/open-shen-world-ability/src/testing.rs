@@ -73,8 +73,12 @@ pub(crate) const POST_AFFIX: u32 = 1001;
 pub(crate) const ROLLING_GADGET: GadgetId = GadgetId(70000001);
 /// Config `Gadget_Still`, no `move`.
 pub(crate) const STILL_GADGET: GadgetId = GadgetId(70000002);
+/// Moves by `ConfigMixinDriveMove`, config `Gadget_Driven`.
+pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
+/// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
+pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 19] = [
+const NAMES: [&str; 21] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -94,6 +98,8 @@ const NAMES: [&str; 19] = [
     "NonHumanoid_Test",
     "Gadget_Test_Rolling",
     "Gadget_Test_Still",
+    "Gadget_Test_Driven",
+    "Gadget_Test_Hidden",
 ];
 
 fn entity(names: &[(&str, bool)]) -> ConfigEntity {
@@ -151,8 +157,14 @@ pub(crate) fn ability_tables() -> AbilityTables {
     let monster = entity(&[("Monster_Test_Light", true), ("Monster_Test_Config", false)]);
     let mut rolling = entity(&[("Gadget_Test_Rolling", false)]);
     rolling.movement.kind = "ConfigRigidbodyMove".to_owned();
+    let mut driven = entity(&[("Gadget_Test_Driven", false)]);
+    driven.movement.kind = "ConfigMixinDriveMove".to_owned();
+    let mut hidden = entity(&[("Gadget_Test_Hidden", false)]);
+    hidden.movement.kind = "OGIPABMABBA".to_owned();
     let gadgets = HashMap::from([
         ("Gadget_Rolling".to_owned(), rolling),
+        ("Gadget_Driven".to_owned(), driven),
+        ("Gadget_Hidden".to_owned(), hidden),
         (
             "Gadget_Still".to_owned(),
             entity(&[("Gadget_Test_Still", false)]),
@@ -226,6 +238,8 @@ fn gadget_tables() -> GadgetTables {
     let rows = vec![
         row(ROLLING_GADGET, "Gadget_Rolling", true),
         row(STILL_GADGET, "Gadget_Still", true),
+        row(DRIVEN_GADGET, "Gadget_Driven", true),
+        row(HIDDEN_MOVE_GADGET, "Gadget_Hidden", true),
     ];
     GadgetTables {
         gadgets: Table::from_rows("GadgetExcelConfigData.json", rows).unwrap(),
