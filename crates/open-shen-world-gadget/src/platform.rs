@@ -618,22 +618,24 @@ pub(crate) fn quaternion(euler: Vec3) -> MathQuaternion {
     }
 }
 
-/// 040's `ViewHooks::entered`: official `onEnterPlayerView` starts a `start_route` platform once.
+/// 040's `ViewHooks::entered`: official `onEnterPlayerView`, a first sight start then an update.
 pub(crate) fn on_entered_view(world: &mut World, _: Uid, entities: &[Entity]) {
     for entity in entities {
         let Some(mut platform) = world.get_mut::<Platform>(*entity) else {
             continue;
         };
-        if platform.entered_sight {
-            continue;
-        }
+        let first_sight = !platform.entered_sight;
         platform.entered_sight = true;
-        if !platform.start_route {
-            continue;
+        if first_sight
+            && platform.start_route
+            && let Err(error) = start(world, *entity)
+        {
+            debug!("first sight start of {entity}: {error}");
         }
 
-        if let Err(error) = start(world, *entity) {
-            debug!("first sight start of {entity}: {error}");
+        // The update is what arms a restored running platform's reach timer.
+        if let Ok(Some(route)) = route(world, *entity) {
+            update_and_check(world, *entity, &route);
         }
     }
 }
@@ -768,9 +770,9 @@ mod tests {
         harness.world.get::<Transform>(gadget).unwrap().pos
     }
 
-    /// A seelie: records its group's platform reach and arrival events.
-    fn seelie() -> (Harness, Entity) {
-        let source = format!(
+    /// A seelie's group: records its platform reach and arrival events.
+    fn seelie_group() -> String {
+        format!(
             "gadgets = {{ {{ config_id = 1, pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
                gadget_id = {PLATFORM}, route_id = {SEELIE_ROUTE} }} }}\n\
              triggers = {{\n\
@@ -785,7 +787,11 @@ mod tests {
              function action_reach(context, evt) Record(context, \"reach \" .. evt.param1 .. \
                \" \" .. evt.param2 .. \" \" .. evt.param3 .. \" \" .. evt.source_name) end\n\
              function action_arrive(context, evt) Record(context, \"arrive \" .. evt.param3) end\n"
-        );
+        )
+    }
+
+    fn seelie() -> (Harness, Entity) {
+        let source = seelie_group();
         let mut harness = Harness::new(&[(7, AT, source.as_str())]);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, AT);
@@ -1062,6 +1068,31 @@ mod tests {
         let held = platform(&harness, gadget);
         assert_eq!((held.run, held.start_index), (PlatformRun::Running, 4));
         assert!(held.reach_timer.is_none(), "no timer at a one way end");
+    }
+
+    #[test]
+    fn a_restored_running_platform_arms_its_reach_timer_when_seen() {
+        let source = seelie_group();
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gadget = harness.gadget(group, 1).unwrap();
+        let part = PlatformPart {
+            route_id: SEELIE_ROUTE,
+            start_index: 0,
+            run: PlatformRun::Running,
+        };
+        harness
+            .world
+            .get_mut::<Platform>(gadget)
+            .unwrap()
+            .restore(part);
+
+        harness.enter(OWNER, scene, AT);
+        assert!(platform(&harness, gadget).reach_timer.is_some());
+        harness.advance(Duration::from_secs(5));
+        let held = platform(&harness, gadget);
+        assert_eq!((held.run, held.start_index), (PlatformRun::Stopped, 2));
     }
 
     #[test]
