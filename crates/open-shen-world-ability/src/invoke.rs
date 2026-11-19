@@ -535,7 +535,7 @@ mod tests {
         out.push(value as u8);
     }
 
-    /// 7.2 `AbilityInvocationsNotify`: one `ABILITY_META_ADD_NEW_ABILITY` entry, to all but the sender.
+    /// 7.2 bytes: one raw `ABILITY_META_ADD_NEW_ABILITY` entry sent to all but the sender.
     fn v72_add_new_ability(entity_id: u32) -> Vec<u8> {
         let mut entry = vec![0x08, 13, 0x12, 0x02, 0x08, 0x2a, 0x58, 0x02, 0x38];
         varint(entity_id, &mut entry);
