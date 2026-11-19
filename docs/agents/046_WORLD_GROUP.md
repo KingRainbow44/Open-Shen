@@ -1009,16 +1009,17 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId])`
   and `unregister_daily_task_groups(world, uid, scene, groups)` call the two functions above per
   group. 060's `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
-- Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it
-  replaces unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a
-  replaceable one (official `isGroupReplaceable`: the loaded group's flag, else its saved
-  `is_replaceable` unless the block entry's version caught up and it is not `new_bin_only`, else
-  the entry's `value`). `GroupRecords` keeps the flag and its version (save fields 13 and 14,
-  official `GroupBin`); a load that takes the entry's `value` stores its version + 1, as official
+- Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it replaces
+  unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a replaceable
+  one (official `isGroupReplaceable`: the loaded group's flag, else its saved `is_replaceable`
+  unless the block entry's version caught up and it is not `new_bin_only`, else the entry's
+  `value`). `GroupRecords` keeps the flag and its version (save fields 13 and 14, official
+  `GroupBin`); a load that takes the entry's `value` stores its version + 1, as official
   `loadGroupFromContext`, so a flag set later survives the next load. `set_group_replaceable`
-  changes the flag and reloads the scene, which also unloads a loaded group made replaceable
-  beside its loaded replacement. Chains are resolved once per scene at startup by topological
-  order; a cycle is logged and both groups load (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old: Vec<GroupId> }`.
+  changes the flag and reloads the scene, which also unloads a loaded group made replaceable beside
+  its loaded replacement. Chains are resolved once per scene at startup by topological order; a
+  cycle is logged and both groups load (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old:
+  Vec<GroupId> }`.
 - Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
   `SceneBlockGroupComp::createPatternGroup`): `create_pattern_group(world, scene, pattern_id,
   parent_quest) -> Result<GroupId, GroupError>` loads the group script the pattern id names
