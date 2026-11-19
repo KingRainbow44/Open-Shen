@@ -25,4 +25,13 @@ mod tests {
         assert_eq!(point("scene_point.json"), None);
         assert_eq!(point("10193557120176951771.json"), None);
     }
+
+    #[test]
+    fn the_scene_of_a_world_area_file_comes_from_its_name() {
+        let area = |name| scene_of_file(name, crate::area::WORLD_AREA_SUFFIX);
+        assert_eq!(area("scene3_worldArea.json"), Some(SceneId(3)));
+        assert_eq!(area("scene03_worldArea.json"), None);
+        assert_eq!(area("scene3_WorldArea.json"), None);
+        assert_eq!(area("scene3_point.json"), None);
+    }
 }
