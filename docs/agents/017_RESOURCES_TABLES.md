@@ -885,3 +885,6 @@ In-game checks:
   `reward::items`, the cycle count in 016's validation, and `RefreshPolicyExcelConfigData`, which
   gather respawn needs only once 048's save type task is settled (the flat 48 h `respawn_after`
   stands until then).
+- [11-18-2026] (19:48:10) The `Drop` area's accessor is `ResourcePack::drops` and its setter
+  `set_drops`: a method named `drop` called through `GameData`'s `Arc` resolves to `Drop::drop` and
+  fails to compile.

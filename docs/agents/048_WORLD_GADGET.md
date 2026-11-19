@@ -1064,3 +1064,6 @@ None.
   `Server/DropTable.json`, and chests with only a `drop_tag` (most common chests in the 7.1-era
   scripts) refuse, since 018's `GadgetDropTag` seed carries no drop tags. Nothing in this crate
   changed.
+- [11-18-2026] (19:48:10) 032's handler refuses a chest whose drop id the pack lacks with
+  `GADGET_INTERACT_COND_NOT_MEET` (agent, this plan's unresolved `drop_tag` rule), so on the 7.2.0
+  pack, with no drop overlay, chests stay closed instead of opening empty and being recorded.

@@ -1305,3 +1305,8 @@ None.
   `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`, which need a gadget in a game
   world harness; the full-bag order is an in-game check. The `InteractPlan` field names here already
   follow 048. In-game checks recorded unticked in `src/open-shen-game/src/seam/INDEX.md`.
+- [11-18-2026] (19:48:10) Self-review fix: a `Drop` reward whose drop id the pack lacks answers
+  `GADGET_INTERACT_COND_NOT_MEET` before any check (agent, as 048's unresolved `drop_tag` rule),
+  since opening records a one-off chest for good and the 7.2.0 pack has no drop overlay yet; test
+  `a_drop_the_pack_lacks_refuses_instead_of_opening_empty`. 017's accessor is `ResourcePack::drops`,
+  not `drop`, which through `GameData`'s `Arc` resolves to `Drop::drop`.
