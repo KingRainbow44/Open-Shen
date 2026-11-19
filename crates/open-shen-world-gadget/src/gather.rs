@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, GroupScript, ScriptEvent};
-use open_shen_proto::game::{GadgetBornType, Retcode};
+use open_shen_proto::game::{DropHintNotify, GadgetBornType, Retcode};
 use open_shen_resources::{GatherRow, ResourcePack};
 use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, Uid, UnixMillis};
 use open_shen_world_group::consts::EventType;
@@ -11,6 +11,7 @@ use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn_by_config;
 use open_shen_world_group::suite::SuiteState;
+use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
@@ -113,7 +114,7 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     Ok(())
 }
 
-/// Official `GatherComp` order: refresh record, death (`ANY_GADGET_DIE`), then `GATHER`.
+/// Official `GatherComp` order: drop hint, refresh record, death (`ANY_GADGET_DIE`), `GATHER`.
 pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
     let (Some(item), Some(gadget_id)) = (
         world.get::<Gather>(gadget).map(|gather| gather.item),
@@ -121,6 +122,7 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
     ) else {
         return;
     };
+    hint_drop(world, gadget, uid, item);
     let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
@@ -150,6 +152,20 @@ pub(crate) fn gather(world: &mut World, gadget: Entity, uid: Uid) {
         item,
     };
     emit(world, gathered);
+}
+
+/// Official `PlayerItemComp::notifyDropHint`: to the gatherer alone, not every viewer.
+fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, item: ItemId) {
+    let Some(transform) = world.get::<Transform>(gadget) else {
+        return;
+    };
+
+    let hint = DropHintNotify {
+        position: Some(to_vector(transform.pos)),
+        item_id_list: vec![item.0],
+        ..DropHintNotify::default()
+    };
+    send(world, Recipient::Player(uid), hint);
 }
 
 /// Every `check_every` on the wall clock: due points spawn again in the active suites.
@@ -237,6 +253,7 @@ fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
 
@@ -340,6 +357,35 @@ mod tests {
         harness.sent::<SceneEntityDisappearNotify>();
         pick(&mut harness, OWNER, flower).unwrap();
         harness.assert_died_then_left(id);
+    }
+
+    #[test]
+    fn the_gatherer_gets_a_drop_hint_at_the_point_before_it_dies() {
+        let (mut harness, _, flower) = harness(1001);
+        pick(&mut harness, OWNER, flower).unwrap();
+        let kinds = harness.sent_kinds();
+        let hint = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::DropHintNotify);
+        let died = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::LifeStateChangeNotify);
+        assert!(hint.is_some() && hint < died, "{kinds:?}");
+    }
+
+    #[test]
+    fn a_drop_hint_names_the_gathered_item_and_the_points_position() {
+        let (mut harness, _, flower) = harness(1001);
+        pick(&mut harness, OWNER, flower).unwrap();
+        let hint = DropHintNotify {
+            position: Some(to_vector(AT)),
+            item_id_list: vec![FLOWER_ITEM.0],
+            ..DropHintNotify::default()
+        };
+        assert_eq!(
+            harness.sent::<DropHintNotify>(),
+            [(Recipient::Player(OWNER), hint)]
+        );
     }
 
     #[test]
