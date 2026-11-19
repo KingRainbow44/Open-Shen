@@ -16,7 +16,7 @@ use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
-use metrics::{Unit, describe_counter, describe_gauge, gauge};
+use metrics::{Unit, describe_counter, describe_gauge, describe_histogram, gauge};
 use open_shen_ecs::prelude::{PLUGIN_API, Plugin, Registrar};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{PingReq, PlayerLogoutReq, PlayerSetLanguageReq, SetPlayerBornDataReq};
@@ -469,6 +469,11 @@ pub fn describe_metrics() {
         "open_shen_game_saves_pending",
         Unit::Count,
         "Aggregates queued, in flight or backing off"
+    );
+    describe_histogram!(
+        "open_shen_game_save_sealed_bytes",
+        Unit::Bytes,
+        "Sealed size of each save sent to dbgate, by kind"
     );
 }
 

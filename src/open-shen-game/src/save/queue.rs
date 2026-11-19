@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use metrics::{counter, gauge};
+use metrics::{counter, gauge, histogram};
 use open_shen_data::DataVersion;
 use open_shen_ecs::prelude::SaveEnvelope;
 use open_shen_transport::catalogue::dbgate;
@@ -309,6 +309,8 @@ async fn send(broker: Broker, job: SaveJob) -> Reply {
             return Reply::Rejected;
         }
     };
+    histogram!("open_shen_game_save_sealed_bytes", "kind" => "player")
+        .record(sealed.as_bytes().len() as f64);
     let request = SavePlayerReq {
         uid: uid.0,
         data_version: job.version.0,
