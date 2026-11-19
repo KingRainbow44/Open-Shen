@@ -20,13 +20,12 @@ pub(super) fn heal_hp(
     };
     let kind = &action.type_name;
     let (caster, target) = (ctx.caster, ctx.target);
-    let mut amount = eval(world, ctx, kind, &params.amount)?
-        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)?
+    let mut amount = eval(world, ctx, kind, &params.amount)
+        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)
         + prop(world, caster, FightProp::CurAttack)
-            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)?
-        + max_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)?
-        + cur_hp(world, target)
-            * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio)?;
+            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)
+        + max_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)
+        + cur_hp(world, target) * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio);
     let bonus = if params.ignore_ability_property {
         1.0
     } else {
@@ -73,13 +72,13 @@ pub(super) fn lose_hp(
     let kind = &action.type_name;
     let caster = ctx.caster;
     let (max, cur) = (max_hp(world, target), cur_hp(world, target));
-    let mut amount = eval(world, ctx, kind, &params.amount)?.max(0.0)
-        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)?
+    let mut amount = eval(world, ctx, kind, &params.amount).max(0.0)
+        + max_hp(world, caster) * eval(world, ctx, kind, &params.amount_by_caster_max_hp_ratio)
         + prop(world, caster, FightProp::CurAttack)
-            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)?
-        + max * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)?
-        + cur * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio)?;
-    let limbo = eval(world, ctx, kind, &params.limbo_by_target_max_hp_ratio)?;
+            * eval(world, ctx, kind, &params.amount_by_caster_attack_ratio)
+        + max * eval(world, ctx, kind, &params.amount_by_target_max_hp_ratio)
+        + cur * eval(world, ctx, kind, &params.amount_by_target_current_hp_ratio);
+    let limbo = eval(world, ctx, kind, &params.limbo_by_target_max_hp_ratio);
     if limbo > f32::EPSILON {
         amount = amount.min((cur - (limbo * max).max(1.0)).max(0.0));
     }

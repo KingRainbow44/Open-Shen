@@ -14,10 +14,10 @@ pub(super) fn set_override_map_value(
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
     let kind = &action.type_name;
-    let mut value = eval(world, ctx, kind, &params.value)?;
+    let mut value = eval(world, ctx, kind, &params.value);
     if params.use_limit_range {
-        let min = eval(world, ctx, kind, &params.min_value)?;
-        let max = eval(world, ctx, kind, &params.max_value)?;
+        let min = eval(world, ctx, kind, &params.min_value);
+        let max = eval(world, ctx, kind, &params.max_value);
         value = value.max(min).min(max);
     }
 

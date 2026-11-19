@@ -32,8 +32,8 @@ pub(super) fn cost_stamina(
         .get::<StaminaRecovery>(player)
         .map_or(0.0, |recovery| recovery.limit.0 as f32 / 100.0);
     let kind = &mixin.type_name;
-    let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio)?;
-    let delta = eval(world, ctx, kind, &params.cost_stamina_delta)?;
+    let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio);
+    let delta = eval(world, ctx, kind, &params.cost_stamina_delta);
     change_avatar_stamina(world, avatar, -((ratio * max + delta) * INTERVAL));
     Ok(())
 }

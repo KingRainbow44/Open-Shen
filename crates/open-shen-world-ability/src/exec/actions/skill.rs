@@ -35,7 +35,7 @@ pub(super) fn avatar_skill_start(
         return Ok(());
     };
 
-    let ratio = eval(world, ctx, &action.type_name, &params.cost_stamina_ratio)?;
+    let ratio = eval(world, ctx, &action.type_name, &params.cost_stamina_ratio);
     change_avatar_stamina(world, avatar, -(skill.cost_stamina * ratio));
     if skill.cost_elem_val > NO_ENERGY_COST {
         clear_energy(world, avatar);
@@ -52,7 +52,7 @@ pub(super) fn revive_elem_energy(
     let ActionParams::Value(value) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    let value = eval(world, ctx, &action.type_name, value)?;
+    let value = eval(world, ctx, &action.type_name, value);
     add_energy(
         world,
         ctx.target,

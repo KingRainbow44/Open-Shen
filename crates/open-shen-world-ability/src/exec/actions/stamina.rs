@@ -38,7 +38,7 @@ fn positive_value(world: &World, ctx: &ExecCtx, action: &ConfigAction) -> Result
     let ActionParams::Value(value) = &action.params else {
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
-    let value = eval(world, ctx, &action.type_name, value)?;
+    let value = eval(world, ctx, &action.type_name, value);
     Ok(value.max(0.0))
 }
 

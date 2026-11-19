@@ -4,6 +4,7 @@ pub(crate) mod actions;
 mod mixins;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
@@ -203,13 +204,10 @@ fn note_unimplemented(world: &mut World, kind: &TypeName) {
     *hits += 1;
 }
 
-/// Official `evaluateFloatSpecial`; a malformed expression fails the action.
-pub(crate) fn eval(
-    world: &World,
-    ctx: &ExecCtx,
-    kind: &TypeName,
-    value: &DynamicFloat,
-) -> Result<f32, ExecError> {
+/// Official `evaluateFloatSpecial`; a malformed expression is 0.
+pub(crate) fn eval(world: &World, ctx: &ExecCtx, kind: &TypeName, value: &DynamicFloat) -> f32 {
+    static MALFORMED: AtomicU32 = AtomicU32::new(0);
+
     let instance = world
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
@@ -229,9 +227,15 @@ pub(crate) fn eval(
             .find(|fight_prop| key_hash(fight_prop.excel_name()) == key)
             .map_or(0.0, |fight_prop| prop(world, ctx.caster, *fight_prop))
     };
-    value
-        .eval(lookup)
-        .ok_or_else(|| ExecError::Invalid(kind.clone()))
+    if let Some(value) = value.eval(lookup) {
+        return value;
+    }
+
+    let count = MALFORMED.fetch_add(1, Ordering::Relaxed) + 1;
+    if count == 1 || count.is_power_of_two() {
+        debug!("{kind}: malformed config expression read as 0 ({count} so far)");
+    }
+    0.0
 }
 
 /// With the ability layer, 0 for an entity without fight props.
@@ -391,7 +395,9 @@ mod tests {
         AbilityInvocationFailNotify, AbilityInvokeEntryHead, AbilityScalarValueEntry,
         AbilityString, ability_scalar_value_entry, ability_string,
     };
-    use open_shen_resources::{ActionParams, LocalId, SetOverrideMapValueParams, key_hash};
+    use open_shen_resources::{
+        ActionParams, LocalId, Op, SetOverrideMapValueParams, Token, key_hash,
+    };
 
     use super::testing::*;
     use super::*;
@@ -621,6 +627,23 @@ mod tests {
             fails(&mut stage),
             ["HealHP has a config the server cannot read"]
         );
+    }
+
+    #[test]
+    fn a_malformed_expression_evaluates_to_zero_and_fails_nothing() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let underflow = DynamicFloat::Expr(Box::new([Token::Num(2.0), Token::Op(Op::Mul)]));
+        let id = stage.ability(
+            avatar,
+            vec![(on_added(1), set_value("Out", underflow))],
+            &[],
+        );
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(override_of(&stage, avatar, id, "Out"), Some(0.0));
+        assert!(fails(&mut stage).is_empty());
     }
 
     #[test]
