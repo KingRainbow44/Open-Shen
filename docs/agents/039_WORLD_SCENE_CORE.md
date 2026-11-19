@@ -117,7 +117,8 @@ crates/open-shen-world-scene/
   src/movement.rs     on_entity_move, on_sync_transform, on_force_set_pos, place_player, drag-back
   src/location.rs     PlayerLocation, SavedPresence, QuestSceneRanges, location broadcast timer
   src/area.rs         CurrentArea, EnterWorldAreaReq, SceneUnlockFacts, world_scene_info_list
-  src/weather.rs      PlayerWeather, set_weather_area, lock_weather, weather notify
+  src/weather.rs      PlayerWeather, WeatherAreas, open and close, weather_area_at, climate_at,
+                      lock_weather, weather notify
   src/time.rs         scene clocks, GameClock, ChangeGameTimeReq, game-hour timer
   src/tags.rs         active_scene_tags, set_scene_tag, change_level_tag
   src/persist.rs      PRESENCE and OWNED_WORLD entries
@@ -817,8 +818,12 @@ its `weatherAreaId`: official `findWeatherExcelConfig` and `SetWeatherAreaState`
 ### Weather (`weather.rs`)
 
 ```rust
-#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
-pub struct PlayerWeather { pub area: WeatherAreaId, pub climate: ClimateType }   // 0: none
+/// The open height area the player stands in (official `weather_area_wtr_`), its climate, and
+/// `prev`, the last `weatherAreaId` entered (`prev_weather_area_id_`); area 0 is none.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlayerWeather { pub area: WeatherAreaId, pub climate: ClimateType, pub prev: u32 }
+/// Official `check_climate_position_`.
+#[derive(Component)] pub struct ClimateCheck(pub Vec3);
 
 /// Official `ClimateType` codes, 0 to 7 (`CLIMATE_NONE` to `CLIMATE_DESERT`); not in the base schema.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -827,9 +832,7 @@ pub struct ClimateType(pub u32);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WeatherLock { #[default] Free, Locked }
 
-/// Official `SetWeatherAreaState(area, open_weather)`: opens or closes a weather area.
-pub fn set_weather_area(world: &mut World, player: Entity, area: WeatherAreaId, open: bool);
-/// Quest exec `LockWeather`; while locked, `set_weather_area` changes nothing.
+/// Quest exec `LockWeather`: the owner's lock, which official reads only in the forecast refresh.
 pub fn lock_weather(world: &mut World, lock: WeatherLock);
 pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherNotify;
 ```
@@ -837,22 +840,27 @@ pub(crate) fn weather_notify(world: &World, player: Entity) -> SceneAreaWeatherN
 `SetClimateArea` (059) needs climate meters from `ConfigClimate`, which no plan has yet. It is
 blocked: its executor logs and does nothing.
 
-The weather area by position is `climate_at` (below), used only by 046's `weathers` gate. A
-player's `PlayerWeather` is still what scripts set (official `SetWeatherAreaState`), one area
-per player; deriving it from position is an open question. 059's quest weather execs move the
-scene's areas instead (below).
-Official takes an open flag, not a climate (059's `SetWeatherArea` state, 0 or 1). Opening sets the area with its row's `defaultClimate` (7.2's
-`CLIMATE_VOLCANO_OUTSIDE` has no recovered code and stays `CLIMATE_NONE`); an area with no
-`WeatherExcelConfigData` row is ignored. Closing clears the player's weather only when the closed
-area is the current one. Area 0 clears it either way. 045's `ChangeEnviroWeather` cannot use
-`set_weather_area`: official `changeEnviroWeatherHander` opens nothing, it sets
-`abilityClimateType` and `transDuration` on the action's area (else the player's current one) and
-notifies. That needs a climate setter on the player's weather area, not built yet. `PlayerWeather`
-is inserted on the first set, not at spawn; a player without one is sent the empty notify. The notify follows official
-`WeatherArea::toClient`: `weather_area_id` is the row's `areaID`, `climate_type` the climate, and
-no `weather_gadget_id`, which official never sets. A row of another scene than the player's is
-sent as the empty notify, as official sends a player with no weather area in its scene. Sent at `EnterSceneDoneReq` (041, official
-`notifyCurrentWeather`) and on each change while the player has a `ScenePresence`.
+A player's `PlayerWeather` comes from position (human pick, 11-19-2026: official, banked):
+official `updateCurrentWeatherArea` with the area `weather_area_at` finds at the player's
+`PlayerLocation`, which replaces a different area, moves `prev` to a non-empty one's
+`weatherAreaId` and sends `SceneAreaWeatherNotify` while the player has a `ScenePresence`. It
+runs on `join_scene` with no `prev` (official `playerEnter`), with no area on `leave_scene`
+(`playerLeave`), on a 1 s wall timer for each player in a scene and not `Entering` that has
+moved past 0.5 m on the plane or 10 m up or down from its `ClimateCheck` (official
+`updateClimateMeter` and `check_climate_position_`, with `prev`), for every player of the scene
+after `open_weather_area` with no `prev` (`onAddWeather`), and for the players standing in the
+area after `close_weather_area` with their `prev` (`WeatherArea::removeAllPlayers`). There is no
+per-player set: official `SetWeatherAreaState` opens and closes the scene's area (053). The
+climate is the row's `defaultClimate` (7.2's `CLIMATE_VOLCANO_OUTSIDE` has no recovered code
+and stays `CLIMATE_NONE`). The weather lock is the owner's; official reads it only to hold the
+forecast refresh, not built, so it gates nothing here. 045's `ChangeEnviroWeather` opens no
+area: official `changeEnviroWeatherHander` sets `abilityClimateType` and `transDuration` on the
+action's area (else the player's current one) and notifies, which needs a climate setter on the
+weather area, not built yet. The notify follows official `WeatherArea::toClient`:
+`weather_area_id` is the row's `areaID`, `climate_type` the climate, and no
+`weather_gadget_id`, which official never sets. A row of another scene than the player's is sent
+as the empty notify, as official sends a player with no weather area in its scene. Also sent at
+`EnterSceneDoneReq` (041, official `notifyCurrentWeather`).
 
 Weather by position (human, 11-19-2026: "Build in M2"), for 046's `weathers` load gate:
 
@@ -864,12 +872,20 @@ pub struct MeshCell { pub low: Vec2, pub high: Vec2 }
 pub struct WeatherAreas { pub open: BTreeSet<WeatherAreaId>, pub closed: BTreeSet<u32> }
 impl WeatherAreas { pub fn init(self, tables: &SceneTables, scene: SceneId) -> Self; }
 pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas;
-/// Official `Scene::addWeatherArea` and `removeWeatherArea` on the row's scene.
-pub fn open_weather_area(world: &mut World, area: WeatherAreaId) -> Result<(), SceneError>;
-pub fn close_weather_area(world: &mut World, area: WeatherAreaId) -> Result<(), SceneError>;
-/// Official `Scene::findWeatherByPosition`: the climate at `pos`, `NONE` with no open area there.
+/// Official `Scene::addWeatherArea` and `removeWeatherArea` on `scene`.
+pub fn open_weather_area(world: &mut World, scene: SceneId, area: WeatherAreaId)
+    -> Result<(), SceneError>;
+pub fn close_weather_area(world: &mut World, scene: SceneId, area: WeatherAreaId)
+    -> Result<(), SceneError>;
+/// Official `findWeatherAreaByPosition`: the open height area's row at `pos`.
+pub fn weather_area_at<'t>(tables: &'t SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
+                           areas: &WeatherAreas, prev: Option<u32>) -> Option<&'t WeatherRow>;
+/// Official `Scene::findWeatherByPosition`: `weather_area_at` with no `prev`, `NONE` with none.
 pub fn climate_at(tables: &SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
                   areas: &WeatherAreas) -> ClimateType;
+/// The scene script's Normal mesh cell of a position; world-group installs it.
+#[derive(Resource, Default)]
+pub struct WeatherCells(pub Option<fn(&World, SceneId, Vec2) -> Option<MeshCell>>);
 ```
 
 The shapes are 017's `weather_areas` (`Scripts/Scene/<s>/scene<s>_weather_areas.json`, keyed by
@@ -877,15 +893,15 @@ The shapes are 017's `weather_areas` (`Scripts/Scene/<s>/scene<s>_weather_areas.
 area into the cells of the Normal static group mesh it covers: a border cell is one an edge
 touches (`calcCoveredCoordinateByPolygon`, `isGridIntersectLineSegment`), an inner cell one no
 edge touches whose centre is inside. 046 passes the cell holding `pos` (none outside its mesh,
-where official has no grid and the climate is `NONE`), so the cell list is computed per call
-instead of stored. Official `findWeatherAreaByPosition` with no previous area, as
-`findWeatherByPosition` calls it:
+where official has no grid and the climate is `NONE`), and installs the same lookup as
+`WeatherCells` for players, so the cell list is computed per call instead of stored. Official
+`findWeatherAreaByPosition`:
 
 1. Candidates are the areas whose border or inner cells hold the cell, highest priority first
    (the priority of the area's rows), ties to the higher `area_id`.
 2. An area in the scene's closed set is skipped (official `isWeatherAreaClosed`).
 3. In a border cell an `isAccurateBorder` area needs `pos` inside its polygon; any other area
-   matches there only as the previous area, never with none: skip it.
+   matches there only as `prev`: skip it otherwise.
 4. With `isUseHeightBorder`, `pos.y` must lie from `bottom` to `top`: skip it otherwise.
 5. The first area left picks its height area (official `findHeightAreaIdByWeatherAreaIdAndHeight`):
    its rows by `maxHeightStr` (unset is no ceiling), the first whose ceiling is at or above
@@ -893,20 +909,20 @@ instead of stored. Official `findWeatherAreaByPosition` with no previous area, a
    no rows, or a height area not in the scene's open set, is `NONE` (official `findWeatherArea`
    returns null) with no next candidate.
 
-The scene's open and closed areas are `scene_weather_areas`: the owned world's
-`OwnedScene.weather_areas`, absent until an open or close, with `WeatherAreas::init` over it.
+The scene's open and closed areas are `scene_weather_areas`: for a World or Room scene (official
+`isPlayerScene`) the owned world's `OwnedScene.weather_areas`, absent until an open or close and
+saved as official `PlayerWorldScene` does; for any other scene `SceneWeather` on its root while
+spawned, never saved; `WeatherAreas::init` over either.
 `init` is official `initWeatherArea` over the loaded state: each row of the scene whose height
 area is not open and whose weather area is not closed opens its height area when
 `isDefaultValid`, else closes its weather area, in ascending `areaID` (official walks a hash
 map; no 7.2 weather area mixes valid and invalid rows). `open_weather_area` refuses a missing
 row (`UnknownWeatherArea`) or an open height area (`WeatherAreaOpen`), else opens it and takes
 its weather area out of the closed set; `close_weather_area` refuses a height area not open
-(`WeatherAreaNotOpen`), else closes it and puts its whole weather area in the closed set. With
-the owner away both change nothing. 059's weather execs call them; no notify follows, since
-official sends `SceneAreaWeatherNotify` from each player's position (`onAddWeather`,
-`WeatherArea::removeAllPlayers`, `updateCurrentWeatherArea`), not built (Open questions).
-`set_weather_area` stays per player and moves no scene area (official `SetWeatherAreaState`
-opens and closes the scene's area, Open questions). The climate is the default one: official `refreshWeatherArea` forecasts a row
+(`WeatherAreaNotOpen`), else closes it and puts its whole weather area in the closed set; then
+the players move as above. With the owner away, or another scene not spawned, the state is not
+kept. 059's weather execs pass the row's scene (official `getPersonalScene`), 053's
+`SetWeatherAreaState` the frame's scene. The climate is the default one: official `refreshWeatherArea` forecasts a row
 without `isUseDefault` from `WeatherTemplateExcelConfigData` once game time passes its first
 interval, not built. The polygon test is `AreaPolygon::contains`, not official's 0.001-slack
 strip test (`InteriorCheckablePolygon`); they differ on the edge only.
@@ -1050,7 +1066,8 @@ message LocationBin {
   points stay player-side (`SceneProgress`, 032 and 057), unlike the official `SceneBin`.
 - Runtime only, rebuilt on spawn or scene entry: ids, `InScene`, `Transform`, `Authority`, `Peer`,
   `SpeedSamples`, `ShownLook`,
-  `PlayerWeather`, `CurrentArea`, `QuestSceneRanges`, `SceneUnlockFacts`, scene clocks.
+  `PlayerWeather`, `ClimateCheck`, `SceneWeather`, `CurrentArea`, `QuestSceneRanges`,
+  `SceneUnlockFacts`, scene clocks.
 
 ## Events and intents
 
@@ -1193,10 +1210,12 @@ Unit tests:
   `unlock_facts_before_the_scene_entry_send_nothing`,
   `scene_point_and_area_answers_echo_the_scene_and_list_nothing`,
   `a_belong_uid_outside_the_world_fails`.
-- `weather.rs`: `a_locked_weather_ignores_set_weather_area`,
-  `climate_names_map_to_the_official_codes`,
-  `opening_a_weather_area_takes_its_default_climate_and_notifies`,
-  `closing_clears_only_the_current_weather_area`, `a_weather_area_of_another_scene_is_sent_empty`,
+- `weather.rs`: `climate_names_map_to_the_official_codes`,
+  `opening_and_closing_moves_the_players_standing_in_the_area`,
+  `moving_rechecks_past_half_a_metre_or_ten_metres_up`,
+  `entering_and_leaving_a_scene_take_and_drop_the_weather_area`,
+  `a_dungeon_keeps_its_weather_areas_on_the_scene`,
+  `a_border_cell_matches_a_plain_area_only_as_the_previous_one`,
   `no_weather_area_at_a_position_is_climate_none`,
   `the_higher_priority_area_wins_and_ties_go_to_the_higher_id`,
   `a_border_cell_matches_only_an_accurate_area_with_the_position_inside`,
@@ -1333,15 +1352,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   back on the old side and be refused, left with no `CurrentArea`. Official makes no polygon check
   on area entry, so it has no answer. Recommended: also pass a point within a fixed margin of the
   polygon (`AreaPolygon::distance_xz`, about 10 m), once the in-game check shows the lag.
-- Official `SetWeatherAreaState(area, open)` opens or closes the scene's weather area
-  (`Scene::addWeatherArea`, `removeWeatherArea`) and players take their weather from their
-  position; `set_weather_area` sets the calling player's weather and leaves the scene's areas
-  alone, so `climate_at` never sees a script's open or close. The scene's areas are now kept and
-  059's weather execs move them, but no `SceneAreaWeatherNotify` follows, since official sends it
-  only from a player's position (`onAddWeather`, `removeAllPlayers`). Recommended: bind
-  `SetWeatherAreaState` to `open_weather_area` and `close_weather_area` (-1 when unchanged, as
-  official), and take `PlayerWeather` from `climate_at`'s area as the player moves and on each
-  open or close, notifying on a change (official `updateCurrentWeatherArea`).
 
 ## Progress
 
@@ -1561,3 +1571,43 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   four `weather.rs` tests and the extended round trip seen failing on `todo!()` stubs first. 046's
   `weathers` gate passes the scene's `scene_weather_areas` to `climate_at`. Not built, both
   under Open questions: the open and close notifies, and binding `SetWeatherAreaState`.
+- [11-19-2026] (11:46:42) Answer to the position weather open question, pick: official, banked
+  (the scene keeps its open and closed areas, players take their weather from position). Design,
+  each official 3.4:
+  - `PlayerWeather { area, climate, prev }` is the open height area the player stands in
+    (official `weather_area_wtr_`), its climate, and `prev`, the `weatherAreaId` last entered
+    and kept after leaving it (`prev_weather_area_id_`). `update_current_weather` is official
+    `updateCurrentWeatherArea`: a different area replaces it, `prev` follows a non-empty one, and
+    `SceneAreaWeatherNotify` goes out to a player with a `ScenePresence`.
+  - `weather_area_at(tables, scene, pos, cell, areas, prev)` is official
+    `findWeatherAreaByPosition`: as `climate_at`, plus a plain area in a border cell matches
+    when it is `prev`. `climate_at` is it with no `prev`. The cell comes from the `WeatherCells`
+    hook world-group installs (the scene script's Normal mesh, official `getWeatherGridVec`);
+    without it no position has an area, as official without a grid.
+  - Callers: `join_scene` with no `prev` (official `playerEnter`), `leave_scene` with none
+    (`playerLeave`), a 1 s wall timer per world for each player in a scene and not entering,
+    rechecking only past 0.5 m on the plane or 10 m up or down from the last checked position
+    (`updateClimateMeter`, `check_climate_position_`, kept in `ClimateCheck`), `open_weather_area`
+    for every player of the scene with no `prev` (`onAddWeather`), `close_weather_area` for the
+    players standing in the closed area with their `prev` (`WeatherArea::removeAllPlayers`).
+  - `open_weather_area` and `close_weather_area` take the scene, as official acts on a scene
+    object: the quest exec passes the row's scene (`getPersonalScene`), Lua the frame's scene.
+    A World or Room scene keeps its state on the owned world (saved, as official
+    `PlayerWorldScene`); any other scene keeps it on its root as `SceneWeather` while spawned
+    (official saves no other scene).
+  - `set_weather_area` (the per-player set) is removed: official has none. The weather lock stays
+    the owner's state; official reads it only to hold the forecast refresh
+    (`refreshWeatherArea`), not built, so it gates nothing here.
+  - 053: `SetWeatherAreaState(height_area_id, open)` on the frame's scene: 0, or -1 when the area
+    is already in that state or has no row (official checks `findWeatherArea` first).
+  - Tests: `weather.rs` `a_border_cell_matches_a_plain_area_only_as_the_previous_one`,
+    `opening_and_closing_moves_the_players_standing_in_the_area`,
+    `moving_rechecks_past_half_a_metre_or_ten_metres_up`,
+    `entering_and_leaving_a_scene_take_and_drop_the_weather_area`,
+    `a_dungeon_keeps_its_weather_areas_on_the_scene`; 053 `fns/scene.rs`
+    `set_weather_area_state_fails_when_the_area_is_already_in_that_state`.
+- [11-19-2026] (11:56:26) Position weather built as the design above (pick: official, banked);
+  the open question is removed and the Weather section says what is built. Five new
+  `weather.rs` tests, seen failing on stubs first; the five tests of the per-player
+  `set_weather_area` went with it. 053 binds `SetWeatherAreaState`. Not built: the forecast
+  refresh (`refreshWeatherArea`, the only reader of the weather lock) and 045's climate setter.

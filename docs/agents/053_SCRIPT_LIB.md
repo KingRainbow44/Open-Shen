@@ -1100,6 +1100,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `IsPlayerTransmittable` | `(uid)` | the player is in the frame's scene and world-scene `is_entering` is false | true, false |
 | `GetSceneTimeSeconds` | `()` | the scene's `PausableClock` / 1000, as `u32` (0 without one) | seconds |
 | `GetTimeOffsetSec` | `()` | 3600 times `DailyRules::reset_hour` (official `next_day_clock`) | seconds |
+| `SetWeatherAreaState` | `(height_area_id, open)` | world-scene `open_weather_area` (any non-zero `open`) or `close_weather_area` on the frame's scene | 0, -1 when already in that state or no weather row |
 
 - Camera looks read the table as official: `look_configid` first, then `look_pos`; both
   failing is -1. A non-zero `look_configid` names a gadget of the frame's group; found, its
@@ -1671,3 +1672,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `SetGroupReplaceable`, each test seen failing first; the core crate now depends on
   world-combat. Still unbuilt, with their rows: `LockForce`, `UnlockForce`, `CloseClimateArea`,
   `ModifyClimatePolygonParamTable` and `SendServerMessageByLuaKey`.
+- [11-19-2026] (11:56:31) On `feat/world-scene-weather-areas`: `SetWeatherAreaState` bound in
+  `fns/scene.rs`, official 3.4 (`findWeatherArea`, then `addWeatherArea` or
+  `removeWeatherArea` on the context scene), with world-scene's scene weather areas and position
+  weather (039, pick: official, banked); test
+  `set_weather_area_state_fails_when_the_area_is_already_in_that_state`, seen failing first.

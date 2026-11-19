@@ -1155,3 +1155,6 @@ None.
   catalog rows unblocked, `SetWeatherArea` and `AreaState` in `intent.rs` and the seam executor
   in `seam/quest_exec.rs`. Both tests seen failing on `todo!()` stubs first. Its in-game item
   waits on 039's position weather notify.
+- [11-19-2026] (11:56:35) 039 now takes players' weather from position (pick: official, banked), so
+  the weather exec's in-game item no longer waits; the seam executor passes the row's scene to
+  `open_weather_area` and `close_weather_area`.
