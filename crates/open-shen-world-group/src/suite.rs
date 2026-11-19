@@ -739,12 +739,14 @@ fn create_flow_gadgets(
     }
 }
 
-/// The script entry with the disk's state, and its route when the disk has `platform_info`.
+/// The script entry with the disk's state and `platform_info`; a disk route 0 keeps the script's.
 fn flow_gadget(entry: &GadgetScript, flow: &FlowGadgetScript) -> GadgetScript {
     let mut gadget = entry.clone();
     gadget.state = Some(flow.state);
     if let Some(platform) = flow.platform {
-        gadget.route_id = Some(platform.route_id).filter(|route| *route != 0);
+        if platform.route_id != 0 {
+            gadget.route_id = Some(platform.route_id);
+        }
         gadget.start_route = platform.is_started;
         gadget.route_index = platform.route_index;
     }
@@ -1243,7 +1245,7 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
         assert_eq!(gadget(&harness, group, 3).state, 202);
         let route = TestGadget {
             state: 201,
-            route_id: None,
+            route_id: Some(9),
             start_route: false,
             route_index: 3,
         };
