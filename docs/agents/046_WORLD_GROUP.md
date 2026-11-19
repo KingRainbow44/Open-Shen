@@ -1158,9 +1158,9 @@ Flow groups (`init_config.io_type = 1`, 377 groups in the 7.2 pack), as official
   pushes logic state to entities, M3). Triggers, monsters and gadgets become the disk's: the
   others go (`delTrigger`, a silent removal), the missing ones are added (triggers as default
   triggers). A present gadget takes the disk state through `MemberBuilders::set_state`; a missing
-  one spawns in it, with `platform_info`'s `route_id`, `route_index` (the platform's start index)
-  and `is_started` when given. Regions and NPCs are only added. Then `main` is set and the suite
-  notified.
+  one spawns in it, with `platform_info`'s `route_id` when nonzero (official `createGadget` keeps
+  the script's on 0), `route_index` (the platform's start index) and `is_started` when given.
+  Regions and NPCs are only added. Then `main` is set and the suite notified.
 - Load (official `initFlowGroup`): with a target or no saved suite, `refresh_suite_index` picks;
   else the saved suite stays, and one the disk lacks stays unentered (suite 0), as official
   `goToFlowSuite` fails there. `cleanBin` itself never runs, but the `cleaned` hooks do at every
@@ -1782,3 +1782,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-19-2026] (03:47:51) Review fixes (`feat/world-group-flow-suites`): a `GroupMembers` change
   dirties the group state; a flow refresh keeps kept gadgets' states; flow platforms start at
   `route_index`; every flow load runs the `cleaned` hooks; the flow pick text matches the code.
+- [11-19-2026] (03:55:05) Second review fixes (`feat/world-group-flow-suites`): a flow disk's
+  `route_id` of 0 keeps the script's route; the 144004005 route point check names a reload.
