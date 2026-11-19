@@ -1,15 +1,20 @@
+use std::sync::Arc;
 use std::time::Duration;
 
+use open_shen_protobuf::Message;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{ServiceAliveReq, ServiceAliveRsp};
 use open_shen_transport::{
-    Broker, BrokerError, Context, Delivery, PartitionRpc, QueueGroup, ServiceKind,
+    Broker, BrokerError, Context, Delivery, FailStatus, PartitionRpc, QueueGroup, Sender,
+    ServiceKind,
 };
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::MultiError;
+use crate::blobs::StoreError;
 
 const ALIVE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -77,6 +82,86 @@ impl MultiService {
     const fn alive(self) -> PartitionRpc<ServiceAliveReq, ServiceAliveRsp> {
         PartitionRpc::new(ServiceKind::Multi, self.alive_operation())
     }
+}
+
+/// A request answered with a failed reply status instead of a message.
+#[derive(Debug)]
+pub(crate) struct Fail {
+    pub(crate) status: FailStatus,
+    pub(crate) reason: String,
+}
+
+impl Fail {
+    pub(crate) fn bad_request(reason: impl Into<String>) -> Self {
+        Self {
+            status: FailStatus::BadRequest,
+            reason: reason.into(),
+        }
+    }
+}
+
+/// dbgate out of reach is `Unavailable`; anything else it answered is `Internal`.
+impl From<StoreError> for Fail {
+    fn from(error: StoreError) -> Self {
+        let status = match error {
+            StoreError::Broker(_) => FailStatus::Unavailable,
+            _ => FailStatus::Internal,
+        };
+        Self {
+            status,
+            reason: error.to_string(),
+        }
+    }
+}
+
+/// Serves `rpc` on `partition` into `tasks`, each request in its own task; ends when it closes.
+pub(crate) async fn serve_rpc<Q, R, F, Fut>(
+    broker: &Broker,
+    rpc: &PartitionRpc<Q, R>,
+    (service, partition): (MultiService, Partition),
+    limit: &Arc<Semaphore>,
+    tasks: &mut JoinSet<(MultiService, Partition)>,
+    handle: F,
+) -> Result<(), BrokerError>
+where
+    Q: Message + Send + 'static,
+    R: Message + Send + Sync + 'static,
+    F: Fn(Q, Sender) -> Fut + Clone + Send + 'static,
+    Fut: Future<Output = Result<R, Fail>> + Send + 'static,
+{
+    let route = broker.route_part(rpc, partition.0);
+    let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+    let mut requests = broker.serve(&route, delivery).await?;
+    let limit = Arc::clone(limit);
+    tasks.spawn(async move {
+        let mut inflight = JoinSet::new();
+        while let Some(request) = requests.next().await {
+            let Ok(permit) = Arc::clone(&limit).try_acquire_owned() else {
+                if let Err(error) = request.fail(FailStatus::Unavailable, "too busy").await {
+                    debug!("busy reply failed: {error}");
+                }
+                continue;
+            };
+
+            let (message, sender, _, responder) = request.into_parts();
+            let handle = handle.clone();
+            inflight.spawn(async move {
+                let answered = match handle(message, sender).await {
+                    Ok(reply) => responder.reply(&reply).await,
+                    Err(fail) => responder.fail(fail.status, &fail.reason).await,
+                };
+                if let Err(error) = answered {
+                    debug!("reply failed: {error}");
+                }
+                drop(permit);
+            });
+            while inflight.try_join_next().is_some() {}
+        }
+
+        (service, partition)
+    });
+
+    Ok(())
 }
 
 /// Each service on each served partition, a region-wide one only on partition 0.

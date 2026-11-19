@@ -12,6 +12,7 @@ open-shen-data = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
+rand = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

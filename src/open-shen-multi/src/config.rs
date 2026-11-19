@@ -18,6 +18,7 @@ pub struct MultiConfig {
     pub serve: Vec<Partition>,
     pub cache_idle_ms: u64,
     pub max_inflight: usize,
+    pub mail: MailConfig,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
@@ -31,7 +32,27 @@ impl Default for MultiConfig {
             serve: Vec::new(),
             cache_idle_ms: 10 * 60 * 1000,
             max_inflight: 256,
+            mail: MailConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
+        }
+    }
+}
+
+/// `[multi.mail]`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MailConfig {
+    /// For a mail whose body names no `expire_days`.
+    pub default_expire_days: u32,
+    /// How often the retry task resends the appends of claims still `Claiming`.
+    pub claim_retry_ms: u64,
+}
+
+impl Default for MailConfig {
+    fn default() -> Self {
+        Self {
+            default_expire_days: 30,
+            claim_retry_ms: 30_000,
         }
     }
 }
@@ -63,6 +84,11 @@ fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
         ("partitions", config.partitions == 0),
         ("cache_idle_ms", config.cache_idle_ms == 0),
         ("max_inflight", config.max_inflight == 0),
+        (
+            "mail.default_expire_days",
+            config.mail.default_expire_days == 0,
+        ),
+        ("mail.claim_retry_ms", config.mail.claim_retry_ms == 0),
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
@@ -175,6 +201,19 @@ mod tests {
     fn a_service_listed_twice_fails_to_load() {
         let twice = load("services = [\"mail\", \"social\", \"mail\"]");
         assert_eq!(rejected_key(twice), "services");
+    }
+
+    #[test]
+    fn the_mail_section_defaults_and_refuses_zero() {
+        let config = load("").unwrap();
+        assert_eq!(config.mail.default_expire_days, 30);
+        assert_eq!(config.mail.claim_retry_ms, 30_000);
+        let set = load("[multi.mail]\ndefault_expire_days = 7").unwrap();
+        assert_eq!(set.mail.default_expire_days, 7);
+        for key in ["default_expire_days", "claim_retry_ms"] {
+            let zero = load(&format!("[multi.mail]\n{key} = 0"));
+            assert_eq!(rejected_key(zero), format!("mail.{key}"));
+        }
     }
 
     #[test]
