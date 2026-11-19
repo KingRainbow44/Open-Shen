@@ -6,11 +6,13 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Gate nothing yet: world-group and world-gadget still link unconditionally.
+# Gate nothing yet: world-group, world-gadget and world-ability still link unconditionally.
 world-group = []
+world-ability = []
 world-gadget = ["world-group"]
 feature-craft = ["dep:open-shen-feature-craft"]
 feature-social = ["dep:open-shen-feature-social"]
+script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
 
 [dependencies]
@@ -30,6 +32,7 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
+open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }

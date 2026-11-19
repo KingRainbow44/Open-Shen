@@ -2221,6 +2221,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-script",
+ "open-shen-script-world-ability",
  "open-shen-script-world-gadget",
  "open-shen-transport",
  "open-shen-types",
