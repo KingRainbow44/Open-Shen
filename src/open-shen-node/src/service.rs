@@ -32,7 +32,7 @@ use crate::metrics;
 use crate::online::{
     CommitRefusal, LoginIntent, LoginRefusal, PlayerState, ReportedState, StatusUpdate,
 };
-use crate::registry::{HeartbeatOutcome, ServerRecord};
+use crate::registry::{CommandMatch, HeartbeatOutcome, ServerRecord};
 use crate::store::{AnnouncedHome, AnnouncedPlayer, DownReason, NodeStore, StoreChange};
 
 /// How long startup waits for another node to answer `server.list`.
@@ -815,7 +815,11 @@ impl Node {
     }
 
     async fn on_command_servers(&mut self, request: Request<CommandServersReq, CommandServersRsp>) {
-        let servers = self.store.command_servers(&request.message.name);
+        let matching = match request.message.names_only {
+            true => CommandMatch::NameOnly,
+            false => CommandMatch::NameOrAlias,
+        };
+        let servers = self.store.command_servers(&request.message.name, matching);
         let reply = CommandServersRsp {
             retcode: Retcode::SUCC.0,
             server_ids: servers.iter().map(|id| id.get()).collect(),

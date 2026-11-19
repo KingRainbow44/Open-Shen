@@ -88,6 +88,7 @@ message CommandInfo
   field 5 target CommandTargetRule implicit
 message CommandServersReq
   field 1 name string implicit
+  field 2 names_only bool implicit
 message CommandServersRsp
   field 1 retcode int32 implicit
   field 2 server_ids uint32 repeated

@@ -30,6 +30,13 @@ pub enum HeartbeatOutcome {
     Superseded,
 }
 
+/// A `Custom` route matches names only: a game runs a received custom command by name alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CommandMatch {
+    NameOrAlias,
+    NameOnly,
+}
+
 #[derive(Debug, PartialEq)]
 pub struct RegisteredCommand<'a> {
     pub info: &'a CommandInfo,
@@ -246,10 +253,11 @@ impl NodeStore {
         rows
     }
 
-    /// Live game servers that registered `name`, as a name or an alias, lowest id first.
-    pub fn command_servers(&self, name: &str) -> Vec<ServerId> {
+    /// Live game servers that registered `name`, lowest id first.
+    pub fn command_servers(&self, name: &str, matching: CommandMatch) -> Vec<ServerId> {
         let registered = |info: &CommandInfo| {
-            info.name == name || info.aliases.iter().any(|alias| alias == name)
+            let alias = || info.aliases.iter().any(|alias| alias == name);
+            info.name == name || (matching == CommandMatch::NameOrAlias && alias())
         };
         self.servers
             .sorted_games()
@@ -378,7 +386,10 @@ mod tests {
             ids(&store.list(None)),
             [(ServiceKind::Game, sid(1)), (ServiceKind::Game, sid(2))]
         );
-        assert_eq!(store.command_servers("give"), [sid(1), sid(2)]);
+        assert_eq!(
+            store.command_servers("give", CommandMatch::NameOrAlias),
+            [sid(1), sid(2)]
+        );
     }
 
     #[test]
@@ -667,10 +678,32 @@ mod tests {
         game_with(&mut store, 2, vec![command("give", &["g", "item"], "give")]);
         game_with(&mut store, 1, vec![command("give", &["g"], "give")]);
 
-        assert_eq!(store.command_servers("give"), [sid(1), sid(2)]);
-        assert_eq!(store.command_servers("g"), [sid(1), sid(2)]);
-        assert_eq!(store.command_servers("item"), [sid(2)]);
-        assert_eq!(store.command_servers("heal"), []);
+        assert_eq!(
+            store.command_servers("give", CommandMatch::NameOrAlias),
+            [sid(1), sid(2)]
+        );
+        assert_eq!(
+            store.command_servers("g", CommandMatch::NameOrAlias),
+            [sid(1), sid(2)]
+        );
+        assert_eq!(
+            store.command_servers("item", CommandMatch::NameOrAlias),
+            [sid(2)]
+        );
+        assert_eq!(store.command_servers("heal", CommandMatch::NameOrAlias), []);
+    }
+
+    #[test]
+    fn a_name_only_match_skips_aliases() {
+        let mut store = serving(Instant::now());
+        game_with(&mut store, 1, vec![command("give", &["g"], "give")]);
+        game_with(&mut store, 2, vec![command("g", &[], "g")]);
+
+        assert_eq!(store.command_servers("g", CommandMatch::NameOnly), [sid(2)]);
+        assert_eq!(
+            store.command_servers("give", CommandMatch::NameOnly),
+            [sid(1)]
+        );
     }
 
     #[test]
@@ -685,7 +718,7 @@ mod tests {
             table(&store),
             [("heal".into(), "heal".into(), vec![sid(1)])]
         );
-        assert_eq!(store.command_servers("give"), []);
+        assert_eq!(store.command_servers("give", CommandMatch::NameOrAlias), []);
     }
 
     #[test]
@@ -700,7 +733,7 @@ mod tests {
             table(&store),
             [("heal".into(), "heal".into(), vec![sid(2)])]
         );
-        assert_eq!(store.command_servers("give"), []);
+        assert_eq!(store.command_servers("give", CommandMatch::NameOrAlias), []);
     }
 
     #[test]

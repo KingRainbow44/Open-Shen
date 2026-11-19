@@ -26,8 +26,9 @@ arbitration, kick routing and the rebuild after a node restart. In memory only.
     disconnected as a relogin and B's avatar spawns where A stood.
   - [ ] **In-game:** kick a logged-in player through the admin CLI; the client shows the kick and
     `open_shen_node_players{state="online"}` on node's `/metrics` drops by one.
-- `src/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`, `RegisteredCommand`;
-  register, heartbeat, unregister, `mark_down`, list and the merged command table on `NodeStore`.
+- `src/registry.rs`: `ServerRegistry`, `ServerRecord`, `HeartbeatOutcome`, `RegisteredCommand`,
+  `CommandMatch`; register, heartbeat, unregister, `mark_down`, list, the merged command table and
+  `command_servers` (names only for a `Custom` route) on `NodeStore`.
   - [ ] **In-game:** with two game servers running, log in four accounts; node's log shows the
     logins spread two and two, and every avatar spawns.
   - [ ] **In-game:** with two game servers, log in, kill the game holding the player, and log in

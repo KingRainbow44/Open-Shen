@@ -17,7 +17,8 @@ the `Broker` handle and its hub and in-process backends.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
-  messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
+  messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
+  `CommandInfo`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
   `GrantItems`, `AuditResult`, `AuditKind`, `ChargeBack` and multi's `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
