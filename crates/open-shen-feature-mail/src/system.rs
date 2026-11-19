@@ -51,18 +51,25 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     }
 }
 
-/// Chunks of at most `max` attachments, in input order, equal item ids merged first.
+/// Chunks of at most `max` attachments, in input order, equal item ids merged up to `u32::MAX`.
 pub(crate) fn split_items(items: &[ItemCount], max: usize) -> Vec<Vec<MailAttachment>> {
     let mut merged: Vec<MailAttachment> = Vec::new();
     for line in items {
-        match merged.iter_mut().find(|merged| merged.item == line.item) {
-            Some(merged) => merged.count = merged.count.saturating_add(line.count),
-            None => merged.push(MailAttachment {
+        let added = merged
+            .iter_mut()
+            .rev()
+            .find(|merged| merged.item == line.item)
+            .and_then(|merged| {
+                merged.count = merged.count.checked_add(line.count)?;
+                Some(())
+            });
+        if added.is_none() {
+            merged.push(MailAttachment {
                 item: line.item,
                 count: line.count,
                 level: 0,
                 promote_level: 0,
-            }),
+            });
         }
     }
 
@@ -135,6 +142,9 @@ mod tests {
         assert_eq!(counted(&chunks[0][..3]), [(1, 2), (2, 5), (3, 1)]);
         assert_eq!(counted(&chunks[1][..1]), [(51, 1)]);
         assert!(split_items(&[], MAX_ATTACHMENTS).is_empty());
+
+        let past_u32 = split_items(&[line(7, u32::MAX), line(7, 5)], MAX_ATTACHMENTS);
+        assert_eq!(counted(&past_u32[0]), [(7, u32::MAX), (7, 5)]);
     }
 
     #[test]
