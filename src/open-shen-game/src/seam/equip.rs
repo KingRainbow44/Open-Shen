@@ -3,7 +3,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::props::fight_prop_map;
-use open_shen_player_core::avatar::{AvatarCore, by_guid, check_upgrade, upgrade};
+use open_shen_player_core::avatar::{AvatarCore, by_guid, upgrade_in_order};
 use open_shen_player_core::equip::{
     EquipSlot, check_takeoff, check_wear, equip_change_notify, takeoff, wear,
 };
@@ -121,16 +121,8 @@ fn avatar_upgrade(world: &mut World, ctx: &HandlerCtx, req: AvatarUpgradeReq) ->
     rsp.old_fight_prop_map = fight_props(world, avatar);
     rsp.old_level = world.get::<AvatarCore>(avatar).map_or(0, |core| core.level);
 
-    let mut cur_level = None;
-    for (item, count) in upgrade_items(&req) {
-        match check_upgrade(world, ctx.player, guid, item, count) {
-            Ok(plan) => cur_level = Some(upgrade(world, plan).new_level),
-            Err(retcode) => {
-                rsp.retcode = retcode.0;
-                break;
-            }
-        }
-    }
+    let (cur_level, retcode) = upgrade_in_order(world, ctx.player, guid, &upgrade_items(&req));
+    rsp.retcode = retcode.0;
     if let Some(cur_level) = cur_level {
         rsp.cur_fight_prop_map = fight_props(world, avatar);
         rsp.cur_level = cur_level;

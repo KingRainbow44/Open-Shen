@@ -18,7 +18,7 @@ pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
     AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
-    promote, upgrade,
+    promote, upgrade, upgrade_in_order,
 };
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
 pub use persist::AVATARS;

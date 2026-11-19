@@ -33,8 +33,8 @@ and info hooks, and the moderation callout.
     unlocked on the talents page without a relog.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
-  then player-core's `equip`, and `check_upgrade` and `upgrade` per item (the 3.4 pair when its
-  count is set, then each 7.2 `item_param_list` entry, stopping at the first refusal);
+  then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
+  each 7.2 `item_param_list` entry, stopping at the first refusal);
   `AvatarEquipChangeNotify` to the world for each avatar whose slot changed, the weapon's entity
   id from world-scene's `OnField`; the upgrade's fight prop maps from player-core's
   `fight_prop_map`.
