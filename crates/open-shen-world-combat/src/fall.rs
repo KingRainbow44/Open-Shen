@@ -243,6 +243,11 @@ mod tests {
     #[test]
     fn a_falling_damage_ratio_of_minus_one_or_less_takes_no_hp() {
         let (mut scene, avatar) = setup();
+        change_hp(
+            &mut scene.world,
+            avatar,
+            HpChange::new(-500.0, HpReason::SubFall),
+        );
 
         for ratio in [-1.0, -3.0] {
             scene
@@ -252,7 +257,7 @@ mod tests {
             land(&mut scene, avatar, MotionState::LAND_SPEED, -40.0);
         }
 
-        assert_eq!(hp(&scene, avatar), 1000.0);
+        assert_eq!(hp(&scene, avatar), 500.0);
     }
 
     #[test]
