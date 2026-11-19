@@ -12,6 +12,8 @@ use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
 /// The official multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
+/// Agent cap; the official `MpChatTextMaxLen` slot in the const table is not recovered.
+const TEXT_MAX_CHARS: usize = 500;
 
 /// Echo, response, then the line for the game's console, so its answer follows both.
 pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateChatReq) {
@@ -21,9 +23,17 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     let Some(Content::Text(text)) = req.content else {
         return respond(world, ctx, Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
     };
+    let text = text.trim();
+    if text.is_empty() {
+        return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
+    }
+    if text.chars().count() > TEXT_MAX_CHARS {
+        return respond(world, ctx, Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+    }
 
-    contact::record(world, ctx.player, ctx.uid, SERVER_CONTACT_UID, &text);
+    contact::record(world, ctx.player, ctx.uid, SERVER_CONTACT_UID, text);
     respond(world, ctx, Retcode::SUCC);
+    let text = text.to_owned();
     request(world, ContactMessage { uid: ctx.uid, text });
 }
 
@@ -182,6 +192,39 @@ mod tests {
         assert_eq!(sent(&mut world), [refused]);
         assert!(pushed(&mut world).is_empty());
         assert!(world.get::<ContactChat>(player).is_none());
+    }
+
+    #[test]
+    fn a_blank_line_to_the_contact_is_refused() {
+        let (mut world, player) = world_with_player();
+
+        for blank in ["", " \t\n "] {
+            let line = say(SERVER_CONTACT_UID, Content::Text(blank.to_owned()));
+            on_private_chat(&mut world, &ctx(player), line);
+        }
+
+        let refused = rsp(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
+        assert_eq!(sent(&mut world), [refused.clone(), refused]);
+        assert!(pushed(&mut world).is_empty());
+        assert!(world.get::<ContactChat>(player).is_none());
+    }
+
+    #[test]
+    fn a_line_past_500_characters_is_too_long_after_the_trim() {
+        let (mut world, player) = world_with_player();
+        let longest = format!("  {}  ", "é".repeat(500));
+        let too_long = "é".repeat(501);
+
+        let longest = say(SERVER_CONTACT_UID, Content::Text(longest));
+        on_private_chat(&mut world, &ctx(player), longest);
+        let too_long = say(SERVER_CONTACT_UID, Content::Text(too_long));
+        on_private_chat(&mut world, &ctx(player), too_long);
+
+        let refused = rsp(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+        let expected = [notify(&"é".repeat(500)), rsp(Retcode::SUCC), refused];
+        assert_eq!(sent(&mut world), expected);
+        assert_eq!(pushed(&mut world).len(), 1);
+        assert_eq!(world.get::<ContactChat>(player).unwrap().last(2).len(), 1);
     }
 
     #[test]
