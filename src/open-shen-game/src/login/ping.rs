@@ -56,9 +56,9 @@ pub(crate) fn on_ping(world: &mut World, ctx: &HandlerCtx, req: PingReq) -> Ping
         if !tick_time_ok {
             report_tick_time_failure(ctx, req.total_tick_time);
         }
-        if let Some(sent_ms) = ctx.sent_ms {
-            check_timescale(world, ctx, sent_ms, req.ue_time, checks.timescale_limit);
-        }
+        // A head without `sent_ms` is checked as sent at 0, as official does.
+        let sent_ms = ctx.sent_ms.unwrap_or(UnixMillis(0));
+        check_timescale(world, ctx, sent_ms, req.ue_time, checks.timescale_limit);
     }
     PingRsp {
         retcode: Retcode::SUCC.0,
@@ -362,14 +362,14 @@ mod tests {
     }
 
     #[test]
-    fn a_ping_without_a_sent_ms_is_not_timescale_checked() {
+    fn a_ping_without_a_sent_ms_is_timescale_checked_as_sent_at_zero() {
         let checks = PingChecks {
             enabled: true,
             ..PingChecks::default()
         };
         let (mut world, ctx) = ping_world(checks);
-        on_ping(&mut world, &ctx, ue_ping(f32::NAN));
-        assert_eq!(world.get::<PingClock>(ctx.player), None);
+        on_ping(&mut world, &ctx, ue_ping(5.0));
+        assert_eq!(world.get::<PingClock>(ctx.player), Some(&clock(0, 5.0)));
     }
 
     #[test]
