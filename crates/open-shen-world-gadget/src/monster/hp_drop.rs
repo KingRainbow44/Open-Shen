@@ -1,7 +1,7 @@
 //! Official `Monster::dropChangeHp`: the excel `hpDrops` fall as a monster's HP crosses them.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::ActionReasonType;
+use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::HpDrop;
 use open_shen_types::{DropId, MonsterId, Uid};
 use open_shen_world_combat::HpRatioChanged;
@@ -51,9 +51,12 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
 
     let owners = drop_owners(world, monster, None);
     let reason = ActionReasonType::MONSTER_CHANGE_HP;
-    let Some(origin) = drop_origin(world, monster, owners[0], reason) else {
+    let Some(mut origin) = drop_origin(world, monster, owners[0], reason) else {
         return;
     };
+    // Official drops on HP before the death, but our killing hit is Dead by the time we run.
+    origin.born = GadgetBornType::MONSTER_HIT;
+
     for drop in drops {
         let dropped = MonsterHpDropped {
             origin,
@@ -191,11 +194,13 @@ mod tests {
         );
 
         hit(&mut harness, monster, 60.0);
-        let drops: Vec<DropId> = harness
-            .events::<MonsterHpDropped>()
-            .iter()
-            .map(|hp| hp.drop)
-            .collect();
+        let dropped = harness.events::<MonsterHpDropped>();
+        let drops: Vec<DropId> = dropped.iter().map(|hp| hp.drop).collect();
         assert_eq!(drops, SLIME_HP_DROPS);
+        assert!(
+            dropped
+                .iter()
+                .all(|hp| hp.origin.born == GadgetBornType::MONSTER_HIT)
+        );
     }
 }

@@ -676,8 +676,8 @@ None.
   `crossed(drops, dropped, hp) -> (Vec<DropId>, f32)` is the pure part; test
   `each_hp_threshold_drops_once`. Each fired drop emits `MonsterHpDropped { scene, entity_id, pos,
   rot, born, monster_id, drop, owners }`; owners as `MonsterDied`'s with no killer (official's
-  `KillDropSightRange` is not recovered), born from 048's `drop_origin`, which now reads `Life`
-  (alive `MONSTER_HIT`, else `MONSTER_DIE`). The seam rolls each drop once per owner under
+  `KillDropSightRange` is not recovered), placed by 048's `drop_origin` but always born
+  `MONSTER_HIT`, since official drops in `onChangeHp` before the death. The seam rolls each drop once per owner under
   `MONSTER_CHANGE_HP` through the same path as `MonsterDied`. Not built: the watermark in saves
   (official `GroupMonsterBin.dropped_hp_percent`), the ban flags, and the
   `SPECIFIC_MONSTER_HP_CHANGE` group event (official raises it on a change of ten-percent band
