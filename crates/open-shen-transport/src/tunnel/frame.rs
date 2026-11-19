@@ -613,6 +613,26 @@ mod tests {
     }
 
     #[test]
+    fn a_session_open_golden_bytes_carry_the_trace_id_in_the_body() {
+        let frame = Frame::SessionOpen {
+            session: session(0x0A0B_0C0D),
+            open: TunnelSessionOpen {
+                trace_id: 0x0102_0304_0506_0708,
+                ..TunnelSessionOpen::default()
+            },
+        };
+        let golden = [
+            0x00, 0x00, 0x00, 0x15, // frame_len: 12 header bytes, 9 body bytes
+            0x07, 0x00, 0x00, 0x00, // SessionOpen, no flags, no message_kind
+            0x0A, 0x0B, 0x0C, 0x0D, // session_id
+            0x00, 0x00, 0x00, 0x00, // client_seq
+            0x39, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, // trace_id, field 7 fixed64
+        ];
+        assert_eq!(&encoded(&frame)[..], &golden);
+        assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
     fn decode_rejects_sent_ms_on_a_frame_other_than_data() {
         let mut bytes = header(20, FrameType::Ping as u8, FrameFlags::SENT_MS.0, 0);
         bytes.extend_from_slice(&[0; 8]);
