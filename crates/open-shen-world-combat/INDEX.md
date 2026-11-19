@@ -122,7 +122,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, satiation and
-  persistent own buffs per avatar, the persistent team buffs, the `LastDeath` die type) and
+  persistent own buffs per avatar, the persistent team buffs, each buff's pending avatars, the
+  `LastDeath` die type; encoded again while a buff or satiation time runs) and
   `world-combat/stamina`.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
@@ -168,9 +169,12 @@ elemental energy, in-scene stamina, server buffs and satiation.
     in as the current avatar.
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
-  `AvatarSatiationDataNotify`), `reset_satiation`.
+  `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
+  `InfoHooks::joined` entry that starts a loaded satiation's decay).
   - [ ] **In-game:** eat healing dishes until the client says the character is full; the next dish
     is refused, and after about thirty seconds plus the decay time eating works again.
+  - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
+    still refused, and eating works again once the rest of the penalty and decay has run.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
