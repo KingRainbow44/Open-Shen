@@ -3,6 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
+use open_shen_resources::SceneTables;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
 use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
@@ -105,10 +106,16 @@ fn group_trigger_fired(world: &mut World, event: &GroupTriggerFired) {
     let Some(uid) = event.uid else {
         return;
     };
-    let fired = QuestTrigger::GroupTrigger {
-        trigger_id: event.trigger_config_id.0,
+    let Some(fired) = fired_trigger(world.resource::<GameData>().0.scene(), event) else {
+        return;
     };
     to_player(world, uid, fired);
+}
+
+/// Official `findSceneTriggerId`: contents name the excel id; a trigger without one raises nothing.
+fn fired_trigger(scene: &SceneTables, event: &GroupTriggerFired) -> Option<QuestTrigger> {
+    let trigger_id = scene.trigger_id(event.scene_id, event.group_id, &event.trigger_name)?;
+    Some(QuestTrigger::GroupTrigger { trigger_id })
 }
 
 fn group_monsters_cleared(world: &mut World, event: &GroupMonstersCleared) {
@@ -199,6 +206,8 @@ fn unregister_scene_range(world: &mut World, intent: UnregisterQuestSceneRange) 
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::{Table, TriggerRow};
+
     use super::*;
 
     fn entered(kind: SceneKind, owner: u32) -> EnteredScene {
@@ -215,6 +224,34 @@ mod tests {
             panic!("not an enter trigger");
         };
         kind
+    }
+
+    #[test]
+    fn a_fired_trigger_raises_its_trigger_excel_id() {
+        let row = TriggerRow {
+            id: 1108,
+            scene_id: SceneId(3),
+            group_id: GroupId(133003901),
+            trigger_name: "ENTER_REGION_546".to_owned(),
+        };
+        let scene = SceneTables {
+            triggers: Table::from_rows("TriggerExcelConfigData.json", vec![row]).unwrap(),
+            ..SceneTables::default()
+        };
+        let fired = |name: &str| GroupTriggerFired {
+            owner: Uid(10001),
+            uid: Some(Uid(10001)),
+            scene_id: SceneId(3),
+            group_id: GroupId(133003901),
+            trigger_config_id: ConfigId(1000546),
+            trigger_name: name.into(),
+        };
+
+        assert_eq!(
+            fired_trigger(&scene, &fired("ENTER_REGION_546")),
+            Some(QuestTrigger::GroupTrigger { trigger_id: 1108 })
+        );
+        assert_eq!(fired_trigger(&scene, &fired("ENTER_REGION_547")), None);
     }
 
     #[test]

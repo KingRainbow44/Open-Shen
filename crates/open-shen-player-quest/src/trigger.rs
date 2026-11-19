@@ -31,7 +31,7 @@ pub enum QuestTrigger {
         config_id: ConfigId,
         state: u32,
     },
-    /// To the player whose avatar fired it; the trigger's config id.
+    /// To the player whose avatar fired it; the `TriggerExcelConfigData` id, not the config id.
     GroupTrigger {
         trigger_id: u32,
     },
