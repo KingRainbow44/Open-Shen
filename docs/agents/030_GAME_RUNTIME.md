@@ -1127,3 +1127,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   calling 019's `ScriptCache::evict_idle` every 120 s with a 10 minute idle time, stopped with the
   listener and awaited at shutdown, test
   `the_evict_timer_drops_a_group_no_world_fetched_for_ten_minutes`. Both seen failing first.
+- [11-19-2026] (00:28:32) Review fix: the group script eviction timer uses the official 300 s
+  idle time (`lua_script_cache_map_clear_time`), not 10 minutes; the test is renamed
+  `the_evict_timer_drops_a_group_no_world_fetched_for_five_minutes`.
