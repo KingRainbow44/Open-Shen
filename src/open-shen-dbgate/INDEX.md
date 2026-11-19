@@ -14,7 +14,10 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
   ways, the uid lookup reply with a ban's end and reason.
 - `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
   `SupersedeTable`.
-- `src/lib.rs`: `run`, `DbgateError` and the `load_config` re-export.
+- `src/lib.rs`: `run` (node presence once every subject is served), `DbgateError` and the
+  `load_config` re-export.
+  - [ ] **In-game:** start the region and log in; `server list --kind dbgate` through the admin
+    CLI lists the dbgate. Stop dbgate; the entry is gone from the list.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
   verification, offline ops, find, import, bans, deletes, wish history.
@@ -43,4 +46,4 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
     log out and in; the avatar spawns where it logged out.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: undecodable requests, two instances on one
-  SQLite file.
+  SQLite file, node registration and supersede.

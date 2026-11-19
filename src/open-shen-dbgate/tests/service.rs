@@ -4,21 +4,25 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_data::{BlobKind, DatabaseConfig, SealedBlob};
-use open_shen_dbgate::{DbgateConfig, run};
-use open_shen_transport::catalogue::dbgate;
+use open_shen_dbgate::{DbgateConfig, DbgateError, run};
+use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
-    AppendOfflineOpReq, BlockData, FindPlayerRsp, GetPlayerUidReq, LoadBlocksReq, LoadPlayerReq,
-    SaveBlocksReq, SavePlayerReq, SaveResult, TrimOfflineOpsReq,
+    AppendOfflineOpReq, BlockData, FindPlayerRsp, GetPlayerUidReq, HeartbeatResult,
+    ListGachaRecordsReq, LoadBlocksReq, LoadPlayerReq, RegisterServerRsp, SaveBlocksReq,
+    SavePlayerReq, SaveResult, ServerHeartbeatRsp, TrimOfflineOpsReq,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, BrokerError, Context, FailStatus, Identity, InProcessBus, Region, Rpc,
-    Scope, ServerId, ServiceKind,
+    Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
+    QueueGroup, Region, Rpc, Scope, ServerId, ServiceKind,
 };
 use open_shen_types::Retcode;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 static NEXT_FILE: AtomicU32 = AtomicU32::new(0);
+
+const UID: u32 = 100_000_000;
+const WAIT: Duration = Duration::from_secs(10);
 
 /// `player.find` read with a bytes body where `FindPlayerReq` holds its nickname string.
 const FIND_WITH_BYTES: Rpc<AppendOfflineOpReq, FindPlayerRsp> =
@@ -85,6 +89,10 @@ async fn until_served(client: &Broker) {
             _ => return,
         }
     }
+}
+
+fn node_group() -> Delivery {
+    Delivery::Queue(QueueGroup::service(ServiceKind::Node))
 }
 
 async fn save_blocks(client: &Broker, ids: impl IntoIterator<Item = u32>) {
@@ -246,4 +254,96 @@ async fn a_trim_past_the_last_issued_seq_is_answered_fail() {
     );
     shutdown.cancel();
     served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let register = node.route(&node::SERVER_REGISTER);
+    let mut register = node.serve(&register, node_group()).await.unwrap();
+    let unregister = node.topic(&node::SERVER_UNREGISTER);
+    let mut unregister = node.subscribe(&unregister, node_group()).await.unwrap();
+    let served = start(&bus, 1, &db, &shutdown);
+
+    let request = tokio::time::timeout(WAIT, register.next())
+        .await
+        .expect("dbgate registers")
+        .unwrap();
+    assert_eq!(request.sender.kind, ServiceKind::Dbgate);
+    // A game may not call `gacha.list`, but its refusal shows the last subject is served.
+    let game = broker(&bus, ServiceKind::Game, 1);
+    let last_subscribed = ListGachaRecordsReq {
+        uid: UID,
+        size: 1,
+        ..ListGachaRecordsReq::default()
+    };
+    let route = game.route(&dbgate::GACHA_LIST);
+    let listed = game
+        .request(&route, &last_subscribed, &Context::default())
+        .await;
+    assert!(
+        !matches!(listed, Err(BrokerError::NoResponders { .. })),
+        "registered before serving every subject"
+    );
+    let reply = RegisterServerRsp {
+        retcode: Retcode::SUCC.0,
+        node_incarnation: 7,
+        ..RegisterServerRsp::default()
+    };
+    request.reply(&reply).await.unwrap();
+
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+    let left = tokio::time::timeout(WAIT, unregister.next()).await;
+    assert_eq!(
+        left.expect("dbgate unregisters").unwrap().sender.kind,
+        ServiceKind::Dbgate
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_superseded_dbgate_shuts_down() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let register = node.route(&node::SERVER_REGISTER);
+    let mut register = node.serve(&register, node_group()).await.unwrap();
+    let heartbeat = node.route(&node::SERVER_HEARTBEAT);
+    let mut heartbeat = node.serve(&heartbeat, node_group()).await.unwrap();
+    let config = DbgateConfig {
+        heartbeat_interval: Duration::from_millis(20),
+        ..db.config(1)
+    };
+    let served = tokio::spawn(run(
+        config,
+        broker(&bus, ServiceKind::Dbgate, 1),
+        shutdown.clone(),
+    ));
+
+    let request = tokio::time::timeout(WAIT, register.next())
+        .await
+        .unwrap()
+        .unwrap();
+    let registered = RegisterServerRsp {
+        retcode: Retcode::SUCC.0,
+        node_incarnation: 7,
+        ..RegisterServerRsp::default()
+    };
+    request.reply(&registered).await.unwrap();
+    let request = tokio::time::timeout(WAIT, heartbeat.next())
+        .await
+        .unwrap()
+        .unwrap();
+    let superseded = ServerHeartbeatRsp {
+        retcode: Retcode::SUCC.0,
+        result: HeartbeatResult::SUPERSEDED,
+        node_incarnation: 7,
+        ..ServerHeartbeatRsp::default()
+    };
+    request.reply(&superseded).await.unwrap();
+
+    let ended = tokio::time::timeout(WAIT, served)
+        .await
+        .expect("dbgate stops");
+    assert!(matches!(ended.unwrap(), Err(DbgateError::Superseded)));
 }
