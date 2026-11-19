@@ -310,7 +310,10 @@ pub(super) fn get_fight_property(
         FightPropSource::Other => None,
     };
     let Some(props) = source.and_then(|source| world.get::<FightProps>(source)) else {
-        debug!("{}: no fight prop source for {}", ctx.entity, action.type_name);
+        debug!(
+            "{}: no fight prop source for {}",
+            ctx.entity, action.type_name
+        );
         return Ok(());
     };
 
@@ -886,11 +889,18 @@ mod tests {
         let (avatar, monster) = (stage.avatar, stage.monster);
         let sites = vec![
             (on_added(1), fight_property(FightPropSource::Other)),
-            (on_added(2), fight_property(FightPropSource::CasterOriginOwner)),
+            (
+                on_added(2),
+                fight_property(FightPropSource::CasterOriginOwner),
+            ),
             (on_added(3), fight_property(FightPropSource::Target)),
         ];
         let id = stage.ability(avatar, sites, &[]);
-        stage.harness.world.entity_mut(monster).remove::<FightProps>();
+        stage
+            .harness
+            .world
+            .entity_mut(monster)
+            .remove::<FightProps>();
         stage.harness.clear_sent();
 
         for site in [on_added(1), on_added(2), on_added(3)] {
@@ -899,7 +909,12 @@ mod tests {
 
         assert_eq!(global(&stage, monster, "_MaxHp"), None);
         assert_eq!(server_override(&stage, id, "_MaxHp"), None);
-        assert!(stage.harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
+        assert!(
+            stage
+                .harness
+                .sent::<ServerGlobalValueChangeNotify>()
+                .is_empty()
+        );
     }
 
     fn global_value_v2(use_limit_range: bool, random_in_range: bool) -> Site {
@@ -933,7 +948,12 @@ mod tests {
             stage.invoke(avatar, id, site, Some(monster), AbilityData::default());
         }
         assert_eq!(global(&stage, monster, "_Phase"), None);
-        assert!(stage.harness.sent::<ServerUpdateGlobalValueNotify>().is_empty());
+        assert!(
+            stage
+                .harness
+                .sent::<ServerUpdateGlobalValueNotify>()
+                .is_empty()
+        );
 
         stage.invoke(
             avatar,
