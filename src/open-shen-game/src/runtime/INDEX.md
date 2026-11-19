@@ -27,7 +27,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),
   `defer` and the `Deferred` queue.
-- `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`), `SessionRef`,
+- `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
@@ -49,5 +49,6 @@ packets to it, dispatch, settle and the flush back to the gates.
   `Dbgate` (offline op lists answered from its queue, rows held until the next list answered,
   parks and trims left to the test, block rows written at once unless held and loaded a row a
   page, `block.load` requests counted), `Node` and `Sdk` services, the login `Harness` (`with_world`
-  for real plugins, `with_offline_ops` for a handler table, `start` for both) and the `LEVEL`
+  for real plugins, `with_offline_ops` for a handler table, `start` for both, `serve_locate`,
+  `peer` for a second game on the bus as `Peer`) and the `LEVEL`
   saved test component.

@@ -90,6 +90,7 @@ mod tests {
             #[cfg(feature = "feature-social")]
             "feature-social",
             "game-login",
+            "game-coop",
             "game-seam",
         ];
         assert_eq!(registry.plugins(), expected);

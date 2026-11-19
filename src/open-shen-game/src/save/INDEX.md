@@ -18,7 +18,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
   and leave, `enter_save_wait` (every block of the owner's big world in the entry), the reconnect hold, the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
-  retry in a stopping world, the `PlayerLogoutReq` handler.
+  retry in a stopping world, the `PlayerLogoutReq` handler; a `Transfer` leave keeps the session
+  `Transferring` for the login's transfer and dissolves a host's world first.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
     shutdown prompt, the log names no player lost, and after a restart the avatar spawns where it
     stood.

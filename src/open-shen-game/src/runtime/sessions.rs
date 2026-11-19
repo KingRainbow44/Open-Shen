@@ -126,6 +126,18 @@ impl SessionTable {
         Some(entry.route)
     }
 
+    /// Forgets `session` while it still waits on its transfer; false once it closed or moved on.
+    pub(crate) fn end_transfer(&self, session: &SessionRef) -> bool {
+        let mut entries = self.write();
+        let waiting = entries.get(&session.key).is_some_and(|entry| {
+            entry.session.same_session(session) && matches!(entry.route, Route::Transferring { .. })
+        });
+        if waiting {
+            entries.remove(&session.key);
+        }
+        waiting
+    }
+
     /// For a world task that died outside its guard and could not kick its own players.
     pub(crate) fn kick_world(&self, id: WorldTaskId, reason: CloseReason) {
         let mut entries = self.write();

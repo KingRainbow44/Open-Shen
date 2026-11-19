@@ -493,6 +493,8 @@ pub struct LoginSaveConfig {
     /// The official `time_wait_reconnect`.
     pub reconnect_grace_ms: u64,
     pub ping_timeout_ms: u64,
+    /// A transfer whose save is not acknowledged by then closes with `TransferFailed`.
+    pub transfer_timeout_ms: u64,
     /// The official `Player::onTimer` period.
     pub check_interval_ms: u64,
     /// The official `timer_save_time_interval`.
@@ -513,6 +515,7 @@ impl Default for LoginSaveConfig {
             login_req_timeout_ms: 10_000,
             reconnect_grace_ms: 120_000,
             ping_timeout_ms: 120_000,
+            transfer_timeout_ms: 30_000,
             check_interval_ms: 1_000,
             save_interval_ms: 60_000,
             retry_base_ms: 1_000,
@@ -539,6 +542,10 @@ impl LoginSaveConfig {
 
     pub fn ping_timeout(&self) -> Duration {
         Duration::from_millis(self.ping_timeout_ms)
+    }
+
+    pub fn transfer_timeout(&self) -> Duration {
+        Duration::from_millis(self.transfer_timeout_ms)
     }
 
     pub fn check_interval(&self) -> Duration {
@@ -1080,6 +1087,7 @@ check_every_ms = 5000
         let login_save = config.game.login_save;
         assert_eq!(login_save.reconnect_grace(), Duration::from_secs(120));
         assert_eq!(login_save.ping_timeout(), Duration::from_secs(120));
+        assert_eq!(login_save.transfer_timeout(), Duration::from_secs(30));
         assert_eq!(login_save.check_interval(), Duration::from_secs(1));
         assert_eq!(login_save.save_interval(), Duration::from_secs(60));
         assert_eq!(login_save.save_drain_timeout(), Duration::from_secs(60));

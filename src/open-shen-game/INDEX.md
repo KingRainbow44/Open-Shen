@@ -18,10 +18,10 @@ The game server: world tasks, login and save, offline operations.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
   register last, the stock offline op handlers are `GrantItems` and `AuditResult`, and the stock
-  commands come before the builder's own.
+  commands come before the builder's own; `game-coop` registers between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
-  with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a zero
+  with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms`), `load_config` (which also refuses a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
   `[game.combat] max_hit_damage` that is not a positive number, and an empty or duplicate hotfix
   `version`, and warns that `recompute_damage` is not built), `ConsoleConfig` (`[game.console]`,
@@ -29,11 +29,13 @@ The game server: world tasks, login and save, offline operations.
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
+- `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, the home
+  claim matching, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
-  idle group script eviction timer, the world preset, saver, tunnel listener, presence, accept
+  idle group script eviction timer, the world preset, saver, the co-op service, tunnel listener, presence, accept
   loop, then the shutdown order: logins, worlds, save flush with the audit `POST`s in flight up
   to the same deadline, readers), `GameError`, `GameServer::commands`, `GameServer::console`; the
-  console's admin subjects stop before the logins do; after the pack load it logs one `quest
+  console's admin subjects and the co-op service stop before the logins do; after the pack load it logs one `quest
   gate` line with the main, startable and recovered counts.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
@@ -46,7 +48,7 @@ The game server: world tasks, login and save, offline operations.
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`, `[game]
   region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
   and, with `feature-social`, the `[game.console]` contact profile and chat switch as world
-  resources, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
+  resources, `CoopTimes` from `[game.coop]`, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
   `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),

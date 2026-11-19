@@ -34,7 +34,7 @@ node bookkeeping, kicks, ping and the client language.
 - `burst.rs`: `RANK_*` login burst ranks, 100 times the official player component index.
 - `driver.rs`: `drive`, one task per login attempt: `PlayerLoginReq`, sdk account check, node
   commit, load, offline op list from the saved cursor, a fresh world for a load from dbgate,
-  world call; `LoginError`, its retcodes,
+  world call (a transfer login enters the world `coop::admit` picks); `LoginError`, its retcodes,
   failure response, node abort or status.
   - [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
     the saved position, and the inventory and party match the last session.
@@ -44,8 +44,10 @@ node bookkeeping, kicks, ping and the client language.
 - `enter.rs`: `enter_world` (the loaded blocks into the block store, restore, silent stage with the listed offline ops, attach and an
   offline op catch-up list, then the born notify for a player without an avatar, else the burst
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
-  `rebind`, both on the world task; `burst_and_enter`, `refuse_entry`; `LoginInput`,
-  `LoginInfo`, `LoginKind`, `ClientToken`.
+  `rebind`, both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify`, then
+  041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,
+  `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`;
+  `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.
   - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
@@ -66,10 +68,12 @@ node bookkeeping, kicks, ping and the client language.
   also reaches logins still entering), `LoginEpoch`,
   `PlayerLocator` (`set_permissions`), `OnlineEntry` (with the account's permissions),
   `on_session_open` (picks the session's hotfix entry by the
-  ticket's client version), `on_frame`, `on_session_closed`, the reconnect hold timer (none
+  ticket's client version, takes a transfer target), `PendingTransfer` with `begin_transfer`
+  (closes `TransferFailed` past `transfer_timeout_ms`) and `take_transfer`, `on_frame`, `on_session_closed`, the reconnect hold timer (none
   armed once stopping), the game's own `plugin`.
 - `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
-  subscriptions, player status publishes, re-announce on a node restart, the save event consumer
+  subscriptions, player status publishes, `went_offline` (the pending transfer's `SessionTransfer` once the
+  player is offline), re-announce on a node restart (`conflicting_homes` handed to co-op), the save event consumer
   (a `Written` ack carrying `TrimOfflineOps` trims the queue).
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.

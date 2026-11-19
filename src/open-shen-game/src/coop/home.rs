@@ -1,0 +1,183 @@
+//! Home worlds so far: the claim one holds, node's drop of it, and cross-world moves.
+
+use open_shen_data::DataVersion;
+use open_shen_ecs::prelude::{GameData, PlayerIndex, Registrar, Resource, World, WorldKind};
+use open_shen_transport::proto::DropHomeNotify;
+use open_shen_types::{SceneId, Uid, Vec3};
+use open_shen_world_scene::enter::{LeavingWorld, TransferDest, set_return_location};
+use open_shen_world_scene::events::CrossWorldTransfer;
+use tracing::{debug, warn};
+
+use super::Target;
+use crate::runtime::{RuntimeEnv, WorldCx, WorldKey, defer};
+use crate::save::{LeaveReason, leave_world};
+
+/// The game's claim on the home its world hosts; not node's `HomeClaim` outcome.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HomeClaim {
+    pub owner: Uid,
+    pub epoch: u64,
+    pub version: DataVersion,
+}
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_event(on_cross_world_transfer);
+}
+
+/// Only one's own big world is reachable here; the home path is not built yet.
+fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
+    let uid = event.uid;
+    let dest = &event.dest;
+    if dest.kind == WorldKind::Big && dest.owner == uid {
+        let return_to = return_location(world, &dest.dest);
+        defer(world, move |cx| back_to_own_world(cx, uid, return_to));
+        return;
+    }
+    match dest.kind {
+        WorldKind::Home => warn!("{uid} cannot enter the home of {}: not hosted", dest.owner),
+        WorldKind::Big => warn!("{uid} cannot move into the world of {}", dest.owner),
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    world.entity_mut(player).remove::<LeavingWorld>();
+}
+
+/// Where `dest` stands, looked up in the scene point table for a point; `None` resumes.
+fn return_location(world: &World, dest: &TransferDest) -> Option<(SceneId, Vec3, Vec3)> {
+    match dest {
+        TransferDest::Pos { scene_id, pos, rot } => {
+            Some((*scene_id, *pos, rot.unwrap_or_default()))
+        }
+        TransferDest::Point { scene_id, point_id } => {
+            let data = &world.resource::<GameData>().0;
+            let points = data.scene().points.get(scene_id)?;
+            let point = points.get(*point_id)?;
+            if point.tran_pos == Vec3::ZERO {
+                return Some((*scene_id, point.pos, point.rot));
+            }
+            Some((*scene_id, point.tran_pos, point.tran_rot))
+        }
+        _ => None,
+    }
+}
+
+fn back_to_own_world(cx: &mut WorldCx<'_>, uid: Uid, at: Option<(SceneId, Vec3, Vec3)>) {
+    let Some(player) = cx.world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if let Some((scene_id, pos, rot)) = at {
+        set_return_location(cx.world, player, scene_id, pos, rot);
+    }
+    leave_world(cx, uid, LeaveReason::Transfer(Target::Player(uid)));
+}
+
+/// `R.game.{id}.home.drop`: only a home world whose claim names this owner and epoch is picked.
+pub(crate) async fn on_drop(env: &RuntimeEnv, notify: DropHomeNotify) {
+    let owner = Uid(notify.owner_uid);
+    let claim = match hosted(env, owner) {
+        Some(world) => world
+            .run(|cx| cx.world.get_resource::<HomeClaim>().copied())
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    };
+    if !drops(claim, owner, Some(notify.home_epoch)) {
+        debug!(
+            "home drop for {owner} at epoch {} ignored",
+            notify.home_epoch
+        );
+        return;
+    }
+    unload_blocked(owner);
+}
+
+/// `ReannounceRsp.conflicting_homes`: node now names another game for each of these owners.
+pub(crate) fn on_conflicting_homes(env: &RuntimeEnv, owners: &[u32]) {
+    for owner in owners.iter().copied().map(Uid) {
+        if hosted(env, owner).is_some() {
+            unload_blocked(owner);
+        } else {
+            debug!("node gave the home of {owner} to another game; it is not hosted here");
+        }
+    }
+}
+
+fn hosted(env: &RuntimeEnv, owner: Uid) -> Option<crate::runtime::WorldHandle> {
+    let key = WorldKey {
+        kind: WorldKind::Home,
+        owner,
+    };
+    env.directory.get(key)
+}
+
+/// A home world's claim names this owner, and the epoch when one is given.
+fn drops(claim: Option<HomeClaim>, owner: Uid, epoch: Option<u64>) -> bool {
+    claim
+        .is_some_and(|claim| claim.owner == owner && epoch.is_none_or(|epoch| claim.epoch == epoch))
+}
+
+/// Whether the loser saves and where its visitors go is undecided, so nothing unloads.
+fn unload_blocked(owner: Uid) {
+    warn!("node gave the home of {owner} to another game; its unload is not built, it stays");
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::emit;
+    use open_shen_world_scene::enter::{CrossWorldDest, TransferReason};
+    use open_shen_world_scene::kind::SceneKind;
+
+    use super::*;
+    use crate::coop::PlayerJoinedWorld;
+    use crate::coop::testing::{self, GUEST};
+
+    const OWNER: Uid = Uid(20001);
+
+    fn claim(epoch: u64) -> HomeClaim {
+        HomeClaim {
+            owner: OWNER,
+            epoch,
+            version: DataVersion(3),
+        }
+    }
+
+    #[test]
+    fn a_home_drop_naming_another_epoch_is_ignored() {
+        assert!(!drops(Some(claim(7)), OWNER, Some(8)));
+        assert!(!drops(Some(claim(7)), Uid(30001), Some(7)));
+        assert!(!drops(None, OWNER, Some(7)));
+        assert!(drops(Some(claim(7)), OWNER, Some(7)));
+    }
+
+    #[test]
+    fn a_home_lost_in_the_reannounce_reply_is_picked_whatever_its_epoch() {
+        assert!(drops(Some(claim(7)), OWNER, None));
+    }
+
+    #[test]
+    fn a_cross_world_transfer_into_a_strangers_world_is_refused() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, OWNER);
+        let player = testing::player(&mut world, &registry, OWNER, SceneKind::BigWorld);
+        world.entity_mut(player).insert(LeavingWorld);
+        let dest = CrossWorldDest {
+            kind: WorldKind::Big,
+            owner: GUEST,
+            dest: TransferDest::Resume,
+        };
+        let reason = TransferReason::TransPoint;
+        emit(
+            &mut world,
+            CrossWorldTransfer {
+                uid: OWNER,
+                dest,
+                reason,
+            },
+        );
+        testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
+        assert!(world.get::<LeavingWorld>(player).is_none());
+        assert_eq!(world.resource::<PlayerIndex>().get(OWNER), Some(player));
+    }
+}

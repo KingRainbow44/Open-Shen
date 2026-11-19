@@ -20,10 +20,10 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChangedNotify, AccountInfo, BlockData, BlockSaveResult, CommitOutcome, GetAccountReq,
     GetAccountRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
-    LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, OfflineOpData,
-    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, SaveBlocksReq,
-    SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult, TrimOfflineOpsReq, TrimOfflineOpsRsp,
-    TunnelSessionOpen,
+    LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify,
+    LoginCommitReq, LoginCommitRsp, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp,
+    PlayerStatus, PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp,
+    SaveResult, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -687,8 +687,53 @@ impl Harness {
         }
     }
 
+    /// Another game `id` on this bus, sharing node and dbgate, reached through gate `gate`.
+    pub(crate) async fn peer(
+        &self,
+        id: u32,
+        gate: u32,
+        registry: Registry,
+        (data, preset): (ResourcePack, WorldPreset),
+    ) -> Peer {
+        let game = broker(&self.bus, ServiceKind::Game, id);
+        let login_save = self.env.login.config;
+        let (mut env, events) = env_on(registry, RuntimeConfig::default(), game, login_save);
+        env.data = Arc::new(data);
+        env.preset = Arc::new(preset);
+        env.login
+            .spawn(crate::login::run_save_events(env.clone(), events));
+        let mut link = Link::new().await;
+        let (gate, game_end) = link.gate(gate).await;
+        let shutdown = env.shutdown.clone();
+        env.login
+            .spawn(run_tunnel_reader(game_end, env.clone(), shutdown));
+        Peer {
+            env,
+            gate,
+            _link: link,
+        }
+    }
+
     pub(crate) async fn sdk(&self) -> Sdk {
         Sdk::serve(&self.bus).await
+    }
+
+    /// Answers node's `player.locate` with `answer` for as long as the task runs.
+    pub(crate) async fn serve_locate(
+        &self,
+        answer: impl Fn(&LocatePlayersReq) -> LocatePlayersRsp + Send + 'static,
+    ) -> JoinHandle<()> {
+        let node = broker(&self.bus, ServiceKind::Node, 2);
+        let route = node.route(&catalogue::node::PLAYER_LOCATE);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let mut locates = node.serve(&route, group).await.unwrap();
+        tokio::spawn(async move {
+            let _node = node;
+            while let Some(request) = locates.next().await {
+                let reply = answer(&request.message);
+                let _ = request.reply(&reply).await;
+            }
+        })
     }
 
     /// Opens `session` with a `PlayerLoginReq` at client seq 1; epoch is the session id.
@@ -741,6 +786,20 @@ impl Harness {
             .expect("the player is online")
     }
 
+    pub(crate) async fn shutdown(self) {
+        self.env.shutdown.cancel();
+        within(self.env.directory.wait()).await;
+    }
+}
+
+/// A second game beside a `Harness`, with its own gate tunnel.
+pub(crate) struct Peer {
+    pub env: RuntimeEnv,
+    pub gate: Gate,
+    _link: Link,
+}
+
+impl Peer {
     pub(crate) async fn shutdown(self) {
         self.env.shutdown.cancel();
         within(self.env.directory.wait()).await;

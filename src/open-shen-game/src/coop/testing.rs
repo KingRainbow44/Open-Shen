@@ -1,0 +1,488 @@
+//! Test-only worlds for the co-op checks: players placed in a scene kind without a client.
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::{
+    Entity, Event, PLUGIN_API, PlayerIndex, Plugin, Registrar, Registry, Resource, SaveEnvelope,
+    SettleLimits, World, WorldInit, WorldKind, WorldRole, settle,
+};
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
+use open_shen_proto::game::{
+    EnterSceneDoneReq, EnterSceneReadyReq, MpSettingType, PlayerApplyEnterMpReq, PlayerLoginReq,
+    PostEnterSceneReq, SceneInitFinishReq, SetPlayerBornDataReq,
+};
+use open_shen_proto::{MessageKind, Packet};
+use open_shen_transport::proto::{
+    LocatePlayersReq, LocatePlayersRsp, PlayerLocation as Located, PlayerPresence, SavePlayerRsp,
+    SaveResult, TransferTarget, TunnelSessionOpen,
+};
+use open_shen_transport::tunnel::TunnelEvent;
+use open_shen_types::Retcode;
+use open_shen_types::{SceneId, Uid, UnixMillis};
+use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
+use open_shen_world_scene::world::WorldState;
+use tokio::task::JoinHandle;
+
+use super::{CoopService, PlayerJoinedWorld, PlayerLeftWorld};
+use crate::login::LoginService;
+use crate::login::born::tests as born;
+use crate::runtime::testing::{GAME, Harness, LEVEL, fixture_pack, scene_three_preset};
+use crate::runtime::testing::{Gate, Peer};
+use crate::runtime::{RuntimeEnv, WorldHandle};
+
+pub(crate) const HOST: Uid = Uid(20001);
+pub(crate) const GUEST: Uid = Uid(30001);
+pub(crate) const NOW: UnixMillis = UnixMillis(1_000_000);
+
+/// Every event `E` the world settled, in order.
+#[derive(Resource)]
+struct Recorded<E: Send + Sync + 'static>(Vec<E>);
+
+fn record<E: Event + Clone>(world: &mut World, event: &E) {
+    match world.get_resource_mut::<Recorded<E>>() {
+        Some(mut recorded) => recorded.0.push(event.clone()),
+        None => world.insert_resource(Recorded(vec![event.clone()])),
+    }
+}
+
+const RECORDER: Plugin = Plugin {
+    name: "coop-recorder",
+    api: PLUGIN_API,
+    build: |r| {
+        r.on_event(record::<PlayerJoinedWorld>);
+        r.on_event(record::<PlayerLeftWorld>);
+    },
+};
+
+/// The game's own plugins with the core pair, as a stock build registers them, and a recorder.
+pub(crate) fn owned_registry() -> Registry {
+    let mut registrar = Registrar::new();
+    registrar.add(crate::login::plugin());
+    registrar.add(super::plugin());
+    registrar.add(crate::seam::PLUGIN);
+    registrar.add(RECORDER);
+    registrar.persist(LEVEL);
+    registrar.finish().unwrap()
+}
+
+pub(crate) fn registry() -> Arc<Registry> {
+    Arc::new(owned_registry())
+}
+
+/// `owner`'s big world over the fixture pack with scene 3 laid out, its clock at `NOW`.
+pub(crate) fn world(registry: &Arc<Registry>, owner: Uid) -> World {
+    let init = WorldInit {
+        owner,
+        kind: WorldKind::Big,
+        seed: 1,
+        data: Arc::new(fixture_pack()),
+        now: NOW,
+    };
+    let preset = scene_three_preset("");
+    registry
+        .new_world(&init, &|world| preset.insert(world))
+        .world
+}
+
+/// A restored player standing in a scene of `kind`: scene 3 for a big world, else a dungeon.
+pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: SceneKind) -> Entity {
+    let owner = world.resource::<WorldState>().owner;
+    let role = if owner == uid {
+        WorldRole::Owner
+    } else {
+        WorldRole::Guest
+    };
+    let envelope = SaveEnvelope::default();
+    let player = registry
+        .restore_player(world, uid, &envelope, role)
+        .unwrap();
+    let (scene_id, scene) = match kind {
+        SceneKind::BigWorld => {
+            let scene = get_or_spawn_scene_of_kind(world, SceneId(3), kind).unwrap();
+            (SceneId(3), scene)
+        }
+        _ => (SceneId(1001), Entity::PLACEHOLDER),
+    };
+    let presence = ScenePresence {
+        scene,
+        scene_id,
+        kind,
+    };
+    let mut entity = world.entity_mut(player);
+    entity.insert(presence);
+    if !entity.contains::<PlayerLocation>() {
+        entity.insert(PlayerLocation::default());
+    }
+    player
+}
+
+/// An env over the fixture pack with scene 3 laid out, for worlds the directory starts.
+pub(crate) fn env() -> RuntimeEnv {
+    let mut env = crate::runtime::testing::env(owned_registry());
+    env.data = Arc::new(fixture_pack());
+    env.preset = Arc::new(scene_three_preset(""));
+    env
+}
+
+pub(crate) fn set_mp_setting(world: &mut World, uid: Uid, setting: MpSettingType) {
+    let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+    set_prop(
+        world,
+        player,
+        PlayerProp::MpSettingType,
+        i64::from(setting.0),
+    );
+}
+
+/// Settles the world, then every `E` its signals raised so far.
+pub(crate) fn emitted<E: Event + Clone>(world: &mut World, registry: &Registry) -> Vec<E> {
+    let mut react = registry.build_react();
+    settle(
+        world,
+        registry.routes(),
+        &mut react,
+        SettleLimits::default(),
+    );
+    world
+        .get_resource::<Recorded<E>>()
+        .map(|recorded| recorded.0.clone())
+        .unwrap_or_default()
+}
+
+/// The reason of the host's entry under way, if one is.
+pub(crate) fn host_entering(world: &World) -> Option<TransferReason> {
+    host_entry(world).map(|entering| entering.reason)
+}
+
+fn host_entry(world: &World) -> Option<&Entering> {
+    let host = world.resource::<WorldState>().owner;
+    let player = world.resource::<PlayerIndex>().get(host)?;
+    world.get::<Entering>(player)
+}
+
+/// Sessions from here on are the second game's, through its own gate.
+pub(crate) const THERE: u32 = 100;
+pub(crate) const PEER: u32 = 2;
+
+/// Stock games with the co-op service and node's `player.locate`, for flows across worlds.
+pub(crate) struct Coop {
+    pub harness: Harness,
+    pub peer: Option<Peer>,
+    pub pending: Arc<Mutex<BTreeSet<u32>>>,
+    services: Vec<CoopService>,
+    locate: JoinHandle<()>,
+}
+
+impl Coop {
+    pub(crate) async fn start() -> Self {
+        Self::launch(false).await
+    }
+
+    /// Two games on one bus: sessions below `THERE` reach the first, the rest the second.
+    pub(crate) async fn apart() -> Self {
+        Self::launch(true).await
+    }
+
+    async fn launch(apart: bool) -> Self {
+        let harness = born::stock_harness("").await;
+        let mut peer = None;
+        if apart {
+            let registry = crate::GameBuilder::stock().assemble().unwrap().registry;
+            let world = (fixture_pack(), scene_three_preset(""));
+            peer = Some(harness.peer(PEER, 3, registry, world).await);
+        }
+        let mut services = vec![super::start(&harness.env).await.unwrap()];
+        let mut games = vec![(harness.env.login.clone(), GAME.get())];
+        if let Some(peer) = &peer {
+            services.push(super::start(&peer.env).await.unwrap());
+            games.push((peer.env.login.clone(), PEER));
+        }
+        let pending = Arc::<Mutex<BTreeSet<u32>>>::default();
+        let held = pending.clone();
+        let locate = harness
+            .serve_locate(move |req| locate(&games, &held.lock().unwrap(), req))
+            .await;
+        Self {
+            harness,
+            peer,
+            pending,
+            services,
+            locate,
+        }
+    }
+
+    pub(crate) fn gate(&mut self, session: u32) -> &mut Gate {
+        gate_of(&mut self.harness.gate, &mut self.peer, session)
+    }
+
+    /// The world holding `uid`, on whichever game it is.
+    pub(crate) fn world(&self, uid: Uid) -> WorldHandle {
+        let peer = self.peer.iter().map(|peer| &peer.env);
+        std::iter::once(&self.harness.env)
+            .chain(peer)
+            .find_map(|env| env.login.locator.world_of(uid))
+            .expect("the player is online")
+    }
+
+    /// The host on session 7, the guest on session 8, each alone in its own world.
+    pub(crate) async fn pair(setting: MpSettingType) -> Self {
+        let mut coop = Self::start().await;
+        coop.born(7, HOST).await;
+        coop.born(8, GUEST).await;
+        coop.mp_setting(HOST, setting).await;
+        coop
+    }
+
+    /// `pair` with the guest moved into the host's world and placed there on session 9.
+    pub(crate) async fn joined() -> Self {
+        let mut coop = Self::pair(MpSettingType::ENTER_FREELY).await;
+        let apply = PlayerApplyEnterMpReq {
+            target_uid: HOST.0,
+            ..PlayerApplyEnterMpReq::default()
+        };
+        coop.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
+            .await;
+        let (target, blob, version) = coop.transferred(8).await;
+        let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
+        coop.placed(9, &packets).await;
+        let token = coop.on(HOST, |world| {
+            host_entry(world).map(|entering| entering.token.0)
+        });
+        let token = token.await;
+        coop.enter(7, token.expect("the host jumps in place")).await;
+        coop
+    }
+
+    /// A new player born and placed in its own world on `session`; its saves are left waiting.
+    pub(crate) async fn born(&mut self, session: u32, uid: Uid) {
+        self.gate(session)
+            .open_login(session, uid.0, u64::from(session));
+        let login = PlayerLoginReq {
+            client_token: session,
+            ..PlayerLoginReq::default()
+        };
+        self.gate(session).send_packet(session, login.into(), 1);
+        self.harness.node.commit().await;
+        self.harness.answer_load(None, 0).await;
+        self.gate(session)
+            .kinds_until(session, MessageKind::PlayerLoginRsp)
+            .await;
+        let born = SetPlayerBornDataReq {
+            avatar_id: crate::login::born::tests::HERO,
+            nick_name: format!("Player{}", uid.0),
+            ..SetPlayerBornDataReq::default()
+        };
+        self.gate(session).send_packet(session, born.into(), 2);
+        let last = MessageKind::SetPlayerBornDataRsp;
+        let packets = self.gate(session).packets_until(session, last).await;
+        self.placed(session, &packets).await;
+    }
+
+    /// The client's side of the scene entry in `packets`, up to `PostEnterSceneRsp`.
+    pub(crate) async fn placed(&mut self, session: u32, packets: &[Packet]) {
+        let token = packets
+            .iter()
+            .find_map(|packet| match packet {
+                Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_scene_token),
+                _ => None,
+            })
+            .expect("an entry to place");
+        self.enter(session, token).await;
+    }
+
+    /// The client's side of the scene entry `token`, up to `PostEnterSceneRsp`.
+    pub(crate) async fn enter(&mut self, session: u32, token: u32) {
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        self.gate(session).send_packet(session, ready.into(), 3);
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        self.gate(session).send_packet(session, init.into(), 4);
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+        self.gate(session).send_packet(session, done.into(), 5);
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+        self.gate(session).send_packet(session, post.into(), 6);
+        let last = MessageKind::PostEnterSceneRsp;
+        self.gate(session).packets_until(session, last).await;
+    }
+
+    /// Runs `f` on the world holding `uid`.
+    pub(crate) async fn on<T: Send + 'static>(
+        &self,
+        uid: Uid,
+        f: impl FnOnce(&mut World) -> T + Send + 'static,
+    ) -> T {
+        let world = self.world(uid);
+        world.run(move |cx| f(cx.world)).await.unwrap()
+    }
+
+    pub(crate) async fn mp_setting(&self, uid: Uid, setting: MpSettingType) {
+        self.on(uid, move |world| set_mp_setting(world, uid, setting))
+            .await;
+    }
+
+    /// Sends `packet` on `session` and returns what came back up to and including `last`.
+    pub(crate) async fn request(
+        &mut self,
+        session: u32,
+        packet: Packet,
+        last: MessageKind,
+    ) -> Packet {
+        self.gate(session).send_packet(session, packet, 10);
+        self.next(session, last).await
+    }
+
+    /// The next `kind` reaching `session`, skipping everything else.
+    pub(crate) async fn next(&mut self, session: u32, kind: MessageKind) -> Packet {
+        let (_, packet, _) = self.gate(session).kinds_until(session, kind).await;
+        packet
+    }
+
+    /// Paused time moved a second at a time, so the tunnel's pings keep answering.
+    pub(crate) async fn pass(&self, secs: u64) {
+        for _ in 0..secs {
+            tokio::time::advance(Duration::from_secs(1)).await;
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// None when no `kind` reaches `session` within a second.
+    pub(crate) async fn none(&mut self, session: u32, kind: MessageKind) -> bool {
+        let next = self.gate(session).kinds_until(session, kind);
+        tokio::time::timeout(Duration::from_secs(1), next)
+            .await
+            .is_err()
+    }
+
+    /// Answers every save until the gate sees `session` transferred; its target and the blob.
+    pub(crate) async fn transferred(&mut self, session: u32) -> (TransferTarget, Vec<u8>, u32) {
+        let mut saved = None;
+        let dbgate = &mut self.harness.dbgate;
+        let gate = gate_of(&mut self.harness.gate, &mut self.peer, session);
+        loop {
+            tokio::select! {
+                request = dbgate.next_save() => {
+                    let (uid, version) = (request.message.uid, request.message.data_version);
+                    let reply = SavePlayerRsp {
+                        retcode: Retcode::SUCC.0,
+                        result: SaveResult::WRITTEN,
+                        stored_data_version: version,
+                        ..SavePlayerRsp::default()
+                    };
+                    let blob = request.message.blob.clone();
+                    request.reply(&reply).await.unwrap();
+                    saved = Some((uid, blob, version));
+                }
+                event = gate.next() => match event {
+                    TunnelEvent::Transfer { session: moved, transfer } if moved.get() == session => {
+                        let (_, blob, version) = saved.expect("a transfer follows a save");
+                        return (transfer.target.unwrap(), blob, version);
+                    }
+                    TunnelEvent::Closed { session: closed, reason } if closed.get() == session => {
+                        panic!("session {session} closed with {reason:?} instead of a transfer");
+                    }
+                    _ => {}
+                },
+            }
+        }
+    }
+
+    /// The gate's side of a transfer: `session` opened on `target`, login replayed, blob loaded.
+    pub(crate) async fn arrive(
+        &mut self,
+        session: u32,
+        uid: Uid,
+        target: TransferTarget,
+        (blob, version): (Vec<u8>, u32),
+    ) -> Vec<Packet> {
+        let open = TunnelSessionOpen {
+            uid: uid.0,
+            account_id: uid.0,
+            login_epoch: u64::from(session),
+            transfer: Some(target),
+            ..TunnelSessionOpen::default()
+        };
+        self.gate(session).open_with(session, &open, None);
+        let login = PlayerLoginReq {
+            client_token: session,
+            ..PlayerLoginReq::default()
+        };
+        self.gate(session).send_packet(session, login.into(), 0);
+        self.harness.node.commit().await;
+        self.harness.answer_load(Some(blob), version).await;
+        let last = MessageKind::PlayerLoginRsp;
+        let mut packets = self.gate(session).packets_until(session, last).await;
+        if !packets
+            .iter()
+            .any(|packet| matches!(packet, Packet::PlayerEnterSceneNotify(_)))
+        {
+            let last = MessageKind::PlayerEnterSceneNotify;
+            packets.extend(self.gate(session).packets_until(session, last).await);
+        }
+        packets
+    }
+
+    pub(crate) async fn shutdown(self) {
+        for service in self.services {
+            service.stop().await;
+        }
+        self.locate.abort();
+        if let Some(peer) = self.peer {
+            peer.shutdown().await;
+        }
+        self.harness.shutdown().await;
+    }
+}
+
+fn gate_of<'a>(here: &'a mut Gate, peer: &'a mut Option<Peer>, session: u32) -> &'a mut Gate {
+    match peer {
+        Some(peer) if session >= THERE => &mut peer.gate,
+        _ => here,
+    }
+}
+
+/// Online at the game whose locator holds the player, pending for those the test names.
+fn locate(
+    games: &[(Arc<LoginService>, u32)],
+    pending: &BTreeSet<u32>,
+    req: &LocatePlayersReq,
+) -> LocatePlayersRsp {
+    let mut players = Vec::new();
+    for uid in &req.uids {
+        let online = games
+            .iter()
+            .find(|(login, _)| login.locator.get(Uid(*uid)).is_some());
+        let (presence, game_id) = match online {
+            _ if pending.contains(uid) => (PlayerPresence::PENDING, GAME.get()),
+            Some((_, game_id)) => (PlayerPresence::ONLINE, *game_id),
+            None => continue,
+        };
+        players.push(Located {
+            uid: *uid,
+            presence,
+            game_id,
+            ..Located::default()
+        });
+    }
+    LocatePlayersRsp {
+        retcode: Retcode::SUCC.0,
+        players,
+        ..LocatePlayersRsp::default()
+    }
+}

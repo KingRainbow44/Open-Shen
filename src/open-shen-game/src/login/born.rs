@@ -9,7 +9,7 @@ use open_shen_types::AvatarId;
 use open_shen_world_scene::enter::LoginEnterKind;
 use tracing::debug;
 
-use super::enter::{burst_and_enter, refuse_entry};
+use super::enter::{EnterCall, burst_and_enter, refuse_entry};
 use crate::runtime::defer;
 use crate::save::{offline, save_now};
 use crate::seam::audit::{AuditCallout, born_action};
@@ -90,7 +90,13 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
     world.entity_mut(player).remove::<AwaitingBornData>();
     defer(world, move |cx| save_now(cx, uid));
     let registry = world.resource::<RegistryRef>().0.clone();
-    if let Err(retcode) = burst_and_enter(world, &registry, player, LoginEnterKind::Fresh) {
+    if let Err(retcode) = burst_and_enter(
+        world,
+        &registry,
+        player,
+        None,
+        EnterCall::Login(LoginEnterKind::Fresh),
+    ) {
         refuse_entry(world, uid, retcode);
         return answer(world, &ctx, Retcode(retcode.0));
     }
