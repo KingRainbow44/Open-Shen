@@ -421,14 +421,14 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
   `[workspace.dependencies]` in sorted position.
 - [x] Write the `open-shen-common` tests with `todo!()` conversions, watch them fail, implement;
   bless its first lock.
-- [ ] With 011's `build.rs` and `src/proto.rs` in place, add `proto/payload.proto` and the
+- [x] With 011's `build.rs` and `src/proto.rs` in place, add `proto/payload.proto` and the
   `open-shen-proto` dependency (no version features).
-- [ ] Write the `GamePayload` tests with `todo!()` bodies for `from_packet` and `to_packet`, watch
+- [x] Write the `GamePayload` tests with `todo!()` bodies for `from_packet` and `to_packet`, watch
   them fail, implement; bless the transport lock.
 - [x] Report to the lead that service plans (023, 025, 026, 028, 029, 035, 036, 037) and every plan with
   a `save.proto` follow these rules, including the lock test, and that 001's crate table needs the
   `open-shen-common` row.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -473,3 +473,9 @@ which carry their own checks (013_TRANSPORT_TUNNEL, 029_DBGATE, 031_GAME_LOGIN_S
 - [11-17-2026] (22:21:47) Post-merge cleanup: `dispatch.proto` and its `GateHeartbeatNotify` are
   removed from `open-shen-transport` with their lock entry, so the transport lock's list no longer
   names them. This settles the 21:33:46 note.
+- [11-18-2026] (19:51:45) Built `proto/payload.proto`, `GamePayload::from_packet` and `to_packet`
+  and `GamePayloadError` in `open-shen-transport`'s `src/payload.rs` (the crate already depended on
+  `open-shen-proto`), with the four listed tests and the transport lock reblessed. The round trip
+  and unknown kind tests failed on `todo!()`; the golden and newer field tests, which pin the schema
+  rather than the code, failed with `kind` renumbered to 3; the lock test failed before the rebless.
+  A kind above `u16::MAX` is `UnknownKind` too. Full gate passed on the whole workspace.

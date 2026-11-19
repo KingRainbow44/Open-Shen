@@ -1,0 +1,8 @@
+syntax = "proto3";
+package open_shen.transport;
+
+// A client command inside a broker message.
+message GamePayload {
+  uint32 kind = 1;   // MessageKind::to_u16, the stable command id
+  bytes body = 2;    // Packet::encode_base
+}

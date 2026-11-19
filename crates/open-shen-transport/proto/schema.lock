@@ -149,6 +149,9 @@ message GachaRecordData
   field 3 schedule_id uint32 implicit
   field 4 item_id uint32 implicit
   field 5 at_ms uint64 implicit
+message GamePayload
+  field 1 kind uint32 implicit
+  field 2 body bytes implicit
 message GetAccountReq
   field 1 account_id uint32 implicit oneof key
   field 2 username string implicit oneof key

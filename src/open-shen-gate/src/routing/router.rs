@@ -169,7 +169,7 @@ impl Router {
         let incarnation = tunnel.peer().incarnation.get();
         let broker = self.deps.broker.clone();
         self.reports.spawn(async move {
-            report_unreachable(&broker, game, incarnation).await;
+            report_unreachable(&broker, &Context::new_trace(), game, incarnation).await;
         });
     }
 
@@ -224,7 +224,12 @@ pub(crate) fn fanout_groups(
 }
 
 /// `incarnation` 0 asks node to probe whichever incarnation it has registered for `game`.
-pub(crate) async fn report_unreachable(broker: &Broker, game: ServerId, incarnation: u64) {
+pub(crate) async fn report_unreachable(
+    broker: &Broker,
+    context: &Context,
+    game: ServerId,
+    incarnation: u64,
+) {
     static FAILED: Throttle = Throttle::new();
     let report = ServerUnreachableNotify {
         kind: ServiceKind::Game as u32,
@@ -233,7 +238,7 @@ pub(crate) async fn report_unreachable(broker: &Broker, game: ServerId, incarnat
         ..ServerUnreachableNotify::default()
     };
     let route = broker.topic(&node::SERVER_UNREACHABLE);
-    if let Err(error) = broker.publish(&route, &report, &Context::new_trace()).await {
+    if let Err(error) = broker.publish(&route, &report, context).await {
         broker_failed(&FAILED, &error);
     }
 }

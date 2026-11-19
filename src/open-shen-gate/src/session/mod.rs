@@ -164,6 +164,7 @@ impl SessionTask {
             "session",
             id = handle.id.get(),
             conv = handle.conv.get(),
+            trace = self.routing.context().trace.map(field::display),
             version = field::Empty,
             uid = field::Empty
         );

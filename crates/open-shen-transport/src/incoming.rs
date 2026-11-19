@@ -57,15 +57,16 @@ pub enum FailStatus {
     BadRequest,
     Internal,
     Unavailable,
+    Unknown(i32), // a reply status this build does not know
 }
 
 impl FailStatus {
-    /// A status this build does not know reads as a handler error.
     pub(crate) fn from_reply(status: ReplyStatus) -> Self {
         match status {
             ReplyStatus::BAD_REQUEST => Self::BadRequest,
             ReplyStatus::UNAVAILABLE => Self::Unavailable,
-            _ => Self::Internal,
+            ReplyStatus::INTERNAL => Self::Internal,
+            ReplyStatus(other) => Self::Unknown(other),
         }
     }
 
@@ -74,6 +75,9 @@ impl FailStatus {
             Self::BadRequest => ReplyStatus::BAD_REQUEST,
             Self::Internal => ReplyStatus::INTERNAL,
             Self::Unavailable => ReplyStatus::UNAVAILABLE,
+            // `fail` must never send OK, which the caller would read as a default body.
+            Self::Unknown(0) => ReplyStatus::INTERNAL,
+            Self::Unknown(status) => ReplyStatus(status),
         }
     }
 }

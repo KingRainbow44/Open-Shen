@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, error, info, warn};
+use tracing::{Instrument, debug, error, info, warn};
 
 use super::LoginEpoch;
 use crate::runtime::{RuntimeEnv, SessionRef, WorldCx};
@@ -131,12 +131,13 @@ pub(crate) fn kick(env: &RuntimeEnv, uid: Uid, reason: CloseReason) {
         }
         return;
     };
-    env.login.spawn(async move {
+    let leaving = async move {
         let leave = move |cx: &mut WorldCx<'_>| leave_world(cx, uid, LeaveReason::Kick(reason));
         if let Err(error) = world.run(leave).await {
             debug!("kicking {} failed: {error}", uid.0);
         }
-    });
+    };
+    env.login.spawn(leaving.in_current_span());
 }
 
 /// Acks complete save-wait entries, foreign writes drop the player, failures re-dirty them.
@@ -273,9 +274,13 @@ pub async fn start_presence(
                         superseded.cancel();
                     }
                 },
-                Some(kick) = kicks.next() => on_kick(&env, kick.message),
+                Some(kick) = kicks.next() => {
+                    kick.context.span().in_scope(|| on_kick(&env, kick.message));
+                }
                 change = account_changes.next(), if account_feed => match change {
-                    Some(change) => super::account::on_account_changed(&env, change.message),
+                    Some(change) => change.context.span().in_scope(|| {
+                        super::account::on_account_changed(&env, change.message);
+                    }),
                     None => {
                         warn!("sdk's account change feed ended; banned accounts keep playing here");
                         account_feed = false;

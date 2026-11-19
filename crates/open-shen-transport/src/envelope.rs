@@ -4,6 +4,7 @@ use std::num::NonZeroU64;
 use bytes::Bytes;
 use open_shen_protobuf::{DecodeError, Message};
 use open_shen_types::Uid;
+use tracing::{Span, field, info_span};
 
 use crate::identity::{
     IdentityError, Incarnation, Region, Scope, ServerId, ServiceKind, check_kind_scope,
@@ -59,6 +60,15 @@ impl Context {
             uid: Some(uid),
             ..self.clone()
         }
+    }
+
+    /// The `rpc` span a handler of this message runs in; an unset trace or uid stays empty.
+    pub fn span(&self) -> Span {
+        info_span!(
+            "rpc",
+            trace = self.trace.map(field::display),
+            uid = self.uid.map(field::display)
+        )
     }
 }
 

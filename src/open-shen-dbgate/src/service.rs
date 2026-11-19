@@ -19,13 +19,13 @@ use open_shen_transport::proto::{
     TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
 };
 use open_shen_transport::{
-    Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc,
-    Service, ServiceKind,
+    Broker, BrokerError, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc, Service,
+    ServiceKind,
 };
 use open_shen_types::{BlockId, Retcode, Uid, UnixMillis};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, Span, debug, error, info, info_span, warn};
+use tracing::{Instrument, debug, error, info, warn};
 
 use crate::config::DbgateConfig;
 use crate::convert::{self, InvalidRequest};
@@ -296,7 +296,7 @@ async fn accept<Q, R>(
     R: Message + Send + Sync + 'static,
 {
     let (message, sender, context, responder) = request.into_parts();
-    let span = rpc_span(&context);
+    let span = context.span();
     if !callers.contains(&sender.kind) {
         let refusal = format!("{} may not call {operation}", sender.kind.label());
         warn!(parent: &span, "{operation} refused: {refusal}");
@@ -380,21 +380,6 @@ fn log_reply_failure(operation: &str, error: &BrokerError) {
     if count == 1 || count.is_power_of_two() {
         error!("{operation} reply failed ({count} so far): {error}");
     }
-}
-
-fn rpc_span(context: &Context) -> Span {
-    let span = info_span!(
-        "rpc",
-        trace = tracing::field::Empty,
-        uid = tracing::field::Empty
-    );
-    if let Some(trace) = context.trace {
-        span.record("trace", tracing::field::display(trace));
-    }
-    if let Some(uid) = context.uid {
-        span.record("uid", tracing::field::display(uid));
-    }
-    span
 }
 
 fn count_job(operation: &'static str, outcome: &'static str) {

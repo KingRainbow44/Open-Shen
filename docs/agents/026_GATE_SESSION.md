@@ -1109,3 +1109,5 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   CI lints and tests the gate, proto and fixture crates with the feature on.
 - In-game, not run (the game was not to be touched): the two `**In-game:**` items on
   `src/proto_ops.rs` in the gate's `INDEX.md` for `proto.remap` and `proto.load_schema`.
+- [11-18-2026] (20:05:05) From 011's branch: the session span also carries `trace`, the login's
+  trace id from 027's `Routing`, set when the span is built.
