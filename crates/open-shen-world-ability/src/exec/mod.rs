@@ -5,14 +5,15 @@ mod mixins;
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
-use open_shen_proto::game::{AbilityInvokeEntry, AbilityInvokeEntryHead};
+use open_shen_proto::game::{AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaLoseHp};
 use open_shen_resources::{
-    AbilityKey, ActionKind, ConfigAction, ConfigMixin, ConfigTypeName, DynamicFloat, MixinKind,
-    Site, key_hash,
+    AbilityKey, ActionKind, ConfigAbility, ConfigAction, ConfigMixin, ConfigTypeName, DynamicFloat,
+    MixinKind, Site, key_hash,
 };
 use open_shen_types::{AbilityHash, EntityCategory, FightProp};
 use open_shen_world_combat::{FightProps, Layer};
@@ -26,8 +27,8 @@ use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, AbilityInstance};
 use crate::invoke::resolve;
 use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
-use crate::modifier::{AbilityConfig, ModifierKey, Modifiers};
-use crate::values::GlobalValues;
+use crate::modifier::{AbilityConfig, AbilitySwitches, ModifierKey, Modifiers};
+use crate::values::{GlobalValues, ServerGlobalValues};
 
 pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
 pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin) -> Result<(), ExecError>;
@@ -122,25 +123,13 @@ pub(crate) fn run_site(
     };
 
     let (caster, ability, modifier) = if head.instanced_modifier_id != 0 {
-        let key = modifier_key(&head);
-        let applied = world
-            .get::<Modifiers>(entity)
-            .and_then(|modifiers| modifiers.get(key))
-            .ok_or_else(|| unstored_modifier(world, sender, entity, &head))?;
-        let parent = applied.parent_ability;
-        let caster = applied
-            .parent_entity
-            .ok_or(AbilityError::NoInstance(entity, parent))?;
-        (caster, parent, Some(key))
+        let (caster, ability, key) = modifier_parent(world, sender, entity, &head)?;
+        (caster, ability, Some(key))
     } else {
         (entity, InstancedAbilityId(head.instanced_ability_id), None)
     };
 
-    let config = world
-        .get::<Abilities>(caster)
-        .and_then(|abilities| abilities.get(ability))
-        .map(|instance| instance.config.clone())
-        .ok_or_else(|| unstored_instance(world, caster, ability))?;
+    let config = instance_config(world, caster, ability)?;
     let site = config
         .sites
         .get(head.local_id)
@@ -171,6 +160,82 @@ pub(crate) fn run_site(
             }
         },
     }
+}
+
+/// Official `metaHandleLoseHp`: the `LoseHP` site `lose_hp_config_idx` of the head's modifier.
+pub(crate) fn run_lose_hp(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    entry: &AbilityInvokeEntry,
+    lose: &AbilityMetaLoseHp,
+) -> Result<(), ExecError> {
+    let head = entry.head.clone().unwrap_or_default();
+    let target = match head.target_id {
+        0 => entity,
+        id => resolve(world, sender.scene, id).ok_or(ExecError::NoTarget(id))?,
+    };
+    let (caster, ability, key) = modifier_parent(world, sender, entity, &head)?;
+    let config = instance_config(world, caster, ability)?;
+    let index = lose.lose_hp_config_idx as i32;
+    let action = match config.sites.get(index) {
+        Some(Site::Action(action)) if action.kind == ActionKind::LoseHp => action,
+        Some(Site::Action(ConfigAction { type_name, .. }))
+        | Some(Site::Mixin(ConfigMixin { type_name, .. })) => {
+            return Err(ExecError::Invalid(type_name.clone()));
+        }
+        None => return Err(ExecError::NoSite(config.hash, index)),
+    };
+
+    let ctx = ExecCtx {
+        entity,
+        caster,
+        target,
+        ability,
+        modifier: Some(key),
+        payload: &entry.ability_data,
+    };
+    match world.resource::<Executors>().actions[ActionKind::LoseHp as usize] {
+        Some(run) => run(world, &ctx, action),
+        None => {
+            note_unimplemented(world, &action.type_name);
+            Ok(())
+        }
+    }
+}
+
+/// The caster and parent ability of the head's modifier on `entity`.
+fn modifier_parent(
+    world: &World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+) -> Result<(Entity, InstancedAbilityId, ModifierKey), ExecError> {
+    let key = modifier_key(head);
+    let applied = world
+        .get::<Modifiers>(entity)
+        .and_then(|modifiers| modifiers.get(key))
+        .ok_or_else(|| unstored_modifier(world, sender, entity, head))?;
+    let parent = applied.parent_ability;
+    let caster = applied
+        .parent_entity
+        .ok_or(AbilityError::NoInstance(entity, parent))?;
+
+    Ok((caster, parent, key))
+}
+
+fn instance_config(
+    world: &World,
+    caster: Entity,
+    ability: InstancedAbilityId,
+) -> Result<Arc<ConfigAbility>, ExecError> {
+    let config = world
+        .get::<Abilities>(caster)
+        .and_then(|abilities| abilities.get(ability))
+        .map(|instance| instance.config.clone())
+        .ok_or_else(|| unstored_instance(world, caster, ability))?;
+
+    Ok(config)
 }
 
 /// `Unseen` when the entity or the parent's holder had an add the server could not store.
@@ -228,6 +293,10 @@ pub(crate) fn eval_with(
     static MALFORMED: AtomicU32 = AtomicU32::new(0);
 
     let globals = world.get::<GlobalValues>(caster);
+    let server_globals = world.get::<ServerGlobalValues>(caster);
+    let server_dynamic = world
+        .get_resource::<AbilitySwitches>()
+        .is_some_and(|switches| switches.use_server_dynamic_value);
     let server_first = world
         .get_resource::<AbilityConfig>()
         .is_some_and(|config| config.use_server_override_map);
@@ -242,8 +311,10 @@ pub(crate) fn eval_with(
         if let Some(value) = specials.and_then(|specials| specials.get(&key)) {
             return *value;
         }
-        if let Some(value) = globals.and_then(|globals| globals.get(key)) {
-            return value;
+        let client = globals.and_then(|globals| globals.get(key));
+        let server = server_globals.and_then(|values| values.get(key));
+        if client.is_some() || server.is_some() {
+            return server.filter(|_| server_dynamic).or(client).unwrap_or(0.0);
         }
         FightProp::ALL
             .iter()
@@ -419,14 +490,14 @@ mod tests {
         AbilityString, ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{
-        ActionParams, LocalId, Op, SetOverrideMapValueParams, Token, key_hash,
+        ActionParams, LocalId, LoseHpParams, Op, SetOverrideMapValueParams, Token, key_hash,
     };
 
     use super::testing::*;
     use super::*;
     use crate::modifier::{AppliedModifier, apply_modifier};
     use crate::testing::modifier;
-    use crate::values::set_global_value;
+    use crate::values::{set_global_value, set_server_global_value};
 
     const BASE: [(FightProp, f32); 2] =
         [(FightProp::BaseHp, 1000.0), (FightProp::BaseAttack, 100.0)];
@@ -582,6 +653,118 @@ mod tests {
 
         assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(5.0));
         assert!(fails(&mut stage).is_empty());
+    }
+
+    fn eval_out(stage: &mut Stage, name: &str) -> Option<f32> {
+        let avatar = stage.avatar;
+        let read = set_value("Out", DynamicFloat::Key(key_hash(name)));
+        let id = stage.ability(avatar, vec![(on_added(1), read)], &[]);
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        server_override_of(stage, avatar, id, "Out")
+    }
+
+    #[test]
+    fn a_server_global_value_is_read_only_under_the_switch() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        set_server_global_value(&mut stage.harness.world, avatar, "SGV_Level", 3.0);
+
+        assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(0.0));
+        stage.harness.world.insert_resource(AbilitySwitches {
+            use_server_dynamic_value: true,
+            ..AbilitySwitches::default()
+        });
+        assert_eq!(eval_out(&mut stage, "SGV_Level"), Some(3.0));
+    }
+
+    #[test]
+    fn a_key_held_only_as_a_server_global_value_reads_zero_by_default() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        assert_eq!(eval_out(&mut stage, "FIGHT_PROP_MAX_HP"), Some(1000.0));
+
+        let max_hp = "FIGHT_PROP_MAX_HP";
+        set_server_global_value(&mut stage.harness.world, avatar, max_hp, 3.0);
+
+        assert_eq!(eval_out(&mut stage, max_hp), Some(0.0));
+    }
+
+    fn lose_hp_site(stage: &mut Stage, site: Site) -> LocalId {
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let local = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 1,
+        };
+        let id = stage.ability(avatar, vec![(local, site)], &[]);
+        let applied = AppliedModifier {
+            parent_name: TESTED,
+            ..modifier(avatar, id, 7)
+        };
+        apply_modifier(&mut stage.harness.world, monster, applied).unwrap();
+        local
+    }
+
+    fn meta_lose_hp(stage: &mut Stage, modifier: u32, local: LocalId) {
+        let head = AbilityInvokeEntryHead {
+            instanced_modifier_id: modifier,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let lose = AbilityMetaLoseHp {
+            lose_hp_config_idx: local.encode() as u32,
+            ..AbilityMetaLoseHp::default()
+        };
+        stage.invoke_head(stage.monster, head, AbilityData::AbilityMetaLoseHp(lose));
+    }
+
+    fn lose(amount: f32) -> Site {
+        let params = LoseHpParams {
+            amount: DynamicFloat::Const(amount),
+            ..LoseHpParams::default()
+        };
+        action(ActionKind::LoseHp, ActionParams::LoseHp(Box::new(params)))
+    }
+
+    #[test]
+    fn lose_hp_runs_the_lose_hp_site_of_the_modifier() {
+        let mut stage = Stage::new(&BASE);
+        let local = lose_hp_site(&mut stage, lose(100.0));
+
+        meta_lose_hp(&mut stage, 7, local);
+
+        assert_eq!(stage.hp(stage.monster), 900.0);
+        assert!(fails(&mut stage).is_empty());
+    }
+
+    #[test]
+    fn lose_hp_without_the_modifier_fails() {
+        let mut stage = Stage::new(&BASE);
+        let local = lose_hp_site(&mut stage, lose(100.0));
+
+        meta_lose_hp(&mut stage, 8, local);
+
+        assert_eq!(stage.hp(stage.monster), 1000.0);
+        assert_eq!(fails(&mut stage).len(), 1);
+    }
+
+    #[test]
+    fn lose_hp_at_a_site_that_is_not_lose_hp_fails() {
+        let mut stage = Stage::new(&BASE);
+        let local = lose_hp_site(&mut stage, set_value("Out", DynamicFloat::Const(1.0)));
+
+        meta_lose_hp(&mut stage, 7, local);
+        let missing = LocalId::ModifierAction {
+            modifier: 0,
+            config: 0,
+            action: 2,
+        };
+        meta_lose_hp(&mut stage, 7, missing);
+
+        assert_eq!(fails(&mut stage).len(), 2);
+        let avatar = stage.avatar;
+        let abilities = stage.harness.world.get::<Abilities>(avatar).unwrap();
+        let instance = abilities.iter().next().unwrap();
+        assert_eq!(instance.server_overrides.get(key_hash("Out")), None);
     }
 
     #[test]

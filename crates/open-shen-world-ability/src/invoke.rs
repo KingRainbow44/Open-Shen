@@ -206,7 +206,7 @@ pub(crate) fn dispatch(
     let result = if entry.head.as_ref().is_some_and(|head| head.local_id != 0) {
         exec::run_site(world, sender, entity, entry)
     } else {
-        meta::handle(world, sender, entity, entry).map_err(ExecError::from)
+        meta::handle(world, sender, entity, entry)
     };
     let error = match result {
         Ok(()) => return,

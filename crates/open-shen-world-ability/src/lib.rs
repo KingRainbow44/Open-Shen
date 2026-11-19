@@ -10,6 +10,7 @@ pub mod instance;
 pub mod invoke;
 mod meta;
 pub mod modifier;
+mod props;
 pub mod state;
 pub mod sync;
 pub mod team;
@@ -23,6 +24,7 @@ use open_shen_proto::game::{
     AbilityInvocationFixedNotify, AbilityInvocationsNotify, ClientAbilitiesInitFinishCombineNotify,
     ClientAbilityChangeNotify, ClientAbilityInitFinishNotify,
 };
+use open_shen_world_combat::CombatSet;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 
 pub use error::AbilityError;
@@ -36,9 +38,11 @@ pub use instance::{
     remove_ability,
 };
 pub use modifier::{
-    AbilityConfig, AppliedModifier, ModifierScope, Modifiers, apply_modifier, remove_modifier,
+    AbilityConfig, AbilitySwitches, AppliedModifier, ModifierScope, Modifiers, apply_modifier,
+    remove_modifier,
 };
 pub use open_shen_resources::{AbilityKey, key_hash};
+pub use props::ModifierProperty;
 pub use state::{AbilityStateChanged, AbilityStates, StateChange};
 pub use sync::{PoseParameters, ability_control_block, ability_sync_state, send_ability_change};
 pub use team::init_server_entity_abilities;
@@ -54,8 +58,15 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_scene::PLUGIN);
     r.init_world(init_world);
+    r.tick(|schedule| {
+        schedule.add_systems(modifier::tick_modifiers.in_set(Phase::World));
+    });
     r.react(|schedule| {
-        schedule.add_systems(grant::sync_granted_abilities.in_set(Phase::World));
+        schedule.add_systems(
+            grant::sync_granted_abilities
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc),
+        );
     });
     r.on_notify::<AbilityInvocationsNotify>(invoke::on_ability_invocations);
     r.on_notify::<AbilityInvocationFixedNotify>(invoke::on_ability_invocation_fixed);
@@ -66,6 +77,7 @@ fn build(r: &mut Registrar) {
 
 fn init_world(world: &mut World, _: &WorldInit) {
     world.init_resource::<AbilityConfig>();
+    world.init_resource::<AbilitySwitches>();
     world.init_resource::<grant::MissingConfigs>();
     exec::init(world);
     let mut hooks = world.resource_mut::<InfoHooks>();

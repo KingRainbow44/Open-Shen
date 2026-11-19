@@ -32,8 +32,13 @@ authorities read.
 - `src/exec/mixins/`: Stage 1 mixin executors: `CostStaminaMixin` invokes (`stamina.rs`).
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
   `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
-  `local_id`; an unstored modifier or team instance is unseen) and `eval` (or `eval_with` on a
-  given instance and config specials) of a `DynamicFloat` (a malformed one is 0); test `Stage`.
+  `local_id`; an unstored modifier or team instance is unseen), `run_lose_hp` (official
+  `metaHandleLoseHp`: the `LoseHP` site of the head's modifier) and `eval` (or `eval_with` on a
+  given instance and config specials) of a `DynamicFloat` (a malformed one is 0; a server global
+  value is read only under `use_server_dynamic_value`); test `Stage`.
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, fight until a monster's modifier sends
+    an `ABILITY_META_LOSE_HP` invoke; its HP bar drops and the server log has no
+    `AbilityInvocationFailNotify` for it.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
   abilities, `defaultAvatarAbilities`, then grants in source order), `init_monster_abilities` and
   `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
@@ -72,14 +77,24 @@ authorities read.
     server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** in co-op, the host uses a skill near the guest; the guest sees the skill's
     effects (a shield, a summon) appear on the host's avatar.
-- `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's) and the `InfoHooks` it
-  registers.
-- `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio` evaluated on
-  the parent instance), special float argument, override params, global values, add and remove
-  ability, modifier apply entity and durability, pose parameter.
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` (with world-combat's; grants sync before
+  `CombatSet::Recalc`) and the `InfoHooks` it registers.
+  - [ ] **In-game:** change an avatar's weapon to one whose passive raises a stat; the attributes
+    page shows the new value at once, without a relog.
+- `src/meta.rs`: The meta invoke rows: modifier change (its `Actor_HpThresholdRatio`, fight prop
+  properties and `duration` evaluated on the parent instance), lose HP, special float argument,
+  override params, global values, add and remove ability, modifier apply entity and durability, pose
+  parameter.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
-  `apply_modifier` and `remove_modifier`.
+  `AbilitySwitches` (`use_server_dynamic_value` and `expire_modifiers`, both off),
+  `apply_modifier`, `remove_modifier` and `tick_modifiers`, which under `expire_modifiers` removes
+  a modifier one second past its `duration`.
+- `src/props.rs`: `ModifierProperty`, `PropPiles` (official `PileValue` sums, limited entries in
+  their `AbilityProps` row), the `PropSource::Ability` map with official's clamp props, and the
+  max HP refill of a non-avatar.
+  - [ ] **In-game:** use Bennett's burst and stand in its field; the attributes page shows the
+    attack bonus while inside and drops it after leaving.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
   official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
