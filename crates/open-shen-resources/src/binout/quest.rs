@@ -24,7 +24,7 @@ pub struct SubQuestRow {
     pub order: u32,
     #[serde(skip)]
     pub accept: Option<AcceptData>,
-    /// Absent from every 7.2 binout row; older dumps name it.
+    /// Absent from every 7.2 binout row; `Server/QuestAccept.json` fills it from older dumps.
     pub finish_cond_comb: LogicType,
     #[serde(deserialize_with = "drop_padding")]
     pub finish_cond: Vec<QuestContent>,

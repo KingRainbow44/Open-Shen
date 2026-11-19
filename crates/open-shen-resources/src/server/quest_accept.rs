@@ -31,6 +31,11 @@ pub(crate) struct QuestAcceptRow {
     pub accept_cond: Vec<QuestCond>,
     #[serde(default, deserialize_with = "drop_padding")]
     pub begin_exec: Vec<QuestExec>,
+    /// Written onto the sub quest only while the binout's own comb is `LOGIC_NONE`.
+    #[serde(default)]
+    pub finish_cond_comb: LogicType,
+    #[serde(default)]
+    pub fail_cond_comb: LogicType,
     pub source: OverlaySource,
 }
 
@@ -57,10 +62,19 @@ mod tests {
             r#"[{"subId": 7722201, "acceptCond": [{"type": "QUEST_COND_STATE_EQUAL",
                   "param": [0, 3], "param_str": ""}],
                  "beginExec": [{"param": [], "param_str": ""}], "source": "FanSeed"},
-                {"subId": 35104, "acceptCondComb": "LOGIC_OR", "source": "Curated"}]"#,
+                {"subId": 35104, "acceptCondComb": "LOGIC_OR", "finishCondComb": "LOGIC_OR",
+                 "failCondComb": "LOGIC_A_AND_ETCOR", "source": "Curated"}]"#,
         )
         .unwrap();
 
+        let [first, second] = &rows[..] else {
+            panic!("two rows");
+        };
+        assert_eq!(first.finish_cond_comb, LogicType::None);
+        assert_eq!(
+            (second.finish_cond_comb, second.fail_cond_comb),
+            (LogicType::Or, LogicType::AAndEtcOr)
+        );
         let (id, data) = rows.into_iter().next().unwrap().into_data();
         assert_eq!(id, QuestId(7722201));
         assert_eq!(data.cond_comb, LogicType::None);
