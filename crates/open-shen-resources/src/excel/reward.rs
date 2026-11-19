@@ -98,14 +98,19 @@ mod tests {
 
     #[test]
     fn a_reward_row_s_currency_and_exp_columns_become_items_ahead_of_its_list() {
-        let json = r#"{"rewardId": 100467, "playerExp": 125, "scoin": 2500, "hcoin": 0,
+        let json = r#"{"rewardId": 100467, "playerExp": 125, "scoin": 2500, "hcoin": 60,
             "rewardItemList": [{"itemCount": 5, "itemId": 100011}, {}]}"#;
 
         let row: RewardRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(
             row.reward_item_list,
-            [line(102, 125), line(202, 2500), line(100011, 5)]
+            [
+                line(102, 125),
+                line(201, 60),
+                line(202, 2500),
+                line(100011, 5)
+            ]
         );
     }
 }
