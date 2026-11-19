@@ -6,10 +6,13 @@ use open_shen_lua::mlua::{self, FromLua, Lua, Table};
 use open_shen_proto::Packet;
 use open_shen_proto::game::begin_camera_scene_look_notify::KeepRotType;
 use open_shen_proto::game::begin_camera_scene_look_with_template_notify::FollowType;
+use open_shen_proto::game::lua_set_option_notify::LuaOptionType;
+use open_shen_proto::game::perform_operation_notify::OperateType;
 use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
 use open_shen_proto::game::{
     BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
-    DungeonShowReminderNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
+    CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
+    LuaSetOptionNotify, PerformOperationNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
     ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
 };
 use open_shen_types::{ConfigId, Uid, Vec3};
@@ -41,6 +44,25 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "ShowClientTutorial", show_client_tutorial)?;
     bind(lua, lib, "ShowTemplateReminder", show_template_reminder)?;
     bind(lua, lib, "ScenePlaySound", scene_play_sound)?;
+    bind(lua, lib, "ShowCommonPlayerTips", show_common_player_tips)?;
+    bind(
+        lua,
+        lib,
+        "NotifyAllPlayerPerformOperation",
+        notify_all_player_perform_operation,
+    )?;
+    bind(
+        lua,
+        lib,
+        "SetPlayerInteractOption",
+        set_player_interact_option,
+    )?;
+    bind(
+        lua,
+        lib,
+        "SetEnvironmentEffectState",
+        set_environment_effect_state,
+    )?;
     bind(lua, lib, "BeginCameraSceneLook", begin_camera_scene_look)?;
     bind(
         lua,
@@ -122,6 +144,73 @@ fn show_template_reminder(
         template_reminder_id,
         param_list,
         ..ShowTemplateReminderNotify::default()
+    };
+    send(cx.world, whole_scene(cx), notify);
+    Ok(0)
+}
+
+/// Official sends to the scene's own player only, and -1 while that player is offline.
+fn show_common_player_tips(
+    cx: &mut ScriptCx,
+    (notify_type, text_map_id_list): (u32, Vec<String>),
+) -> Result<i64, ScriptError> {
+    let owner = owner(cx).ok_or(ScriptError::NoPlayer(cx.frame.owner_uid))?;
+    let notify = CommonPlayerTipsNotify {
+        notify_type,
+        text_map_id_list,
+        ..CommonPlayerTipsNotify::default()
+    };
+    send(cx.world, Recipient::Player(owner), notify);
+    Ok(0)
+}
+
+/// `(entity_id, operate_type, index, pos, rot)`; only `OPERATE_TYPE_EFFECT` is a valid type.
+fn notify_all_player_perform_operation(
+    cx: &mut ScriptCx,
+    (entity_id, operate_type, index, pos, rot): (u32, i32, u32, Table, Table),
+) -> Result<i64, ScriptError> {
+    let operate_type = OperateType(operate_type);
+    if operate_type.name().is_none() || operate_type == OperateType::NONE {
+        return Err(out_of_range("operate_type", operate_type.0));
+    }
+    let pos = full_vector(&pos).ok_or(missing("pos"))?;
+    let rot = full_vector(&rot).ok_or(missing("rot"))?;
+
+    let notify = PerformOperationNotify {
+        entity_id,
+        operate_type,
+        index,
+        pos: Some(to_vector(pos)),
+        rot: Some(to_vector(rot)),
+        ..PerformOperationNotify::default()
+    };
+    send(cx.world, whole_scene(cx), notify);
+    Ok(0)
+}
+
+fn set_player_interact_option(
+    cx: &mut ScriptCx,
+    lua_set_param: String,
+) -> Result<i64, ScriptError> {
+    let notify = LuaSetOptionNotify {
+        lua_set_param,
+        option_type: LuaOptionType::PLAYER_INPUT,
+        ..LuaSetOptionNotify::default()
+    };
+    send(cx.world, whole_scene(cx), notify);
+    Ok(0)
+}
+
+fn set_environment_effect_state(
+    cx: &mut ScriptCx,
+    (kind, effect_alias, float_param_list, int_param_list): (u32, String, Vec<f32>, Vec<i32>),
+) -> Result<i64, ScriptError> {
+    let notify = LuaEnvironmentEffectNotify {
+        r#type: kind,
+        effect_alias,
+        float_param_list,
+        int_param_list,
+        ..LuaEnvironmentEffectNotify::default()
     };
     send(cx.world, whole_scene(cx), notify);
     Ok(0)
@@ -356,7 +445,10 @@ fn in_scene(world: &World, scene: Entity, uid: Uid) -> bool {
 
 /// `{x, y, z}` with every axis; anything less reads as absent.
 fn vector(params: &Table, key: &str) -> Option<Vec3> {
-    let table: Table = params.get(key).ok()?;
+    full_vector(&params.get(key).ok()?)
+}
+
+fn full_vector(table: &Table) -> Option<Vec3> {
     let axis = |name: &str| table.get::<Option<f32>>(name).ok().flatten();
     Some(Vec3::new(axis("x")?, axis("y")?, axis("z")?))
 }
@@ -457,10 +549,13 @@ mod tests {
     use open_shen_proto::Packet;
     use open_shen_proto::game::begin_camera_scene_look_notify::KeepRotType;
     use open_shen_proto::game::begin_camera_scene_look_with_template_notify::FollowType;
+    use open_shen_proto::game::lua_set_option_notify::LuaOptionType;
+    use open_shen_proto::game::perform_operation_notify::OperateType;
     use open_shen_proto::game::scene_player_sound_notify::PlaySoundType;
     use open_shen_proto::game::{
         BeginCameraSceneLookNotify, BeginCameraSceneLookWithTemplateNotify, CloseCommonTipsNotify,
-        DungeonShowReminderNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
+        CommonPlayerTipsNotify, DungeonShowReminderNotify, LuaEnvironmentEffectNotify,
+        LuaSetOptionNotify, PerformOperationNotify, ScenePlayerSoundNotify, ShowClientGuideNotify,
         ShowClientTutorialNotify, ShowCommonTipsNotify, ShowTemplateReminderNotify,
     };
     use open_shen_types::{ConfigId, Uid, Vec3};
@@ -635,6 +730,74 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         assert_eq!(
             sent,
             [outbound(scene.clone(), guide), outbound(scene, reminder)]
+        );
+    }
+
+    #[test]
+    fn common_player_tips_go_to_the_owner_with_their_text_map_ids() {
+        let (_, log, sent) = sent(
+            "Record(context, ScriptLib.ShowCommonPlayerTips(context, 1, { \"TITLE\", \"DESC\" }))",
+        );
+        let tips = CommonPlayerTipsNotify {
+            notify_type: 1,
+            text_map_id_list: vec!["TITLE".into(), "DESC".into()],
+            ..CommonPlayerTipsNotify::default()
+        };
+        assert_eq!(log, ["7 0"]);
+        assert_eq!(sent, [to_owner(tips)]);
+    }
+
+    #[test]
+    fn a_perform_operation_needs_the_effect_type_and_full_vectors() {
+        let (harness, log, sent) = sent(
+            "local pos = { x = 1, y = 2, z = 3 }\n\
+             Record(context, ScriptLib.NotifyAllPlayerPerformOperation(context, 77, 1, 2, pos, { x = 0, y = 90, z = 0 }))\n\
+             Record(context, ScriptLib.NotifyAllPlayerPerformOperation(context, 77, 0, 2, pos, pos))\n\
+             Record(context, ScriptLib.NotifyAllPlayerPerformOperation(context, 77, 2, 2, pos, pos))\n\
+             Record(context, ScriptLib.NotifyAllPlayerPerformOperation(context, 77, 1, 2, pos, { x = 0, y = 90 }))",
+        );
+        let operation = PerformOperationNotify {
+            entity_id: 77,
+            operate_type: OperateType::EFFECT,
+            index: 2,
+            pos: Some(to_vector(Vec3::new(1.0, 2.0, 3.0))),
+            rot: Some(to_vector(Vec3::new(0.0, 90.0, 0.0))),
+            ..PerformOperationNotify::default()
+        };
+        let scene = Recipient::Scene {
+            scene: harness.scene,
+            except: None,
+        };
+        assert_eq!(log, ["7 0", "7 -1", "7 -1", "7 -1"]);
+        assert_eq!(sent, [outbound(scene, operation)]);
+    }
+
+    #[test]
+    fn an_interact_option_and_an_environment_effect_go_to_the_whole_scene() {
+        let (harness, log, sent) = sent(
+            "Record(context, ScriptLib.SetPlayerInteractOption(context, \"true DisableXiaoDungeon\"))\n\
+             Record(context, ScriptLib.SetEnvironmentEffectState(context, 4, \"Eff_Rain\", { -3698, 210.5, -1756 }, { 0 }))",
+        );
+        let option = LuaSetOptionNotify {
+            lua_set_param: "true DisableXiaoDungeon".into(),
+            option_type: LuaOptionType::PLAYER_INPUT,
+            ..LuaSetOptionNotify::default()
+        };
+        let effect = LuaEnvironmentEffectNotify {
+            r#type: 4,
+            effect_alias: "Eff_Rain".into(),
+            float_param_list: vec![-3698.0, 210.5, -1756.0],
+            int_param_list: vec![0],
+            ..LuaEnvironmentEffectNotify::default()
+        };
+        let scene = Recipient::Scene {
+            scene: harness.scene,
+            except: None,
+        };
+        assert_eq!(log, ["7 0", "7 0"]);
+        assert_eq!(
+            sent,
+            [outbound(scene.clone(), option), outbound(scene, effect)]
         );
     }
 
