@@ -112,8 +112,11 @@ monster weapons and the monster death pipeline.
   distance check.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed).
-- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order without combat and
-  drops, and `MonsterDied`.
+- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order, `MonsterDied`
+  (script `drop`, excel `kill_drop`, drop owners: engaged players, else the killer, else the
+  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber.
+  - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
+    one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
     animation, disappears, and its group raises `ANY_MONSTER_DIE` (a trigger watching it fires,
     the server log shows the trigger).
@@ -128,6 +131,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** catch a crab on a beach; the crab disappears and the item is added.
   - [ ] **In-game:** catch a lizard, walk out of range until its group unloads, return; the lizard
     is still gone.
+- `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
+  `engaged_players`, the hate list less players outside the monster's scene.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's script level through world-combat's `adjust_monster_level` at the world owner's
   `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is in a
@@ -135,7 +140,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** count the normal attacks the same hilichurl in a Mondstadt camp takes on an
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.
-- `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
+- `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
   group builder raising `ANY_MONSTER_LIVE` (at the adjusted level), the `SceneMonsterInfo` hook
   and `force_alert` (`MonsterForceAlertNotify` to group viewers).

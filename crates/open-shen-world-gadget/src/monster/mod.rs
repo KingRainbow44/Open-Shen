@@ -2,6 +2,7 @@
 
 pub mod death;
 pub(crate) mod env_animal;
+pub mod hate;
 mod level;
 
 use std::collections::BTreeSet;
@@ -12,7 +13,7 @@ use open_shen_proto::game::{
     MonsterBornType, MonsterForceAlertNotify, SceneEntityAiInfo, SceneEntityInfo, SceneMonsterInfo,
     SceneWeaponInfo, scene_entity_info,
 };
-use open_shen_types::{EntityCategory, GadgetId, MonsterId, Uid, Vec3};
+use open_shen_types::{DropId, EntityCategory, GadgetId, MonsterId, Uid, Vec3};
 use open_shen_world_combat::{MpScale, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -80,6 +81,8 @@ pub struct Monster {
     pub is_elite: bool,
     pub title_id: u32,
     pub special_name_id: u32,
+    /// The script's nonzero `drop_id`.
+    pub drop: Option<DropId>,
     pub weapons: Vec<Entity>,
 }
 
@@ -158,6 +161,10 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
         special_name_id: script
             .and_then(|script| script.special_name_id)
             .unwrap_or(0),
+        drop: script
+            .and_then(|script| script.drop_id)
+            .filter(|id| *id != 0)
+            .map(DropId),
         weapons: weapons.clone(),
     };
     world

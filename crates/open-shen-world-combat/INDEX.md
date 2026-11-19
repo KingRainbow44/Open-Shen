@@ -1,7 +1,8 @@
 # Index of `open-shen-world-combat/`
 
 Creature combat state for one world task: fight props summed from `PropSources`, HP with its
-guards, life state with death and revive, elemental energy and in-scene stamina.
+guards, life state with death and revive, client-reported hits, kills, HP debts, fall damage,
+elemental energy and in-scene stamina.
 
 ## Notes
 
@@ -13,8 +14,13 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
 - `proto/save.proto`: Save parts `AvatarCombatStateCompBin` and `StaminaCompBin`; pinned by
   `proto/schema.lock`.
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
+- `src/debt.rs`: HP debts on avatars (Starlight rules): `HpDebtLimit`, `split_heal`,
+  `change_hp_debts`, `set_hp_debt_limit`, `clear_hp_debt_limit`, `heal_paying_debts`.
+  - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal;
+    the debt bar fills, then drains, and HP does not rise until the debt is paid.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
-  (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar or the scene team), `clear_energy`.
+  (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
+  or the scene team), `clear_energy`, `zero_energy` (on an avatar's death).
   - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
     same element and an off-field one; the on-field burst bar fills about three times as much per
     particle as the off-field bar of an avatar of another element.
@@ -23,16 +29,45 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     high recharge avatar gains more than the others.
 - `src/error.rs`: `CombatError`.
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`.
+- `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
+  then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
+  taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
+  is forwarded with its damage cleared.
+- `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`) and the `ENTITY_MOVE` fall damage handler,
+  which hurts on every `LAND_SPEED` entry with no repeat check, as official.
+  - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
+    client's `LAND_SPEED` move), and from high enough it dies (fall death type), the party bar
+    greys it out.
+  - [ ] **In-game:** with a shield or invincibility up, land from the same height; no HP is lost.
 - `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
   `GmInvincible` on the player entity.
   - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
     Run `godmode off`; the next hit lowers it.
+- `src/hit.rs`: `CombatLimits` (`check_hit_sender`, `max_hit_damage`, both off), `HitVerdict`,
+  `validate_hit` (official `processEvtBeingHitInfo` and `onBeingHit` bounds), the `EVT_BEING_HIT`
+  route, `PendingHits`, `apply_pending_hits`, `CreatureDamaged`, `AvatarBeaten`.
+  - [ ] **In-game:** hit a hilichurl with normal attacks; its HP bar drops by the damage numbers
+    the client shows and it dies when the bar is empty.
+  - [ ] **In-game:** in co-op, let the guest hit a monster the host's client controls; both
+    clients show the same HP bar and the monster dies on both screens at the same time.
+  - [ ] **In-game:** stand in a monster's attack; the avatar's HP bar drops and the party HUD on a
+    co-op partner's screen shows the same HP.
+  - [ ] **In-game:** with `[game.combat] max_hit_damage = 1.0`, hit a hilichurl; its HP bar does
+    not move and the server log warns of hits over the limit.
 - `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
   `change_hp` with the official limbo rules, `heal`, `set_hp_ratio`, the HP reason notify.
   - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
+- `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
+  `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
+  window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player. An avatar's death zeroes its energy.
+  - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
+    its burst bar is empty, and stays empty after a relog.
+  - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
+    loading screen no monster hit lowers HP. Holds until the seam's revive calls
+    `start_die_invincible`.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
   `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the

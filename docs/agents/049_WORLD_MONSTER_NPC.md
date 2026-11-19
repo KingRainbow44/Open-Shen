@@ -666,3 +666,5 @@ None.
 - [11-19-2026] (02:41:10) Second review fix on `fix/world-combat-login-props`: the
   `group_spawn_level` summary names the dungeon exemption, and 050's progress now carries the
   dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).
+- [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `CreatureDied.reason` is 042's
+  `HpReason`, so step 6's `DeathCause::Unnatural` is `HpReason::SubFall` or `HpReason::SubDrawn`.

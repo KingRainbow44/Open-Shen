@@ -1,0 +1,428 @@
+//! Deaths: `kill`, the kill events, the die records late hits resolve through, die invincible.
+
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_resources::ConstValues;
+use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Uid, UnixMillis};
+use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
+use open_shen_world_scene::ids::InScene;
+
+use crate::energy::zero_energy;
+use crate::hp::{HpChange, HpOutcome, HpReason, change_hp};
+use crate::props::FightProps;
+use crate::props::notify::avatar_owner;
+
+/// Official `clearDieCreatureRecord` forgets a death a second after it.
+const DIE_RECORD_LIFETIME: Duration = Duration::from_secs(1);
+const DIE_INVINCIBLE: &str = "CONST_VALUE_DIE_INVINCIBLE_CONFIG";
+
+/// A creature that just died, so a hit or invoke it sent before dying still resolves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DieRecord {
+    pub scene: Entity,
+    pub entity_id: EntityId,
+    pub owner: Option<Uid>,
+    /// What a late hit from it counts as.
+    pub hit_reason: HpReason,
+    pub died_at: UnixMillis,
+}
+
+/// Official `Scene::die_creature_record_map_`, oldest first.
+#[derive(Resource, Debug, Default)]
+pub struct DieRecords(VecDeque<DieRecord>);
+
+impl DieRecords {
+    pub fn find(&self, scene: Entity, entity_id: EntityId, now: UnixMillis) -> Option<&DieRecord> {
+        self.0.iter().rev().find(|record| {
+            record.scene == scene && record.entity_id == entity_id && !expired(record, now)
+        })
+    }
+
+    fn push(&mut self, record: DieRecord) {
+        while self
+            .0
+            .front()
+            .is_some_and(|oldest| expired(oldest, record.died_at))
+        {
+            self.0.pop_front();
+        }
+        self.0.push_back(record);
+    }
+}
+
+fn expired(record: &DieRecord, now: UnixMillis) -> bool {
+    now > record.died_at.saturating_add(DIE_RECORD_LIFETIME)
+}
+
+/// Every creature death through `change_hp`; world-gadget runs the monster and gadget pipelines.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CreatureDied {
+    pub entity: Entity,
+    pub scene: Entity,
+    /// Official `findOriginalPlayer` of the killer.
+    pub killer: Option<Uid>,
+    pub killer_entity: Option<Entity>,
+    pub reason: HpReason,
+    pub attack_tag: Option<String>,
+}
+
+impl Event for CreatureDied {}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AvatarDied {
+    pub uid: Uid,
+    pub avatar: Guid,
+    pub die_type: PlayerDieType,
+    pub scene: Entity,
+    pub killer: Option<Entity>,
+}
+
+impl Event for AvatarDied {}
+
+/// HP to zero under `reason`, as official `subCurHpToZero`; limbo and godmode still apply.
+pub fn kill(
+    world: &mut World,
+    entity: Entity,
+    reason: HpReason,
+    killer: Option<Entity>,
+) -> HpOutcome {
+    let hp = world
+        .get::<FightProps>(entity)
+        .map_or(0.0, FightProps::cur_hp);
+    let change = HpChange {
+        source: killer,
+        ..HpChange::new(-hp, reason)
+    };
+    change_hp(world, entity, change)
+}
+
+/// Official `Creature::onDie` after `changeLifeState(LIFE_DEAD)`; `change` is the killing one.
+pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
+    let Some(in_scene) = world.get::<InScene>(entity).copied() else {
+        return;
+    };
+    let died_at = world.resource::<WallClock>().now();
+    let record = DieRecord {
+        scene: in_scene.scene,
+        entity_id: in_scene.id,
+        owner: original_player(world, entity),
+        hit_reason: attacker_reason(world, entity),
+        died_at,
+    };
+    world.resource_mut::<DieRecords>().push(record);
+
+    let killer = change
+        .source
+        .and_then(|source| original_player(world, source));
+    let died = CreatureDied {
+        entity,
+        scene: in_scene.scene,
+        killer,
+        killer_entity: change.source,
+        reason: change.reason,
+        attack_tag: change.attack_tag.clone(),
+    };
+    emit(world, died);
+
+    if let Some((guid, uid)) = avatar_owner(world, entity) {
+        let die_type = world
+            .get::<crate::life::Life>(entity)
+            .map_or(PlayerDieType::None, |life| life.die_type);
+        let died = AvatarDied {
+            uid,
+            avatar: Guid(guid),
+            die_type,
+            scene: in_scene.scene,
+            killer: change.source,
+        };
+        emit(world, died);
+        zero_energy(world, entity);
+    }
+}
+
+/// Official `Creature::findOriginalPlayer`: an owned gadget's uid, else up `ChildOf` to a player.
+pub fn original_player(world: &World, entity: Entity) -> Option<Uid> {
+    if let Some(owned) = world.get::<PlayerOwned>(entity) {
+        return Some(owned.0);
+    }
+    owner_of(world, entity).map(|(_, uid)| uid)
+}
+
+/// Official `getAttackerChangeHpReason`; the gadget type 39 `SUB_ENVIR` case is not read.
+pub(crate) fn attacker_reason(world: &World, attacker: Entity) -> HpReason {
+    let kind = world.get::<EntityKind>(attacker).map(|kind| kind.0);
+    match kind {
+        Some(EntityCategory::Avatar) => HpReason::SubAvatar,
+        Some(EntityCategory::Monster) => HpReason::SubMonster,
+        Some(EntityCategory::Gadget) if world.get::<PlayerOwned>(attacker).is_some() => {
+            HpReason::SubAvatar
+        }
+        _ => HpReason::SubGear,
+    }
+}
+
+/// On the player: until when, in its game time (`PausableClock`), no hit hurts its avatars.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DieInvincible {
+    pub until_ms: u64,
+}
+
+/// `CONST_VALUE_DIE_INVINCIBLE_CONFIG`, 5000 ms in 7.2.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DieInvincibleWindow(pub Duration);
+
+impl Default for DieInvincibleWindow {
+    fn default() -> Self {
+        Self(Duration::from_millis(5000))
+    }
+}
+
+impl DieInvincibleWindow {
+    pub fn from_consts(consts: &ConstValues) -> Option<Self> {
+        let ms = consts.u32(DIE_INVINCIBLE)?;
+        Some(Self(Duration::from_millis(ms.into())))
+    }
+}
+
+/// Official `dieInvincible`, which `postEnterScene` runs after an entry with the whole team dead.
+pub fn start_die_invincible(world: &mut World, player: Entity) {
+    let Some(now_ms) = world
+        .get::<PausableClock>(player)
+        .map(PausableClock::now_ms)
+    else {
+        return;
+    };
+    let window = world.resource::<DieInvincibleWindow>().0;
+    let until_ms = now_ms.saturating_add(window.as_millis() as u64);
+    world.entity_mut(player).insert(DieInvincible { until_ms });
+}
+
+/// Official `isDieInvincible`.
+pub fn is_die_invincible(world: &World, player: Entity) -> bool {
+    let (Some(invincible), Some(clock)) = (
+        world.get::<DieInvincible>(player),
+        world.get::<PausableClock>(player),
+    ) else {
+        return false;
+    };
+    invincible.until_ms > clock.now_ms()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{ChangeEnergyReason, EntityFightPropChangeReasonNotify};
+    use open_shen_types::{FightProp, LifeState};
+
+    use super::*;
+    use crate::guard::{GmInvincible, HpGuards};
+    use crate::life::Life;
+    use crate::props::testing::with_base;
+    use crate::testing::{GUID, OWNER, Scene};
+
+    fn props() -> FightProps {
+        with_base(&[(FightProp::BaseHp, 100.0)])
+    }
+
+    fn advance(scene: &mut Scene, by: Duration) {
+        let now = scene.world.resource::<WallClock>().now();
+        scene
+            .world
+            .resource_mut::<WallClock>()
+            .set(now.saturating_add(by));
+    }
+
+    #[test]
+    fn kill_ignores_invincible_and_lock_hp() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(props());
+        let mut guards = scene.world.get_mut::<HpGuards>(monster).unwrap();
+        guards.invincible.push();
+        guards.lock_hp.push();
+
+        let outcome = kill(&mut scene.world, monster, HpReason::SubScript, None);
+
+        assert_eq!(outcome, HpOutcome::Killed { real_delta: -100.0 });
+        let life = scene.world.get::<Life>(monster).unwrap();
+        assert_eq!(life.state, LifeState::Dead);
+    }
+
+    #[test]
+    fn kill_spares_a_godmode_avatar() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(props());
+        scene.world.entity_mut(scene.player).insert(GmInvincible);
+
+        kill(&mut scene.world, avatar, HpReason::SubKillSelf, None);
+
+        let life = scene.world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
+    }
+
+    #[test]
+    fn a_killing_hit_emits_creature_died_naming_the_killers_player() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(props());
+        let monster = scene.monster(props());
+
+        kill(&mut scene.world, monster, HpReason::SubAvatar, Some(avatar));
+
+        let died = scene.events::<CreatureDied>();
+        assert_eq!(
+            died,
+            [CreatureDied {
+                entity: monster,
+                scene: scene.scene,
+                killer: Some(OWNER),
+                killer_entity: Some(avatar),
+                reason: HpReason::SubAvatar,
+                attack_tag: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn the_killer_uid_follows_an_owned_gadget_to_its_player() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(props());
+        let gadget = scene
+            .world
+            .spawn((EntityKind(EntityCategory::Gadget), PlayerOwned(OWNER)))
+            .id();
+
+        kill(&mut scene.world, monster, HpReason::SubAvatar, Some(gadget));
+
+        let died = scene.events::<CreatureDied>();
+        assert_eq!(died[0].killer, Some(OWNER));
+        assert_eq!(attacker_reason(&scene.world, gadget), HpReason::SubAvatar);
+    }
+
+    #[test]
+    fn an_avatar_death_also_emits_avatar_died_with_its_die_type() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(props());
+
+        kill(&mut scene.world, avatar, HpReason::SubFall, None);
+
+        let died = scene.events::<AvatarDied>();
+        assert_eq!(
+            died,
+            [AvatarDied {
+                uid: OWNER,
+                avatar: GUID,
+                die_type: PlayerDieType::Fall,
+                scene: scene.scene,
+                killer: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn an_avatar_death_clears_its_energy() {
+        let mut scene = Scene::new();
+        let mut charged =
+            with_base(&[(FightProp::BaseHp, 100.0), (FightProp::MaxFireEnergy, 60.0)]);
+        charged.set_cur(FightProp::CurFireEnergy, 60.0);
+        let avatar = scene.avatar(charged);
+        scene.show(avatar);
+
+        kill(&mut scene.world, avatar, HpReason::SubMonster, None);
+
+        let props = scene.world.get::<FightProps>(avatar).unwrap();
+        assert_eq!(props.energy().unwrap().1, 0.0);
+        let reasons = scene.sent::<EntityFightPropChangeReasonNotify>();
+        let energy = reasons
+            .iter()
+            .find(|(_, notify)| notify.prop_type == FightProp::CurFireEnergy.code())
+            .unwrap();
+        assert_eq!(energy.1.change_energy_reason, ChangeEnergyReason::NONE);
+        assert_eq!(energy.1.prop_delta, -60.0);
+    }
+
+    #[test]
+    fn a_dead_creature_is_recorded_with_its_hit_reason_and_owner() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(props());
+        let monster = scene.monster(props());
+        let (avatar_id, monster_id) = (
+            EntityId::from_raw(scene.entity_id(avatar)),
+            EntityId::from_raw(scene.entity_id(monster)),
+        );
+
+        kill(&mut scene.world, avatar, HpReason::SubMonster, None);
+        kill(&mut scene.world, monster, HpReason::SubAvatar, None);
+
+        let now = scene.world.resource::<WallClock>().now();
+        let records = scene.world.resource::<DieRecords>();
+        let avatar_record = records.find(scene.scene, avatar_id, now).unwrap();
+        assert_eq!(
+            (avatar_record.owner, avatar_record.hit_reason),
+            (Some(OWNER), HpReason::SubAvatar)
+        );
+        let monster_record = records.find(scene.scene, monster_id, now).unwrap();
+        assert_eq!(
+            (monster_record.owner, monster_record.hit_reason),
+            (None, HpReason::SubMonster)
+        );
+    }
+
+    #[test]
+    fn die_records_are_forgotten_a_second_after_the_death() {
+        let mut scene = Scene::new();
+        let first = scene.monster(props());
+        let second = scene.monster(props());
+        let first_id = EntityId::from_raw(scene.entity_id(first));
+        kill(&mut scene.world, first, HpReason::SubAvatar, None);
+
+        advance(&mut scene, Duration::from_millis(1000));
+        let now = scene.world.resource::<WallClock>().now();
+        assert!(
+            scene
+                .world
+                .resource::<DieRecords>()
+                .find(scene.scene, first_id, now)
+                .is_some()
+        );
+
+        advance(&mut scene, Duration::from_millis(1));
+        kill(&mut scene.world, second, HpReason::SubAvatar, None);
+        let now = scene.world.resource::<WallClock>().now();
+        let records = scene.world.resource::<DieRecords>();
+        assert!(records.find(scene.scene, first_id, now).is_none());
+        assert_eq!(records.0.len(), 1);
+    }
+
+    #[test]
+    fn die_invincible_lasts_the_const_window_in_player_time() {
+        let mut scene = Scene::new();
+        let player = scene.player;
+        scene
+            .world
+            .entity_mut(player)
+            .insert(PausableClock::new(10_000, crate::testing::START));
+        assert!(!is_die_invincible(&scene.world, player));
+
+        start_die_invincible(&mut scene.world, player);
+        assert!(is_die_invincible(&scene.world, player));
+
+        let at = |ms| PausableClock::new(ms, crate::testing::START);
+        scene.world.entity_mut(player).insert(at(14_999));
+        assert!(is_die_invincible(&scene.world, player));
+        scene.world.entity_mut(player).insert(at(15_000));
+        assert!(!is_die_invincible(&scene.world, player));
+    }
+
+    #[test]
+    fn the_die_invincible_window_reads_the_const_table() {
+        let rows = vec![open_shen_resources::ConstValueRow {
+            name: DIE_INVINCIBLE.to_owned(),
+            value: vec!["5000".to_owned()],
+        }];
+        let consts = ConstValues::from_rows("consts", rows).unwrap();
+
+        let window = DieInvincibleWindow::from_consts(&consts);
+
+        assert_eq!(window, Some(DieInvincibleWindow::default()));
+    }
+}

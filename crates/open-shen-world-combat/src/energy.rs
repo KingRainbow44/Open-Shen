@@ -197,6 +197,18 @@ pub fn clear_energy(world: &mut World, avatar: Entity) {
     );
 }
 
+/// Official `Avatar::onDie`'s `setCurEnergy(0, notify)`, which names no reason.
+pub(crate) fn zero_energy(world: &mut World, avatar: Entity) {
+    change_energy(
+        world,
+        avatar,
+        Change::Clear,
+        PropChangeReason::NONE,
+        ChangeEnergyReason::NONE,
+        &[],
+    );
+}
+
 #[derive(Clone, Copy)]
 enum Change {
     Add(f32),

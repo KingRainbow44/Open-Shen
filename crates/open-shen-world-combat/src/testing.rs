@@ -15,6 +15,8 @@ use open_shen_world_scene::peer::Peer;
 
 use crate::config::CombatConfig;
 use crate::guard::HpGuards;
+use crate::hit::{CombatLimits, PendingHits};
+use crate::kill::{DieInvincibleWindow, DieRecords};
 use crate::life::Life;
 use crate::props::FightProps;
 
@@ -32,6 +34,10 @@ pub(crate) fn world() -> World {
     world.init_resource::<EntityIndex>();
     world.init_resource::<Timers>();
     world.init_resource::<CombatConfig>();
+    world.init_resource::<CombatLimits>();
+    world.init_resource::<DieRecords>();
+    world.init_resource::<DieInvincibleWindow>();
+    world.init_resource::<PendingHits>();
     world.insert_resource(WallClock::new(START));
     // `viewers_of` and `players_in_scene` find nobody until `Peer` is registered.
     world.register_component::<Peer>();

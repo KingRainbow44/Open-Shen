@@ -963,3 +963,6 @@ None.
 - [11-19-2026] (02:50:27) Review fixes on `fix/world-ability-official-defaults`: the Tests list
   names the 2000 default and scene entity tests, and `dispatch` traces each invoke on the scene
   root, so the scene entity's in-game check looks for that line rather than a missing one.
+- [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `kill(world, entity, HpReason,
+  Option<Entity>) -> HpOutcome` takes 042's `HpReason`, so row 11 `MetaSetKilledSetate` calls
+  `kill(.., HpReason::SubAbility, ..)`.

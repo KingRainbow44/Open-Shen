@@ -1,11 +1,16 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
 pub mod config;
+pub mod debt;
 pub mod energy;
 pub mod error;
 pub mod events;
+mod evt;
+pub mod fall;
 pub mod guard;
+pub mod hit;
 pub mod hp;
+pub mod kill;
 pub mod life;
 pub mod persist;
 pub mod props;
@@ -25,13 +30,25 @@ use open_shen_world_scene::world::WorldState;
 use tracing::error;
 
 pub use config::CombatConfig;
+pub use debt::{
+    DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
+    set_hp_debt_limit, split_heal,
+};
 pub use energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
 };
 pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
 pub use guard::{GmInvincible, HpGuards, Pile};
+pub use hit::{
+    AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, DropHit, HitVerdict, NoDamage,
+    validate_hit,
+};
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use kill::{
+    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords,
+    is_die_invincible, kill, original_player, start_die_invincible,
+};
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::init::{
     CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
@@ -65,8 +82,15 @@ fn build(r: &mut Registrar) {
                 .chain()
                 .in_set(CombatSet::Recalc),
         );
+        schedule.add_systems(
+            hit::apply_pending_hits
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc),
+        );
     });
     r.on_request(stamina::on_stamina_step);
+    r.on_notify(evt::on_being_hit);
+    r.on_notify(evt::on_being_hits_combine);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
@@ -84,13 +108,27 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack lacks a stamina cost constant, using the 7.2 costs");
         StaminaCosts::default()
     });
+    let fall_hurt = fall::FallHurt::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_FALL_HURT, using the 7.2 one");
+        fall::FallHurt::default()
+    });
+    let window = DieInvincibleWindow::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_DIE_INVINCIBLE_CONFIG, using the 7.2 one");
+        DieInvincibleWindow::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
+    world.insert_resource(window);
+    world.insert_resource(fall_hurt);
+    world.init_resource::<CombatLimits>();
+    world.init_resource::<DieRecords>();
+    world.init_resource::<hit::PendingHits>();
 
     world.resource_mut::<InfoHooks>().entity.push(entity_info);
-    world
-        .resource_mut::<CombatInvokeRoutes>()
-        .add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+    let mut routes = world.resource_mut::<CombatInvokeRoutes>();
+    routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
+    routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+    routes.add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
 
     let spec = TimerSpec {
         clock: Clock::Wall,

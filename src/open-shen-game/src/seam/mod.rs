@@ -5,6 +5,7 @@ mod avatar;
 mod equip;
 mod intents;
 mod interact;
+mod monster_drop;
 mod routes;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
@@ -25,6 +26,7 @@ fn build(r: &mut Registrar) {
     equip::register(r);
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
+        monster_drop::register(r);
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {

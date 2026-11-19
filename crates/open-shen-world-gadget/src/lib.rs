@@ -34,6 +34,7 @@ pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
+pub use monster::hate::{HateList, engaged_players};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
@@ -57,6 +58,8 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_request(worktop::select_option);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
+    r.on_event(monster::hate::on_damaged);
+    r.on_event(monster::death::on_creature_died);
     r.persist(persist::GADGET_PARTS);
 }
 

@@ -9,6 +9,7 @@ use open_shen_transport::tunnel::TunnelListenConfig;
 use open_shen_transport::{BrokerConfig, HotfixConfig, check_hotfix};
 use serde::Deserialize;
 use tokio::sync::Semaphore;
+use tracing::warn;
 
 use crate::login::ping::TIMESCALE_LIMIT;
 use crate::runtime::RuntimeConfig;
@@ -608,6 +609,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
             detail: format!("{limit} is not a positive number"),
         });
     }
+    check_combat(&game.combat)?;
     check_lua(&game.lua)?;
     check_groups(&game.groups)?;
     check_audit(&game.audit)?;
@@ -633,6 +635,22 @@ fn read_hotfix(doc: &ConfigDoc) -> Result<Vec<HotfixConfig>, ConfigError> {
         detail,
     })?;
     Ok(hotfix)
+}
+
+/// Server-side damage is not built, so `recompute_damage` only warns.
+fn check_combat(section: &CombatSection) -> Result<(), ConfigError> {
+    if section.recompute_damage {
+        warn!("game.combat.recompute_damage is not built yet, the client's damage is applied");
+    }
+
+    match section.max_hit_damage {
+        Some(limit) if !(limit.is_finite() && limit > 0.0) => Err(ConfigError::Invalid {
+            path: "game.combat".into(),
+            key: "max_hit_damage",
+            detail: format!("{limit} is not a positive number"),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// mlua reads a zero memory limit as none, and zero instructions fails every call.
@@ -828,6 +846,24 @@ mod tests {
         );
         assert!(load("[game.runtime]\ntick_hz = 61\n").is_err());
         assert!(load("[game.runtime]\ntick_hz = 60\n").is_ok());
+    }
+
+    #[test]
+    fn a_hit_damage_cap_that_is_not_a_positive_number_is_a_config_error() {
+        for bad in ["0.0", "-1.0", "nan", "inf"] {
+            let error = load(&format!("[game.combat]\nmax_hit_damage = {bad}\n")).unwrap_err();
+            assert!(
+                matches!(
+                    error,
+                    ConfigError::Invalid {
+                        key: "max_hit_damage",
+                        ..
+                    }
+                ),
+                "{bad}: {error}"
+            );
+        }
+        assert!(load("[game.combat]\nmax_hit_damage = 5000.0\n").is_ok());
     }
 
     #[test]
