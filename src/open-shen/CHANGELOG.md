@@ -58,7 +58,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `CommandError::MissingNode`; the stock `help`, `target`, `give`, `tp`, `spawn` and `prop`
   commands are in every registry, so a builder command can't reuse their names or aliases.
 - `GameServer::console`, `ConsoleHandle`, `run_stdin` and `serve_with_stdin`: the game binary and
-  the all-in-one read operator commands from stdin unless `[game.console] stdin = false`.
+  the all-in-one read operator commands from stdin unless `[game.console] stdin = false` or the
+  process is a shell's background job.
 - `[game.console]`: `chat`, `stdin`, `contact_name`, `contact_avatar_id`, `contact_name_card_id`,
   `reply_timeout_ms` and `language` (a text map suffix such as `EN`; an unknown one exits 2).
 - Broker subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` and
