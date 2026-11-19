@@ -597,15 +597,15 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 
 | Type | 7.2 uses | Params | Effect | Stage | Ref |
 |---|---|---|---|---|---|
-| `ROLLBACK_QUEST` | 3996 | quest id | internal `RollbackParent` (refused while the current avatar is dead) | M5 | GA |
+| `ROLLBACK_QUEST` | 3996 | quest id | internal `RollbackParent` (official's dead avatar branch only moves the teleport) | M5 | GA |
 | `UNREGISTER_DYNAMIC_GROUP` | 3431 | group id | intent `UnregisterDynamicGroup` | M5 | GA |
 | `REFRESH_GROUP_SUITE` | 3020 | scene id, `group;suite` list | intent `RefreshGroupSuite` | M5 | GA |
-| `NOTIFY_GROUP_LUA` | 2833 | scene id, group id | intent `NotifyGroupLua` | M5 | GA |
+| `NOTIFY_GROUP_LUA` | 2833 | scene id, group id list | intent `NotifyGroupLua` per group | M5 | GA |
 | `ADD_QUEST_PROGRESS` | 1685 | progress id, count | internal `ContentUpdate` | M5 | GA |
 | `SET_QUEST_GLOBAL_VAR` | 1624 | key, value | internal `set_global_var` | M5 | GA |
 | `REMOVE_TRIAL_AVATAR` | 801 | trial avatar ids | 056 `trial::remove` per id | M5 | GA |
-| `DEL_PACK_ITEM` | 586 | item id, count | 055 `check_cost` then `pay`, `QUEST_ITEM` | M5 | GA |
-| `DEL_ALL_SPECIFIC_PACK_ITEM` | 410 | item id | 055 `check_cost` of the held count, `pay` | M5 | A |
+| `DEL_PACK_ITEM` | 586 | item id, count | 055 `check_cost` then `pay`, `QUEST_ACTION` | M5 | GA |
+| `DEL_ALL_SPECIFIC_PACK_ITEM` | 410 | item id list | 055 `check_cost` of the held count, `pay` | M5 | A |
 | `SET_GAME_TIME` | 409 | hour | intent `SetGameTime` (039 through 032) | M5 | A |
 | `LOCK_POINT` | 346 | scene id, point id | 057 `scene_progress::lock_point` | M5 | A |
 | `UNLOCK_POINT` | 322 | scene id, point id | 057 `scene_progress::record_point` | M5 | GA |
@@ -619,13 +619,13 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
 | `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::set_map_area` | M5 | A |
 | `REGISTER_DYNAMIC_GROUP` | 173 | scene id, group id, suite | intent `RegisterDynamicGroup`; `QuestBook` record | M5 | GA |
-| `MODIFY_WEATHER_AREA` | 155 | weather area id, 0 or 1 | intent `SetWeatherArea` | M5 | - |
+| `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` flags | intent `SetWeatherArea` per pair | M5 | - |
 | `SET_IS_GAME_TIME_LOCKED` | 130 | 0 or 1 | 054 `set_prop(IsGameTimeLocked)`; intent `LockGameTime` (039) | M5 | GA |
 | `UPDATE_PARENT_QUEST_REWARD_INDEX` | 95 | index | internal | M5 | - |
 | `UNLOCK_AREA` | 75 | scene id, area id | 057 `scene_progress::unlock_area` | M5 | GA |
-| `ROLLBACK_PARENT_QUEST` | 70 | main quest id | internal `RollbackParent` to the first child | M5 | GA |
+| `ROLLBACK_PARENT_QUEST` | 70 | none | internal, official `tryResetParentQuest` | M5 | GA |
 | `CLEAR_TIME_VAR` | 69 | index | internal | M5 | GA |
-| `CHANGE_SCENE_LEVEL_TAG` | 58 | scene id, level tag id | intent `ChangeLevelTag` | M5 | - |
+| `CHANGE_SCENE_LEVEL_TAG` | 58 | level tag id | intent `ChangeLevelTag` | M5 | - |
 | `GRANT_TRIAL_AVATAR` | 51 | trial avatar id | 056 `trial::grant(.., TrialGrant::Quest { main_quest })` | M5 | GA |
 | `UNHIDE_SCENE_POINT` | 46 | scene id, point id | 057 `scene_progress::set_point_hidden` | M5 | - |
 | `SET_OPEN_STATE` | 34 | open state, value | 054 `open_state::set` | M5 | GA |
@@ -634,8 +634,8 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `REGISTER_DYNAMIC_GROUP_ONLY` | 17 | scene id, group id | intent `RegisterDynamicGroup` with no suite | M5 | - |
 | `MODIFY_CLIMATE_AREA` | 14 | climate area id, climate | intent `SetClimateArea`; 039's executor only logs (blocked) | M5 | - |
 | `RANDOM_QUEST_VAR` | 14 | index, min, max | internal, `WorldRng` | M5 | GA |
-| `RANDOM_CLOSED_QUEST_VAR` | 11 | index, value list | internal, `WorldRng` | M5 | - |
-| `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group;suite,suite` list | intent `RefreshGroupSuite` with `QuestSuite::Random(list)` | M5 | A |
+| `RANDOM_CLOSED_QUEST_VAR` | 11 | index, min, max | internal, `WorldRng` | M5 | - |
+| `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group,suite,suite` list | intent `RefreshGroupSuite` with a suite drawn evenly | M5 | A |
 | `HIDE_SCENE_POINT` | 8 | scene id, point id | 057 `scene_progress::set_point_hidden` | M5 | - |
 | `OPTIONAL_REVIVAL_TEAM` | 5 | hp percent | intent `ReviveAvatar` per dead team avatar | M5 | - |
 | `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
@@ -647,7 +647,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `UNLOCK_PLAYER_WORLD_SCENE` | 2 | scene id | 057 `scene_progress::unlock_scene` | M5 | A |
 | `ADD_CUR_AVATAR_ENERGY` | 1 | none | intent `AddAvatarEnergy` (full) on the current avatar | M5 | GA |
 | `SET_IS_FLYABLE` | 1 | 0 or 1 | 054 `set_prop(IsFlyable)` | M5 | GA |
-| `SET_IS_WEATHER_LOCKED` | 1 | 0 or 1 | intent `LockWeather` | M5 | A |
+| `SET_IS_WEATHER_LOCKED` | 1 | 0 or 1 | 054 `set_prop(IsWeatherLocked)`; intent `LockWeather` | M5 | A |
 | `CREATE_PATTERN_GROUP` | 0 | scene id, template group | intent `CreatePatternGroup` | M5 | - |
 | `DEC_QUEST_GLOBAL_VAR` | 0 | key, delta | internal | M5 | GA |
 | `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM` | 0 | trial avatar ids | 056 `trial::grant`, 057 `team::lock` | M5 | - |
@@ -898,16 +898,34 @@ Unit tests, each in the file of the handler group:
   and comparison), in the file of its group; `every_post_3_4_entry_is_marked_recovered` and
   `no_3_4_entry_is_marked_recovered` in `cond.rs`.
 - `exec/quest.rs`: `add_quest_progress_moves_the_matching_content`,
-  `random_quest_var_stays_inside_its_bounds`, `rollback_quest_waits_while_the_avatar_is_dead`.
+  `quest_var_execs_write_the_parents_var`, `global_var_execs_change_the_current_value`,
+  `a_random_draw_includes_both_ends_and_swaps_reversed_ones`,
+  `random_quest_var_stays_below_its_max_and_the_closed_one_reaches_it`,
+  `rollback_quest_rolls_the_parent_back_to_its_target`,
+  `rollback_parent_quest_restarts_the_parent_from_its_first_step`,
+  `update_parent_quest_reward_index_refuses_an_index_past_the_rewards`.
 - `exec/items.rs`: `del_pack_item_removes_what_is_held_when_short`,
-  `del_pack_item_batch_parses_pairs`.
+  `del_pack_item_batch_takes_id_count_pairs_and_skips_what_is_not_held`,
+  `del_all_specific_pack_item_takes_every_held_one`.
+- `exec/player.rs`: `set_is_game_time_locked_sets_the_prop_and_locks_the_world_clock`.
 - `exec/world.rs`: `refresh_group_suite_pushes_one_intent_per_pair`,
-  `register_dynamic_group_is_recorded_and_unregister_drops_it`,
-  `refresh_group_suite_random_carries_its_suite_list`.
-- `exec/avatar.rs`: `lock_avatar_team_is_released_when_the_parent_ends`.
+  `refresh_group_suite_random_draws_only_from_the_listed_suites`,
+  `notify_group_lua_carries_the_quest_state_to_each_group`,
+  `notify_group_lua_names_the_started_quest`, `modify_weather_area_pairs_areas_with_their_flags`,
+  `set_game_time_takes_fractional_hours`.
+- `exec/avatar.rs` (not built, no target on main):
+  `lock_avatar_team_is_released_when_the_parent_ends`.
+- `content/group.rs`: `destroy_gadget_matches_its_gadget_id`; `content/quest.rs`:
+  `add_quest_progress_adds_its_count_to_the_matching_id`; `gate.rs`:
+  `a_leave_scene_range_on_a_named_point_blocks_as_unsupported`.
+- `seam/quest_exec.rs` in the game crate:
+  `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`,
+  `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`.
 - `refresh.rs`: `index_drops_a_quest_when_it_finishes`,
   `a_facts_change_refreshes_only_the_keys_that_changed`.
-- `ExecParams`: `pairs_parse_semicolon_and_comma_lists`, `a_bad_param_names_its_index`.
+- `ExecParams`, in `exec.rs`: `params_read_trimmed_numbers_and_an_empty_one_as_zero`,
+  `a_bad_or_missing_param_names_its_index`, `a_flag_takes_only_0_or_1`,
+  `a_list_splits_on_every_separator`.
 
 In-game checks, on the handler files' entries in `crates/open-shen-player-quest/src/INDEX.md`:
 
@@ -955,7 +973,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
-- [ ] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
+- [x] `exec.rs`, `ExecParams`: tests, then code; `QuestExecFailures` and the metric counter.
 - [ ] Exec groups, test-first: quest and vars; items; scene progress; world intents; avatars and
   team.
 - [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
@@ -1026,3 +1044,68 @@ None.
 - [11-19-2026] (09:55:52) Second review fixes: `no_3_4_entry_is_marked_recovered` checks only the
   M5 3.4 cond and content kinds, so a later `Recovered` entry passes it; the test list and 058's
   var and blocked-on-059 sentences match the build.
+- [11-19-2026] (10:20:43) Slice B design, each official 3.4 `PlayerQuestComp::execAction`:
+  - `ExecParams` reads params as official `strVecToNum` and `splitToList`: a missing index is
+    `ExecError::MissingParam`, extra params are ignored, each value is trimmed and an empty one
+    reads 0, a number must fit its type whole (`u32`, `i32`, `f32`), a flag is 0 or 1, and
+    `list(index, separators)` splits on every listed separator, an empty piece reading 0.
+  - Quest execs (`exec/quest.rs`): `ADD_QUEST_PROGRESS` queues `ContentEvent::AddProgress`, which
+    the `ADD_QUEST_PROGRESS` content adds by its count when `params[0]` is the id; the quest and
+    global var execs read the current value and write it back (`INC` and `DEC` wrap as `int32`);
+    `RANDOM_QUEST_VAR` draws from `min..=max - 1` and `RANDOM_CLOSED_QUEST_VAR` from
+    `min..=max`, both as official `RandomUtils::rand` (reversed bounds swap); `ROLLBACK_QUEST`
+    queues `RollbackParent` to `params[0]` whether or not the avatar is dead (official only
+    delays the rollback teleport then, and no rollback here teleports); `ROLLBACK_PARENT_QUEST`
+    is official `tryResetParentQuest`: every child removed with its post quests, the parent
+    dropped, every child accepted again; `UPDATE_PARENT_QUEST_REWARD_INDEX` refuses an index past
+    the main's reward list.
+  - Item execs (`exec/items.rs`): only materials count (official `getPackMaterialCount`); each
+    line takes `min(held, count)`, a line holding none is skipped, and the rest are paid under
+    `ACTION_REASON_QUEST_ACTION`. `DEL_PACK_ITEM_BATCH` reads `id:count,id:count`,
+    `DEL_ALL_SPECIFIC_PACK_ITEM` a comma list of ids.
+  - Player execs (`exec/player.rs`): `UNLOCK_POINT` unlocks each listed point and stops at the
+    first that cannot unlock, `UNLOCK_AREA` tries every listed area; `SET_OPEN_STATE`,
+    `SET_IS_FLYABLE` and `SET_IS_TRANSFERABLE` write player-core; `SET_IS_WEATHER_LOCKED` and
+    `SET_IS_GAME_TIME_LOCKED` also set the owner's world lock through `LockWeather` and
+    `LockGameTime`.
+  - World execs (`exec/world.rs`) push intents the seam executes (`seam/quest_exec.rs`):
+    `REFRESH_GROUP_SUITE` one `RefreshGroupSuite` per `group,suite;group,suite` pair,
+    `REFRESH_GROUP_SUITE_RANDOM` one for a suite drawn evenly from the list after the group,
+    `NOTIFY_GROUP_LUA` one `NotifyGroupLua` per listed group with the quest's state as the
+    event, `ADD_SCENE_TAG` and `DEL_SCENE_TAG` `SetSceneTag`, `CHANGE_SCENE_LEVEL_TAG`
+    `ChangeLevelTag`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (`a;b` areas with `1;0`
+    flags) `SetWeatherArea`, `SET_GAME_TIME` `SetGameTime` (fractional hours, as official
+    `forceSetGameTime(60 * hour)`). Each executor acts only on the player's own world (official
+    `getPersonalScene`), except a group exec on a dungeon scene, which needs the player in it.
+  - Not built, each with no target on main: `LOCK_POINT`, `HIDE_SCENE_POINT`,
+    `UNHIDE_SCENE_POINT`, `CHANGE_MAP_AREA_STATE`, `LOCK_FORCE`, `UNLOCK_FORCE`,
+    `LOCK_PLAYER_WORLD_SCENE`, `UNLOCK_PLAYER_WORLD_SCENE` (player-core scene progress has none of
+    these), the trial avatar and team lock execs, `CHANGE_SKILL_DEPOT`, `CHANGE_AVATAR_ELEMET`
+    (no depot change), `INIT_TIME_VAR` and `CLEAR_TIME_VAR` (no time vars),
+    `ADD_CUR_AVATAR_ENERGY` and `OPTIONAL_REVIVAL_TEAM` (no executor for player-core's
+    `AddAvatarEnergy` or `ReviveAvatar`), `MODIFY_CLIMATE_AREA` (039 blocks climate),
+    `RELOAD_SCENE_TAG` (no terrain reload), `REFRESH_GROUP_MONSTER` (no
+    `refreshAllMonsterInGroup`), the world quest flow suite pair (no `refreshWorldQuestFlowSuite`),
+    the pattern group pair (no pattern groups), and the dynamic group execs: world-group's
+    `register_dynamic_group` does not refresh a loaded group to its init suite, its
+    `unregister_dynamic_group` always unloads at once where official leaves a non-forced group
+    (`params[1]` 1, 570 of 3,431 uses) loaded, and neither takes official's revise level.
+  - Slice A follow-ups: `DESTROY_GADGET` takes `QuestTrigger::GadgetDestroyed { gadget_id }`,
+    routed from world-gadget's `GadgetDied` to the world owner, and matches `params[0]` to the
+    gadget id (official `Gadget::onDie` and `onGadgetDie`); the gate blocks a main whose
+    `LEAVE_SCENE_RANGE` names a dummy point instead of `[id:x,y,z]` as
+    `Unsupported(Content(LEAVE_SCENE_RANGE))` until a dummy point table exists.
+  - Tests: `ExecParams` parsing, each quest and item exec against the harness, the world execs'
+    intents, the seam's scene resolution, `DESTROY_GADGET` and `ADD_QUEST_PROGRESS` contents, the
+    gate's named point block. In-game: the group suite, Lua notify, item, time and weather execs.
+- [11-19-2026] (11:05:00) Slice B built as designed above: 31 execs in `EXECS`, the exec
+  intents' executors in the game crate's `seam/quest_exec.rs`, `ADD_QUEST_PROGRESS` and
+  `DESTROY_GADGET` contents, the gate's named point block; `cond.rs` lists the 30 M5 execs left
+  out in `M5_EXECS_WAITING`. The exec groups task stays open for the execs listed as not built.
+  Catalog rows corrected from official: `DEL_PACK_ITEM` pays as `QUEST_ACTION`,
+  `RANDOM_CLOSED_QUEST_VAR` takes a min and a max, `ROLLBACK_PARENT_QUEST` takes no param and
+  resets the parent, `CHANGE_SCENE_LEVEL_TAG` takes only the level tag, `NOTIFY_GROUP_LUA` a group
+  list, `MODIFY_WEATHER_AREA` paired `;` lists. `REFRESH_GROUP_SUITE_RANDOM` draws evenly, as
+  official, so the plan's `QuestSuite` type is not needed: the intent carries a suite, 0 letting
+  the group pick. `SetGameTime` has no extra days. Official ignores `SET_QUEST_VAR`'s third param
+  (169 uses in 7.2), and so does this build.
