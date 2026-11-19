@@ -34,6 +34,7 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     reason. Discard it; the list is empty and a relog adds nothing.
 - `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
   sending `player.save`, `report_lost` for state dropped unsaved until a later save lands.
+- `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left, refused or lost.
   - [ ] **In-game:** open a chest, then stop the game server with Ctrl-C at once; start it and log

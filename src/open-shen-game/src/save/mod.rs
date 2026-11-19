@@ -4,6 +4,7 @@ pub mod cadence;
 pub mod envelope;
 pub mod offline;
 pub mod queue;
+pub mod retired;
 pub mod shutdown;
 mod state;
 pub mod wait;
