@@ -184,7 +184,7 @@ pub(crate) fn scene_and_id(world: &World, entity: Entity) -> Option<(Entity, u32
     Some((in_scene.scene, in_scene.id.raw()))
 }
 
-/// Official `getDynamicValue`: the client's global values, then the server's `SGV_` ones.
+/// Client global values, then our `SGV_` store (official keeps both in one map).
 pub(crate) fn dynamic_value(world: &World, entity: Entity, key: AbilityKey) -> Option<f32> {
     let client = world.get::<GlobalValues>(entity);
     let server = world.get::<ServerGlobalValues>(entity);
