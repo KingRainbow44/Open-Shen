@@ -47,8 +47,8 @@ pub use hit::{
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
 pub use kill::{
-    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, LastDeath,
-    is_die_invincible, kill, original_player, start_die_invincible,
+    AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
+    LastDeath, is_die_invincible, kill, original_player, start_die_invincible,
 };
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::init::{
@@ -132,6 +132,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(fall_hurt);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
+    world.init_resource::<KillHooks>();
     world.init_resource::<hit::PendingHits>();
 
     let mut hooks = world.resource_mut::<InfoHooks>();

@@ -63,7 +63,8 @@ elemental energy and in-scene stamina.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
-  of the player's last avatar death). An avatar's death zeroes its energy.
+  of the player's last avatar death), `KillHooks` and `murderer` (official
+  `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the

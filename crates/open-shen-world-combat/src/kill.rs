@@ -88,6 +88,24 @@ pub struct LastDeath {
     pub murderer: Option<Entity>,
 }
 
+/// world-gadget's `Gadget::owner`, which this crate can't read; unset, a gadget names no murderer.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct KillHooks {
+    pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
+}
+
+/// Official `getDieInfoFromAttacker`: a monster is itself, a gadget its owner, anyone else none.
+pub(crate) fn murderer(world: &World, attacker: Entity) -> Option<Entity> {
+    match world.get::<EntityKind>(attacker).map(|kind| kind.0) {
+        Some(EntityCategory::Monster) => Some(attacker),
+        Some(EntityCategory::Gadget) => {
+            let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
+            owner(world, attacker)
+        }
+        _ => None,
+    }
+}
+
 /// HP to zero under `reason`, as official `subCurHpToZero`; limbo and godmode still apply.
 pub fn kill(
     world: &mut World,
@@ -148,7 +166,7 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         if let Some((player, _)) = owner_of(world, entity) {
             let last = LastDeath {
                 die_type,
-                murderer: change.source,
+                murderer: change.source.and_then(|source| murderer(world, source)),
             };
             world.entity_mut(player).insert(last);
         }
@@ -459,5 +477,56 @@ mod tests {
             murderer: Some(monster),
         };
         assert_eq!(last, Some(expected));
+    }
+
+    #[derive(Component)]
+    struct TestOwner(Entity);
+
+    fn test_owner(world: &World, gadget: Entity) -> Option<Entity> {
+        world.get::<TestOwner>(gadget).map(|owner| owner.0)
+    }
+
+    fn killed_by(scene: &mut Scene, index: u32, reason: HpReason, killer: Entity) -> LastDeath {
+        let avatar = scene.avatar_with(Guid::new(OWNER, index), props());
+        kill(&mut scene.world, avatar, reason, Some(killer));
+        scene.world.get::<LastDeath>(scene.player).copied().unwrap()
+    }
+
+    #[test]
+    fn the_murderer_of_a_gadget_kill_is_its_owner_and_counts_as_a_monster_kill() {
+        let mut scene = Scene::new();
+        scene.world.insert_resource(KillHooks {
+            gadget_owner: Some(test_owner),
+        });
+        let monster = scene.monster(props());
+        let owned = scene
+            .world
+            .spawn((EntityKind(EntityCategory::Gadget), TestOwner(monster)))
+            .id();
+        let unowned = scene.world.spawn(EntityKind(EntityCategory::Gadget)).id();
+
+        let by_owned = killed_by(&mut scene, 1, HpReason::SubGear, owned);
+        let by_unowned = killed_by(&mut scene, 2, HpReason::SubGear, unowned);
+
+        let expected = LastDeath {
+            die_type: PlayerDieType::KillByMonster,
+            murderer: Some(monster),
+        };
+        assert_eq!(by_owned, expected);
+        let expected = LastDeath {
+            die_type: PlayerDieType::KillByGear,
+            murderer: None,
+        };
+        assert_eq!(by_unowned, expected);
+    }
+
+    #[test]
+    fn an_avatar_killer_is_no_murderer() {
+        let mut scene = Scene::new();
+        let other = scene.avatar_with(Guid::new(OWNER, 8), props());
+
+        let last = killed_by(&mut scene, 1, HpReason::SubAvatar, other);
+
+        assert_eq!(last.murderer, None);
     }
 }

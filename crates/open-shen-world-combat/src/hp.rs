@@ -12,7 +12,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::config::CombatConfig;
 use crate::events::{AvatarHpChanged, HpRatioChanged};
 use crate::guard::{GmInvincible, HpGuards};
-use crate::kill::on_killed;
+use crate::kill::{murderer, on_killed};
 use crate::life::{DieInfo, Life, is_alive, set_life_state};
 use crate::props::FightProps;
 use crate::props::formula::{hp_ratio, normalise_hp};
@@ -173,8 +173,15 @@ fn die_type(world: &World, entity: Entity, change: &HpChange) -> PlayerDieType {
         return change.die_type;
     }
 
+    let owned_gadget = || {
+        change
+            .source
+            .and_then(|source| murderer(world, source))
+            .is_some()
+    };
     match change.reason {
         HpReason::SubMonster => PlayerDieType::KillByMonster,
+        HpReason::SubGear if owned_gadget() => PlayerDieType::KillByMonster,
         HpReason::SubGear => PlayerDieType::KillByGear,
         HpReason::SubFall => PlayerDieType::Fall,
         HpReason::SubDrawn => PlayerDieType::Drawn,
