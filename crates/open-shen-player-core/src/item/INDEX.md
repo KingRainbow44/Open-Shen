@@ -87,5 +87,6 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
-- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, and `Currency` with
-  its item ids, props, debt props, and not-enough and exceed-limit retcodes.
+- `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, `set_debt` (the
+  console's debt props), and `Currency` with its item ids, props, debt props, and not-enough and
+  exceed-limit retcodes.

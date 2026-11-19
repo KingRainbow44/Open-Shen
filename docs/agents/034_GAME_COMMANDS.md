@@ -580,7 +580,7 @@ changes nothing:
 | `GrantItems` | `item::grant(.., ActionReason::Gm)` | `gave 1000 x 202 to 100000001` |
 | `Teleport` | `begin_transfer(.., TransferDest::Pos { .. }, TransferReason::Gm)` | `teleported to scene 3 (x, y, z)` |
 | `Spawn` | `spawn_monster` or `spawn_gadget` at the `CurrentAvatar`'s `Transform`, `count` times; a failure despawns the earlier ones, a monster's weapons too | `spawned 3 x 21010101` |
-| `SetProp` | bounds check, then `set_prop` | `set PROP_PLAYER_LEVEL to 60` |
+| `SetProp` | bounds check, then `set_prop`, a currency or debt prop, or a stamina prop (below) | `set PROP_PLAYER_LEVEL to 60`, the value read back |
 | `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
@@ -590,6 +590,18 @@ changes nothing:
 | anything else (`QuestReport` never reaches `exec`) | none | `WrongServer` |
 
 `prop` takes any `PlayerProp` name `PlayerProp::from_name` knows, the full table, not a short list.
+The 12 currency props and the 2 stamina props are set too (human, 2026-11-19: "Build them"),
+bounded to the `u32` range where `PlayerProp::bounds()` names none (Resin keeps 0 to 2000). A
+currency prop above the held count grants the difference on its virtual item through
+`check_grant` and `grant` under `ActionReasonType::GM`, as official GM `SCOIN` runs
+`checkAddItem` and `addItem`, so a debt is repaid first; below it pays the difference through
+`check_cost` and `pay`, which refuse while a debt is held, as official `checkSubScoin`. A refusal is
+`Rejected` with the bag's code; Genesis (`PLAYER_MCOIN`) refuses to rise (`FAIL`), since `grant`
+never adds it. A debt prop (`PLAYER_WAIT_SUB_*`) writes player-core's `CurrencyDebt` through
+`item::set_debt`. `CUR_PERSIST_STAMINA` moves by the difference through world-combat's
+`change_stamina` (official GM `STAMINA` calls `Avatar::changeStamina`), so it stops at the
+stamina limit; `CUR_TEMPORARY_STAMINA`, which no official path sets, is written as given through
+`set_temporary_stamina`. The reply reads the prop back, so a capped or repaid value shows.
 `GmInvincible` is a runtime marker on the player entity (not saved, so off after a relog); 042's
 `change_hp` refuses damage to every avatar of a player that carries it, so an avatar added under
 godmode is covered with no system here.
@@ -690,7 +702,8 @@ Unit tests:
   `prop_and_setprop_are_one_command`, `prop_takes_the_name_with_or_without_its_prefix`,
   `godmode_parses_on_and_off_only`, `permission_set_parses_into_an_account_call`,
   `an_account_call_passes_the_callers_own_set_as_held`,
-  `a_refusal_and_a_local_run_each_write_one_audit_row`,
+  `a_refusal_and_a_local_run_each_write_one_audit_row` (the refusal half is `handle.rs`'s
+  `a_refusal_writes_one_audit_row`; the local half waits on `SpecKind::Local`),
   `a_negated_node_refuses_what_a_wildcard_grants`, `force_needs_its_own_node`,
   `quest_report_without_live_is_refused`, `a_remote_custom_command_parses_with_its_reported_node`,
   `an_unknown_name_everywhere_suggests_help`.
@@ -700,7 +713,7 @@ Unit tests:
   `a_flag_is_read_wherever_it_stands`, `a_quest_name_accepts_the_first_sub_quest_of_its_main`,
   `finishing_by_quest_name_lists_the_sub_quests`.
 - `remote.rs`: `a_custom_command_is_registered_only_on_the_servers_that_reported_it`,
-  `a_refresh_replaces_the_table`, `target_rule_none_travels_as_server`,
+  `target_rule_none_travels_as_server`,
   `a_row_without_a_player_target_is_skipped`, `a_name_beats_another_rows_alias`,
   `a_refused_listing_is_an_error`.
 - `chat.rs`: `long_output_is_split_into_500_character_messages`,
@@ -711,9 +724,14 @@ Unit tests:
   `a_chat_line_is_checked_against_the_players_online_permissions`,
   `a_dead_worker_is_replaced_by_the_next_line`,
   `a_worker_from_an_earlier_login_neither_runs_nor_answers`.
-- `handle.rs`: `unknown_names_fetch_the_command_table_at_most_once_per_gap`.
+- `handle.rs`: `unknown_names_fetch_the_command_table_at_most_once_per_gap`,
+  `a_refusal_writes_one_audit_row`, `a_refresh_replaces_the_table` (through `Console::refresh`).
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
+  `a_currency_prop_grants_or_pays_the_difference`,
+  `a_debt_prop_sets_the_debt_that_a_later_raise_repays_first`,
+  `a_currency_the_bag_or_the_wallet_refuses_is_rejected_unchanged`,
+  `persist_stamina_moves_under_its_limit_and_temporary_is_written_as_given`,
   `a_prop_value_out_of_bounds_is_rejected`, `unlock_map_unlocks_every_point_of_the_tables`,
   `godmode_blocks_damage_until_turned_off`,
   `a_custom_op_runs_its_registered_function`,
@@ -799,12 +817,13 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `recharge` and `permission`, as 035's other ops, 042, 057, 058 and 064 land.
 - [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
   gadget spawns, `Basic` and `Feature` props and custom ops.
-- [ ] `exec.rs`: the other ops as they land, and currency and stamina props (see Open questions).
+- [ ] `exec.rs`: the other ops as they land.
+- [x] `exec.rs`: currency, debt and stamina props.
 - [x] `remote.rs`: table tests, then the node fetch and refresh.
 - [x] `serve.rs`: the three subjects and the 30 s refresh, tested by calling the handlers.
-- [ ] `serve.rs`: in-process broker tests with paused time,
-  `an_announcement_reaches_every_online_player_once` and, after `quest-report`,
-  `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
+- [x] `serve.rs`: in-process broker test with paused time,
+  `an_announcement_reaches_every_online_player_once`.
+- [ ] `serve.rs`: after `quest-report`, `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
 - [x] `chat.rs`: split, profile, target memory, language and permission tests, then the
   `ContactMessage` executor and the per-player worker (after 066's M2 contact slice). It reaches
   the console through `RuntimeEnv.console` and runs on `RuntimeEnv.audits`, drained at shutdown.
@@ -814,26 +833,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
 ## Open questions
 
-- How do the stock `help` and `target` specs, listed with node "none", pass the registry's node
-  check? Treating `none` as a real node is wrong: only `*` would grant it, so ordinary players
-  would lose `help`. Options:
-  - `node: Option<&'static str>`, `None` allowed only for `SpecKind::Builtin`, and skipped by
-    `visible_to` and `required` (recommended: the type says it).
-  - An empty `node` allowed only for `SpecKind::Builtin`, skipped the same way.
-
-  Built with the recommended option as an agent pick for the M2 slice; awaiting the human's
-  confirmation.
-- The scope says `prop` sets any player prop, but `set_prop` stores only `Basic` and `Feature`
-  props. How do the 12 `Currency` props (`PLAYER_SCOIN`, `PLAYER_HCOIN`, `PLAYER_MCOIN`,
-  `PLAYER_RESIN`, home coin, legendary key, gcg coin and their wait-sub debts) and the two
-  `Stamina` props get set? Options:
-  - Build them: a currency prop grants or pays the difference on its virtual item (a debt prop
-    through `CurrencyDebt`), a stamina prop writes the `Stamina` component (recommended: the
-    scope asks for every prop).
-  - Leave them refused and point the operator at `give` for currencies.
-
-  Until answered, the `prop` parser refuses them with `ArgError::NotSettable` before routing,
-  and `exec` refuses them for any other sender.
+None.
 
 ## Progress
 
@@ -937,3 +937,15 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   entity kept the old worker and its sender, so every later line was dropped on the epoch check;
   a `Login` player hook from `game-seam` now removes `ContactLines`, and a test covers a rebound
   login getting its own worker.
+- [11-19-2026] (03:30:00) Human answers (2026-11-19): `help` and `target` keep `node: None`,
+  allowed only for `SpecKind::Builtin` (the agent pick is confirmed); `prop` sets the currency and
+  stamina props ("Build them"). Built: the parser no longer refuses them (`ArgError::NotSettable`
+  and `ExecError::NotSettable` are gone); `exec` grants or pays the difference on the virtual
+  item, writes a debt prop through player-core's new `item::set_debt`, moves persist stamina with
+  `change_stamina` (new `StaminaReason::Gm`) and writes temporary stamina with world-combat's new
+  `set_temporary_stamina`. Missing M2 tests added: `a_refusal_writes_one_audit_row` and
+  `a_refresh_replaces_the_table` in `handle.rs`, `an_announcement_reaches_every_online_player_once`
+  in `serve.rs` (in-process broker, paused time); they cover code that already existed, so they
+  passed when first run. `the_operator_permission_set_parses` belongs to the unbuilt `permission`
+  command (`SpecKind::Account`) and is not written. The missing M2 console checks are recorded in
+  `console/INDEX.md`.

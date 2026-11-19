@@ -77,7 +77,7 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
 - `src/proto.rs`: The generated `open_shen.world_combat` save messages.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
-  `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
+  `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.

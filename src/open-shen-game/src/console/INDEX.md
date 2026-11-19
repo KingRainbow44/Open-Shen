@@ -23,10 +23,27 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     shows as sent and no reply arrives.
   - [ ] **In-game:** send the server contact `help`, drop the connection and reconnect before the
     hold ends, then send `help` again; the second line gets a reply too.
+  - [ ] **In-game:** with two accounts online and `command.give.others` granted to the first, the
+    first sends the server contact `give 202 1 @<second uid>`; the second account's Mora rises by
+    one.
+  - [ ] **In-game:** with `command.*` and `-command.give.others`, send the server contact
+    `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`) and their
   parsers into `AdminOp`.
+  - [ ] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
+    every stock command, split over several messages if long.
+  - [ ] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count
+    rises by ten. Send `give Mystic 1`; the reply lists the candidates and nothing is granted.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, custom), `ExecError` and its `AdminError` mapping.
+  spawn, prop, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop: a
+  currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
+  through `change_stamina` and temporary stamina as given.
+  - [ ] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.
+    With 61 the reply names the bound and the rank is unchanged.
+  - [ ] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open
+    bag shows 5000, then `prop player_scoin 100 @<uid>` lowers it to 100.
+  - [ ] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel
+    drops to a fifth of a full 10000 bar and refills from there.
   - [ ] **In-game:** log in, type `give 202 1000 @<uid>` on the game's stdin; the reply says
     `gave 1000 x 202` and the Mora count in the open bag rises by 1000 without a relog.
   - [ ] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and

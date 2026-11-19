@@ -1337,3 +1337,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `grant_with_stack_limit_drops_the_excess_and_skips_a_full_stack`,
   `grant_with_stack_limit_grants_nothing_when_every_line_is_full` and the seam's
   `a_chest_cuts_each_bag_line_at_its_stack_limit_where_gathering_keeps_it_all`, seen failing first.
+- [11-19-2026] (03:31:00) 034 knock-on: `item::set_debt(world, player, currency, owed)` writes
+  `CurrencyDebt` and queues the debt prop's notify, for the console's `PLAYER_WAIT_SUB_*` props;
+  Resin and Legendary Key carry no debt and are left alone with a `warn!`. `charge_back` is still
+  unbuilt.
