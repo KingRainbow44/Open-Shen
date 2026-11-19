@@ -338,7 +338,7 @@ Actions:
 | `AttackByEnergy` | 15 | S1 | ability | `change_hp` with `AttackByEnergy`; a target whose `HpGuards::blocks_damage()` is skipped (official `attackByEnergyHandler`) |
 | `SetCrashDamage` | 1 | S1 | ability | the payload's `damage` into the server override map under `key`, its `hit_pos` into the target's global values `key_0` to `key_2`; no damage (official `setCrashDamageHandler`) |
 | `SetGlobalValueToOverrideMap`, `SetOverrideMapValue`, `SetRandomOverrideMapValue`, `SetSystemValueToOverrideMap`, `CopyGlobalValue`, `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`, `SetTeamFightPropertyToOverrideMapKey`, `SetCrystalShieldHpToOverrideMap`, `SetOvergrowDamgeToGlobalValue`, `ResetAbilitySpecial` | 1,064, 509, 243, 860, 793, 71, 3, 2, 4, 6, 0 | S1 | ability | write global values, or the override map; `SetOverrideMapValue` writes the instance's server override map (official `setServerFloatParam`), which evals and the sync read first only under `[game.ability] use_server_override_map` (official `is_use_server_override_map`, off by default); official also seeds that map with the specials a talent or `AbilityOverrideExcelConfig` changes (`initOverrideMapByOwnerAvatar`, `refreshServerTalentOverrideMap`), which waits for talents, so until then the switch covers only `SetOverrideMapValue` keys; the random value comes from the payload (none reads 0, as official); `SetRandomOverrideMapValue` refuses a payload value outside `valueRangeMin..valueRangeMax` (official, and Starlight (kitkat-multiverse), 7.0) |
-| `GetFightProperty` | 179 | S1 | ability | the `fightProp` of `fightPropSourceTarget` (`Target` or absent, `Caster`, `CasterOriginOwner`; any other source, or one without fight props, stays relayed) into the target's `GlobalValues`, the server override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
+| `GetFightProperty` | 179 | S1 | ability | the `fightProp` of `fightPropSourceTarget` (`Self` or absent the invoke's own entity, `Target`, `Caster`, `CasterOriginOwner`; any other source, or one without fight props, stays relayed) into the target's `GlobalValues`, the server override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry, clamped into `minValue..maxValue` under `useLimitRange`; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0); a `randomInRange` site is the client's roll and stays relayed |
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
 | `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, `EntityTagChangeNotify` to viewers |
@@ -1427,3 +1427,11 @@ map instead). `SetGlobalValueV2` clamps into `minValue..maxValue` under `useLimi
 `EquipAffixStart` and `GetTeamTotalMaxEnergyToOverridemap` run only on weapon affix abilities,
 which nothing grants until `AbilitySource::EquipAffix` grants land (056, 044), so their in-game
 checks wait on that. Not run in-game.
+
+[11-19-2026] (11:08:10) Second review fixes on `feat/world-ability-s1-actions`, correcting the
+10:57:12 entry: an absent `fightPropSourceTarget` is official `Self` (the 3.4 `GetFightProperty`
+constructor default; `getSelectedPredicateParam` reads `Self` as the source entity), so it reads
+the invoke's own entity, not the head target; `Target` still reads the target. Tests
+`get_fight_property_reads_its_own_entity_by_default` and
+`get_fight_property_reads_the_caster_top_owner_into_the_target`. The co-op in-game check now
+expects no `ServerUpdateGlobalValueNotify` for a `randomInRange` site. Not run in-game.
