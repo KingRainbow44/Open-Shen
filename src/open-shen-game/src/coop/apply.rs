@@ -479,11 +479,14 @@ fn reason_code(reason: Reason) -> u32 {
 mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::MpSettingType;
-    use open_shen_proto::game::PlayerLoginRsp;
-    use open_shen_transport::proto::{SavePlayerRsp, SaveResult, transfer_target};
-    use open_shen_transport::tunnel::{CloseReason, TunnelEvent};
+    use open_shen_proto::game::{PlayerLoginReq, PlayerLoginRsp};
+    use open_shen_transport::proto::{
+        SavePlayerRsp, SaveResult, TunnelSessionOpen, transfer_target,
+    };
+    use open_shen_transport::tunnel::{CloseReason, OutboundBatch, TunnelEvent};
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::world::WorldMode;
 
     use super::*;
     use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, THERE};
@@ -820,6 +823,51 @@ mod tests {
             coop.harness.world(GUEST.0).key(),
             crate::coop::admit::big(HOST)
         );
+        coop.shutdown().await;
+    }
+
+    async fn host_world_state(coop: &Coop) -> (WorldMode, bool, usize) {
+        coop.on(HOST, |world| {
+            let now = world.resource::<WallClock>().now();
+            let allowed = world.get_resource::<AllowedGuests>();
+            let arriving = allowed.map_or(0, |allowed| allowed.arriving(now));
+            let present = world.resource::<PlayerIndex>().get(GUEST).is_some();
+            (world.resource::<WorldState>().mode, present, arriving)
+        })
+        .await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_guest_whose_session_closes_before_attach_is_held_as_a_joined_guest() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        applied(&mut coop).await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
+        let open = TunnelSessionOpen {
+            uid: GUEST.0,
+            account_id: GUEST.0,
+            login_epoch: 9,
+            transfer: Some(target),
+            ..TunnelSessionOpen::default()
+        };
+        coop.gate(9).open_with(9, &open, None);
+        let login = PlayerLoginReq {
+            client_token: 9,
+            ..PlayerLoginReq::default()
+        };
+        coop.gate(9).send_packet(9, login.into(), 0);
+        coop.harness.node.commit().await;
+        let mut close = OutboundBatch::default();
+        close.session_close(coop.harness.gate.key(9).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(close).unwrap();
+        coop.pass(1).await;
+        coop.harness.answer_load(Some(blob), version).await;
+        let saved = coop.harness.dbgate.next_save().await;
+        assert_eq!(saved.message.uid, GUEST.0);
+        let held = host_world_state(&coop).await;
+        assert_eq!(held, (WorldMode::Multi, true, 0));
+        coop.pass(120).await;
+        let left = host_world_state(&coop).await;
+        assert_eq!(left, (WorldMode::Single, false, 0));
         coop.shutdown().await;
     }
 

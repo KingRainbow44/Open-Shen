@@ -159,13 +159,14 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     if let Some(version) = input.from_wait {
         cx.env().login.waits.remove_version(input.uid, version);
     }
+    // Before attach: a session closed meanwhile holds the guest, and its leave pairs with this.
+    if role == WorldRole::Guest && cx.key().kind == WorldKind::Big {
+        coop::arrived(cx.world, input.uid);
+    }
     if !attach(cx, &input, online) {
         return Ok(());
     }
     offline::catch_up(cx, input.uid);
-    if role == WorldRole::Guest && cx.key().kind == WorldKind::Big {
-        coop::arrived(cx.world, input.uid);
-    }
     let call = match input.transfer.as_ref().map(|transfer| &transfer.enter) {
         Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
         Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
