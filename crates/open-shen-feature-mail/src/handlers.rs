@@ -12,6 +12,8 @@ use crate::cache::{CacheState, Collected, MailboxCache, Waiting, has_unclaimed_i
 use crate::intent::{ClaimMails, MailOp, UpdateMails};
 use crate::reply::{answer, cache_mut, fetch, refuse};
 
+const MAX_WAITING: usize = 8;
+
 pub(crate) fn on_get_all_mail(world: &mut World, ctx: &HandlerCtx, req: GetAllMailReq) {
     let collected = Collected::from_flag(req.is_collected);
     answer_or_wait(world, ctx.player, Waiting::AllMailReq(*ctx, collected));
@@ -129,14 +131,18 @@ pub(crate) fn check_claim(
     Ok(kept)
 }
 
+/// A client that keeps asking while multi is silent gets `SVR_ERROR`, not a growing queue.
 fn answer_or_wait(world: &mut World, player: Entity, request: Waiting) {
-    match cache_mut(world, player).state {
-        CacheState::Ready => answer(world, player, request, true),
-        CacheState::Loading | CacheState::Empty | CacheState::Failed => {
-            cache_mut(world, player).waiting.push(request);
-            fetch(world, player);
-        }
+    let cache = cache_mut(world, player);
+    if cache.state == CacheState::Ready {
+        return answer(world, player, request, true);
     }
+    if cache.waiting.len() >= MAX_WAITING {
+        return answer(world, player, request, false);
+    }
+
+    cache_mut(world, player).waiting.push(request);
+    fetch(world, player);
 }
 
 /// Ids the cache lacks are dropped, as official drops ids it has no mail for.
@@ -539,5 +545,23 @@ mod tests {
             panic!("one fetch expected");
         };
         assert_eq!(fetch.generation, harness.generation());
+    }
+
+    #[test]
+    fn a_mailbox_request_past_eight_waiting_is_refused_at_once() {
+        let mut harness = Harness::new();
+        let ctx = harness.ctx(5);
+        for _ in 0..8 {
+            harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
+        }
+
+        let sent = harness.run(|world, _| on_get_all_mail(world, &ctx, GetAllMailReq::default()));
+
+        let [Packet::GetAllMailRsp(rsp)] = packets(&sent)[..] else {
+            panic!("one GetAllMailRsp expected, got {sent:?}");
+        };
+        assert_eq!(rsp.retcode, Retcode::SVR_ERROR.0);
+        let cache = harness.world.get::<MailboxCache>(harness.player).unwrap();
+        assert_eq!(cache.waiting.len(), 8);
     }
 }
