@@ -456,11 +456,11 @@ mod tests {
 
     #[test]
     fn a_preset_world_carries_the_ability_modifier_id_bound() {
-        let game = sections("[ability]\nmax_instanced_modifier_id = 2000\n");
+        let game = sections("[ability]\nmax_instanced_modifier_id = 4000\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
 
         let ability = resource::<AbilityConfig>(&preset);
-        assert_eq!(ability.max_instanced_modifier_id, Some(2000));
+        assert_eq!(ability.max_instanced_modifier_id, 4000);
     }
 
     #[test]

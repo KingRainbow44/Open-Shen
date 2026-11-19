@@ -42,7 +42,7 @@ the ability sync late joiners and new authorities read.
 - `src/meta.rs`: The meta invoke rows: modifier change, special float argument, override params,
   global values, add and remove ability, modifier apply entity and durability, pose parameter.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
-  optional modifier id bound), `apply_modifier` and `remove_modifier`.
+  modifier id bound, official 2000 by default), `apply_modifier` and `remove_modifier`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back.
 - `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
   `PoseParameters`, and the entity, avatar enter, team avatar, team enter and mp level enter info

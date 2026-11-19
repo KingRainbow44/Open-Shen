@@ -161,11 +161,19 @@ impl Default for CombatSection {
     }
 }
 
-/// Unset is no bound; official refuses ids above `modifier_id_error_num`, 2000 by default.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// Official `modifier_id_error_num` without a config; 4294967295 lifts the bound.
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AbilitySection {
-    pub max_instanced_modifier_id: Option<u32>,
+    pub max_instanced_modifier_id: u32,
+}
+
+impl Default for AbilitySection {
+    fn default() -> Self {
+        Self {
+            max_instanced_modifier_id: 2000,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -619,7 +627,7 @@ mod tests {
         assert!(!game.combat.check_hit_sender && !game.combat.recompute_damage);
         assert_eq!(game.combat.max_hit_damage, None);
         assert!(game.combat.abyss_kill_limbo_monster);
-        assert_eq!(game.ability.max_instanced_modifier_id, None);
+        assert_eq!(game.ability.max_instanced_modifier_id, 2000);
         assert_eq!(game.groups.unload_delay_ms, 10_000);
         assert_eq!(game.groups.max_unloads_per_pass, 50);
         assert_eq!(game.groups.pass_every_ms, 1_000);

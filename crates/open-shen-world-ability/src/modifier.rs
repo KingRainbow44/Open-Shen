@@ -10,10 +10,18 @@ use crate::error::AbilityError;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::state::{pop_state, push_state};
 
-/// `[game.ability]`; unset means no bound past official's refusal of id 0.
-#[derive(Resource, Clone, Copy, Debug, Default)]
+/// `[game.ability]`; the bound is official `modifier_id_error_num`, `u32::MAX` lifts it.
+#[derive(Resource, Clone, Copy, Debug)]
 pub struct AbilityConfig {
-    pub max_instanced_modifier_id: Option<u32>,
+    pub max_instanced_modifier_id: u32,
+}
+
+impl Default for AbilityConfig {
+    fn default() -> Self {
+        Self {
+            max_instanced_modifier_id: 2000,
+        }
+    }
 }
 
 /// The two id spaces of official `findAppliedModifier(id, is_server_modifier)`.
@@ -79,7 +87,7 @@ impl Modifiers {
     }
 }
 
-/// Official refuses id 0; `max_instanced_modifier_id` adds the upper bound when set.
+/// Official refuses id 0 and ids above `max_instanced_modifier_id`.
 pub fn apply_modifier(
     world: &mut World,
     target: Entity,
@@ -88,8 +96,10 @@ pub fn apply_modifier(
     let id = modifier.id.0;
     let bound = world
         .get_resource::<AbilityConfig>()
-        .and_then(|config| config.max_instanced_modifier_id);
-    if id == 0 || bound.is_some_and(|max| id > max) {
+        .copied()
+        .unwrap_or_default()
+        .max_instanced_modifier_id;
+    if id == 0 || id > bound {
         return Err(AbilityError::ModifierIdRange(id));
     }
 
@@ -219,8 +229,25 @@ mod tests {
     }
 
     #[test]
-    fn any_modifier_id_is_accepted_by_default() {
+    fn a_modifier_id_above_2000_is_refused_by_default_as_official() {
         let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+
+        let at_bound = testing::modifier(entity, InstancedAbilityId(1), 2000);
+        apply_modifier(&mut harness.world, entity, at_bound).unwrap();
+        let above = testing::modifier(entity, InstancedAbilityId(1), 2001);
+        let error = apply_modifier(&mut harness.world, entity, above).unwrap_err();
+
+        assert!(matches!(error, AbilityError::ModifierIdRange(2001)));
+        assert_eq!(error.to_string(), "modifier id 2001 is out of range");
+    }
+
+    #[test]
+    fn a_raised_bound_accepts_a_larger_modifier_id() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(AbilityConfig {
+            max_instanced_modifier_id: u32::MAX,
+        });
         let entity = harness.world.spawn_empty().id();
         let modifier = testing::modifier(entity, InstancedAbilityId(1), 5_000_000);
 
@@ -235,22 +262,5 @@ mod tests {
 
         let error = apply_modifier(&mut harness.world, entity, modifier).unwrap_err();
         assert!(matches!(error, AbilityError::ModifierIdRange(0)));
-    }
-
-    #[test]
-    fn a_modifier_id_above_a_set_bound_is_rejected() {
-        let mut harness = Harness::new();
-        harness.world.insert_resource(AbilityConfig {
-            max_instanced_modifier_id: Some(2000),
-        });
-        let entity = harness.world.spawn_empty().id();
-
-        let at_bound = testing::modifier(entity, InstancedAbilityId(1), 2000);
-        apply_modifier(&mut harness.world, entity, at_bound).unwrap();
-        let above = testing::modifier(entity, InstancedAbilityId(1), 2001);
-        let error = apply_modifier(&mut harness.world, entity, above).unwrap_err();
-
-        assert!(matches!(error, AbilityError::ModifierIdRange(2001)));
-        assert_eq!(error.to_string(), "modifier id 2001 is out of range");
     }
 }
