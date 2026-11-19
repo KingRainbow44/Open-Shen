@@ -134,7 +134,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   broadcast and its world and scene builders.
 - `src/movement.rs`: Entity move, sync transform and forced position handlers, `place_player`,
   bounds and speed drag-backs, the official speed check (`MoveType`, `speed_step`,
-  `SpeedSamples`, `over_limit`).
+  `SpeedSamples`, `over_limit`), `valid_pos` and `valid_rot` (official `isPosValid` and
+  `isValidRot`).
   - [ ] **In-game:** log in and walk, sprint, climb and glide for two minutes; no
     rubber-banding, and after a relog the avatar stands where it stopped.
   - [ ] **In-game:** in co-op, the partner walks around; their avatar moves smoothly on this
