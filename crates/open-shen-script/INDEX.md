@@ -93,7 +93,11 @@ unbound name.
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`,
-  `SwitchSceneEnvAnimal` (0 in the big world for types 0 to 2; no spawner exists yet).
+  `SwitchSceneEnvAnimal` (0 in the big world for types 0 to 2; no spawner exists yet),
+  `SetWeatherAreaState` (world-scene's open and close on the frame's scene, -1 when unchanged).
+  - [ ] **In-game:** defeat Andrius in Wolvendom (scene 3, group 133002259, near x 1982,
+    z -239) while standing in the arena; its script closes weather area 4 and the arena's cloudy
+    sky gives way to the surrounding weather without a reload.
 - `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
   gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.
