@@ -1063,6 +1063,22 @@ mod tests {
         }
 
         #[tokio::test(start_paused = true)]
+        async fn each_save_now_sends_a_dirty_block_one_version_above_the_last() {
+            let (mut harness, world) = logged_in().await;
+            dirty(&world).await;
+            world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
+            written(harness.dbgate.next_save().await).await;
+            until(|| saved_versions(&harness) == [(BLOCK.0, 1)]).await;
+            let redirty = |cx: &mut WorldCx<'_>| mark_block_dirty(cx.world, BLOCK);
+            world.run(redirty).await.unwrap();
+            world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
+            written(harness.dbgate.next_save().await).await;
+            until(|| saved_versions(&harness) == [(BLOCK.0, 2)]).await;
+            let (_, versions) = held(&world).await;
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(2))]));
+        }
+
+        #[tokio::test(start_paused = true)]
         async fn the_cadence_saves_a_dirty_block_of_a_clean_player() {
             let built = crate::GameBuilder::stock().assemble().unwrap();
             let config = LoginSaveConfig {
