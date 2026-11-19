@@ -21,7 +21,6 @@ use crate::push::Pusher;
 use crate::service::{Fail, MultiService, serve_rpc};
 
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
-const ADD_TRIES: u32 = 3;
 
 /// What dbgate's queue holds after an append.
 #[derive(Debug, PartialEq, Eq)]
@@ -73,25 +72,31 @@ impl OfflineService {
         };
         let request_id =
             NonZeroU64::new(request.request_id).map_or_else(random_request, OfflineOpRequestId);
-        let reply = send(&self.broker, uid, request_id, &op, ADD_TRIES).await;
+        // One try, so the answer lands inside the caller's own request timeout.
+        let reply = send(&self.broker, uid, request_id, &op, 1).await;
 
         let answer = answer(reply)?;
         if Retcode(answer.retcode) == Retcode::SUCC {
-            self.push(uid, answer.seq).await;
+            self.push(uid, answer.seq);
         }
 
         Ok(answer)
     }
 
-    async fn push(&self, uid: Uid, seq: u64) {
+    /// Detached, so a slow node locate never holds the reply.
+    fn push(&self, uid: Uid, seq: u64) {
+        let pusher = self.pusher.clone();
         let notify = OfflineOpNotify {
             uid: uid.0,
             seq,
             ..OfflineOpNotify::default()
         };
-        if let Err(error) = self.pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
-            debug!("offline op push to uid {} failed: {error}", uid.0);
-        }
+
+        tokio::spawn(async move {
+            if let Err(error) = pusher.push(&game::PUSH_OFFLINE_OP, uid, &notify).await {
+                debug!("offline op push to uid {} failed: {error}", uid.0);
+            }
+        });
     }
 }
 
@@ -386,9 +391,32 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_append_unanswered_after_every_try_is_unavailable() {
+    async fn an_offline_add_answers_without_waiting_for_the_push() {
         let fixture = Fixture::new().await;
-        fixture.db().drop_appends = ADD_TRIES;
+        let node = broker(&fixture.bus, ServiceKind::Node, 1);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
+        let mut locate = node
+            .serve(&node.route(&node::PLAYER_LOCATE), group)
+            .await
+            .unwrap();
+        tokio::spawn(async move {
+            let mut unanswered = Vec::new();
+            while let Some(request) = locate.next().await {
+                unanswered.push(request);
+            }
+        });
+
+        let started = tokio::time::Instant::now();
+        let service = offline(&fixture, 1);
+        let added = service.add(Partition(0), add_request(7, 3)).await.unwrap();
+        assert_eq!(added.retcode, 0);
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_append_is_unavailable_and_not_retried() {
+        let fixture = Fixture::new().await;
+        fixture.db().drop_appends = 1;
 
         let service = offline(&fixture, 1);
         let unsettled = service
@@ -396,7 +424,7 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(unsettled.status, FailStatus::Unavailable);
-        assert_eq!(fixture.db().append_requests(), [5, 5, 5]);
+        assert_eq!(fixture.db().append_requests(), [5]);
     }
 
     #[tokio::test(start_paused = true)]
