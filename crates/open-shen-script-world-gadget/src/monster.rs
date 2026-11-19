@@ -150,18 +150,18 @@ fn get_group_monster_count(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError
     Ok(cx.group().map_or(0, |group| monster_count(cx.world, group)))
 }
 
-/// 0 for a group that is not loaded, as official.
+/// 0 for a group that is not registered, as official.
 fn get_group_monster_count_by_group_id(
     cx: &mut ScriptCx,
     group_id: u32,
 ) -> Result<i64, ScriptError> {
-    let group = cx.group_or_own(GroupId(group_id));
+    let group = cx.load_group_or_own(GroupId(group_id));
     Ok(group.map_or(0, |group| monster_count(cx.world, group)))
 }
 
 /// Config ids in entity id order, official `Group::foreachEntity` over `entity_map_`.
 fn get_group_alive_monster_list(cx: &mut ScriptCx, group_id: u32) -> Result<Vec<u32>, ScriptError> {
-    let group = cx.group_in_scene(GroupId(group_id))?;
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
     let Some(members) = cx.world.get::<GroupMembers>(group) else {
         return Ok(Vec::new());
     };
@@ -203,7 +203,7 @@ fn set_monster_battle_by_group(
     cx: &mut ScriptCx,
     (config_id, group_id): (u32, u32),
 ) -> Result<i64, ScriptError> {
-    let group = cx.group_in_scene(GroupId(group_id))?;
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
     let monster = member(cx.world, group, MemberKind::Monster, ConfigId(config_id)).ok_or(
         ScriptError::NoEntity {
             group_id: GroupId(group_id),
@@ -222,11 +222,11 @@ fn monster_count(world: &World, group: Entity) -> i64 {
 }
 
 fn find_monster(
-    cx: &ScriptCx,
+    cx: &mut ScriptCx,
     group_id: GroupId,
     config_id: ConfigId,
 ) -> Result<Entity, ScriptError> {
-    let group = cx.group_or_own(group_id)?;
+    let group = cx.load_group_or_own(group_id)?;
     member(cx.world, group, MemberKind::Monster, config_id).ok_or(ScriptError::NoEntity {
         group_id: if group_id.0 == 0 {
             cx.frame.group_id
