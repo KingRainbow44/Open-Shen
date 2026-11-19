@@ -7,9 +7,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{EntityCategory, EntityId, PeerId, Uid};
 use open_shen_world_scene::aoi::viewers_of;
-use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::entity::PlayerOwned;
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{
     InvokeCtx, controls, forward_rule, group_receivers, recipients,
@@ -17,7 +15,6 @@ use open_shen_world_scene::invoke::{
 use open_shen_world_scene::peer::Peer;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::team::current_avatar;
-use open_shen_world_scene::team::entities::{MpLevelEntity, TeamEntity};
 use tracing::{debug, trace, warn};
 
 use crate::meta;
@@ -165,27 +162,20 @@ pub(crate) fn notify_players(
     about.map_or_else(Vec::new, |entity| viewers_of(world, entity))
 }
 
-/// Official `canHandleAbilityInvoke`: server entities for anyone, others for owner or authority.
+/// Official `canHandleAbilityInvoke`: weather, scene and team entities for anyone, else authority.
 pub(crate) fn can_handle(world: &World, sender: &InvokeCtx, entity: Entity) -> bool {
-    let entity_ref = world.entity(entity);
-    if entity_ref.contains::<TeamEntity>()
-        || entity_ref.contains::<MpLevelEntity>()
-        || entity_ref.contains::<SceneRoot>()
-    {
-        return true;
-    }
-    let category = entity_ref
-        .get::<InScene>()
+    let category = world
+        .get::<InScene>(entity)
         .and_then(|in_scene| in_scene.id.category());
-    if category == Some(EntityCategory::Weather) {
-        return true;
-    }
-    if owner_of(world, entity).is_some_and(|(_, uid)| uid == sender.uid)
-        || entity_ref.get::<PlayerOwned>() == Some(&PlayerOwned(sender.uid))
+    if world.get::<SceneRoot>(entity).is_some()
+        || matches!(
+            category,
+            Some(EntityCategory::Weather | EntityCategory::Scene | EntityCategory::Team)
+        )
     {
         return true;
     }
-    entity_ref.get::<Authority>() == Some(&Authority(sender.peer))
+    controls(world, sender, entity)
 }
 
 /// Official `dispatchSingleAbilityInvoke`; a failure answers `AbilityInvocationFailNotify`.
@@ -396,6 +386,25 @@ mod tests {
             harness.sent::<AbilityInvocationsNotify>(),
             [(Recipient::Players(vec![OWNER, GUEST]), notify(vec![entry]))]
         );
+    }
+
+    #[test]
+    fn a_guest_mp_level_invoke_is_not_dispatched() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, Vec3::ZERO);
+        harness.enter(GUEST, scene, Vec3::ZERO);
+        let level = harness.mp_level(scene);
+        let id = harness.entity_id(level);
+
+        harness.ability_invoke(
+            GUEST,
+            notify(vec![global(id, "Guest", ForwardType::TO_ALL)]),
+        );
+        harness.ability_invoke(OWNER, notify(vec![global(id, "Host", ForwardType::TO_ALL)]));
+
+        assert!(!has_global(&harness, level, "Guest"));
+        assert!(has_global(&harness, level, "Host"));
     }
 
     #[test]

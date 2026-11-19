@@ -28,7 +28,7 @@ use open_shen_world_scene::peer::Peer;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
-use open_shen_world_scene::team::entities::TeamEntity;
+use open_shen_world_scene::team::entities::{MpLevelEntity, TeamEntity};
 use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
@@ -354,6 +354,21 @@ impl Harness {
             .insert(OnField { slot: 1, weapon_id });
         self.settle();
         avatar
+    }
+
+    pub fn mp_level(&mut self, scene: Entity) -> Entity {
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::MpLevel,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Host,
+            id: SpawnId::Allocate,
+        };
+        let level = spawn_entities(&mut self.world, vec![(None, spec)], meet()).unwrap()[0];
+        self.world.entity_mut(level).insert(MpLevelEntity);
+        self.settle();
+        level
     }
 
     pub fn team_entity(&mut self, uid: Uid, scene: Entity) -> Entity {
