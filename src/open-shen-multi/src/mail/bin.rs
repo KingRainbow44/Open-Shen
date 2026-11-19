@@ -190,6 +190,7 @@ impl GlobalMail {
             begin_at: UnixMillis(bin.begin_at_ms),
             end_at: UnixMillis(bin.end_at_ms),
             created_before: UnixMillis(bin.created_before_ms),
+            revoked: bin.revoked,
         }))
     }
 }

@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -44,7 +43,6 @@ pub(crate) struct MailService {
     slots: Slots<Uid, Mailbox>,
     /// `None` until first needed, and again after `mail.global.changed`.
     globals: AsyncMutex<Globals>,
-    highest_global: AtomicU32,
     /// Uids whose stored mailbox may hold a `Claiming` mail, for the retry task.
     stuck: Mutex<BTreeSet<Uid>>,
     caps: MailCaps,
@@ -68,7 +66,6 @@ impl MailService {
             broker,
             slots: Slots::new(Duration::from_millis(config.cache_idle_ms)),
             globals: AsyncMutex::new(None),
-            highest_global: AtomicU32::new(0),
             stuck: Mutex::new(BTreeSet::new()),
             caps: MailCaps::OFFICIAL,
             default_expire_days: config.mail.default_expire_days,
@@ -257,10 +254,7 @@ impl MailService {
         let mut cached = self.globals.lock().await;
         let globals = self.load_globals(&mut cached).await?;
         let highest = globals.iter().map(|global| global.id.0.get()).max();
-        let highest = highest
-            .unwrap_or_default()
-            .max(self.highest_global.load(Ordering::Relaxed));
-        let Some(id) = global::next_id(highest, now) else {
+        let Some(id) = global::next_id(highest.unwrap_or_default(), now) else {
             return Err(internal("global mail ids are exhausted"));
         };
         let id = id.0.get();
@@ -283,7 +277,6 @@ impl MailService {
         self.store
             .save(BlobKind::GlobalMail, 0, id, &mut versioned)
             .await?;
-        self.highest_global.fetch_max(id, Ordering::Relaxed);
         *cached = None;
         drop(cached);
         self.announce_global(id, true).await;
@@ -299,8 +292,18 @@ impl MailService {
         request: RevokeGlobalMailReq,
     ) -> Result<RevokeGlobalMailRsp, Fail> {
         let mut cached = self.globals.lock().await;
+        let mut stored = self
+            .store
+            .load::<GlobalMailBin>(BlobKind::GlobalMail, 0, request.id)
+            .await?;
+        if stored.version == DataVersion(0) {
+            return Ok(RevokeGlobalMailRsp::default());
+        }
+
+        stored.value.revoked = true;
+        stored.value.mail = None;
         self.store
-            .delete(BlobKind::GlobalMail, 0, request.id)
+            .save(BlobKind::GlobalMail, 0, request.id, &mut stored)
             .await?;
         *cached = None;
         drop(cached);
@@ -948,6 +951,28 @@ mod tests {
             ..GetMailsReq::default()
         };
         assert!(fixture.service.list(other).await.unwrap().mails.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_revoked_global_mail_id_is_never_handed_out_again_after_a_restart() {
+        let fixture = Fixture::new().await;
+        let now = UnixMillis::now();
+        let send = SendGlobalMailReq {
+            mail: Some(item_body(202, 1)),
+            begin_at_ms: now.0,
+            end_at_ms: now.0 + 60_000,
+            ..SendGlobalMailReq::default()
+        };
+        let first = fixture.service.send_global(send.clone()).await.unwrap();
+        let revoke = RevokeGlobalMailReq {
+            id: first.id,
+            ..RevokeGlobalMailReq::default()
+        };
+        fixture.service.revoke_global(revoke).await.unwrap();
+
+        let restarted = MailService::new(fixture.service.broker().clone(), &MultiConfig::default());
+        let second = restarted.send_global(send).await.unwrap();
+        assert!(second.id > first.id);
     }
 
     #[tokio::test(start_paused = true)]

@@ -19,6 +19,7 @@ message GlobalMailBin {
   uint64 begin_at_ms = 3;
   uint64 end_at_ms = 4;
   uint64 created_before_ms = 5;    // accounts created at or after it never receive the mail
+  bool revoked = 6;                // kept as a tombstone, so its id is never handed out again
 }
 
 // Operator entries only; pack entries are rebuilt from the pack at start.

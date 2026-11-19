@@ -23,6 +23,7 @@ pub(crate) struct GlobalMail {
     pub(crate) end_at: UnixMillis,
     /// Accounts created at or after it never receive the mail, as the official per-uid send.
     pub(crate) created_before: UnixMillis,
+    pub(crate) revoked: bool,
 }
 
 impl GlobalMail {
@@ -49,7 +50,7 @@ impl GlobalMail {
     }
 }
 
-/// Revoke deletes the record, so ids follow the clock and a revoked id is never handed out again.
+/// Above `highest_seen`, revoked tombstones included, and never behind the clock in seconds.
 pub(crate) fn next_id(highest_seen: u32, now: UnixMillis) -> Option<GlobalMailId> {
     let clock = u32::try_from(now.as_secs()).unwrap_or(u32::MAX);
     let next = highest_seen.checked_add(1)?.max(clock);
@@ -75,6 +76,7 @@ pub(crate) mod tests {
             begin_at,
             end_at,
             created_before: NOW,
+            revoked: false,
         }
     }
 

@@ -249,7 +249,7 @@ impl Mailbox {
             }
 
             let settled = match global.window(now) {
-                _ if !global.admits(created) => true,
+                _ if global.revoked || !global.admits(created) => true,
                 Window::Closed => true,
                 Window::NotYet => false,
                 Window::Open => match self.insert(global.copy_at(now), now, caps) {
@@ -914,6 +914,18 @@ pub(crate) mod tests {
             let later = NOW.saturating_add(Duration::from_secs(30));
             let delivered = mailbox.deliver_global(&[window], UnixMillis(0), later, caps(10));
             assert_eq!(mailbox.mail(delivered[0]).unwrap().expire_at, end);
+        }
+
+        #[test]
+        fn a_revoked_global_mail_is_settled_without_a_copy() {
+            let revoked = GlobalMail {
+                revoked: true,
+                ..global(6, NOW, NOW.saturating_add(DAY))
+            };
+            let mut mailbox = Mailbox::default();
+            let delivered = mailbox.deliver_global(&[revoked], UnixMillis(0), NOW, caps(10));
+            assert!(delivered.is_empty());
+            assert_eq!(mailbox.global_cursor, 6);
         }
 
         #[test]
