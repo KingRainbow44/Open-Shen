@@ -37,8 +37,6 @@ use crate::paging::LoginPages;
 const SUCC: i32 = Retcode::SUCC.0;
 /// Under node's 60 s hold cap; a retried delete only extends the hold.
 const BLOCK_DELETE_HOLD_MS: u32 = 30_000;
-/// The hold waits on the player's lane, so a slow node must not stall its saves for long.
-const BLOCK_DELETE_HOLD_TIMEOUT: Duration = Duration::from_secs(1);
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
 type JobWork<R> = Pin<Box<dyn Future<Output = Result<R, JobError>> + Send>>;
@@ -77,6 +75,7 @@ pub(crate) struct Shared {
     block_page: u32,
     delete_grace: Duration,
     drain_timeout: Duration,
+    node_hold_timeout: Duration,
 }
 
 impl Shared {
@@ -92,6 +91,7 @@ impl Shared {
             block_page: config.block_page,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             drain_timeout: Duration::from_millis(config.drain_timeout_ms),
+            node_hold_timeout: config.node_hold_timeout,
         }
     }
 
@@ -625,6 +625,7 @@ fn delete_blocks(
 ) -> Result<Planned<DeleteBlocksRsp>, InvalidRequest> {
     let (uid, ids) = convert::block_deletes(req)?;
     let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
+    let hold_timeout = shared.node_hold_timeout;
     Ok(Planned::with_job_error(LaneKey::Player(uid), async move {
         let hold = HoldLoginsReq {
             uid: uid.0,
@@ -634,7 +635,7 @@ fn delete_blocks(
         let route = broker.route(&node::PLAYER_HOLD);
         let context = Context::default();
         let held = broker
-            .request_with_timeout(&route, &hold, &context, BLOCK_DELETE_HOLD_TIMEOUT)
+            .request_with_timeout(&route, &hold, &context, hold_timeout)
             .await;
         let held = held.map_err(JobError::NodeUnavailable)?;
         if held.retcode != SUCC {

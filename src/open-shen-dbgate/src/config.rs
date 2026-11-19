@@ -7,6 +7,8 @@ use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 pub(crate) const MAX_BLOCK_PAGE: u32 = 30;
+/// The hold waits on the player's lane, so a slow node must not stall its saves for long.
+const MAX_NODE_HOLD_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -22,6 +24,9 @@ pub struct DbgateConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
+    /// `[broker] request_timeout_ms` up to `MAX_NODE_HOLD_TIMEOUT`, set by `load_config`.
+    #[serde(skip)]
+    pub node_hold_timeout: Duration,
 }
 
 impl Default for DbgateConfig {
@@ -35,6 +40,7 @@ impl Default for DbgateConfig {
             drain_timeout_ms: 10_000,
             delete_grace_secs: 7 * 24 * 60 * 60,
             heartbeat_interval: Duration::from_secs(5),
+            node_hold_timeout: MAX_NODE_HOLD_TIMEOUT,
         }
     }
 }
@@ -56,6 +62,8 @@ pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
         });
     }
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    config.node_hold_timeout =
+        Duration::from_millis(broker.request_timeout_ms).min(MAX_NODE_HOLD_TIMEOUT);
     Ok(config)
 }
 
@@ -120,6 +128,14 @@ mod tests {
         assert_eq!(config.heartbeat_interval, Duration::from_millis(750));
         let zero = load_with_broker("", "heartbeat_interval_ms = 0");
         assert_eq!(rejected_key(zero), "heartbeat_interval_ms");
+    }
+
+    #[test]
+    fn the_node_hold_timeout_is_the_broker_request_timeout_up_to_a_second() {
+        let config = load("").unwrap();
+        assert_eq!(config.node_hold_timeout, Duration::from_secs(1));
+        let config = load_with_broker("", "request_timeout_ms = 500").unwrap();
+        assert_eq!(config.node_hold_timeout, Duration::from_millis(500));
     }
 
     #[test]

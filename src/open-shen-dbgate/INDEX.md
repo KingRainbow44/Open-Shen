@@ -10,7 +10,8 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
 ---
 
 - `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks
-  (it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`).
+  (it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`, and
+  `[broker] request_timeout_ms`, capped at 1 s, as `node_hold_timeout`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
   ways, the uid lookup reply with a ban's end and reason.
 - `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
