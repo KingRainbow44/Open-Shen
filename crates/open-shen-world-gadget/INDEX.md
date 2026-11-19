@@ -12,12 +12,15 @@ pipeline.
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
+- `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
+  chests with no drop, chests on an empty drop row, and the empty drop rows.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
 - `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check (boss and blossom chests
   refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
   order (die event, `ChestOpened`, state 102, then dead and gone with `VISION_DIE`), and the
-  opened chest record that outranks script and saved state.
+  opened chest record that outranks script and saved state. The chests the 7.2.0 pack leaves
+  without a drop are listed in `docs/wiki/missing-resources/` at the repository root.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation, fades, and its items reach the bag.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
