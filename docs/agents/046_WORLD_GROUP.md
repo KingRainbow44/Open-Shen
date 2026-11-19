@@ -938,7 +938,8 @@ entity enters as its own entity type (`param2` is its category, so a source `""`
 it), carries the controlling player's uid and never requests a group reload; a member that loses
 its `PlayerControlled` leaves silently, as a despawned one does (agent, open question 2). An avatar
 switch hands the old avatar's regions to the new current avatar with no LEAVE or ENTER, as official
-`VISION_REPLACE` (`Region::isTriggerEnterLeaveEvtByVisionType`), so one player counts once in
+`VISION_REPLACE` (`Region::isTriggerEnterLeaveEvtByVisionType`), also when a team change takes the
+old avatar off the field (and out of the scene) in the same step, so one player counts once in
 `GetRegionEntityCount`. Enter raises `ENTER_REGION { param1: region config id, param2: entity
 type, source_eid: region entity, target_eid: entity, uid }`, leave raises `LEAVE_REGION` the same
 way, with the avatar's owner or the `PlayerControlled` uid, and for both it also emits this
@@ -1324,6 +1325,7 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_player_controlled_monster_enters_regions_and_leaves_them_when_released`,
   `a_source_0_region_ignores_monsters_gadgets_weapons_and_team_entities`,
   `switching_avatars_inside_a_region_moves_membership_without_an_event`,
+  `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
   `a_region_vision_type_list_applies_only_while_inside`,
   `an_avatar_leaving_the_big_region_clears_the_eye_point`.
 - `vm.rs`: `current_call_is_removed_after_a_failing_action`,
@@ -1627,3 +1629,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   release), and those three choices are open question 2.
 - [11-19-2026] (01:36:40) "Catalogue wins" (002): `persistent_extra` is now in this plan's M2
   slice, for 053's persistent `CreateMonster`.
+- [11-19-2026] (01:43:15) Review fix: the switch hand-off no longer needs the old avatar in the
+  scene, so a team change that drops the current avatar (`take_off` strips its `InScene`) moves
+  membership silently instead of raising a second ENTER; test
+  `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`, seen failing first.
