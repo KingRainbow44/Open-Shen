@@ -7,10 +7,14 @@ use tracing::warn;
 use crate::binout::quest::{QuestFile, SubQuestRow};
 use crate::error::PackError;
 use crate::excel::bargain::BargainRow;
+use crate::excel::coop::CoopTables;
+use crate::excel::daily_task::DailyTaskTables;
 use crate::excel::giving::GivingTables;
 use crate::excel::inference::InferenceTables;
+use crate::excel::personal_line::PersonalLineRow;
 use crate::excel::quest::{ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow};
 use crate::excel::quest_type::QuestCondType;
+use crate::excel::rand_task::RandTaskTables;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
@@ -27,6 +31,17 @@ const TALK_EXCEL: &str = "ExcelBinOutput/TalkExcelConfigData.json";
 const GIVING_EXCEL: &str = "ExcelBinOutput/GivingExcelConfigData.json";
 const GIVING_GROUP_EXCEL: &str = "ExcelBinOutput/GivingGroupExcelConfigData.json";
 const BARGAIN_EXCEL: &str = "ExcelBinOutput/BargainExcelConfigData.json";
+const DAILY_TASK_EXCEL: &str = "ExcelBinOutput/DailyTaskExcelConfigData.json";
+const DAILY_TASK_LEVEL_EXCEL: &str = "ExcelBinOutput/DailyTaskLevelExcelConfigData.json";
+const DAILY_TASK_REWARD_EXCEL: &str = "ExcelBinOutput/DailyTaskRewardExcelConfigData.json";
+const CITY_TASK_OPEN_EXCEL: &str = "ExcelBinOutput/CityTaskOpenExcelConfigData.json";
+const RAND_TASK_EXCEL: &str = "ExcelBinOutput/RandTaskExcelConfigData.json";
+const RAND_TASK_REWARD_EXCEL: &str = "ExcelBinOutput/RandTaskRewardConfigData.json";
+const MAIN_COOP_EXCEL: &str = "ExcelBinOutput/MainCoopExcelConfigData.json";
+const COOP_CHAPTER_EXCEL: &str = "ExcelBinOutput/CoopChapterExcelConfigData.json";
+const COOP_POINT_EXCEL: &str = "ExcelBinOutput/CoopPointExcelConfigData.json";
+const COOP_REWARD_EXCEL: &str = "ExcelBinOutput/CoopRewardExcelConfigData.json";
+const PERSONAL_LINE_EXCEL: &str = "ExcelBinOutput/PersonalLineExcelConfigData.json";
 const QUEST_DIR: &str = "BinOutput/Quest";
 const ACCEPT_OVERLAY: &str = "Server/QuestAccept.json";
 
@@ -41,6 +56,10 @@ pub struct QuestTables {
     pub talk: TalkTables,
     pub giving: GivingTables,
     pub bargains: Table<BargainRow>,
+    pub daily: DailyTaskTables,
+    pub rand_task: RandTaskTables,
+    pub coop: CoopTables,
+    pub personal_lines: Table<PersonalLineRow>,
     by_main: BTreeMap<MainQuestId, Vec<QuestId>>,
     by_accept_cond: BTreeMap<(QuestCondType, i64), Vec<QuestId>>,
     post_quests: BTreeMap<QuestId, Vec<QuestId>>,
@@ -225,6 +244,23 @@ impl QuestTables {
             groups: read_table(pack, GIVING_GROUP_EXCEL, &mut errors),
         };
         let bargains = read_table(pack, BARGAIN_EXCEL, &mut errors);
+        let daily = DailyTaskTables {
+            tasks: read_table(pack, DAILY_TASK_EXCEL, &mut errors),
+            levels: read_table(pack, DAILY_TASK_LEVEL_EXCEL, &mut errors),
+            rewards: read_table(pack, DAILY_TASK_REWARD_EXCEL, &mut errors),
+            cities: read_list(pack, CITY_TASK_OPEN_EXCEL, &mut errors),
+        };
+        let rand_task = RandTaskTables {
+            tasks: read_table(pack, RAND_TASK_EXCEL, &mut errors),
+            rewards: read_table(pack, RAND_TASK_REWARD_EXCEL, &mut errors),
+        };
+        let coop = CoopTables {
+            mains: read_table(pack, MAIN_COOP_EXCEL, &mut errors),
+            chapters: read_table(pack, COOP_CHAPTER_EXCEL, &mut errors),
+            points: read_table(pack, COOP_POINT_EXCEL, &mut errors),
+            rewards: read_table(pack, COOP_REWARD_EXCEL, &mut errors),
+        };
+        let personal_lines = read_table(pack, PERSONAL_LINE_EXCEL, &mut errors);
 
         let mut subs = Vec::new();
         match read_dir::<QuestFile>(pack, QUEST_DIR) {
@@ -250,6 +286,10 @@ impl QuestTables {
                 talk,
                 giving,
                 bargains,
+                daily,
+                rand_task,
+                coop,
+                personal_lines,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -270,6 +310,17 @@ impl QuestTables {
             self.giving.givings.len(),
             self.giving.groups.len(),
             self.bargains.len(),
+            self.daily.tasks.len(),
+            self.daily.levels.len(),
+            self.daily.rewards.len(),
+            self.daily.cities.len(),
+            self.rand_task.tasks.len(),
+            self.rand_task.rewards.len(),
+            self.coop.mains.len(),
+            self.coop.chapters.len(),
+            self.coop.points.len(),
+            self.coop.rewards.len(),
+            self.personal_lines.len(),
         ]
     }
 }
@@ -285,6 +336,17 @@ fn read_table<R: Row + DeserializeOwned>(
             errors.push(error);
             Table::default()
         })
+}
+
+fn read_list<R: DeserializeOwned>(
+    pack: &PackDir,
+    path: &str,
+    errors: &mut Vec<PackError>,
+) -> Vec<R> {
+    read_rows(pack, path, Presence::Required).unwrap_or_else(|error| {
+        errors.push(error);
+        Vec::new()
+    })
 }
 
 /// A repeated `subId` fails the load; a row for a sub quest the binout lacks only warns.

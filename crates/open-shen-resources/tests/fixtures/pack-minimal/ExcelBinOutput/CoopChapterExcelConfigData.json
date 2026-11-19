@@ -1,0 +1,4 @@
+[
+  {"id": 9301, "beginTimeStr": "2021-03-16 00:00:00", "openMaterialId": 107, "openMaterialNum": 1,
+   "unlockCond": [{"args": [90102, 0], "condType": "COOP_COND_FINISH_QUEST"}, {"args": [0, 0]}]}
+]

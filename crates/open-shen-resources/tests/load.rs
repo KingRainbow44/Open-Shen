@@ -292,6 +292,27 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
     assert_eq!(giving.giving_method, GivingMethod::Exact);
     assert_eq!(quest.giving.groups.get(90111).unwrap().item_ids.len(), 2);
     assert_eq!(quest.bargains.get(1).unwrap().space, 6000);
+    assert_eq!(quest.daily.tasks.len(), 2);
+    assert_eq!(
+        quest.daily.task_reward(9101, 6).unwrap().drop_id,
+        DropId(9102)
+    );
+    assert_eq!(quest.daily.city(1).unwrap().backup_vec, [9101, 9102]);
+    assert_eq!(
+        quest.daily.score_level(1).unwrap().score_drop_id,
+        DropId(9100)
+    );
+    assert_eq!(quest.rand_task.drop_id(1, 0), Some(DropId(9201)));
+    assert_eq!(quest.coop.end_count(9301), 1);
+    assert_eq!(quest.coop.chapters.get(9301).unwrap().unlock_cond.len(), 1);
+    assert_eq!(
+        quest.coop.rewards.get(930101).unwrap().reward_id,
+        RewardId(90001)
+    );
+    assert_eq!(
+        quest.personal_lines.get(1).unwrap().start_quest_id,
+        QuestId(90201)
+    );
 }
 
 fn assert_fixture_monster_rows(resources: &ResourcePack) {
@@ -1235,6 +1256,19 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     assert_eq!(quest.giving.givings.len(), 815);
     assert_eq!(quest.giving.groups.len(), 652);
     assert_eq!(quest.bargains.len(), 11);
+    assert_eq!(quest.daily.tasks.len(), 692);
+    assert_eq!(quest.daily.levels.len(), 12);
+    assert_eq!(quest.daily.rewards.len(), 3);
+    assert_eq!(
+        quest.daily.city(1).unwrap().backup_vec,
+        [10100, 10201, 10500, 10300]
+    );
+    assert_eq!(quest.rand_task.tasks.len(), 34);
+    assert_eq!(quest.coop.mains.len(), 19);
+    assert_eq!(quest.coop.chapters.len(), 19);
+    assert_eq!(quest.coop.points.len(), 415);
+    assert_eq!(quest.coop.rewards.len(), 102);
+    assert_eq!(quest.personal_lines.len(), 49);
     assert_eq!(
         quest.mains.get(MainQuestId(351)).unwrap().active_mode,
         PlayMode::Single

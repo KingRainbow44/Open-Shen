@@ -1,0 +1,5 @@
+[
+  {"id": 9101, "cityId": 1, "poolId": 91, "type": "DAILY_TASK_SCENE", "newGroupVec": [9101001],
+   "finishType": "DAILY_FINISH_MONSTER_NUM", "finishProgress": 3, "taskRewardId": 1},
+  {"id": 9102, "cityId": 1, "poolId": 91, "questId": 90101, "taskRewardId": 1}
+]

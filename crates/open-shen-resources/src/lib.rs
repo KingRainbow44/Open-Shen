@@ -56,9 +56,17 @@ pub use excel::avatar::{
     InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType,
 };
 pub use excel::bargain::BargainRow;
+pub use excel::coop::{
+    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
+    MainCoopRow,
+};
 pub use excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow, CookBonusType,
     CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUpdateRow, RecipeType,
+};
+pub use excel::daily_task::{
+    CityTaskOpenRow, DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow,
+    DailyTaskRow, DailyTaskTables, DailyTaskType,
 };
 pub use excel::dungeon::DungeonChallengeRow;
 pub use excel::gadget::{
@@ -81,6 +89,7 @@ pub use excel::monster::{
     MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow, MultiPlayerProp,
 };
 pub use excel::npc::NpcRow;
+pub use excel::personal_line::PersonalLineRow;
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
@@ -90,6 +99,7 @@ pub use excel::quest::{
     QuestExec, QuestGlobalVarRow,
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
+pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::reward::RewardRow;
 pub use excel::scene::{
     LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, TriggerRow,
