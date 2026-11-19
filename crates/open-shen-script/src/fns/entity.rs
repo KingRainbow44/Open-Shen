@@ -37,7 +37,7 @@ fn kill_entity_by_config_id(cx: &mut ScriptCx, params: Table) -> Result<i64, Scr
             message: "missing".into(),
         });
     }
-    let group = cx.group_or_own(GroupId(read("group_id")?.unwrap_or_default()))?;
+    let group = cx.load_group_or_own(GroupId(read("group_id")?.unwrap_or_default()))?;
     let entity_type = read("entity_type")?.unwrap_or(u32::from(EntityCategory::Gadget.code()));
     let Some(kind) = u8::try_from(entity_type).ok().and_then(member_kind) else {
         return Ok(0);
@@ -57,7 +57,7 @@ fn remove_entity_by_config_id(
     cx: &mut ScriptCx,
     (group_id, entity_type, config_id): (u32, u8, u32),
 ) -> Result<i64, ScriptError> {
-    let group = cx.group_or_own(GroupId(group_id))?;
+    let group = cx.load_group_or_own(GroupId(group_id))?;
     let config_id = ConfigId(config_id);
     let no_entity = ScriptError::NoEntity {
         group_id: if group_id == 0 {
@@ -84,7 +84,7 @@ fn kill_group_entity(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptErro
     let group_id: Option<u32> = params
         .get("group_id")
         .map_err(|error| bad("group_id", &error))?;
-    let group = cx.group_or_own(GroupId(group_id.unwrap_or_default()))?;
+    let group = cx.load_group_or_own(GroupId(group_id.unwrap_or_default()))?;
     let policy: Option<u32> = params
         .get("kill_policy")
         .map_err(|error| bad("kill_policy", &error))?;

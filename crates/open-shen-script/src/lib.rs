@@ -16,7 +16,7 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
-pub use bind::{Ret, bind};
+pub use bind::{OrZero, Ret, bind};
 pub use cx::ScriptCx;
 pub use error::ScriptError;
 pub use frame::{CallFrame, CallStack, FrameSource, current_frame};

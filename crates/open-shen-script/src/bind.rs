@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::host;
-use open_shen_lua::mlua::{self, FromLuaMulti, Function, IntoLuaMulti, Lua, Table, Value};
+use open_shen_lua::mlua::{self, FromLuaMulti, Function, IntoLua, IntoLuaMulti, Lua, Table, Value};
 use open_shen_types::GroupId;
 use tracing::{debug, error, trace_span, warn};
 
@@ -33,6 +33,22 @@ impl Ret for bool {
 impl<T> Ret for Vec<T> {
     fn failure() -> Self {
         Vec::new()
+    }
+}
+
+/// A value official reports as 0, not -1, when the call fails (its `uint32_t` getters).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OrZero(pub i64);
+
+impl Ret for OrZero {
+    fn failure() -> Self {
+        Self(0)
+    }
+}
+
+impl IntoLua for OrZero {
+    fn into_lua(self, lua: &Lua) -> mlua::Result<Value> {
+        self.0.into_lua(lua)
     }
 }
 
@@ -144,6 +160,7 @@ mod tests {
             source_eid: None,
             target_eid: None,
             function: "action_x".into(),
+            trigger: "x".into(),
         };
         world.insert_resource(call);
         world

@@ -5,6 +5,7 @@ mod entity;
 mod group;
 mod log;
 mod player;
+mod region;
 mod scene;
 
 use open_shen_lua::mlua::{self, Lua, Table};
@@ -17,6 +18,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     entity::install(lua, lib)?;
     group::install(lua, lib)?;
     player::install(lua, lib)?;
+    region::install(lua, lib)?;
     scene::install(lua, lib)?;
     crate::exec::install(lua, lib)
 }

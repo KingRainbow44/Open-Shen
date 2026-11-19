@@ -21,6 +21,8 @@ pub struct CallFrame {
     pub target_entity: Option<EntityId>,
     pub chunk: ChunkKey,
     pub function: Arc<str>,
+    /// The trigger a trigger call runs; `None` in a nested call's fresh context, as official.
+    pub trigger: Option<Arc<str>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +72,7 @@ pub fn current_frame(world: &World) -> Option<CallFrame> {
         target_entity: call.target_eid,
         chunk: ChunkKey::Group(call.group_id),
         function: call.function.clone(),
+        trigger: Some(call.trigger.clone()),
     })
 }
 
@@ -90,6 +93,7 @@ mod tests {
             source_eid: None,
             target_eid: None,
             function: "action_x".into(),
+            trigger: "x".into(),
         }
     }
 

@@ -11,7 +11,8 @@ use open_shen_resources::{
     ItemTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    EntityCategory, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    EntityCategory, EntityId, GadgetId, GroupId, Guid, MonsterId, SceneId, SceneType, Uid,
+    UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -34,6 +35,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 pub(crate) const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -196,6 +198,7 @@ pub(crate) fn bare_vm() -> Vm {
 pub(crate) struct Harness {
     pub world: World,
     registry: Arc<Registry>,
+    tick: Schedule,
     react: Schedule,
     pub scene: Entity,
 }
@@ -321,6 +324,7 @@ impl Harness {
         Self {
             world,
             registry,
+            tick: parts.tick,
             react: parts.react,
             scene,
         }
@@ -365,6 +369,41 @@ impl Harness {
             scene_id: root.id,
             kind: root.kind,
         });
+    }
+
+    /// The owner's current avatar in the scene, standing at `pos`.
+    pub fn avatar(&mut self, pos: Vec3) -> Entity {
+        let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let avatar = spawn_object(&mut self.world, player, Guid::new(OWNER, 1)).unwrap();
+        let spec = SceneSpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Avatar,
+            transform: Transform {
+                pos,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];
+
+        let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+        self.world
+            .entity_mut(avatar)
+            .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
+
+        avatar
+    }
+
+    pub fn walk(&mut self, entity: Entity, pos: Vec3) {
+        self.world.get_mut::<Transform>(entity).unwrap().pos = pos;
+        self.tick();
+    }
+
+    pub fn tick(&mut self) {
+        self.tick.run(&mut self.world);
+        self.settle();
     }
 
     pub fn log(&mut self) -> Vec<String> {
