@@ -1,0 +1,180 @@
+use std::collections::BTreeMap;
+
+use open_shen_types::{MainQuestId, TalkId};
+use serde::Deserialize;
+
+use crate::excel::quest::{Typed, drop_padding};
+use crate::excel::quest_type::{TypeName, TypeNamed};
+use crate::table::{Row, Table};
+
+/// `TalkExcelConfigData`: only what the server reads, the owning main quest and the finish execs.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TalkRow {
+    pub id: TalkId,
+    /// A main quest id; 0 for talks no quest owns.
+    pub quest_id: MainQuestId,
+    #[serde(deserialize_with = "drop_padding")]
+    pub finish_exec: Vec<TalkExec>,
+}
+
+/// `{"type": "TALK_EXEC_SET_QUEST_VAR", "param": ["1", "0", "998"]}`.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TalkExec {
+    #[serde(rename = "type")]
+    pub kind: TypeName<TalkExecType>,
+    #[serde(rename = "param")]
+    pub params: Vec<Box<str>>,
+}
+
+impl Typed for TalkExec {
+    fn is_padding(&self) -> bool {
+        self.kind.is_blank()
+    }
+}
+
+impl Row for TalkRow {
+    type Key = TalkId;
+    fn key(&self) -> TalkId {
+        self.id
+    }
+}
+
+macro_rules! talk_exec_type {
+    ($($variant:ident => $excel:literal,)*) => {
+        /// 3.4's `TALK_EXEC_*` names, then the ones 7.2 data adds.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum TalkExecType {
+            $($variant,)*
+        }
+
+        impl TalkExecType {
+            pub const fn excel_name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $excel,)*
+                }
+            }
+        }
+
+        impl TypeNamed for TalkExecType {
+            fn from_excel_name(name: &str) -> Option<Self> {
+                match name {
+                    $($excel => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+talk_exec_type! {
+    None => "TALK_EXEC_NONE",
+    SetGadgetState => "TALK_EXEC_SET_GADGET_STATE",
+    SetGameTime => "TALK_EXEC_SET_GAME_TIME",
+    NotifyGroupLua => "TALK_EXEC_NOTIFY_GROUP_LUA",
+    SetDailyTaskVar => "TALK_EXEC_SET_DAILY_TASK_VAR",
+    IncDailyTaskVar => "TALK_EXEC_INC_DAILY_TASK_VAR",
+    DecDailyTaskVar => "TALK_EXEC_DEC_DAILY_TASK_VAR",
+    SetQuestVar => "TALK_EXEC_SET_QUEST_VAR",
+    IncQuestVar => "TALK_EXEC_INC_QUEST_VAR",
+    DecQuestVar => "TALK_EXEC_DEC_QUEST_VAR",
+    SetQuestGlobalVar => "TALK_EXEC_SET_QUEST_GLOBAL_VAR",
+    IncQuestGlobalVar => "TALK_EXEC_INC_QUEST_GLOBAL_VAR",
+    DecQuestGlobalVar => "TALK_EXEC_DEC_QUEST_GLOBAL_VAR",
+    TransSceneDummyPoint => "TALK_EXEC_TRANS_SCENE_DUMMY_POINT",
+    SaveTalkId => "TALK_EXEC_SAVE_TALK_ID",
+    Transfer => "TALK_EXEC_TRANSFER",
+    NotifyGroupLuaTalkFinish => "TALK_EXEC_NOTIFY_GROUP_LUA_TALK_FINISH",
+    FinishAnecdote => "TALK_EXEC_FINISH_ANECDOTE",
+    UnlockEventsItem => "TALK_EXEC_UNLOCK_EVENTS_ITEM",
+    ChangeOpenstate => "TALK_EXEC_CHANGE_OPENSTATE",
+    ChangeWeaponMode => "TALK_EXEC_CHANGE_WEAPON_MODE",
+}
+
+/// The talk table and the talks each main quest owns, ascending.
+#[derive(Debug, Default)]
+pub struct TalkTables {
+    pub talks: Table<TalkRow>,
+    by_main: BTreeMap<MainQuestId, Vec<TalkId>>,
+}
+
+impl TalkTables {
+    pub fn new(talks: Table<TalkRow>) -> Self {
+        let mut by_main: BTreeMap<MainQuestId, Vec<TalkId>> = BTreeMap::new();
+        for talk in talks.iter().filter(|talk| talk.quest_id.0 != 0) {
+            by_main.entry(talk.quest_id).or_default().push(talk.id);
+        }
+        for list in by_main.values_mut() {
+            list.sort_unstable();
+        }
+
+        Self { talks, by_main }
+    }
+
+    pub fn talks_of(&self, main: MainQuestId) -> &[TalkId] {
+        self.by_main.get(&main).map_or(&[], Vec::as_slice)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_talk_row_keeps_its_typed_execs_and_drops_the_padding() {
+        let json = r#"{"id": 99812, "questId": 998, "npcId": [1587], "beginCond": [{}],
+            "finishExec": [
+                {"type": "TALK_EXEC_SET_QUEST_VAR", "param": ["1", "0", "998"]},
+                {"param": ["", "", ""]},
+                {"type": "TALK_EXEC_FROM_A_LATER_CLIENT", "param": ["7"]}
+            ]}"#;
+
+        let row: TalkRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.quest_id), (TalkId(99812), MainQuestId(998)));
+        assert_eq!(row.finish_exec.len(), 2);
+        assert_eq!(
+            row.finish_exec[0],
+            TalkExec {
+                kind: TypeName::Known(TalkExecType::SetQuestVar),
+                params: vec!["1".into(), "0".into(), "998".into()],
+            }
+        );
+        assert_eq!(
+            row.finish_exec[1].kind,
+            TypeName::Unknown("TALK_EXEC_FROM_A_LATER_CLIENT".into())
+        );
+    }
+
+    #[test]
+    fn every_talk_exec_name_parses_back_to_its_variant() {
+        let all = [
+            TalkExecType::SaveTalkId,
+            TalkExecType::NotifyGroupLuaTalkFinish,
+            TalkExecType::ChangeWeaponMode,
+        ];
+
+        for kind in all {
+            assert_eq!(TalkExecType::from_excel_name(kind.excel_name()), Some(kind));
+        }
+    }
+
+    #[test]
+    fn talks_of_lists_a_main_s_talks_and_skips_unowned_ones() {
+        let talk = |id, quest_id| TalkRow {
+            id: TalkId(id),
+            quest_id: MainQuestId(quest_id),
+            ..TalkRow::default()
+        };
+        let talks = vec![talk(99813, 998), talk(99812, 998), talk(1, 0)];
+
+        let tables = TalkTables::new(Table::from_rows("talks", talks).unwrap());
+
+        assert_eq!(
+            tables.talks_of(MainQuestId(998)),
+            [TalkId(99812), TalkId(99813)]
+        );
+        assert!(tables.talks_of(MainQuestId(0)).is_empty());
+    }
+}

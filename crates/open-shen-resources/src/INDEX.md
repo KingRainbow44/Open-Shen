@@ -77,6 +77,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
   effect rows;
   `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
+  one of 7.2's two scrambled keys, equal on every row.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,
   `CompoundType`, `RecipeType`.
@@ -86,6 +88,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
   `GadgetCurveRow` by level with `GadgetCurveInfo`.
+- `excel/giving.rs`: `GivingRow` (`GivingMethod`, exact items without padding, groups, the
+  scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.
@@ -121,6 +125,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
+- `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
+  `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,
@@ -163,7 +169,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   paths leaving the pack root.
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
-  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, and the inference tables.
+  `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, the inference tables, and
+  the talk, giving and bargain tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not

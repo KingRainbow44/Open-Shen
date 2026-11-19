@@ -6,17 +6,18 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
-    CookFoodType, CountRange, DropEntry, DynamicFloat, ItemUseOp, ItemUseTarget, Lang, LogicType,
-    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
-    QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig,
-    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
+    CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp, ItemUseTarget,
+    Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
+    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack,
+    ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
     ItemCount, ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId, QuestId, RewardId,
-    SceneId, SceneType, SkillDepotId, SkillId, Vec3, WeaponType,
+    SceneId, SceneType, SkillDepotId, SkillId, TalkId, Vec3, WeaponType,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -285,6 +286,12 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
         &TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into())
     );
     assert!(quest.subs.get(QuestId(90201)).unwrap().accept.is_none());
+    assert_eq!(quest.talk.talks_of(MainQuestId(901)), [TalkId(90101)]);
+    assert_eq!(quest.talk.talks.len(), 2);
+    let giving = quest.giving.givings.get(9011).unwrap();
+    assert_eq!(giving.giving_method, GivingMethod::Exact);
+    assert_eq!(quest.giving.groups.get(90111).unwrap().item_ids.len(), 2);
+    assert_eq!(quest.bargains.get(1).unwrap().space, 6000);
 }
 
 fn assert_fixture_monster_rows(resources: &ResourcePack) {
@@ -1214,6 +1221,10 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     assert_eq!(quest.inference.pages.len(), 55);
     assert_eq!(quest.inference.words.len(), 296);
     assert_eq!(quest.inference.conclusions.len(), 55);
+    assert_eq!(quest.talk.talks.len(), 45699);
+    assert_eq!(quest.giving.givings.len(), 815);
+    assert_eq!(quest.giving.groups.len(), 652);
+    assert_eq!(quest.bargains.len(), 11);
     assert_eq!(
         quest.mains.get(MainQuestId(351)).unwrap().active_mode,
         PlayMode::Single
