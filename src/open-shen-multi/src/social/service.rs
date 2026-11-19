@@ -578,7 +578,7 @@ impl SocialService {
         Err(Fail::bad_request(reason))
     }
 
-    /// Saves the lower record last, so a refusal on either side writes nothing there.
+    /// Saves the lower record last, so a refusal writes nothing; a higher `Ask` is checked first.
     async fn pair(
         &self,
         partition: Partition,
@@ -589,7 +589,7 @@ impl SocialService {
             return Ok(Err(SocialError::SelfTarget));
         }
 
-        let ((low, low_half), (high, high_half)) = if a < b {
+        let ((low, low_half), (high, mut high_half)) = if a < b {
             ((a, a_half), (b, b_half))
         } else {
             ((b, b_half), (a, a_half))
@@ -602,6 +602,14 @@ impl SocialService {
         let mut guard = self.record(low).await?;
 
         let mut high_applied = Applied::Unchanged;
+        if high_half == Some(Half::Ask) {
+            high_half = None;
+            match self.apply_half(partition, high, low, Half::Ask).await? {
+                Ok(applied) => high_applied = applied,
+                Err(refused) => return Ok(Err(refused)),
+            }
+        }
+
         let mut record = loaded(&guard).clone();
         let low_applied = match low_half.map(|half| record.apply(high, half, &self.limits)) {
             None => Applied::Unchanged,
@@ -1268,6 +1276,22 @@ mod tests {
         assert_eq!(refused, Retcode::PLAYER_NOT_ASK_FRIEND.0);
         assert_eq!(fixture.stored_record(4), (1, SocialRecord::default()));
         assert_eq!(fixture.stored_record(7), (1, SocialRecord::default()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_higher_asker_hears_its_own_refusal_before_the_target_s() {
+        let fixture = Fixture::new(2, &[0, 1]).await;
+        fixture.publish_brief(4).await;
+        let (mut target, mut asker) = (SocialRecord::default(), SocialRecord::default());
+        target.blacklist.insert(Uid(7));
+        asker.blacklist.insert(Uid(4));
+        fixture.put_record(4, &target);
+        fixture.put_record(7, &asker);
+
+        let refused = fixture.ask(7, 4).await;
+        assert_eq!(refused, Retcode::BLACKLIST_PLAYER_CANNOT_ADD_FRIEND.0);
+        assert_eq!(fixture.stored_record(4), (1, target));
+        assert_eq!(fixture.stored_record(7), (1, asker));
     }
 
     #[tokio::test(start_paused = true)]
