@@ -10,12 +10,13 @@ the avatar save part and the avatar login notifies.
 ---
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
-  equip guids), `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
+  equip guids, then the game's `WorldAvatarView` fill of the world-owned fields),
+  `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
   `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair`
   (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props` (`AvatarPropNotify`
   with the level, exp and promote level that changed), `WorldAvatarView` (the seam's reader of the
-  avatar's scene entity id, 0 when unset or off field).
+  avatar's scene entity id, 0 when unset or off field, and its fill of the world-owned fields).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the

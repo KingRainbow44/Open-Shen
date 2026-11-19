@@ -22,7 +22,8 @@ and info hooks, and the moderation callout.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id from world-scene's
-  `InScene`.
+  `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
+  its live fight props and life state, in `AvatarInfo`.
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
@@ -31,6 +32,8 @@ and info hooks, and the moderation callout.
     with its level, and opening the co-op party view shows that avatar's details.
   - [ ] **In-game:** once the 7.2 `AvatarPromoteReq` is mapped, ascend the on-field avatar to
     ascension 1; its first passive talent shows as unlocked on the talents page without a relog.
+  - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
+    current HP, not full. Log out and in again; the character screen shows the same HP.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip` and `check_upgrade`; `AvatarEquipChangeNotify` to the world for each

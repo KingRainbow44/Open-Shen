@@ -743,6 +743,7 @@ mod tests {
                     .get::<AvatarCore>(entity)
                     .map(|_| EntityId::from_raw(0x0800_0007))
             }),
+            ..WorldAvatarView::default()
         };
         harness.world.insert_resource(view);
         harness.sent();

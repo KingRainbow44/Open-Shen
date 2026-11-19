@@ -177,8 +177,22 @@ their milestones.
 
 ### Level and scaling (`level.rs`)
 
-Not built in M2: the world level formula is 042's and `SpawnLevelOverride` is set first by 050,
-so a monster keeps its script level until then.
+Built shape: `group_spawn_level(world, group, base_level)`, official `Group::getAdjustedLevel`.
+The group builder passes the member's level (the script's, or a `CreateMonster` `level`) through
+042's `adjust_monster_level` at the world owner's `WorldLevel` (official
+`Scene::getGroupInitWorldLevel` reads `PlayerWorld::getLevel`; 0, so the script level, while the
+owner has none), unless the block entry sets `is_ignore_world_level_revise` or the group is in a
+dungeon scene (official `DungeonScene::getGroupInitWorldLevel` is 0 unless `isDynamicLevel`, and
+most 7.2 dungeons leave it unset). `Monster.level` and
+`CreatureLevel` hold the result; `spawn_monster` called directly (the console) keeps its level.
+`LevelPolicy` and `SpawnLevelOverride` wait for 050, whose dynamic-level dungeons take the
+created world level (official `getGroupInitWorldLevel` with `isDynamicLevel`).
+Not built: a nonzero `CreateMonster` `level` stays unadjusted in official (no 7.2 script passes
+one), the group's revise level (`getFinalReviseLevel`) and the scene's revise level
+(`scene_revise_level`) added to the base, the activity world level limit that replaces the
+owner's world level (`rely_activity_world_level_limit` when
+`rely_start_world_level_limit_activity_id_` is set), and the relevel of spawned monsters on a
+world level change (`Group::refreshMonsterLevel`).
 
 ```rust
 /// On a scene entity: every monster and client gadget spawned there takes this level (050 sets it
@@ -459,8 +473,9 @@ Unit tests:
   `a_spawned_group_monster_raises_any_monster_live`, `a_script_vision_level_wins_over_the_row`,
   `a_silent_removal_takes_the_weapons_and_raises_no_die`, `monster_kinds_take_the_official_codes`,
   `affixes_merge_into_a_sorted_set_without_padding`.
-- `level.rs`: `a_fixed_policy_keeps_the_script_level`,
-  `a_world_level_policy_uses_the_combat_formula` (stub formula),
+- `level.rs` (built): `a_group_monster_spawns_at_the_world_level_adjusted_level`,
+  `world_level_zero_keeps_the_script_level`,
+  `a_group_ignoring_the_world_level_keeps_the_script_level`; with 050:
   `a_scene_level_override_wins_over_the_policy`.
 - `affix.rs` (with 044's `affix_abilities`): `an_unknown_affix_id_is_skipped`.
 - `alert.rs`: `the_first_alert_raises_monster_battle_once`,
@@ -552,7 +567,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] 017 rows: `MonsterRow` additions, `MonsterAffixRow`, `NpcRow`, `WorldLevelRow`,
   `MonsterMultiPlayerRow`, with parse tests.
 - [x] `affix_list` (in `monster/mod.rs`): pure test, then the function.
-- [ ] `monster/affix.rs` `affix_abilities` (044) and `level.rs` (042's formula, 050's override).
+- [ ] `monster/affix.rs` `affix_abilities` (044).
+- [x] `level.rs`: the world level adjusted group spawn level through 042's formula.
+- [ ] `level.rs`: 050's `SpawnLevelOverride` and `LevelPolicy`.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
 - [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5).
@@ -632,3 +649,20 @@ None.
   (scene 3 areas up to 24), every `envType` with a 7.2 weight row; the later 7.2 areas have none.
   048's butterfly catch check runs through 034's console `spawn gadget <id>`; its other checks
   need a script spawn away from the avatar.
+- [11-19-2026] (02:12:00) From 042 on `fix/world-combat-login-props`: `monster/level.rs` built
+  with `group_spawn_level`, official `Group::getAdjustedLevel`, called by the group builder, so a
+  group monster spawns at the world owner's world level adjusted level; tests
+  `a_group_monster_spawns_at_the_world_level_adjusted_level`,
+  `world_level_zero_keeps_the_script_level`,
+  `a_group_ignoring_the_world_level_keeps_the_script_level`. Not built: 050's override and policy,
+  the group and scene revise levels, the activity world level limit, an unadjusted explicit
+  `CreateMonster` level and the relevel on a world level change; monsters still send no
+  `PROP_LEVEL`. In-game check recorded unticked on `monster/level.rs` in the world-gadget index;
+  not run.
+- [11-19-2026] (02:29:11) Review fix on `fix/world-combat-login-props`: a group in a dungeon scene keeps the
+  script level (`a_dungeon_group_monster_keeps_the_script_level`, seen failing first), as
+  official `DungeonScene::getGroupInitWorldLevel` for a dungeon without `isDynamicLevel`; the
+  level in-game check now compares a world level 0 account with one at 2 or higher.
+- [11-19-2026] (02:41:10) Second review fix on `fix/world-combat-login-props`: the
+  `group_spawn_level` summary names the dungeon exemption, and 050's progress now carries the
+  dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).

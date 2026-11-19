@@ -35,7 +35,7 @@ pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal
 pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
 pub use props::init::{
     CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
-    refresh_mp_props,
+    refresh_mp_props, saved_view,
 };
 pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
 pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};

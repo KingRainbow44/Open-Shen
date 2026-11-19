@@ -1417,3 +1417,12 @@ None.
   seam to the world, the weapon entity id from `OnField.weapon_id`, until 048's
   `respawn_weapon_gadget` exists. `seam/avatar.rs` registers 056's `WorldAvatarView` with the
   avatar's `InScene` entity id; `fill_info` waits for world-combat.
+- [11-19-2026] (02:12:00) From 042 on `fix/world-combat-login-props`: `seam/avatar.rs` inserts
+  056's `WorldAvatarView` with `world_avatar_fields`: world-combat's `saved_view` while a loaded
+  state waits for the first recalc, then `client_map` once the avatar is summed (max HP above 0)
+  and its `Life` state, so both a fresh and a held login's `AvatarDataNotify` carry the current
+  HP (`a_saved_player_logging_in_gets_its_saved_avatar_hp_after_the_burst` and
+  `a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst` check it).
+  The `entity_id` half is not built. In-game check recorded unticked on `avatar.rs` in the seam
+  index; not run.
+

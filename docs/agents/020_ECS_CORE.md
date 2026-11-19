@@ -459,7 +459,8 @@ Each item: component, the entity it sits on, writer, reader, purpose.
   hashes only and these two are the only grant types: 056 and 057 write them, 044 reads them, and
   no plan defines another `Grant` type.
 - `Stamina`: player; world-combat writes, player-core reads; current stamina. The one persisted
-  shared component: world-combat drains it and saves it in its own player-scope tag (042). The
+  shared component: world-combat drains it and saves it in its own player-scope tag (042), and
+  player-core inserts a missing one at the limit on `Spawned` (054, agent). The
   limit is not shared: player-core keeps it as a player prop and sends it to world-combat as
   `PlayerEventKind::StaminaLimitChanged { limit }` (054, routed by 032); 032 has no stamina
   bridge.
@@ -878,3 +879,6 @@ None.
 - [11-18-2026] (23:14:50) From 031's ping checks: `HandlerCtx` gains `sent_ms: Option<UnixMillis>`,
   the client head's `sent_ms` as the gate forwards it (013's `SENT_MS`), `None` when it had none;
   the API block above still shows the three older fields. Every literal sets it.
+- [11-19-2026] (02:12:00) From 042 on `fix/world-combat-login-props`: player-core's `Spawned`
+  fill of a missing `Stamina` stays for good (agent): official keeps current stamina in
+  `PlayerBasicComp` and fills it in `onFirstLogin`, so world-combat never takes the fill over.

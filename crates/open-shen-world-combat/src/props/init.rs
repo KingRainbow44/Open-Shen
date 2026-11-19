@@ -61,8 +61,29 @@ pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
         return;
     };
 
-    let dead = saved.life == LifeState::Dead;
-    let hp = if dead {
+    apply_saved(&mut props, saved);
+
+    if saved.life == LifeState::Dead {
+        world.entity_mut(entity).insert(Life {
+            state: LifeState::Dead,
+            ..Life::ALIVE
+        });
+    }
+}
+
+/// What the avatar's first recalc will restore, for an `AvatarInfo` sent before that recalc.
+pub fn saved_view(world: &World, avatar: Entity) -> Option<(FightProps, LifeState)> {
+    let saved = *world.get::<SavedCombat>(avatar)?;
+    let sources = world.get::<PropSources>(avatar)?;
+    let mut props = FightProps::default();
+    refresh(&mut props, sources);
+    apply_saved(&mut props, saved);
+
+    Some((props, saved.life))
+}
+
+fn apply_saved(props: &mut FightProps, saved: SavedCombat) {
+    let hp = if saved.life == LifeState::Dead {
         0.0
     } else if saved.cur_hp <= 0.0 {
         props.max_hp()
@@ -73,13 +94,6 @@ pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     if let Some((_, max_prop, cur_prop)) = props.energy_props() {
         let max = props.get(max_prop, Layer::WithAbility);
         props.set_cur(cur_prop, saved.energy.clamp(0.0, max));
-    }
-
-    if dead {
-        world.entity_mut(entity).insert(Life {
-            state: LifeState::Dead,
-            ..Life::ALIVE
-        });
     }
 }
 
@@ -616,6 +630,41 @@ mod tests {
         let props = scene.world.get::<FightProps>(avatar).unwrap();
         assert_eq!(props.cur_hp(), 321.0);
         assert_eq!(props.energy(), Some((ElementType::Ice, 12.0, 40.0)));
+    }
+
+    #[test]
+    fn the_saved_view_shows_what_the_first_recalc_restores() {
+        for life in [LifeState::Alive, LifeState::Dead] {
+            let (mut scene, avatar, mut schedule) = avatar_world();
+            let saved = SavedCombat {
+                cur_hp: 321.0,
+                energy: 12.0,
+                life,
+            };
+            scene.world.entity_mut(avatar).insert(saved);
+
+            let (view, state) = saved_view(&scene.world, avatar).unwrap();
+            schedule.run(&mut scene.world);
+
+            let props = scene.world.get::<FightProps>(avatar).unwrap();
+            assert_eq!(view.client_map(), props.client_map());
+            assert_eq!(state, scene.world.get::<Life>(avatar).unwrap().state);
+        }
+    }
+
+    #[test]
+    fn an_avatar_without_a_saved_state_has_no_saved_view() {
+        let (mut scene, avatar, mut schedule) = avatar_world();
+        assert!(saved_view(&scene.world, avatar).is_none());
+
+        scene.world.entity_mut(avatar).insert(SavedCombat {
+            cur_hp: 321.0,
+            energy: 12.0,
+            life: LifeState::Alive,
+        });
+        schedule.run(&mut scene.world);
+
+        assert!(saved_view(&scene.world, avatar).is_none());
     }
 
     #[test]
