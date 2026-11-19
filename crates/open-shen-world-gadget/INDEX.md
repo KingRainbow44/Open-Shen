@@ -86,8 +86,9 @@ monster weapons and the monster death pipeline.
     once. If it lingers, suspect the spawn `life_state` of 1 for an HP-less gadget.
   - [ ] **In-game:** walk up to a chest wrapped in brambles in Mondstadt (gadget 70211103,
     `GadgetState.ChestBramble`); the client offers no interact prompt.
-  - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until 045
-    runs `ExecuteGadgetLua`, which sets the chest to `Default` through its gadget script.
+  - [ ] **In-game:** burn the brambles off that chest; it becomes openable. Holds until the
+    pack carries `Server/GadgetController.json`, whose controller 053's `ExecuteGadgetLua` action
+    runs to set the chest to `Default`.
   - [ ] **In-game:** a plain chest, a Sweet Flower and an investigation point, which get the
     same empty `ability_info` block as the bramble chest, still show their prompt and still
     open, pick or search.

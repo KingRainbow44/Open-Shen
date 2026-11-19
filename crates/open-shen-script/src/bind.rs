@@ -104,11 +104,7 @@ pub(crate) fn hosted<R: Ret>(
 }
 
 /// Two crates claiming one name, or a name the catalogue lacks, is a wiring bug.
-pub(crate) fn bind_function(
-    lib: &Table,
-    name: &'static str,
-    function: Function,
-) -> mlua::Result<()> {
+pub fn bind_function(lib: &Table, name: &'static str, function: Function) -> mlua::Result<()> {
     if catalogue::entry(name).is_none() {
         let message = format!("ScriptLib.{name} is not in the catalogue");
         return Err(mlua::Error::runtime(message));
