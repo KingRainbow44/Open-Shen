@@ -1,9 +1,10 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
 use open_shen_player_core::item;
-use open_shen_types::{ItemId, LifeState, Uid};
+use open_shen_types::{ItemId, LifeState, Uid, Vec3};
 use open_shen_world_combat::Life;
 use open_shen_world_scene::enter::{ScenePresence, is_entering};
+use open_shen_world_scene::movement::set_last_valid;
 use open_shen_world_scene::team::OnField;
 use tracing::trace;
 
@@ -17,7 +18,8 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetPlayerItemNum", get_player_item_num)?;
     bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)?;
     bind(lua, lib, "IsPlayerAllAvatarDie", is_player_all_avatar_die)?;
-    bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)
+    bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)?;
+    bind(lua, lib, "UpdatePlayerValidPos", update_player_valid_pos)
 }
 
 /// Official `Scene::findPlayer`: an online player standing in the frame's scene.
@@ -52,6 +54,45 @@ fn get_player_vehicle_type(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptErr
     scene_player(cx, uid)
         .map(|_| 0)
         .ok_or(ScriptError::NoPlayer(Uid(uid)))
+}
+
+/// Official -1s: no `uid`, `pos` or `rot`, a player away or in transfer, or a bad position.
+fn update_player_valid_pos(cx: &mut ScriptCx, table: Table) -> Result<i64, ScriptError> {
+    let missing = |name| ScriptError::BadArgument {
+        name,
+        message: "missing".into(),
+    };
+    let number = |table: &Table, name| {
+        let value: Option<f32> = table.get(name).ok().flatten();
+        value.ok_or_else(|| missing(name))
+    };
+    let vector = |name| {
+        let xyz: Table = table
+            .get(name)
+            .ok()
+            .flatten()
+            .ok_or_else(|| missing(name))?;
+        Ok::<_, ScriptError>(Vec3::new(
+            number(&xyz, "x")?,
+            number(&xyz, "y")?,
+            number(&xyz, "z")?,
+        ))
+    };
+    let uid: Option<u32> = table.get("uid").ok().flatten();
+    let uid = uid.ok_or_else(|| missing("uid"))?;
+    let player = scene_player(cx, uid).ok_or(ScriptError::NoPlayer(Uid(uid)))?;
+    if is_entering(cx.world, player) {
+        return Err(ScriptError::NoPlayer(Uid(uid)));
+    }
+    let (pos, rot) = (vector("pos")?, vector("rot")?);
+    if !set_last_valid(cx.world, player, cx.frame.scene, pos, rot) {
+        return Err(ScriptError::BadArgument {
+            name: "pos",
+            message: format!("{pos:?} or {rot:?} is not valid in this scene"),
+        });
+    }
+
+    Ok(0)
 }
 
 /// Official: the player is in the frame's scene and has no transfer under way.
@@ -105,6 +146,8 @@ mod tests {
     use open_shen_types::{LifeState, Vec3};
     use open_shen_world_combat::Life;
     use open_shen_world_scene::enter::LeavingWorld;
+    use open_shen_world_scene::location::PlayerLocation;
+    use open_shen_world_scene::movement::place_player;
 
     use crate::testing::{Harness, OWNER, group_script};
 
@@ -205,5 +248,49 @@ mod tests {
         harness.notify(group);
 
         assert_eq!(harness.log(), ["7 -1", "7 -1", "7 0", "7 -1"]);
+    }
+
+    #[test]
+    fn update_player_valid_pos_writes_a_valid_position_and_refuses_the_rest() {
+        let call = |uid: u32, pos: &str, rot: &str| {
+            format!(
+                "Record(context, ScriptLib.UpdatePlayerValidPos(context, \
+                 {{ uid = {uid}, pos = {pos}, rot = {rot} }}))"
+            )
+        };
+        let inside = "{ x = 5, y = 1, z = 6 }";
+        let turned = "{ x = 0, y = 90, z = 0 }";
+        let script = calls(
+            &[
+                call(OWNER.0, inside, turned),
+                call(99, inside, turned),
+                call(OWNER.0, "{ x = -5, y = 1, z = 6 }", turned),
+                call(OWNER.0, inside, "{ x = 0, y = 400, z = 0 }"),
+                call(OWNER.0, "{ x = 5, y = 1 }", turned),
+                format!(
+                    "Record(context, ScriptLib.UpdatePlayerValidPos(context, \
+                     {{ uid = {}, pos = {inside} }}))",
+                    OWNER.0
+                ),
+            ]
+            .join("\n"),
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+        let owner = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        let scene = harness.scene;
+        place_player(&mut harness.world, owner, scene, Vec3::ZERO, Vec3::ZERO);
+        harness.notify(group);
+
+        assert_eq!(
+            harness.log(),
+            ["7 0", "7 -1", "7 -1", "7 -1", "7 -1", "7 -1"]
+        );
+        let location = harness.world.get::<PlayerLocation>(owner).unwrap();
+        assert_eq!(
+            (location.last_valid_pos, location.last_valid_rot),
+            (Vec3::new(5.0, 1.0, 6.0), Vec3::new(0.0, 90.0, 0.0))
+        );
     }
 }
