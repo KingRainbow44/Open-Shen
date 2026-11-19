@@ -278,6 +278,7 @@ mod tests {
         oversized.entries[0].payload = vec![0; 1 << 20];
         let refused = activity.set(oversized).await.unwrap_err();
         assert_eq!(refused.status, FailStatus::BadRequest);
+        fixture.db().fail_loads = 1;
         let held = activity.get().await.unwrap();
         assert_eq!((held.revision, held.entries.len()), (1, 1));
     }
