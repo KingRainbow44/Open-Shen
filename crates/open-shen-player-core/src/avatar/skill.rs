@@ -345,7 +345,6 @@ pub(crate) fn on_avatar_skill_upgrade(
         avatar_guid: req.avatar_guid,
         avatar_skill_id: req.avatar_skill_id,
         old_level: req.old_level,
-        cur_level: req.old_level,
         ..Default::default()
     };
     if by_guid(world, ctx.player, guid).is_none() {
@@ -353,6 +352,7 @@ pub(crate) fn on_avatar_skill_upgrade(
         return rsp;
     }
 
+    rsp.cur_level = req.old_level;
     match check_skill_upgrade(world, ctx.player, guid, skill, req.old_level) {
         Ok(plan) => rsp.cur_level = upgrade_skill(world, plan),
         Err(retcode) => rsp.retcode = retcode.0,
@@ -729,7 +729,7 @@ mod tests {
 
             let missing = on_avatar_skill_upgrade(&mut harness.world, &ctx, req(guid.0 + 99));
             assert_eq!(missing.retcode, Retcode::CAN_NOT_FIND_AVATAR.0);
-            assert_eq!((missing.old_level, missing.cur_level), (1, 1));
+            assert_eq!((missing.old_level, missing.cur_level), (1, 0));
             let done = on_avatar_skill_upgrade(&mut harness.world, &ctx, req(guid.0));
             assert_eq!(done.retcode, Retcode::SUCC.0);
             assert_eq!(done.avatar_guid, guid.0);
