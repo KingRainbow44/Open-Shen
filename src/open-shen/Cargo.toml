@@ -15,7 +15,7 @@ required-features = ["all-servers"]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi"]
-all-logic = ["feature-craft", "feature-social"]
+all-logic = ["player-quest", "feature-craft", "feature-social"]
 all-scripts = ["script-player-quest", "script-world-ability", "script-world-gadget"]
 
 sdk = ["dep:open-shen-sdk"]
