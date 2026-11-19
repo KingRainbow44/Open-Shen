@@ -881,6 +881,6 @@ None.
   `an_elem_energy_item_reads_element_same_and_other_times_count`,
   `an_all_energy_item_reads_param_zero`, `a_picked_particle_fills_the_pickers_team`.
 - [11-19-2026] (05:04:00) Review fixes on `feat/world-combat-energy-particles`: `item_energy`
-  reads an empty param as 0 (the 7.2 energy foods now give 50 same-element energy),
+  reads an empty param as 0, so the 7.2 energy food rows parse (no `UseItemReq` path uses them yet),
   `GenerateElemBall` defaults `base_energy` to 10, and HP drops are always born `MONSTER_HIT`,
   the killing hit included.
