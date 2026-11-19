@@ -73,7 +73,7 @@ pub fn record_tag_op(ops: &mut Vec<SceneTagOp>, op: SceneTagOp) {
     }
 }
 
-/// Official `addSceneTag`'s lookup: world, room, persistent dungeon, or the owner's own dungeon.
+/// Official `addSceneTag`'s lookup: world, room, a created persistent dungeon or the owner's own.
 pub fn scene_tags_reachable(world: &World, scene_id: SceneId) -> bool {
     let data = &world.resource::<GameData>().0;
     let Some(row) = data.scene().scenes.get(scene_id) else {
@@ -83,7 +83,9 @@ pub fn scene_tags_reachable(world: &World, scene_id: SceneId) -> bool {
     match row.scene_type {
         SceneType::World | SceneType::Room => true,
         SceneType::Dungeon if row.is_transient_dungeon() => owner_scene_id(world) == Some(scene_id),
-        SceneType::Dungeon => true,
+        SceneType::Dungeon => {
+            owned_world(world).is_some_and(|owned| owned.scenes.contains_key(&scene_id))
+        }
         _ => false,
     }
 }
@@ -287,6 +289,7 @@ mod tests {
     use crate::kind::SceneKind;
     use crate::scene::despawn_scene;
     use crate::testing;
+    use crate::world::OwnedScene;
 
     fn op(tag: u32, op: TagOp) -> SceneTagOp {
         SceneTagOp {
@@ -390,6 +393,26 @@ mod tests {
         despawn_scene(&mut harness.world, dungeon);
 
         assert!(active_scene_tags(&harness.world, testing::DUNGEON).is_empty());
+    }
+
+    #[test]
+    fn a_persistent_dungeons_tags_need_it_created_in_this_world() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+
+        assert!(!scene_tags_reachable(
+            &harness.world,
+            testing::PERSISTENT_DUNGEON
+        ));
+        let mut owned = owned_world_mut(&mut harness.world).unwrap();
+        owned
+            .scenes
+            .insert(testing::PERSISTENT_DUNGEON, OwnedScene::default());
+
+        assert!(scene_tags_reachable(
+            &harness.world,
+            testing::PERSISTENT_DUNGEON
+        ));
     }
 
     #[test]

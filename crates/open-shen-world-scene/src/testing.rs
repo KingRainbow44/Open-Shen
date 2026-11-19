@@ -48,6 +48,7 @@ use crate::weather::{MeshCell, WeatherCells};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+pub(crate) const PERSISTENT_DUNGEON: SceneId = SceneId(1002);
 pub(crate) const ROOM: SceneId = SceneId(2001);
 pub(crate) const HOME: SceneId = SceneId(2002);
 pub(crate) const WAYPOINT: PointId = PointId(10);
@@ -154,6 +155,11 @@ fn pack() -> ResourcePack {
         ..SceneRow::default()
     })
     .into_iter()
+    .chain([SceneRow {
+        id: PERSISTENT_DUNGEON,
+        scene_type: SceneType::Dungeon,
+        subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".into(),
+    }])
     .collect();
     let waypoint = ScenePoint {
         kind: ScenePointKind::SceneTransPoint,
