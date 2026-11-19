@@ -67,6 +67,8 @@ pub struct GadgetScript {
     pub route_id: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub start_route: bool,
+    /// The route point the platform starts from; only a flow disk's `platform_info` sets it.
+    pub route_index: i32,
     pub point_type: Option<u32>,
     pub interact_id: Option<u32>,
     pub owner: Option<ConfigId>,
@@ -181,6 +183,7 @@ pub struct FlowGadgetScript {
 pub struct FlowPlatform {
     pub point_id: u32,
     pub route_id: u32,
+    pub route_index: i32,
     pub is_started: bool,
 }
 
@@ -361,6 +364,7 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         is_blossom_chest: reader.flag("is_blossom_chest")?,
         route_id: reader.opt("route_id")?,
         start_route: reader.opt("start_route")?.unwrap_or(true),
+        route_index: 0,
         point_type: reader.opt("point_type")?,
         interact_id: reader.opt("interact_id")?,
         owner: reader.opt::<u32>("owner")?.map(ConfigId),
@@ -566,6 +570,7 @@ fn flow_gadget(reader: &TableReader) -> Result<FlowGadgetScript, LuaError> {
         Some(platform) => Some(FlowPlatform {
             point_id: platform.opt("point_id")?.unwrap_or_default(),
             route_id: platform.opt("route_id")?.unwrap_or_default(),
+            route_index: platform.opt("route_index")?.unwrap_or_default(),
             is_started: platform.flag("is_started")?,
         }),
         None => None,
@@ -967,7 +972,7 @@ suite_disk = {
 	[1] = {
 		gadgets = {
 			{ config_id = 2, state = 0 },
-			{ config_id = 3, state = 201, platform_info = { point_id = 7, move_type = 1, route_id = 300100, route_index = 0, is_started = true } }
+			{ config_id = 3, state = 201, platform_info = { point_id = 7, move_type = 1, route_id = 300100, route_index = 5, is_started = true } }
 		},
 		monsters = { 1 },
 		regions = { 4 },
@@ -1003,6 +1008,7 @@ suite_disk = {
         let platform = FlowPlatform {
             point_id: 7,
             route_id: 300100,
+            route_index: 5,
             is_started: true,
         };
         let seelie = FlowGadgetScript {

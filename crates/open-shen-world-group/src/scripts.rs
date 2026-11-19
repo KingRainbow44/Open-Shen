@@ -639,6 +639,7 @@ mod tests {
             is_blossom_chest: false,
             route_id: None,
             start_route: true,
+            route_index: 0,
             point_type: None,
             interact_id: None,
             owner: None,
