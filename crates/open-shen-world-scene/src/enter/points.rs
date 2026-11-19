@@ -185,7 +185,10 @@ fn nearest_unlocked(
 
 fn is_revive_point(point: &ScenePoint) -> bool {
     point.kind.is_trans_point()
-        && matches!(point.point_type, ScenePointType::Normal | ScenePointType::Tower)
+        && matches!(
+            point.point_type,
+            ScenePointType::Normal | ScenePointType::Tower
+        )
 }
 
 #[cfg(test)]
