@@ -812,7 +812,8 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
 
 ## Packets
 
-- Sent: `GadgetStateNotify` (state change, interactability change), `WorktopOptionNotify`,
+- Sent: `GadgetStateNotify` (state change, interactability change), `LifeStateChangeNotify`
+  (dead, before a gathered point or opened chest leaves; 042's once built), `WorktopOptionNotify`,
   `PlatformStartRouteNotify`, `PlatformStopRouteNotify`, `PlatformChangeRouteNotify`,
   `AvatarEquipChangeNotify` (with the weapon respawn), forwarded `EvtCreateGadgetNotify` and
   `EvtDestroyGadgetNotify`. Appear and disappear notifies are 040's, carrying
@@ -880,6 +881,7 @@ Unit tests:
 - `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
   `opening_a_chest_records_it_and_raises_any_gadget_die`,
   `an_opened_chest_leaves_the_scene_as_a_death`,
+  `an_opened_chest_dies_for_its_viewers_before_it_disappears`,
   `chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag`,
   `a_chest_without_drop_count_plans_a_count_of_one`,
   `a_chest_plans_its_script_drop_count`,
@@ -893,6 +895,7 @@ Unit tests:
   `an_expired_drop_despawns`.
 - `gather.rs`: `a_forbid_guest_gather_point_refuses_guests`,
   `gathering_records_the_time_and_despawns_the_point`,
+  `a_gathered_point_dies_for_its_viewers_before_it_disappears`,
   `gathering_raises_any_gadget_die_then_gather`,
   `a_gather_point_respawns_after_its_refresh_period`.
 - `worktop.rs`: `set_options_appends_and_notifies_once`,
@@ -935,6 +938,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - `gather.rs`:
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
+  - [ ] **In-game:** pick a Sweet Flower; it vanishes at once.
+  - [ ] **In-game:** pick an apple; it vanishes at once.
   - [ ] **In-game:** pick a Windwheel Aster; the flower disappears, one item is added, and it is
     back after its respawn time.
   - [ ] **In-game:** pick a gather point a group script watches with an `ANY_GADGET_DIE` trigger;
@@ -1164,3 +1169,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   with the kept gadget. Gather points already left with `VISION_DIE` (official `GatherComp`); the
   test now pins the disappear notify. `plan` hands a monster target to 049's `env_animal::plan`,
   and `apply` emits no `GadgetInteracted` for a caught animal.
+- [11-18-2026] (22:22:37) In-game fix (human, 7.2 client): picked Sweet Flowers and apples and
+  investigated search points stayed in the world, still sparkling, though the item reached the
+  bag and the `VISION_DIE` disappear was sent. Official `GatherComp` and `ChestComp::interact`
+  call `changeLifeState(LIFE_DEAD)` before `leaveScene(VISION_DIE)`, which this crate skipped.
+  `gadget::leave_dead` now sends `LifeStateChangeNotify { entity_id, life_state: 2 }` to the
+  viewers, then the disappear, for both; 042 records the pull-forward. Script kills keep the bare
+  `VISION_DIE`, as official `KillGroupEntity`. In-game checks recorded, not run.
