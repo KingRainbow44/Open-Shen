@@ -806,3 +806,6 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [11-18-2026] (18:26:33) Review fixes, test first. Objects a `load` parented under a gone
   object through non-object entities are found too and moved back under the root, and the
   disabling warning is only logged for an object still spawned.
+- [11-18-2026] (21:16:22) Checked for 041's saved position fix: the `WorldOwner` save root is the
+  owner's player entity, which holds `PlayerLocation`, and `changed_on_root` fires on its moves. No
+  change here; the stale spawn was 041's `Resume`.

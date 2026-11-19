@@ -1373,3 +1373,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   needs a climate setter (official `changeEnviroWeatherHander` sets the area's ability climate and
   transition time); the setter is not built, and 045 is told not to map the action to
   `set_weather_area`.
+- [11-18-2026] (21:16:17) From 041's saved position fix: the minute saves did carry the live
+  position (the `OWNED_WORLD` part reads `PlayerLocation` on the owner, whose `Changed` dirties it,
+  and `SavedPresence.cur_scene` is set on every own-world join). The stale spawn came from 041's
+  `Resume`, which now reads `last_valid_pos` live (official `getPlayerLocation`). New test: a walked
+  owner saved and restored resumes at its last valid position.

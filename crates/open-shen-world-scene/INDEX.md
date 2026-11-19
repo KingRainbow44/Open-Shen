@@ -67,6 +67,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
+  - [ ] **In-game:** walk somewhere, force-close the client, relaunch it and log in within two
+    minutes; the avatar stands where it was, and doing it again from a second spot lands on that
+    second spot, not the first (`Resume` reads the live last valid position).
 - `src/enter/handlers.rs`: The four handshake handlers, `EnterSceneReadyReq` to
   `PostEnterSceneReq`.
   - [ ] **In-game:** log in with an existing account; the loading screen clears, the avatar stands

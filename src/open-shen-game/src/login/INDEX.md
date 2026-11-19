@@ -40,7 +40,7 @@ node bookkeeping, kicks, ping and the client language.
   offline op catch-up list, then the born notify for a player without an avatar, else the burst
   and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`, both on the world task;
   `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`, `LoginKind`, `ClientToken`.
-  - [x] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
+  - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
     relogin prompt and the second spawns where the first stood.

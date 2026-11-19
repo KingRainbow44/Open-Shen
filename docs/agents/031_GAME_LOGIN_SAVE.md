@@ -1648,3 +1648,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   client sees after `SetPlayerBornDataRsp`, so `login/INDEX.md` now records an unticked in-game
   check under `born.rs`: a Mora grant pushed while on the born screen shows after the intro with no
   client error or reconnect. Not run.
+- [11-18-2026] (21:16:17) From 041's saved position fix: `rebind`'s `begin_login_enter(Relogin)`
+  resolved `Resume` from the location saved at the previous scene leave, so a reconnect inside the
+  hold spawned one connection behind. Fixed in 041's `resolve`. Tests in `login/enter.rs`: two held
+  rebinds in a row and two logout-and-load cycles each enter at the last spot stood on. The ticked
+  logout-and-load check in `login/INDEX.md` is unticked, since `Resume` now reads the last valid
+  position instead of the raw one.

@@ -1052,3 +1052,11 @@ None.
   `LevelTagDataNotify` with the owner's active level tags, is built after the scene list, where
   official `notifyWorldAndOwnerData` sends it. Open for this plan: row 5 sets `is_add = true`,
   while official `notifyAllUnlockedForce` leaves it false for the full list.
+- [11-18-2026] (21:16:17) Saved position fix (`fix/world-scene-saved-position`), test first. A
+  relogin inside the reconnect hold spawned at the location of the connection before: `Resume` read
+  `OwnedScene.owner_location`, which is written only when the player leaves a scene, while the held
+  player never left. `Resume` now follows official `Scene::getPlayerLocation`: the last valid
+  position and rotation, taken live from `PlayerLocation` while the player is still in the current
+  scene, else from `owner_location`; outside the layout it is still `Born`. Unit tests cover two
+  relogins in a row while in the scene and a save, restore and resume; one unticked in-game check
+  under `dest.rs`. Not run in-game.
