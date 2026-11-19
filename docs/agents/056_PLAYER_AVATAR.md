@@ -933,7 +933,9 @@ Unit tests, in the file they cover:
   `a_constellation_s_skill_point_sends_the_new_max_charge_count`,
   `the_skill_handler_echoes_the_request_and_reports_the_new_level` (an unknown guid answers 0).
 - `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
-  `unlocking_a_talent_rebuilds_the_talent_source`.
+  `unlocking_a_talent_rebuilds_the_talent_source` (through `check_unlock_talent`),
+  `a_promotion_grants_the_ability_of_the_passive_it_opens`,
+  `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`.
 - `info.rs`: `avatar_info_carries_the_level_props_and_the_starting_glider`,
   `the_burst_sends_one_avatar_data_notify_with_the_roster`,
   `an_avatar_missing_from_the_pack_is_kept_and_hidden`,
@@ -1372,3 +1374,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   first and maps the second to the energy skill at 9). `talent_count_counts_only_the_current_depot`
   is in `mod.rs`, where `talent_count` lives. Not built: the current level's proud skill of each
   active skill as a `Talent` entry (official `skill_talent_map`), which no plan places yet.
+- [11-19-2026] (06:07:00) M4 second review fixes: the `Talent` source tests now go through
+  unlock, promotion and a restore, so dropping any `rebuild_talent` call fails one; the fixture's
+  skill 90032 has `maxChargeNum` 1, so its constellation charge test expects 2.
