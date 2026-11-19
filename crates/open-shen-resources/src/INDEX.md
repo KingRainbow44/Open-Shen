@@ -44,9 +44,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ConfigRoute` fields official `PlatformRoute::init` reads) from every block file of
   `BinOutput/LevelDesign/Routes`, by the file's `sceneId` and `localId`; a route id twice in one
   scene fails, and the folder is read into `SceneTables` when present.
-- `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name
-  in two files keeps the first in path order), `TalentMixin` (`AddTalentExtraLevel`, `Other` for
-  the rest) and `TalentType`, read into `AvatarTables.open_configs`.
+- `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name in
+  two files keeps the first in path order), `TalentMixin` (`AddAbility`, `AddTalentExtraLevel`,
+  `ModifySkillPoint`, `Other` for the rest) and `TalentType`, read into `AvatarTables.open_configs`.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -54,9 +54,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
-- `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
-  level caps), costume, proud skill, talent and 7.2 trace effect rows; `QualityType`, `InherentProudSkillOpen`,
-  `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and level
+  caps), costume, proud skill, talent (with `addProps`) and 7.2 trace effect rows; `QualityType`,
+  `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
