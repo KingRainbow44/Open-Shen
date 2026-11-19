@@ -377,9 +377,11 @@ async fn a_login_racing_a_delete_leaves_no_token_behind() {
 }
 
 #[tokio::test]
-async fn an_authkey_racing_a_ban_leaves_no_authkey_behind() {
+async fn an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey() {
     let (accounts, store) = setup("").await;
     let id = create(&accounts, "lumine").await;
+    let token = session(&accounts, "lumine").await;
+    let combo = accounts.issue_combo(id, &token, NOW).await.unwrap();
     let region = Region::new("dev").unwrap();
     let (issued, banned) = tokio::join!(
         accounts.issue_authkey(id, Uid(100000001), &region, NOW),
@@ -387,7 +389,10 @@ async fn an_authkey_racing_a_ban_leaves_no_authkey_behind() {
     );
     banned.unwrap();
     assert!(matches!(issued, Ok(_) | Err(AccountError::Banned { .. })));
-    assert_eq!(token_count(&store).await, 0);
+    assert!(accounts.login_session(id, &token, NOW).await.is_ok());
+    let verified = accounts.verify_combo(id, combo.secret.expose(), NOW).await;
+    assert!(matches!(verified, Err(AccountError::Banned { .. })));
+    assert_eq!(token_count(&store).await, 2);
 }
 
 #[tokio::test]

@@ -1184,7 +1184,7 @@ Integration tests in `src/open-shen-sdk/tests/` (`accounts.rs`, `audit.rs`, `bro
 - `banning_keeps_the_session_and_combo_tokens`
 - `a_ban_whose_end_has_passed_is_refused_and_leaves_the_standing_ban`
 - `a_login_racing_a_delete_leaves_no_token_behind`
-- `an_authkey_racing_a_ban_leaves_no_authkey_behind`
+- `an_authkey_racing_a_ban_leaves_the_session_and_combo_but_no_authkey`
 - `banning_and_deleting_revoke_authkeys`
 - `a_banned_account_is_refused_at_verify_token_with_account_freeze`
 - `a_bad_combo_answers_token_error_whatever_the_accounts_standing`
