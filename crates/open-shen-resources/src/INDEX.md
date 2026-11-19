@@ -117,7 +117,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `MonsterDescribeRow`, `AnimalDescribeRow`, `MonsterAffixRow` (with `preAdd`), `MonsterMultiPlayerRow` with `MultiPlayerProp`,
   `EnvAnimalGatherRow` keyed by `AnimalEntity` and id.
 - `excel/npc.rs`: `NpcRow`, the id alone.
-- `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests and start quest.
+- `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
   `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
