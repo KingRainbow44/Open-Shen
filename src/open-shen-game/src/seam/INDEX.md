@@ -196,8 +196,9 @@ and info hooks, and the moderation callout.
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the
   monster's creature describe id.
-  - [ ] **In-game:** once 062 adds activity watchers, join an activity whose watcher is a
-    `BATTLE_FOR_MONSTER_DIE_OR` row and defeat a listed boss in co-op; both players' progress on
-    it rises by one.
+  - [ ] **In-game:** once 067 adds achievements, defeat monster 21011501 in co-op; achievement
+    82055 (`BATTLE_FOR_MONSTER_DIE_OR`) progresses for both players.
+  - [ ] **In-game:** once 067 adds achievements, kill one of monsters 26040101 to 26040104,
+    relog, then kill the rest; achievement 82091 (`BATTLE_FOR_MONSTER_DIE_AND`) completes.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.
