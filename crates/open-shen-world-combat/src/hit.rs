@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
-use open_shen_proto::game::{AttackResult, CombatInvokeEntry, Vector};
+use open_shen_proto::game::{AttackResult, CombatInvokeEntry, EvtBeingHitInfo, Vector};
 use open_shen_types::{ElementType, EntityId, Guid, LifeState, Uid};
 use open_shen_world_scene::authority::Authority;
 use open_shen_world_scene::enter::Entering;
@@ -241,6 +241,15 @@ pub(crate) fn on_being_hit(
     let CombatData::EvtBeingHit(info) = &mut entry.combat_data else {
         return InvokeVerdict::Drop;
     };
+    take_hit(world, ctx, info)
+}
+
+/// Validates one hit, writes the damage the peers see into it and queues an accepted one.
+pub(crate) fn take_hit(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    info: &mut EvtBeingHitInfo,
+) -> InvokeVerdict {
     let attack = info.attack_result.get_or_insert_default();
     let limits = *world.resource::<CombatLimits>();
     let defender = |attack: &AttackResult| {
@@ -309,9 +318,7 @@ pub(crate) fn apply_pending_hits(world: &mut World) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::{
-        CombatTypeArgument, EnterType, EvtBeingHitInfo, HitCollision, VisionType,
-    };
+    use open_shen_proto::game::{CombatTypeArgument, EnterType, HitCollision, VisionType};
     use open_shen_types::{EntityCategory, FightProp, PeerId, PlayerDieType, SceneId, Vec3};
     use open_shen_world_scene::enter::{
         Destination, EnterState, EnterToken, Origin, TransferReason,

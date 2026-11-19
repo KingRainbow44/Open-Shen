@@ -5,6 +5,7 @@ pub mod debt;
 pub mod energy;
 pub mod error;
 pub mod events;
+mod evt;
 pub mod guard;
 pub mod hit;
 pub mod hp;
@@ -87,6 +88,8 @@ fn build(r: &mut Registrar) {
         );
     });
     r.on_request(stamina::on_stamina_step);
+    r.on_notify(evt::on_being_hit);
+    r.on_notify(evt::on_being_hits_combine);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
