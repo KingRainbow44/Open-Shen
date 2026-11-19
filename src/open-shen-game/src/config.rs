@@ -408,7 +408,7 @@ impl Default for CoopSection {
     }
 }
 
-/// `[game.console]`; `chat` and the contact fields wait for the chat frontend.
+/// `[game.console]`; `chat` and the contact fields act only with the `feature-social` feature.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConsoleConfig {
