@@ -29,6 +29,7 @@ open-shen-data = { path = "crates/open-shen-data", default-features = false }
 open-shen-dbgate = { path = "src/open-shen-dbgate" }
 open-shen-dispatch = { path = "src/open-shen-dispatch" }
 open-shen-ecs = { path = "crates/open-shen-ecs" }
+open-shen-feature-craft = { path = "crates/open-shen-feature-craft" }
 open-shen-feature-social = { path = "crates/open-shen-feature-social" }
 open-shen-game = { path = "src/open-shen-game" }
 open-shen-gate = { path = "src/open-shen-gate" }

@@ -1,0 +1,780 @@
+//! Cooking: recipes, proficiency, auto quality, specialty dishes, as official `PlayerCookComp`.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar;
+use open_shen_player_core::item::{self, ActionReason, Cost};
+use open_shen_proto::game::{
+    ActionReasonType, CookDataNotify, CookRecipeData, ItemParam, PlayerCookArgsReq,
+    PlayerCookArgsRsp, PlayerCookReq, PlayerCookRsp, Retcode,
+};
+use open_shen_resources::{CookBonusRow, CookBonusType, CookRecipeRow};
+use open_shen_types::{AvatarId, ItemCount, ItemId};
+use tracing::{error, warn};
+
+use crate::life::{EffectTarget, LifeEffect};
+use crate::roll;
+
+/// Official `CookExcelConfigMgr::max_quality`.
+const MAX_QUALITY: u32 = 3;
+const PERFECT: u32 = 3;
+/// Official `randAutoCookQualityMap` stops drawing here.
+const AUTO_COOK_LIMIT: u32 = 1000;
+/// Official adds `FLT_EPSILON` before truncating an extra dish count.
+const EXTRA_EPSILON: f32 = 1.192_092_9e-7;
+
+/// Recipes unlocked or cooked, with proficiency; a default recipe is unlocked without an entry.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cooking {
+    /// The client shows it; nothing in 3.4 raises it.
+    pub grade: u32,
+    pub recipes: BTreeMap<u32, u32>,
+}
+
+impl Cooking {
+    pub fn proficiency(&self, recipe: u32) -> u32 {
+        self.recipes.get(&recipe).copied().unwrap_or(0)
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CookResult {
+    pub qte_quality: u32,
+    pub count: u32,
+    pub proficiency: u32,
+    pub items: Vec<ItemCount>,
+    pub extra: Vec<ItemCount>,
+}
+
+pub fn is_unlocked(world: &World, player: Entity, recipe: &CookRecipeRow) -> bool {
+    recipe.is_default_unlocked
+        || world
+            .get::<Cooking>(player)
+            .is_some_and(|cooking| cooking.recipes.contains_key(&recipe.id))
+}
+
+/// Official `onPlayerCookReq`, check order and retcodes included.
+pub fn cook(world: &mut World, player: Entity, req: &PlayerCookReq) -> Result<CookResult, Retcode> {
+    let count = req.cook_count.max(1);
+    let assist_id = AvatarId(req.assist_avatar);
+    let Some(assist) = avatar::by_id(world, player, assist_id) else {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let craft = data.craft();
+    let Some(recipe) = craft.recipes.get(req.recipe_id) else {
+        return Err(Retcode::RECIPE_NOT_EXIST);
+    };
+    if !is_unlocked(world, player, recipe) {
+        return Err(Retcode::RECIPE_LOCKED);
+    }
+    if req.qte_quality > MAX_QUALITY {
+        warn!(
+            "cook quality {} is past the max_qte_quality",
+            req.qte_quality
+        );
+        return Err(Retcode::FAIL);
+    }
+
+    let effects = cook_effects(world, player, assist, recipe);
+    if effects
+        .iter()
+        .any(|effect| matches!(effect, LifeEffect::CookCanNotCook))
+    {
+        return Err(Retcode::AVATAR_CAN_NOT_COOK);
+    }
+
+    let old = world
+        .get::<Cooking>(player)
+        .map_or(0, |cooking| cooking.proficiency(recipe.id));
+    let auto = req.qte_quality == 0 || count > 1;
+    let mut qte_quality = req.qte_quality;
+    let qualities = if auto {
+        if old < recipe.max_proficiency {
+            return Err(Retcode::RECIPE_NOT_AUTO_QTE);
+        }
+        let rolled = roll_auto_qualities(&recipe.qte_quality_weight_vec, count, rng(world));
+        if rolled.is_empty() {
+            error!("recipe {} rolled no auto quality", recipe.id);
+            return Err(Retcode::FAIL);
+        }
+        qte_quality = PERFECT;
+        rolled
+    } else {
+        BTreeMap::from([(qte_quality, 1)])
+    };
+
+    let input = scaled(&recipe.input_vec, count).ok_or(Retcode::FAIL)?;
+    let cost = item::check_cost(world, player, &Cost(input), ActionReasonType::COOK)
+        .map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
+
+    let bonus = craft.bonuses.get((assist_id, recipe.id));
+    let outputs = cook_outputs(world, recipe, bonus, &effects, &qualities)?;
+    let reason = ActionReason::new(ActionReasonType::COOK);
+    let mut granted = outputs.items.clone();
+    granted.extend(outputs.extra.iter().copied());
+    item::check_grant(world, player, &granted, reason)?;
+
+    item::pay(world, cost);
+    item::grant(world, player, &granted, reason);
+
+    if qte_quality == PERFECT {
+        let extra = extra_proficiency(&effects);
+        add_proficiency(world, player, recipe, extra.saturating_add(1));
+    }
+    if let Some(bonus) = bonus.filter(|bonus| bonus.bonus_type == CookBonusType::Proficiency) {
+        match bonus.param_vec.first() {
+            Some(&amount) => add_proficiency(world, player, recipe, amount),
+            None => warn!(
+                "cook bonus for recipe {} has no proficiency param",
+                recipe.id
+            ),
+        }
+    }
+
+    let proficiency = world
+        .get::<Cooking>(player)
+        .map_or(0, |cooking| cooking.proficiency(recipe.id));
+
+    Ok(CookResult {
+        qte_quality,
+        count,
+        proficiency,
+        items: outputs.items,
+        extra: outputs.extra,
+    })
+}
+
+/// Official `onPlayerCookArgsReq`: the widest `CookWidenJudgeArea`, 0 without one.
+pub fn qte_range_ratio(
+    world: &World,
+    player: Entity,
+    req: &PlayerCookArgsReq,
+) -> Result<f32, Retcode> {
+    let Some(assist) = avatar::by_id(world, player, AvatarId(req.assist_avatar)) else {
+        return Err(Retcode::CAN_NOT_FIND_AVATAR);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(recipe) = data.craft().recipes.get(req.recipe_id) else {
+        return Err(Retcode::RECIPE_NOT_EXIST);
+    };
+
+    let mut widest = 0.0_f32;
+    for effect in cook_effects(world, player, assist, recipe) {
+        if let LifeEffect::CookWidenJudgeArea { ratio, .. } = effect {
+            widest = widest.max(ratio);
+        }
+    }
+
+    Ok(widest)
+}
+
+/// Official `randAutoCookQualityMap`: one weighted draw per dish, capped at 1000 draws.
+pub fn roll_auto_qualities(weights: &[u32], count: u32, rng: &mut WorldRng) -> BTreeMap<u32, u32> {
+    let total: u32 = weights.iter().sum();
+    let quality = |index: usize| (index as u32 + 1).min(MAX_QUALITY);
+    if let Some(index) = weights.iter().position(|&weight| weight == total) {
+        return BTreeMap::from([(quality(index), count)]);
+    }
+
+    let choices: Vec<(usize, u32)> = weights.iter().copied().enumerate().collect();
+    let mut qualities = BTreeMap::new();
+    for _ in 0..count.min(AUTO_COOK_LIMIT) {
+        let Some(&index) = rng.pick_weighted(&choices) else {
+            break;
+        };
+        *qualities.entry(quality(index)).or_insert(0) += 1;
+    }
+    qualities
+}
+
+struct Outputs {
+    items: Vec<ItemCount>,
+    extra: Vec<ItemCount>,
+}
+
+fn cook_outputs(
+    world: &mut World,
+    recipe: &CookRecipeRow,
+    bonus: Option<&CookBonusRow>,
+    effects: &[LifeEffect],
+    qualities: &BTreeMap<u32, u32>,
+) -> Result<Outputs, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut items = BTreeMap::new();
+    let mut extra = BTreeMap::new();
+    for (&quality, &count) in qualities {
+        let Some(default) = recipe.quality_output_vec.get(quality as usize - 1) else {
+            error!("recipe {} has no output for quality {quality}", recipe.id);
+            return Err(Retcode::FAIL);
+        };
+        let mut output = vec![ItemCount {
+            item: default.item,
+            count: default.count.saturating_mul(count),
+        }];
+        if let Some(bonus) = bonus {
+            let known = |item: ItemId| data.item().materials.contains(item);
+            if let Some(replaced) =
+                replace_with_bonus(bonus, effects, quality, *default, count, known, rng(world))
+            {
+                output = replaced;
+            }
+        }
+        for line in &output {
+            roll::add(&mut items, line.item, line.count);
+        }
+        extra_on_quality(recipe, effects, quality, &output, &mut extra, rng(world));
+    }
+    Ok(Outputs {
+        items: roll::lines(&items),
+        extra: roll::lines(&extra),
+    })
+}
+
+/// Official `bonusReplaceOutput`: `None` keeps the default output.
+fn replace_with_bonus(
+    bonus: &CookBonusRow,
+    effects: &[LifeEffect],
+    quality: u32,
+    default: ItemCount,
+    count: u32,
+    known: impl Fn(ItemId) -> bool,
+    rng: &mut WorldRng,
+) -> Option<Vec<ItemCount>> {
+    if bonus.bonus_type != CookBonusType::Replace {
+        return None;
+    }
+    let &percent = bonus.complex_param_vec.get(quality as usize - 1)?;
+    let Some(&bonus_item) = bonus.param_vec.first() else {
+        warn!("cook bonus of recipe {} names no dish", bonus.recipe_id);
+        return None;
+    };
+    let bonus_item = ItemId(bonus_item);
+    if !known(bonus_item) {
+        warn!("cook bonus dish {bonus_item} has no material row");
+        return None;
+    }
+
+    let percent = bonus_percent(percent, effects);
+    let replaced = roll::binomial(rng, count, f64::from(percent) / 100.0);
+    let mut output = Vec::new();
+    if replaced > 0 {
+        output.push(ItemCount {
+            item: bonus_item,
+            count: replaced.saturating_mul(default.count),
+        });
+    }
+    if replaced < count {
+        output.push(ItemCount {
+            item: default.item,
+            count: (count - replaced).saturating_mul(default.count),
+        });
+    }
+    Some(output)
+}
+
+/// Official `modifyBonusPercentProudSkill`: the largest ratio scales the percent, rounded.
+fn bonus_percent(percent: u32, effects: &[LifeEffect]) -> u32 {
+    let largest = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            LifeEffect::CookAddBonusProb { ratio, .. } => Some(*ratio),
+            _ => None,
+        })
+        .fold(0.0_f32, f32::max);
+    ((largest + 1.0) * percent as f32 + 0.5) as u32
+}
+
+/// Official `extraOutputOnSpecificQuality`.
+fn extra_on_quality(
+    recipe: &CookRecipeRow,
+    effects: &[LifeEffect],
+    quality: u32,
+    output: &[ItemCount],
+    extra: &mut BTreeMap<ItemId, u32>,
+    rng: &mut WorldRng,
+) {
+    for effect in effects {
+        match effect {
+            LifeEffect::CookPerfectMultiOutput {
+                probability,
+                extra_ratio,
+                ..
+            } if quality == PERFECT => {
+                for line in output {
+                    let hits = roll::binomial(rng, line.count, f64::from(*probability));
+                    let count = (hits as f32 * (extra_ratio + EXTRA_EPSILON)) as u32;
+                    roll::add(extra, line.item, count);
+                }
+            }
+            LifeEffect::CookProbMultiOutput {
+                probability,
+                extra_count,
+                qualities,
+                extra_quality,
+                ..
+            } if qualities.contains(&quality) => {
+                let index = extra_quality.saturating_sub(1) as usize;
+                let Some(dish) = recipe.quality_output_vec.get(index) else {
+                    warn!("recipe {} has no quality {extra_quality} dish", recipe.id);
+                    continue;
+                };
+                let total = output
+                    .iter()
+                    .fold(0u32, |sum, line| sum.saturating_add(line.count));
+                let hits = roll::binomial(rng, total, f64::from(*probability));
+                roll::add(extra, dish.item, hits.saturating_mul(*extra_count));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn extra_proficiency(effects: &[LifeEffect]) -> u32 {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            LifeEffect::CookExtraProficiency { amount, .. } => Some(*amount),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// Official `addRecipeProficiency`, capped at the recipe's max; the entry is created if missing.
+fn add_proficiency(world: &mut World, player: Entity, recipe: &CookRecipeRow, delta: u32) {
+    let mut entity = world.entity_mut(player);
+    let mut cooking = entity.entry::<Cooking>().or_default().into_mut();
+    let proficiency = cooking.recipes.entry(recipe.id).or_insert(0);
+    *proficiency = proficiency
+        .saturating_add(delta)
+        .min(recipe.max_proficiency);
+}
+
+/// Official `foreachProudCookConfig`: a non-team talent counts only on the assist avatar.
+fn cook_effects(
+    world: &World,
+    player: Entity,
+    assist: Entity,
+    recipe: &CookRecipeRow,
+) -> Vec<LifeEffect> {
+    let mut holders: Vec<Entity> = world
+        .get::<ActiveTeam>(player)
+        .map(|team| team.avatars.clone())
+        .unwrap_or_default();
+    holders.push(assist);
+
+    let mut by_skill = BTreeMap::new();
+    for holder in holders {
+        for (skill, effect) in crate::life::effects_of(world, holder) {
+            let from_assist = holder == assist;
+            let entry = by_skill.entry(skill).or_insert((effect, false));
+            entry.1 |= from_assist;
+        }
+    }
+
+    by_skill
+        .into_values()
+        .filter(|(effect, from_assist)| *from_assist || effect.target() == EffectTarget::Team)
+        .filter(|(effect, _)| {
+            effect
+                .cook_filter()
+                .is_none_or(|filter| filter.matches(recipe))
+        })
+        .map(|(effect, _)| effect)
+        .collect()
+}
+
+fn scaled(lines: &[ItemCount], count: u32) -> Option<Vec<ItemCount>> {
+    lines
+        .iter()
+        .map(|line| {
+            Some(ItemCount {
+                item: line.item,
+                count: line.count.checked_mul(count)?,
+            })
+        })
+        .collect()
+}
+
+fn rng(world: &mut World) -> &mut WorldRng {
+    world.resource_mut::<WorldRng>().into_inner()
+}
+
+pub(crate) fn item_params(lines: &[ItemCount]) -> Vec<ItemParam> {
+    lines
+        .iter()
+        .map(|line| ItemParam {
+            item_id: line.item.0,
+            count: line.count,
+            ..ItemParam::default()
+        })
+        .collect()
+}
+
+pub(crate) fn on_player_cook(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerCookReq,
+) -> PlayerCookRsp {
+    match cook(world, ctx.player, &req) {
+        Ok(result) => PlayerCookRsp {
+            recipe_data: Some(CookRecipeData {
+                recipe_id: req.recipe_id,
+                proficiency: result.proficiency,
+                ..CookRecipeData::default()
+            }),
+            item_list: item_params(&result.items),
+            extra_item_list: item_params(&result.extra),
+            cook_count: result.count,
+            qte_quality: result.qte_quality,
+            ..PlayerCookRsp::default()
+        },
+        Err(retcode) => PlayerCookRsp {
+            retcode: retcode.0,
+            ..PlayerCookRsp::default()
+        },
+    }
+}
+
+pub(crate) fn on_player_cook_args(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerCookArgsReq,
+) -> PlayerCookArgsRsp {
+    match qte_range_ratio(world, ctx.player, &req) {
+        Ok(qte_range_ratio) => PlayerCookArgsRsp {
+            qte_range_ratio,
+            ..PlayerCookArgsRsp::default()
+        },
+        Err(retcode) => PlayerCookArgsRsp {
+            retcode: retcode.0,
+            ..PlayerCookArgsRsp::default()
+        },
+    }
+}
+
+/// Official `notifyAllData`: stored recipes, then default ones never cooked at 0.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let cooking = world.get::<Cooking>(player).cloned().unwrap_or_default();
+    let mut recipe_data_list: Vec<CookRecipeData> = cooking
+        .recipes
+        .iter()
+        .map(|(&recipe_id, &proficiency)| CookRecipeData {
+            recipe_id,
+            proficiency,
+            ..CookRecipeData::default()
+        })
+        .collect();
+    let defaults = data
+        .craft()
+        .recipes
+        .iter()
+        .filter(|row| row.is_default_unlocked && !cooking.recipes.contains_key(&row.id));
+    recipe_data_list.extend(defaults.map(|row| CookRecipeData {
+        recipe_id: row.id,
+        ..CookRecipeData::default()
+    }));
+
+    let notify = CookDataNotify {
+        recipe_data_list,
+        grade: cooking.grade,
+        ..CookDataNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Logged once: no 7.2 rule for an ability's cook is recovered, so it never picks a dish.
+pub fn ability_cook(
+    _world: &mut World,
+    _player: Entity,
+    avatar: AvatarId,
+) -> Result<Vec<ItemCount>, Retcode> {
+    static LOGGED: AtomicU32 = AtomicU32::new(0);
+    if LOGGED.fetch_add(1, Ordering::Relaxed) == 0 {
+        warn!(
+            "ability cook for avatar {} refused: its 7.2 rule is not recovered",
+            avatar.0
+        );
+    }
+    Err(Retcode::FAIL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    fn req(recipe_id: u32, qte_quality: u32, cook_count: u32) -> PlayerCookReq {
+        PlayerCookReq {
+            recipe_id,
+            qte_quality,
+            cook_count,
+            assist_avatar: COOK.0,
+            ..PlayerCookReq::default()
+        }
+    }
+
+    #[test]
+    fn a_zero_count_cooks_one_dish() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+
+        let result = cook(&mut harness.world, harness.player, &req(RECIPE, 3, 0)).unwrap();
+
+        assert_eq!(result.count, 1);
+        assert_eq!(result.items, [line(PERFECT_DISH, 1)]);
+        assert_eq!(harness.count(RICE), 8);
+    }
+
+    #[test]
+    fn an_unknown_assist_avatar_is_refused_first() {
+        let mut harness = Harness::new();
+        let mut request = req(42, 3, 1);
+        request.assist_avatar = 1;
+
+        let result = cook(&mut harness.world, harness.player, &request);
+
+        assert_eq!(result, Err(Retcode::CAN_NOT_FIND_AVATAR));
+    }
+
+    #[test]
+    fn a_locked_recipe_is_refused_before_any_payment() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+
+        let result = cook(
+            &mut harness.world,
+            harness.player,
+            &req(LOCKED_RECIPE, 3, 1),
+        );
+
+        assert_eq!(result, Err(Retcode::RECIPE_LOCKED));
+        assert_eq!(harness.count(RICE), 10);
+    }
+
+    #[test]
+    fn a_quality_above_perfect_fails() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+
+        let result = cook(&mut harness.world, harness.player, &req(RECIPE, 4, 1));
+
+        assert_eq!(result, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn auto_cooking_below_max_proficiency_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+
+        let by_zero_quality = cook(&mut harness.world, harness.player, &req(RECIPE, 0, 1));
+        let by_count = cook(&mut harness.world, harness.player, &req(RECIPE, 3, 2));
+
+        assert_eq!(by_zero_quality, Err(Retcode::RECIPE_NOT_AUTO_QTE));
+        assert_eq!(by_count, Err(Retcode::RECIPE_NOT_AUTO_QTE));
+    }
+
+    #[test]
+    fn a_short_ingredient_is_item_count_not_enough() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 1);
+
+        let result = cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1));
+
+        assert_eq!(result, Err(Retcode::ITEM_COUNT_NOT_ENOUGH));
+    }
+
+    #[test]
+    fn only_a_perfect_cook_raises_proficiency() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+
+        let normal = cook(&mut harness.world, harness.player, &req(RECIPE, 2, 1)).unwrap();
+        let perfect = cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1)).unwrap();
+
+        assert_eq!(normal.proficiency, 0);
+        assert_eq!(normal.items, [line(NORMAL_DISH, 1)]);
+        assert_eq!(perfect.proficiency, 1);
+    }
+
+    #[test]
+    fn proficiency_never_exceeds_the_recipe_max() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 20);
+
+        for _ in 0..4 {
+            cook(&mut harness.world, harness.player, &req(RECIPE, 3, 1)).unwrap();
+        }
+
+        let cooking = harness.world.get::<Cooking>(harness.player).unwrap();
+        assert_eq!(cooking.proficiency(RECIPE), RECIPE_MAX_PROFICIENCY);
+    }
+
+    #[test]
+    fn auto_cooking_at_max_proficiency_answers_perfect_with_the_rolled_dishes() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 20);
+        harness.set_proficiency(RECIPE, RECIPE_MAX_PROFICIENCY);
+
+        let result = cook(&mut harness.world, harness.player, &req(RECIPE, 0, 5)).unwrap();
+
+        assert_eq!(result.qte_quality, 3);
+        assert_eq!(result.count, 5);
+        assert_eq!(result.items, [line(PERFECT_DISH, 5)]);
+        assert_eq!(harness.count(PERFECT_DISH), 5);
+        assert_eq!(harness.count(RICE), 10);
+    }
+
+    #[test]
+    fn auto_qualities_follow_the_weight_vector() {
+        let mut rng = WorldRng::from_seed(3);
+
+        let certain = roll_auto_qualities(&[0, 0, 100], 7, &mut rng);
+        let mixed = roll_auto_qualities(&[0, 50, 50], 2000, &mut rng);
+
+        assert_eq!(certain, BTreeMap::from([(3, 7)]));
+        assert_eq!(mixed.values().sum::<u32>(), AUTO_COOK_LIMIT);
+        assert!(!mixed.contains_key(&1));
+        assert!((400..600).contains(&mixed[&2]), "{mixed:?}");
+    }
+
+    #[test]
+    fn a_specialty_replaces_dishes_of_every_quality_at_that_qualitys_percent() {
+        let certain = CookBonusRow {
+            bonus_type: CookBonusType::Replace,
+            param_vec: vec![SPECIALTY.0],
+            complex_param_vec: vec![0, 100, 0],
+            ..CookBonusRow::default()
+        };
+        let mut rng = WorldRng::from_seed(1);
+        let normal = line(NORMAL_DISH, 2);
+
+        let at_normal = replace_with_bonus(&certain, &[], 2, normal, 3, |_| true, &mut rng);
+        let at_perfect = replace_with_bonus(&certain, &[], 3, normal, 3, |_| true, &mut rng);
+
+        assert_eq!(at_normal, Some(vec![line(SPECIALTY, 6)]));
+        assert_eq!(at_perfect, Some(vec![line(NORMAL_DISH, 6)]));
+    }
+
+    #[test]
+    fn a_specialty_with_an_unknown_dish_replaces_nothing() {
+        let bonus = CookBonusRow {
+            bonus_type: CookBonusType::Replace,
+            param_vec: vec![SPECIALTY.0],
+            complex_param_vec: vec![100, 100, 100],
+            ..CookBonusRow::default()
+        };
+        let mut rng = WorldRng::from_seed(1);
+
+        let result = replace_with_bonus(
+            &bonus,
+            &[],
+            3,
+            line(PERFECT_DISH, 1),
+            1,
+            |_| false,
+            &mut rng,
+        );
+
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn add_bonus_prob_scales_the_specialty_percent_by_the_largest_ratio() {
+        let effect = |ratio| LifeEffect::CookAddBonusProb {
+            ratio,
+            filter: Default::default(),
+            target: EffectTarget::Team,
+        };
+
+        assert_eq!(bonus_percent(15, &[]), 15);
+        assert_eq!(bonus_percent(15, &[effect(0.5), effect(1.0)]), 30);
+        assert_eq!(bonus_percent(15, &[effect(0.1)]), 17);
+    }
+
+    #[test]
+    fn the_assists_specialty_is_cooked_by_the_req() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        harness.set_proficiency(SPECIALTY_RECIPE, 0);
+
+        let result = cook(
+            &mut harness.world,
+            harness.player,
+            &req(SPECIALTY_RECIPE, 3, 1),
+        )
+        .unwrap();
+
+        assert_eq!(result.items, [line(SPECIALTY, 1)]);
+        assert!(result.extra.is_empty());
+    }
+
+    #[test]
+    fn an_avatar_that_cannot_cook_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        let mut request = req(RECIPE, 3, 1);
+        request.assist_avatar = NO_COOK.0;
+
+        let result = cook(&mut harness.world, harness.player, &request);
+
+        assert_eq!(result, Err(Retcode::AVATAR_CAN_NOT_COOK));
+        assert_eq!(harness.count(RICE), 10);
+    }
+
+    #[test]
+    fn a_perfect_multi_output_talent_adds_extra_dishes_only_on_perfect() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        let mut request = req(RECIPE, 3, 1);
+        request.assist_avatar = DOUBLER.0;
+
+        let perfect = cook(&mut harness.world, harness.player, &request).unwrap();
+        request.qte_quality = 2;
+        let normal = cook(&mut harness.world, harness.player, &request).unwrap();
+
+        assert_eq!(perfect.extra, [line(PERFECT_DISH, 1)]);
+        assert!(normal.extra.is_empty());
+        assert_eq!(harness.count(PERFECT_DISH), 2);
+    }
+
+    #[test]
+    fn the_args_ratio_is_zero_without_a_widening_talent() {
+        let mut harness = Harness::new();
+        let args = PlayerCookArgsReq {
+            recipe_id: RECIPE,
+            assist_avatar: COOK.0,
+            ..PlayerCookArgsReq::default()
+        };
+        let missing = PlayerCookArgsReq {
+            recipe_id: 42,
+            ..args.clone()
+        };
+
+        assert_eq!(
+            qte_range_ratio(&harness.world, harness.player, &args),
+            Ok(0.0)
+        );
+        assert_eq!(
+            qte_range_ratio(&harness.world, harness.player, &missing),
+            Err(Retcode::RECIPE_NOT_EXIST)
+        );
+        harness.settle();
+    }
+
+    #[test]
+    fn an_ability_cook_with_no_recovered_rule_answers_fail() {
+        let mut harness = Harness::new();
+
+        let result = ability_cook(&mut harness.world, harness.player, AvatarId(10000112));
+
+        assert_eq!(result, Err(Retcode::FAIL));
+    }
+}

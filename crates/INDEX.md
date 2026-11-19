@@ -18,6 +18,8 @@ in `src/`.
   row models, the sealed blob frame.
 - `open-shen-ecs/`: The `bevy_ecs` foundation: allowed subset, ids, outbox, signals, clocks,
   timers, RNG, seam components, plugin contract, persistence and player moves.
+- `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
+  forge points, combine and conversion.
 - `open-shen-feature-social/`: Social: in M2 the server contact in every friend list, private
   chat to it and its history.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
