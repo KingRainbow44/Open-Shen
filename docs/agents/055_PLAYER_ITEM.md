@@ -324,11 +324,11 @@ pub struct ObtainedItem {
 
 Which check a caller uses is the caller's choice, by the official call site of the same feature:
 `check_grant` before anything the player pays for or claims (shops, crafting, exchanges, mail
-claims, upgrade returns), `grant_or_mail` for rewards that already left their source (quests,
-dungeon passes, level and promote rewards, achievements), `check_loose` for world pickups
-(monster and gadget drops, chests, gathering, statues and boss chests), `grant_with_stack_limit`
-where the official code clips (the stack limit variants of drops and rewards). Each plan names its
-check at the call site; 032's transactions run the check before the pay step.
+claims, upgrade returns, gathering as official `GatherComp`), `grant_or_mail` for rewards that
+already left their source (quests, dungeon passes, level and promote rewards, achievements),
+`check_loose` for world pickups (monster and gadget drops, chests, statues and boss chests),
+`grant_with_stack_limit` where the official code clips (the stack limit variants of drops and
+rewards). Each plan names its check at the call site; 032's transactions run the check before the pay step.
 
 `grant`, per call:
 
@@ -1174,3 +1174,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `None`, above), `grant_with_stack_limit`, `StoreItemDelNotify` (nothing removes a material yet),
   furniture and artifacts, output limits per `ItemLimit`. In-game check recorded unticked in
   `src/item/INDEX.md`.
+- [11-18-2026] (20:01:17) From 032's interact review: gathering takes `check_grant`, as official
+  `GatherComp::interact`, so the call site list above moves it out of `check_loose`. Until
+  artifacts and furniture classify, a chest whose drop can reach one refuses with
+  `GADGET_INTERACT_COND_NOT_MEET` before the roll (the seam checks `drop::reachable_items` against
+  `classify`). 265 of the 763 7.2 gather rows give a `useOnGain` material (phlogiston, codex pages,
+  converted items) and refuse with `FAIL` until item use exists.

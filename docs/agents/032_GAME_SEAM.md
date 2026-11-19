@@ -909,11 +909,17 @@ Free chests go through the same handler with `cost: None`.
    becomes `weekly_boss_cost(world, player, &cost)` before `check_cost`. Then the reward becomes
    items: `InteractReward::Drop { drop, count, owner_items }` through `drop::roll(&data.0, drop,
    count, level, &mut |n| rng.below(n))` with the plan's `count` (the gadget's `drop_count`, 1
-   when absent) and the interacting player's `PlayerLevel`, `Reward(id)` through
-   `reward::items(&data.0, id)`, `Items` as is; the roll runs before `transact`, since it only
-   advances `WorldRng`, and 048's `split_drops` divides it. Last, player-core
-   `item::check_loose(world, player, &items, ActionReason::GADGET_INTERACT)` on the whole batch,
-   055's check for world pickups (chests and gathering). A refused `check_loose` answers the
+   when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
+   `reward::items(&data.0, id)` once 048 adds that variant (M3; 048's `InteractReward` has only
+   `None`, `Drop` and `Items`). Before the roll, a drop whose `reachable_items` include one
+   player-core's `classify` refuses (an artifact, furniture, a `useOnGain` material) answers
+   `GADGET_INTERACT_COND_NOT_MEET`, so a retry cannot reroll past it (agent); a roll that ends in
+   `DropError` answers `FAIL` (official `processDropNode` -1). The roll runs before `transact`,
+   since it only advances `WorldRng`, and 048's `split_drops` divides it. Last, the bag check on
+   the whole batch under the reward's reason, `OPEN_CHEST` for a chest and `GATHER` for a gather
+   point (official `ChestComp` and `GatherComp`; `GADGET_INTERACT` is only the cost's): a chest
+   takes player-core `item::check_loose`, 055's check for world pickups, and a gather point the
+   strict `item::check_grant`, as official `GatherComp::interact`. A refused check answers the
    request before `apply`, so a chest with a full bag stays closed and opens again once there is
    room (human, 048).
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
@@ -925,7 +931,7 @@ Free chests go through the same handler with `cost: None`.
    boss chest").
 2. Apply: player-core `pay(world, token)` (resin and item notifies); world-gadget
    `interact::apply(world, plan)` (`GadgetStateNotify` to the scene, emits `ChestOpened`);
-   player-core `item::grant(world, player, &split.direct, ActionReason::GADGET_INTERACT)`
+   player-core `item::grant(world, player, &split.direct, reason)` under the check's reason
    (`StoreItemChangeNotify`, `ItemAddHintNotify`), then `spawn_world_drops` of `split.world` for
    the player at the chest.
 3. Settle: `ChestOpened` reaches quest and watcher. Response.
@@ -1310,3 +1316,14 @@ None.
   since opening records a one-off chest for good and the 7.2.0 pack has no drop overlay yet; test
   `a_drop_the_pack_lacks_refuses_instead_of_opening_empty`. 017's accessor is `ResourcePack::drops`,
   not `drop`, which through `GameData`'s `Arc` resolves to `Drop::drop`.
+- [11-18-2026] (20:01:17) Review fixes to `interact.rs`: a roll that ends in 017's new `DropError`
+  (missing root, unknown child, node count, random type) answers `FAIL`, as official, replacing
+  the missing-drop check and its `GADGET_INTERACT_COND_NOT_MEET` (test
+  `a_failed_roll_refuses_with_fail_instead_of_opening_empty`). A drop whose `reachable_items`
+  include an item `classify` refuses answers `GADGET_INTERACT_COND_NOT_MEET` before the roll, so
+  an artifact chest refuses every time instead of whenever the artifact comes up (agent; test
+  `a_drop_that_can_reach_an_item_this_server_cannot_grant_refuses_whatever_the_draw`). The reward
+  is checked and granted under `OPEN_CHEST` or `GATHER` (official), the cost stays
+  `GADGET_INTERACT`; gathered items take the strict `check_grant`, as official `GatherComp`
+  (deviation from 048's plan text, which named `check_loose`). Correction to the 19:32:41 line:
+  the worked example's `Reward(id)` is not one of 048's variants; it is now marked M3.

@@ -33,7 +33,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`.
 - `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
-  randomness passed in, so tests script each draw.
+  randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
+  `reachable_items`, every item a drop can give.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main
@@ -62,8 +63,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `read_scripts`, `read_scene_meta_scripts` (only `Scene/<id>/scene<id>.lua`, as
   `SceneMetaScript`), file reads and listings that refuse paths leaving the pack root.
 - `server/drop.rs`: `DropRow`, `DropEntry` and `CountRange`, the `Server/DropTable.json` and
-  `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`
-  fails the load naming file and row.
+  `Server/DropSubTable.json` overlays in one table, both optional; a malformed `countRange`, or
+  one whose roll would overflow, fails the load naming file and row.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by
   level name with `iter` over every row, read into `SceneTables::vision`; empty when the pack has
   none.
