@@ -1710,3 +1710,45 @@ the design above, official is built:
   `ModifyDamageCountAfterAmplifyReactionMixin` on the attacker's `onHittingOther` (each seen in the
   7.2 pack). Every early return of `DamageHooks.attack` now logs its reason. Test
   `a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage`, seen failing first.
+- [11-19-2026] (17:44:45) Design, `fix/world-ability-7-2-damage-mixins`: audit of every mixin
+  type name in the 7.2 pack against the hit damage hooks official 3.4 models (hk4e-sources
+  `onBeingHit`, `onHittingOther`, `onBeHittingOther`: `ClampDamageReceived`, the four shield
+  mixins, `ModifyBeHitDamage`, `ModifyDamage`, `ModifyDamageCount` and `MonsterDefend`). A 3.4
+  kind without a hook stays out (official recomputes over it); a 7.2 kind that changes, absorbs,
+  delays or rejects a hit joins `DEFENDER_7_2` or `ATTACKER_7_2` by the side that holds it.
+  Additions: `DamageShieldBarMixin`, `FrequencyShieldBarMixin`, `MoonShockDamageDelayMixin` and
+  `RejectArkheHitMixin` on the defender, `StarSuperconductorAddHurtDeltaMixin` on the attacker.
+  Tests, one per side, each walking every name its list should hold:
+  `every_7_2_defender_mixin_without_a_3_4_hook_keeps_the_client_damage`,
+  `every_7_2_attacker_mixin_without_a_3_4_hook_keeps_the_client_damage`. No in-game check: the
+  existing `exec/damage.rs` check covers the switch.
+- [11-19-2026] (17:47:11) Built on `fix/world-ability-7-2-damage-mixins`, as the 17:44:45
+  design. The 7.2 pack holds 823 mixin type names, 570 of them absent from the 3.4 server's
+  `ConfigAbilityMixin`. Evidence for each addition, from its uses in the pack:
+  - `DamageShieldBarMixin` (7, monster shields such as `UNIQUE_Lloigor_Primo_Shield`): the
+    `ElementShieldMixin` fields (`shieldHP`, `shieldHPRatio`, `damageRatio`, `elementType`,
+    `shieldAngle`) plus `onShieldBroken`, and an `AbilityMixinDamageShieldBar` invoke argument.
+  - `FrequencyShieldBarMixin` (27, abyss shields such as `UNIQUE_TheAbyss_Shield_LV1`): a 30
+    point shield bar that only listed attack tags (`NyxAttack`) wear down, `onShieldBroken`, and
+    an `AbilityMixinFrequencyShieldBar` invoke argument.
+  - `MoonShockDamageDelayMixin` (1): on `UNIQUE_Gadget_ElectricStorm_AttackOnMonster_Extra`,
+    which the storm applies to the entity it hits; it deals that entity's Moon Shock damage
+    (`NewElementReactionDamageByAttackValue`) after a 0.6 second delay.
+  - `RejectArkheHitMixin` (1): `Pose_HasShield` of the Machina Iustitia pylon, rejecting Arkhe
+    hits while the pose holds.
+  - `StarSuperconductorAddHurtDeltaMixin` (1): `TeamAbility_StarSuperconductor_Buff_AddHurt`,
+    attached to `CurTeamAvatars`; adds hurt by a team counter, so the attacker's side.
+  Read and left out, as they read or count damage but do not change the hit:
+  `OnAttackReceivedMixin` (its actions only `GetDamage` into global values),
+  `DamageStatisticsByCustomRulesMixin`, `DamageStatisticsWithPredicatesMixin`, `HpDownCountMixin`,
+  `StarSuperconductorListenHitEventMixin`, `HPDebtsMixin`, `DenyElementStickMixin`,
+  `RepeatedAttackEventMixin`, `MonsterWeaknessBarMixin` and the UI kinds
+  (`MultiElementShieldUIMixin`, `HPBarOverrideMixin`, `MuteHitEffectMixin`). 3.4 kinds with no
+  server hook (`RejectAttackMixin`, `AutoDefenceMixin`, `EntityDefenceMixin`,
+  `DoActionByDamageReceivedMixin`, `ElementHittingOtherPredicatedMixin`) stay out, as official
+  recomputes over them. Open, not listed for want of evidence that they touch the hit:
+  `HPCorrosionMixin` (Wild Hunt; only `initialValue`, its HP loss runs as separate `LoseHP`
+  actions), `CalamityCrystalHitMixin` (crystal gadgets; unnamed 1.5 and 1.0 floats beside a
+  `WeakPointNode` name), `RogueBallShieldGVMixin` (activity cubes; per-side shield global values)
+  and `DamageSourceMixin` (one unnamed flag on the TPS avatars).
+  Tests seen failing first on the missing names. In-game check on `exec/damage.rs` not run.
