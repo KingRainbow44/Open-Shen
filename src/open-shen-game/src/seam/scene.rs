@@ -55,7 +55,7 @@ fn try_unlock(
         return Err(Retcode::NOT_IN_SELF_SCENE);
     }
     let unlock = check_client_unlock(world, scene, point)?;
-    check_point_reach(world, ctx.player, scene, point).map_err(proto_retcode)?;
+    check_point_reach(world, ctx.player, scene, point).map_err(reach_retcode)?;
     if unlock == ClientUnlock::Ignore {
         return Ok(());
     }
@@ -258,6 +258,14 @@ fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePoin
     Some(config.kind)
 }
 
+/// Official answers a waypoint out of reach with `DISTANCE_LONG`, not world-scene's code.
+fn reach_retcode(code: open_shen_types::Retcode) -> Retcode {
+    if code == open_shen_types::Retcode::POINT_TOO_FAR {
+        return Retcode::DISTANCE_LONG;
+    }
+    proto_retcode(code)
+}
+
 /// World-scene answers with the shared `Retcode` of `open-shen-types`; same numbers.
 fn proto_retcode(code: open_shen_types::Retcode) -> Retcode {
     Retcode(code.0)
@@ -283,5 +291,15 @@ mod tests {
         assert_eq!(check(1001, Some(SceneType::Room)), Ok(()));
         assert_eq!(check(4001, Some(SceneType::Dungeon)), Err(Retcode::FAIL));
         assert_eq!(check(404, None), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_waypoint_out_of_reach_answers_distance_long() {
+        use open_shen_types::Retcode as SceneRetcode;
+
+        let far = reach_retcode(SceneRetcode::POINT_TOO_FAR);
+        assert_eq!(far, Retcode::DISTANCE_LONG);
+        let unknown = reach_retcode(SceneRetcode::NOT_FOUND_CONFIG);
+        assert_eq!(unknown, Retcode::NOT_FOUND_CONFIG);
     }
 }
