@@ -98,6 +98,7 @@ impl GameBuilder {
         if let Some(core) = CORE.iter().find(|plugin| omitted(plugin)) {
             return Err(BuildError::CoreOmitted(core.name));
         }
+
         let mut registrar = Registrar::new();
         for plugin in CORE.iter().chain(&self.plugins) {
             if !omitted(plugin) {
@@ -106,6 +107,7 @@ impl GameBuilder {
         }
         registrar.add(crate::login::plugin());
         registrar.add(crate::seam::PLUGIN);
+
         let registry = registrar.finish()?;
         if let Some(pulled) = self
             .omitted
@@ -114,6 +116,7 @@ impl GameBuilder {
         {
             return Err(BuildError::OmittedButRequired(pulled.name));
         }
+
         let commands = CommandRegistry::new(self.commands)?;
         let mut offline_ops = OfflineOpTable::new();
         for (kind, handler) in self.offline_ops {
@@ -121,6 +124,7 @@ impl GameBuilder {
                 return Err(BuildError::DuplicateOfflineOp(kind));
             }
         }
+
         Ok(Built {
             registry,
             commands,

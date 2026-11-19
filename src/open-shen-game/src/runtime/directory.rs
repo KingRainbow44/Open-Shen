@@ -164,6 +164,7 @@ impl WorldDirectory {
         if let Some(handle) = hand_out(&mut worlds, key) {
             return handle;
         }
+
         let (tx, rx) = mpsc::channel(env.config.inbox_capacity);
         let id = WorldTaskId(self.next_id.fetch_add(1, Ordering::Relaxed));
         let stopping = Arc::new(AtomicBool::new(false));
@@ -174,7 +175,9 @@ impl WorldDirectory {
             stopping,
             finished: CancellationToken::new(),
         };
+
         let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
+
         let task = task::supervise(key, id, rx, env.clone());
         let finished = handle.finished.clone().drop_guard();
         let task = async move {
@@ -182,11 +185,13 @@ impl WorldDirectory {
             task.await;
         };
         self.tasks.spawn(task.instrument(span));
+
         let listed = Listed {
             handle: handle.clone(),
             handed_out: Instant::now(),
         };
         worlds.insert(key, listed);
+
         handle
     }
 

@@ -183,9 +183,11 @@ impl Routing {
         handle: &SessionHandle,
     ) {
         handle.set_game(Some(grant.game));
+
         let uid = logged_in_uid(handle);
         let fresh = transfer.is_none();
         let (deps, context) = (self.deps.clone(), self.context.clone());
+
         self.pending = Some(Box::pin(async move {
             let ready = deps.tunnel(grant.game).await;
             if let Err(error) = &ready {
@@ -194,8 +196,10 @@ impl Routing {
                     abort_login(&deps, &context, uid, grant.epoch).await;
                 }
             }
+
             Step::TunnelReady(ready)
         }));
+
         self.phase = Phase::Opening { grant, transfer };
     }
 
