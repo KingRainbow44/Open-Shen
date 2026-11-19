@@ -765,17 +765,25 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `finishing_by_quest_name_lists_the_sub_quests`.
 - [x] `registry.rs` and `mod.rs` types: registry tests, then `CommandRegistry` and the build
   checks; `GameBuilder::command` and `BuildError::Command` in 022's builder.
-- [ ] `commands.rs` and `frontend.rs`: `run_line` and parser tests against 035's `AdminOp`, then
-  the stock specs.
-- [ ] `exec.rs`: dispatch tests on a test world with the real owning plugins, then `exec` as
-  each lands (give and tp first; the rest when 042, 048, 049, 054, 058 and 064 exist).
+- [x] `commands.rs` and `frontend.rs`: `run_line`, `required`, `render` and parser tests against
+  035's `AdminOp`, then the stock `help`, `target`, `give`, `tp`, `spawn` and `prop` specs.
+- [ ] `commands.rs` and `frontend.rs`: `SpecKind::{Local, Account}`, `AccountCall` and the stock
+  `unlockmap`, `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`,
+  `recharge` and `permission`, as 035's other ops, 042, 057, 058 and 064 land.
+- [x] `exec.rs`: dispatch tests on a test world, then `exec` for grants, teleports, monster and
+  gadget spawns, `Basic` and `Feature` props and custom ops.
+- [ ] `exec.rs`: the other ops as they land, and currency and stamina props (see Open questions).
 - [x] `remote.rs`: table tests, then the node fetch and refresh.
-- [x] `serve.rs`: broker tests, then the subscriptions.
+- [x] `serve.rs`: the three subjects and the 30 s refresh, tested by calling the handlers.
+- [ ] `serve.rs`: in-process broker tests with paused time,
+  `an_announcement_reaches_every_online_player_once` and, after `quest-report`,
+  `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
 - [ ] `chat.rs`: split and profile tests, then the `ContactMessage` executor (after 066's
-  contact).
+  contact). It reaches the console through `cx.env().console.get()` and adds the chat
+  `TaskTracker` to `ConsoleHandle`, closed and awaited in `run`'s shutdown.
 - [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
-- [ ] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
+- [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -788,6 +796,17 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
   Built with the recommended option as an agent pick for the M2 slice; awaiting the human's
   confirmation.
+- The scope says `prop` sets any player prop, but `set_prop` stores only `Basic` and `Feature`
+  props. How do the 12 `Currency` props (`PLAYER_SCOIN`, `PLAYER_HCOIN`, `PLAYER_MCOIN`,
+  `PLAYER_RESIN`, home coin, legendary key, gcg coin and their wait-sub debts) and the two
+  `Stamina` props get set? Options:
+  - Build them: a currency prop grants or pays the difference on its virtual item (a debt prop
+    through `CurrencyDebt`), a stamina prop writes the `Stamina` component (recommended: the
+    scope asks for every prop).
+  - Leave them refused and point the operator at `give` for currencies.
+
+  Until answered, the `prop` parser refuses them with `ArgError::NotSettable` before routing,
+  and `exec` refuses them for any other sender.
 
 ## Progress
 
@@ -853,3 +872,13 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
     routes it through multi's `offline_op.add`, which is not built, so it answers player offline).
   - A grant that lands between a login's `account.get` and its attach is lost until the next
     change or relogin.
+- [11-19-2026] (00:19:38) Review fixes: `Console::route` runs `AdminRouter::run` on its own task,
+  so an op past `reply_timeout_ms` still finishes and writes its audit row; `exec` checks a
+  spawn's count (1..=50) and monster level (1..=200) itself and names how many spawned before a
+  failure; a permissions change during a login is kept on the attempt and applied when `attach`
+  inserts the locator entry, so the grant above is no longer lost; `run_stdin` drops a pending
+  line on shutdown and is not started in a shell's background job (SIGTTIN would stop the
+  server); `prop` refuses currency and stamina props in the parser (new Open question);
+  `RuntimeEnv.console` is the `ConsoleHandle`, weak since `Console` holds the env, and lines
+  outside `run` answer "the game is not serving". The Tasks list is split into built and open
+  parts.
