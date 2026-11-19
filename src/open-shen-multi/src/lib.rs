@@ -1,8 +1,10 @@
 //! Multi: the region's mail, social, offline, calendar and match services, partitioned by uid.
 
+mod blobs;
 mod config;
 mod partition;
 mod service;
+mod slots;
 
 use std::num::NonZeroU16;
 
@@ -14,8 +16,10 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
+pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 pub use crate::config::{MultiConfig, load_config};
 pub use crate::service::MultiService;
+pub use crate::slots::{Slot, SlotGuard, Slots};
 
 /// Node stores it verbatim, as `"mail,social"`.
 const SERVICES_ENDPOINT: &str = "services";
