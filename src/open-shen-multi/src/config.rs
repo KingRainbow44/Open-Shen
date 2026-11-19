@@ -1,0 +1,187 @@
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_transport::BrokerConfig;
+use open_shen_transport::multi::Partition;
+use serde::Deserialize;
+
+use crate::service::MultiService;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MultiConfig {
+    pub services: Vec<MultiService>,
+    /// The region's count; every multi of the region sets the same one.
+    pub partitions: u16,
+    /// Empty serves every partition.
+    pub serve: Vec<Partition>,
+    pub cache_idle_ms: u64,
+    pub max_inflight: usize,
+    /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,
+}
+
+impl Default for MultiConfig {
+    fn default() -> Self {
+        Self {
+            services: Vec::new(),
+            partitions: 1,
+            serve: Vec::new(),
+            cache_idle_ms: 10 * 60 * 1000,
+            max_inflight: 256,
+            heartbeat_interval: Duration::from_secs(5),
+        }
+    }
+}
+
+/// Reads `[multi]` and `[broker]`.
+pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
+    let mut config: MultiConfig = doc.section_or_default("multi")?;
+    validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
+        path: "multi".into(),
+        key,
+        detail,
+    })?;
+    let broker: BrokerConfig = doc.section("broker")?;
+    if broker.heartbeat_interval_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "broker".into(),
+            key: "heartbeat_interval_ms",
+            detail: "must be above 0".into(),
+        });
+    }
+
+    config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+
+    Ok(config)
+}
+
+fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
+    let zero = [
+        ("partitions", config.partitions == 0),
+        ("cache_idle_ms", config.cache_idle_ms == 0),
+        ("max_inflight", config.max_inflight == 0),
+    ];
+    if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
+        return Err((key, "must be above 0".into()));
+    }
+
+    let mut served = BTreeSet::new();
+    for &Partition(partition) in &config.serve {
+        if partition >= config.partitions {
+            let detail = format!(
+                "partition {partition} is outside the {} partitions",
+                config.partitions
+            );
+            return Err(("serve", detail));
+        }
+        if !served.insert(partition) {
+            return Err(("serve", format!("lists partition {partition} twice")));
+        }
+    }
+
+    let mut services = BTreeSet::new();
+    for &service in &config.services {
+        if !services.insert(service) {
+            return Err(("services", format!("lists {} twice", service.label())));
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn load_with_env(body: &str, env: &[(&str, &str)]) -> Result<MultiConfig, ConfigError> {
+        let text = format!("[multi]\n{body}\n[broker]\nkind = \"in_process\"\n");
+        let env = env
+            .iter()
+            .map(|&(key, value)| (key.to_owned(), value.to_owned()));
+        load_config(&ConfigDoc::from_parts(&text, env).unwrap())
+    }
+
+    fn load(body: &str) -> Result<MultiConfig, ConfigError> {
+        load_with_env(body, &[])
+    }
+
+    fn rejected_key(result: Result<MultiConfig, ConfigError>) -> &'static str {
+        match result {
+            Err(ConfigError::Invalid { key, .. }) => key,
+            other => panic!("expected an invalid key, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_empty_section_loads_the_defaults() {
+        let config = load("").unwrap();
+        assert!(config.services.is_empty());
+        assert_eq!(config.partitions, 1);
+        assert!(config.serve.is_empty());
+        assert_eq!((config.cache_idle_ms, config.max_inflight), (600_000, 256));
+        assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn services_are_named_by_their_labels() {
+        let config = load("services = [\"mail\", \"social\", \"match\", \"gcg\"]").unwrap();
+        let expected = [
+            MultiService::Mail,
+            MultiService::Social,
+            MultiService::Match,
+            MultiService::Gcg,
+        ];
+        assert_eq!(config.services, expected);
+        for service in MultiService::ALL {
+            let body = format!("services = [\"{}\"]", service.label());
+            assert_eq!(load(&body).unwrap().services, [service]);
+        }
+    }
+
+    #[test]
+    fn the_compose_overrides_set_the_count_and_the_served_partitions() {
+        let env = [
+            ("OPEN_SHEN__MULTI__PARTITIONS", "2"),
+            ("OPEN_SHEN__MULTI__SERVE", "[1]"),
+        ];
+        let config = load_with_env("", &env).unwrap();
+        assert_eq!((config.partitions, config.serve), (2, vec![Partition(1)]));
+    }
+
+    #[test]
+    fn zero_partitions_cache_idle_or_inflight_fail_to_load() {
+        for key in ["partitions", "cache_idle_ms", "max_inflight"] {
+            assert_eq!(rejected_key(load(&format!("{key} = 0"))), key);
+        }
+    }
+
+    #[test]
+    fn a_served_partition_outside_the_count_or_listed_twice_fails_to_load() {
+        assert_eq!(rejected_key(load("partitions = 2\nserve = [2]")), "serve");
+        assert_eq!(
+            rejected_key(load("partitions = 2\nserve = [1, 1]")),
+            "serve"
+        );
+        assert_eq!(
+            load("partitions = 2\nserve = [1, 0]").unwrap().serve.len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_service_listed_twice_fails_to_load() {
+        let twice = load("services = [\"mail\", \"social\", \"mail\"]");
+        assert_eq!(rejected_key(twice), "services");
+    }
+
+    #[test]
+    fn a_misspelt_key_fails_to_load() {
+        assert!(matches!(
+            load("partition = 2"),
+            Err(ConfigError::Section { .. })
+        ));
+    }
+}
