@@ -651,10 +651,11 @@ None.
     (unregisters scene groups, cancels quest tasks' parents, resets score and finished count;
     vars, refresh count and filter city stay), then stops unless a city is open, generates, sets
     `last_refresh` only when a task was issued, starts (scene tasks push
-    `RegisterDailyTaskGroups { uid, task_id, scene_id, groups }`, the scene of the first group
-    from `WorldReads::group_scene`; quest tasks run the `DAILY_TASK_START` accepts) and
-    broadcasts. Official 3.4 has no centre or distances on the intent; 7.2's
-    `groupReviseLevel` is gone and world-group takes none.
+    `RegisterDailyTaskGroups { uid, task_id, scene_id, groups, revise_level }`, the scene of the
+    first group from `WorldReads::group_scene`; quest tasks run the `DAILY_TASK_START` accepts)
+    and broadcasts. Official 3.4 has no centre or distances on the intent; `revise_level` is
+    official `findGroupReviseLevel` of the player's level (7.2 ships `groupReviseLevel` on 11 of
+    the 12 level rows), and world-group does not apply it yet.
   - Progress: `daily::on_event(world, player, DailyEvent)` with `Monster`, `Gadget`, `Chest` and
     `Challenge` (success only), routed by the seam to the world owner; the task must be started
     and the event's group in its `newGroupVec`; `MONSTER_NUM` any, `MONSTER_ID_NUM` and
@@ -688,7 +689,8 @@ None.
     saved as `player-quest/coop`. Chapters open by `beginTimeStr`, read at login; conds
     `FINISH_QUEST`, `PLAYER_LEVEL`, `COOP_POINT_FINISH`, `CHAPTER_END_ALL_FINISH`,
     `CHAPTER_END_FINISH_COUNT` (`AVATAR_FETTER_LEVEL` false: no fetter level); an opening chapter
-    not unlocked is sent `COND_MEET` or `COND_NOT_MEET` with its 1-based lock reasons in
+    not unlocked is sent `COND_NOT_MEET` (never `COND_MEET` while no graph exists, as the text
+    above asks) with its 1-based lock reasons in
     `CoopDataNotify`, rechecked on level up and quest finish with `CoopChapterUpdateNotify`.
     Every graph step refuses: `UnlockCoopChapterReq` runs 9601, the unlocked check, 9602 and the
     cost check, then `FAIL` where official reads the graph's start confidence, paying nothing;
@@ -721,7 +723,8 @@ None.
     vars and the conds and execs over them; filter city; personal line unlock order, redeem and
     the counter cap; rand reward count across a day; coop opening chapters, lock reasons, the
     refusals; one save round trip per new tag.
-- [11-19-2026] (15:17:33) Slice B built as designed above; every module is test-first and the
+- [11-19-2026] (15:17:33) Slice B built as designed above; `daily.rs`, `personal_line.rs` and
+  `coop.rs` were written before their tests, so those tests were never seen failing first. The
   gate is recorded below. Gaps and picks:
   - Blocked by data: the common daily pool is built and tested but not run (7.2 rows carry no
     `weight`), so only the first refresh's custom pool issues tasks; the sure and possible pools
@@ -741,3 +744,32 @@ None.
     world events.
   - Gate: fmt, workspace clippy and workspace tests pass with the 7.2 pack set (5150
     passed, postgres tests skipped without a URL); every in-game item is recorded unticked.
+- [11-19-2026] (15:54:37) Review fixes on `feat/player-quest-daily-coop`; each behaviour change
+  had its test seen failing first, while the tests added for unchanged paths cover code-first
+  code. These supersede the entries above where they disagree:
+  - Daily: `DailyTaskLevelRow` reads `groupReviseLevel`; `RegisterDailyTaskGroups` carries
+    `revise_level` from `DailyTaskTables::group_revise_level`. The seam does not forward it:
+    world-group's dynamic groups take no revise level and nothing applies
+    `GroupRecords::revise_level` to spawns yet (world-group follow-up). A var index at or past
+    `CONST_VALUE_DAILY_TASK_PARAM2[0]` is refused before any arithmetic. The test pack gives
+    `PARAM` slots 0, 1 and 3 their own values; login, `DailyRefresh`, the score talk and the
+    1800 s unregister timer have tests.
+  - Personal lines: `refresh` follows official `refreshPersonalLineAndRefreshTime`: no open state
+    check, a runtime locked set (official `cannot_unlock_personal_line_set_`) seeded silently at
+    login, and only lines leaving it are announced. `check_unlockable` follows official
+    `isPersonlineUnlockable`: a line with no start quest skips the pre quests, and only an
+    unfinished pre quest whose chapter needs less than the player's level limit (and less than
+    the best so far) refuses with 8007; none is success. `unlock` emits `PersonalLineUnlocked`.
+  - Coop: opening chapters are always `COND_NOT_MEET` while no graph exists. `FAIL_MAINCOOP`
+    needs param 0 and sends it as `textmap_id`; clearing progress sends the coop `INVALID` in
+    `MainCoopUpdateNotify` and cancels the live parents of its quest series, then the fail sends
+    `CoopProgressUpdateNotify`, `CoopChapterUpdateNotify` and `MainCoopFailNotify`.
+    `is_have_progress` is true while a coop is held, official's `main_coop_map` check.
+  - Agent pick: the story key price is `CONST_VALUE_PERSONAL_LINE_CONFIG[1]` (8 in 7.2).
+    hk4e-sources calls `getDailyTaskTransferLegendaryKeyNum` without showing its row; the 7.2
+    client text says one key per 8 commissions, the only 8 in the row.
+  - The Data table's "legendary key constant: gap" and "daily pools: commissions issue nothing"
+    rows are superseded: the key constant is the pick above, and the first refresh's custom pool
+    (`CONST_VALUE_DAILY_TASK_OPEN_CUSTOM_POOL`) issues tasks while every later day stays empty.
+    The earlier picks on the unlockable set, `is_have_progress` and the 8007 level floor are
+    replaced by the entries above.
