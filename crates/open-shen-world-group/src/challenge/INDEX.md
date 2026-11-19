@@ -41,18 +41,25 @@ finish and record notifies, the success, fail and pause events, father and child
     avatar, not with hits between monsters, and the success banner shows once it reaches the
     target.
   - [ ] **In-game:** at the sandworm worktop of group 133314102 (scene 3, near x -1287,
-    z 5241), pick its option and stay alive; its `CHALLENGE_SURVIVE_IN_TIME` child ends at 30
-    seconds, the father with it, and the group's chest appears.
-  - [ ] **In-game:** start the same sandworm challenge and let the whole team die inside the 30
-    seconds; the survive child fails as soon as the last avatar falls, before its deadline.
-  - [ ] **In-game:** in the scene 40021 dungeon, start group 240021019's `CHALLENGE_SURVIVE`
-    (challenge 3, 300 s); losing one avatar keeps it running, losing the whole team fails it.
-  - [ ] **In-game:** start group 133001576's father challenge (scene 3, near x 1560, z -1651),
-    whose `CHALLENGE_DIE_LESS_IN_TIME` child allows one death; the first avatar death raises its
-    counter to 1 and the second fails the child.
-  - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), pick the option on gadget
-    441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active avatar
-    raises the frozen counter and the third one fails the challenge.
+    z 5241), pick option 177 and let the whole team die inside the 30 seconds. Run this before
+    the next item: a finished run spends the worktop. Father 2012004 fails through
+    `fail_on_wipe` as the last avatar falls, its children go without their own fail, no chest
+    appears and the worktop shows no option until the group reloads.
+  - [ ] **In-game:** start the same sandworm challenge, stay alive and take fewer than 5 sandworm
+    hits; at 30 seconds the `CHALLENGE_SURVIVE_IN_TIME` child 2012003 ends without a banner
+    (`noFailHint`), father 2012004 shows its fail banner, and the group's chest still appears.
+  - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of
+    group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the
+    first wave monster appears. Losing one avatar keeps it running, losing the whole team fails
+    it.
+  - [ ] **In-game:** at group 133001575's difficulty selector (gadget 575010, scene 3, near
+    x 1564, z -1642) pick difficulty 2, which adds group 133001576 suite 3 and father 506; its
+    `CHALLENGE_DIE_LESS_IN_TIME` child 110254 allows one death, so the first avatar death raises
+    its counter to 1 and the second fails it. Blocked until `EVENT_SELECT_DIFFICULTY` is raised.
+  - [ ] **In-game:** at group 133004441 (scene 3, near x 2566, z -265), add suite 1 by hand
+    (its chest 441011 is in no suite, so normal play never adds it), then pick the option on
+    gadget 441004 to start its `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze of the active
+    avatar raises the frozen counter and the third one fails the challenge.
 - `record.rs`: `ChallengeRecords`, `CHALLENGE_RECORDS` (`world-group/challenge-records`), the
   best-time record of a finish and `ChallengeRecordNotify` (the owner on a new record, every
   record to a player's first sight of the group).
