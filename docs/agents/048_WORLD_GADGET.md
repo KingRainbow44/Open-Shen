@@ -1670,3 +1670,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   named the wrong id (`221001` is an Anemoculus resonance stone recipe) and now names `305` and the
   chest's drop; the common chest and spincrystal items say the `autoPick` materials reach the bag
   at once. All still unticked, not run.
+- [11-19-2026] (01:21:03) Review fixes on the seed: the sigil in-game item names a real chest,
+  scene 3 group 133007023 config 344 at level 21 (no `解谜低级蒙德` chest sits at level 25), and
+  the world-gadget and game test `SIGIL` constants are `305`. Still unticked, not run.
