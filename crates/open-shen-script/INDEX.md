@@ -15,7 +15,7 @@ unbound name.
   or argument, and the process-wide per-name failure throttle.
 - `src/catalogue.rs`: `CATALOGUE`, all 465 names with `FnClass`, provider crate, `Origin`,
   `Milestone` and `Fallback`; `entry`.
-- `src/cx.rs`: `ScriptCx`, the lent world and frame, with the group lookups bindings share
+- `src/cx.rs`: `ScriptCx`, the lent world and frame, with `context_gadget`, the group lookups bindings share
   (loaded only, `Scene::findGroup` loading, and `getActiveGroup`) and the scene entity lookups.
 - `src/error.rs`: `ScriptError`.
 - `src/exec.rs`: `ExecuteGroupLua` and `ExecuteActiveGroupLua`, the nested call through
@@ -90,12 +90,17 @@ unbound name.
 - `src/fns/scene.rs`: `GetSceneUidList`, `GetServerTime`, `GetSceneOwnerUid`, `GetGameHour`,
   `GetGameTimePassed`, `GetServerTimeByDate`, `GetServerTimeByWeek`, `GetGmtOffset` (the region
   offset from player-core's `DailyRules`), `GetSceneTimeSeconds`, `GetTimeOffsetSec`.
-- `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource`, `CallStack`,
+- `src/frame.rs`: `CallFrame` (with the running trigger), `FrameSource` (a controller call's
+  gadget among them), `CallStack`,
   `current_frame` over 046's `CurrentCall`.
+- `src/gadget.rs`: `GadgetCall`, `call_gadget` (top level, through 046's `run_lua_call`) and
+  `call_gadget_in_call` (inside a running call, through its host), official `executeGadgetLua`
+  on a fresh run of `Gadget/<controller>.lua` with a `FrameSource::Gadget` frame;
+  `GadgetLuaNotifyGroup`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
-  owner's avatar, ticks and timers, the `Record` probe, `group_script`.
+  owner's avatar, a bare gadget, controller scripts, ticks and timers, the `Record` probe, `group_script`.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
   - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
     unimplemented `ScriptLib` function appears at most once in the log.

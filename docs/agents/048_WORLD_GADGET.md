@@ -1001,8 +1001,16 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
   `shouldBroadcast` sends both gear props to viewers). Neither value is in `SceneGadgetInfo` or
   the appear's `prop_list` (official `Creature::toClient` sends only `PROP_LEVEL`), and neither
   is saved.
-- Not built: official `GearComp::start`'s one-second timer calling the gadget script's `OnTimer`
-  waits for the `GadgetLuaCall` executor (053), as do the four context-gadget bindings.
+- Official `GearComp::start`: every gear gadget gets a repeating one-second wall timer from its
+  spawn, owned by the gadget, which emits `GearTicked { gadget, now_s }` (unix seconds, official
+  `now_ms / 1000`) while the gadget holds its `Gear`. 053's `script-world-gadget` runs the
+  controller's `OnTimer(context, now)` from it; this crate never sees Lua.
+- Gadget controllers: official `LuaConfigMgr::loadAllGadgetScript` reads `GadgetExcelConfig`'s
+  `server_script`, trimmed, as `Gadget/<name>.lua`. Neither the 7.2 excel nor any 7.2
+  `ConfigGadget` carries that name (checked: no field of either names a `Scripts/Gadget` file),
+  so 017's optional `Server/GadgetController.json` overlay (018) maps gadget id to controller,
+  seeded from AstaPS-Resource's fan-made `Server/GadgetMapping.json` (agent). Without the overlay
+  no gadget has a controller and every controller call is official's "getScript failed".
 
 ### Weapon gadgets (`weapon.rs`)
 
@@ -1259,7 +1267,9 @@ All present in animegamedata2 at 7.2 unless stated:
 - `ConstValueExcelConfigData` `CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID` (`[70600065]`), the drop
   gadget of an item without one.
 - `BinOutput/Gadget` configs (704 `ConfigGadget_*.json` files) through 018's path index: HP
-  presence, controller script name. Their `misc.gear` is not read (see Gears).
+  presence. Their `misc.gear` is not read (see Gears); they carry no controller script name.
+- Overlay `Server/GadgetController.json` (018): `{"gadgetId": 70210001, "serverController":
+  "Chest_Interact"}`, the controller official reads from `server_script`; optional, fan-made.
 - Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
   AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
   `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
@@ -1587,8 +1597,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   maxima and last times.
 - [x] Gadget state begin time: `StateBeginTime` at spawn and on every change, `reset_state` for
   053's `ResetGadgetStateByConfigId`, `state_begin_time`; tests first.
-- [ ] Gear `OnTimer` (official `GearComp::start`) and the context-gadget gear and begin time
-  bindings, once 053's `GadgetLuaCall` executor lands.
+- [x] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
+  controller call and the context-gadget gear and begin time bindings in 053; tests first.
 - [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -2012,3 +2022,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `MonsterRoute`), so the `PLATFORM_ARRIVAL` rule above has a route to read; 046's handler still
   drops it, since world-group sits below this crate. `PointArraySetup` gains `speed_level` and
   `arrive_range`, read only by a monster route, and the point lookup is `array_points`.
+- [11-19-2026] (05:00:46) Gear `OnTimer` built: every `Gear` gets a one-second wall timer at
+  spawn emitting `GearTicked` (test seen failing first); 053 runs the controller from it. The
+  controller name comes from 017's optional `Server/GadgetController.json`, since no 7.2 excel
+  or config carries official `server_script`; the 7.2.0 pack does not ship it yet.

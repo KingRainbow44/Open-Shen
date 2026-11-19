@@ -479,7 +479,7 @@ Initial tables:
 | `ChestDropFix` | `sceneId`, `groupId`, `configId` | none: hand-authored, community-collected (human); `chestDropId` or `dropTag` per chest, read by 048 over the script's fields | seeded empty | 017 Drop area, 048 |
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
-| `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
+| `GadgetController` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` (fan-made, rows as they are: `{"gadgetId", "serverController"}`) | seed available, the 7.2.0 pack does not carry it yet; official `server_script`, which no 7.2 excel or config carries; it holds no drop tag, so `ChestDrop` carries the chest tags | 048, 053, M2 |
 | `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` and `BinOutput/Quest/` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`, which 058's Data section details; quest 0 placeholders left out) | seeded | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |

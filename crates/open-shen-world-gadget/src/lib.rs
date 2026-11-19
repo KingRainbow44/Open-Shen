@@ -39,7 +39,7 @@ pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
 };
-pub use gear::{Gear, GearSet, GearValue, gear_value, set_gear_value};
+pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};

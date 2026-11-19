@@ -21,7 +21,7 @@ calls, and the executors for gadget and ability Lua calls; and one binding crate
 `crates/open-shen-script-<provider>` per provider crate beyond the core's dependencies (001). 046
 runs trigger conditions and actions on its `ScriptVm`; each script crate's `init_world` only
 pushes its installer into 046's `VmInstallers`, which 046's `ensure_vm` runs, and the core
-executes only `GadgetLuaCall` and `AbilityLuaCall`. The script crates are the logic crates
+runs only gadget controller calls and executes only `AbilityLuaCall`. The script crates are the logic crates
 allowed to see both sides (001, mechanism 7). Bindings are split per provider crate, so a server
 can leave out a world, player or feature crate and keep scene scripts (022's finer features).
 
@@ -30,8 +30,8 @@ can leave out a world, player or feature crate and keep scene scripts (022's fin
 - The binding layer over 019's `Vm`: the call frame (046's `CurrentCall` for trigger calls, this
   crate's frames for its own), how a binding reaches `&mut World`, the no-re-entrancy rule and its
   one exception (`ExecuteGroupLua`).
-- The executors for gadget controller calls (`GadgetLuaCall`) and ability Lua calls
-  (`AbilityLuaCall`), both defined by 045.
+- Gadget controller calls (`gadget.rs`, official `executeGadgetLua`) and the executor for
+  ability Lua calls (`AbilityLuaCall`, defined by 045).
 - The stateless client notifies that scripts trigger (reminders, camera looks, cutscenes,
   tutorials, guides, common tips), sent from here through `Outbox`.
 - Return-value and error conventions; unimplemented functions.
@@ -73,10 +73,10 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 - 044_WORLD_ABILITY_RUNTIME: `set_allow_use_skill(&mut World, Entity, bool) -> bool`.
 - 057_PLAYER_TEAM_PROGRESS: `set_point_hidden(world, player, scene, point, PointVisibility)` and
   `lock_point(world, player, scene, point) -> bool` (player-core's `scene_progress`).
-- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intents `GadgetLuaCall { gadget, function:
-  Arc<str>, args: Vec<i64> }`, `AbilityLuaCall { entity, group_id, function: Arc<str>, param: i64
-  }`, events `GadgetLuaReturned { gadget, function, value: i64 }`, `AbilityLuaReturned { entity,
-  function, value: i64 }`.
+- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intent `AbilityLuaCall { entity, group_id, function:
+  Arc<str>, param: i64 }`, event `AbilityLuaReturned { entity, function, value: i64 }`; the
+  `Executors` registry, where `script-world-gadget` registers `ExecuteGadgetLua`.
+- 048_WORLD_GADGET: `GearTicked`, the context-gadget providers, 017's `GadgetController` rows.
 - 050, 051, 052: the dungeon, play and home APIs named in the class table.
 - 003_TYPES: `Uid`, `GroupId`, `ConfigId`, `SceneId`, `QuestId`, `EntityId`, `Vec3`, `Retcode`.
 - 060_QUEST_TALK_TASKS: `giving::activate_gadget(world, player, id, group_id, config_id)` for
@@ -431,7 +431,7 @@ pub struct CallFrame {
     pub function: Arc<str>,
 }
 #[derive(Clone, Debug)]
-pub enum FrameSource { Trigger, Nested }   // Gadget(Entity), Ability(Entity) with the executors
+pub enum FrameSource { Trigger, Nested, Gadget(Entity) }   // Ability(Entity) with 044
 
 /// Frames this crate pushes; trigger calls live in 046's `CurrentCall`.
 #[derive(Resource, Default)]
@@ -618,17 +618,74 @@ every call site and are bound. `EnterCurve` (one call) and `TrySetPlayerEyePoint
 Trigger conditions and actions are not executed here: 046's `evaluate` runs them on `ScriptVm`
 with `CurrentCall` set, and this crate's bindings read that call.
 
-`GadgetLuaCall` and `AbilityLuaCall` (045 defines them, this crate executes them):
+Gadget controller calls (`gadget.rs`), official `Gadget::executeGadgetLua`,
+`GearComp::onUpdateTimer` and `ScriptLib::ExecuteGadgetLua`. They are plain functions, not an
+intent: these three official callers run the controller synchronously and read no Lua return
+(`executeFuncWithErrorNotify<void, ..>`), so 045's `GadgetLuaCall` and `GadgetLuaReturned` are
+not built (agent).
 
-1. Build `ContextFields` from the call (the gadget's or entity's group, the world owner, the
-   entity id as source) and push a `CallFrame` with `FrameSource::Gadget` or `Ability` onto
-   `CallStack`.
-2. `lua_running` true means a call is already running, which 046's queueing makes impossible:
-   log `error!`, pop the frame, return.
-3. `world.resource_scope::<ScriptVm, _>(|world, mut vm| vm.0.action(..))` on
-   `ChunkKey::Gadget(path)` or the group chunk, calling the named function.
-4. Pop the frame, then emit `GadgetLuaReturned` or `AbilityLuaReturned` with the value (failure
-   is `-1`), since intents carry no reply.
+```rust
+/// The gadget a controller call runs on, resolved by the crate that owns gadgets.
+pub struct GadgetCall {
+    pub gadget: Entity,
+    pub scene: Entity,
+    /// The context's group; `None` for the gear timer, which official leaves unset.
+    pub group: Option<(Entity, GroupId)>,
+    /// Official `GadgetExcelConfig::server_script`, run from `Gadget/<controller>.lua`.
+    pub controller: Arc<str>,
+}
+/// Top level (packet, ability action, timer): false when the controller lacks `function`.
+pub fn call_gadget(world: &mut World, call: &GadgetCall, function: &str, args: &[i64])
+    -> Result<bool, ScriptError>;
+/// Inside a running call (`ExecuteGadgetLua`), through the caller's host, as `ExecuteGroupLua`.
+pub fn call_gadget_in_call(lua: &Lua, context: &Table,
+    resolve: impl FnOnce(&mut World) -> Result<GadgetCall, ScriptError>,
+    function: &str, args: &[i64]) -> Result<bool, ScriptError>;
+```
+
+1. Push a `CallFrame` with `FrameSource::Gadget(gadget)`: the gadget's scene, the call's group
+   (id 0 without one), the world owner, no uid, no source or target entity, as official builds
+   the `ScriptContext` (`setSceneAndOwnerUid`, the gadget, and the group except for the timer).
+2. Top level: 046's `run_lua_call` holds `ScriptVm` and marks Lua running (so events raised by
+   bindings queue and a group loaded by one gets its chunk), 019's `Vm::reload_chunk` on
+   `ChunkKey::Gadget(controller)`, then `Vm::call_with_args`. A call while Lua runs is refused
+   (`LuaRunning`); 046's queueing keeps every top-level caller outside one.
+3. Nested: 019's `run_chunk_in_call` runs the chunk through `&Lua` into an environment kept
+   nowhere, the function is found there and called with a fresh context (`context_table`) under
+   the caller's host and instruction budget.
+4. Pop the frame on every return path. A missing chunk is `NoController`; a missing function is
+   `Ok(false)`; a Lua error is logged and counts as run, as official's void call returns 0.
+
+Every controller call, top level or nested, runs the chunk again into a fresh environment, as
+official `Gadget::getScript` runs `LuaScriptMgr::createFromLuaContent` per call. Chunk-level
+values a controller changes therefore never leak into the next call or into another gadget on
+the same controller (`AirflowAgent.lua` rewrites `default_time` in `OnTimer`; `Crucible.lua` and
+`ElemForce_Base.lua` write their chunk-level `submit` table). The bytecode stays cached.
+
+`AbilityLuaCall` waits for 044's ability Lua calls (M3). Its gadget half is designed here, as
+official `Scene::handleAbilityLuaCall`, `handleAbilityLuaTriggerEvent` and
+`getLuaCallScriptAndCtxVec`. Both actions take `src`: the action's target when `is_target`, else
+its source, swapped for its owner under `OwnerGadget`. Under `lua_call_type` `Gadget` (the
+default when `luaCallType` is absent) or `OwnerGadget`, a `src` that is no gadget logs and returns
+-1. Otherwise `src` resolves through `script-world-gadget`'s `gadget_call`, and the context holds
+the scene and world owner, `src` as context gadget, `src`'s group and the invoking player's uid
+(0 without one).
+
+- `ServerLuaCall` runs `funcName(context, p1..p_param_num)` on `src`'s controller
+  (`Gadget::getScript`); no controller or no such function logs and skips it. `param_num` is 0
+  to 3 (more logs and returns -1), each `p` the float `ActorAbility::evaluate` gives for `param1`
+  to `param3` (0 without an ability). The context also holds `source_entity_id` and
+  `target_entity_id`, the action's source and target. The function returns an int; non-zero logs
+  `execute fails`. `call_param_list` is never passed, it only names `SpecificGroup`'s groups.
+  `call_gadget` cannot serve this yet: it takes `&[i64]`, reports only whether the function ran,
+  and its frame has no uid, source or target. Float arguments, the int return and those three
+  context fields come with the executor.
+- `ServerLuaTriggerEvent` runs no controller function. `src` must have a controller (none: logs
+  and drops the event); the configured event, with `source_name`, the action's source and target
+  entity ids and `param1` to `param3` evaluated and truncated to ints (0 without an ability or
+  `param_num`), is then raised on `src`'s group through 046's `raise`, and nowhere without one.
+
+`FromGroup`, `OwnerFromGroup`, `SpecificGroup` and `CurScenePlay` run group chunks instead.
 
 The frame is popped on every return path. A panic inside `resource_scope` leaves `ScriptVm` out
 of the world; 046 rebuilds it on the next call and reruns `VmInstallers`, which reinstalls
@@ -812,13 +869,58 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
   as an unsigned integer, as official: `start_value` and `stop_value` set the maxima
   (`setMaxStartValue`, `setMaxStopValue`), not the current values; the last times are stored.
   No 7.1-era call passes them.
-- Not in this stage: `SetGadgetState`, `GetGadgetState` and the other functions on the context's
-  own gadget wait for the `GadgetLuaCall` executor. The platform functions are in `platform.rs`.
+- The functions on the context's own gadget are in `context.rs` and `controller.rs` below. The
+  platform functions are in `platform.rs`.
 
 Tests: one binding test per row with logic of its own (the own-group and group-0 lookup, the
 missing gadget, the optional state, the one-off skip, the live refusal, the option parsing);
 `set_state`'s events and notifies are 048's tests. In-game: a group script setting a gadget state
 shows on the gadget.
+
+### Context-gadget bindings (`open-shen-script-world-gadget`, `context.rs`, `controller.rs`)
+
+They act on the frame's `FrameSource::Gadget`, official `ScriptContext::getGadgetPtr`; a frame
+without one (a trigger call, a nested group call) is the "no gadget" column.
+
+| Name | Lua arguments | Calls | Returns | No gadget |
+|---|---|---|---|---|
+| `GetContextGadgetConfigId` | none | `FromGroup` | config id | 0 |
+| `GetContextGadgetEntityId` | none | `InScene` | entity id | 0 |
+| `GetGadgetState` | none | `gadget_state` | the state | 0 |
+| `SetGadgetState` | `(state)` | `set_state` | 0 | -1 |
+| `ResetGadgetState` | `(state)` | `reset_state` | 0 | -1 |
+| `GetGadgetStateBeginTime` | none | `state_begin_time` | unix seconds | 0 |
+| `GetGadgetArguments` | none | the script's `arguments` | the list | `{}` |
+| `GetGearStartValue`, `GetGearStopValue` | none | `gear_value` | the value, 0 without a `Gear` | -1 |
+| `SetGearStartValue`, `SetGearStopValue` | `(value)` | `set_gear_value` | 0 changed, 1 unchanged, 0 without a `Gear` | -1 |
+| `GadgetLuaNotifyGroup` (core) | `(param1, param2, param3)` | 046 `raise` `EVENT_GADGET_LUA_NOTIFY`, source the gadget | 0, -1 without a group | -1 |
+| `ExecuteGadgetLua` | `(group_id, config_id, p1, p2, p3)` | `OnClientExecuteReq` on the found gadget, the context gadget for config id 0 | 0, -1 | -1 |
+
+`controller.rs` also holds the three top-level callers, each official `executeGadgetLua` (0, or -1
+for no controller, no chunk or no `OnClientExecuteReq`) except the timer:
+
+- `ExecuteGadgetLuaReq`: the gadget by `source_entity_id` in the player's current scene, else
+  `ENTITY_NOT_EXIST`; the call's result is the response retcode.
+- The `ExecuteGadgetLua` ability action on the ability's own entity (`ExecCtx::entity`, official
+  `this->creature_`), not the action's target, when that entity is a gadget: `param1`, `param2`,
+  and the modifier owner's entity id as `param3` (0 outside a modifier), official
+  `executeGadgetLuaHandler`; its config `param3` is unread, as official. The handler's frame
+  holds no `target_ptr` (killSelf and reviveAvatar copy `param->target_ptr` first), its cast has
+  the shape of `addServerBuffHandler`, which works on the owner, and its non-gadget log prints
+  `this->creature_` (agent, inferred: the decompile hides the cast source). Of the 963 such
+  actions in the 7.2 pack, 900 leave `target` unset; the rest name `Applier` 31, `Target` 11,
+  `Caster` 10, `Owner` 9, `SelfAttackTarget` 1 and `OriginOwner` 1.
+- 048's `GearTicked`: `OnTimer(context, now)` with unix seconds, only when the controller has
+  it, with no group in the context.
+
+`GetGatherConfigIdList` stays a stub: official reads `GroupScriptConfig::gather_point_list_map`,
+whose loader is not recovered and whose source no 7.1-era group script carries. Its callers are
+`tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3), and `GinsengTree.lua` and `ElementFlora02.lua`
+`OnClientExecuteReq`, which this plan runs but no 7.2 group places. `OnBeHurt` and `OnDie` wait
+for 043's gadget hurt and 042's gadget death (M3).
+
+Tests: one per row with logic of its own, each through a real controller chunk called by
+`call_gadget`; the frame popped after a failing call; the nested call's fresh context.
 
 ### Stage 1 monster and entity bindings
 
@@ -1089,11 +1191,7 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `SetGroupReplaceable` | a 046 runtime replaceable flag on groups | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
-| `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
-| `GetGadgetArguments` | the `GadgetLuaCall` executor and the gadget script arguments | M2 |
-| `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor (048's `state_begin_time` is built; official has only the context form) | M2 |
-| `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
-| `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
+| `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map`, whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
@@ -1133,8 +1231,10 @@ None. Group variables and timers belong to 046; nothing in a call frame outlives
 
 ## Events and intents
 
-- Executes intents: `GadgetLuaCall`, `AbilityLuaCall` (045). Trigger bodies run in 046.
-- Publishes: `GadgetLuaReturned`, `AbilityLuaReturned` (045's events, results for the pushers).
+- Executes intents: `AbilityLuaCall` (045). Trigger bodies run in 046.
+- Publishes: `AbilityLuaReturned` (045's event, the result for the pusher).
+- Subscribes: 048's `GearTicked` (`script-world-gadget`, the controller's `OnTimer`).
+- Registers the `ExecuteGadgetLua` ability action executor (`script-world-gadget`).
 - Through bindings it causes owners' events (quest progress, gadget state changes, dungeon
   settles); it defines no domain events of its own (032 mechanism 7).
 
@@ -1175,9 +1275,17 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   `a_pushed_frame_wins_over_current_call`.
 - `exec.rs` (driving 046's `evaluate` with `ScriptLib` installed):
   `a_binding_called_from_a_trigger_acts_on_the_trigger_group`,
-  `events_raised_inside_an_action_run_after_it_returns`; gadget and ability calls:
-  `the_vm_is_returned_after_a_failing_gadget_call`, `the_frame_is_popped_after_every_call`,
-  `a_gadget_call_emits_its_return_value`.
+  `events_raised_inside_an_action_run_after_it_returns`.
+- `gadget.rs`: `a_controller_call_runs_with_the_gadget_group_as_its_own`,
+  `a_missing_function_is_false_and_a_missing_script_no_controller`,
+  `a_failing_controller_counts_as_run_and_pops_its_frame`,
+  `gadget_lua_notify_group_raises_on_the_group_with_the_gadget_as_source`,
+  `gadget_lua_notify_group_without_a_group_is_minus_one`.
+- `open-shen-script-world-gadget` `controller.rs`:
+  `execute_gadget_lua_runs_on_client_execute_req_in_the_gadget_group`,
+  `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3`,
+  `every_controller_call_starts_from_a_fresh_chunk`,
+  `execute_gadget_lua_from_a_trigger_runs_the_found_gadget_and_returns_its_status`.
 - `exec.rs` (nesting): `execute_group_lua_runs_the_target_and_returns_its_result`,
   `execute_group_lua_passes_the_caller_context_as_prev_context`,
   `bindings_inside_a_nested_call_see_the_target_group`,
@@ -1270,14 +1378,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `IsGroupDead`, `RecoverDeadGroup`, `IsGroupRegisteredInCurScene`, `GetCurTriggerCount`,
   `CheckIsInGroup`, `GetGroupSuite`, the three group temp value calls, `CreateGroupTrigger`, and
   `Scene::findGroup` loading for by-group calls and `ExecuteGroupLua`.
-- [ ] Stage 1 challenge class with 047, `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
+- [ ] Stage 1 challenge class with 047.
 - [x] Flow suite calls, logic state calls and `GoBackGroupSuite` in `fns/group.rs`, tests first.
 - [x] The gadget crate's by-group calls load a registered group (`load_group_or_own`,
   `load_group_in_scene`); 1 test, seen failing first.
 - [x] Persistent `CreateMonster` through 046's `persistent_extra`; 1 test, seen failing first.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
 - [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
-  `suite_disk`), `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
+  `suite_disk`).
 - [x] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [x] The other buildable catalogue-M2 names: `ShowClientGuide`, `ShowClientTutorial`,
@@ -1300,7 +1408,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
   (`player-quest` at M5, `world-dungeon` at M7): `SetIsAllowUseSkill` on 044 at M3; scene point
   hiding and locks on 057 and point-array moves on 041 at M5; eye points and group vision types
-  on 040 at M6; `GadgetLuaCall` and `AbilityLuaCall` executors with 048 and 044.
+  on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
+  through `call_gadget`.
 - [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
   `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
   stay stubs.
@@ -1312,6 +1421,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
   `ChangeGroupGadget`'s gear fields on 048's `Gear`; tests first.
 - [ ] `CreateMonsterFaceAvatar` as designed in 049, once its `zoneBitType` question is answered.
+- [x] Gadget controller calls (`gadget.rs`), 046's `run_lua_call`, 019's `reload_chunk` and
+  `run_chunk_in_call` (a fresh environment per call),
+  `ExecuteGadgetLuaReq`, the `ExecuteGadgetLua` action and ScriptLib function, the gear
+  `OnTimer`, `GadgetLuaNotifyGroup` and the context-gadget bindings; tests first.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
 
@@ -1501,3 +1614,33 @@ unless a binding crate is named; they exercise 046 and 048 too):
   058 event it waits on. The `KeepRotType` pack count is 42, not 84.
 - [11-19-2026] (04:40:00) 049 knock-on: `SetPlatformPointArray` on a monster sets its route through
   049's `set_monster_route` and reads `speed_level` and `arrive_range`; its blocker row is gone.
+- [11-19-2026] (05:00:46) Gadget controller calls built (`feat/script-gadget-lua-call`), tests
+  first, each seen failing on a `todo!()` stub: core `gadget.rs` (`call_gadget`,
+  `call_gadget_in_call`, `GadgetLuaNotifyGroup`), `script-world-gadget`'s `controller.rs` (the
+  `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` action and ScriptLib function, the gear
+  `OnTimer`) and `context.rs` (eleven context-gadget bindings); 046's `run_lua_call` (Lua now
+  counts as running for it), 019's `load_chunk_in_call`, 017's `GadgetController` overlay and
+  `ExecuteGadgetLua` action params, 048's `GearTicked`. Agent picks: direct calls instead of
+  045's `GadgetLuaCall` intent (official is synchronous and reads no return), the overlay
+  table's name and seed, one environment per controller, the modifier owner as the action's
+  `param3`. Not built: `GetGatherConfigIdList` (source unrecovered), `OnBeHurt` and `OnDie` (M3).
+  Every controller call waits on the pack carrying `Server/GadgetController.json`.
+- [11-19-2026] (05:25:24) Review fixes on `feat/script-gadget-lua-call`. The `ExecuteGadgetLua`
+  ability action runs the ability's own gadget (`ExecCtx::entity`), not the action's target:
+  official `executeGadgetLuaHandler` keeps no `target_ptr` and logs `this->creature_`. Every
+  controller call now runs the chunk into a fresh environment (019's `reload_chunk` and
+  `run_chunk_in_call`), as official `Gadget::getScript`, replacing the one-environment agent
+  pick, whose reason (controllers keep only constants) `AirflowAgent.lua`, `Crucible.lua` and
+  `ElemForce_Base.lua` disprove. Tests
+  `the_ability_action_runs_the_entity_controller_with_the_modifier_owner_as_param3` and
+  `every_controller_call_starts_from_a_fresh_chunk`, each seen failing first. Plan text: the
+  `ServerLuaCall` `Gadget` and `OwnerGadget` call types designed onto `call_gadget` (M3), the
+  `GetGatherConfigIdList` callers corrected, stale `GadgetLuaCall` references in 002, 032 and
+  this plan's tasks and tests replaced, 017 documents the overlay, 019 and 046 their new API.
+- [11-19-2026] (05:37:54) Second review fixes, plan text only. `ServerLuaCall` and
+  `ServerLuaTriggerEvent` under `Gadget` and `OwnerGadget` are split, as official
+  `handleAbilityLuaCall` and `handleAbilityLuaTriggerEvent`: the call passes the evaluated float
+  params, not `call_param_list`, with uid and source and target ids in the context, and reads
+  an int (what `call_gadget` lacks is listed); the event runs no controller function, needs a
+  controller and goes to `src`'s group. The `ExecuteGadgetLua` entity reading is marked agent,
+  with the 7.2 pack's target counts; 045's rows and 046's executor line follow.

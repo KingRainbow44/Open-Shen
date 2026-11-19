@@ -36,11 +36,8 @@ pub fn host<C: 'static, R>(context: &Table, f: impl FnOnce(&mut C) -> R) -> mlua
         .borrow_mut_scoped(f)
 }
 
-pub(crate) fn context_table(
-    lua: &Lua,
-    fields: &ContextFields,
-    host: AnyUserData,
-) -> mlua::Result<Table> {
+/// The `context` table a call passes; bindings reach `host` through its hidden key.
+pub fn context_table(lua: &Lua, fields: &ContextFields, host: AnyUserData) -> mlua::Result<Table> {
     let context = lua.create_table()?;
     context.raw_set("uid", uid_value(fields.uid))?;
     context.raw_set("owner_uid", uid_value(fields.owner_uid))?;

@@ -132,6 +132,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `server/drop_material.rs`: The optional `Server/DropMaterial.json` overlay, whose `autoPick`
   marks a material `auto_enter_bag`; an item the material excel lacks, or one listed twice,
   fails the load.
+- `server/gadget_controller.rs`: `GadgetControllerRow`, the optional fan-made
+  `Server/GadgetController.json` overlay naming each gadget's controller script (official
+  `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource`, the optional
   `Server/QuestAccept.json` overlay of accept conds, begin execs and the finish and fail combs the
   7.2 binout leaves `LOGIC_NONE`; a repeated `subId` or an unknown key fails the load.

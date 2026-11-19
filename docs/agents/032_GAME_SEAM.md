@@ -75,8 +75,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   `ElementReactionTriggered`, `AvatarDied`, `AllAvatarsDead`.
 - 044, 045 world-ability: `sync_granted_abilities` (react system), intents `AddAbilityGroup`,
   `RemoveAbilityGroup`, `UseItemFromAbility`, events `WatcherFinished { uid, watcher_id: u32 }`
-  and `AbilityCookRequested { uid, avatar: AvatarId }` (045); 053 executes `GadgetLuaCall` and
-  `AbilityLuaCall`.
+  and `AbilityCookRequested { uid, avatar: AvatarId }` (045); 053 executes `AbilityLuaCall` and
+  runs the gadget controller calls (053 `gadget.rs`).
 - 046 world-group: `find_group(world, scene, GroupId)`, `refresh(world, group,
   RefreshRequest { suite: SuiteRef, .. })`, `register_dynamic_group`,
   `unregister_dynamic_group`, `create_pattern_group`, `remove_pattern_group`,
@@ -605,8 +605,8 @@ world-group and player-core, and each other provider Lua reaches has its own bin
 provider (053, compiled in by 022's `script-<provider>` feature), so a `ScriptLib` function is a
 direct call over `&mut World` on both sides, never a crossing. A function whose binding crate is
 compiled out is 053's unimplemented stub. The seam adds nothing for it. World-group runs trigger
-bodies on its `ScriptVm` itself (046); `open-shen-script` installs `ScriptLib` and executes 045's
-`GadgetLuaCall` and `AbilityLuaCall`. Script effects that other crates react to are emitted as their
+bodies on its `ScriptVm` itself (046); `open-shen-script` installs `ScriptLib`, executes 045's
+`AbilityLuaCall` and runs the gadget controller calls (053 `gadget.rs`). Script effects that other crates react to are emitted as their
 owners' events (a quest progress write calls quest's API, which emits quest's events), so routes
 stay the single path.
 

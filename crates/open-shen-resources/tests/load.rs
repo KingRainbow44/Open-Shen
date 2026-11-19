@@ -987,6 +987,8 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         ("CostStaminaMixin", (46, 0)),
         ("DebugLog", (5_577, 0)),
         ("DeductStamina", (11, 0)),
+        ("ExecuteGadgetLua", (963, 0)),
+        ("GenerateElemBall", (422, 0)),
         ("HealHP", (740, 0)),
         ("LoseHP", (534, 0)),
         ("ReduceHPDebts", (1, 0)),

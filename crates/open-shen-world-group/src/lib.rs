@@ -58,7 +58,7 @@ pub use variable::{
     change_temp_value, change_variable, create_variable, is_logic_state, set_temp_value,
     set_variable, temp_value, variable,
 };
-pub use vm::{CurrentCall, ScriptInputs, VmInstallers};
+pub use vm::{CurrentCall, ScriptInputs, VmInstallers, run_lua_call};
 
 pub const PLUGIN: Plugin = Plugin {
     name: "world-group",

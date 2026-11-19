@@ -264,7 +264,8 @@ fn pack() -> ResourcePack {
     pack
 }
 
-fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
+/// Group scripts by id, then `Gadget/<name>.lua` controllers by name.
+fn sources(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Vec<(String, Vec<u8>)> {
     let mut block = String::from("groups = {\n");
     for (id, _) in groups {
         let pos = GROUP_POS;
@@ -288,6 +289,9 @@ fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
             (*source).to_owned(),
         ));
     }
+    for (name, source) in controllers {
+        files.push((format!("Gadget/{name}.lua"), (*source).to_owned()));
+    }
     files
         .into_iter()
         .map(|(path, source)| (path, source.into_bytes()))
@@ -296,7 +300,11 @@ fn sources(groups: &[(u32, &str)]) -> Vec<(String, Vec<u8>)> {
 
 impl Harness {
     pub fn new(groups: &[(u32, &str)]) -> Self {
-        let cache = ScriptCache::preload(sources(groups));
+        Self::with_controllers(groups, &[])
+    }
+
+    pub fn with_controllers(groups: &[(u32, &str)], controllers: &[(&str, &str)]) -> Self {
+        let cache = ScriptCache::preload(sources(groups, controllers));
         let sandbox = SandboxSpec {
             constants: SANDBOX_TABLES.to_vec(),
         };
@@ -424,6 +432,19 @@ impl Harness {
             .insert((OnField { slot: 0, weapon_id }, CurrentAvatar));
 
         avatar
+    }
+
+    /// A bare gadget entity in the scene; the core needs nothing more of one.
+    pub fn gadget(&mut self) -> Entity {
+        let spec = SceneSpawnSpec {
+            scene: self.scene,
+            category: EntityCategory::Gadget,
+            transform: Transform::default(),
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut self.world, vec![(None, spec)], MEET).unwrap()[0]
     }
 
     pub fn walk(&mut self, entity: Entity, pos: Vec3) {

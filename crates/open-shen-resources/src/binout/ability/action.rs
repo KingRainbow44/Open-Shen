@@ -27,6 +27,7 @@ pub enum ActionKind {
     ChangeGadgetState,
     DebugLog,
     DeductStamina,
+    ExecuteGadgetLua,
     GenerateElemBall,
     HealHp,
     LoseHp,
@@ -41,12 +42,13 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 13] = [
+    pub const SERVER: [Self; 14] = [
         Self::AddHpDebts,
         Self::AvatarSkillStart,
         Self::ChangeGadgetState,
         Self::DebugLog,
         Self::DeductStamina,
+        Self::ExecuteGadgetLua,
         Self::GenerateElemBall,
         Self::HealHp,
         Self::LoseHp,
@@ -71,6 +73,7 @@ impl ActionKind {
             Self::ChangeGadgetState => "ChangeGadgetState",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
+            Self::ExecuteGadgetLua => "ExecuteGadgetLua",
             Self::GenerateElemBall => "GenerateElemBall",
             Self::HealHp => "HealHP",
             Self::LoseHp => "LoseHP",
@@ -104,6 +107,7 @@ pub enum ActionParams {
     Value(DynamicFloat),
     SetOverrideMapValue(Box<SetOverrideMapValueParams>),
     GadgetState(GadgetStateParams),
+    GadgetLua(GadgetLuaParams),
     HpDebts(HpDebtsParams),
     ElemBall(ElemBallParams),
 }
@@ -209,6 +213,14 @@ pub struct GadgetStateParams {
     pub state: u32,
 }
 
+/// `ExecuteGadgetLua`; official passes the modifier owner as the third, never `param3`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GadgetLuaParams {
+    pub param1: i32,
+    pub param2: i32,
+}
+
 /// `AddHPDebts` and `ReduceHPDebts`; 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -270,6 +282,7 @@ impl ActionParams {
                 typed(object).map(|params| Self::SetOverrideMapValue(Box::new(params)))
             }
             ActionKind::ChangeGadgetState => typed(object).map(Self::GadgetState),
+            ActionKind::ExecuteGadgetLua => typed(object).map(Self::GadgetLua),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
             ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
             ActionKind::DebugLog | ActionKind::ServerMonsterLog | ActionKind::Other => {
@@ -357,6 +370,22 @@ mod tests {
         );
         let params = ActionParams::parse(ActionKind::Other, &object(r#"{ "$type": "X" }"#));
         assert_eq!(params, ActionParams::None);
+    }
+
+    #[test]
+    fn execute_gadget_lua_reads_its_two_params_and_defaults_the_absent_ones() {
+        let kind = ActionKind::from_type("ExecuteGadgetLua");
+        let full = r#"{ "$type": "ExecuteGadgetLua", "param1": 201, "param2": -3, "param3": 9 }"#;
+        let expected = GadgetLuaParams {
+            param1: 201,
+            param2: -3,
+        };
+        assert_eq!(
+            ActionParams::parse(kind, &object(full)),
+            ActionParams::GadgetLua(expected)
+        );
+        let bare = ActionParams::parse(kind, &object(r#"{ "$type": "ExecuteGadgetLua" }"#));
+        assert_eq!(bare, ActionParams::GadgetLua(GadgetLuaParams::default()));
     }
 
     #[test]

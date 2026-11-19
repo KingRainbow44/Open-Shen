@@ -1,9 +1,13 @@
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{EntityPropNotify, PropValue, prop_value};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::ids::InScene;
+use tracing::warn;
 
 use crate::error::GadgetError;
+use crate::gadget::now_s;
 
 /// Official `GearComp` minus its `misc.gear` json: only `ChangeGroupGadget` sets maxima and times.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,6 +19,44 @@ pub struct Gear {
     pub max_stop_value: u32,
     pub start_last_time: u32,
     pub stop_last_time: u32,
+}
+
+/// Official `GearComp::start`'s one-second timer; 053 runs the controller's `OnTimer` from it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GearTicked {
+    pub gadget: Entity,
+    /// Unix seconds, official `now_ms / 1000`, the base of `StateBeginTime`.
+    pub now_s: u32,
+}
+
+impl Event for GearTicked {}
+
+const TICK_EVERY: Duration = Duration::from_secs(1);
+
+/// Official `GearComp::start` at spawn: the timer lives as long as the gadget.
+pub(crate) fn start(world: &mut World, gadget: Entity) {
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: TICK_EVERY,
+        repeat: Repeat::Every(TICK_EVERY),
+        owner: gadget,
+        callback: tick,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("gear {gadget} never runs its controller's OnTimer: {error}");
+    }
+}
+
+fn tick(world: &mut World, fired: Fired) {
+    if world.get::<Gear>(fired.owner).is_none() {
+        return;
+    }
+    let ticked = GearTicked {
+        gadget: fired.owner,
+        now_s: now_s(world),
+    };
+    emit(world, ticked);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +141,8 @@ fn notify_value(world: &mut World, gadget: Entity, which: GearValue, value: u32)
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_types::Vec3;
 
     use super::*;
@@ -185,6 +229,19 @@ mod tests {
         let set = set_gear_value(&mut harness.world, gear, GearValue::Start, 0);
         assert_eq!(set.unwrap(), GearSet::Unchanged);
         assert!(harness.sent::<EntityPropNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_gear_ticks_every_second_from_its_spawn_with_unix_seconds() {
+        let (mut harness, gear, _) = harness();
+        let spawned_s = (harness.world.resource::<WallClock>().now().0 / 1000) as u32;
+        harness.advance(Duration::from_secs(2));
+        let ticks: Vec<GearTicked> = harness.events();
+        let expected = [1, 2].map(|after| GearTicked {
+            gadget: gear,
+            now_s: spawned_s + after,
+        });
+        assert_eq!(ticks, expected);
     }
 
     #[test]

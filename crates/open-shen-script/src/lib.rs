@@ -7,6 +7,7 @@ mod error;
 mod exec;
 mod fns;
 mod frame;
+mod gadget;
 #[cfg(test)]
 mod testing;
 mod unimplemented;
@@ -16,10 +17,11 @@ use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_lua::{LuaError, Vm};
 use open_shen_world_group::VmInstallers;
 
-pub use bind::{OrZero, Ret, bind};
+pub use bind::{OrZero, Ret, bind, bind_function};
 pub use cx::ScriptCx;
 pub use error::ScriptError;
 pub use frame::{CallFrame, CallStack, FrameSource, current_frame};
+pub use gadget::{GadgetCall, call_gadget, call_gadget_in_call};
 
 const SCRIPT_LIB: &str = "ScriptLib";
 

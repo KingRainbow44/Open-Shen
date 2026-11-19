@@ -33,8 +33,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
   `_G`, and read-only library, constant and installed tables.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
-  `fork`, chunk environments, `load_group_chunk` for a binding's `&Lua`, `seal_globals`,
-  `condition`, `action` and positional `call_with_args` calls.
+  `fork`, chunk environments, `reload_chunk`, `load_group_chunk` and `run_chunk_in_call` for a
+  binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.
   - [ ] **In-game:** walk into a region-triggered group (a seelie at the start of its route); the

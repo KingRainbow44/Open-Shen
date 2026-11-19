@@ -26,8 +26,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     hole 85004 so its option 171 shows, then walk away until the group unloads and come back;
     `GROUP_LOAD_85010` sees `HoleHasShowed` at 1 and sets the non-persistent hole to
     `GearAction1` through `SetGadgetStateByConfigId`, so it shows open with option 171 again.
-    Waits on the ability invoke path and 053's `GadgetLuaCall` executor, which drive the hole to
-    `GearAction1`.
+    Waits on the ability invoke path and `Server/GadgetController.json` in the pack, which let
+    the hole's controller drive it to `GearAction1`.
   - [ ] **In-game:** solve an elemental torch puzzle in the open world; each lit torch stays lit
     and the chest appears when all are lit.
   - [ ] **In-game:** step on a pressure-plate or worktop puzzle that offers an option on
@@ -36,8 +36,22 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** walk to worktop 246001 of group 133001246 (scene 3, near x 1809, y 195,
     z -1409); its `GADGET_CREATE` trigger calls `SetWorktopOptions(context, {169})` and option 169
     shows; choosing it removes the option and the group refreshes to its chest suite.
-- `src/lib.rs`: `PLUGIN` (`script-world-gadget`) and the installer pushed into 046's
-  `VmInstallers` after the core's.
+- `src/context.rs`: The functions on a controller call's context gadget: `GetContextGadgetConfigId`,
+  `GetContextGadgetEntityId`, `GetGadgetState`, `SetGadgetState`, `ResetGadgetState`,
+  `GetGadgetStateBeginTime`, `GetGadgetArguments` and the four gear values.
+- `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
+  (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
+  action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
+  048's `GearTicked`, and `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
+  for `ScriptLib.ExecuteGadgetLua` or `GadgetLuaNotifyGroup`: their 7.2 callers (groups 133003554
+  to 133003557, `Crucible.lua`) aim at crucible 70330024 and group 305001001, which no 7.2 scene
+  places; no gadget is known to send `ExecuteGadgetLuaReq` in 7.2.
+  - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of
+    group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
+    turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
+    on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
+- `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
+  `VmInstallers` after the core's, the request handler, the ability action and the gear tick.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),
   `CreateMonsterByConfigIdByPos`, `CreateMonsterByConfigIdByPosByBornType` (all three script
   spawns), `GetGroupMonsterCount`, `GetGroupMonsterCountByGroupId`, `GetGroupAliveMonsterList`,
@@ -61,4 +75,5 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
     stops at the end.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack,
-  the `Record` probe, the clock advance.
+  controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
+  clock advance.

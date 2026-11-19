@@ -2510,6 +2510,7 @@ dependencies = [
  "open-shen-resources",
  "open-shen-script",
  "open-shen-types",
+ "open-shen-world-ability",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",

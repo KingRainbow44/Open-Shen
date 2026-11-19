@@ -405,7 +405,11 @@ fn option_list(options: &Table) -> Result<Vec<u32>, ScriptError> {
         .map_err(|error| bad("option_table", &error))
 }
 
-fn find_gadget(cx: &mut ScriptCx, group_id: u32, config_id: u32) -> Result<Entity, ScriptError> {
+pub(crate) fn find_gadget(
+    cx: &mut ScriptCx,
+    group_id: u32,
+    config_id: u32,
+) -> Result<Entity, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
     member(cx.world, group, MemberKind::Gadget, ConfigId(config_id))
         .ok_or_else(|| no_entity(cx, group_id, config_id))
