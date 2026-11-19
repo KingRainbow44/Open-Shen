@@ -13,6 +13,7 @@ use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
+use open_shen_world_group::member;
 use open_shen_world_group::records::{DeathKind, GroupRecords, on_member_died};
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
@@ -375,7 +376,16 @@ pub(crate) fn report_death(
     source_eid: Option<EntityId>,
     killer: Option<Uid>,
 ) {
-    on_member_died(world, entity, from, DeathKind::Killed);
+    // A script kill settles after its action, so a create in that action may hold the slot.
+    let refilled =
+        member(world, from.group, from.kind, from.config_id).is_some_and(|other| other != entity);
+    let death = if refilled {
+        DeathKind::Removed
+    } else {
+        DeathKind::Killed
+    };
+    on_member_died(world, entity, from, death);
+
     let evt = ScriptEvent {
         param1: from.config_id.0.into(),
         source_eid,

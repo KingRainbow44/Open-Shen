@@ -83,6 +83,7 @@ mod tests {
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::LifeState;
     use open_shen_world_combat::{CreatureLevel, FightProps, HpReason, Life, kill};
+    use open_shen_world_group::api::spawn_by_config;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::spawn::{RemoveMode, remove_member};
     use open_shen_world_scene::team::current_avatar;
@@ -213,6 +214,23 @@ mod tests {
             harness.world.get::<CreatureLevel>(gadget),
             Some(&CreatureLevel(75))
         );
+    }
+
+    #[test]
+    fn a_create_after_a_script_kill_in_one_action_is_not_recorded_dead() {
+        let (mut harness, group, gadget) = loaded(&crate_with_drop());
+
+        remove_member(&mut harness.world, gadget, RemoveMode::Kill);
+        let created = spawn_by_config(&mut harness.world, group, MemberKind::Gadget, ConfigId(1));
+        harness.settle();
+
+        let created = created.unwrap();
+        assert_ne!(created, gadget);
+        assert_eq!(harness.gadget(group, 1), Some(created));
+        assert_eq!(harness.events::<GadgetDied>().len(), 1);
+        assert_eq!(harness.log(), ["7 died 1 0"]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(!records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
     }
 
     #[test]
